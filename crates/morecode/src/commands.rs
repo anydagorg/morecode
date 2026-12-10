@@ -77,6 +77,13 @@ impl Session {
     }
 }
 
+/// Now, in milliseconds since the Unix epoch, as the server writes times.
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64)
+}
+
 fn print_json(value: &Value) {
     line(format_args!("{value:#}"));
 }
@@ -150,7 +157,7 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
         Command::Config(command) => config(&session, command)?,
         Command::Machine => {
             let machine = client.get(&path(&["machine"]), &[])?;
-            session.show(&machine, render::machine);
+            session.show(&machine, |it| render::machine(it, now_ms()));
         }
         Command::Calibrate => return calibrate(&session),
         Command::New {
@@ -474,10 +481,7 @@ fn history(
         query.push(("limit", limit));
     }
     let found = client.get(&path(&["submissions"]), &query)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_millis() as i64);
-    session.show(&found, |it| render::history(it, now));
+    session.show(&found, |it| render::history(it, now_ms()));
     Ok(())
 }
 

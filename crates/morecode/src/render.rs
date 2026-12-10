@@ -58,6 +58,16 @@ fn runtime(ns: u64) -> String {
     }
 }
 
+/// A runtime over the reference solution's: `1.2×`. A second decimal keeps a tiny one from
+/// reading as nothing.
+fn times(ratio: f64) -> String {
+    if ratio < 0.095 {
+        format!("{ratio:.2}×")
+    } else {
+        format!("{ratio:.1}×")
+    }
+}
+
 fn megabytes(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / f64::from(1u32 << 20))
 }
@@ -197,8 +207,13 @@ pub fn result(slug: &str, problem: &Value, judged: &Judged, spent: Option<u64>) 
     if let Some(bytes) = finished["memory_bytes"].as_u64() {
         let _ = write!(shown, "   {}", megabytes(bytes));
     }
-    if let Some(seconds) = spent {
-        let _ = write!(shown, "\n  solved in {}", clock(seconds));
+    let compared = finished["ref_ratio"]
+        .as_f64()
+        .map(|ratio| format!("{} the reference", times(ratio)));
+    let solved = spent.map(|seconds| format!("solved in {}", clock(seconds)));
+    let after: Vec<String> = compared.into_iter().chain(solved).collect();
+    if !after.is_empty() {
+        let _ = write!(shown, "\n  {}", after.join(" · "));
     }
     let syntax = &finished["syntax_error"];
     if !syntax.is_null() {
@@ -378,6 +393,10 @@ fn summary(submission: &Value) -> Vec<String> {
             .as_u64()
             .map(|kb| megabytes(kb * 1024))
             .unwrap_or_default(),
+        submission["ref_ratio"]
+            .as_f64()
+            .map(|ratio| format!("{} ref", times(ratio)))
+            .unwrap_or_default(),
     ]
 }
 
@@ -447,12 +466,28 @@ pub fn settings(settings: &Value) -> String {
     table(&rows)
 }
 
-pub fn machine(machine: &Value) -> String {
+/// The calibrated speed, as `GET /api/machine` reports it: `null` until the first calibration.
+fn speed(calibration: &Value, now: i64) -> String {
+    let Some(factor) = calibration["speed_factor"].as_f64() else {
+        return "not calibrated yet".to_owned();
+    };
+    let when = ago(calibration["calibrated_at"].as_i64().unwrap_or(0), now);
+    let mut shown = format!("speed {factor:.2}× · calibrated {when}");
+    if calibration["current"] == false {
+        shown.push_str(
+            "\n  not current: it was measured with another runtime, processor or sandbox",
+        );
+    }
+    shown
+}
+
+pub fn machine(machine: &Value, now: i64) -> String {
     let load = &machine["load"];
     format!(
         "  {} cores · {} MB of memory\n  \
          workers {} · memory budget {} MB ({} to {})\n  \
-         {} running, {} queued\n{}",
+         {} running, {} queued\n  \
+         {}\n{}",
         machine["cores"],
         machine["memory_mb"],
         machine["workers"],
@@ -461,6 +496,7 @@ pub fn machine(machine: &Value) -> String {
         machine["max_memory_budget_mb"],
         load["running"],
         load["queued"],
+        speed(&machine["calibration"], now),
         text(&machine["sandbox"]["report"]).trim_end(),
     )
 }
@@ -605,6 +641,69 @@ mod tests {
             result("longest-substring", &substring(), &judged, Some(1122)),
             "  Accepted  11/11 cases   41 ms   14.2 MB\n  solved in 18:42"
         );
+    }
+
+    /// The plan's `1.2× the reference · solved in 18:42`.
+    #[test]
+    fn a_compared_submit_says_how_it_stands_to_the_reference() {
+        let judged = |ratio: f64| Judged {
+            queued: json!({"id": 1}),
+            cases: Vec::new(),
+            finished: json!({"verdict": "accepted", "passed": 11, "total": 11,
+                             "runtime_ns": 41_000_000, "memory_bytes": 14_890_000,
+                             "ref_ratio": ratio}),
+        };
+        let first = "  Accepted  11/11 cases   41 ms   14.2 MB\n";
+
+        assert_eq!(
+            result("longest-substring", &substring(), &judged(1.2), Some(1122)),
+            format!("{first}  1.2× the reference · solved in 18:42")
+        );
+        assert_eq!(
+            result("longest-substring", &substring(), &judged(0.04), None),
+            format!("{first}  0.04× the reference")
+        );
+    }
+
+    #[test]
+    fn the_history_compares_what_was_compared() {
+        let submission = |id: u64, mode: &str, ratio: Option<f64>| {
+            json!({"id": id, "slug": "two-sum", "mode": mode, "verdict": "accepted",
+                   "passed": 3, "total": 3, "runtime_ns": 41_000_000, "memory_kb": 14_540,
+                   "ref_ratio": ratio, "created_at": 0})
+        };
+        let found = json!([
+            submission(2, "submit", Some(1.2)),
+            submission(1, "run", None)
+        ]);
+
+        assert_eq!(
+            history(&found, 90_000),
+            "  #2  two-sum  submit  Accepted  3/3  41 ms  14.2 MB  1.2× ref  1 min ago\n  \
+             #1  two-sum  run     Accepted  3/3  41 ms  14.2 MB            1 min ago"
+        );
+    }
+
+    #[test]
+    fn the_machine_says_how_fast_it_is_and_since_when() {
+        let shown = |calibration: Value| {
+            let answer =
+                json!({"calibration": calibration, "sandbox": {"report": "sandbox: full\n"}});
+            machine(&answer, 2 * 3_600_000)
+        };
+        let stored =
+            |current: bool| json!({"speed_factor": 1.254, "calibrated_at": 0, "current": current});
+
+        let current = shown(stored(true));
+        assert!(
+            current.contains("\n  speed 1.25× · calibrated 2 h ago\nsandbox: full"),
+            "{current}"
+        );
+        assert!(shown(stored(false)).contains(
+            "calibrated 2 h ago\n  not current: it was measured with another runtime, \
+             processor or sandbox\n"
+        ));
+        assert!(shown(Value::Null).contains("\n  not calibrated yet\n"));
     }
 
     #[test]

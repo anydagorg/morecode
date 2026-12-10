@@ -379,11 +379,19 @@ fn run_submit_history_and_cases_are_one_loop() {
     home.ok(&["time", "add", "two-sum", "1122"]);
     let accepted = home.output(&["submit", "two-sum", &right]);
     assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
-    contains(&stdout(&accepted), &["  Accepted  ", "solved in 18:42"]);
+    // The run times the reference if the start-up calibration did not, so it is compared.
+    contains(
+        &stdout(&accepted),
+        &["  Accepted  ", "× the reference · solved in 18:42"],
+    );
     contains(&stderr(&accepted), &["✓ case 1"]);
 
     let judged = home.json(&["submit", "two-sum", &right]);
     assert_eq!(judged["finished"]["verdict"], "accepted");
+    let ratio = judged["finished"]["ref_ratio"].as_f64().expect("compared");
+    let id = judged["finished"]["submission"].to_string();
+    assert_eq!(home.json(&["history", "--id", &id])["ref_ratio"], ratio);
+    contains(&home.ok(&["history", "--id", &id]), &["× ref"]);
     let total = judged["total"].as_u64().unwrap() as usize;
     assert_eq!(judged["cases"].as_array().unwrap().len(), total);
     let quiet = home.output(&["run", "two-sum", &right, "--json"]);
@@ -413,6 +421,11 @@ fn run_submit_history_and_cases_are_one_loop() {
     contains(&home.refused(&["history", "--id", "99"]), &["99"]);
     contains(&home.refused(&["history", "nope"]), &["nope"]);
 
+    contains(&history, &["× ref"]);
+    // The start-up calibration takes every worker, so the runs above waited for it.
+    let machine = home.ok(&["machine"]);
+    contains(&machine, &["  speed ", "× · calibrated "]);
+    assert!(!machine.contains("not current"), "{machine}");
     contains(
         &home.ok(&["progress"]),
         &["1 solved · 0 attempted · 17 not started", "✓  two-sum"],
