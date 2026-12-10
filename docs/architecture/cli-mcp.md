@@ -235,5 +235,16 @@ what is missing:
 feature `stars` is missing cli `unstar`, mcp `unstar_problem`
 ```
 
-It does not fail on a route, command or tool that no feature lists, so add the entry yourself when
-you build something new. `serve`, `mcp`, health and the like are not features.
+The test also works the other way. Every name a registry offers must be listed by some feature, in
+any status, or be one of the explicit exceptions in `not_features` (in `tests/parity.rs`):
+
+```
+rest `PUT /api/stars/{slug}` is offered but no feature in docs/parity.json lists it
+cli `star` is offered but no feature in docs/parity.json lists it
+```
+
+So a new route, command or tool fails until you add the feature (or the `landed` door) that lists it.
+The exceptions are what is not a feature: the health and OpenAPI routes (`GET /api/health`,
+`GET /api/openapi.json`), the CLI's `serve`, `doctor` and `mcp`, and the parent commands `draft`,
+`time`, `case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
+exception the code no longer offers fails too, so the list cannot hide a name that comes back.
