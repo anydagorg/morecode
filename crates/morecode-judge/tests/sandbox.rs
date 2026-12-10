@@ -690,6 +690,140 @@ fn a_process_that_escapes_with_the_output_costs_at_most_a_second() {
     }
 }
 
+/// A shell line that leaves `sleep "$1"` in a session of its own, and returns once it runs.
+const LEAVE_A_SLEEPER: &str = r#"setsid sleep "$1" >/dev/null 2>&1 3>&- &
+until [ "$(head -c 5 /proc/$!/cmdline 2>/dev/null)" = sleep ]; do sleep 0.01; done
+"#;
+
+/// Whether `sandbox` runs its payloads through the cgroup keeper without bubblewrap, where the
+/// payload can reach the keeper and the scope.
+fn keeper_without_bubblewrap(sandbox: &Sandbox) -> bool {
+    let detection = sandbox.detection();
+    detection.available(Layer::Cgroup) && !detection.available(Layer::Bubblewrap)
+}
+
+#[test]
+fn a_payload_that_kills_its_process_group_ends_by_that_signal_and_leaves_nothing() {
+    const NAME: &str =
+        "a_payload_that_kills_its_process_group_ends_by_that_signal_and_leaves_nothing";
+    for (mode, sandbox) in every_mode(NAME) {
+        let marker = marker(30);
+        let job = sh(&format!("{LEAVE_A_SLEEPER}kill -KILL 0"))
+            .arg("sh")
+            .arg(&marker);
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        // Before any wait: with the cgroup nothing of the run is alive once `run` returns.
+        let left_at_once = sleepers(&marker);
+        let left = sleepers_after(&marker, Duration::from_millis(500));
+        assert_eq!(outcome.ending, Ending::Signaled(9), "{mode}: {outcome:?}");
+        assert!(took < Duration::from_secs(3), "{mode}: {took:?}");
+        if sandbox.detection().available(Layer::Cgroup) {
+            assert_eq!(
+                left_at_once,
+                Vec::<i32>::new(),
+                "{mode}: a process survived"
+            );
+        }
+        if contains_escapes(&sandbox) {
+            assert_eq!(left, Vec::<i32>::new(), "{mode}: a process survived");
+        }
+    }
+}
+
+#[test]
+fn a_payload_that_leaves_its_cgroup_still_meets_the_wall_clock() {
+    const NAME: &str = "a_payload_that_leaves_its_cgroup_still_meets_the_wall_clock";
+    // Into the keeper's leaf, beside the `run` leaf the limits are written to: only the keeper
+    // without bubblewrap shows the payload its cgroup.
+    let leave = r#"while IFS= read -r line; do
+  case $line in 0::*) group=${line#0::} ;; esac
+done < /proc/self/cgroup
+case $group in
+  */run) echo 0 > "/sys/fs/cgroup$group/../keeper/cgroup.procs" && echo moved ;;
+esac
+"#;
+    for (mode, sandbox) in every_mode(NAME) {
+        let marker = marker(30);
+        let job = sh(&format!("{leave}{LEAVE_A_SLEEPER}exec sleep \"$1\""))
+            .arg("sh")
+            .arg(&marker)
+            .limits(Limits {
+                wall_time: Duration::from_millis(500),
+                ..Limits::default()
+            });
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        let left_at_once = sleepers(&marker);
+        let left = sleepers_after(&marker, Duration::from_millis(500));
+        assert_eq!(
+            outcome.ending,
+            Ending::TimeLimit(Clock::Wall),
+            "{mode}: {outcome:?}"
+        );
+        assert!(took < Duration::from_secs(3), "{mode}: {took:?}");
+        if keeper_without_bubblewrap(&sandbox) {
+            assert_eq!(
+                text(&outcome.stdout.bytes),
+                "moved\n",
+                "{mode}: {outcome:?}"
+            );
+        }
+        if sandbox.detection().available(Layer::Cgroup) {
+            assert_eq!(
+                left_at_once,
+                Vec::<i32>::new(),
+                "{mode}: a process survived"
+            );
+        }
+        if contains_escapes(&sandbox) {
+            assert_eq!(left, Vec::<i32>::new(), "{mode}: a process survived");
+        }
+    }
+}
+
+#[test]
+fn a_payload_that_kills_its_keeper_ends_the_run_and_leaves_nothing() {
+    const NAME: &str = "a_payload_that_kills_its_keeper_ends_the_run_and_leaves_nothing";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    let sandbox = sandbox.without(Layer::Bubblewrap);
+    let kill_the_keeper = r#"grep -qF morecode-keeper /proc/$PPID/cmdline || exit 9
+kill -KILL $PPID
+exec sleep "$1"
+"#;
+    for signal in ["KILL", "STOP"] {
+        let marker = marker(30);
+        let job = sh(&format!(
+            "{LEAVE_A_SLEEPER}{}",
+            kill_the_keeper.replace("KILL", signal)
+        ))
+        .arg("sh")
+        .arg(&marker)
+        .limits(Limits {
+            wall_time: Duration::from_secs(2),
+            ..Limits::default()
+        });
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        let left = sleepers(&marker);
+        sleepers_after(&marker, Duration::ZERO);
+        // A dead keeper ends the run at once, before the wall clock; a stopped one reports
+        // nothing, and the wall clock ends the run.
+        let ending = match signal {
+            "KILL" => Ending::Signaled(9),
+            _ => Ending::TimeLimit(Clock::Wall),
+        };
+        assert_eq!(outcome.ending, ending, "SIG{signal}: {outcome:?}");
+        assert!(took < Duration::from_secs(5), "SIG{signal}: {took:?}");
+        assert_eq!(left, Vec::<i32>::new(), "SIG{signal}: a process survived");
+    }
+}
+
 /// Set on a copy of this test binary that plays a server the test kills.
 const DIE_MODE: &str = "MORECODE_TEST_DIE_MODE";
 const DIE_MARKER: &str = "MORECODE_TEST_DIE_MARKER";

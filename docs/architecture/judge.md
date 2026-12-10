@@ -392,7 +392,26 @@ runs as the server's own user in the server's namespaces: every file that user c
 server's too, through `/proc/<pid>/environ`), signals to those processes, the network and the host's
 abstract Unix sockets (a session bus, an X server), and, with the cgroup alone, the payload's own
 `run` leaf, whose limits it may be able to rewrite since the scope is delegated to its user. With
-rlimits alone a process that leaves the session (`setsid`) survives the run. In a container with a
+rlimits alone a process that leaves the session (`setsid`) survives the run.
+
+With the cgroup alone, the payload can also reach the keeper (below) and the rest of its scope. What
+that can and cannot do:
+
+- It cannot overrun its wall-clock limit nor leave a process in the scope: the server watches the
+  clock itself and, however the run ends, writes `cgroup.kill` on the **scope** (not only the `run`
+  leaf) and waits for it to empty before `run()` returns. A signal to its own process group reaches
+  only the payload, which has a session of its own.
+- It can end, stop or confuse its keeper (by signal, or by writing on the keeper's descriptors
+  through `/proc`). That ends the run as the payload's own doing, never as `internal_error`: a
+  keeper that ends or garbles its reports ends the run as `SIGKILL` would (`runtime_error`), one
+  that stops reporting meets the wall-clock limit (`time_limit`). A forged `exit` line ends the run
+  with that code, which the payload could have exited with anyway.
+- What remains: a process it moves into the scope's `keeper` leaf (or a cgroup of its own below the
+  scope) leaves the `run` leaf's memory, task and CPU-time limits, though the scope's backstop and
+  the wall-clock limit still hold. A process it moves out of the scope altogether (the user owns the
+  user manager's whole tree), or a unit it asks the user manager to start, is out of the server's
+  reach and survives the run; so does anything it arranges through the user's files. Only
+  bubblewrap closes these. In a container with a
 separate uid, the container is what stands between the payload and the host, and the payload still
 shares its network and `/tmp`.
 
@@ -428,14 +447,26 @@ it go:
    writes the limits into `run`, and writes `go` on fd 5. A cgroup file that answers `EBUSY` is
    retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a few milliseconds
    after it exits, and the kernel will not enable controllers until it is gone.
-3. The keeper moves a subshell into `run`, reports `started`, and `exec`s `env -i` and the payload
-   (bubblewrap) with fds 4 and 5 closed. When it ends, the keeper reports `exit <status>`.
+3. The keeper moves a subshell into `run`, reports `started`, and `exec`s `setsid -w`, `env -i` and
+   the payload (bubblewrap) with fds 4 and 5 closed: the payload has a session and a process group
+   of its own, so a signal it sends to its group never reaches the keeper. When it ends, the keeper
+   reports `exit <status>`.
 4. The server reads `memory.peak`, `memory.events` (`oom_kill`), `cpu.stat` (`usage_usec`) and
-   `pids.peak`, writes `cgroup.kill` for anything left, and closes fd 5. The keeper exits and systemd
-   removes the scope.
+   `pids.peak`, writes `cgroup.kill` on the whole scope (the keeper, the payload, and whatever either
+   left in any of the scope's cgroups), `SIGKILL`s the keeper (its own child, not yet reaped, in case
+   the payload moved it out of the scope), reaps it, and waits for the scope's `cgroup.events` to say
+   `populated 0` (or for systemd to have removed it). A scope that does not empty within 10 s is a
+   sandbox failure.
 
-End of file on fd 5 at any point kills what is in `run`. While the payload runs, the server checks
-the wall clock and `cpu.stat` every 5 ms and writes `cgroup.kill` at either limit.
+While the payload runs, the server checks the wall clock and `cpu.stat` every 5 ms; at either limit,
+or when the caller stops the run, it goes straight to step 4. A keeper that ends or garbles its
+reports before `exit` also goes to step 4, and the run ends as `SIGKILL` would. End of file on fd 5
+(the server died) makes the keeper write `cgroup.kill` on the scope.
+
+The server opens the scope and the `run` leaf once, before `go`, and reaches their files through those
+descriptors (`openat`), so a payload that renames them cannot turn the server's writes elsewhere.
+`setsid` is util-linux's, at `/usr/bin/setsid`; the cgroup layer's smoke run at start-up fails
+without it.
 
 `systemd-run` is given `--expand-environment=no` where it has the option: since systemd 254 a
 scope's command line has `${NAME}` and `$$` expanded by default, which would put the server's
@@ -445,7 +476,7 @@ environment into the payload's arguments.
 
 | Mode | After the run | If the server dies |
 |---|---|---|
-| cgroup (with or without bubblewrap) | `cgroup.kill` on the `run` leaf | fd 5 closes and the keeper writes `cgroup.kill`: nothing survives |
+| cgroup (with or without bubblewrap) | `cgroup.kill` on the scope, and the server waits for it to empty: nothing in the scope survives | fd 5 closes and the keeper writes `cgroup.kill` on the scope: nothing survives (without bubblewrap, a payload that killed the keeper's helper or holds fd 5 through `/proc` defeats this) |
 | bubblewrap alone | the PID namespace ends with bubblewrap | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives |
 | separate uid | every process of the uid is killed | the payload's first process gets `SIGKILL`; a process it moved out of its session lives on until that uid is next taken |
 | rlimits alone | its process group is killed; a process that left the session survives | the payload's first process gets `SIGKILL`; nothing else does |
@@ -499,7 +530,9 @@ runs the empty harness afresh and calls the installation broken only when that f
 `Outcome::ending` is, in this order: `MemoryLimit` when `memory.events` counts an `oom_kill`;
 `TimeLimit(Wall | Cpu)` when the server killed it at a limit; `Stopped` when the caller's
 `Hooks::stop` had it killed; `TimeLimit(Cpu)` for `SIGXCPU`, or
-`SIGKILL` with the CPU limit used; otherwise `Signaled(n)` or `Exited(code)`. Through bubblewrap or
+`SIGKILL` with the CPU limit used; otherwise `Signaled(n)` or `Exited(code)`. A keeper that ended or
+garbled its reports once the payload had started reads as `SIGKILL` (so `Signaled(9)`, or
+`TimeLimit(Cpu)` with the CPU limit used): only the payload can have done that. Through bubblewrap or
 the keeper, which report a fatal signal n as exit code 128 + n, such codes read as signals. The CPU
 used comes from `cpu.stat` with the cgroup and from `wait4` without it (the payload and every
 descendant that was waited for). bubblewrap alone reports the payload's end before reaping it, so
@@ -628,9 +661,9 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 |---|---|
 | `accepted` | exit code 0, no run line, fd 3 complete (not cut off, not past the output limit), exactly one line per case, and every case passed its checker |
 | `wrong_answer` | a checker said `Fail` (its reason is the case's `message`) |
-| `time_limit` | the sandbox killed the run at its CPU or wall-clock limit |
+| `time_limit` | the sandbox killed the run at its CPU or wall-clock limit, whatever the payload did to its process group or its keeper meanwhile (stopped them, left the `run` leaf) |
 | `memory_limit` | the cgroup's out-of-memory kill, or `MemoryError` from a case, from writing its result, or from the solution's top level (without the cgroup, the address-space rlimit makes allocations fail where the cgroup would kill) |
-| `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0, 70 included: the harness's failure code, with the stderr tail in the message) or ended before every case ran, and the empty harness still runs; the results passed the output limit |
+| `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0, 70 included: the harness's failure code, with the stderr tail in the message) or ended before every case ran, and the empty harness still runs; the payload killed its own process group, or, without bubblewrap, its keeper (read as `SIGKILL`); the results passed the output limit |
 | `syntax_error` | `solution.py` does not compile; `Summary::syntax_error` says where |
 | `cancelled` | the caller cancelled before the verdict was known |
 | `internal_error` | the judge's fault, never the user's: the sandbox failed (`run` returned `Err`); the installation is broken (the run exited with a code but 0 or died of a signal, and the empty harness, run afresh, fails too); fd 3 held something the harness does not write; a checker failed (`CheckError`); a case had no expected value |
@@ -870,9 +903,7 @@ those targets beyond a documented gap, and leave no process and no run folder be
 its children's subreaper, so a process that escaped is still found.
 
 A known failure passes while it still fails with its verdict, and fails the test once the mode
-passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #83
-(without bubblewrap, a payload can break the cgroup keeper, overrun its wall limit and leave
-processes), #84 (without bubblewrap, a run folder the payload locks stays) and #85 (a solution that
+passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #84 (without bubblewrap, a run folder the payload locks stays) and #85 (a solution that
 forks is `internal_error`).
 
 `scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
