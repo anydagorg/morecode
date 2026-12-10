@@ -1,0 +1,11 @@
+title = "Maximum Subarray"
+difficulty = "Medium"
+topics = ["Greedy"]
+video = "https://www.youtube.com/watch?v=5WZl3MMT0Eg"
+
+[signature]
+method = "maxSubArray"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]
