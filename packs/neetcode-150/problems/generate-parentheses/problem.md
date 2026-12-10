@@ -1,5 +1,5 @@
-Using `n` opening brackets `(` and `n` closing brackets `)`, how many different strings can you write
-in which the brackets match up properly? Build them all.
+Using `n` opening brackets `(` and `n` closing brackets `)`, write every string in which the brackets
+match up properly.
 
 A string is well formed when every `)` closes an earlier `(` that is still open, and nothing is left
 open at the end. Return a list holding each well-formed string of length `2 * n` exactly once. The
