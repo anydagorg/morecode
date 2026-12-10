@@ -12,10 +12,14 @@ publish.workspace = true
 clap.workspace = true
 morecode-api.workspace = true
 morecode-judge.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# Plain HTTP only: the server is on this machine, so no TLS and no compression.
+ureq = { version = "3.6", default-features = false }
 
 [dev-dependencies]
+assert_cmd = "2.2"
 serde.workspace = true
-serde_json.workspace = true
 tempfile.workspace = true
 
 [lints]

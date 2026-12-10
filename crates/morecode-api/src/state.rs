@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
 use morecode_core::catalog::{Catalog, PackDirs};
 use morecode_core::resources::{self, Machine};
 use morecode_core::scheduler::Scheduler;
-use morecode_core::store::{DataDir, Store, StoreError};
+use morecode_core::store::{Clock, DataDir, OpenReport, Store, StoreError, SystemClock};
 use morecode_judge::Judge;
 
 use crate::error::ApiError;
@@ -23,15 +23,20 @@ const IDLE_STORES: usize = 4;
 /// Connections to the one database.
 pub(crate) struct Stores {
     dir: DataDir,
+    clock: Arc<dyn Clock>,
+    /// What opening the first connection did; the later ones find nothing to do.
+    opened: OpenReport,
     idle: Mutex<Vec<Store>>,
 }
 
 impl Stores {
     /// Opens the first connection, which creates or migrates the database.
-    fn open(dir: DataDir) -> Result<Self, StoreError> {
-        let first = Store::open(dir.clone())?;
+    fn open(dir: DataDir, clock: Arc<dyn Clock>) -> Result<Self, StoreError> {
+        let first = Store::open_with_clock(dir.clone(), Arc::clone(&clock))?;
         Ok(Self {
             dir,
+            clock,
+            opened: first.open_report().clone(),
             idle: Mutex::new(vec![first]),
         })
     }
@@ -41,7 +46,7 @@ impl Stores {
         let idle = self.lock().pop();
         let store = match idle {
             Some(store) => store,
-            None => Store::open(self.dir.clone())?,
+            None => Store::open_with_clock(self.dir.clone(), Arc::clone(&self.clock))?,
         };
         let done = work(&store);
         let mut idle = self.lock();
@@ -119,7 +124,19 @@ impl AppState {
         machine: Machine,
         judge: Arc<Judge>,
     ) -> Result<Self, StartError> {
-        let stores = Stores::open(data)?;
+        Self::with_clock(data, packs, machine, judge, Arc::new(SystemClock))
+    }
+
+    /// [`AppState::new`] with `clock` for the store: its timestamps and the date of the daily
+    /// backup.
+    pub fn with_clock(
+        data: DataDir,
+        packs: PackDirs,
+        machine: Machine,
+        judge: Arc<Judge>,
+        clock: Arc<dyn Clock>,
+    ) -> Result<Self, StartError> {
+        let stores = Stores::open(data, clock)?;
         let (catalog, limits) = stores.with(|store| {
             let catalog = Catalog::load(packs, store)?;
             let limits = resources::load_limits(store, &machine)?;
@@ -134,6 +151,11 @@ impl AppState {
             judge,
             runs,
         })))
+    }
+
+    /// What opening the store did, for the server's log.
+    pub fn open_report(&self) -> &OpenReport {
+        &self.stores.opened
     }
 
     /// What the catalog left out of the packs, for the server's log.
