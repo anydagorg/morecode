@@ -2,6 +2,9 @@
 //!
 //! These measure time, so they take a lock and run one at a time (cargo runs test binaries one at
 //! a time too). The O(n²) payload runs only through the sandbox, under its CPU limit.
+//!
+//! `MORECODE_REQUIRE_AGREEMENT` (CI sets it) makes two calibrations agree however busy the machine
+//! looks; without it, a disagreement beside other work does not count.
 
 mod pipeline_common;
 
@@ -196,24 +199,31 @@ fn calibrate_watched(judge: &Judge) -> (Calibration, f64) {
     (calibrated.calibration, others.busy_cpus())
 }
 
+/// Whether `MORECODE_REQUIRE_AGREEMENT` is set: every disagreement counts, so the test cannot end
+/// as inconclusive.
+fn agreement_required() -> bool {
+    std::env::var_os("MORECODE_REQUIRE_AGREEMENT").is_some_and(|value| !value.is_empty())
+}
+
 /// What one pair of calibrations in a row says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Pair {
     Agrees,
-    /// They disagree, and nothing but calibration itself can explain it.
-    DisagreesIdle,
+    /// They disagree, and that counts against calibration: agreement is required, or nothing but
+    /// calibration itself can explain it.
+    Disagrees,
     /// They disagree, but other work was running during one of them.
-    DisagreesBusy,
+    Excused,
 }
 
 impl Pair {
-    fn new(agrees: bool, others_before: f64, others_after: f64) -> Self {
+    fn new(agrees: bool, others_before: f64, others_after: f64, required: bool) -> Self {
         if agrees {
             Pair::Agrees
-        } else if others_before.max(others_after) <= IDLE {
-            Pair::DisagreesIdle
+        } else if required || others_before.max(others_after) <= IDLE {
+            Pair::Disagrees
         } else {
-            Pair::DisagreesBusy
+            Pair::Excused
         }
     }
 }
@@ -230,7 +240,9 @@ fn two_calibrations_of_the_same_machine_agree() {
     // unstable by itself. So a pair counts against calibration only when other work, which is
     // measured, left the machine idle during both. A pair that agrees passes however busy the
     // machine was; if every pair that disagreed was measured beside other work, the test can say
-    // nothing and passes.
+    // nothing and passes. CI's runner runs nothing beside the tests and sets
+    // `MORECODE_REQUIRE_AGREEMENT`, so that the check cannot quietly stop running there.
+    let required = agreement_required();
     let (mut previous, mut others_before) = calibrate_watched(judge);
     let mut failure = None;
     for _ in 0..3 {
@@ -244,25 +256,26 @@ fn two_calibrations_of_the_same_machine_agree() {
             apart.len(),
             AGREEMENT * 100.0
         ));
-        match Pair::new(apart.is_empty(), others_before, others_after) {
+        match Pair::new(apart.is_empty(), others_before, others_after, required) {
             Pair::Agrees => return,
-            Pair::DisagreesIdle => failure = Some(apart),
-            Pair::DisagreesBusy => {}
+            Pair::Disagrees => failure = Some(apart),
+            Pair::Excused => {}
         }
         (previous, others_before) = (next, others_after);
     }
     if let Some(apart) = failure {
-        panic!("calibrations of an idle machine disagreed: {apart:#?}");
+        panic!("calibrations of the same machine disagreed: {apart:#?}");
     }
     say("inconclusive: the machine was never idle for two calibrations in a row");
 }
 
 #[test]
-fn a_disagreement_counts_only_when_the_machine_was_idle() {
-    assert_eq!(Pair::new(false, 0.0, IDLE), Pair::DisagreesIdle);
-    assert_eq!(Pair::new(false, IDLE + 0.1, 0.0), Pair::DisagreesBusy);
-    assert_eq!(Pair::new(false, 0.0, IDLE + 0.1), Pair::DisagreesBusy);
-    assert_eq!(Pair::new(true, 9.0, 9.0), Pair::Agrees);
+fn a_disagreement_counts_when_the_machine_was_idle_or_agreement_is_required() {
+    assert_eq!(Pair::new(false, 0.0, IDLE, false), Pair::Disagrees);
+    assert_eq!(Pair::new(false, IDLE + 0.1, 0.0, false), Pair::Excused);
+    assert_eq!(Pair::new(false, 0.0, IDLE + 0.1, false), Pair::Excused);
+    assert_eq!(Pair::new(false, 9.0, 9.0, true), Pair::Disagrees);
+    assert_eq!(Pair::new(true, 9.0, 9.0, true), Pair::Agrees);
 }
 
 #[test]

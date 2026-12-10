@@ -850,7 +850,8 @@ busy, as `/proc/stat` counts it in a 50 ms gap before each step and after the la
 calibration has nothing running. Other work is counted by CPUs busy rather than by run-queue delay
 because it moves the timings (a shared core, a lower clock) well before anything has to wait for a
 CPU. When every pair that disagreed ran beside other work, the test says it is inconclusive and
-passes.
+passes. `MORECODE_REQUIRE_AGREEMENT`, which `ci.yml` sets, takes that way out: every disagreement
+counts, whatever else was running.
 
 ## Hostile corpus
 
