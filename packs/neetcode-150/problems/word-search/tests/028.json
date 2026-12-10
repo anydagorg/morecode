@@ -1,0 +1,1 @@
+{"args": [[["A", "C", "C", "C", "A", "B"], ["C", "C", "A", "B", "B", "B"], ["B", "C", "A", "B", "A", "A"], ["C", "A", "A", "A", "B", "A"], ["C", "C", "A", "A", "B", "B"], ["C", "A", "C", "C", "B", "C"]], "ACCCABBBBACCBCA"], "expected": true}

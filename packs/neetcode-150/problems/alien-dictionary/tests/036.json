@@ -1,0 +1,1 @@
+{"args": [["xyz", "xya", "xyb", "xyc", "xyd", "xye"]], "expected": "xyzabcde"}
