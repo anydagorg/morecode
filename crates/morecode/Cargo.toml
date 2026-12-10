@@ -10,12 +10,13 @@ publish.workspace = true
 
 [dependencies]
 clap.workspace = true
+morecode-api.workspace = true
 morecode-judge.workspace = true
 
 [dev-dependencies]
-morecode-api.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 
 [lints]
 workspace = true

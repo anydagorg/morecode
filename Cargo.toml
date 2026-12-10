@@ -11,9 +11,11 @@ repository = "https://github.com/anydagorg/morecode"
 publish = false
 
 [workspace.dependencies]
+axum = "0.8"
 clap = { version = "4.6", features = ["derive"] }
 libc = "0.2"
 morecode-api = { path = "crates/morecode-api" }
+morecode-core = { path = "crates/morecode-core" }
 morecode-judge = { path = "crates/morecode-judge" }
 proptest = "1.12"
 proptest-state-machine = "0.9"

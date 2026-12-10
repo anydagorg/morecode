@@ -1,88 +1,2413 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "MoreCode API (PLACEHOLDER)",
-    "version": "0.0.0",
-    "description": "PLACEHOLDER, written by hand for issue #18 so the UI has types to build against. Issue #16 replaces this whole file with the document generated from the server (utoipa); then run `npm run gen:api` in ui/ and update ui/src/api/mock.ts. The shapes here are guesses, not a contract."
+    "title": "MoreCode API",
+    "description": "The one door into MoreCode: the UI, the CLI and the MCP server all use it. Every request needs the per-launch token, as `Authorization: Bearer <token>` (it is in `server.json` in the data directory) or as the cookie the browser gets from `/?token=<token>`. Every error is `{ code, message }`.",
+    "version": "0.1.0"
   },
-  "x-placeholder": true,
   "paths": {
-    "/api/problems": {
+    "/api/drafts/{slug}": {
       "get": {
-        "operationId": "listProblems",
-        "summary": "List problems",
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Read the draft of a problem, or its starter code",
+        "operationId": "getDraft",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
-            "description": "Every problem",
+            "description": "The code",
             "content": {
               "application/json": {
-                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ProblemSummary" } }
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
               }
             }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Save the draft of a problem",
+        "operationId": "saveDraft",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The saved draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Throw the draft away and go back to the starter code",
+        "operationId": "resetDraft",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The starter code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Draft"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/format": {
+      "post": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Format Python code (not available yet)",
+        "operationId": "formatCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/health": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "Whether the server is up",
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "It is",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Health"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/lint": {
+      "post": {
+        "tags": [
+          "drafts"
+        ],
+        "summary": "Lint Python code (not available yet)",
+        "operationId": "lintCode",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Code"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/machine": {
+      "get": {
+        "tags": [
+          "machine"
+        ],
+        "summary": "See the machine's resources, limits and sandbox layers",
+        "operationId": "getMachine",
+        "responses": {
+          "200": {
+            "description": "The machine",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Machine"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/openapi.json": {
+      "get": {
+        "tags": [
+          "server"
+        ],
+        "summary": "This document",
+        "operationId": "getOpenApi",
+        "responses": {
+          "200": {
+            "description": "OpenAPI 3.1",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/packs/check": {
+      "post": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Validate a problem pack",
+        "operationId": "checkPack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PackPath"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Everything wrong with it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PackReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/problems": {
+      "get": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "List, search and filter problems",
+        "operationId": "listProblems",
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Words of the title, or part of the slug.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "difficulty",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Difficulty"
+              }
+            }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "description": "Topic names, exactly.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Status"
+              }
+            }
+          },
+          {
+            "name": "starred",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "pack",
+                "title",
+                "difficulty"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The problems that pass",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ProblemSummary"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Create a problem from a template, in the user's `local` pack",
+        "operationId": "createProblem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewProblem"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedProblem"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/problems/{slug}": {
+      "get": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Read a problem with its hints and solution",
+        "operationId": "getProblem",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The problem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/problems/{slug}/cases": {
+      "get": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "List your own test cases of a problem",
+        "operationId": "listTestCases",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TestCase"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Add a test case, or keep a failing one from a run",
+        "operationId": "addTestCase",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewCase"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The stored case",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TestCase"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/problems/{slug}/cases/{id}": {
+      "delete": {
+        "tags": [
+          "cases"
+        ],
+        "summary": "Delete one of your test cases",
+        "operationId": "deleteTestCase",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/problems/{slug}/time": {
+      "get": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Read the time spent on a problem",
+        "operationId": "getTimeSpent",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeSpent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Add time spent on a problem",
+        "operationId": "addTimeSpent",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddTime"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new total",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeSpent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/progress": {
+      "get": {
+        "tags": [
+          "progress"
+        ],
+        "summary": "See what is solved, attempted and not started",
+        "operationId": "getProgress",
+        "responses": {
+          "200": {
+            "description": "Counts and each problem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Progress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/runs": {
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Run code against the examples and your own cases",
+        "operationId": "createRun",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuedRun"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/runs/{id}": {
+      "delete": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Cancel a queued or running job",
+        "operationId": "cancelRun",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Asked to stop; its stream ends with `finished`"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/runs/{id}/events": {
+      "get": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Follow a run: server-sent events, from the first, ending with `finished`",
+        "operationId": "getRunEvents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "description": "Resume after this event",
+            "required": false,
+            "schema": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Each event's data is a `RunEvent`",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunEvent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     },
     "/api/settings": {
       "get": {
-        "operationId": "getSettings",
+        "tags": [
+          "settings"
+        ],
         "summary": "Read the settings",
+        "operationId": "getSettings",
         "responses": {
           "200": {
             "description": "The settings",
             "content": {
-              "application/json": { "schema": { "$ref": "#/components/schemas/Settings" } }
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
             }
           },
-          "default": { "$ref": "#/components/responses/Error" }
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "settings"
+        ],
+        "summary": "Change the theme, workers or memory budget",
+        "operationId": "updateSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The settings now",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/stars/{slug}": {
+      "put": {
+        "tags": [
+          "progress"
+        ],
+        "summary": "Star a problem",
+        "operationId": "starProblem",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Starred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Star"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "progress"
+        ],
+        "summary": "Unstar a problem",
+        "operationId": "unstarProblem",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Not starred",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Star"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/submissions": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "List past Runs and Submits, newest first",
+        "operationId": "listSubmissions",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "description": "Only this problem's.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The newest this many; 100 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Newest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Submission"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "runs"
+        ],
+        "summary": "Submit a solution against every case",
+        "operationId": "createSubmission",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Queued",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/QueuedRun"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/submissions/{id}": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Read one submission with its code and cases",
+        "operationId": "getSubmission",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The submission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubmissionDetail"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
         }
       }
     }
   },
   "components": {
     "schemas": {
-      "ProblemSummary": {
+      "AddTime": {
         "type": "object",
-        "required": ["slug", "title", "difficulty", "topics", "status", "starred", "best_runtime_ns"],
+        "required": [
+          "seconds"
+        ],
         "properties": {
-          "slug": { "type": "string" },
-          "title": { "type": "string" },
-          "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
-          "topics": { "type": "array", "items": { "type": "string" } },
-          "status": { "type": "string", "enum": ["not_started", "attempted", "solved"] },
-          "starred": { "type": "boolean" },
-          "best_runtime_ns": { "type": ["integer", "null"] }
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds to add.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "CaseEvent": {
+        "type": "object",
+        "description": "One case, judged.",
+        "required": [
+          "index",
+          "name",
+          "verdict",
+          "time_ns",
+          "input",
+          "expected",
+          "output",
+          "output_truncated",
+          "message",
+          "stdout",
+          "stderr"
+        ],
+        "properties": {
+          "expected": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Value"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "index": {
+            "type": "integer",
+            "description": "The case's position in the run, from 0.",
+            "minimum": 0
+          },
+          "input": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Value"
+            },
+            "description": "One value per parameter."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it did not pass."
+          },
+          "name": {
+            "type": "string",
+            "description": "Which case it is: `pack:3` or `custom:7`."
+          },
+          "output": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Value",
+                "description": "What came back; a cut-off string when `output_truncated`."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "output_truncated": {
+            "type": "boolean"
+          },
+          "stderr": {
+            "type": "string"
+          },
+          "stdout": {
+            "type": "string"
+          },
+          "time_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The method call alone.",
+            "minimum": 0
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          }
         }
       },
-      "Settings": {
+      "Checker": {
         "type": "object",
-        "required": ["theme", "workers", "memory_budget_mb"],
+        "required": [
+          "kind"
+        ],
         "properties": {
-          "theme": {
-            "type": "string",
-            "description": "\"system\" or the name of a folder in themes/."
+          "arg": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Of `in-place`: the argument that is compared."
           },
-          "workers": { "type": "integer" },
-          "memory_budget_mb": { "type": "integer" }
+          "kind": {
+            "type": "string",
+            "description": "`exact`, `unordered`, `unordered-nested`, `float`, `in-place` or `custom`."
+          },
+          "relative": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Of `float`."
+          },
+          "tolerance": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Of `float`."
+          }
+        }
+      },
+      "Code": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatedProblem": {
+        "type": "object",
+        "required": [
+          "slug",
+          "pack",
+          "path"
+        ],
+        "properties": {
+          "pack": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "The directory holding the problem's files, to edit."
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
+      "Difficulty": {
+        "type": "string",
+        "enum": [
+          "easy",
+          "medium",
+          "hard"
+        ]
+      },
+      "Draft": {
+        "type": "object",
+        "description": "What the editor shows for a problem.",
+        "required": [
+          "code",
+          "saved_at"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "saved_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the draft was saved, in milliseconds since the Unix epoch; `null` when this is the\nproblem's starter code."
+          }
         }
       },
       "Error": {
         "type": "object",
-        "required": ["code", "message"],
+        "description": "The body of every error response.",
+        "required": [
+          "code",
+          "message"
+        ],
         "properties": {
-          "code": { "type": "string" },
-          "message": { "type": "string" }
+          "code": {
+            "type": "string",
+            "description": "Stable, in snake_case, for programs."
+          },
+          "message": {
+            "type": "string",
+            "description": "For a person; the CLI and MCP print it as it is."
+          }
         }
+      },
+      "Example": {
+        "type": "object",
+        "required": [
+          "number",
+          "args",
+          "expected"
+        ],
+        "properties": {
+          "args": {
+            "type": "array",
+            "items": {}
+          },
+          "expected": {},
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The case's number in the pack, from 1.",
+            "minimum": 0
+          }
+        }
+      },
+      "FinishedEvent": {
+        "type": "object",
+        "description": "The end of a run: the last event of its stream.",
+        "required": [
+          "verdict",
+          "passed",
+          "total",
+          "runtime_ns",
+          "memory_bytes",
+          "cpu_time_ns",
+          "wall_time_ns",
+          "failed_case",
+          "error",
+          "syntax_error",
+          "stdout",
+          "stderr",
+          "submission",
+          "record_error"
+        ],
+        "properties": {
+          "cpu_time_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why, when no case says it."
+          },
+          "failed_case": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The case the verdict comes from.",
+            "minimum": 0
+          },
+          "memory_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "record_error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why a run that should be in the history is not."
+          },
+          "runtime_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The sum of the cases' call times.",
+            "minimum": 0
+          },
+          "stderr": {
+            "type": "string"
+          },
+          "stdout": {
+            "type": "string",
+            "description": "What the code printed outside the cases."
+          },
+          "submission": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The id this run is kept under in the history; `null` for a run that is not kept (it was\ncancelled, or MoreCode itself failed to run it)."
+          },
+          "syntax_error": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SyntaxError"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          },
+          "wall_time_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "Health": {
+        "type": "object",
+        "required": [
+          "status",
+          "version",
+          "problems"
+        ],
+        "properties": {
+          "problems": {
+            "type": "integer",
+            "description": "How many problems are loaded.",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "description": "Always `ok`: a server that answers is up."
+          },
+          "version": {
+            "type": "string"
+          }
+        }
+      },
+      "Load": {
+        "type": "object",
+        "description": "What the scheduler is doing now.",
+        "required": [
+          "used_workers",
+          "reserved_mb",
+          "queued",
+          "running"
+        ],
+        "properties": {
+          "queued": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "reserved_mb": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "running": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "used_workers": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "Machine": {
+        "type": "object",
+        "required": [
+          "cores",
+          "memory_mb",
+          "cpu_limited_by_cgroup",
+          "memory_limited_by_cgroup",
+          "min_memory_budget_mb",
+          "max_memory_budget_mb",
+          "workers",
+          "memory_budget_mb",
+          "load",
+          "sandbox"
+        ],
+        "properties": {
+          "cores": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The most `workers` can be.",
+            "minimum": 0
+          },
+          "cpu_limited_by_cgroup": {
+            "type": "boolean"
+          },
+          "load": {
+            "$ref": "#/components/schemas/Load"
+          },
+          "max_memory_budget_mb": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "memory_budget_mb": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "memory_limited_by_cgroup": {
+            "type": "boolean"
+          },
+          "memory_mb": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "min_memory_budget_mb": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The range `memory_budget_mb` may take.",
+            "minimum": 0
+          },
+          "sandbox": {
+            "$ref": "#/components/schemas/Sandbox"
+          },
+          "workers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The limits in force.",
+            "minimum": 0
+          }
+        }
+      },
+      "Mode": {
+        "type": "string",
+        "enum": [
+          "run",
+          "submit"
+        ]
+      },
+      "NewCase": {
+        "type": "object",
+        "description": "Either a case typed in (`input`, and `expected` if known), or a failing case to keep from a\nrecorded run (`submission` and `index`).",
+        "properties": {
+          "expected": {},
+          "index": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The case's position in that run, from 0.",
+            "minimum": 0
+          },
+          "input": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {},
+            "description": "One value per parameter."
+          },
+          "submission": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The run to keep a case from."
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewProblem": {
+        "type": "object",
+        "required": [
+          "slug"
+        ],
+        "properties": {
+          "difficulty": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Difficulty",
+                "description": "`easy` when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slug": {
+            "type": "string",
+            "description": "Lowercase words joined by hyphens; it names the problem everywhere."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Made from the slug when left out."
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewRun": {
+        "type": "object",
+        "required": [
+          "slug",
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The Python code to run."
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "Origin": {
+        "type": "string",
+        "enum": [
+          "typed",
+          "kept"
+        ]
+      },
+      "PackPath": {
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The pack's directory on the server's machine, as an absolute path."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PackProblem": {
+        "type": "object",
+        "required": [
+          "path",
+          "reason"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "The file or directory at fault, inside the pack."
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "PackReport": {
+        "type": "object",
+        "required": [
+          "valid",
+          "diagnostics"
+        ],
+        "properties": {
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PackProblem"
+            }
+          },
+          "valid": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Param": {
+        "type": "object",
+        "required": [
+          "name",
+          "type"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string",
+            "description": "As Python writes it: `list[int]`, `TreeNode`."
+          }
+        }
+      },
+      "ProblemDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProblemSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "signature",
+              "checker",
+              "limits",
+              "video",
+              "statement",
+              "hints",
+              "solution",
+              "starter",
+              "examples"
+            ],
+            "properties": {
+              "checker": {
+                "$ref": "#/components/schemas/Checker"
+              },
+              "examples": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Example"
+                }
+              },
+              "hints": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Markdown, in order."
+              },
+              "limits": {
+                "$ref": "#/components/schemas/ProblemLimits"
+              },
+              "signature": {
+                "$ref": "#/components/schemas/Signature"
+              },
+              "solution": {
+                "type": "string",
+                "description": "Markdown."
+              },
+              "starter": {
+                "type": "string",
+                "description": "What the editor starts with."
+              },
+              "statement": {
+                "type": "string",
+                "description": "Markdown."
+              },
+              "video": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "A link, to show with the title."
+              }
+            }
+          }
+        ],
+        "description": "A problem as its page shows it."
+      },
+      "ProblemLimits": {
+        "type": "object",
+        "required": [
+          "time_factor",
+          "memory_mb"
+        ],
+        "properties": {
+          "memory_mb": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "time_factor": {
+            "type": "number",
+            "format": "double",
+            "description": "The time limit as a multiple of the reference solution's time."
+          }
+        }
+      },
+      "ProblemProgress": {
+        "type": "object",
+        "required": [
+          "slug",
+          "title",
+          "difficulty",
+          "status",
+          "starred",
+          "best_submission",
+          "best_runtime_ns",
+          "solved_at",
+          "time_spent_seconds"
+        ],
+        "properties": {
+          "best_runtime_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "best_submission": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The fastest accepted submission."
+          },
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "solved_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was first solved, in milliseconds since the Unix epoch."
+          },
+          "starred": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "time_spent_seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "ProblemSummary": {
+        "type": "object",
+        "required": [
+          "slug",
+          "pack",
+          "title",
+          "difficulty",
+          "topics",
+          "status",
+          "starred",
+          "best_runtime_ns"
+        ],
+        "properties": {
+          "best_runtime_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The best accepted submission's runtime.",
+            "minimum": 0
+          },
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "starred": {
+            "type": "boolean"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "Progress": {
+        "type": "object",
+        "required": [
+          "solved",
+          "attempted",
+          "todo",
+          "problems"
+        ],
+        "properties": {
+          "attempted": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProblemProgress"
+            },
+            "description": "Every problem, in the list's order."
+          },
+          "solved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "todo": {
+            "type": "integer",
+            "description": "Not started.",
+            "minimum": 0
+          }
+        }
+      },
+      "QueuedRun": {
+        "type": "object",
+        "required": [
+          "id",
+          "total",
+          "skipped"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Follow it at `/api/runs/{id}/events`; cancel it with `DELETE /api/runs/{id}`.",
+            "minimum": 0
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SkippedCase"
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many cases it runs.",
+            "minimum": 0
+          }
+        }
+      },
+      "RunEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Waiting for a worker; `position` 0 is next.",
+            "required": [
+              "position",
+              "event"
+            ],
+            "properties": {
+              "event": {
+                "type": "string",
+                "enum": [
+                  "queued"
+                ]
+              },
+              "position": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The run has begun; `total` cases are to run.",
+            "required": [
+              "total",
+              "event"
+            ],
+            "properties": {
+              "event": {
+                "type": "string",
+                "enum": [
+                  "started"
+                ]
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CaseEvent"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "event"
+                ],
+                "properties": {
+                  "event": {
+                    "type": "string",
+                    "enum": [
+                      "case"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FinishedEvent"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "event"
+                ],
+                "properties": {
+                  "event": {
+                    "type": "string",
+                    "enum": [
+                      "finished"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One event of a run's stream. The SSE event's name is the value of `event`."
+      },
+      "Sandbox": {
+        "type": "object",
+        "required": [
+          "level",
+          "report",
+          "layers"
+        ],
+        "properties": {
+          "layers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SandboxLayer"
+            }
+          },
+          "level": {
+            "$ref": "#/components/schemas/SandboxLevel"
+          },
+          "report": {
+            "type": "string",
+            "description": "The whole report, as `morecode doctor` prints it."
+          }
+        }
+      },
+      "SandboxLayer": {
+        "type": "object",
+        "required": [
+          "name",
+          "available",
+          "detail"
+        ],
+        "properties": {
+          "available": {
+            "type": "boolean"
+          },
+          "detail": {
+            "type": "string",
+            "description": "Why it is, or is not."
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SandboxLevel": {
+        "type": "string",
+        "enum": [
+          "full",
+          "container",
+          "degraded"
+        ]
+      },
+      "Settings": {
+        "type": "object",
+        "required": [
+          "theme",
+          "workers",
+          "memory_budget_mb"
+        ],
+        "properties": {
+          "memory_budget_mb": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The memory all running runs may hold together.",
+            "minimum": 0
+          },
+          "theme": {
+            "type": "string",
+            "description": "`system`, or the name of a folder in `themes/`."
+          },
+          "workers": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many runs may go at once.",
+            "minimum": 0
+          }
+        }
+      },
+      "SettingsUpdate": {
+        "type": "object",
+        "description": "Only the settings given are changed.",
+        "properties": {
+          "memory_budget_mb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "theme": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "workers": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "From 1 to the cores `/api/machine` reports.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "Signature": {
+        "type": "object",
+        "required": [
+          "class",
+          "method",
+          "params",
+          "returns"
+        ],
+        "properties": {
+          "class": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "params": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Param"
+            }
+          },
+          "returns": {
+            "type": "string",
+            "description": "A type, or `None` for a method that changes an argument in place."
+          }
+        }
+      },
+      "SkippedCase": {
+        "type": "object",
+        "description": "A custom case left out because it no longer fits the problem.",
+        "required": [
+          "id",
+          "reason"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "Star": {
+        "type": "object",
+        "required": [
+          "slug",
+          "starred"
+        ],
+        "properties": {
+          "slug": {
+            "type": "string"
+          },
+          "starred": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Status": {
+        "type": "string",
+        "description": "Where the user stands on a problem; `todo` is not started.",
+        "enum": [
+          "todo",
+          "attempted",
+          "solved"
+        ]
+      },
+      "Submission": {
+        "type": "object",
+        "required": [
+          "id",
+          "slug",
+          "language",
+          "mode",
+          "verdict",
+          "passed",
+          "total",
+          "runtime_ns",
+          "memory_kb",
+          "error",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds since the Unix epoch."
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why no case ran."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "language": {
+            "type": "string"
+          },
+          "memory_kb": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "mode": {
+            "$ref": "#/components/schemas/Mode"
+          },
+          "passed": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "runtime_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "slug": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          }
+        }
+      },
+      "SubmissionCase": {
+        "type": "object",
+        "required": [
+          "index",
+          "name",
+          "verdict",
+          "time_ns",
+          "input",
+          "expected",
+          "output",
+          "stderr"
+        ],
+        "properties": {
+          "expected": {},
+          "index": {
+            "type": "integer",
+            "description": "The case's position in the run, from 0: what `case keep` takes.",
+            "minimum": 0
+          },
+          "input": {
+            "description": "One value per parameter."
+          },
+          "name": {
+            "type": "string",
+            "description": "`pack:3` or `custom:7`."
+          },
+          "output": {},
+          "stderr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "time_ns": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "minimum": 0
+          },
+          "verdict": {
+            "$ref": "#/components/schemas/Verdict"
+          }
+        }
+      },
+      "SubmissionDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Submission"
+          },
+          {
+            "type": "object",
+            "required": [
+              "code",
+              "cases"
+            ],
+            "properties": {
+              "cases": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SubmissionCase"
+                }
+              },
+              "code": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "SyntaxError": {
+        "type": "object",
+        "description": "Where the code does not compile.",
+        "required": [
+          "type",
+          "line",
+          "column",
+          "message",
+          "text"
+        ],
+        "properties": {
+          "column": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "From 1, in characters.",
+            "minimum": 0
+          },
+          "line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "From 1.",
+            "minimum": 0
+          },
+          "message": {
+            "type": "string"
+          },
+          "text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The offending line of source."
+          },
+          "type": {
+            "type": "string",
+            "description": "`SyntaxError`, `IndentationError`, `TabError`, …"
+          }
+        }
+      },
+      "TestCase": {
+        "type": "object",
+        "required": [
+          "id",
+          "input",
+          "expected",
+          "origin",
+          "source_submission",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds since the Unix epoch."
+          },
+          "expected": {
+            "description": "`null`: a Run takes the reference solution's answer."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "input": {
+            "description": "One value per parameter."
+          },
+          "origin": {
+            "$ref": "#/components/schemas/Origin"
+          },
+          "source_submission": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          }
+        }
+      },
+      "TimeSpent": {
+        "type": "object",
+        "required": [
+          "seconds"
+        ],
+        "properties": {
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 0
+          }
+        }
+      },
+      "Value": {},
+      "Verdict": {
+        "type": "string",
+        "description": "How a run, or one case of it, ended.",
+        "enum": [
+          "accepted",
+          "wrong_answer",
+          "time_limit",
+          "memory_limit",
+          "runtime_error",
+          "syntax_error",
+          "cancelled",
+          "internal_error"
+        ]
       }
     },
     "responses": {
       "Error": {
         "description": "A refusal or a failure",
         "content": {
-          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
         }
       }
+    },
+    "securitySchemes": {
+      "token": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The token in `server.json`."
+      }
     }
-  }
+  },
+  "security": [
+    {
+      "token": []
+    }
+  ]
 }

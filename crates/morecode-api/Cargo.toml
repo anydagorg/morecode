@@ -9,6 +9,25 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+axum.workspace = true
+futures-util = "0.3"
+morecode-core.workspace = true
+# The `Judge` and its types: runs go through it, and this crate never sees how it isolates them.
+morecode-judge.workspace = true
+rust-embed = { version = "8.14", features = ["mime-guess"] }
+serde.workspace = true
+serde_html_form = "0.4"
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+utoipa = "6"
+utoipa-axum = "0.3"
+
+[dev-dependencies]
+http-body-util = "0.1"
+tempfile.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+tower = { version = "0.5", features = ["util"] }
 
 [lints]
 workspace = true

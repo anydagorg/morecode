@@ -75,12 +75,13 @@ impl Machine {
                     .and_then(|list| parse_cpu_list(list.trim()))
             })
         });
-        let cpus_narrowed_by_affinity = mask.as_ref().zip(online.as_ref()).is_some_and(
-            |(mask, online)| {
-                let allowed = online.iter().filter(|cpu| mask.contains(cpu)).count();
-                allowed > 0 && allowed < online.len()
-            },
-        );
+        let cpus_narrowed_by_affinity =
+            mask.as_ref()
+                .zip(online.as_ref())
+                .is_some_and(|(mask, online)| {
+                    let allowed = online.iter().filter(|cpu| mask.contains(cpu)).count();
+                    allowed > 0 && allowed < online.len()
+                });
         let mut cpus = match (mask, online) {
             (Some(mask), Some(online)) => {
                 let both: Vec<usize> = mask

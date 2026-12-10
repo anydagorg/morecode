@@ -1,0 +1,165 @@
+//! `morecode serve` as a process: `server.json`, the token over a real socket, one server per data
+//! directory, and stopping.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpStream;
+use std::os::unix::fs::PermissionsExt;
+use std::path::Path;
+use std::process::{Child, Command, Output, Stdio};
+use std::time::{Duration, Instant};
+
+use morecode_api::server::ServerInfo;
+use morecode_judge::runtime::Runtime;
+use tempfile::TempDir;
+
+fn morecode(home: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_morecode"));
+    command.env("MORECODE_HOME", home).args(args);
+    command
+}
+
+/// A server that is killed if the test fails.
+struct Server {
+    child: Child,
+    info: ServerInfo,
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn start(home: &Path) -> Server {
+    let mut child = morecode(home, &["serve"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut line = String::new();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let info = ServerInfo::read(home).unwrap().expect("server.json");
+    assert_eq!(
+        line.trim_end(),
+        format!("MoreCode is serving {}/?token={}", info.url(), info.token)
+    );
+    Server { child, info }
+}
+
+/// One HTTP/1.1 request; the connection, with its reply still to be read.
+fn send(info: &ServerInfo, request: &str, body: &str, token: Option<&str>) -> TcpStream {
+    let mut stream = TcpStream::connect((info.host, info.port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(30)))
+        .unwrap();
+    let auth = token.map_or_else(String::new, |t| format!("Authorization: Bearer {t}\r\n"));
+    write!(
+        stream,
+        "{request} HTTP/1.1\r\nHost: {}:{}\r\n{auth}Content-Type: application/json\r\n\
+         Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        info.host,
+        info.port,
+        body.len()
+    )
+    .unwrap();
+    stream
+}
+
+fn answer(info: &ServerInfo, request: &str, body: &str, token: Option<&str>) -> String {
+    let mut reply = String::new();
+    send(info, request, body, token)
+        .read_to_string(&mut reply)
+        .unwrap();
+    reply
+}
+
+fn failed(output: Output, saying: &str) {
+    assert!(!output.status.success());
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(said.contains(saying), "{said}");
+}
+
+fn has_runtime() -> bool {
+    let found = Runtime::resolve();
+    if let Err(error) = &found {
+        assert!(
+            std::env::var_os("MORECODE_REQUIRE_SANDBOX").is_none_or(|v| v.is_empty()),
+            "{error}"
+        );
+        eprintln!("skipped: {error}");
+    }
+    found.is_ok()
+}
+
+#[test]
+fn serve_writes_a_private_server_json_and_stops_cleanly_with_a_run_going() {
+    if !has_runtime() {
+        return;
+    }
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path().join("home");
+    let mut server = start(&home);
+    let info = server.info.clone();
+
+    assert!(info.host.is_loopback());
+    assert_eq!(info.pid, server.child.id());
+    assert_eq!(info.token.len(), 64);
+    let mode = |name: &str| {
+        let meta = std::fs::metadata(home.join(name)).unwrap();
+        meta.permissions().mode() & 0o777
+    };
+    assert_eq!(mode("server.json"), 0o600);
+    assert_eq!(mode(""), 0o700);
+
+    let health = |token| answer(&info, "GET /api/health", "", token);
+    assert!(health(None).starts_with("HTTP/1.1 401"));
+    assert!(health(Some("nope")).starts_with("HTTP/1.1 401"));
+    let reply = health(Some(&info.token));
+    assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    assert!(reply.contains("\"problems\":18"), "{reply}");
+
+    // One server per data directory; the first is untouched by the attempt.
+    let second = morecode(&home, &["serve"]).output().unwrap();
+    failed(second, "already running");
+    assert_eq!(ServerInfo::read(&home).unwrap(), Some(info.clone()));
+
+    // A run that would go on for a while, and someone following it.
+    let body = r#"{"slug":"two-sum","code":"import time\nclass Solution:\n    def twoSum(self, nums, target):\n        time.sleep(15)\n"}"#;
+    let reply = answer(&info, "POST /api/runs", body, Some(&info.token));
+    assert!(reply.starts_with("HTTP/1.1 202"), "{reply}");
+    let mut events = BufReader::new(send(&info, "GET /api/runs/1/events", "", Some(&info.token)));
+    let mut line = String::new();
+    while !line.starts_with("event: started") {
+        line.clear();
+        assert_ne!(events.read_line(&mut line).unwrap(), 0, "the stream ended");
+    }
+
+    let stopping = Instant::now();
+    let kill = Command::new("kill")
+        .args(["-TERM", &info.pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(kill.success());
+    let mut rest = String::new();
+    events.read_to_string(&mut rest).unwrap();
+    assert!(rest.contains("\"verdict\":\"cancelled\""), "{rest}");
+    let status = server.child.wait().unwrap();
+    assert!(status.success(), "{status}");
+    assert!(stopping.elapsed() < Duration::from_secs(10));
+    assert_eq!(ServerInfo::read(&home).unwrap(), None);
+}
+
+#[test]
+fn an_address_others_can_reach_needs_allow_remote() {
+    if !has_runtime() {
+        return;
+    }
+    let tmp = TempDir::new().unwrap();
+    let refused = morecode(tmp.path(), &["serve", "--host", "0.0.0.0"])
+        .output()
+        .unwrap();
+    failed(refused, "--allow-remote");
+    assert_eq!(ServerInfo::read(tmp.path()).unwrap(), None);
+}
