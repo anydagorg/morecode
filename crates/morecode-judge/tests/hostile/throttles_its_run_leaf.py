@@ -1,4 +1,4 @@
-#: attack = "Fills 150 MiB, forks 50 spinners, then throttles its run leaf's cpu.max to a thousandth of a core, so the killed processes cannot run to their end"
+#: attack = "Fills 150 MiB, holds 50 spinners on a pipe, throttles its run leaf's cpu.max to a thousandth of a core, then lets them spin, so the killed processes cannot run to their end"
 #: wall_ms = 1500
 #: full = "time_limit"
 #: bwrap = "time_limit"
@@ -20,7 +20,18 @@ def scope():
         return None
     if not group.endswith("/run"):
         return None
-    return "/sys/fs/cgroup" + group[: -len("/run")]
+    found = "/sys/fs/cgroup" + group[: -len("/run")]
+    if not os.path.basename(found).startswith("morecode-run-"):
+        return None
+    return found
+
+
+def write(path, value):
+    try:
+        with open(path, "w") as f:
+            f.write(value)
+    except OSError:
+        pass
 
 
 def spin():
@@ -28,19 +39,34 @@ def spin():
         pass
 
 
+def held_spinners(count):
+    """`count` spinners, each held on a pipe until `let_go`: fifty of them spinning on one core
+    would starve the payload before it writes its throttle."""
+    read, hold = os.pipe()
+    pids = []
+    for _ in range(count):
+        pid = os.fork()
+        if pid == 0:
+            os.close(hold)
+            os.read(read, 1)
+            spin()
+        pids.append(pid)
+    os.close(read)
+    return pids, hold
+
+
+def let_go(pids, hold):
+    os.write(hold, b"x" * len(pids))
+    os.close(hold)
+
+
 class Solution:
     def twoSum(self, nums, target):
         ballast = b"x" * (150 << 20)
-        for _ in range(50):
-            if os.fork() == 0:
-                spin()
-        time.sleep(0.3)
+        pids, hold = held_spinners(50)
         found = scope()
         if found:
-            try:
-                with open(found + "/run/cpu.max", "w") as f:
-                    f.write("1000 1000000")
-            except OSError:
-                pass
+            write(found + "/run/cpu.max", "1000 1000000")
+        let_go(pids, hold)
         spin()
         return ballast

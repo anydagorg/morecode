@@ -14,13 +14,15 @@
 //! Without bubblewrap the payload can reach the scope, which belongs to its user, and `chmod` or
 //! throttle any of its cgroups. Both sides therefore open the `cgroup.kill` files they need before
 //! the payload starts and write them through those descriptors (the keeper on fds 7 and 8, closed
-//! for the payload). Once the scope is killed, nothing in it can act again: both sides then put
-//! back the modes systemd needs and lift every throttle, so that the killed processes can end.
+//! for the payload). Once the scope is killed, its processes act no more, but a system call one of
+//! them was in still completes: both sides then put back the modes systemd needs and lift every
+//! throttle, so that the killed processes can end, and the server lifts them again until the
+//! scope is empty.
 
-use std::ffi::OsString;
+use std::ffi::{CStr, CString, OsString};
 use std::fs;
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Write};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -81,6 +83,7 @@ find "$cg" -type d -exec /bin/sh -c 'for d; do
   echo "max 100000" > "$d/cpu.max"
   echo 100 > "$d/cpu.weight"
   echo 0 > "$d/cpu.idle"
+  echo max > "$d/cpu.uclamp.max"
   echo max > "$d/memory.high"
   while read -r device _; do
     echo "$device rbps=max wbps=max riops=max wiops=max" > "$d/io.max"
@@ -92,6 +95,13 @@ echo 0 > "$cg/cgroup.freeze"
 
 /// How long a cgroup file that answers `EBUSY` is retried.
 const BUSY_FOR: Duration = Duration::from_millis(100);
+
+/// How often [`Run::wait_until_empty`] puts back the modes and lifts the throttles again.
+const LIFT_EVERY: Duration = Duration::from_millis(20);
+
+/// The mode a cgroup directory is given back before the server enters it: its owner may list it,
+/// search it and add to it.
+const UNLOCKED_DIR: RawMode = 0o755;
 
 /// The variables `systemd-run` needs to reach the user manager; nothing else of the server's
 /// environment reaches the scope, and the keeper clears even these for the payload.
@@ -379,9 +389,11 @@ impl Run {
     /// empty, has nothing left to kill.
     ///
     /// Then puts back the modes systemd needs to see the scope empty and remove it, and lifts
-    /// every throttle in the scope, which nothing in it can change again: `cgroup.kill` has sent
-    /// every one of its processes a `SIGKILL` by the time it returns, and a process with a
-    /// `SIGKILL` pending never runs its own code again.
+    /// every throttle in the scope. `cgroup.kill` has sent every one of its processes a `SIGKILL`
+    /// by the time it returns, and a process with a `SIGKILL` pending never runs its own code
+    /// again, but a system call it was already in still completes: a `chmod` or a write of
+    /// `cpu.max` in flight can undo either afterwards. [`wait_until_empty`](Self::wait_until_empty)
+    /// therefore does both again while the scope is populated.
     pub(super) fn kill(&self) -> io::Result<()> {
         let killed = match self.kill.write("1") {
             Err(error) if !gone(&error) => Err(io::Error::new(
@@ -391,31 +403,41 @@ impl Run {
             _ => Ok(()),
         };
         self.restore();
-        if self.populated() {
-            self.lift();
-        }
+        // Even with nothing left: the walk unlocks the cgroups the payload made, which systemd must
+        // enter to remove the scope.
+        self.walk(Walk::Lift);
         killed
     }
 
-    /// Lifts what the payload may have set on any cgroup of the scope to keep its killed
-    /// processes from running to their end: a `cpu.max` of a thousandth of a core, the least
-    /// `cpu.weight`, `cpu.idle`, a low `memory.high`, an `io.max`. A killed process acts on its
-    /// `SIGKILL` only once it runs, so the scope would not empty for a long while.
+    /// Walks the scope and every cgroup below it, the payload's own included. [`Walk::Lift`]
+    /// lifts what the payload may have set on any of them to keep its killed processes from
+    /// running to their end: a `cpu.max` of a thousandth of a core, the least `cpu.weight`,
+    /// `cpu.idle`, a low `memory.high`, an `io.max`. A killed process acts on its `SIGKILL` only
+    /// once it runs, so the scope would not empty for a long while. [`Walk::Remove`] removes the
+    /// cgroups below the scope, deepest first.
     ///
-    /// The walk covers the scope and every cgroup below it, the payload's own included, depth
-    /// first through one descriptor at a time (down by name, back up by `..`), so no depth of
-    /// nesting runs the server out of descriptors. A directory or file the payload locked is
-    /// unlocked first: the server is its owner.
-    fn lift(&self) {
-        let Ok(mut current) =
-            rustix::fs::openat(&self.dirs[2].file, ".", Dir::FLAGS, Mode::empty())
-        else {
+    /// The walk goes depth first through one descriptor at a time (down by name, back up by
+    /// `..`), so no depth of nesting runs the server out of descriptors. Every directory is given
+    /// back its mode before it is entered, listed or left, and a file the payload locked before it
+    /// is written: the server is their owner. A cgroup that cannot be entered is skipped, and a
+    /// parent that cannot be reached by `..` is reached again from the scope, so one subtree never
+    /// ends the walk of the rest.
+    fn walk(&self, walk: Walk) {
+        let scope = &self.dirs[2].file;
+        unlock(scope);
+        let Ok(mut current) = rustix::fs::openat(scope, ".", Dir::FLAGS, Mode::empty()) else {
             return;
         };
-        // The names of the cgroups still to visit, one list per level from the scope down.
-        let mut pending: Vec<Vec<std::ffi::CString>> = Vec::new();
+        // The names from the scope down to `current`.
+        let mut path: Vec<CString> = Vec::new();
+        // The names of the cgroups still to visit, one list per level from the scope down to
+        // `current`'s children.
+        let mut pending: Vec<Vec<CString>> = Vec::new();
         loop {
-            lift_one(&current);
+            unlock(&current);
+            if walk == Walk::Lift {
+                lift_one(&current);
+            }
             pending.push(subdirectories(&current));
             loop {
                 let Some(names) = pending.last_mut() else {
@@ -424,17 +446,30 @@ impl Run {
                 if let Some(name) = names.pop() {
                     if let Some(child) = enter(&current, &name) {
                         current = child;
+                        path.push(name);
                         break;
                     }
                     continue;
                 }
                 pending.pop();
-                if pending.is_empty() {
+                let Some(left) = path.pop() else {
                     return;
-                }
-                match rustix::fs::openat(&current, "..", Dir::FLAGS, Mode::empty()) {
-                    Ok(parent) => current = parent,
-                    Err(_) => return,
+                };
+                let depth = path.len();
+                current = match leave(&current) {
+                    Some(parent) => parent,
+                    None => {
+                        let Some((parent, reached)) = reach(scope, &path) else {
+                            return;
+                        };
+                        path.truncate(reached);
+                        pending.truncate(reached + 1);
+                        parent
+                    }
+                };
+                // Only from its own parent: a cgroup above it may hold one of the same name.
+                if walk == Walk::Remove && path.len() == depth {
+                    let _ = rustix::fs::unlinkat(&current, &left, rustix::fs::AtFlags::REMOVEDIR);
                 }
             }
         }
@@ -468,18 +503,34 @@ impl Run {
         }
     }
 
-    /// Waits up to `wait` for the scope to hold no process, after [`kill`](Self::kill).
+    /// Waits up to `wait` for the scope to hold no process, after [`kill`](Self::kill). Every
+    /// [`LIFT_EVERY`] it puts back the modes and lifts the throttles again, which a system call
+    /// in flight when the scope was killed may have undone.
     pub(super) fn wait_until_empty(&self, wait: Duration) -> io::Result<()> {
         let deadline = Instant::now() + wait;
+        let mut lift_at = Instant::now() + LIFT_EVERY;
         while self.populated() {
-            if Instant::now() >= deadline {
+            let now = Instant::now();
+            if now >= deadline {
                 return Err(io::Error::other(
                     "a process of the run outlived cgroup.kill",
                 ));
             }
+            if now >= lift_at {
+                self.restore();
+                self.walk(Walk::Lift);
+                lift_at = Instant::now() + LIFT_EVERY;
+            }
             std::thread::sleep(Duration::from_millis(1));
         }
+        self.remove();
         Ok(())
+    }
+
+    /// Removes every cgroup below the empty scope, deepest first, for systemd to remove the scope
+    /// itself.
+    fn remove(&self) {
+        self.walk(Walk::Remove);
     }
 
     /// Whether any process is left anywhere in the scope. A scope systemd removed is empty.
@@ -534,7 +585,16 @@ impl Drop for Run {
     }
 }
 
-/// What [`Run::lift`] writes into each cgroup, where the controller is on.
+/// What [`Run::walk`] does to each cgroup.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Walk {
+    /// Lifts its throttles.
+    Lift,
+    /// Removes it, once it is empty and the cgroups below it are removed.
+    Remove,
+}
+
+/// What [`Walk::Lift`] writes into each cgroup, where the controller is on.
 const LIFTED: [(&str, &str); 5] = [
     ("cpu.max", "max 100000"),
     ("cpu.weight", "100"),
@@ -587,26 +647,46 @@ fn write_unlocked(dir: &OwnedFd, file: &str, value: &[u8]) -> io::Result<()> {
     open_unlocked(dir, file, OFlags::WRONLY)?.write_all(value)
 }
 
-/// The cgroup `name` below `dir`, first given back its default mode if the payload took it away.
-fn enter(dir: &OwnedFd, name: &std::ffi::CStr) -> Option<OwnedFd> {
-    let open = || rustix::fs::openat(dir, name, Dir::FLAGS, Mode::empty());
-    match open() {
-        Err(rustix::io::Errno::ACCESS) => {
-            rustix::fs::chmodat(
-                dir,
-                name,
-                Mode::from_raw_mode(0o755),
-                rustix::fs::AtFlags::empty(),
-            )
-            .ok()?;
-            open().ok()
+/// Gives the directory `dir` back the mode the server needs to search and list it. Through the
+/// descriptor, so its mode does not matter.
+fn unlock(dir: &impl AsFd) {
+    let _ = rustix::fs::fchmod(dir, Mode::from_raw_mode(UNLOCKED_DIR));
+}
+
+/// The cgroup `name` below `dir`, given back its mode first, whatever it is: a directory the
+/// payload made readable but not searchable (0400) opens, and then refuses everything inside it.
+fn enter(dir: &OwnedFd, name: &CStr) -> Option<OwnedFd> {
+    let _ = rustix::fs::chmodat(
+        dir,
+        name,
+        Mode::from_raw_mode(UNLOCKED_DIR),
+        rustix::fs::AtFlags::empty(),
+    );
+    rustix::fs::openat(dir, name, Dir::FLAGS, Mode::empty()).ok()
+}
+
+/// The parent of `dir`, a cgroup below the scope, given back its mode first.
+fn leave(dir: &OwnedFd) -> Option<OwnedFd> {
+    unlock(dir);
+    enter(dir, c"..")
+}
+
+/// The deepest cgroup on `path` below `scope` the server can enter, and how many names down it
+/// is: the cgroups below one it cannot enter are left, not the rest of the walk.
+fn reach(scope: &impl AsFd, path: &[CString]) -> Option<(OwnedFd, usize)> {
+    unlock(scope);
+    let mut current = rustix::fs::openat(scope, ".", Dir::FLAGS, Mode::empty()).ok()?;
+    for (depth, name) in path.iter().enumerate() {
+        match enter(&current, name) {
+            Some(child) => current = child,
+            None => return Some((current, depth)),
         }
-        opened => opened.ok(),
     }
+    Some((current, path.len()))
 }
 
 /// The names of the cgroups directly below `dir`.
-fn subdirectories(dir: &OwnedFd) -> Vec<std::ffi::CString> {
+fn subdirectories(dir: &OwnedFd) -> Vec<CString> {
     let Ok(entries) = rustix::io::dup(dir).and_then(rustix::fs::Dir::new) else {
         return Vec::new();
     };

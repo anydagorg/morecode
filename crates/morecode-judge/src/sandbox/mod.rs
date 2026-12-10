@@ -906,8 +906,10 @@ fn watch_keeper(
     // In case the payload moved the keeper out of the scope: it is this server's child and not
     // reaped yet, so its pid is still its own.
     let _ = child.kill();
-    reap(child, GRACE)?;
+    // The scope first: waiting for it lifts the throttles again, which a throttled keeper needs
+    // before it can be reaped.
     run.wait_until_empty(GRACE)?;
+    reap(child, GRACE)?;
     let status = match code {
         Some(code) => Status::Code {
             code,

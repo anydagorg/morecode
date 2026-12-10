@@ -1020,15 +1020,20 @@ fn a_payload_that_throttles_its_scope_still_ends_on_time_and_leaves_nothing() {
     // Only without bubblewrap does the payload see its cgroup, which belongs to its user.
     let sandbox = sandbox.without(Layer::Bubblewrap);
     // Fifty spinners, then a thousandth of a core for them: once killed, they would need minutes
-    // of the wall clock to get the CPU to end.
-    let spin = r#"pids=
+    // of the wall clock to get the CPU to end. They wait on a pipe until the throttle is written:
+    // spinning at once, they would starve the shell that writes it.
+    let spin = r#"gate="${TMPDIR:?}/gate"
+mkfifo "$gate" && exec 6<>"$gate" || exit 8
+pids=
 i=0
 while [ $i -lt 50 ]; do
-  (while :; do :; done) &
+  (read -r _ <&6; while :; do :; done) &
   pids="$pids $!"
   i=$((i + 1))
 done
-sleep 0.3
+"#;
+    let release = r#"i=0
+while [ $i -lt 50 ]; do echo; i=$((i + 1)); done >&6
 "#;
     let own = r#"mkdir "$scope/hog" && echo +cpu > "$scope/hog/cgroup.subtree_control" &&
 mkdir "$scope/hog/spin" || exit 8
@@ -1050,6 +1055,37 @@ for pid in $pids; do echo "$pid" > "$d/cgroup.procs" || exit 8; done
 echo "1000 1000000" > "$d/cpu.max" || exit 8
 chmod 0 "$scope/deep"
 "#;
+    // Readable but not searchable: the directory opens, and then refuses everything inside it.
+    let unsearchable = r#"mkdir "$scope/hog" || exit 8
+for pid in $pids; do echo "$pid" > "$scope/hog/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$scope/hog/cpu.max" || exit 8
+chmod 400 "$scope/hog" || exit 8
+"#;
+    let below_unsearchable = r#"mkdir "$scope/hog" "$scope/hog/in" || exit 8
+for pid in $pids; do echo "$pid" > "$scope/hog/in/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$scope/hog/cpu.max" || exit 8
+chmod 600 "$scope/hog" || exit 8
+"#;
+    let decoys = r#"i=0
+while [ $i -lt 20 ]; do mkdir "$scope/d$i" && chmod 400 "$scope/d$i" || exit 8; i=$((i + 1)); done
+echo "1000 1000000" > "$scope/run/cpu.max" || exit 8
+"#;
+    // Forty writers that never stop throttling: a write in flight when the scope is killed still
+    // completes, after the server's first lift. Every core, and room for them, first.
+    let writers = r#"echo max > "$scope/pids.max" && echo max > "$scope/run/pids.max" &&
+echo "max 100000" > "$scope/cpu.max" && echo "max 100000" > "$scope/run/cpu.max" &&
+mkdir "$scope/hog" || exit 8
+for pid in $pids; do echo "$pid" > "$scope/hog/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$scope/hog/cpu.max" || exit 8
+RELEASE
+i=0
+while [ $i -lt 40 ]; do
+  (while :; do echo "1000 1000000" > "$scope/hog/cpu.max"; done) &
+  i=$((i + 1))
+done
+while :; do echo "1000 1000000" > "$scope/hog/cpu.max"; done
+"#
+    .replace("RELEASE", release);
     // Where the payload throttles its processes.
     let cases = [
         (
@@ -1062,11 +1098,18 @@ chmod 0 "$scope/deep"
         ),
         ("a cgroup of its own", own),
         ("a cgroup a hundred levels down, locked", deep),
+        (
+            "a cgroup of its own, readable but not searchable",
+            unsearchable,
+        ),
+        ("below a cgroup it cannot search", below_unsearchable),
+        ("run, behind twenty unsearchable cgroups", decoys),
+        ("a cgroup forty writers keep throttling", &writers),
     ];
     for (target, throttle) in cases {
         let marker = marker(30);
         let job = sh(&format!(
-            "{FIND_THE_SCOPE}echo \"$scope\"\n{LEAVE_A_SLEEPER}{spin}{throttle}\nwhile :; do :; done\n"
+            "{FIND_THE_SCOPE}echo \"$scope\"\n{LEAVE_A_SLEEPER}{spin}{throttle}\n{release}while :; do :; done\n"
         ))
         .arg("sh")
         .arg(&marker)
