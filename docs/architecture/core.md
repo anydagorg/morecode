@@ -28,7 +28,9 @@ functions on `Store`. The store has no route, command or tool of its own, so it 
 <data dir>/
   morecode.db                              the database (WAL: also -wal and -shm while open)
   backups/morecode-YYYY-MM-DD.db           daily copies of the user tables, newest 7 kept
-  backups/morecode-before-vN-YYYY-MM-DD.db the copy taken before migrating away from version N
+  backups/morecode-before-vN-YYYY-MM-DD-HHMMSS.db
+                                           the copy taken before migrating away from version N
+                                           (UTC; -2, -3… added if the name is taken)
 ```
 
 ### Tables
@@ -62,9 +64,10 @@ settings exist, and their limits (D8), belong to the settings feature.
 2. `journal_mode = WAL`, `synchronous = FULL`, a 10 s busy timeout. SQLite's busy handler does
    not cover the switch to WAL, so when several connections open a new database at once it is
    retried on `SQLITE_BUSY` for up to the same 10 s.
-3. If an existing database needs migrating, write `backups/morecode-before-vN-<date>.db`, then run
-   every pending migration and the `user_version` bump in **one** write transaction, with foreign
-   keys off; `PRAGMA foreign_key_check` runs after each migration, inside the transaction, and a
+3. If an existing database needs migrating, write a fresh
+   `backups/morecode-before-vN-<date>-<HHMMSS>.db` (a new name every time: an existing copy is
+   never reused or overwritten), then run every pending migration and the `user_version` bump in
+   **one** write transaction, with foreign keys off; `PRAGMA foreign_key_check` runs after each migration, inside the transaction, and a
    row left pointing nowhere rolls everything back (`StoreError::ForeignKeyViolation`).
 4. `foreign_keys = ON`.
 5. If any index table is missing, or `index_meta.version` differs from the build's, drop them all

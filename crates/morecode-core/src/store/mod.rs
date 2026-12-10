@@ -179,7 +179,12 @@ impl Store {
         conn.pragma_update(None, "synchronous", "FULL")?;
 
         let pre_migration_backup = if found > 0 && found < LATEST_VERSION {
-            Some(backup::before_migration(&conn, &dir, found, clock.today())?)
+            Some(backup::before_migration(
+                &conn,
+                &dir,
+                found,
+                clock.now_ms(),
+            )?)
         } else {
             None
         };

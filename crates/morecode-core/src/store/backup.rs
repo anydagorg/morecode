@@ -3,8 +3,9 @@
 //! - Daily: `backups/morecode-YYYY-MM-DD.db` (UTC date), at most one a day. Today's and the
 //!   newest [`KEEP_DAILY`] − 1 others are kept, older ones deleted: today's is kept even when a
 //!   wrong clock left copies dated in the future.
-//! - Before a migration: `backups/morecode-before-vN-YYYY-MM-DD.db`, where `N` is the version
-//!   being left. These are never deleted automatically.
+//! - Before a migration: `backups/morecode-before-vN-YYYY-MM-DD-HHMMSS.db` (UTC), where `N` is
+//!   the version being left; `-2`, `-3`… is added if that name is taken. Always a fresh copy,
+//!   never deleted automatically.
 //!
 //! A copy is written to a `.partial` file of its own (named by process id and a counter, so
 //! simultaneous backups never share one), stripped of the index tables (the packs rebuild them),
@@ -61,7 +62,7 @@ impl Store {
         } else {
             // Another call may publish today's copy first; then this one is dropped.
             let partial = write_partial(&self.conn, &self.dir)?;
-            publish(&partial, &dest)?.then_some(dest)
+            publish(&partial, [dest])?
         };
         let others: Vec<_> = self
             .daily_backups()?
@@ -96,21 +97,38 @@ impl Store {
     }
 }
 
-/// Copy the database before migrating away from `version`. Keeps an existing copy of that day.
+/// How many names a pre-migration copy tries before giving up.
+const MAX_NAME_TRIES: u32 = 1000;
+
+/// Copy the database before migrating away from `version`, at `now_ms`. Always a fresh copy,
+/// under a name no other file has.
 pub(crate) fn before_migration(
     conn: &Connection,
     dir: &DataDir,
     version: i64,
-    date: Date,
+    now_ms: i64,
 ) -> Result<PathBuf> {
-    let dest = dir
-        .backups_dir()
-        .join(format!("{PREFIX}before-v{version}-{date}{SUFFIX}"));
-    if !dest.exists() {
-        let partial = write_partial(conn, dir)?;
-        publish(&partial, &dest)?;
-    }
-    Ok(dest)
+    let date = Date::from_unix_ms(now_ms);
+    let seconds = now_ms.div_euclid(1000).rem_euclid(86_400);
+    let stem = format!(
+        "{PREFIX}before-v{version}-{date}-{:02}{:02}{:02}",
+        seconds / 3600,
+        seconds / 60 % 60,
+        seconds % 60
+    );
+    let backups = dir.backups_dir();
+    let names = (1..=MAX_NAME_TRIES).map(|n| match n {
+        1 => backups.join(format!("{stem}{SUFFIX}")),
+        n => backups.join(format!("{stem}-{n}{SUFFIX}")),
+    });
+    let partial = write_partial(conn, dir)?;
+    publish(&partial, names)?.ok_or_else(|| {
+        StoreError::io(
+            "name",
+            backups.join(format!("{stem}{SUFFIX}")),
+            io::Error::new(io::ErrorKind::AlreadyExists, "every name is taken"),
+        )
+    })
 }
 
 /// Write a checked, synced copy of the user data to a new `.partial` file in `backups/`.
@@ -135,10 +153,32 @@ fn write_partial(conn: &Connection, dir: &DataDir) -> Result<PathBuf> {
     }
 }
 
-/// Give `partial` the name `dest`, unless a file has it already; returns whether it did.
-/// `partial` is gone afterwards either way.
-fn publish(partial: &Path, dest: &Path) -> Result<bool> {
-    let published = match fs::hard_link(partial, dest) {
+/// Give `partial` the first of `names` that no file has; returns that name, or `None` when
+/// every one is taken. Never replaces a file. `partial` is gone afterwards either way.
+fn publish(partial: &Path, names: impl IntoIterator<Item = PathBuf>) -> Result<Option<PathBuf>> {
+    let published = names
+        .into_iter()
+        .find_map(|name| match link_new(partial, &name) {
+            Ok(true) => Some(Ok(name)),
+            Ok(false) => None,
+            Err(e) => Some(Err(e)),
+        })
+        .transpose();
+    let removed = remove_if_present(partial);
+    let published = published?;
+    removed?;
+    // Make the new name durable.
+    if let Some(backups) = published.as_deref().and_then(Path::parent) {
+        File::open(backups)
+            .and_then(|d| d.sync_all())
+            .map_err(|e| StoreError::io("sync", backups, e))?;
+    }
+    Ok(published)
+}
+
+/// Give `partial` the name `dest` too, unless a file has it already; returns whether it did.
+fn link_new(partial: &Path, dest: &Path) -> Result<bool> {
+    match fs::hard_link(partial, dest) {
         Ok(()) => Ok(true),
         Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
         // A file system without hard links (FAT, some network ones): rename instead.
@@ -146,16 +186,7 @@ fn publish(partial: &Path, dest: &Path) -> Result<bool> {
             .map(|()| true)
             .map_err(|e| StoreError::io("rename", partial, e)),
         Err(_) => Ok(false),
-    };
-    let removed = remove_if_present(partial);
-    let published = published?;
-    removed?;
-    // Make the new name durable.
-    let backups = dest.parent().unwrap_or(Path::new("."));
-    File::open(backups)
-        .and_then(|d| d.sync_all())
-        .map_err(|e| StoreError::io("sync", backups, e))?;
-    Ok(published)
+    }
 }
 
 /// The pause before trying a busy or locked backup again.
@@ -220,38 +251,49 @@ mod tests {
     use crate::store::ManualClock;
     use std::sync::Arc;
 
+    fn draft_in(path: &Path) -> String {
+        Connection::open(path)
+            .unwrap()
+            .query_row("SELECT code FROM drafts", [], |row| row.get(0))
+            .unwrap()
+    }
+
     #[test]
-    fn a_pre_migration_copy_is_written_once_and_never_counted_as_daily() {
+    fn every_pre_migration_copy_is_fresh_and_none_is_overwritten() {
         let tmp = tempfile::TempDir::new().unwrap();
         let date = Date::new(2026, 12, 10).unwrap();
         let store =
             Store::open_with_clock(DataDir::new(tmp.path()), Arc::new(ManualClock::at(date)))
                 .unwrap();
+        let at = date.unix_ms() + ((13 * 60 + 4) * 60 + 5) * 1000 + 678;
+        let backups = tmp.path().join("backups");
+
         store.save_draft("a", "python", "first").unwrap();
-
-        let path = before_migration(&store.conn, &store.dir, 1, date).unwrap();
+        let first = before_migration(&store.conn, &store.dir, 1, at).unwrap();
         assert_eq!(
-            path,
-            tmp.path().join("backups/morecode-before-v1-2026-12-10.db")
+            first,
+            backups.join("morecode-before-v1-2026-12-10-130405.db")
         );
+        let first_bytes = fs::read(&first).unwrap();
+
         store.save_draft("a", "python", "second").unwrap();
-        let bytes = fs::read(&path).unwrap();
+        let second = before_migration(&store.conn, &store.dir, 1, at).unwrap();
         assert_eq!(
-            before_migration(&store.conn, &store.dir, 1, date).unwrap(),
-            path
+            second,
+            backups.join("morecode-before-v1-2026-12-10-130405-2.db")
         );
+        store.save_draft("a", "python", "third").unwrap();
+        let third = before_migration(&store.conn, &store.dir, 1, at + 1000).unwrap();
         assert_eq!(
-            fs::read(&path).unwrap(),
-            bytes,
-            "an existing copy is kept as it was"
+            third,
+            backups.join("morecode-before-v1-2026-12-10-130406.db")
         );
-        assert_eq!(store.daily_backups().unwrap(), vec![]);
 
-        let copy = Connection::open(&path).unwrap();
-        let code: String = copy
-            .query_row("SELECT code FROM drafts", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(code, "first");
+        assert_eq!(fs::read(&first).unwrap(), first_bytes, "never overwritten");
+        assert_eq!(draft_in(&first), "first");
+        assert_eq!(draft_in(&second), "second", "a fresh copy, not the old one");
+        assert_eq!(draft_in(&third), "third");
+        assert_eq!(store.daily_backups().unwrap(), vec![]);
     }
 
     #[test]
@@ -261,7 +303,8 @@ mod tests {
             Date::new(2026, 12, 10)
         );
         for other in [
-            "morecode-before-v1-2026-12-10.db",
+            "morecode-before-v1-2026-12-10-130405.db",
+            "morecode-12345-0.partial",
             "morecode-2026-12-10.db.partial",
             "morecode-2026-12-10.db-wal",
             "morecode-2026-02-30.db",
