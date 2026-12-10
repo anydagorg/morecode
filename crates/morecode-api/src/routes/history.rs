@@ -1,0 +1,180 @@
+//! Past Runs and Submits.
+
+use axum::Json;
+use axum::extract::State;
+use morecode_core::progress;
+use morecode_core::store;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use utoipa::{IntoParams, ToSchema};
+
+use crate::error::{ApiError, ApiPath, ApiQuery, Failures};
+use crate::events::Verdict;
+use crate::state::AppState;
+
+/// How many are listed when `limit` is left out.
+const DEFAULT_LIMIT: u32 = 100;
+
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Mode {
+    Run,
+    Submit,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Submission {
+    id: i64,
+    slug: String,
+    language: String,
+    mode: Mode,
+    #[schema(value_type = Verdict)]
+    verdict: String,
+    passed: u32,
+    total: u32,
+    #[schema(required = true)]
+    runtime_ns: Option<u64>,
+    #[schema(required = true)]
+    memory_kb: Option<u64>,
+    /// Why no case ran.
+    #[schema(required = true)]
+    error: Option<String>,
+    /// Milliseconds since the Unix epoch.
+    created_at: i64,
+}
+
+impl From<store::Submission> for Submission {
+    fn from(of: store::Submission) -> Self {
+        Self {
+            id: of.id,
+            slug: of.slug,
+            language: of.language,
+            mode: match of.mode {
+                store::Mode::Run => Mode::Run,
+                store::Mode::Submit => Mode::Submit,
+            },
+            verdict: of.verdict,
+            passed: of.passed,
+            total: of.total,
+            runtime_ns: of.runtime_ns,
+            memory_kb: of.memory_kb,
+            error: of.error,
+            created_at: of.created_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct SubmissionCase {
+    /// The case's position in the run, from 0: what `case keep` takes.
+    index: usize,
+    /// `pack:3` or `custom:7`.
+    name: String,
+    #[schema(value_type = Verdict)]
+    verdict: String,
+    #[schema(required = true)]
+    time_ns: Option<u64>,
+    /// One value per parameter.
+    #[schema(required = true)]
+    input: Option<Value>,
+    #[schema(required = true)]
+    expected: Option<Value>,
+    #[schema(required = true)]
+    output: Option<Value>,
+    #[schema(required = true)]
+    stderr: Option<String>,
+}
+
+/// A stored value as JSON; text that is not JSON stays text.
+fn json(text: String) -> Value {
+    serde_json::from_str(&text).unwrap_or(Value::String(text))
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct SubmissionDetail {
+    #[serde(flatten)]
+    submission: Submission,
+    code: String,
+    cases: Vec<SubmissionCase>,
+}
+
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct History {
+    /// Only this problem's.
+    slug: Option<String>,
+    /// The newest this many; 100 when left out.
+    limit: Option<u32>,
+}
+
+#[utoipa::path(
+    get, path = "/api/submissions", operation_id = "listSubmissions", tag = "history",
+    summary = "List past Runs and Submits, newest first",
+    params(History),
+    responses((status = 200, description = "Newest first", body = Vec<Submission>), Failures),
+)]
+pub(crate) async fn list(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<History>,
+) -> Result<Json<Vec<Submission>>, ApiError> {
+    let found = state
+        .blocking(move |app| {
+            let limit = Some(query.limit.unwrap_or(DEFAULT_LIMIT));
+            let slug = query.slug.as_deref();
+            let found = app.store(|store| progress::history(store, slug, limit))?;
+            // A problem that left its pack keeps its history; a slug with neither is a mistake.
+            if let Some(slug) = slug
+                && found.is_empty()
+            {
+                app.require(slug)?;
+            }
+            Ok(found)
+        })
+        .await?;
+    Ok(Json(found.into_iter().map(Into::into).collect()))
+}
+
+#[utoipa::path(
+    get, path = "/api/submissions/{id}", operation_id = "getSubmission", tag = "history",
+    summary = "Read one submission with its code and cases",
+    params(("id" = i64, Path)),
+    responses((status = 200, description = "The submission", body = SubmissionDetail), Failures),
+)]
+pub(crate) async fn get_one(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<String>,
+) -> Result<Json<SubmissionDetail>, ApiError> {
+    let unknown = format!("there is no submission `{id}`");
+    let unknown = move || ApiError::not_found("unknown_submission", unknown);
+    let Ok(id) = id.parse::<i64>() else {
+        return Err(unknown());
+    };
+    let detail = state
+        .blocking(move |app| {
+            app.store(|store| progress::submission(store, id))?
+                .ok_or_else(unknown)
+        })
+        .await?;
+    let mut submission = detail.submission;
+    let code = std::mem::take(&mut submission.code);
+    Ok(Json(SubmissionDetail {
+        submission: submission.into(),
+        code,
+        cases: detail
+            .cases
+            .into_iter()
+            .enumerate()
+            .map(|(index, case)| SubmissionCase {
+                index,
+                name: case.name,
+                verdict: case.verdict,
+                time_ns: case.time_ns,
+                input: case.input.map(json),
+                expected: case.expected.map(json),
+                output: case.output.map(json),
+                stderr: case.stderr,
+            })
+            .collect(),
+    }))
+}

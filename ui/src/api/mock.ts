@@ -31,6 +31,7 @@ function problems(): Schemas["ProblemSummary"][] {
   return [
     {
       slug: "two-sum",
+      pack: "starter",
       title: "Two Sum",
       difficulty: "easy",
       topics: ["Arrays & Hashing"],
@@ -40,6 +41,7 @@ function problems(): Schemas["ProblemSummary"][] {
     },
     {
       slug: "longest-substring",
+      pack: "starter",
       title: "Longest Substring Without Repeating Characters",
       difficulty: "medium",
       topics: ["Sliding Window"],
@@ -49,10 +51,11 @@ function problems(): Schemas["ProblemSummary"][] {
     },
     {
       slug: "merge-k-sorted-lists",
+      pack: "starter",
       title: "Merge k Sorted Lists",
       difficulty: "hard",
       topics: ["Linked List"],
-      status: "not_started",
+      status: "todo",
       starred: false,
       best_runtime_ns: null,
     },

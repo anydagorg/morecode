@@ -179,6 +179,12 @@ A custom case is checked against the problem's signature when it is added
 `input` is the JSON array of arguments, `expected` one JSON value. Under the `custom` checker,
 `expected` is any JSON. A bad case is refused with every reason, and nothing is stored.
 
+A case may come without an `expected` value: the judge takes it from the reference solution. Under
+the `custom` checker that needs the problem's `check.py` to define `expected`
+([`content.md`](content.md#checkpy)); when it does not (`Problem::derives_expected`, a text check:
+core runs no Python), `add_case` and `keep_case` refuse a case without one (`CaseError::Invalid`,
+the reason naming the problem's checker).
+
 `keep_case` copies a failing case of a recorded Run or Submit, with the `expected` the run recorded,
 if any. That reads `submission_cases`, so whoever records a run writes each case's `input` as the
 whole JSON array of arguments and its `expected` (from the pack or the reference) as one JSON value,
@@ -187,13 +193,13 @@ neither of them cut short.
 `run_cases(store, problem)` gives a Run its cases: the problem's examples in the order it names
 them, then the custom cases, oldest first. Each is a `RunCase` whose `source.name()` (`pack:3`,
 `custom:7`) is the name to record its result under. A custom case that no longer fits a changed
-signature is not run: it is returned in `skipped` with the reason, and stays stored.
+problem (its signature, or a `check.py` that lost its `expected` while the case has no value) is not
+run: it is returned in `skipped` with the reason, and stays stored.
 
 ### What the doors expose
 
-None of these has a route, command or tool yet: #16 (API), #23 (CLI) and #24 (MCP) add them and mark
-`docs/parity.json`. A route should answer "unknown problem" itself (`Catalog::problem`) where the
-function takes only a slug.
+The [routes](api.md) are built on these; #23 (CLI) and #24 (MCP) add the other two doors. A route
+answers "unknown problem" itself (`Catalog::contains`) where the function takes only a slug.
 
 | `parity.json` feature | Functions in `progress` |
 |---|---|
@@ -203,7 +209,45 @@ function takes only a slug.
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
-| none yet | `add_time_spent`, `time_spent`, in whole seconds, saturating |
+| `time` | `add_time_spent`, `time_spent`, in whole seconds, saturating |
+
+## Calibration
+
+Module `morecode_core::calibration` keeps what the judge measured
+([`judge.md`](judge.md#calibration)) in the settings table. It runs nothing and computes no limit.
+
+| Setting | Value |
+|---|---|
+| `calibration` | the machine's part of `morecode_judge::calibration::Calibration`: `environment`, `benchmark_ns`, `speed_factor` |
+| `reference_time.<slug>` | that problem's `ReferenceTime`: `key`, `runtime_ns`, `overhead_ns` |
+
+`load(store)` puts them together (`None` without a readable `calibration`; an unreadable time is
+skipped), `save(store, &calibration)` writes all of them in one transaction, and
+`save_reference(store, slug, &time)` adds one problem timed later. Times of problems a save does
+not have are left: each says what it was measured on, so a stale one is never used. These two kinds
+of key are not user settings: a settings door shows and sets only its own keys.
+
+The `calibrate` feature of `parity.json` has no route, command or tool yet (#16, #23, #24). What
+they build is one scheduler job, which takes every worker by reserving the whole budget:
+
+```rust
+let budget = scheduler.snapshot().limits.memory_budget_mb;
+scheduler.submit(budget, move |ctx| {
+    let token = ctx.cancel_token().clone();
+    let cancel = CancelFn(move || token.is_cancelled());
+    let control = Control { cancel: &cancel, cores: ctx.cores() };
+    match judge.calibrate(&problems, budget, &control, &mut |progress| { /* report it */ }) {
+        Ok(done) => { /* calibration::save(&store, &done.calibration), report done.failed */ }
+        Err(error) => { /* report it: cancelled, or the installation's fault */ }
+    }
+})?;
+```
+
+A server does this at start-up when `load` gives nothing or `is_current(&judge.environment()?)` is
+false, and on demand. For a Run or Submit it takes the limits from
+`calibration.limits(&problem, cases)` (timing a problem that has no `reference(&problem)` first,
+with `Judge::time_reference` and `save_reference`), and records `calibration.ref_ratio(&request,
+&summary)` with the submission.
 
 ## Resources and the scheduler
 
@@ -231,11 +275,11 @@ limit beyond the v1 files above. cgroup v1 is read only at the controller's moun
 v1 container; a process in a nested v1 cgroup on a host is not limited by it. `cpu_limited_by_cgroup()`
 and `memory_limited_by_cgroup()` say whether a cgroup lowered the value, for the machine page.
 
-**For the runner (#9):** a CPU quota is a share of time, not a set of CPUs, so a quota-limited
+**Pinning:** `Machine::pins_runs()` is true only when the affinity mask leaves out online CPUs
+(`cpus_narrowed_by_affinity`, a cpuset) and no CPU quota applies. A CPU quota is a share of time, not a set of CPUs, so a quota-limited
 container keeps the lowest ids of its mask. Two containers on one host, each with `--cpus 2` and
 no cpuset, both assign runs to CPUs 0 and 1: pinning to the assigned cores would make them
-compete for the same two CPUs while the others idle. Pin only when the mask itself was narrowed
-(a cpuset), or not at all under a quota.
+compete for the same two CPUs while the others idle.
 
 - `max_workers` = cores.
 - `max_memory_mb` = memory − 2048 (`SYSTEM_RESERVE_MB`), at least 1024 (`MIN_MAX_MEMORY_MB`),

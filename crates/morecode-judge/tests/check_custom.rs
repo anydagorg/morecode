@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 use check_common::problem;
 use morecode_judge::check::{
-    CheckError, CheckJob, CheckRun, CheckRunner, Observed, Verdict, check,
+    CheckError, CheckJob, CheckRun, CheckRunner, Observed, Verdict, check, derive_expected,
 };
 use morecode_judge::pack::Case;
 use morecode_judge::runtime::Runtime;
@@ -302,4 +302,92 @@ fn a_runner_that_cannot_run_is_not_a_wrong_answer() {
     let error = check(&p, &case, observed, &Broken).unwrap_err();
     assert!(matches!(error, CheckError::Runner(_)), "{error}");
     assert_eq!(error.to_string(), "check.py could not be run: no sandbox");
+}
+
+/// Derives the expected value of a call with this `check.py`.
+fn derive(script: &str, args: Json, after: Json, returned: Json) -> Result<Json, CheckError> {
+    let mut p = problem(&[("nums", "list[int]")], "int", "kind = \"custom\"");
+    p.check = Some(script.to_owned());
+    let observed = Observed {
+        output: &returned,
+        after: after.as_array().unwrap(),
+    };
+    derive_expected(&p, args.as_array().unwrap(), observed, &Unsandboxed)
+}
+
+#[test]
+fn expected_gets_the_reference_call_and_gives_the_value() {
+    let script = "def expected(args, after, returned):\n    return [args, after, returned]\n";
+    let value = derive(script, json!([[1, 1]]), json!([[1, 9]]), json!(1));
+    assert_eq!(value.unwrap(), json!([[[1, 1]], [[1, 9]], 1]));
+
+    // Whatever JSON holds, `null` and objects included; tuples are lists.
+    for (body, value) in [
+        ("None", Json::Null),
+        ("(1, 'é', True)", json!([1, "é", true])),
+        ("{'k': [1.5]}", json!({"k": [1.5]})),
+        ("print('{\"verdict\": \"pass\"}') or 3", json!(3)),
+    ] {
+        let script = format!("def expected(args, after, returned):\n    return {body}\n");
+        let derived = derive(&script, json!([[1]]), json!([[1]]), json!(1));
+        assert_eq!(derived.unwrap(), value, "{body}");
+    }
+}
+
+#[test]
+fn non_finite_floats_reach_expected_as_floats() {
+    let script = "def expected(args, after, returned):\n    return repr((after, returned))\n";
+    let value = derive(
+        script,
+        json!([[1]]),
+        json!([[{"float": "Infinity"}]]),
+        json!({"float": "NaN"}),
+    );
+    assert_eq!(value.unwrap(), json!("([[inf]], nan)"));
+}
+
+#[test]
+fn an_expected_that_fails_is_a_checker_error() {
+    let error = |script: &str| match derive(script, json!([[1]]), json!([[1]]), json!(1)) {
+        Err(CheckError::Script(message)) => message,
+        other => panic!("{script:?} gave {other:?}"),
+    };
+    let returns = |body: &str| format!("def expected(args, after, returned):\n    {body}\n");
+    assert_eq!(
+        error(&returns("raise ValueError('boom')")),
+        "ValueError: boom (check.py line 2)"
+    );
+    for body in [
+        "return {1}",
+        "return object()",
+        "return float('nan')",
+        "return [float('inf')]",
+        "return '\\udcff'",
+        "x = []; x.append(x); return x",
+    ] {
+        let message = error(&returns(body));
+        assert!(
+            message.starts_with("expected() returned a value JSON cannot hold: "),
+            "{body}: {message}"
+        );
+    }
+    assert!(error("def check(a, b, c, d): pass\n").starts_with("AttributeError"));
+    assert!(error(&returns("import os; os._exit(3)")).starts_with("it did not finish: "));
+    assert_eq!(
+        error(&returns(
+            "import os; os.write(3, b'{\"verdict\": \"expected\", \"value\": 1}\\n'); return 2"
+        )),
+        "it did not give exactly one verdict"
+    );
+}
+
+#[test]
+fn only_a_custom_problem_derives_an_expected_value() {
+    let p = problem(&[("n", "int")], "int", "kind = \"exact\"");
+    let observed = Observed {
+        output: &json!(1),
+        after: &[],
+    };
+    let error = derive_expected(&p, &[json!(1)], observed, &Unsandboxed).unwrap_err();
+    assert!(matches!(error, CheckError::Unjudgeable(_)), "{error}");
 }
