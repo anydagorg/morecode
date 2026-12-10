@@ -1,0 +1,13 @@
+title = "Car Fleet"
+difficulty = "Medium"
+topics = ["Stack"]
+video = "https://www.youtube.com/watch?v=Pr6T-3yB9RM"
+
+[signature]
+method = "carFleet"
+returns = "int"
+params = [
+  { name = "target", type = "int" },
+  { name = "position", type = "list[int]" },
+  { name = "speed", type = "list[int]" },
+]
