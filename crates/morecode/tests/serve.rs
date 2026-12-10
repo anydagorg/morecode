@@ -152,6 +152,65 @@ fn serve_writes_a_private_server_json_and_stops_cleanly_with_a_run_going() {
 }
 
 #[test]
+fn a_backup_that_fails_is_a_warning_and_the_server_keeps_serving() {
+    if !has_runtime() {
+        return;
+    }
+    let tmp = TempDir::new().unwrap();
+    let backups = tmp.path().join("backups");
+    std::fs::create_dir(&backups).unwrap();
+    std::fs::set_permissions(&backups, std::fs::Permissions::from_mode(0o500)).unwrap();
+    if std::fs::write(backups.join("probe"), "").is_ok() {
+        // Root writes anywhere, so nothing can be made to fail this way.
+        eprintln!("skipped: a read-only directory is writable here");
+        return;
+    }
+
+    let mut child = morecode(tmp.path(), &["serve"])
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let mut said = BufReader::new(child.stdout.take().unwrap());
+    // Owns the child from here, so a failed assertion kills it.
+    let mut line = String::new();
+    said.read_line(&mut line).unwrap();
+    let server = Server {
+        child,
+        info: ServerInfo::read(tmp.path()).unwrap().expect("server.json"),
+    };
+
+    let (found, warned) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut log = Vec::new();
+        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            let warning = line.contains("warning: could not back up your data");
+            log.push(line);
+            if warning {
+                let _ = found.send(log);
+                return;
+            }
+        }
+    });
+    let log = warned
+        .recv_timeout(Duration::from_secs(30))
+        .expect("a warning");
+    assert!(
+        log.iter()
+            .any(|line| line.contains("opened the database: new, at schema version")),
+        "{log:?}"
+    );
+    let reply = answer(
+        &server.info,
+        "GET /api/health",
+        "",
+        Some(&server.info.token),
+    );
+    assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+}
+
+#[test]
 fn an_address_others_can_reach_needs_allow_remote() {
     if !has_runtime() {
         return;

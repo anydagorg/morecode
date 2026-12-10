@@ -62,6 +62,7 @@ async fn a_submitted_two_sum_streams_its_cases_then_finished_and_is_solved() {
     assert_eq!(detail["code"], TWO_SUM);
     assert_eq!(detail["cases"].as_array().unwrap().len(), 15);
     assert_eq!(detail["cases"][0]["input"], json!([[3, 7, 11, 25], 10]));
+    assert_eq!(detail["cases"][0]["message"], Value::Null, "it passed");
     assert_eq!(detail["runtime_ns"], finished["runtime_ns"]);
 
     let problem = server.read("/api/problems/two-sum").await;
@@ -177,6 +178,48 @@ async fn cases_and_submissions_that_do_not_fit_are_refused() {
         let answer = server.request(method, path, None).await;
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{path}");
         assert_eq!(answer.code(), "unknown_run");
+    }
+}
+
+#[tokio::test]
+async fn the_history_says_why_a_case_failed() {
+    let Some(server) = server() else { return };
+    let raises = "class Solution:
+    def twoSum(self, nums, target):
+        return nums[100]
+";
+    // The checker rejects it: every list in the pack's first case has values to keep.
+    let keeps_nothing = "class Solution:
+    def removeDuplicates(self, nums):
+        return 0
+";
+    for (slug, code, verdict, why) in [
+        (
+            "two-sum",
+            raises,
+            "runtime_error",
+            "IndexError: list index out of range",
+        ),
+        (
+            "remove-duplicates-from-sorted-array",
+            keeps_nothing,
+            "wrong_answer",
+            "returned k = 0, expected ",
+        ),
+    ] {
+        let id = server.queue("/api/submissions", slug, code).await;
+        let events = server.events(id).await;
+        let live = &events.iter().find(|e| e.name == "case").unwrap().data;
+        let finished = &events.last().unwrap().data;
+        assert_eq!(finished["verdict"], verdict, "{finished}");
+        let submission = finished["submission"].as_i64().expect("recorded");
+
+        let detail = server.read(&format!("/api/submissions/{submission}")).await;
+        let case = &detail["cases"][0];
+        assert_eq!(case["verdict"], verdict, "{case}");
+        let message = case["message"].as_str().expect("a message");
+        assert!(message.contains(why), "{message}");
+        assert_eq!(case["message"], live["message"], "as the run said it");
     }
 }
 

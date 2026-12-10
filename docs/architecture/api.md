@@ -23,6 +23,9 @@ morecode serve [--port N] [--host ADDR] [--allow-remote]
 and runs until `SIGINT` or `SIGTERM`: then it removes `server.json`, cancels every run (their event
 streams end with `finished`) and exits, waiting at most 5 s.
 
+On stderr it says what [opening the database](core.md#opening) did, and it keeps a
+[daily backup](core.md#when-serve-backs-up) of the user data while it runs.
+
 In the [data directory](core.md#where-the-data-lives):
 
 | File | What |
@@ -82,11 +85,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
+- `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
+  `null` for a case that passed or was recorded before messages were kept.
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
-  what the editor counts; format answers the formatted code, or 422 `syntax_error`. Both are
-  `landed` for REST only: the CLI and MCP doors come with #23 and #24.
-  `POST /api/machine/calibration` comes with calibration (#15).
+  what the editor counts; format answers the formatted code, or 422 `syntax_error`.
+  `POST /api/machine/calibration` comes with calibration (#87).
 
 ### One declaration
 
