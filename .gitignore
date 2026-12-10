@@ -2,7 +2,7 @@ target/
 node_modules/
 dist/
 out/
-/runtime/
+/runtime
 /runtime-*/
 *.local
 .env
@@ -14,4 +14,4 @@ out/
 test-results/
 playwright-report/
 
-/.cache/
+/.cache
