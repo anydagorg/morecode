@@ -24,6 +24,7 @@ python=runtime/python/bin/python3
   exit 1
 }
 step "$python" -I -B scripts/test_starter_tools.py
+step "$python" -I -B scripts/content/test_content_tools.py
 
 cd ui
 [ -d node_modules ] || step npm ci

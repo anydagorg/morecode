@@ -14,6 +14,7 @@
 //!     starter.py               what the editor starts with
 //!     check.py                 only with the `custom` checker
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
+//!     *.png, *.svg, …          optional images the Markdown shows, by relative path
 //! ```
 //!
 //! [`load`] reads a pack and [`validate`] lists everything wrong with one; [`load_partial`] reads
@@ -21,6 +22,7 @@
 //! full example, in `docs/architecture/content.md`.
 
 mod case;
+mod image;
 mod load;
 mod manifest;
 mod meta;
@@ -29,6 +31,7 @@ mod types;
 mod value;
 
 pub use case::{Case, TypedCase};
+pub use image::{Image, MAX_IMAGE_BYTES, image_references, read_image};
 pub use load::{
     Diagnostic, Pack, Problem, case_file_name, load, load_partial, load_problem, validate,
 };
