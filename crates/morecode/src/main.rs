@@ -37,6 +37,7 @@ fn main() -> ExitCode {
             allow_remote,
         }) => serve(port, host, allow_remote),
         Some(Command::Doctor) => doctor(json),
+        Some(Command::Mcp) => mcp(),
         Some(command) => commands::execute(command, json).unwrap_or_else(|failure| {
             if json {
                 eprintln!("{}", failure.to_json());
@@ -46,6 +47,17 @@ fn main() -> ExitCode {
             ExitCode::from(commands::FAILED)
         }),
         None => ExitCode::SUCCESS,
+    }
+}
+
+/// Its standard output carries the protocol, so only stderr may be written to.
+fn mcp() -> ExitCode {
+    match morecode::mcp::serve() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("morecode: {error}");
+            ExitCode::FAILURE
+        }
     }
 }
 

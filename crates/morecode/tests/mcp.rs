@@ -1,0 +1,667 @@
+//! `morecode mcp` as an agent's client sees it: JSON-RPC on stdin and stdout, against a server on a
+//! temporary data directory, which the first tool call starts.
+//!
+//! The server needs the bundled runtime. Without it those tests are skipped with the reason on
+//! stderr; `MORECODE_REQUIRE_SANDBOX` turns the skip into a failure, as in the judge's tests.
+
+use std::collections::{BTreeSet, HashMap};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::Path;
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use morecode_api::server::ServerInfo;
+use morecode_judge::runtime::Runtime;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+const TWO_SUM: &str = "class Solution:
+    def twoSum(self, nums, target):
+        seen = {}
+        for i, x in enumerate(nums):
+            if target - x in seen:
+                return [seen[target - x], i]
+            seen[x] = i
+";
+
+/// Right only when the answer is the first two positions: not for the second example.
+const FIRST_TWO: &str = "class Solution:
+    def twoSum(self, nums, target):
+        return [0, 1]
+";
+
+const ASLEEP: &str = "import time
+class Solution:
+    def twoSum(self, nums, target):
+        time.sleep(60)
+";
+
+const MERGE_INTERVALS: &str = "class Solution:
+    def merge(self, intervals):
+        merged = []
+        for start, end in sorted(intervals):
+            if merged and start <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], end)
+            else:
+                merged.append([start, end])
+        return merged
+";
+
+/// How long one answer may take: a Submit, with a server to start first.
+const PATIENCE: Duration = Duration::from_secs(120);
+
+fn has_runtime() -> bool {
+    let found = Runtime::resolve();
+    if let Err(error) = &found {
+        assert!(
+            std::env::var_os("MORECODE_REQUIRE_SANDBOX").is_none_or(|v| v.is_empty()),
+            "{error}"
+        );
+        eprintln!("skipped: {error}");
+    }
+    found.is_ok()
+}
+
+/// A data directory, and whatever server was started on it, stopped at the end.
+struct Home {
+    dir: TempDir,
+}
+
+impl Home {
+    fn new() -> Self {
+        Self {
+            dir: TempDir::new().unwrap(),
+        }
+    }
+
+    fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
+    fn server(&self) -> Option<ServerInfo> {
+        ServerInfo::read(self.path()).ok().flatten()
+    }
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let Some(info) = self.server() else { return };
+        // A stand-in server of a test is this very process.
+        if info.pid == std::process::id() {
+            return;
+        }
+        let _ = Command::new("kill")
+            .args(["-TERM", &info.pid.to_string()])
+            .status();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.server().is_some() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+/// An MCP client of one `morecode mcp` process.
+struct Mcp {
+    child: Child,
+    stdin: Option<ChildStdin>,
+    /// Every line of its stdout, which must all be protocol messages.
+    messages: Receiver<Value>,
+    /// Answers read while waiting for another.
+    early: HashMap<u64, Value>,
+    next: u64,
+}
+
+impl Drop for Mcp {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+impl Mcp {
+    /// A process on `home`, past the handshake.
+    fn start(home: &Home) -> (Self, Value) {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_morecode"))
+            .env("MORECODE_HOME", home.path())
+            .arg("mcp")
+            .current_dir(home.path())
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let stdout = BufReader::new(child.stdout.take().unwrap());
+        let (sender, messages) = mpsc::channel();
+        thread::spawn(move || {
+            for line in stdout.lines() {
+                let line = line.unwrap();
+                let message = serde_json::from_str(&line)
+                    .unwrap_or_else(|error| panic!("not a message: {error}: {line:?}"));
+                if sender.send(message).is_err() {
+                    break;
+                }
+            }
+        });
+        let mut mcp = Self {
+            stdin: child.stdin.take(),
+            child,
+            messages,
+            early: HashMap::new(),
+            next: 0,
+        };
+        let id = mcp.request(
+            "initialize",
+            json!({
+                "protocolVersion": "2025-06-18",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "0"},
+            }),
+        );
+        let initialized = mcp.response(id)["result"].clone();
+        mcp.send(json!({"jsonrpc": "2.0", "method": "notifications/initialized"}));
+        (mcp, initialized)
+    }
+
+    fn send(&mut self, message: Value) {
+        let stdin = self.stdin.as_mut().unwrap();
+        writeln!(stdin, "{message}").unwrap();
+        stdin.flush().unwrap();
+    }
+
+    /// Sends a request and gives its id, without waiting.
+    fn request(&mut self, method: &str, params: Value) -> u64 {
+        self.next += 1;
+        let id = self.next;
+        self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
+        id
+    }
+
+    fn response(&mut self, id: u64) -> Value {
+        loop {
+            if let Some(response) = self.early.remove(&id) {
+                return response;
+            }
+            let message = self.messages.recv_timeout(PATIENCE).expect("an answer");
+            if let Some(answered) = message["id"].as_u64() {
+                self.early.insert(answered, message);
+            }
+        }
+    }
+
+    fn start_call(&mut self, tool: &str, arguments: Value) -> u64 {
+        self.request("tools/call", json!({"name": tool, "arguments": arguments}))
+    }
+
+    /// What a call answered: whether it is an error, and its JSON.
+    fn finish_call(&mut self, id: u64) -> (bool, Value) {
+        let response = self.response(id);
+        let result = &response["result"];
+        let text = result["content"][0]["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{response}"));
+        let value = serde_json::from_str(text).unwrap_or_else(|_| Value::from(text));
+        (result["isError"] == true, value)
+    }
+
+    fn call(&mut self, tool: &str, arguments: Value) -> (bool, Value) {
+        let id = self.start_call(tool, arguments);
+        self.finish_call(id)
+    }
+
+    /// A call that must succeed.
+    fn ok(&mut self, tool: &str, arguments: Value) -> Value {
+        let (is_error, value) = self.call(tool, arguments.clone());
+        assert!(!is_error, "{tool} {arguments}: {value}");
+        value
+    }
+
+    /// The `{code, message}` of a call that must be refused.
+    fn refused(&mut self, tool: &str, arguments: Value) -> Value {
+        let (is_error, value) = self.call(tool, arguments.clone());
+        assert!(is_error, "{tool} {arguments}: {value}");
+        value
+    }
+
+    /// Closes stdin, as a client does when it is done: the process ends, and so does its output,
+    /// which the server it started must not be holding open.
+    fn close(mut self) {
+        drop(self.stdin.take());
+        loop {
+            match self.messages.recv_timeout(Duration::from_secs(10)) {
+                Ok(_) => {}
+                Err(RecvTimeoutError::Disconnected) => break,
+                Err(RecvTimeoutError::Timeout) => panic!("stdout stayed open"),
+            }
+        }
+        assert!(self.child.wait().unwrap().success());
+    }
+}
+
+fn slugs(problems: &Value) -> Vec<&str> {
+    problems
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|problem| problem["slug"].as_str().unwrap())
+        .collect()
+}
+
+fn wait_until(what: &str, mut done: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !done() {
+        assert!(Instant::now() < deadline, "{what}");
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn the_tools_are_those_of_the_parity_file_with_schemas_and_descriptions() {
+    let home = Home::new();
+    let (mut mcp, initialized) = Mcp::start(&home);
+    assert_eq!(initialized["serverInfo"]["name"], "morecode");
+    assert!(initialized["capabilities"]["tools"].is_object());
+    assert!(
+        initialized["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("slug")
+    );
+
+    let id = mcp.request("tools/list", json!({}));
+    let listed = mcp.response(id)["result"]["tools"].clone();
+    let listed = listed.as_array().unwrap();
+
+    let parity = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/parity.json");
+    let parity: Value = serde_json::from_str(&std::fs::read_to_string(parity).unwrap()).unwrap();
+    let wanted: BTreeSet<&str> = parity["features"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|feature| feature["mcp"].as_array().unwrap())
+        .map(|name| name.as_str().unwrap())
+        .collect();
+    let served: BTreeSet<&str> = listed
+        .iter()
+        .map(|tool| tool["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(served, wanted);
+    assert_eq!(morecode::mcp::tools().len(), served.len());
+
+    for tool in listed {
+        let name = &tool["name"];
+        assert!(tool["description"].as_str().unwrap().len() > 20, "{name}");
+        assert_eq!(tool["inputSchema"]["type"], "object", "{name}");
+    }
+    mcp.close();
+    // Listing needs no server.
+    assert_eq!(home.server(), None);
+}
+
+/// Step 8 of the wave 1 checklist: an agent lists the unsolved Medium problems and submits one.
+#[test]
+fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let unsolved_medium = json!({"difficulty": ["medium"], "status": ["todo", "attempted"]});
+
+    let before = mcp.ok("list_problems", unsolved_medium.clone());
+    assert!(home.server().is_some(), "the first call started a server");
+    assert!(slugs(&before).contains(&"merge-intervals"));
+    assert!(!slugs(&before).contains(&"two-sum"));
+    assert!(
+        before
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|problem| problem["difficulty"] == "medium" && problem["status"] != "solved")
+    );
+
+    let problem = mcp.ok("get_problem", json!({"slug": "merge-intervals"}));
+    assert!(problem["statement"].is_string());
+    assert!(problem["starter"].as_str().unwrap().contains("def merge"));
+    assert_eq!(problem.get("hints"), None);
+    assert_eq!(problem.get("solution"), None);
+
+    let judged = mcp.ok(
+        "submit_solution",
+        json!({"slug": "merge-intervals", "code": MERGE_INTERVALS}),
+    );
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    assert_eq!(judged["finished"]["passed"], judged["total"]);
+    assert_eq!(judged["cases"], json!([]));
+
+    let after = mcp.ok("list_problems", unsolved_medium);
+    assert!(!slugs(&after).contains(&"merge-intervals"));
+    assert_eq!(
+        after.as_array().unwrap().len(),
+        before.as_array().unwrap().len() - 1
+    );
+
+    // The issue's own words: Two Sum to Accepted.
+    let judged = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM}),
+    );
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+
+    let progress = mcp.ok("get_progress", json!({}));
+    assert_eq!(progress["solved"], 2);
+    assert_eq!(slugs(&progress["problems"]).len(), 2);
+    mcp.close();
+}
+
+#[test]
+fn run_history_and_cases_are_one_loop() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let ran = mcp.ok("run_code", json!({"slug": "two-sum", "code": FIRST_TWO}));
+    assert_eq!(ran["finished"]["verdict"], "wrong_answer", "{ran}");
+    assert_eq!(ran["cases"].as_array().unwrap().len(), 3);
+    assert_eq!(ran["cases"][0]["verdict"], "accepted");
+    assert_eq!(ran["cases"][0].get("input"), None);
+    // Counted from 0, here and where a case is kept.
+    assert_eq!(ran["cases"][1]["index"], 1);
+    assert_eq!(ran["cases"][1]["expected"], json!([1, 2]));
+    let run = &ran["finished"]["submission"];
+
+    let refused = mcp.refused(
+        "add_test_case",
+        json!({"slug": "two-sum", "submission": run, "index": 0}),
+    );
+    assert_eq!(refused["code"], "case_passed");
+    let kept = mcp.ok(
+        "add_test_case",
+        json!({"slug": "two-sum", "submission": run, "index": 1}),
+    );
+    assert_eq!(kept["origin"], "kept");
+    assert_eq!(kept["expected"], json!([1, 2]));
+    let typed = mcp.ok(
+        "add_test_case",
+        json!({"slug": "two-sum", "input": [[5, 5], 10]}),
+    );
+    assert_eq!(typed["origin"], "typed");
+    assert_eq!(typed["expected"], Value::Null);
+    let cases = mcp.ok("list_test_cases", json!({"slug": "two-sum"}));
+    assert_eq!(cases.as_array().unwrap().len(), 2);
+    assert_eq!(
+        mcp.ok(
+            "delete_test_case",
+            json!({"slug": "two-sum", "id": typed["id"]})
+        ),
+        json!({"deleted": typed["id"]})
+    );
+
+    let rejected = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": FIRST_TWO}),
+    );
+    assert_eq!(rejected["finished"]["verdict"], "wrong_answer");
+    assert_eq!(rejected["cases"].as_array().unwrap().len(), 1);
+    assert_ne!(rejected["cases"][0]["verdict"], "accepted");
+
+    let history = mcp.ok("list_submissions", json!({"slug": "two-sum"}));
+    assert_eq!(history.as_array().unwrap().len(), 2);
+    assert_eq!(history[0]["mode"], "submit");
+    let newest = mcp.ok("list_submissions", json!({"limit": 1}));
+    assert_eq!(newest.as_array().unwrap().len(), 1);
+    let one = mcp.ok("get_submission", json!({"id": run}));
+    assert_eq!(one["code"], FIRST_TWO);
+    assert_eq!(one["cases"][1]["index"], 1);
+    assert_eq!(
+        mcp.refused("get_submission", json!({"id": 99}))["code"],
+        "unknown_submission"
+    );
+
+    assert_eq!(
+        mcp.refused("submit_solution", json!({"slug": "nope", "code": ""}))["code"],
+        "unknown_problem"
+    );
+    mcp.close();
+}
+
+#[test]
+fn drafts_time_stars_settings_the_machine_and_packs() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let two_sum = json!({"slug": "two-sum"});
+
+    let starter = mcp.ok("get_draft", two_sum.clone());
+    assert_eq!(starter["saved_at"], Value::Null);
+    mcp.ok("save_draft", json!({"slug": "two-sum", "code": "x = 1"}));
+    assert_eq!(mcp.ok("get_draft", two_sum.clone())["code"], "x = 1");
+    assert_eq!(
+        mcp.ok("reset_draft", two_sum.clone())["code"],
+        starter["code"]
+    );
+
+    assert_eq!(mcp.ok("get_time_spent", two_sum.clone())["seconds"], 0);
+    mcp.ok("add_time_spent", json!({"slug": "two-sum", "seconds": 75}));
+    assert_eq!(mcp.ok("get_time_spent", two_sum.clone())["seconds"], 75);
+
+    assert_eq!(mcp.ok("star_problem", two_sum.clone())["starred"], true);
+    // A topic in any case, as the CLI takes it.
+    let starred = mcp.ok(
+        "list_problems",
+        json!({"starred": true, "text": "two sum", "sort": "title"}),
+    );
+    assert_eq!(slugs(&starred), ["two-sum"]);
+    let sliding = mcp.ok("list_problems", json!({"topics": ["sliding window"]}));
+    assert_eq!(slugs(&sliding), ["longest-substring"]);
+    assert_eq!(mcp.ok("unstar_problem", two_sum.clone())["starred"], false);
+    let read = mcp.ok(
+        "get_problem",
+        json!({"slug": "two-sum", "hints": true, "solution": true}),
+    );
+    assert!(read["hints"].is_array() && read["solution"].is_string());
+
+    let settings = mcp.ok("get_settings", json!({}));
+    assert_eq!(settings["theme"], "system");
+    let changed = mcp.ok("update_settings", json!({"workers": 1}));
+    assert_eq!(changed["workers"], 1);
+    assert_eq!(changed["theme"], "system");
+    assert_eq!(
+        mcp.refused("update_settings", json!({"workers": 100000}))["code"],
+        "invalid_workers"
+    );
+    assert_eq!(mcp.ok("get_machine", json!({}))["workers"], 1);
+
+    let created = mcp.ok(
+        "create_problem",
+        json!({"slug": "my-sum", "difficulty": "hard", "topics": ["Math"]}),
+    );
+    assert_eq!(created["pack"], "local");
+    // Relative to where the MCP server runs, not to where `serve` does.
+    let report = mcp.ok("check_pack", json!({"path": "packs/local"}));
+    assert_eq!(report["valid"], true, "{report}");
+    assert_eq!(
+        mcp.refused("check_pack", json!({"path": "/no/such/pack"}))["code"],
+        "no_such_directory"
+    );
+
+    // A misspelt argument is not silently ignored.
+    let wrong = mcp.refused("get_draft", json!({"slug": "two-sum", "slog": 1}));
+    assert!(wrong.to_string().contains("slog"), "{wrong}");
+    assert_eq!(
+        mcp.refused("get_draft", json!({"slug": "nope"}))["code"],
+        "unknown_problem"
+    );
+    mcp.close();
+}
+
+#[test]
+fn a_run_is_cancelled_by_its_tool_or_by_giving_up_the_call() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    mcp.ok("update_settings", json!({"workers": 1}));
+    // The server numbers its jobs; learn where it is.
+    let first = mcp.ok("run_code", json!({"slug": "two-sum", "code": TWO_SUM}));
+    let next = first["id"].as_u64().unwrap() + 1;
+    let asleep = json!({"slug": "two-sum", "code": ASLEEP});
+    let running = |mcp: &mut Mcp| mcp.ok("get_machine", json!({}))["load"]["running"].clone();
+
+    // `cancel_run`, while the submit is still being waited for.
+    let submit = mcp.start_call("submit_solution", asleep.clone());
+    wait_until("the run starts", || running(&mut mcp) == 1);
+    assert_eq!(
+        mcp.ok("cancel_run", json!({"id": next})),
+        json!({"cancelled": next})
+    );
+    let (_, judged) = mcp.finish_call(submit);
+    assert_eq!(judged["finished"]["verdict"], "cancelled", "{judged}");
+    assert_eq!(
+        mcp.refused("cancel_run", json!({"id": next}))["code"],
+        "run_finished"
+    );
+
+    // A client that gives up its call: the run does not go on holding the worker.
+    let submit = mcp.start_call("run_code", asleep);
+    wait_until("the run starts", || running(&mut mcp) == 1);
+    let given_up = Instant::now();
+    mcp.send(json!({
+        "jsonrpc": "2.0",
+        "method": "notifications/cancelled",
+        "params": {"requestId": submit},
+    }));
+    wait_until("the run stops", || running(&mut mcp) == 0);
+    assert!(given_up.elapsed() < Duration::from_secs(8));
+
+    // A client that goes away while it waits: the process does not stay for the verdict.
+    mcp.start_call("run_code", json!({"slug": "two-sum", "code": ASLEEP}));
+    wait_until("the run starts", || running(&mut mcp) == 1);
+    mcp.close();
+}
+
+#[test]
+fn a_server_that_was_killed_is_started_again_and_a_closed_client_leaves_it() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    mcp.ok("get_settings", json!({}));
+    let first = home.server().unwrap();
+
+    let killed = Command::new("kill")
+        .args(["-KILL", &first.pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    wait_until("the server is gone", || {
+        TcpStream::connect((first.host, first.port)).is_err()
+    });
+    mcp.ok("get_settings", json!({}));
+    let second = home.server().unwrap();
+    assert_ne!(second.pid, first.pid);
+
+    mcp.close();
+    assert!(TcpStream::connect((second.host, second.port)).is_ok());
+}
+
+#[test]
+fn code_is_linted_and_formatted() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    // `𝑥` is two of the units a span counts in, and one column.
+    let lint = mcp.ok("lint_code", json!({"code": "x = '𝑥'; y = missing\n"}));
+    let found = lint["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|diagnostic| diagnostic["code"] == "F821")
+        .unwrap_or_else(|| panic!("{lint}"));
+    assert_eq!(found["line"], 1);
+    assert_eq!(found["column"], 14);
+    assert_eq!(
+        mcp.ok("format_code", json!({"code": "x=1"})),
+        json!({"code": "x = 1\n"})
+    );
+    assert_eq!(
+        mcp.refused("format_code", json!({"code": "def f(:"}))["code"],
+        "syntax_error"
+    );
+    mcp.close();
+}
+
+/// A server that answers each route with what a test gives, for what the real one cannot do yet.
+fn stand_in(answers: fn(&str) -> (&'static str, String)) -> Home {
+    let home = Home::new();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let info = ServerInfo {
+        host: "127.0.0.1".parse().unwrap(),
+        port: listener.local_addr().unwrap().port(),
+        pid: std::process::id(),
+        token: "stand-in-token".to_owned(),
+    };
+    let json = serde_json::to_string(&info).unwrap();
+    std::fs::write(home.path().join("server.json"), json).unwrap();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut reader = BufReader::new(stream.unwrap());
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                if reader.read_line(&mut head).unwrap() == 0 {
+                    break;
+                }
+            }
+            let length = head
+                .to_lowercase()
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:").map(str::to_owned))
+                .map_or(0, |value| value.trim().parse().unwrap());
+            reader.read_exact(&mut vec![0; length]).unwrap();
+            let route = head.split(" HTTP/").next().unwrap();
+            let (kind, answer) = answers(route);
+            let _ = write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    home
+}
+
+#[test]
+fn calibrate_reads_the_stream_to_its_end() {
+    let home = stand_in(|route| {
+        match route {
+        "POST /api/machine/calibration" => (
+            "text/event-stream",
+            "event: queued\ndata: {\"event\":\"queued\"}\n\n\
+             :keep-alive\n\n\
+             event: progress\ndata: {\"event\":\"progress\",\"done\":0,\"total\":2,\"slug\":null}\n\n\
+             event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"calibrated\",\
+             \"speed_factor\":1.5,\"timed\":2,\"failed\":[],\"error\":null}\n\n"
+                .to_owned(),
+        ),
+        _ => ("application/json", "{}".to_owned()),
+    }
+    });
+    let (mut mcp, _) = Mcp::start(&home);
+
+    assert_eq!(
+        mcp.ok("calibrate_machine", json!({})),
+        json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 2, "failed": [], "error": null})
+    );
+    mcp.close();
+}

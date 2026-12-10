@@ -37,6 +37,8 @@ pub enum Command {
     },
     /// Check this machine: which sandbox layers work, and why the others do not.
     Doctor,
+    /// Give an agent every feature: an MCP server on standard input and output.
+    Mcp,
     /// List, search and filter problems.
     Problems(Filters),
     /// Read a problem, with its hints and solution.

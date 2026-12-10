@@ -1,6 +1,704 @@
-//! The MCP server. Every tool calls an HTTP route; none reads the store.
+//! The MCP server (`morecode mcp`), over stdio. Every tool calls an HTTP route through
+//! [`crate::client`]; none reads the store. Tools answer with JSON text, and a refusal with the
+//! API's `{code, message}` marked as an error.
+//!
+//! A run's cases are counted from 0, as the API counts them (the CLI shows them from 1): the
+//! `index` a tool reports is the `index` that `add_test_case` takes.
 
-/// The name of every tool the server offers. None yet.
+mod shape;
+
+use std::error::Error;
+use std::path;
+
+use rmcp::handler::server::wrapper::Parameters;
+use rmcp::model::{CallToolResult, ContentBlock};
+use rmcp::schemars::{self, JsonSchema};
+use rmcp::service::RequestContext;
+use rmcp::{RoleServer, ServiceExt, tool, tool_handler, tool_router};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use tokio::sync::oneshot;
+
+use crate::client::{self, Client, Judging, path};
+
+/// The name of every tool the server offers, from the same list it serves.
 pub fn tools() -> Vec<String> {
-    Vec::new()
+    Server::tool_router()
+        .list_all()
+        .into_iter()
+        .map(|tool| tool.name.into_owned())
+        .collect()
 }
+
+/// Serves MCP on stdin and stdout until the client closes them. Only the `morecode` binary may
+/// call this: a tool starts `serve` from its own executable when it is not running.
+pub fn serve() -> Result<(), Box<dyn Error>> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()?;
+    let served = runtime.block_on(async {
+        let service = Server.serve(rmcp::transport::io::stdio_pipes()).await?;
+        service.waiting().await?;
+        Ok(())
+    });
+    // A call still waiting for a verdict must not keep the process after its client has gone.
+    runtime.shutdown_background();
+    served
+}
+
+/// Runs `work` with the server, off the async runtime: the client blocks. Each call finds the
+/// server again, so one that was restarted (or stopped, and is started again) is no matter.
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce(&Client) -> Result<T, client::Error> + Send + 'static,
+) -> Result<T, client::Error> {
+    tokio::task::spawn_blocking(move || work(&Client::connect()?))
+        .await
+        .unwrap_or_else(|panic| Err(client::Error::Unexpected(panic.to_string())))
+}
+
+fn answer(value: &Value) -> CallToolResult {
+    CallToolResult::success(vec![ContentBlock::text(value.to_string())])
+}
+
+fn refusal(code: &str, message: impl ToString) -> CallToolResult {
+    let body = json!({"code": code, "message": message.to_string()});
+    CallToolResult::error(vec![ContentBlock::text(body.to_string())])
+}
+
+fn reply(result: Result<Value, client::Error>) -> CallToolResult {
+    match result {
+        Ok(value) => answer(&value),
+        Err(error) => refusal(error.code(), &error),
+    }
+}
+
+/// One route's answer.
+async fn call(
+    work: impl FnOnce(&Client) -> Result<Value, client::Error> + Send + 'static,
+) -> CallToolResult {
+    reply(blocking(work).await)
+}
+
+/// Queues a Run or a Submit and waits for its verdict. A client that cancels the call cancels the
+/// run too.
+async fn judge(
+    judging: Judging,
+    Solution { slug, code }: Solution,
+    context: RequestContext<RoleServer>,
+) -> CallToolResult {
+    let (queued, id) = oneshot::channel();
+    let mut judged = tokio::spawn(blocking(move |client| {
+        let started = |answer: &Value| {
+            let _ = queued.send(answer["id"].as_u64());
+        };
+        client.judge(judging, &slug, &code, started, |_| {})
+    }));
+    let judged = tokio::select! {
+        judged = &mut judged => judged,
+        () = context.ct.cancelled() => {
+            // No id: the run was refused, and there is nothing to stop.
+            if let Ok(Some(id)) = id.await {
+                let run = path(&["runs", &id.to_string()]);
+                // It may have just ended.
+                let _ = blocking(move |client| client.delete(&run)).await;
+            }
+            judged.await
+        }
+    };
+    let submit = judging == Judging::Submit;
+    reply(
+        judged
+            .unwrap_or_else(|panic| Err(client::Error::Unexpected(panic.to_string())))
+            .map(|it| shape::judged(&it.queued, it.cases, it.finished, submit)),
+    )
+}
+
+#[derive(Deserialize, Serialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Difficulty {
+    Easy,
+    Medium,
+    Hard,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Status {
+    /// Not started.
+    Todo,
+    Attempted,
+    Solved,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "lowercase")]
+enum Sort {
+    Pack,
+    Title,
+    Difficulty,
+}
+
+/// An enum above as the query writes it.
+fn word(value: impl Serialize) -> String {
+    match serde_json::to_value(value) {
+        Ok(Value::String(word)) => word,
+        _ => unreachable!("a unit variant is a string"),
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Filters {
+    /// Words of the title, or part of the slug.
+    text: Option<String>,
+    /// Any of these.
+    #[serde(default)]
+    difficulty: Vec<Difficulty>,
+    /// Any of these topics, in any case, such as `Sliding Window`.
+    #[serde(default)]
+    topics: Vec<String>,
+    /// Any of these. Unsolved is `["todo", "attempted"]`.
+    #[serde(default)]
+    status: Vec<Status>,
+    /// Only the starred ones.
+    #[serde(default)]
+    starred: bool,
+    /// The pack's own order when left out.
+    sort: Option<Sort>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Slug {
+    /// The problem, such as `two-sum`.
+    slug: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Read {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// Include the hints. They give the approach away: ask only when wanted.
+    #[serde(default)]
+    hints: bool,
+    /// Include the solution article. It spoils the problem: ask only when wanted.
+    #[serde(default)]
+    solution: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Solution {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// The whole Python file: a `class Solution` with the method of the problem's signature.
+    code: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Code {
+    /// Python source.
+    code: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Spent {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// Seconds to add to the time already spent.
+    seconds: u64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Run {
+    /// The `id` a run answers with.
+    id: u64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct History {
+    /// Only this problem's.
+    slug: Option<String>,
+    /// The newest this many; 100 when left out.
+    limit: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Submission {
+    /// The `id` in `list_submissions`, or `finished.submission` of a run.
+    id: i64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct NewCase {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// To type a case in: one JSON value per parameter, in the signature's order.
+    input: Option<Vec<Value>>,
+    /// The right answer for `input`; left out, a Run asks the reference solution.
+    expected: Option<Value>,
+    /// To keep a failing case instead: the recorded run it is in (`finished.submission`).
+    submission: Option<i64>,
+    /// With `submission`: that case's `index`, counted from 0.
+    index: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct OwnCase {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// The `id` in `list_test_cases`.
+    id: i64,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SettingsUpdate {
+    /// `system`, or the name of a theme.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    theme: Option<String>,
+    /// How many runs may go at once: from 1 to the cores `get_machine` reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    workers: Option<u32>,
+    /// The memory all running runs may hold together, in the range `get_machine` reports.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    memory_budget_mb: Option<u64>,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct NewProblem {
+    /// Lowercase words joined by hyphens; it names the problem everywhere.
+    slug: String,
+    /// Made from the slug when left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    /// `easy` when left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    difficulty: Option<Difficulty>,
+    #[serde(default)]
+    topics: Vec<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Pack {
+    /// The pack's directory; a relative one is taken from where this MCP server runs.
+    path: String,
+}
+
+struct Server;
+
+#[tool_router]
+impl Server {
+    #[tool(
+        description = "List, search and filter the practice problems. Each has its slug, title, \
+                       difficulty, topics, status (todo, attempted, solved), star and best \
+                       runtime. Every filter given must pass.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_problems(&self, Parameters(filters): Parameters<Filters>) -> CallToolResult {
+        call(move |client| {
+            let topics = client.topic_names(&filters.topics)?;
+            let difficulty: Vec<String> = filters.difficulty.into_iter().map(word).collect();
+            let status: Vec<String> = filters.status.into_iter().map(word).collect();
+            let sort = filters.sort.map(word);
+            let mut query: Vec<(&str, &str)> = Vec::new();
+            query.extend(filters.text.iter().map(|it| ("text", it.as_str())));
+            query.extend(difficulty.iter().map(|it| ("difficulty", it.as_str())));
+            query.extend(topics.iter().map(|it| ("topic", it.as_str())));
+            query.extend(status.iter().map(|it| ("status", it.as_str())));
+            if filters.starred {
+                query.push(("starred", "true"));
+            }
+            query.extend(sort.iter().map(|it| ("sort", it.as_str())));
+            client.get(&path(&["problems"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read one problem: statement (Markdown), signature, starter code, \
+                       examples, limits and status. Hints and the solution article are left out \
+                       unless asked for.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_problem(&self, Parameters(read): Parameters<Read>) -> CallToolResult {
+        call(move |client| {
+            let mut problem = client.get(&path(&["problems", &read.slug]), &[])?;
+            if let Some(fields) = problem.as_object_mut() {
+                if !read.hints {
+                    fields.remove("hints");
+                }
+                if !read.solution {
+                    fields.remove("solution");
+                }
+            }
+            Ok(problem)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read the code saved for a problem, the same the user's editor shows. \
+                       `saved_at` is null when there is no draft and this is the starter code.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_draft(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| client.get(&path(&["drafts", &slug]), &[])).await
+    }
+
+    #[tool(
+        description = "Save code as the problem's draft, replacing what the user's editor holds. \
+                       Running or submitting does not need it.",
+        annotations(
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn save_draft(
+        &self,
+        Parameters(Solution { slug, code }): Parameters<Solution>,
+    ) -> CallToolResult {
+        call(move |client| client.put(&path(&["drafts", &slug]), Some(&json!({"code": code}))))
+            .await
+    }
+
+    #[tool(
+        description = "Throw a problem's draft away and go back to its starter code.",
+        annotations(
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn reset_draft(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| client.delete(&path(&["drafts", &slug]))).await
+    }
+
+    #[tool(
+        description = "Read the time the user has spent on a problem, in seconds.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_time_spent(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| client.get(&path(&["problems", &slug, "time"]), &[])).await
+    }
+
+    #[tool(
+        description = "Add seconds to the time spent on a problem; answers the new total.",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn add_time_spent(
+        &self,
+        Parameters(Spent { slug, seconds }): Parameters<Spent>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.post(
+                &path(&["problems", &slug, "time"]),
+                &json!({"seconds": seconds}),
+            )
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Lint Python code with ruff. Each diagnostic has its rule `code`, \
+                       `message`, `line` and `column` (from 1), `span` (offsets in UTF-16 code \
+                       units) and a `fix` when ruff offers one.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn lint_code(&self, Parameters(Code { code }): Parameters<Code>) -> CallToolResult {
+        call(move |client| {
+            let found = client.post(&path(&["lint"]), &json!({"code": code}))?;
+            Ok(shape::lint(&code, found))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Format Python code with ruff and answer the formatted `code`. Nothing is \
+                       saved.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn format_code(&self, Parameters(Code { code }): Parameters<Code>) -> CallToolResult {
+        call(move |client| client.post(&path(&["format"]), &json!({"code": code}))).await
+    }
+
+    #[tool(
+        description = "Run code against the problem's examples and the user's own test cases, \
+                       and wait for the verdict. Answers the run's `id`, every case in `cases` \
+                       (`index` from 0; one that failed has its input, expected, output and \
+                       message) and the summary in `finished` (`verdict`, `passed`, `total`, \
+                       `submission`: its id in the history). Long values are cut.",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn run_code(
+        &self,
+        Parameters(solution): Parameters<Solution>,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResult {
+        judge(Judging::Run, solution, context).await
+    }
+
+    #[tool(
+        description = "Submit a solution against every case of the problem and wait for the \
+                       verdict; this is what marks it solved. It stops at the first case that \
+                       fails. Answers the run's `id`, the failing cases in `cases` (`index` from \
+                       0; empty when accepted) and the summary in `finished` (`verdict`, \
+                       `passed`, `total`, `runtime_ns`, `submission`). Long values are cut.",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn submit_solution(
+        &self,
+        Parameters(solution): Parameters<Solution>,
+        context: RequestContext<RoleServer>,
+    ) -> CallToolResult {
+        judge(Judging::Submit, solution, context).await
+    }
+
+    #[tool(
+        description = "Cancel a queued or running Run or Submit, such as one the user started. \
+                       (Cancelling a `run_code` or `submit_solution` call already cancels its \
+                       run.)",
+        annotations(destructive_hint = true, open_world_hint = false)
+    )]
+    async fn cancel_run(&self, Parameters(Run { id }): Parameters<Run>) -> CallToolResult {
+        call(move |client| {
+            client.delete(&path(&["runs", &id.to_string()]))?;
+            Ok(json!({"cancelled": id}))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List past Runs and Submits, newest first, with their verdicts. \
+                       `get_submission` has the code and cases of one.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_submissions(
+        &self,
+        Parameters(History { slug, limit }): Parameters<History>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let limit = limit.map(|limit| limit.to_string());
+            let mut query: Vec<(&str, &str)> = Vec::new();
+            query.extend(slug.iter().map(|it| ("slug", it.as_str())));
+            query.extend(limit.iter().map(|it| ("limit", it.as_str())));
+            client.get(&path(&["submissions"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read one past Run or Submit: its code, verdict and cases (`index` from 0). \
+                       Long values are cut.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_submission(
+        &self,
+        Parameters(Submission { id }): Parameters<Submission>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let found = client.get(&path(&["submissions", &id.to_string()]), &[])?;
+            Ok(shape::submission(found))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List the user's own test cases of a problem, which `run_code` runs after \
+                       the examples. Long values are cut.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_test_cases(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| {
+            let mut cases = client.get(&path(&["problems", &slug, "cases"]), &[])?;
+            for case in cases.as_array_mut().into_iter().flatten() {
+                shape::long_fields(case);
+            }
+            Ok(cases)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Add a test case of the user's own. Either type it in (`input`, and \
+                       `expected` if known) or keep a failing case of a recorded run \
+                       (`submission` and `index`, counted from 0 as that run reports it).",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn add_test_case(&self, Parameters(new): Parameters<NewCase>) -> CallToolResult {
+        // The server tells the two shapes apart, so send exactly what was given.
+        let mut body = Map::new();
+        let fields = [
+            ("input", new.input.map(Value::from)),
+            ("expected", new.expected),
+            ("submission", new.submission.map(Value::from)),
+            ("index", new.index.map(Value::from)),
+        ];
+        for (name, value) in fields {
+            body.extend(value.map(|value| (name.to_owned(), value)));
+        }
+        let slug = new.slug;
+        call(move |client| {
+            let mut added = client.post(&path(&["problems", &slug, "cases"]), &body.into())?;
+            shape::long_fields(&mut added);
+            Ok(added)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Delete one of the user's own test cases.",
+        annotations(destructive_hint = true, open_world_hint = false)
+    )]
+    async fn delete_test_case(
+        &self,
+        Parameters(OwnCase { slug, id }): Parameters<OwnCase>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.delete(&path(&["problems", &slug, "cases", &id.to_string()]))?;
+            Ok(json!({"deleted": id}))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "See how far the user is: how many problems are solved, attempted and not \
+                       started, and for each one started, starred or timed, its status, best \
+                       runtime and time spent. `list_problems` lists the others.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_progress(&self) -> CallToolResult {
+        call(|client| Ok(shape::progress(client.get(&path(&["progress"]), &[])?))).await
+    }
+
+    #[tool(
+        description = "Star a problem, to find it again.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn star_problem(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| client.put(&path(&["stars", &slug]), None)).await
+    }
+
+    #[tool(
+        description = "Take a problem's star away.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn unstar_problem(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| client.delete(&path(&["stars", &slug]))).await
+    }
+
+    #[tool(
+        description = "Read the settings: theme, workers and memory budget.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_settings(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["settings"]), &[])).await
+    }
+
+    #[tool(
+        description = "Change the settings given and leave the others; answers them all. The \
+                       machine's limits are enforced.",
+        annotations(
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn update_settings(
+        &self,
+        Parameters(update): Parameters<SettingsUpdate>,
+    ) -> CallToolResult {
+        call(move |client| client.patch(&path(&["settings"]), &json!(update))).await
+    }
+
+    #[tool(
+        description = "See the machine: cores, memory, the limits in force, what is running now \
+                       and which sandbox layers protect it.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_machine(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["machine"]), &[])).await
+    }
+
+    #[tool(
+        description = "Measure the machine's speed again, which sets the time limits, and wait \
+                       for it: it runs alone, after the runs before it, and takes a while. Only \
+                       needed when verdicts of time limit look wrong.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn calibrate_machine(&self) -> CallToolResult {
+        match blocking(Client::calibrate).await {
+            Ok(mut end) => {
+                if let Some(fields) = end.as_object_mut() {
+                    fields.remove("event");
+                }
+                if end["outcome"] == "calibrated" {
+                    answer(&end)
+                } else {
+                    refusal("not_calibrated", &end)
+                }
+            }
+            Err(error) => reply(Err(error)),
+        }
+    }
+
+    #[tool(
+        description = "Create a problem from a template in the user's `local` pack; answers the \
+                       directory whose files to edit.",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn create_problem(&self, Parameters(new): Parameters<NewProblem>) -> CallToolResult {
+        call(move |client| client.post(&path(&["problems"]), &json!(new))).await
+    }
+
+    #[tool(
+        description = "Validate a problem pack's directory: `valid`, and a `diagnostics` entry \
+                       for each file that is wrong.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn check_pack(&self, Parameters(pack): Parameters<Pack>) -> CallToolResult {
+        // The server may have another working directory.
+        let directory = path::absolute(&pack.path)
+            .ok()
+            .and_then(|directory| directory.into_os_string().into_string().ok());
+        let Some(directory) = directory else {
+            return refusal("invalid_argument", "`path` is not a usable directory name");
+        };
+        call(move |client| client.post(&path(&["packs", "check"]), &json!({"path": directory})))
+            .await
+    }
+}
+
+#[tool_handler(
+    name = "morecode",
+    instructions = "MoreCode is an offline app for practising coding interview problems in \
+                    Python. A problem is named by its `slug`. To solve one: `list_problems`, \
+                    `get_problem` (statement, signature, starter code), `run_code` against the \
+                    examples, then `submit_solution` against every case; both wait for the \
+                    verdict. The code is a `class Solution` with the method the signature \
+                    names. A run's cases are counted from 0."
+)]
+impl rmcp::ServerHandler for Server {}

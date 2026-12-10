@@ -291,30 +291,18 @@ impl Client {
 
     /// Reads run `id`'s events from the first, calling `each` for every one, and returns the
     /// `finished` event that ends them.
-    pub fn follow(&self, id: u64, mut each: impl FnMut(&Value)) -> Result<Value, Error> {
+    pub fn follow(&self, id: u64, each: impl FnMut(&Value)) -> Result<Value, Error> {
         let path = path(&["runs", &id.to_string(), "events"]);
         let stream = self.send(Method::GET, &path, None)?;
-        let mut lines = BufReader::new(stream.into_body().into_reader()).lines();
-        let mut data = String::new();
-        loop {
-            let Some(line) = lines.next() else {
-                return Err(Error::Connection(format!(
-                    "the events of run {id} stopped before it finished"
-                )));
-            };
-            let line = line.map_err(connection)?;
-            if let Some(more) = line.strip_prefix("data:") {
-                data.push_str(more.strip_prefix(' ').unwrap_or(more));
-            } else if line.is_empty() && !data.is_empty() {
-                let event: Value = serde_json::from_str(&data)
-                    .map_err(|error| Error::Unexpected(error.to_string()))?;
-                data.clear();
-                each(&event);
-                if event["event"] == "finished" {
-                    return Ok(event);
-                }
-            }
-        }
+        events(stream, &format!("run {id}"), each)
+    }
+
+    /// Calibrates the machine, or joins the calibration already going, and returns the `finished`
+    /// event that ends it.
+    pub fn calibrate(&self) -> Result<Value, Error> {
+        let path = path(&["machine", "calibration"]);
+        let stream = self.send(Method::POST, &path, None)?;
+        events(stream, "the calibration", |_| {})
     }
 
     /// Queues a Run or a Submit of `code` and waits for it to end. `queued` is called with the
@@ -375,6 +363,31 @@ impl Client {
                     .map_or_else(|| topic.clone(), |name| (*name).to_owned())
             })
             .collect())
+    }
+}
+
+/// The server-sent events of `stream`, up to and including `finished`, which is returned.
+fn events(stream: Response<Body>, of: &str, mut each: impl FnMut(&Value)) -> Result<Value, Error> {
+    let mut lines = BufReader::new(stream.into_body().into_reader()).lines();
+    let mut data = String::new();
+    loop {
+        let Some(line) = lines.next() else {
+            return Err(Error::Connection(format!(
+                "the events of {of} stopped before it finished"
+            )));
+        };
+        let line = line.map_err(connection)?;
+        if let Some(more) = line.strip_prefix("data:") {
+            data.push_str(more.strip_prefix(' ').unwrap_or(more));
+        } else if line.is_empty() && !data.is_empty() {
+            let event: Value = serde_json::from_str(&data)
+                .map_err(|error| Error::Unexpected(error.to_string()))?;
+            data.clear();
+            each(&event);
+            if event["event"] == "finished" {
+                return Ok(event);
+            }
+        }
     }
 }
 
