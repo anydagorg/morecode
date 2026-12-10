@@ -97,9 +97,26 @@ passes, and `scripts/e2e.sh` runs it: it builds the UI, a release binary and the
 binary out with `runtime/` and `packs/` beside it as a package does, and runs the test with **no
 network**, in new user and network namespaces where only loopback is up (a second user namespace
 gives back the same uid, so the sandbox has every layer it has outside). `--no-build` tests what is
-built. CI's `e2e` job (`.github/workflows/e2e.yml`) runs it under xvfb on every pull request and in
-the merge queue. It prints `morecode doctor`'s sandbox level, and in CI anything but `full` fails.
-A machine without the cgroup layer fails step 5, which checks the memory figure.
+built. It prints `morecode doctor`'s sandbox level, and in CI anything but `full` fails. A machine
+without the cgroup layer fails step 5, which checks the memory figure.
+
+The jobs of `.github/workflows/e2e.yml`:
+
+| Job | When | Steps | On what |
+|---|---|---|---|
+| `e2e` | every pull request, the merge queue, pushes to `develop` | 1 to 10 | `scripts/e2e.sh`: the checkout's build, and its own `morecode serve` for step 10; offline, under xvfb |
+| `e2e (AppImage)` | `release/*`, `hotfix/*`, by hand | 1 to 9 | `scripts/e2e.sh --appimage`: the AppImage that `Build the AppImage` made on Ubuntu 22.04, as [`package.yml`](#the-package-workflow) does; offline, under xvfb |
+| `e2e (Docker)` | `release/*`, `hotfix/*`, by hand | 10 | the [image](#the-docker-image) built there, run on port 4400, with `browser.mjs` given the token from its `/data/server.json`; this one has a network |
+
+"By hand" is `gh workflow run e2e.yml --ref <branch>`.
+
+`scripts/e2e.sh --appimage <file>` extracts the AppImage (`--appimage-extract`, as FUSE cannot mount
+inside the test's namespaces) and starts its `AppRun`, as the AppImage itself would, with
+`MORECODE_BIN` unset: the app has to find its own server. Steps 7 and 8 run
+[the AppImage's `morecode`](#from-a-terminal-and-an-mcp-client): the same `AppRun`, with
+`ARGV0=morecode`, which is what the runtime leaves there when the AppImage is run through a link of
+that name (a link to the extracted `AppRun` would not set it, and would open the app). The
+AppImage's own runtime and mount are not tried.
 
 | Script | Steps |
 |---|---|
@@ -124,10 +141,6 @@ verdict, under 300 ms (the median of five, after the calibration). Each is multi
 `MORECODE_E2E_DISPLAY=xvfb` draws in an `xvfb-run` display (CI), `x11` on `$DISPLAY`; the default is
 headless. A failure from the first window on leaves a screenshot in `MORECODE_E2E_ARTIFACTS`, and
 the servers' logs are printed.
-
-**Step 10 against the Docker image** is the `e2e (Docker)` job, on release and hotfix branches only
-(or run by hand, `workflow_dispatch`): it builds the image, runs it on port 4400 and gives
-`browser.mjs` the address the container printed.
 
 ## Packages
 
