@@ -81,6 +81,10 @@ node-identity problems (Min Stack, Linked List Cycle, …) wait for the format t
    openleetcode's statement where there is one), checks the checker (`custom` with a `check.py`
    where several answers are right), and shortens the hints and the article. They make the
    reference typed, in `list[int]` style, and fill in the recipe.
+   The reference is the answer the constraints are
+   sized for (for Longest Increasing Subsequence, n ≤ 2500, the O(n²) DP), not necessarily the
+   fastest one: the time limit is a multiple of its time (D7), so a faster reference would fail the
+   classic answer.
 3. **Recipe.** `content/<pack>/<slug>.py` describes the inputs:
 
    | Name | Required | What |
