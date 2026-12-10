@@ -83,6 +83,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
+- `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
+  `null` for a case that passed or was recorded before messages were kept.
 - `POST /api/lint` and `POST /api/format` answer 501 until #17, and are not marked `landed` in
   `parity.json`. `POST /api/machine/calibration` comes with calibration (#15).
 
