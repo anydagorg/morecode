@@ -172,7 +172,8 @@ pub const PRELUDE_NAMES: &[&str] = &[
 ];
 
 /// The harness's globals that are not in the prelude: `load_solution` sets them on the module (#7).
-const HARNESS_GLOBALS: &[&str] = &["ListNode", "TreeNode"];
+/// `Node` is the random-pointer list's node, or the graph's in a problem that uses `GraphNode`.
+const HARNESS_GLOBALS: &[&str] = &["ListNode", "TreeNode", "Node"];
 
 /// The rules and settings, as `--config` overrides. Pyflakes, the pycodestyle errors (E4, E9 and
 /// the statement rules of E7) and a few bugbear rules. E731 and E741 are style nags, so they are
