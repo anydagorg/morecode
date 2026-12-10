@@ -6,20 +6,29 @@
 //! missing layer of the full sandbox, `container` for a missing separate uid, and either for a
 //! missing tool, home folder, runtime or keyring. Any other value is an error.
 //!
+//! The time bounds of a stop, an escaped process and a CPU hog are strict while the machine has a
+//! CPU to spare, and under `MORECODE_REQUIRE_TIME_BUDGETS` (see `load/mod.rs`).
+//!
 //! The hostile payloads (a fork bomb, a memory hog) run only when the cgroup layer that bounds
 //! them is present: never unconfined. The escape tests use `sleep`, which ends by itself.
 
+mod load;
+
+use std::cell::OnceCell;
 use std::io::{ErrorKind, Write};
 use std::net::TcpListener;
 use std::os::fd::AsFd;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
+use std::thread;
 use std::time::{Duration, Instant};
 
+use load::Budget;
 use morecode_judge::runtime::Runtime;
 use morecode_judge::sandbox::{
-    BoxFile, Clock, Ending, Job, Layer, Level, Limits, Outcome, Sandbox,
+    BoxFile, Clock, Ending, Hooks, Job, Layer, Level, Limits, Outcome, Sandbox,
 };
 
 fn detected() -> &'static Sandbox {
@@ -196,6 +205,36 @@ fn runtime(test: &str) -> Option<Runtime> {
     }
 }
 
+/// A temporary folder that a run can reach even when it has a uid of its own.
+fn reachable_folder() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(folder.path(), PermissionsExt::from_mode(0o755)).unwrap();
+    folder
+}
+
+/// Writes a program that the test then runs.
+///
+/// Other tests of this binary fork at the same time. A child forked while this descriptor is open
+/// holds a copy of it until its own `exec`, so running the program at once can fail with `ETXTBSY`
+/// (`ExecutableFileBusy`); [`run_program`] retries that.
+fn write_program(path: &Path, contents: &str) {
+    std::fs::write(path, contents).unwrap();
+    std::fs::set_permissions(path, PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+/// Runs a program written by [`write_program`], pausing and retrying while it is still busy.
+fn run_program(sandbox: &Sandbox, job: &Job) -> std::io::Result<Outcome> {
+    const PAUSE: Duration = Duration::from_millis(10);
+    const TRIES: u32 = 100;
+    for _ in 1..TRIES {
+        match sandbox.run(job) {
+            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy => thread::sleep(PAUSE),
+            other => return other,
+        }
+    }
+    sandbox.run(job)
+}
+
 fn sh(script: &str) -> Job {
     Job::new("/bin/sh").args(["-c", script])
 }
@@ -315,6 +354,75 @@ fn nothing_outside_the_box_is_writable() {
 }
 
 #[test]
+fn a_run_with_its_own_uid_holds_no_capability() {
+    let test = "a_run_with_its_own_uid_holds_no_capability";
+    let Some(sandbox) = needs(test, &[Layer::SeparateUid]) else {
+        return;
+    };
+    if sandbox.detection().level() != Level::Container {
+        return skip(
+            test,
+            "the cgroup keeps the server's uid",
+            Some(Layer::SeparateUid),
+        );
+    }
+    // The server may be one that is not root and holds capabilities: none may cross over.
+    let outcome = run(sandbox, &sh("grep -E '^(Uid|Cap)' /proc/self/status"));
+    let status = text(&outcome.stdout.bytes);
+    assert!(status.contains("Uid:\t60"), "{status}");
+    for set in ["CapInh", "CapPrm", "CapEff", "CapAmb"] {
+        assert!(
+            status.contains(&format!("{set}:\t0000000000000000")),
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn nothing_a_run_with_its_own_uid_writes_outlives_it() {
+    let test = "nothing_a_run_with_its_own_uid_writes_outlives_it";
+    let Some(sandbox) = needs(test, &[Layer::SeparateUid]) else {
+        return;
+    };
+    if sandbox.detection().level() != Level::Container {
+        return skip(
+            test,
+            "the cgroup keeps the server's uid",
+            Some(Layer::SeparateUid),
+        );
+    }
+    let name = format!("morecode-left-{}", std::process::id());
+    // Everywhere it can write, with folders it locks against its owner, one of them deeper than a
+    // path may be long; `echo`es what it managed.
+    let script = format!(
+        r#"echo "$HOME"
+           for dir in /tmp /var/tmp /dev/shm /run/lock "$HOME"; do
+             mkdir -p "$dir/{name}/locked/inner" 2>/dev/null || continue
+             echo secret > "$dir/{name}/locked/inner/file"
+             chmod 000 "$dir/{name}/locked/inner" "$dir/{name}/locked" "$dir/{name}"
+             echo "wrote $dir"
+           done
+           step=$(printf 'a%.0s' $(seq 250))
+           mkdir /dev/shm/{name}-deep && cd /dev/shm/{name}-deep || exit
+           for level in $(seq 20); do mkdir "$step" && cd -P "$step" || exit; done
+           mkdir locked && echo secret > locked/file && chmod 000 locked && echo "wrote deep""#
+    );
+    let outcome = run(sandbox, &sh(&script));
+    let said = text(&outcome.stdout.bytes);
+    let folder = said.lines().next().expect("the run folder");
+    assert!(said.contains(&format!("wrote {folder}")), "{said}");
+    assert!(said.contains("wrote /dev/shm"), "{said}");
+    assert!(said.contains("wrote deep"), "{said}");
+    let deep = Path::new("/dev/shm").join(format!("{name}-deep"));
+    assert!(!deep.exists(), "{} is still there", deep.display());
+    assert!(!Path::new(folder).exists(), "{folder} is still there");
+    for dir in ["/tmp", "/var/tmp", "/dev/shm", "/run/lock"] {
+        let left = Path::new(dir).join(&name);
+        assert!(!left.exists(), "{} is still there", left.display());
+    }
+}
+
+#[test]
 fn a_fork_bomb_stays_under_pids_max() {
     let Some(sandbox) = needs("a_fork_bomb_stays_under_pids_max", &[Layer::Cgroup]) else {
         return;
@@ -386,9 +494,12 @@ fn a_busy_loop_is_killed_and_reported_as_time() {
             Ending::TimeLimit(Clock::Cpu),
             "{mode}: {outcome:?}"
         );
-        // The rlimit counts per process and the cgroup in its own steps: close, not equal.
+        // Close to the limit, not equal: the cgroup counts in its own steps, and the kernel fires
+        // `RLIMIT_CPU` on the tick-sampled process clock while `wait4` reports the precise
+        // runtime, which on a VM with steal time can be well short of the limit (856 ms seen on
+        // GitHub's runners for a 1 s limit).
         if let Some(cpu) = outcome.usage.cpu_time {
-            assert!(cpu >= Duration::from_millis(900), "{mode}: {cpu:?}");
+            assert!(cpu >= Duration::from_millis(500), "{mode}: {cpu:?}");
         }
         assert!(outcome.usage.wall_time < Duration::from_secs(15), "{mode}");
     }
@@ -412,6 +523,79 @@ fn a_sleeper_is_killed_by_the_wall_clock() {
             wall >= Duration::from_millis(500) && wall < Duration::from_secs(5),
             "{mode}: {wall:?}"
         );
+    }
+}
+
+#[test]
+fn a_stop_from_the_caller_kills_the_run_at_once() {
+    let job = sh("echo running >&3; exec sleep 30").limits(Limits {
+        wall_time: Duration::from_secs(20),
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("a_stop_from_the_caller_kills_the_run_at_once") {
+        // From the stop to the end of the run. Ignored, it would end at the 20 s wall limit.
+        Budget::millis(1000, 5000).assert(&format!("{mode}: a stop"), || {
+            // The stop comes once the payload says it runs, not at a time it may not have started
+            // by on a busy machine. A stop while it is still starting is another matter (#113).
+            let (sender, running) = std::sync::mpsc::channel();
+            let stopped_at = OnceCell::new();
+            let stop = || {
+                if running.try_recv().is_ok() {
+                    let _ = stopped_at.set(Instant::now());
+                }
+                stopped_at.get().is_some()
+            };
+            let hooks = Hooks {
+                stop: Some(&stop),
+                results: Some(sender),
+            };
+            let outcome = sandbox
+                .run_with(&job, hooks)
+                .expect("the sandbox runs the job");
+            assert_eq!(outcome.ending, Ending::Stopped, "{mode}: {outcome:?}");
+            stopped_at.get().expect("the payload ran").elapsed()
+        });
+        // A run that ends by itself is not stopped, however often it is asked.
+        let never = || false;
+        let hooks = Hooks {
+            stop: Some(&never),
+            results: None,
+        };
+        let outcome = sandbox.run_with(&sh("exit 3"), hooks).unwrap();
+        assert_eq!(outcome.ending, Ending::Exited(3), "{mode}");
+    }
+}
+
+#[test]
+fn results_stream_to_the_caller_as_they_are_written() {
+    let job = sh("echo first >&3; sleep 0.5; echo second >&3").limits(Limits {
+        wall_time: Duration::from_secs(10),
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("results_stream_to_the_caller_as_they_are_written") {
+        let (sender, receiver) = std::sync::mpsc::channel::<Vec<u8>>();
+        let streamed = std::thread::spawn(move || {
+            let mut first_at = None;
+            let mut bytes = Vec::new();
+            for chunk in receiver {
+                first_at.get_or_insert_with(Instant::now);
+                bytes.extend(chunk);
+            }
+            (first_at, bytes)
+        });
+        let hooks = Hooks {
+            stop: None,
+            results: Some(sender),
+        };
+        let outcome = sandbox.run_with(&job, hooks).unwrap();
+        let ended_at = Instant::now();
+        assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
+        let (first_at, streamed) = streamed.join().unwrap();
+        // The first line came while the payload still slept.
+        let early = ended_at - first_at.expect("a chunk");
+        assert!(early >= Duration::from_millis(300), "{mode}: {early:?}");
+        assert_eq!(text(&streamed), "first\nsecond\n", "{mode}");
+        assert_eq!(streamed, outcome.results.bytes, "{mode}");
     }
 }
 
@@ -518,32 +702,36 @@ fn box_files_are_read_only_and_output_is_capped() {
 
 #[test]
 fn a_cpu_hog_that_ignores_sigxcpu_is_still_reported_as_cpu() {
+    // A wall limit far off: on a busy machine the hog gets a fraction of a CPU, and must still
+    // meet its CPU limit first.
     let job = sh("trap '' XCPU; while :; do :; done").limits(Limits {
         cpu_time: Duration::from_secs(1),
-        wall_time: Duration::from_secs(20),
+        wall_time: Duration::from_secs(60),
         ..Limits::default()
     });
     for (mode, sandbox) in every_mode("a_cpu_hog_that_ignores_sigxcpu_is_still_reported_as_cpu") {
-        let outcome = run(&sandbox, &job);
-        assert_eq!(
-            outcome.ending,
-            Ending::TimeLimit(Clock::Cpu),
-            "{mode}: {outcome:?}"
-        );
-        assert!(outcome.usage.wall_time < Duration::from_secs(10), "{mode}");
+        // The wall time, for the mode that counts no CPU time (bubblewrap alone).
+        Budget::millis(10_000, 40_000).assert(&format!("{mode}: a CPU hog"), || {
+            let outcome = run(&sandbox, &job);
+            assert_eq!(
+                outcome.ending,
+                Ending::TimeLimit(Clock::Cpu),
+                "{mode}: {outcome:?}"
+            );
+            // Load does not change what the hog may spend: the hard limit is at 2 s.
+            if let Some(cpu) = outcome.usage.cpu_time {
+                assert!(cpu < Duration::from_secs(5), "{mode}: {cpu:?}");
+            }
+            outcome.usage.wall_time
+        });
     }
 }
 
 #[test]
 fn a_job_that_cannot_start_is_an_error_not_an_ending() {
-    let outside = tempfile::tempdir().unwrap();
+    let outside = reachable_folder();
     let program = outside.path().join("program");
-    std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    std::fs::set_permissions(
-        &program,
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .unwrap();
+    write_program(&program, "#!/bin/sh\nexit 0\n");
     for (mode, sandbox) in every_mode("a_job_that_cannot_start_is_an_error_not_an_ending") {
         for job in [
             Job::new("/usr/bin/no-such-program-here"),
@@ -556,11 +744,12 @@ fn a_job_that_cannot_start_is_an_error_not_an_ending() {
         let outside = Job::new(&program);
         if sandbox.detection().available(Layer::Bubblewrap) {
             assert!(
-                sandbox.run(&outside).is_err(),
+                run_program(&sandbox, &outside).is_err(),
                 "{mode}: outside the sandbox's view"
             );
         } else {
-            assert_eq!(run(&sandbox, &outside).ending, Ending::Exited(0), "{mode}");
+            let outcome = run_program(&sandbox, &outside).expect("the sandbox runs the job");
+            assert_eq!(outcome.ending, Ending::Exited(0), "{mode}");
         }
     }
 }
@@ -570,28 +759,54 @@ fn a_process_that_escapes_the_session_cannot_hang_the_run() {
     // 1 MiB of input, far more than a pipe holds, and a process that keeps stdin and never reads.
     let stdin = vec![b'x'; 1 << 20];
     for (mode, sandbox) in every_mode("a_process_that_escapes_the_session_cannot_hang_the_run") {
-        let marker = marker(3);
-        let job = sh(r#"setsid sleep "$1" >/dev/null 2>&1 3>&- & exit 0"#)
-            .arg("sh")
-            .arg(&marker)
-            .stdin(stdin.clone())
-            .limits(Limits {
-                wall_time: Duration::from_secs(2),
-                ..Limits::default()
-            });
-        let start = Instant::now();
-        let outcome = run(&sandbox, &job);
-        let took = start.elapsed();
-        assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
-        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
-        let left = sleepers_after(&marker, Duration::from_millis(500));
-        if contains_escapes(&sandbox) {
-            assert_eq!(
-                left,
-                Vec::<i32>::new(),
-                "{mode}: the escaped process survived"
-            );
-        }
+        let contained = contains_escapes(&sandbox);
+        // A run that waits for the escaped process takes its 30 s.
+        Budget::millis(1500, 8000).assert(&format!("{mode}: an escape with the input"), || {
+            let marker = marker(30);
+            // A shell gives `&` a `/dev/null` stdin, so the input goes through descriptor 4. As in
+            // the test below, the shell leaves only once the process has escaped.
+            let script = r#"exec 4<&0
+                setsid sleep "$1" <&4 >/dev/null 2>&1 3>&- 4<&- &
+                while read -r name < /proc/$!/comm && [ "$name" != sleep ]; do :; done"#;
+            let job = sh(script)
+                .arg("sh")
+                .arg(&marker)
+                .stdin(stdin.clone())
+                .limits(Limits {
+                    wall_time: Duration::from_secs(20),
+                    ..Limits::default()
+                });
+            let start = Instant::now();
+            let outcome = run(&sandbox, &job);
+            let took = start.elapsed();
+            assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
+            if contained {
+                // A killed process needs a CPU to go: give it a while.
+                let left = sleepers_after(&marker, Duration::from_secs(10));
+                assert_eq!(
+                    left,
+                    Vec::<i32>::new(),
+                    "{mode}: the escaped process survived"
+                );
+            } else if took < Duration::from_secs(30) {
+                // (After 30 s it has ended by itself, and the budget fails the run.)
+                // `exec` names the process a moment before its command line can be read.
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while sleepers(&marker).is_empty() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                let input: Vec<_> = sleepers(&marker)
+                    .iter()
+                    .map(|pid| std::fs::read_link(format!("/proc/{pid}/fd/0")).unwrap())
+                    .collect();
+                sleepers_after(&marker, Duration::ZERO);
+                assert!(
+                    matches!(&input[..], [pipe] if pipe.to_string_lossy().starts_with("pipe:")),
+                    "{mode}: no process escaped holding the input: {input:?}"
+                );
+            }
+            took
+        });
     }
 }
 
@@ -600,24 +815,40 @@ fn a_process_that_escapes_with_the_output_costs_at_most_a_second() {
     for (mode, sandbox) in
         every_mode("a_process_that_escapes_with_the_output_costs_at_most_a_second")
     {
-        let marker = marker(4);
-        let job = sh(r#"echo before; setsid sleep "$1" & exit 0"#)
-            .arg("sh")
-            .arg(&marker);
-        let start = Instant::now();
-        let outcome = run(&sandbox, &job);
-        let took = start.elapsed();
-        assert_eq!(text(&outcome.stdout.bytes), "before\n", "{mode}");
-        assert!(took < Duration::from_millis(2500), "{mode}: {took:?}");
-        let left = sleepers_after(&marker, Duration::from_millis(500));
-        if contains_escapes(&sandbox) {
-            assert!(took < Duration::from_millis(800), "{mode}: {took:?}");
-            assert_eq!(
-                left,
-                Vec::<i32>::new(),
-                "{mode}: the escaped process survived"
-            );
-        }
+        let contained = contains_escapes(&sandbox);
+        // A run that waits for the escaped process takes its 30 s. One that kills it ends at once;
+        // one that cannot gives up on the pipes after a second.
+        let budget = if contained {
+            Budget::millis(800, 5000)
+        } else {
+            Budget::millis(2500, 8000)
+        };
+        budget.assert(&format!("{mode}: an escape with the output"), || {
+            let marker = marker(30);
+            // The shell leaves only once `setsid` has become `sleep`, in a session of its own:
+            // sooner, the end of the run can catch it before it has escaped.
+            let script = r#"echo before; setsid sleep "$1" &
+                while read -r name < /proc/$!/comm && [ "$name" != sleep ]; do :; done"#;
+            let job = sh(script).arg("sh").arg(&marker).limits(Limits {
+                wall_time: Duration::from_secs(20),
+                ..Limits::default()
+            });
+            let start = Instant::now();
+            let outcome = run(&sandbox, &job);
+            let took = start.elapsed();
+            assert_eq!(text(&outcome.stdout.bytes), "before\n", "{mode}");
+            // A killed process needs a CPU to go: give it a while where it must be gone.
+            let wait = Duration::from_secs(if contained { 10 } else { 0 });
+            let left = sleepers_after(&marker, wait);
+            if contained {
+                assert_eq!(
+                    left,
+                    Vec::<i32>::new(),
+                    "{mode}: the escaped process survived"
+                );
+            }
+            took
+        });
     }
 }
 
@@ -695,19 +926,32 @@ fn the_servers_environment_never_reaches_the_payload() {
         return;
     };
     // Every environment the payload can read, but the server's own: bubblewrap shows only its
-    // PID namespace, but a run without it can read every process of its user.
+    // PID namespace, but a run without it can read every process of its user. One `grep` reads
+    // them all, since a process for each did not finish on a machine with hundreds of them.
     let script = r#"server=$1 canary=$2 read=0
+        set --
         for file in /proc/[0-9]*/environ /proc/self/environ; do
           pid=${file#/proc/}; pid=${pid%/environ}
           [ "$pid" = "$server" ] && continue
           [ -r "$file" ] && read=$((read + 1))
-          grep -q -a -F -e "$canary" "$file" 2>/dev/null && echo "LEAK $file"
+          set -- "$@" "$file"
         done
+        for file in $(grep -l -a -F -e "$canary" "$@" 2>/dev/null); do echo "LEAK $file"; done
         echo "read $read""#;
     let server = std::process::id().to_string();
     for (mode, sandbox) in every_mode(NAME) {
-        let job = sh(script).arg("sh").arg(&server).arg(&canary);
+        // Roomy limits: how long the search takes is not what is tested.
+        let job = sh(script)
+            .arg("sh")
+            .arg(&server)
+            .arg(&canary)
+            .limits(Limits {
+                cpu_time: Duration::from_secs(20),
+                wall_time: Duration::from_secs(60),
+                ..Limits::default()
+            });
         let outcome = run(&sandbox, &job);
+        assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
         let stdout = text(&outcome.stdout.bytes);
         assert!(!stdout.contains("LEAK"), "{mode}: {stdout}");
         let read: u32 = stdout
@@ -889,21 +1133,16 @@ fn a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper() {
     // Executable, but its interpreter is missing: `execve` fails with ENOENT. Without bubblewrap
     // or the keeper, the server's own `exec` fails and must say so: `std` reports it on a pipe the
     // child's descriptors must not overwrite.
-    let folder = tempfile::tempdir().unwrap();
+    let folder = reachable_folder();
     let program = folder.path().join("script");
-    std::fs::write(&program, "#!/no/such/interpreter\n").unwrap();
-    std::fs::set_permissions(
-        &program,
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .unwrap();
+    write_program(&program, "#!/no/such/interpreter\n");
     let name = "a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper";
     for (mode, sandbox) in every_mode(name) {
         let detection = sandbox.detection();
         if detection.available(Layer::Bubblewrap) || detection.available(Layer::Cgroup) {
             continue;
         }
-        let error = sandbox.run(&Job::new(&program)).expect_err(mode);
+        let error = run_program(&sandbox, &Job::new(&program)).expect_err(mode);
         assert_eq!(error.kind(), ErrorKind::NotFound, "{mode}: {error}");
     }
 }

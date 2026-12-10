@@ -65,6 +65,8 @@ pub struct CaseResult {
     pub expected: Option<String>,
     pub output: Option<String>,
     pub stderr: Option<String>,
+    /// Why it did not pass: the traceback, the checker's reason or the limit.
+    pub message: Option<String>,
 }
 
 const SUBMISSION_COLUMNS: &str = "id, slug, language, mode, code, verdict, passed, total, \
@@ -138,8 +140,8 @@ pub(super) fn insert_in(
     let id = tx.last_insert_rowid();
     let mut insert = tx.prepare_cached(
         "INSERT INTO submission_cases (submission, case_index, name, verdict, time_ns, \
-         memory_kb, input, expected, output, stderr) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+         memory_kb, input, expected, output, stderr, message) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
     )?;
     for (index, case) in cases.iter().enumerate() {
         insert.execute(params![
@@ -153,6 +155,7 @@ pub(super) fn insert_in(
             case.expected,
             case.output,
             case.stderr,
+            case.message,
         ])?;
     }
     Ok(id)
@@ -203,7 +206,7 @@ impl Store {
     /// The cases of a submission, in the order they ran.
     pub fn submission_cases(&self, submission: i64) -> Result<Vec<CaseResult>> {
         let mut stmt = self.conn.prepare_cached(
-            "SELECT name, verdict, time_ns, memory_kb, input, expected, output, stderr \
+            "SELECT name, verdict, time_ns, memory_kb, input, expected, output, stderr, message \
              FROM submission_cases WHERE submission = ?1 ORDER BY case_index",
         )?;
         let rows = stmt
@@ -217,6 +220,7 @@ impl Store {
                     expected: row.get(5)?,
                     output: row.get(6)?,
                     stderr: row.get(7)?,
+                    message: row.get(8)?,
                 })
             })?
             .collect::<rusqlite::Result<_>>()?;

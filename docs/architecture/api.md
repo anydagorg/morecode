@@ -1,7 +1,8 @@
 # API
 
 `crates/morecode-api`: the axum routes, SSE events, the token gate, the OpenAPI document and the
-embedded UI. It knows nothing of how a run is sandboxed.
+embedded UI. It knows nothing of how a run is sandboxed: the binary builds the one `Judge` and
+hands it over.
 
 ## Decisions
 
@@ -11,7 +12,191 @@ embedded UI. It knows nothing of how a run is sandboxed.
 - **D8.** The server refuses a workers or memory setting above what the machine has, whichever client
   sends it.
 
+## `morecode serve`
+
+```
+morecode serve [--port N] [--host ADDR] [--allow-remote]
+```
+
+127.0.0.1 and a free port by default. An address that is not loopback needs `--allow-remote`
+(Docker). It prints one line once it answers, `MoreCode is serving http://127.0.0.1:PORT/?token=…`,
+and runs until `SIGINT` or `SIGTERM`: then it removes `server.json`, cancels every run (their event
+streams end with `finished`) and exits, waiting at most 5 s.
+
+On stderr it says what [opening the database](core.md#opening) did, and it keeps a
+[daily backup](core.md#when-serve-backs-up) of the user data while it runs.
+
+In the [data directory](core.md#where-the-data-lives):
+
+| File | What |
+|---|---|
+| `server.json` | `{"host": "127.0.0.1", "port": 41234, "pid": 4321, "token": "…"}`, mode `0600`, replaced atomically. `host` is where to connect (loopback when the server listens on every address). A server that was killed leaves it behind. |
+| `server.lock` | locked for as long as the server runs, so there is **one server per data directory**, and with it one queue. A second `serve` exits naming the first one's pid and address, and touches nothing. |
+
+A client reads `server.json` (`morecode_api::server::ServerInfo::read(data)`, with
+`default_data_dir()`) and asks `GET /api/health`; no answer means there is no server.
+
+## The token
+
+A new 256-bit token for every launch. **Every request needs it**, pages and files included; without
+it the answer is 401. Two ways:
+
+- `Authorization: Bearer <token>`: the CLI, MCP and Electron.
+- A cookie, for a browser: `GET /?token=<token>` (any address outside `/api`) answers 303 to the
+  same address without the token and sets `morecode_token_<port>` (`HttpOnly`, `SameSite=Strict`),
+  `<port>` being the one the browser used. The UI's code never sees the token.
+
+A browser also sends the cookie with requests that other pages on this machine start (another port
+is the same site), so a request that only has the cookie and is not a `GET` or `HEAD` must come from
+this server's page: an `Origin` that is not the `Host` is 403 `cross_origin`.
+
+## Errors
+
+Every refusal and failure is `{"code": "...", "message": "..."}`, the message written for a person.
+
+| Status | Codes |
+|---|---|
+| 400 | `invalid_body` (not JSON), `invalid_query` |
+| 401 | `unauthorized` |
+| 403 | `cross_origin` |
+| 404 | `unknown_problem`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_route`, `not_found` |
+| 405 | `method_not_allowed` |
+| 409 | `slug_taken`, `run_finished` |
+| 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
+| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `syntax_error` (format of code that does not parse) |
+| 500 | `internal_error` |
+| 503 | `shutting_down` |
+
+A route that takes a slug answers 404 for a problem no pack has, even if the store still holds a
+draft or progress for it. `GET /api/submissions?slug=` is the exception: it lists the history of a
+problem that has left its pack, and is 404 only for a slug with neither.
+
 ## Routes
 
-`morecode_api::routes()` lists every route served, for the parity test; see
-[`cli-mcp.md`](cli-mcp.md#parity).
+The list, with every request and response, is [`../api/openapi.json`](../api/openapi.json), served
+at `/api/openapi.json`. What is worth saying beyond it:
+
+- `GET /api/problems`: repeat `difficulty`, `topic` or `status` to allow any of several. Status is
+  `todo` (not started), `attempted` or `solved`.
+- `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
+- `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
+  failing one from a recorded run.
+- `PATCH /api/settings`: only the fields given; nothing is written if any is refused.
+- `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
+- `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
+  `GET /api/submissions/{id}` has.
+- `GET /api/machine`: `calibration` is the stored [calibration](#calibration), `null` on a machine
+  never calibrated: `speed_factor` (1 is the machine the limits were designed on, 2 one twice as
+  fast), `calibrated_at` (milliseconds since the Unix epoch) and `current`, `false` when it was
+  measured with another runtime, processor or sandbox (the next start redoes it). The route only
+  reads; it never starts a calibration.
+- `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
+  `null` for a case that passed or was recorded before messages were kept.
+- `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
+  ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
+  what the editor counts; format answers the formatted code, or 422 `syntax_error`.
+- `POST /api/machine/calibration` takes no body and answers with a [stream](#calibration).
+
+### One declaration
+
+Each handler's `#[utoipa::path]` is its only declaration. `routes::router()` builds the axum router
+and the OpenAPI document from it (`utoipa-axum`), and `morecode_api::routes()`, which the
+[parity test](cli-mcp.md#parity) reads, lists the document's operations. So a listed route is a
+served one. To add a route: write the handler with its attribute and add it to `routes::router()`.
+
+`docs/api/openapi.json` is checked in, and a test fails when it differs from the generated one:
+
+```
+MORECODE_UPDATE_OPENAPI=1 cargo test -p morecode-api --test openapi
+(cd ui && npm run gen:api)
+```
+
+## Runs
+
+`POST /api/runs` (Run: the examples, then the user's cases) and `POST /api/submissions` (Submit:
+every case of the pack) answer 202 with `{id, total, skipped}`. The run is a
+[scheduler](core.md#the-scheduler) job needing the problem's `memory_mb` (at least the judge's 64 MiB
+floor); more than the whole budget is 422 `run_too_big`. Its time limit is the
+[calibrated](#calibration) one. It is pinned to the scheduler's cores only where a cpuset set them
+aside (`Machine::pins_runs`).
+
+### Events
+
+`GET /api/runs/{id}/events` is `text/event-stream`. Each event has an `id` (its position, from 0), an
+`event` name, and a `data` line of JSON whose `event` field is the same name (`RunEvent` in the
+document):
+
+| Event | Data |
+|---|---|
+| `queued` | `position` (0 is next). Sent while it waits, and may be sent once even for a run that starts at once. |
+| `started` | `total` |
+| `case` | the judge's [case report](judge.md#events), with `name` (`pack:3`, `custom:7`) |
+| `finished` | the judge's summary, with `submission` (its id in the history, or `null`), `record_error` and `ref_ratio` ([below](#what-is-recorded), or `null`) |
+
+**The stream ends after exactly one `finished`**, whatever happened: a run cancelled while queued
+has verdict `cancelled`, and one MoreCode failed to run has `internal_error`. Reading a stream gives
+every event from the first, however late; `Last-Event-ID` resumes after that event. Several readers
+may follow one run. The server keeps finished runs' events for the last 64 runs or 64 MiB of them
+(never fewer than 8); after that a run is 404 and its result is in the history.
+
+`DELETE /api/runs/{id}` cancels: 204, then `finished` arrives on the stream; 409 once it has ended.
+
+### What is recorded
+
+A finished run is written with `progress::record_submission` before `finished` is sent, so a client
+that reads `submission` can use it at once. A **cancelled** run is not recorded, nor is one that
+never reached the judge. Input and expected value are kept whole, so a failing case can be kept.
+An accepted Submit also records `ref_ratio`, its runtime over the reference solution's, which
+its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give.
+
+## Calibration
+
+The [judge measures](judge.md#calibration), [core keeps](core.md#calibration), and
+`src/calibration.rs` says when. A calibration is one scheduler job that reserves the whole memory
+budget, so it takes every worker and runs alone. It times the reference of every problem the catalog
+lists and saves the result; a cancelled or failed one saves nothing. There is **at most one** queued
+or running: asking again follows it.
+
+- **At start-up**, when there is no stored calibration or it is from another machine, runtime or
+  sandbox (`AppState::calibrate_if_needed`). It is queued before the first request is taken, so a
+  run sent meanwhile waits for it (`queued`, then `started`). It is a job like a run, so it takes a
+  job id, and shows in `/api/machine`'s `load`.
+- **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
+  `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
+  benchmark) and one `finished` (`outcome` `calibrated`, `cancelled` or `failed`, `speed_factor`,
+  `timed`, `failed` with each untimed problem's `slug` and `reason`, `error`). Each reader gets the
+  state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
+  the calibration.
+
+**A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
+time (a user's pack, a changed problem, a calibration that did not finish) is timed first, inside
+the run's own job, and the time is kept. Such a timing may share the machine with other runs, which
+only makes its limit more generous until the next calibration. A reference that cannot be timed
+leaves the 10 s ceiling and no ratio, and is tried again by the next run.
+
+## The store, and not blocking
+
+A `Store` is one SQLite connection (`Send`, not `Sync`) and its calls block, so no handler holds
+one. `AppState::blocking` moves the work to tokio's blocking pool, where `App::store` lends it an
+idle connection (opening one if none is, keeping at most 4 afterwards). WAL lets them read while one
+writes. A run's thread records its result the same way. The catalog is behind a `RwLock`, written
+only when a problem is created. The judge runs code only inside a scheduler job, on that job's
+thread; asking what this machine is (`Judge::environment`, which starts the bundled Python the first
+time) is the one thing done outside one.
+
+Nothing watches the packs on disk: files edited by hand show on the next read of the problem, but a
+new or renamed problem, or a changed title, appears in the list after a restart.
+
+## The UI
+
+`ui/dist` is embedded with `rust-embed` (a debug build reads it from disk), so build the UI
+(`npm run build` in `ui/`) **before** a release build of the binary. A path that is no file gets
+`index.html` (the app's own routes are in the hash); without a built UI, `/` says so. Unknown
+addresses under `/api` are JSON 404s.
+
+## Tests
+
+`crates/morecode-api/tests/` drives the router over a temporary data directory, the checkout's
+starter pack and the real judge (skipped without the bundled runtime, failing under
+`MORECODE_REQUIRE_SANDBOX`); every route answers 401 without the token.
+`crates/morecode/tests/serve.rs` runs the binary and talks to it over a socket.

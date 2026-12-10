@@ -1,0 +1,33 @@
+{
+  "name": "morecode-desktop",
+  "productName": "MoreCode",
+  "desktopName": "morecode-desktop.desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "The Electron shell of MoreCode",
+  "homepage": "https://github.com/anydagorg/morecode",
+  "author": "AnyDag",
+  "license": "MIT",
+  "type": "module",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "package": "node scripts/package.mjs",
+    "dev": "node scripts/dev.mjs",
+    "smoke": "node scripts/dev.mjs --smoke",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^26.6.12",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.1",
+    "fast-check": "^4.11.0",
+    "playwright-core": "^1.65.2",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -3,7 +3,7 @@
     {
       "id": "problems",
       "what": "List, search and filter problems",
-      "status": "planned",
+      "status": "done",
       "rest": ["GET /api/problems"],
       "cli": ["problems"],
       "mcp": ["list_problems"]
@@ -11,7 +11,7 @@
     {
       "id": "show",
       "what": "Read a problem with its hints and solution",
-      "status": "planned",
+      "status": "done",
       "rest": ["GET /api/problems/{slug}"],
       "cli": ["show"],
       "mcp": ["get_problem"]
@@ -19,7 +19,7 @@
     {
       "id": "draft",
       "what": "Read and save the draft code of a problem, or reset it to the starter code",
-      "status": "planned",
+      "status": "done",
       "rest": [
         "GET /api/drafts/{slug}",
         "PUT /api/drafts/{slug}",
@@ -31,7 +31,7 @@
     {
       "id": "time",
       "what": "Read and add the time spent on a problem",
-      "status": "planned",
+      "status": "done",
       "rest": ["GET /api/problems/{slug}/time", "POST /api/problems/{slug}/time"],
       "cli": ["time show", "time add"],
       "mcp": ["get_time_spent", "add_time_spent"]
@@ -39,7 +39,7 @@
     {
       "id": "lint",
       "what": "Lint Python code, with quick fixes",
-      "status": "planned",
+      "status": "done",
       "rest": ["POST /api/lint"],
       "cli": ["lint"],
       "mcp": ["lint_code"]
@@ -47,7 +47,7 @@
     {
       "id": "format",
       "what": "Format Python code",
-      "status": "planned",
+      "status": "done",
       "rest": ["POST /api/format"],
       "cli": ["fmt"],
       "mcp": ["format_code"]
@@ -55,7 +55,7 @@
     {
       "id": "run",
       "what": "Run code against the examples and your own cases",
-      "status": "planned",
+      "status": "done",
       "rest": ["POST /api/runs", "GET /api/runs/{id}/events"],
       "cli": ["run"],
       "mcp": ["run_code"]
@@ -63,7 +63,7 @@
     {
       "id": "cancel",
       "what": "Cancel a queued or running job",
-      "status": "planned",
+      "status": "done",
       "rest": ["DELETE /api/runs/{id}"],
       "cli": ["cancel"],
       "mcp": ["cancel_run"]
@@ -71,7 +71,7 @@
     {
       "id": "submit",
       "what": "Submit a solution against every case",
-      "status": "planned",
+      "status": "done",
       "rest": ["POST /api/submissions"],
       "cli": ["submit"],
       "mcp": ["submit_solution"]
@@ -79,7 +79,7 @@
     {
       "id": "history",
       "what": "List past submissions, of one problem or all",
-      "status": "planned",
+      "status": "done",
       "rest": ["GET /api/submissions"],
       "cli": ["history"],
       "mcp": ["list_submissions"]
@@ -87,7 +87,7 @@
     {
       "id": "submission",
       "what": "Read one submission with its code and cases",
-      "status": "planned",
+      "status": "done",
       "rest": ["GET /api/submissions/{id}"],
       "cli": ["history"],
       "mcp": ["get_submission"]
@@ -95,7 +95,7 @@
     {
       "id": "cases",
       "what": "List, add, keep and delete your own test cases",
-      "status": "planned",
+      "status": "done",
       "rest": [
         "GET /api/problems/{slug}/cases",
         "POST /api/problems/{slug}/cases",
@@ -107,7 +107,7 @@
     {
       "id": "progress",
       "what": "See what is solved, attempted and not started",
-      "status": "planned",
+      "status": "done",
       "rest": ["GET /api/progress"],
       "cli": ["progress"],
       "mcp": ["get_progress"]
@@ -115,7 +115,7 @@
     {
       "id": "stars",
       "what": "Star and unstar a problem",
-      "status": "planned",
+      "status": "done",
       "rest": ["PUT /api/stars/{slug}", "DELETE /api/stars/{slug}"],
       "cli": ["star", "unstar"],
       "mcp": ["star_problem", "unstar_problem"]
@@ -123,7 +123,7 @@
     {
       "id": "settings",
       "what": "Read and change the theme, workers and memory budget",
-      "status": "planned",
+      "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],
       "mcp": ["get_settings", "update_settings"]
@@ -131,7 +131,7 @@
     {
       "id": "machine",
       "what": "See the machine's resources, limits, sandbox layers and speed",
-      "status": "planned",
+      "status": "done",
       "rest": ["GET /api/machine"],
       "cli": ["machine"],
       "mcp": ["get_machine"]
@@ -139,7 +139,7 @@
     {
       "id": "calibrate",
       "what": "Measure the machine's speed again",
-      "status": "planned",
+      "status": "done",
       "rest": ["POST /api/machine/calibration"],
       "cli": ["calibrate"],
       "mcp": ["calibrate_machine"]
@@ -147,7 +147,7 @@
     {
       "id": "new-problem",
       "what": "Create a problem from a template",
-      "status": "planned",
+      "status": "done",
       "rest": ["POST /api/problems"],
       "cli": ["new"],
       "mcp": ["create_problem"]
@@ -155,7 +155,7 @@
     {
       "id": "pack-check",
       "what": "Validate a problem pack",
-      "status": "planned",
+      "status": "done",
       "rest": ["POST /api/packs/check"],
       "cli": ["pack check"],
       "mcp": ["check_pack"]

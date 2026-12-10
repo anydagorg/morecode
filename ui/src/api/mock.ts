@@ -31,6 +31,7 @@ function problems(): Schemas["ProblemSummary"][] {
   return [
     {
       slug: "two-sum",
+      pack: "starter",
       title: "Two Sum",
       difficulty: "easy",
       topics: ["Arrays & Hashing"],
@@ -40,6 +41,7 @@ function problems(): Schemas["ProblemSummary"][] {
     },
     {
       slug: "longest-substring",
+      pack: "starter",
       title: "Longest Substring Without Repeating Characters",
       difficulty: "medium",
       topics: ["Sliding Window"],
@@ -49,14 +51,197 @@ function problems(): Schemas["ProblemSummary"][] {
     },
     {
       slug: "merge-k-sorted-lists",
+      pack: "starter",
       title: "Merge k Sorted Lists",
       difficulty: "hard",
       topics: ["Linked List"],
-      status: "not_started",
+      status: "todo",
       starred: false,
       best_runtime_ns: null,
     },
   ];
+}
+
+function details(summary: Schemas["ProblemSummary"], method: string): Schemas["ProblemDetail"] {
+  return {
+    ...summary,
+    signature: {
+      class: "Solution",
+      method,
+      params: [{ name: "s", type: "str" }],
+      returns: "int",
+    },
+    checker: { kind: "exact" },
+    limits: { time_factor: 3, memory_mb: 256 },
+    video: "https://example.org/videos/walkthrough",
+    statement: `Solve **${summary.title}**.\n\n## Constraints\n\n- \`0 <= len(s) <= 5 * 10^4\``,
+    hints: ["Think of a window.", "Slide it along."],
+    solution: "## Sliding window\n\nGrow the window one character at a time.",
+    starter: `class Solution:\n    def ${method}(self, s: str) -> int:\n        pass\n`,
+    examples: [
+      { number: 1, args: ["abcabcbb"], expected: 3 },
+      { number: 2, args: ["abba"], expected: 2 },
+    ],
+  };
+}
+
+/** A pack case that is no example, so only a Submit tries it. */
+const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
+
+type Judged = Omit<Schemas["SubmissionCase"], "index" | "input" | "stderr" | "time_ns"> & {
+  input: unknown[];
+  stdout: string;
+};
+
+/**
+ * The judge, as far as the screens can tell: `return 3` answers 3 to every case, `raise` raises,
+ * a `def` without its colon does not compile, `pass` answers `None`, and anything else is right.
+ */
+function judge(
+  code: string,
+  cases: readonly { name: string; input: unknown[]; expected: unknown }[],
+  mode: Schemas["Mode"],
+): { cases: Judged[]; syntax: Schemas["SyntaxError"] | null } {
+  const lines = code.split("\n");
+  const bad = lines.findIndex((line) => /^\s*def [^:]*$/.test(line));
+  if (bad >= 0) {
+    const syntax = {
+      type: "SyntaxError",
+      line: bad + 1,
+      column: null,
+      message: "expected ':'",
+      text: lines[bad] ?? null,
+    };
+    return { cases: [], syntax };
+  }
+  const returned = /^\s*return (-?\d+)\s*$/m.exec(code)?.[1];
+  const raises = /^\s*raise\b/m.test(code);
+  const judged: Judged[] = [];
+  for (const { name, input, expected } of cases) {
+    const output = raises
+      ? null
+      : returned !== undefined
+        ? Number(returned)
+        : /^\s*pass\s*$/m.test(code)
+          ? null
+          : (expected ?? 0);
+    const verdict = raises
+      ? "runtime_error"
+      : expected === null || output === expected
+        ? "accepted"
+        : "wrong_answer";
+    judged.push({
+      name,
+      input,
+      expected,
+      output,
+      verdict,
+      stdout: code.includes("print(") ? "seen\n" : "",
+      message: raises
+        ? 'Traceback (most recent call last):\n  File "solution.py", line 3\nValueError'
+        : null,
+    });
+    if (mode === "submit" && verdict !== "accepted") break;
+  }
+  return { cases: judged, syntax: null };
+}
+
+/** What ruff says about the one mistake the mock knows: an import that is never used. */
+function lint(code: string): Schemas["Lint"] {
+  const diagnostics: Schemas["Diagnostic"][] = [];
+  for (const found of code.matchAll(/^import (\w+)\n?/gm)) {
+    const [line, name = ""] = found;
+    if (new RegExp(`\\b${name}\\b`).test(code.replace(line, ""))) continue;
+    const from = found.index + "import ".length;
+    diagnostics.push({
+      code: "F401",
+      message: `\`${name}\` imported but unused`,
+      span: { from, to: from + name.length },
+      fix: {
+        message: `Remove unused import: \`${name}\``,
+        applicability: "safe",
+        edits: [{ span: { from: found.index, to: found.index + line.length }, insert: "" }],
+      },
+    });
+  }
+  return { diagnostics };
+}
+
+/** A machine with 8 cores and 16 GB, the limits the server would report for it. */
+function machine(): Schemas["Machine"] {
+  return {
+    cores: 8,
+    memory_mb: 16384,
+    cpu_limited_by_cgroup: false,
+    memory_limited_by_cgroup: false,
+    min_memory_budget_mb: 256,
+    max_memory_budget_mb: 12288,
+    workers: 4,
+    memory_budget_mb: 2048,
+    load: { used_workers: 0, reserved_mb: 0, queued: 0, running: 0 },
+    calibration: {
+      speed_factor: 1.25,
+      calibrated_at: Date.UTC(2026, 11, 1, 9, 30),
+      current: true,
+    },
+    sandbox: {
+      level: "full",
+      report: "bubblewrap: available\ncgroup v2: available\nrlimits: available",
+      layers: [
+        { name: "bubblewrap", available: true, detail: "new user, PID and network namespaces" },
+        { name: "cgroup v2", available: true, detail: "CPU and memory limits" },
+        { name: "rlimits", available: true, detail: "file and process limits" },
+      ],
+    },
+  };
+}
+
+/** `POST /api/machine/calibration`: a calibration that has already run when the stream is read. */
+function calibrate(data: { machine: Schemas["Machine"] }): Response {
+  const speed_factor = 1.5;
+  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true };
+  const events: Schemas["CalibrationEvent"][] = [
+    { event: "queued" },
+    { event: "progress", done: 0, total: 4, slug: null },
+    { event: "progress", done: 1, total: 4, slug: "two-sum" },
+    {
+      event: "finished",
+      outcome: "calibrated",
+      speed_factor,
+      timed: 3,
+      failed: [],
+      error: null,
+    },
+  ];
+  return eventStream(events.map((event) => ({ event: event.event, data: event })));
+}
+
+/** `PATCH /api/settings` as the server answers it: the same refusals for the same values. */
+function updateSettings(
+  data: { settings: Schemas["Settings"]; machine: Schemas["Machine"] },
+  request: Request,
+): Promise<Response> | Response {
+  return request.json().then((update: Schemas["SettingsUpdate"]) => {
+    const { cores, min_memory_budget_mb, max_memory_budget_mb } = data.machine;
+    if (update.workers != null && (update.workers < 1 || update.workers > cores)) {
+      return refuse(422, "invalid_workers", `Workers must be from 1 to the ${cores} cores here.`);
+    }
+    const budget = update.memory_budget_mb;
+    if (budget != null && (budget < min_memory_budget_mb || budget > max_memory_budget_mb)) {
+      return refuse(
+        422,
+        "invalid_memory_budget_mb",
+        `The memory budget must be from ${min_memory_budget_mb} to ${max_memory_budget_mb} MB here.`,
+      );
+    }
+    if (update.theme != null && !["system", "paper", "paper-dark"].includes(update.theme)) {
+      return refuse(422, "invalid_theme", `There is no theme called ${update.theme}.`);
+    }
+    if (update.workers != null) data.settings.workers = update.workers;
+    if (budget != null) data.settings.memory_budget_mb = budget;
+    if (update.theme != null) data.settings.theme = update.theme;
+    return json(data.settings);
+  });
 }
 
 /** Matches `/api/problems/{slug}` against a path, returning the parameters. */
@@ -78,10 +263,255 @@ export function createMockApi() {
   const data = {
     problems: problems(),
     settings: { theme: "system", workers: 4, memory_budget_mb: 2048 } as Schemas["Settings"],
+    machine: machine(),
+    /** Saved drafts by slug; a problem without one shows its starter code. */
+    drafts: new Map<string, Schemas["Draft"]>(),
+    /** Seconds spent by slug. */
+    time: new Map<string, number>(),
+    /** The user's test cases by slug, oldest first. */
+    cases: new Map<string, Schemas["TestCase"][]>(),
+    /** Newest first. */
+    submissions: [] as Schemas["SubmissionDetail"][],
   };
+  /** The events of each run, by its id. */
+  const runs = new Map<number, Schemas["RunEvent"][]>();
+  let lastCase = 0;
+  /** A route of one problem: 404 for a slug no pack has. */
+  const forProblem =
+    (
+      answer: (
+        problem: Schemas["ProblemSummary"],
+        request: Request,
+      ) => Response | Promise<Response>,
+    ): MockHandler =>
+    (request, { slug = "" }) => {
+      const problem = data.problems.find((p) => p.slug === slug);
+      if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
+      return answer(problem, request);
+    };
+  const detail = (problem: Schemas["ProblemSummary"]) =>
+    details(
+      problem,
+      problem.slug.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()),
+    );
+  const draftOf = (problem: Schemas["ProblemSummary"]): Schemas["Draft"] =>
+    data.drafts.get(problem.slug) ?? { code: detail(problem).starter, saved_at: null };
+  let saves = 0;
+  const star =
+    (starred: boolean): MockHandler =>
+    (_request, { slug = "" }) => {
+      const problem = data.problems.find((p) => p.slug === slug);
+      if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
+      problem.starred = starred;
+      return json({ slug, starred } satisfies Schemas["Star"]);
+    };
+  const casesOf = (slug: string) => data.cases.get(slug) ?? [];
+  /** Judges a Run or a Submit at once; its stream is ready when it is read. */
+  const queue =
+    (mode: Schemas["Mode"]): MockHandler =>
+    async (request) => {
+      const { slug, code } = (await request.json()) as Schemas["NewRun"];
+      const problem = data.problems.find((p) => p.slug === slug);
+      if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
+      const { examples } = detail(problem);
+      const packCase = ({ number, args, expected }: Schemas["Example"]) => ({
+        name: `pack:${number}`,
+        input: args,
+        expected,
+      });
+      const wanted =
+        mode === "submit"
+          ? [...examples, HIDDEN_CASE].map(packCase)
+          : [
+              ...examples.map(packCase),
+              ...casesOf(slug).map(({ id, input, expected }) => ({
+                name: `custom:${id}`,
+                input: input as unknown[],
+                expected,
+              })),
+            ];
+      const { cases, syntax } = judge(code, wanted, mode);
+      const failed = cases.findIndex(({ verdict }) => verdict !== "accepted");
+      const verdict = syntax ? "syntax_error" : (cases[failed]?.verdict ?? "accepted");
+      const passed = cases.filter((one) => one.verdict === "accepted").length;
+      const id = runs.size + 1;
+      const submission = data.submissions.length + 1;
+      const runtime_ns = syntax ? null : 38_000_000;
+      const ref_ratio = mode === "submit" && verdict === "accepted" ? 1.25 : null;
+      data.submissions.unshift({
+        id: submission,
+        slug,
+        language: "python",
+        mode,
+        code,
+        verdict,
+        passed,
+        total: wanted.length,
+        runtime_ns,
+        memory_kb: syntax ? null : 12_800,
+        ref_ratio,
+        error: syntax ? `SyntaxError on line ${syntax.line}: ${syntax.message}` : null,
+        created_at: Date.UTC(2026, 11, 1, 9, submission),
+        cases: cases.map(({ stdout: _, ...one }, index) => ({
+          ...one,
+          index,
+          stderr: null,
+          time_ns: 1_000_000,
+        })),
+      });
+      runs.set(id, [
+        { event: "queued", position: 0 },
+        { event: "started", total: wanted.length },
+        ...cases.map((one, index): Schemas["RunEvent"] => ({
+          ...one,
+          event: "case",
+          index,
+          output_truncated: false,
+          stderr: "",
+          time_ns: 1_000_000,
+        })),
+        {
+          event: "finished",
+          verdict,
+          passed,
+          total: wanted.length,
+          runtime_ns,
+          memory_bytes: syntax ? null : 12_800 * 1024,
+          ref_ratio,
+          cpu_time_ns: null,
+          wall_time_ns: null,
+          failed_case: failed < 0 ? null : failed,
+          error: null,
+          syntax_error: syntax,
+          stdout: "",
+          stderr: "",
+          submission,
+          record_error: null,
+        },
+      ]);
+      return json({ id, total: wanted.length, skipped: [] } satisfies Schemas["QueuedRun"], 202);
+    };
   const routes = new Map<string, MockHandler>([
     ["GET /api/problems", () => json(data.problems)],
+    ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
+    ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
+    [
+      "PUT /api/drafts/{slug}",
+      forProblem(async (problem, request) => {
+        const { code } = (await request.json()) as Schemas["Code"];
+        saves += 1;
+        data.drafts.set(problem.slug, { code, saved_at: saves });
+        return json(draftOf(problem));
+      }),
+    ],
+    [
+      "DELETE /api/drafts/{slug}",
+      forProblem((problem) => {
+        data.drafts.delete(problem.slug);
+        return json(draftOf(problem));
+      }),
+    ],
+    [
+      "GET /api/problems/{slug}/time",
+      forProblem((problem) => json({ seconds: data.time.get(problem.slug) ?? 0 })),
+    ],
+    [
+      "POST /api/problems/{slug}/time",
+      forProblem(async (problem, request) => {
+        const { seconds } = (await request.json()) as Schemas["AddTime"];
+        const total = (data.time.get(problem.slug) ?? 0) + seconds;
+        data.time.set(problem.slug, total);
+        return json({ seconds: total } satisfies Schemas["TimeSpent"]);
+      }),
+    ],
+    [
+      "POST /api/lint",
+      async (request) => json(lint(((await request.json()) as Schemas["Code"]).code)),
+    ],
+    [
+      "POST /api/format",
+      async (request) => {
+        const { code } = (await request.json()) as Schemas["Code"];
+        return json({ code: `${code.replace(/[ \t]+$/gm, "").trimEnd()}\n` });
+      },
+    ],
+    ["PUT /api/stars/{slug}", star(true)],
+    ["DELETE /api/stars/{slug}", star(false)],
+    ["GET /api/problems/{slug}/cases", forProblem(({ slug }) => json(casesOf(slug)))],
+    [
+      "POST /api/problems/{slug}/cases",
+      forProblem(async ({ slug }, request) => {
+        const body = (await request.json()) as Schemas["NewCase"];
+        let { input, expected = null } = body;
+        if (body.submission != null) {
+          const from = data.submissions.find(({ id }) => id === body.submission);
+          const kept = from?.cases[body.index ?? -1];
+          if (!kept) return refuse(404, "unknown_submission", "There is no such case");
+          input = kept.input as unknown[];
+          expected = kept.expected ?? null;
+        }
+        if (!input || input.some((value) => typeof value !== "string")) {
+          return refuse(422, "invalid_case", "invalid test case: s (str): not a string");
+        }
+        lastCase += 1;
+        const added: Schemas["TestCase"] = {
+          id: lastCase,
+          input,
+          expected,
+          origin: body.submission == null ? "typed" : "kept",
+          source_submission: body.submission ?? null,
+          created_at: Date.UTC(2026, 11, 1, 10, lastCase),
+        };
+        data.cases.set(slug, [...casesOf(slug), added]);
+        return json(added, 201);
+      }),
+    ],
+    [
+      "DELETE /api/problems/{slug}/cases/{id}",
+      (_request, { slug = "", id = "" }) => {
+        const left = casesOf(slug).filter((one) => String(one.id) !== id);
+        if (left.length === casesOf(slug).length) {
+          return refuse(404, "unknown_case", `There is no test case ${id}`);
+        }
+        data.cases.set(slug, left);
+        return new Response(null, { status: 204 });
+      },
+    ],
+    ["POST /api/runs", queue("run")],
+    ["POST /api/submissions", queue("submit")],
+    [
+      "GET /api/runs/{id}/events",
+      (_request, { id = "" }) => {
+        const events = runs.get(Number(id));
+        if (!events) return refuse(404, "unknown_run", `there is no run \`${id}\``);
+        return eventStream(events.map((event) => ({ event: event.event, data: event })));
+      },
+    ],
+    // A run of the mock has finished before it can be cancelled.
+    ["DELETE /api/runs/{id}", () => refuse(409, "run_finished", "That run has already finished")],
+    [
+      "GET /api/submissions",
+      (request) => {
+        const slug = new URL(request.url).searchParams.get("slug");
+        return json(
+          data.submissions
+            .filter((one) => slug === null || one.slug === slug)
+            .map(({ code: _, cases: __, ...one }) => one satisfies Schemas["Submission"]),
+        );
+      },
+    ],
+    [
+      "GET /api/submissions/{id}",
+      (_request, { id = "" }) => {
+        const found = data.submissions.find((one) => String(one.id) === id);
+        if (!found) return refuse(404, "unknown_submission", `there is no submission \`${id}\``);
+        return json(found);
+      },
+    ],
     ["GET /api/settings", () => json(data.settings)],
+    ["PATCH /api/settings", (request) => updateSettings(data, request)],
+    ["GET /api/machine", () => json(data.machine)],
+    ["POST /api/machine/calibration", () => calibrate(data)],
   ]);
   const requests: string[] = [];
 

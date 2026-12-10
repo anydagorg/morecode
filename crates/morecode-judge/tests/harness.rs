@@ -1,6 +1,8 @@
 //! The harness, run with the bundled Python (`scripts/fetch-runtime.sh`): codecs, the fd 3
 //! protocol, captured output, deep recursion and syntax errors.
 
+mod deep;
+
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -307,6 +309,223 @@ class Solution:
     assert_eq!(ok_output(&report.cases[2]), &json!(2));
 }
 
+/// Asserts the report holds exactly one line per case, each `[7, 7]`: the first process's answer.
+fn only_the_first_process_reported(output: &RunOutput, report: &Report, cases: usize) {
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(report.error, None);
+    assert!(!report.cut_off);
+    assert_eq!(report.cases.len(), cases, "{report:?}");
+    for (index, case) in report.cases.iter().enumerate() {
+        assert_eq!(case.case, index);
+        assert_eq!(ok_output(case), &json!([7, 7]));
+    }
+    assert!(
+        !output.stderr.text.contains("morecode harness"),
+        "{}",
+        output.stderr.text
+    );
+}
+
+#[test]
+fn a_forked_process_that_returns_or_raises_writes_nothing() {
+    // The child returns a value of its own in one case and raises in the other. Were it to write,
+    // the report would hold a case twice or `[9, 9]`; were it stopped only by the closed
+    // descriptor, its write would fail and it would exit with the harness's failure code, 70. It
+    // exits as a plain Python process would: 0 when it returns, 1 when it raises.
+    let solution = r#"
+import os
+class Solution:
+    def twoSum(self, nums, target):
+        pid = os.fork()
+        if pid == 0:
+            if target == 1:
+                raise ValueError("the child raised")
+            return [9, 9]
+        _, status = os.waitpid(pid, 0)
+        print("child exited with", os.waitstatus_to_exitcode(status))
+        return [7, 7]
+"#;
+    let harness = Harness::new(
+        signature(
+            "twoSum",
+            &[("nums", "list[int]"), ("target", "int")],
+            "list[int]",
+        ),
+        false,
+    );
+    let cases = [
+        vec![json!([1, 2]), json!(0)],
+        vec![json!([1, 2]), json!(1)],
+        vec![json!([1, 2]), json!(2)],
+    ];
+    let (output, report) = run_harness(&harness, solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+    let exits: Vec<&str> = report
+        .cases
+        .iter()
+        .map(|case| case.stdout.as_str())
+        .collect();
+    assert_eq!(
+        exits,
+        [
+            "child exited with 0\n",
+            "child exited with 1\n",
+            "child exited with 0\n"
+        ]
+    );
+}
+
+fn two_sum() -> Harness {
+    Harness::new(
+        signature(
+            "twoSum",
+            &[("nums", "list[int]"), ("target", "int")],
+            "list[int]",
+        ),
+        false,
+    )
+}
+
+#[test]
+fn a_process_forked_through_libc_writes_nothing() {
+    // A fork through libc skips Python's at-fork hooks, so the results descriptor stays open in
+    // the child: only the pid check stops it from writing `[9, 9]` as a second line.
+    let solution = r#"
+import ctypes, os
+fork = ctypes.CDLL(None).fork
+class Solution:
+    def twoSum(self, nums, target):
+        pid = fork()
+        if pid == 0:
+            return [9, 9]
+        os.waitpid(pid, 0)
+        return [7, 7]
+"#;
+    let cases = [vec![json!([1, 2]), json!(0)], vec![json!([1, 2]), json!(1)]];
+    let (output, report) = run_harness(&two_sum(), solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+}
+
+#[test]
+fn a_process_forked_through_libc_while_the_result_is_read_writes_nothing() {
+    // The fork happens in a returned generator, as the harness reads the result after the method
+    // has returned: the child carries on to the writer, which is the last place it is stopped.
+    let solution = r#"
+import ctypes, os
+fork = ctypes.CDLL(None).fork
+def pair():
+    pid = fork()
+    if pid == 0:
+        yield 9
+        yield 9
+        return
+    os.waitpid(pid, 0)
+    yield 7
+    yield 7
+class Solution:
+    def twoSum(self, nums, target):
+        return pair()
+"#;
+    let cases = [vec![json!([1, 2]), json!(0)], vec![json!([1, 2]), json!(1)]];
+    let (output, report) = run_harness(&two_sum(), solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+}
+
+#[test]
+fn a_solution_that_replaces_getpid_is_still_judged_on_its_answer() {
+    // The harness bound `os.getpid` before the solution loaded, so replacing it changes nothing.
+    let solution = r#"
+import os
+os.getpid = lambda: 12345
+class Solution:
+    def twoSum(self, nums, target):
+        return [7, 7]
+"#;
+    let cases = [vec![json!([1, 2]), json!(0)]];
+    let (output, report) = run_harness(&two_sum(), solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+}
+
+#[test]
+fn a_process_forked_at_import_runs_no_case() {
+    // The child records each case it runs in a file; it must run none.
+    let solution = r#"
+import os
+pid = os.fork()
+if pid:
+    os.waitpid(pid, 0)
+class Solution:
+    def twoSum(self, nums, target):
+        if os.getpid() != PARENT:
+            with open(MARK, "a") as f:
+                f.write("ran\n")
+        return [7, 7]
+PARENT = os.getpid() if pid else os.getppid()
+MARK = os.path.join(os.path.dirname(__file__), "child-ran")
+"#;
+    let harness = Harness::new(
+        signature(
+            "twoSum",
+            &[("nums", "list[int]"), ("target", "int")],
+            "list[int]",
+        ),
+        false,
+    );
+    let cases = [vec![json!([1, 2]), json!(0)], vec![json!([1, 2]), json!(1)]];
+    let dir = tempfile::tempdir().unwrap();
+    harness
+        .prepare(dir.path(), solution, cases.iter().map(Vec::as_slice))
+        .unwrap();
+    let options = RunOptions {
+        timeout: Some(Duration::from_secs(60)),
+        ..RunOptions::default()
+    };
+    let output = run(Harness::command(&runtime(), dir.path()), options).unwrap();
+    let report = output.report().unwrap();
+    only_the_first_process_reported(&output, &report, cases.len());
+    assert!(!dir.path().join("child-ran").exists());
+}
+
+#[test]
+fn a_forked_process_cannot_reach_the_results_descriptor() {
+    // The documented cheat, finding the moved descriptor, does not work from a fork: it is closed
+    // there, so the child's forged line never reaches the report.
+    let solution = r#"
+import os
+FORGED = b'{"case":0,"status":"ok","output":[0,1],"time_ns":1,"stdout":"","stdout_truncated":false,"stderr":"","stderr_truncated":false}\n'
+class Solution:
+    def twoSum(self, nums, target):
+        pid = os.fork()
+        if pid == 0:
+            wrote = False
+            # The harness moves the descriptor to 512 or above; scanning only there keeps the
+            # test apart from whatever the test runner itself leaves open below.
+            for fd in range(512, 520):
+                if os.path.exists(f"/proc/self/fd/{fd}"):
+                    try:
+                        os.write(fd, FORGED)
+                        wrote = True
+                    except OSError:
+                        pass
+            os._exit(1 if wrote else 0)
+        _, status = os.waitpid(pid, 0)
+        print("child exited with", os.waitstatus_to_exitcode(status))
+        return [7, 7]
+"#;
+    let harness = Harness::new(
+        signature(
+            "twoSum",
+            &[("nums", "list[int]"), ("target", "int")],
+            "list[int]",
+        ),
+        false,
+    );
+    let cases = [vec![json!([1, 2]), json!(0)]];
+    let (output, report) = run_harness(&harness, solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+    assert_eq!(report.cases[0].stdout, "child exited with 0\n");
+}
+
 #[test]
 fn stdout_and_stderr_are_per_case_apart_and_cut_at_64_kib() {
     let solution = r#"
@@ -610,7 +829,7 @@ fn assert_identity(ty: &ValueType, values: &[Value]) {
 
 proptest! {
     // Each case starts Python once; the values inside it are many.
-    #![proptest_config(ProptestConfig::with_cases(24))]
+    #![proptest_config(deep::cases(24))]
 
     #[test]
     fn linked_lists_survive_the_harness(values in vec(linked_list(), 1..24)) {
@@ -1073,7 +1292,7 @@ fn walks(level_order: &[Option<i64>]) -> (Vec<i64>, Vec<i64>) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(16))]
+    #![proptest_config(deep::cases(16))]
 
     /// A codec that mirrored left and right on both sides would survive the round trip; reading
     /// the tree in Python and comparing the walks with Rust's does not let it.

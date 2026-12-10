@@ -51,7 +51,9 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-          cache-dependency-path: ui/package-lock.json
+          cache-dependency-path: |
+            ui/package-lock.json
+            desktop/package-lock.json
 
       - name: Cache the bundled runtime
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -84,6 +86,11 @@ jobs:
           echo "MORECODE_REQUIRE_SANDBOX=full" >> "$GITHUB_ENV"
 
       - name: Run the fast tier
+        env:
+          # Nothing else runs on this runner, so two calibrations must agree and every time bound is
+          # the strict one: without these the tests excuse a machine that looks busy.
+          MORECODE_REQUIRE_AGREEMENT: "1"
+          MORECODE_REQUIRE_TIME_BUDGETS: "1"
         run: scripts/checks.sh
 
       - name: Check the search budget in a release build # the 5 ms budget applies to release builds

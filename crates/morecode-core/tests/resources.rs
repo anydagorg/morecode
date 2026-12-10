@@ -482,3 +482,26 @@ proptest! {
         }
     }
 }
+
+#[test]
+fn runs_are_pinned_only_when_a_cpuset_set_cpus_aside_and_never_under_a_quota() {
+    let cpuset = tree(&[status("2-3"), online("0-7"), meminfo(8)]);
+    assert!(detect(&cpuset).pins_runs());
+
+    let whole_machine = tree(&[status("0-7"), online("0-7"), meminfo(8)]);
+    assert!(!detect(&whole_machine).pins_runs());
+
+    // A VM's hotplug slots in the raw mask set nothing aside.
+    let hotplug = tree(&[status("0-127"), online("0-3"), meminfo(8)]);
+    assert!(!detect(&hotplug).pins_runs());
+
+    let quota = tree(&[
+        status("2-5"),
+        online("0-7"),
+        meminfo(8),
+        own_cgroup("/"),
+        ("sys/fs/cgroup/cpu.max", "200000 100000\n".into()),
+    ]);
+    assert!(detect(&quota).cpus_narrowed_by_affinity());
+    assert!(!detect(&quota).pins_runs());
+}

@@ -9,7 +9,8 @@
 //! - **rlimits**: CPU seconds, file size and no core dumps, always, with a system call filter
 //!   that denies the kernel keyrings and io_uring.
 //!
-//! Without the cgroup, a server running as root in a container gives each run its own uid;
+//! Without the cgroup, a server in a container that may switch uid (root, or holding the
+//! capabilities for it) gives each run its own, and clears what that uid left afterwards;
 //! without bubblewrap and the cgroup or that uid, the sandbox says it is degraded. Nothing of the
 //! server's environment reaches the payload. The payload's results travel on file descriptor 3,
 //! never stdout, so its `print`s cannot forge them.
@@ -18,6 +19,7 @@ mod bwrap;
 mod cgroup;
 mod child;
 mod detect;
+mod remove;
 mod seccomp;
 
 use std::ffi::OsString;
@@ -27,15 +29,16 @@ use std::os::fd::{AsFd, OwnedFd, RawFd};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::RecvTimeoutError;
+use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::io::Errno;
 use rustix::process::{Pid, Resource, Signal};
+use rustix::thread::CpuSet;
 
 pub use detect::{Detection, Layer, LayerStatus, Level};
 
@@ -44,6 +47,9 @@ pub const BOX: &str = "/box";
 
 /// How often a running payload's clocks are checked.
 const TICK: Duration = Duration::from_millis(5);
+
+/// How long a run without the keeper sleeps at most between two looks at [`Hooks::stop`].
+const STOP_POLL: Duration = Duration::from_millis(10);
 
 /// How long the keeper may take to start, and the payload to die once killed.
 const GRACE: Duration = Duration::from_secs(10);
@@ -55,6 +61,24 @@ const RUN_UIDS: u32 = 1000;
 /// Run folders are named `morecode-run-<server pid>-<random>` in the temporary directory, so a
 /// server starting up can tell the folders a dead server left behind.
 const RUN_PREFIX: &str = "morecode-run-";
+
+/// Where a run with its own uid can leave files for a later run to find, besides its folder: the
+/// places anyone may write.
+const SHARED_FOLDERS: [&str; 5] = ["/tmp", "/var/tmp", "/dev/shm", "/dev/mqueue", "/run/lock"];
+
+/// Removes what the uid `$1` owns inside the other arguments, run as that uid. Folders are made
+/// writable first, each before `find` reads it, by name from the folder it is in: a full path can be
+/// longer than the kernel takes. What cannot be entered (another run's folder) holds nothing of this
+/// uid's, so `find`'s complaints are expected and only a missing tool fails.
+const SWEEP: &str = r#"me=$1; shift
+command -v find >/dev/null && command -v chmod >/dev/null || exit 127
+find "$@" -mindepth 1 -user "$me" -type d -execdir chmod u+rwx {} ';'
+find "$@" -mindepth 1 -user "$me" -delete
+exit 0"#;
+
+/// How long [`SWEEP`] may take, so that a huge or very deep tree does not hold a judge worker. Past
+/// it, what remains stays, as a folder that cannot be removed does.
+const SWEEP_DEADLINE: Duration = Duration::from_secs(30);
 
 /// How long a pipe thread waits before it looks again whether the run is over.
 const POLL_SLICE: Duration = Duration::from_millis(20);
@@ -123,6 +147,7 @@ pub struct Job {
     files: Vec<BoxFile>,
     stdin: Vec<u8>,
     limits: Limits,
+    cores: Vec<usize>,
 }
 
 impl Job {
@@ -138,6 +163,7 @@ impl Job {
             files: Vec::new(),
             stdin: Vec::new(),
             limits: Limits::default(),
+            cores: Vec::new(),
         }
     }
 
@@ -178,6 +204,15 @@ impl Job {
         self
     }
 
+    /// Pins the payload to these CPU ids (`sched_setaffinity`, inherited by everything it
+    /// starts). Empty, the default, leaves it wherever the server may run. Only the caller knows
+    /// which ids are free: under a CPU quota every container sees the lowest ids, so the sandbox
+    /// never picks any itself.
+    pub fn cores(mut self, cores: impl Into<Vec<usize>>) -> Self {
+        self.cores = cores.into();
+        self
+    }
+
     /// Refuses what cannot run, so such a mistake is an error of [`Sandbox::run`], never an
     /// [`Ending`] that would read as the payload's own.
     fn check(&self, bwrap: bool) -> io::Result<()> {
@@ -210,6 +245,12 @@ impl Job {
             return Err(invalid(format!(
                 "the program {} is outside /usr and the read-only paths",
                 self.program.display()
+            )));
+        }
+        if let Some(core) = self.cores.iter().find(|&&core| core >= CpuSet::MAX_CPU) {
+            return Err(invalid(format!(
+                "CPU {core} is past the {} a CPU set holds",
+                CpuSet::MAX_CPU
             )));
         }
         for (key, value) in &self.env {
@@ -260,6 +301,8 @@ pub enum Ending {
     MemoryLimit,
     /// A time limit killed it.
     TimeLimit(Clock),
+    /// The caller's [`Hooks::stop`] asked for it to end, and it was killed.
+    Stopped,
 }
 
 /// Which time limit.
@@ -300,6 +343,21 @@ pub struct Outcome {
     pub stderr: Output,
     /// What the payload wrote on file descriptor 3.
     pub results: Output,
+}
+
+/// What the caller may do while a run is under way, for [`Sandbox::run_with`].
+#[derive(Default)]
+pub struct Hooks<'a> {
+    /// Asked every few milliseconds ([`TICK`] with the keeper, at most 10 ms without it) on the
+    /// thread that called `run_with`; once it returns true the payload is killed through the
+    /// sandbox's own path (`cgroup.kill`, or its process group before it is reaped) and the run
+    /// ends as [`Ending::Stopped`], unless it had already ended. It is never called again after
+    /// that, and nothing is signalled once the payload is reaped.
+    pub stop: Option<&'a dyn Fn() -> bool>,
+    /// Gets what the payload writes on file descriptor 3 as it arrives, in order: exactly the
+    /// bytes [`Outcome::results`] keeps, so nothing past [`Limits::output`]. Sent from a reader
+    /// thread; the sender is dropped when that stream ends, shortly after the run.
+    pub results: Option<Sender<Vec<u8>>>,
 }
 
 /// The sandbox of this machine: the layers that work here, found once at start-up.
@@ -347,10 +405,16 @@ impl Sandbox {
     /// An `Err` is the sandbox's own failure (a job that cannot run, a layer that broke) and says
     /// nothing about the payload; an [`Outcome`] is always how the payload itself ended.
     pub fn run(&self, job: &Job) -> io::Result<Outcome> {
+        self.run_with(job, Hooks::default())
+    }
+
+    /// [`run`](Self::run), with the caller able to stop the run and to read its results as they
+    /// arrive.
+    pub fn run_with(&self, job: &Job, hooks: Hooks<'_>) -> io::Result<Outcome> {
         job.check(self.bwrap.is_some())?;
         let run_uid = self.applies_uid().then(RunUid::take).transpose()?;
         let user = run_uid.as_ref().map(|run_uid| run_uid.uid);
-        let workdir = RunDir::create(user, &job.files)?;
+        let mut workdir = RunDir::create(user, &job.files)?;
         let filter = seccomp::filter();
 
         let (results, results_writer) = io::pipe()?;
@@ -413,6 +477,13 @@ impl Sandbox {
             setup.rlimit(Resource::Nproc, tasks, tasks);
             setup.user(uid, uid);
         }
+        if !job.cores.is_empty() {
+            let mut cores = CpuSet::new();
+            for &core in &job.cores {
+                cores.set(core);
+            }
+            setup.affinity(cores);
+        }
         if let (None, Some(filter)) = (&self.bwrap, filter) {
             setup.filter(filter);
         }
@@ -426,22 +497,36 @@ impl Sandbox {
             .and_then(|pipe| feed(pipe, job.stdin.clone(), Arc::clone(&stop_feeding)));
         let stop_reading = Arc::new(AtomicBool::new(false));
         let streams = [
-            capture(child.stdout.take(), job.limits.output, &stop_reading),
-            capture(child.stderr.take(), job.limits.output, &stop_reading),
-            capture(Some(results), job.limits.output, &stop_reading),
+            capture(child.stdout.take(), job.limits.output, &stop_reading, None),
+            capture(child.stderr.take(), job.limits.output, &stop_reading, None),
+            capture(
+                Some(results),
+                job.limits.output,
+                &stop_reading,
+                hooks.results,
+            ),
         ];
 
         let watched = match keeper {
-            Some((reports, go)) => watch_keeper(&mut child, &reports, go, &job.limits),
-            None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start),
+            Some((reports, go)) => watch_keeper(&mut child, &reports, go, &job.limits, hooks.stop),
+            None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start, hooks.stop),
         };
-        // Whatever the payload left running under its uid, wherever it went.
-        let killed = user.map(child::kill_every_process_of).transpose();
+        // Whatever the payload left running under its uid, wherever it went, then whatever it
+        // left on disk.
+        let cleared = user
+            .map(|uid| {
+                child::kill_every_process_of(uid)?;
+                sweep(uid, workdir.path())
+            })
+            .transpose();
+        if matches!(cleared, Ok(Some(Swept::OutOfTime))) {
+            workdir.leave();
+        }
         stop_feeding.store(true, Ordering::Relaxed);
         if let Some(stdin) = stdin {
             let _ = stdin.join();
         }
-        let watched = match (watched, killed) {
+        let watched = match (watched, cleared) {
             (Ok(watched), Ok(_)) => watched,
             (Err(error), _) | (Ok(_), Err(error)) => {
                 let _ = child.kill();
@@ -475,9 +560,12 @@ impl Sandbox {
 }
 
 /// The folder a run's files are written to, removed when the run ends. Without bubblewrap it is
-/// also the payload's working directory, `HOME` and `TMPDIR`.
+/// also the payload's working directory, `HOME` and `TMPDIR`, which the payload may lock: it is
+/// removed with [`remove::remove_tree`], which gets through that.
 struct RunDir {
-    dir: tempfile::TempDir,
+    path: PathBuf,
+    /// Set by [`leave`](Self::leave).
+    left: bool,
 }
 
 impl RunDir {
@@ -485,10 +573,14 @@ impl RunDir {
     /// run's group with the sticky bit (`1770`): the payload can add files, but neither replace
     /// nor remove the server's, and no other run can enter.
     fn create(user: Option<u32>, files: &[BoxFile]) -> io::Result<Self> {
-        let dir = tempfile::Builder::new()
-            .prefix(&format!("{RUN_PREFIX}{}-", std::process::id()))
-            .permissions(fs::Permissions::from_mode(0o700))
-            .tempdir()?;
+        let dir = Self {
+            path: tempfile::Builder::new()
+                .prefix(&format!("{RUN_PREFIX}{}-", std::process::id()))
+                .permissions(fs::Permissions::from_mode(0o700))
+                .tempdir()?
+                .keep(),
+            left: false,
+        };
         for file in files {
             let path = dir.path().join(&file.name);
             fs::write(&path, &file.contents)?;
@@ -498,15 +590,43 @@ impl RunDir {
             std::os::unix::fs::chown(dir.path(), None, Some(uid))?;
             fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o1770))?;
         }
-        Ok(Self { dir })
+        Ok(dir)
     }
 
     fn path(&self) -> &Path {
-        self.dir.path()
+        &self.path
     }
 
     fn home(&self) -> &Path {
-        self.dir.path()
+        &self.path
+    }
+
+    /// Keeps the folder when the run ends: removing it could take as long again as the sweep that
+    /// gave up on it.
+    fn leave(&mut self) {
+        self.left = true;
+    }
+}
+
+impl Drop for RunDir {
+    fn drop(&mut self) {
+        if self.left {
+            return;
+        }
+        // Like `TempDir`, a folder that cannot be removed is left; it goes when a later server
+        // starts up, as a dead server's.
+        // `O_PATH`: the parent need not be readable, only searchable, as for `TempDir`.
+        if let (Some(parent), Some(name)) = (self.path.parent(), self.path.file_name())
+            && let Ok(parent) = rustix::fs::open(
+                parent,
+                rustix::fs::OFlags::PATH
+                    | rustix::fs::OFlags::DIRECTORY
+                    | rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            )
+        {
+            let _ = remove::remove_tree(parent.as_fd(), name);
+        }
     }
 }
 
@@ -562,7 +682,7 @@ impl RunUid {
 /// Removes the run folders in `temp` that a server which is no longer running left behind.
 /// Folders of a live server, or of another user, are left alone.
 fn clean_stale_runs(temp: &Path) {
-    let Ok(entries) = fs::read_dir(temp) else {
+    let (Ok(entries), Ok(temp)) = (fs::read_dir(temp), fs::File::open(temp)) else {
         return;
     };
     let me = rustix::process::geteuid().as_raw();
@@ -578,10 +698,82 @@ fn clean_stale_runs(temp: &Path) {
             continue;
         };
         let alive = rustix::process::test_kill_process(pid) != Err(Errno::SRCH);
-        let path = entry.path();
-        let mine = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir() && meta.uid() == me);
+        let mine = rustix::fs::statat(&temp, &name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
+            .is_ok_and(|stat| {
+                rustix::fs::FileType::from_raw_mode(stat.st_mode).is_dir() && stat.st_uid == me
+            });
         if !alive && mine {
-            let _ = fs::remove_dir_all(&path);
+            let _ = remove::remove_tree(temp.as_fd(), &name);
+        }
+    }
+}
+
+/// How [`sweep`] ended.
+enum Swept {
+    Done,
+    /// It was killed at [`SWEEP_DEADLINE`].
+    OutOfTime,
+}
+
+/// Removes the files a run with its own `uid` left in its folder and in [`SHARED_FOLDERS`], so
+/// that no later run finds them and the server can remove the folder. Call it once every process
+/// of the uid is dead.
+fn sweep(uid: u32, run_folder: &Path) -> io::Result<Swept> {
+    let mut command = Command::new("/bin/sh");
+    command
+        .args(["-c", SWEEP, "sh", &uid.to_string()])
+        .arg(run_folder)
+        .args(SHARED_FOLDERS)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut setup = child::Setup::new(Vec::new())?;
+    // A process group of its own, so that `find` and its `chmod`s can be killed with it.
+    setup.new_session();
+    setup.user(uid, uid);
+    let mut child = child::spawn(command, setup)?;
+    let Some(status) = wait_or_kill(&mut child, SWEEP_DEADLINE)? else {
+        return Ok(Swept::OutOfTime);
+    };
+    if status.success() {
+        Ok(Swept::Done)
+    } else {
+        Err(io::Error::other(format!(
+            "could not clear what uid {uid} left behind ({status})"
+        )))
+    }
+}
+
+/// Waits at most `limit` for `child`, which leads a process group of its own. Past it, kills the
+/// group, so that what the child started goes with it, and returns `None`.
+fn wait_or_kill(child: &mut Child, limit: Duration) -> io::Result<Option<ExitStatus>> {
+    let start = Instant::now();
+    let pid = Pid::from_child(child);
+    let pidfd = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty()).ok();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        let left = limit.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            // Not reaped yet, so its pid, which is the group's id, cannot have been reused.
+            rustix::process::kill_process_group(pid, Signal::KILL)?;
+            child.wait()?;
+            return Ok(None);
+        }
+        match &pidfd {
+            Some(pidfd) => {
+                let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
+                let timeout = Timespec::try_from(left).unwrap_or(Timespec {
+                    tv_sec: 1,
+                    tv_nsec: 0,
+                });
+                let _ = rustix::event::poll(&mut fds, Some(&timeout));
+            }
+            None => std::thread::sleep(left.min(TICK)),
         }
     }
 }
@@ -591,10 +783,17 @@ fn clean_stale_runs(temp: &Path) {
 struct Watched {
     /// The raw status: an exit code, or the signal that killed the direct child.
     status: Status,
-    /// The limit the server killed the payload for.
-    killed_for: Option<Clock>,
+    /// Why the server killed the payload.
+    killed_for: Option<Kill>,
     wall: Duration,
     stats: cgroup::Stats,
+}
+
+/// Why the server killed a payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kill {
+    Limit(Clock),
+    Stopped,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -622,6 +821,7 @@ fn watch_keeper(
     reports: &std::sync::mpsc::Receiver<cgroup::Report>,
     go: io::PipeWriter,
     limits: &Limits,
+    stop: Option<&dyn Fn() -> bool>,
 ) -> io::Result<Watched> {
     let scope = match reports.recv_timeout(GRACE) {
         Ok(cgroup::Report::Cgroup(scope)) => scope,
@@ -646,16 +846,19 @@ fn watch_keeper(
         }
         let cpu = run.sample();
         if killed_for.is_none() {
-            let clock = if start.elapsed() >= limits.wall_time {
-                Some(Clock::Wall)
+            let kill = if start.elapsed() >= limits.wall_time {
+                Some(Kill::Limit(Clock::Wall))
             } else if cpu.is_some_and(|cpu| cpu >= limits.cpu_time) {
-                Some(Clock::Cpu)
+                Some(Kill::Limit(Clock::Cpu))
+            } else if stop.is_some_and(|stop| stop()) {
+                Some(Kill::Stopped)
             } else {
                 None
             };
-            if let Some(clock) = clock {
+            if let Some(kill) = kill {
+                // `cgroup.kill` reaches whatever is in the leaf, and never a reaped pid.
                 run.kill()?;
-                killed_for = Some(clock);
+                killed_for = Some(kill);
                 killed_at = Some(Instant::now());
             }
         } else if killed_at.is_some_and(|at| at.elapsed() > GRACE) {
@@ -691,6 +894,7 @@ fn watch_direct(
     limits: &Limits,
     bwrap: bool,
     start: Instant,
+    stop: Option<&dyn Fn() -> bool>,
 ) -> io::Result<Watched> {
     let pid = Pid::from_child(child);
     // Readable when the child ends, so the wait wakes at once rather than on the next tick.
@@ -704,13 +908,28 @@ fn watch_direct(
         if let Some(ended) = child::reap(pid)? {
             break ended;
         }
+        // The payload is not reaped yet, so its pid, which is its process group's id, cannot have
+        // been reused: the kills below reach only what it left in its group.
         let left = limits.wall_time.saturating_sub(start.elapsed());
-        if killed_for.is_none() && left.is_zero() {
-            // bubblewrap takes its whole PID namespace down with it.
-            kill_group();
-            killed_for = Some(Clock::Wall);
+        if killed_for.is_none() {
+            let kill = if left.is_zero() {
+                Some(Kill::Limit(Clock::Wall))
+            } else if stop.is_some_and(|stop| stop()) {
+                Some(Kill::Stopped)
+            } else {
+                None
+            };
+            if let Some(kill) = kill {
+                // bubblewrap takes its whole PID namespace down with it.
+                kill_group();
+                killed_for = Some(kill);
+            }
         }
-        let wait = if killed_for.is_none() { left } else { TICK };
+        let wait = match (killed_for, stop) {
+            (None, None) => left,
+            (None, Some(_)) => left.min(STOP_POLL),
+            (Some(_), _) => TICK,
+        };
         match &pidfd {
             Some(pidfd) => {
                 let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
@@ -755,8 +974,10 @@ fn classify(watched: &Watched, limits: &Limits) -> Ending {
     if watched.stats.oom_kills > 0 {
         return Ending::MemoryLimit;
     }
-    if let Some(clock) = watched.killed_for {
-        return Ending::TimeLimit(clock);
+    match watched.killed_for {
+        Some(Kill::Limit(clock)) => return Ending::TimeLimit(clock),
+        Some(Kill::Stopped) => return Ending::Stopped,
+        None => {}
     }
     let signal = match watched.status {
         Status::Signal(signal) => Some(signal),
@@ -855,10 +1076,12 @@ fn wait_for(fd: impl AsFd, flags: PollFlags) {
 type Stream = Option<(Arc<Mutex<Output>>, std::sync::mpsc::Receiver<()>)>;
 
 /// Reads `pipe` on a thread, keeping at most `limit` bytes, until its end of file or `stop`.
+/// With `tee`, also sends each piece it keeps there.
 fn capture(
     pipe: Option<impl Read + AsFd + Send + 'static>,
     limit: usize,
     stop: &Arc<AtomicBool>,
+    tee: Option<Sender<Vec<u8>>>,
 ) -> Stream {
     let pipe = pipe?;
     let output = Arc::new(Mutex::new(Output::default()));
@@ -881,8 +1104,16 @@ fn capture(
             };
             let mut output = shared.lock().unwrap_or_else(|poison| poison.into_inner());
             let room = limit.saturating_sub(output.bytes.len());
-            output.bytes.extend_from_slice(&chunk[..read.min(room)]);
+            let kept = &chunk[..read.min(room)];
+            output.bytes.extend_from_slice(kept);
             output.truncated |= read > room;
+            drop(output);
+            if let Some(tee) = &tee
+                && !kept.is_empty()
+            {
+                // A receiver that went away wants no more; the bytes are still kept.
+                let _ = tee.send(kept.to_vec());
+            }
         }
         let _ = done.send(());
     });
@@ -967,10 +1198,27 @@ mod tests {
     fn memory_wins_over_time_and_time_over_the_signal_it_caused() {
         let limits = Limits::default();
         let mut run = watched(through_bwrap(137));
-        run.killed_for = Some(Clock::Wall);
+        run.killed_for = Some(Kill::Limit(Clock::Wall));
         assert_eq!(classify(&run, &limits), Ending::TimeLimit(Clock::Wall));
         run.stats.oom_kills = 1;
         assert_eq!(classify(&run, &limits), Ending::MemoryLimit);
+    }
+
+    #[test]
+    fn a_run_the_caller_stopped_reads_as_stopped_not_as_the_signal() {
+        let limits = Limits::default();
+        let mut run = watched(through_bwrap(128 + libc::SIGKILL));
+        run.killed_for = Some(Kill::Stopped);
+        assert_eq!(classify(&run, &limits), Ending::Stopped);
+        run.stats.cpu = Some(limits.cpu_time);
+        assert_eq!(classify(&run, &limits), Ending::Stopped);
+    }
+
+    #[test]
+    fn cores_past_a_cpu_set_are_refused() {
+        let job = Job::new("/usr/bin/true");
+        assert!(job.clone().cores([0, 1]).check(false).is_ok());
+        assert!(job.cores([CpuSet::MAX_CPU]).check(false).is_err());
     }
 
     #[test]
@@ -1015,12 +1263,73 @@ mod tests {
             path
         };
         let stale = folder(format!("{RUN_PREFIX}{dead}-abc"));
+        // One its payload locked, as the corpus's `locks_the_run_folder` entries do.
+        let locked = folder(format!("{RUN_PREFIX}{dead}-locked"));
+        fs::create_dir_all(locked.join("locked/inside")).unwrap();
+        fs::set_permissions(locked.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
         let live = folder(format!("{RUN_PREFIX}{}-abc", std::process::id()));
         let unrelated = folder(format!("{RUN_PREFIX}abc"));
         let other = folder(format!("other-{dead}-abc"));
+        let link = temp.path().join(format!("{RUN_PREFIX}{dead}-link"));
+        std::os::unix::fs::symlink(&other, &link).unwrap();
         clean_stale_runs(temp.path());
-        assert!(!stale.exists());
+        assert!(!stale.exists() && !locked.exists());
         assert!(live.exists() && unrelated.exists() && other.exists());
+        assert!(other.join("solution.py").exists());
+        assert!(
+            fs::symlink_metadata(&link).is_ok(),
+            "a link is not a run folder"
+        );
+    }
+
+    #[test]
+    fn a_locked_run_folder_is_removed_when_the_run_ends() {
+        let dir = RunDir::create(None, &[]).unwrap();
+        let path = dir.path().to_owned();
+        fs::create_dir_all(path.join("locked/inside")).unwrap();
+        fs::write(path.join("locked/inside/kept"), "x").unwrap();
+        fs::set_permissions(path.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o500)).unwrap();
+        drop(dir);
+        assert!(fs::symlink_metadata(&path).is_err());
+    }
+
+    #[test]
+    fn a_run_folder_the_sweep_gave_up_on_is_left() {
+        let mut dir = RunDir::create(None, &[]).unwrap();
+        let path = dir.path().to_owned();
+        dir.leave();
+        drop(dir);
+        assert!(path.is_dir());
+        fs::remove_dir(&path).unwrap();
+    }
+
+    #[test]
+    fn a_command_past_its_limit_is_killed_with_what_it_started() {
+        let shell = |script: &str| {
+            let mut command = Command::new("/bin/sh");
+            command
+                .args(["-c", script])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+            let mut setup = child::Setup::new(Vec::new()).unwrap();
+            setup.new_session();
+            child::spawn(command, setup).unwrap()
+        };
+        let mut quick = shell("exit 3");
+        let status = wait_or_kill(&mut quick, Duration::from_secs(60)).unwrap();
+        assert_eq!(status.and_then(|status| status.code()), Some(3));
+
+        let start = Instant::now();
+        let mut slow = shell("sleep 60 & wait");
+        let status = wait_or_kill(&mut slow, Duration::from_millis(200)).unwrap();
+        assert_eq!(status, None);
+        // The pipe closes only once the `sleep` holding it is dead too.
+        let mut said = Vec::new();
+        slow.stdout.take().unwrap().read_to_end(&mut said).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(30));
     }
 
     #[test]

@@ -37,7 +37,11 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 | `scripts/install-hooks.sh` | Installs the git pre-push hook that runs `scripts/checks.sh` |
 | `scripts/secrets.sh` | gitleaks over the history of the checked-out commit (needs `gitleaks` on `PATH`) |
 | `cargo build` / `cargo test --workspace` | Build and test the Rust workspace; the toolchain is pinned in `rust-toolchain.toml` |
+| `MORECODE_HOSTILE=all cargo test -p morecode-judge --test hostile -- --nocapture` | The hostile-solution corpus in every sandbox mode; the fast tier runs it in the detected one (`docs/architecture/judge.md`, "Hostile corpus") |
+| `PROPTEST_CASES=10000 PROPTEST_MAX_GLOBAL_REJECTS=10000 cargo test --workspace` | The deep property run, as `nightly.yml` does it (about 12 minutes on 12 cores) |
 | `cargo run -p morecode -- --version` | Run the binary |
+| `cargo run -p morecode -- serve` | Run the server, with the UI if `ui/dist` is built; it prints the address to open |
+| `MORECODE_UPDATE_OPENAPI=1 cargo test -p morecode-api --test openapi` | Regenerate `docs/api/openapi.json` after changing a route or its types, then `npm run gen:api` |
 | `cargo fmt --all` | Format the Rust code |
 | `cd ui && npm ci` | Install the UI's dependencies; the Node version is in `.nvmrc` |
 | `cd ui && npm run dev` / `build` | Vite dev server / production build into `ui/dist` |
@@ -48,3 +52,16 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 
 A new crate under `crates/` and a new `*.test.ts(x)` under `ui/src` are picked up with no change to
 the scripts. Others are added by the issues that create them and listed here as they land.
+
+- `npm run desktop:dev`: build the debug binary, the UI and the shell, and open the desktop app on
+  them, with its data in `.dev-home/`.
+- `npm run smoke --prefix desktop`: drive the built app headless against the real server (start-up
+  time, reconnecting, who stops the server). Run it after changing `desktop/`.
+- `scripts/e2e.sh`: the wave 1 script of `docs/plan.md` end to end, offline: builds the UI, a release
+  binary and the shell, then drives the app (steps 1 to 9, with the CLI and an MCP client) and a
+  browser (step 10). CI's `e2e` job; `--no-build` tests what is built, and `--appimage <file>` runs
+  steps 1 to 9 on a built AppImage, as a release does (`docs/architecture/desktop.md`).
+- `npm run package --prefix desktop`: build the AppImage and the .deb into `desktop/out/`;
+  `desktop/scripts/package-smoke.sh` tries them on a clean Ubuntu 24.04 container, offline.
+- `docker build -t morecode:dev .`, then `docker/smoke.sh morecode:dev` (use the image) and
+  `docker/test-sandbox.sh morecode:dev` (the judge's tests in container mode).

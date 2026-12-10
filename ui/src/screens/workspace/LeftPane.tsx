@@ -1,0 +1,138 @@
+import { BookOpen, FileText, History, Lightbulb, Video } from "lucide-react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import type { Schemas } from "../../api/client";
+import { DIFFICULTIES } from "../problems/filters";
+import { Markdown } from "./Markdown";
+import { Submissions } from "./Submissions";
+
+type Problem = Schemas["ProblemDetail"];
+
+const TABS = [
+  { id: "question", label: "Question", icon: FileText },
+  { id: "hints", label: "Hints", icon: Lightbulb },
+  { id: "solution", label: "Solution", icon: BookOpen },
+  { id: "submissions", label: "Submissions", icon: History },
+] as const;
+
+export type Tab = (typeof TABS)[number]["id"];
+
+const onConnection = (listener: () => void) => {
+  window.addEventListener("online", listener);
+  window.addEventListener("offline", listener);
+  return () => {
+    window.removeEventListener("online", listener);
+    window.removeEventListener("offline", listener);
+  };
+};
+
+/** A video is only a link: it plays in the browser, and only with a connection. */
+function VideoLink({ url, title }: { url: string; title: string }) {
+  const online = useSyncExternalStore(onConnection, () => navigator.onLine);
+  const label = `Video: ${title}`;
+  return (
+    <p className="mc-ws-video">
+      <Video aria-hidden="true" />
+      {online ? (
+        <a href={url} target="_blank" rel="noopener noreferrer">
+          {label}
+        </a>
+      ) : (
+        <span>{label} (needs a connection)</span>
+      )}
+    </p>
+  );
+}
+
+function Question({ problem }: { problem: Problem }) {
+  return (
+    <>
+      <h1 className="mc-ws-title">{problem.title}</h1>
+      <p className="mc-ws-pills">
+        <span className={`mc-pill mc-difficulty-${problem.difficulty}`}>
+          {DIFFICULTIES[problem.difficulty]}
+        </span>
+        {problem.topics.map((topic) => (
+          <span key={topic} className="mc-pill">
+            {topic}
+          </span>
+        ))}
+      </p>
+      <Markdown text={problem.statement} />
+      {problem.video && <VideoLink url={problem.video} title={problem.title} />}
+    </>
+  );
+}
+
+function Hints({ hints }: { hints: readonly string[] }) {
+  if (hints.length === 0) return <p>This problem has no hint.</p>;
+  return (
+    <>
+      {hints.map((hint, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
+        <details key={i} className="mc-ws-hint">
+          <summary>Hint {i + 1}</summary>
+          <Markdown text={hint} />
+        </details>
+      ))}
+    </>
+  );
+}
+
+/** The statement side. A panel that is not shown stays mounted, so its folds are kept. */
+export function LeftPane({ problem }: { problem: Problem }) {
+  const [tab, setTab] = useState<Tab>("question");
+  const tabs = useRef<HTMLDivElement>(null);
+
+  const move = (event: React.KeyboardEvent) => {
+    const at = TABS.findIndex(({ id }) => id === tab);
+    const to = {
+      ArrowRight: at + 1,
+      ArrowLeft: at - 1,
+      Home: 0,
+      End: TABS.length - 1,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length];
+    if (!next) return;
+    setTab(next.id);
+    tabs.current?.querySelector<HTMLElement>(`#mc-tab-${next.id}`)?.focus();
+  };
+
+  return (
+    <section className="mc-ws-left" aria-label="Problem">
+      <div className="mc-ws-tabs" role="tablist" ref={tabs} onKeyDown={move}>
+        {TABS.map(({ id, label, icon: Icon }) => (
+          <button
+            key={id}
+            id={`mc-tab-${id}`}
+            type="button"
+            role="tab"
+            aria-selected={tab === id}
+            aria-controls={`mc-panel-${id}`}
+            tabIndex={tab === id ? 0 : -1}
+            onClick={() => setTab(id)}
+          >
+            <Icon aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </div>
+      {TABS.map(({ id }) => (
+        <div
+          key={id}
+          id={`mc-panel-${id}`}
+          className="mc-ws-panel"
+          role="tabpanel"
+          aria-labelledby={`mc-tab-${id}`}
+          hidden={tab !== id}
+        >
+          {id === "question" && <Question problem={problem} />}
+          {id === "hints" && <Hints hints={problem.hints} />}
+          {id === "solution" && <Markdown text={problem.solution} />}
+          {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
+        </div>
+      ))}
+    </section>
+  );
+}

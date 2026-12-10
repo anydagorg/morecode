@@ -43,7 +43,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | Table | Kind | Columns |
 |---|---|---|
 | `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `error` (why no case ran: a syntax error, a sandbox failure), `created_at` |
-| `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr` |
+| `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr`, `message` (why it did not pass: the traceback, the checker's reason or the limit) |
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
@@ -98,7 +98,8 @@ to change a user table, append a migration; never edit or reorder a released one
 a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `VACUUM`,
 `PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
 the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
-user tables.
+user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
+it.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -114,7 +115,7 @@ The index tables are not migrated. To change their layout, edit `index.rs` and b
 `Store::daily_backup()` writes `backups/morecode-<today UTC>.db` unless it exists, then deletes
 every daily copy but today's and the newest 6 others (`KEEP_DAILY` is 7); today's is kept even if
 a wrong clock once left copies dated in the future. Files with any other name are left alone.
-`serve` is to call it at start-up and once a day while running (#34).
+[`serve` calls it](#when-serve-backs-up).
 
 Each copy is made with SQLite's online backup API in **one step**: one read transaction, so the
 copy is a consistent snapshot while other connections keep writing (WAL). Copying a few pages per
@@ -127,6 +128,24 @@ backups never share one), is stripped of the index tables, switched to `journal_
 vacuumed, checked with `PRAGMA quick_check` and synced, and only then hard-linked to its final name
 (renamed on a file system without hard links). Linking never replaces a file: when two
 `daily_backup()` calls race, one publishes today's copy and the other returns `None`.
+
+#### When `serve` backs up
+
+`morecode serve` calls `daily_backup()` once the store is open and the server listens, then checks
+again every hour, so a server left running writes the next day's copy within an hour of UTC
+midnight (of time awake: the timer does not count a suspended machine's). The copy is made beside
+the server, on tokio's blocking pool, and delays neither start-up nor requests. A failure is logged
+as a warning and the next check tries again.
+
+Before the first copy it calls `Store::remove_stale_partials()`, which deletes the partial files
+(and their `-journal`, `-wal` and `-shm`) that a crashed backup left: those whose process no longer
+runs, and those not written to for five minutes. Files with any other name are left alone.
+
+At start-up `serve` also logs the `OpenReport` on stderr: the schema version, a migration's two
+versions and the copy taken before it, whether the index was recreated, and the journal mode.
+
+`server::serve_with` takes a `Timing` (the store's clock and the check interval); `tests/backup.rs`
+in `morecode-api` moves a `ManualClock` over midnight under a running server.
 
 To restore: quit MoreCode; move `morecode.db`, `morecode.db-wal` and `morecode.db-shm` aside (to a
 folder of their own, not deleted: they are the newest data you have if the restore goes wrong);
@@ -179,6 +198,12 @@ A custom case is checked against the problem's signature when it is added
 `input` is the JSON array of arguments, `expected` one JSON value. Under the `custom` checker,
 `expected` is any JSON. A bad case is refused with every reason, and nothing is stored.
 
+A case may come without an `expected` value: the judge takes it from the reference solution. Under
+the `custom` checker that needs the problem's `check.py` to define `expected`
+([`content.md`](content.md#checkpy)); when it does not (`Problem::derives_expected`, a text check:
+core runs no Python), `add_case` and `keep_case` refuse a case without one (`CaseError::Invalid`,
+the reason naming the problem's checker).
+
 `keep_case` copies a failing case of a recorded Run or Submit, with the `expected` the run recorded,
 if any. That reads `submission_cases`, so whoever records a run writes each case's `input` as the
 whole JSON array of arguments and its `expected` (from the pack or the reference) as one JSON value,
@@ -187,13 +212,13 @@ neither of them cut short.
 `run_cases(store, problem)` gives a Run its cases: the problem's examples in the order it names
 them, then the custom cases, oldest first. Each is a `RunCase` whose `source.name()` (`pack:3`,
 `custom:7`) is the name to record its result under. A custom case that no longer fits a changed
-signature is not run: it is returned in `skipped` with the reason, and stays stored.
+problem (its signature, or a `check.py` that lost its `expected` while the case has no value) is not
+run: it is returned in `skipped` with the reason, and stays stored.
 
 ### What the doors expose
 
-None of these has a route, command or tool yet: #16 (API), #23 (CLI) and #24 (MCP) add them and mark
-`docs/parity.json`. A route should answer "unknown problem" itself (`Catalog::problem`) where the
-function takes only a slug.
+The [routes](api.md) are built on these; #23 (CLI) and #24 (MCP) add the other two doors. A route
+answers "unknown problem" itself (`Catalog::contains`) where the function takes only a slug.
 
 | `parity.json` feature | Functions in `progress` |
 |---|---|
@@ -203,7 +228,31 @@ function takes only a slug.
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
-| none yet | `add_time_spent`, `time_spent`, in whole seconds, saturating |
+| `time` | `add_time_spent`, `time_spent`, in whole seconds, saturating |
+
+## Calibration
+
+Module `morecode_core::calibration` keeps what the judge measured
+([`judge.md`](judge.md#calibration)) in the settings table. It runs nothing and computes no limit.
+
+| Setting | Value |
+|---|---|
+| `calibration` | the machine's part of `morecode_judge::calibration::Calibration`: `environment`, `benchmark_ns`, `speed_factor` |
+| `reference_time.<slug>` | that problem's `ReferenceTime`: `key`, `runtime_ns`, `overhead_ns` |
+
+`load(store)` puts them together (`None` without a readable `calibration`; an unreadable time is
+skipped), `save(store, &calibration)` writes all of them in one transaction,
+`save_reference(store, slug, &time)` adds one problem timed later, and `reference(store, slug)`
+reads one back, with or without a machine calibration. Times of problems a save does not have are
+left: each says what it was measured on, so a stale one is never used. These two kinds of key are
+not user settings: a settings door shows and sets only its own keys.
+
+`latest(store)` is the machine's part without the reference times, with when `save` wrote it
+(the `calibration` row's `updated_at`; timing one problem does not move it). `GET /api/machine`
+answers from it.
+
+When to calibrate, and what a run takes from it, is the server's:
+[`api.md`](api.md#calibration).
 
 ## Resources and the scheduler
 
@@ -231,11 +280,11 @@ limit beyond the v1 files above. cgroup v1 is read only at the controller's moun
 v1 container; a process in a nested v1 cgroup on a host is not limited by it. `cpu_limited_by_cgroup()`
 and `memory_limited_by_cgroup()` say whether a cgroup lowered the value, for the machine page.
 
-**For the runner (#9):** a CPU quota is a share of time, not a set of CPUs, so a quota-limited
+**Pinning:** `Machine::pins_runs()` is true only when the affinity mask leaves out online CPUs
+(`cpus_narrowed_by_affinity`, a cpuset) and no CPU quota applies. A CPU quota is a share of time, not a set of CPUs, so a quota-limited
 container keeps the lowest ids of its mask. Two containers on one host, each with `--cpus 2` and
 no cpuset, both assign runs to CPUs 0 and 1: pinning to the assigned cores would make them
-compete for the same two CPUs while the others idle. Pin only when the mask itself was narrowed
-(a cpuset), or not at all under a quota.
+compete for the same two CPUs while the others idle.
 
 - `max_workers` = cores.
 - `max_memory_mb` = memory − 2048 (`SYSTEM_RESERVE_MB`), at least 1024 (`MIN_MAX_MEMORY_MB`),

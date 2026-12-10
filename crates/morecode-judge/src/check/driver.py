@@ -1,8 +1,12 @@
-"""Calls the problem's check.py on one case and writes the verdict on file descriptor 3.
+"""Calls the problem's check.py on one case and writes the answer on file descriptor 3.
 
-The request is one JSON object on standard input: args, after, returned, expected.
-The verdict is one JSON line: {"verdict": "pass"}, {"verdict": "fail", "reason": ...} or
-{"verdict": "error", "message": ...}.
+Without an argument it judges: the request on standard input is one JSON object with args, after,
+returned and expected, and check() is called. With the argument "expected" it derives a case's
+expected value: the request has args, after and returned (the reference solution's call), and
+expected() is called.
+
+The answer is one JSON line: {"verdict": "pass"}, {"verdict": "fail", "reason": ...},
+{"verdict": "expected", "value": ...} or {"verdict": "error", "message": ...}.
 """
 
 import importlib.util
@@ -28,13 +32,29 @@ def floats(obj):
     return obj
 
 
-def judge():
-    request = json.loads(sys.stdin.buffer.read(), object_hook=floats)
+def load():
     spec = importlib.util.spec_from_file_location("check", CHECK)
     module = importlib.util.module_from_spec(spec)
     sys.modules["check"] = module
     spec.loader.exec_module(module)
-    reason = module.check(
+    return module
+
+
+def derive(request):
+    value = load().expected(request["args"], request["after"], request["returned"])
+    # What a case can store: strict JSON (no NaN or infinity), valid UTF-8.
+    try:
+        line = json.dumps(value, ensure_ascii=False, allow_nan=False)
+        value = json.loads(line.encode("utf-8"))
+    except (TypeError, ValueError, RecursionError) as error:
+        why = traceback.format_exception_only(error)[-1].strip()
+        message = f"expected() returned a value JSON cannot hold: {why}"
+        return {"verdict": "error", "message": text(message)}
+    return {"verdict": "expected", "value": value}
+
+
+def judge(request):
+    reason = load().check(
         request["args"], request["after"], request["returned"], request["expected"]
     )
     if reason is None:
@@ -66,7 +86,9 @@ def describe(error):
 
 def main():
     try:
-        verdict = judge()
+        request = json.loads(sys.stdin.buffer.read(), object_hook=floats)
+        answer = derive if sys.argv[1:] == ["expected"] else judge
+        verdict = answer(request)
     # SystemExit included: a script that exits must not pass for one that judged.
     except BaseException as error:
         verdict = {"verdict": "error", "message": describe(error)}

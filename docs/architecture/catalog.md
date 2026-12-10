@@ -11,8 +11,8 @@
 ## The catalog
 
 Module `morecode_core::catalog`. It uses `morecode_judge::pack` to read packs (nothing is run) and
-the [store](core.md#the-store) for the index and the user's progress. The catalog has no route,
-command or tool yet, so it adds nothing to `docs/parity.json`: the features built on it do.
+the [store](core.md#the-store) for the index and the user's progress. It has no entry of its own in
+`docs/parity.json`: the features built on it do.
 
 ### Where packs come from
 
@@ -60,6 +60,9 @@ filter; an empty set or `None` filters nothing.
 | `statuses` | its status is any of them; `Todo` is "not started", including problems with no progress row |
 | `starred` | `Some(true)`: starred; `Some(false)`: not starred |
 
+The app's [Problems screen](ui.md#problems) filters in the page by these same rules
+(`ui/src/screens/problems/filters.ts`), so a change here is made there too.
+
 `sort` is `Pack` (the default: by pack name, then the pack's order), `Title` (ignoring case, by code
 point) or `Difficulty` (Easy, Medium, Hard); ties keep pack order. It is one SQL statement
 (`Store::search_problems`), and in pack order it reads an index and sorts nothing. A test holds
@@ -76,3 +79,12 @@ else the first three). `Catalog::problem(slug)` returns the whole `pack::Problem
 solution, `check.py` and every case, for the judge. Both give `None` for an unknown slug, and both
 read the files at the time of the call (the catalog keeps no problem text in memory), so an edit
 shows before the next reload, and a problem that no longer loads is `CatalogError::Unloadable`.
+
+### A new problem
+
+`create_problem(user_packs, &NewProblem)` writes a small valid problem (add up a list) to
+`<data dir>/packs/local/problems/<slug>/`, creating the `local` pack if needed, for the user to edit.
+The files are written aside under a hidden name and renamed into place, so a failure leaves nothing.
+It refuses a slug over 80 characters or that is not a slug, an empty title or topic, and a directory
+that exists; whether another pack has the slug is the caller's check (`Catalog::contains`), as is
+the `reload` that lists it.

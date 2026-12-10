@@ -136,20 +136,18 @@ impl Report {
                 line: i + 1,
                 reason,
             };
-            let json: Json = serde_json::from_slice(line).map_err(|e| err(e.to_string()))?;
+            let line = Line::parse(line).map_err(err)?;
             if report.error.is_some() {
                 return Err(err("a line follows a run error".into()));
             }
-            match json.get("case") {
-                Some(Json::Null) => {
+            match line {
+                Line::Run(error) => {
                     if !report.cases.is_empty() {
                         return Err(err("a run error follows case results".into()));
                     }
-                    let error = RunError::deserialize(&json).map_err(|e| err(e.to_string()))?;
                     report.error = Some(error);
                 }
-                Some(_) => {
-                    let case = CaseResult::deserialize(&json).map_err(|e| err(e.to_string()))?;
+                Line::Case(case) => {
                     if case.case != report.cases.len() {
                         return Err(err(format!(
                             "case {} where case {} was due",
@@ -159,10 +157,36 @@ impl Report {
                     }
                     report.cases.push(case);
                 }
-                None => return Err(err("no `case` field".into())),
             }
         }
         Ok(report)
+    }
+}
+
+/// One line on fd 3, read alone: what [`Report::parse`] reads each line as, for a reader that
+/// takes the lines as they arrive. It does not know which line came before, so the order (cases
+/// from 0, a run line alone) is the reader's to check.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Line {
+    /// A case's result.
+    Case(CaseResult),
+    /// A line about the whole run.
+    Run(RunError),
+}
+
+impl Line {
+    /// Reads one line, without its newline. The error says what is wrong with it.
+    pub fn parse(line: &[u8]) -> Result<Line, String> {
+        let json: Json = serde_json::from_slice(line).map_err(|e| e.to_string())?;
+        match json.get("case") {
+            Some(Json::Null) => RunError::deserialize(&json)
+                .map(Line::Run)
+                .map_err(|e| e.to_string()),
+            Some(_) => CaseResult::deserialize(&json)
+                .map(Line::Case)
+                .map_err(|e| e.to_string()),
+            None => Err("no `case` field".into()),
+        }
     }
 }
 

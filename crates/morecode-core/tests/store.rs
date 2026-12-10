@@ -1,5 +1,7 @@
 //! The store's acceptance tests. Every test works in its own temporary directory.
 
+mod deep;
+
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -100,6 +102,7 @@ fn fill(store: &Store) -> i64 {
                 input: Some("[2,7,11,15]\n9".into()),
                 expected: Some("[0,1]".into()),
                 output: Some("[1,0]".into()),
+                message: Some("the order is wrong".into()),
                 ..CaseResult::default()
             }],
         )
@@ -884,6 +887,7 @@ fn a_backup_finishes_while_another_connection_keeps_writing() {
         store.save_draft(&format!("p{i}"), "python", &big).unwrap();
     }
     let stop = Arc::new(AtomicBool::new(false));
+    let (wrote, writing) = mpsc::channel();
     let writer = {
         let (stop, root, clock) = (stop.clone(), tmp.path().to_owned(), clock.clone());
         thread::spawn(move || {
@@ -892,19 +896,22 @@ fn a_backup_finishes_while_another_connection_keeps_writing() {
             while !stop.load(Ordering::Relaxed) {
                 other.set_setting("tick", &writes.to_string()).unwrap();
                 writes += 1;
+                let _ = wrote.send(());
                 thread::sleep(Duration::from_millis(2));
             }
-            writes
         })
     };
+    // The backup starts once the writer is at work: a busy machine can take longer to start it
+    // than the whole backup takes.
+    writing.recv().expect("the writer wrote");
     let (done, finished) = mpsc::channel();
     thread::spawn(move || {
-        thread::sleep(Duration::from_millis(20));
         let _ = done.send(store.daily_backup());
     });
-    let result = finished.recv_timeout(Duration::from_secs(15));
+    // Not a speed bound: a backup that every write restarts never ends.
+    let result = finished.recv_timeout(Duration::from_secs(60));
     stop.store(true, Ordering::Relaxed);
-    assert!(writer.join().unwrap() > 0);
+    writer.join().unwrap();
     let backup = result
         .expect("the backup finished while the other connection wrote")
         .unwrap()
@@ -994,24 +1001,33 @@ fn case_result() -> impl Strategy<Value = CaseResult> {
         text(),
         proptest::option::of(small.clone()),
         proptest::option::of(small),
-        (maybe_text(), maybe_text(), maybe_text(), maybe_text()),
+        (
+            maybe_text(),
+            maybe_text(),
+            maybe_text(),
+            maybe_text(),
+            maybe_text(),
+        ),
     )
         .prop_map(
-            |(name, verdict, time_ns, memory_kb, (input, expected, output, stderr))| CaseResult {
-                name,
-                verdict,
-                time_ns,
-                memory_kb,
-                input,
-                expected,
-                output,
-                stderr,
+            |(name, verdict, time_ns, memory_kb, (input, expected, output, stderr, message))| {
+                CaseResult {
+                    name,
+                    verdict,
+                    time_ns,
+                    memory_kb,
+                    input,
+                    expected,
+                    output,
+                    stderr,
+                    message,
+                }
             },
         )
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(deep::cases(64))]
 
     #[test]
     fn any_sequence_of_submissions_reads_back_in_order_with_the_same_values(

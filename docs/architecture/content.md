@@ -41,13 +41,18 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   script rewrites the imported problems' `tests/`, so a case of our own for one of them goes in the
   script's `GENERATED`; a hand-added JSON file would be deleted.
 - **Remove Duplicates**' `expected` is the list of distinct values; its `check.py` defines
-  `check(args, after, returned, expected)` and returns `None` to pass or the reason it failed. The
-  values are the JSON of the types (`ListNode` and `TreeNode` as their lists).
+  `check(args, after, returned, expected)`, which returns `None` to pass or the reason it failed,
+  and [`expected(args, after, returned)`](#checkpy), which takes those values from the reference's
+  call. The values are the JSON of the types (`ListNode` and `TreeNode` as their lists). It is the
+  pack's only `custom` problem.
 - **Linked lists and trees.** `starter.py` and `reference.py` annotate them as strings
   (`"ListNode | None"`) and show the class in a comment; whatever runs them provides `ListNode(val,
   next)` and `TreeNode(val, left, right)` as globals of the solution.
-- **Checks.** A Rust test validates the pack. `scripts/check-starter.py` runs every `reference.py`
-  against every case; it is temporary, until the judge runs packs.
+- **Checks.** A Rust test validates the pack, and `crates/morecode-judge/tests/starter_pack.rs`
+  submits every `reference.py` through the judge, in the sandbox, and expects every case accepted
+  (and a wrong solution per checker rejected). Every `custom` problem must define `expected`, and
+  submitting its cases with their `expected` left out must be accepted with the derived values equal
+  to the stored ones.
 
 ## Building packs
 
@@ -277,12 +282,17 @@ How each checker compares, and the reasons it gives, are in [`judge.md`](judge.m
 
 #### `check.py`
 
-A module that defines one function, called once per case:
+A module that defines `check`, called once per case, and optionally `expected`:
 
 ```python
 def check(args, after, returned, expected):
     ...
+
+def expected(args, after, returned):   # optional
+    ...
 ```
+
+`check` judges a call:
 
 | Parameter | What |
 |---|---|
@@ -302,6 +312,22 @@ the method returned) arrives as that `float`; NaN compares unequal to everything
 - Raising, returning anything else (`True` and `False` included), exiting, or not finishing is a
   **checker error**: the case was not judged, and the answer is not called wrong.
 
+**`expected` derives a case's expected value**, for a custom case the user gave none. It is called
+with the **reference solution's** call on that case: `args`, `after` and `returned` as above, the
+same plain-Python values. What it returns is that case's `expected`, which `check` then gets like a
+stored one.
+
+- It returns any value strict JSON can hold, `None` included. A tuple arrives at `check` as a list,
+  and a dict's keys as strings, as from a case file. At most 16 MiB of JSON.
+- Raising, returning anything else (a `set`, an object, a NaN or an infinity, a lone surrogate),
+  exiting, or not finishing is a checker error: the case was not judged.
+- **Without it**, a case of this problem must come with an expected value: one without is refused
+  when it is added ([`core.md`](core.md#test-cases)).
+- It is found by text, as nothing in the loader runs Python (`pack::defines_expected`): a line
+  starting, unindented, with `def expected(`. One bound any other way (assigned, imported, defined
+  inside an `if`) is not seen, and such a line inside a docstring counts, which ends the case as a
+  checker error.
+
 ```python
 def check(args, after, returned, expected):
     """Remove Duplicates: `expected` is the distinct values, in order."""
@@ -311,11 +337,15 @@ def check(args, after, returned, expected):
     if kept != expected:
         return f"the first {returned} elements of nums are {kept}, expected {expected}"
     return None
+
+
+def expected(args, after, returned):
+    return after[0][:returned]
 ```
 
 `check.py` may import the standard library, not other files of the pack. It runs with the bundled
-Python, apart from the user's code, in a process of its own for each case; it may `print`, which is
-ignored. How the judge runs it is in [`judge.md`](judge.md#checkers).
+Python, apart from the user's code, in a process of its own for each call of either function; it may
+`print`, which is ignored. How the judge runs it is in [`judge.md`](judge.md#checkers).
 
 ### Example: the whole `two-sum` problem
 
@@ -430,5 +460,5 @@ pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
-| `parse_hints`, `statement_errors`, `defines_method` | the Markdown and Python conventions |
+| `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

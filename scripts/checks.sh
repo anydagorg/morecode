@@ -25,9 +25,16 @@ python=runtime/python/bin/python3
 }
 step "$python" -I -B scripts/test_starter_tools.py
 step "$python" -I -B scripts/content/test_content_tools.py
-step "$python" -I -B scripts/check-starter.py # temporary, until the judge runs packs (#9)
 
 cd ui
+[ -d node_modules ] || step npm ci
+step npm run lint
+step npm run typecheck
+step npm run test
+
+# The shell's tests start the debug binary that `cargo test` built. Installing does not download
+# Electron: that happens the first time the app is run.
+cd ../desktop
 [ -d node_modules ] || step npm ci
 step npm run lint
 step npm run typecheck

@@ -1,0 +1,360 @@
+//! Problems, drafts, time, stars, progress, settings, the machine, packs and the stubs.
+
+mod common;
+
+use std::fs;
+
+use axum::body::Body;
+use axum::http::{Method, Request, StatusCode, header};
+use common::{TOKEN, server, starter_pack};
+use serde_json::{Value, json};
+
+fn slugs(list: &Value) -> Vec<&str> {
+    list.as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["slug"].as_str().unwrap())
+        .collect()
+}
+
+#[tokio::test]
+async fn health_and_the_document() {
+    let Some(server) = server() else { return };
+    let health = server.read("/api/health").await;
+    assert_eq!(health["status"], "ok");
+    assert_eq!(health["problems"], 18);
+
+    let answer = server.get("/api/openapi.json").await;
+    assert_eq!(answer.status, StatusCode::OK);
+    assert_eq!(answer.text, morecode_api::openapi_json());
+}
+
+#[tokio::test]
+async fn problems_are_listed_searched_and_filtered() {
+    let Some(server) = server() else { return };
+    let all = server.read("/api/problems").await;
+    assert_eq!(all.as_array().unwrap().len(), 18);
+    assert_eq!(
+        all[0],
+        json!({
+            "slug": "two-sum", "pack": "starter", "title": "Two Sum", "difficulty": "easy",
+            "topics": ["Arrays & Hashing"], "status": "todo", "starred": false,
+            "best_runtime_ns": null,
+        })
+    );
+
+    let found = server
+        .read("/api/problems?topic=Sliding%20Window&difficulty=medium&difficulty=hard&status=todo")
+        .await;
+    assert_eq!(slugs(&found), ["longest-substring"]);
+    let found = server
+        .read("/api/problems?text=sum&sort=title&starred=false")
+        .await;
+    assert_eq!(slugs(&found), ["3sum", "two-sum"]);
+
+    for query in ["difficulty=extreme", "difficulties=easy", "starred=yes"] {
+        let answer = server.get(&format!("/api/problems?{query}")).await;
+        assert_eq!(answer.status, StatusCode::BAD_REQUEST, "{query}");
+        assert_eq!(answer.code(), "invalid_query");
+    }
+}
+
+#[tokio::test]
+async fn a_problem_is_read_whole_and_an_unknown_one_is_404() {
+    let Some(server) = server() else { return };
+    let problem = server.read("/api/problems/two-sum").await;
+    assert_eq!(problem["title"], "Two Sum");
+    assert_eq!(problem["status"], "todo");
+    assert_eq!(
+        problem["signature"],
+        json!({
+            "class": "Solution", "method": "twoSum", "returns": "list[int]",
+            "params": [
+                {"name": "nums", "type": "list[int]"},
+                {"name": "target", "type": "int"},
+            ],
+        })
+    );
+    assert_eq!(problem["checker"], json!({"kind": "unordered"}));
+    assert_eq!(problem["limits"]["memory_mb"], 256);
+    assert_eq!(problem["hints"].as_array().unwrap().len(), 3);
+    assert_eq!(problem["examples"].as_array().unwrap().len(), 3);
+    assert!(problem["starter"].as_str().unwrap().contains("twoSum"));
+    for field in ["statement", "solution"] {
+        assert!(!problem[field].as_str().unwrap().is_empty());
+    }
+    assert!(problem.get("reference").is_none());
+
+    // Every route that takes a slug.
+    for (method, path, body) in [
+        (Method::GET, "/api/problems/nope", None),
+        (Method::GET, "/api/problems/nope/time", None),
+        (
+            Method::POST,
+            "/api/problems/nope/time",
+            Some(json!({"seconds": 1})),
+        ),
+        (Method::GET, "/api/problems/nope/cases", None),
+        (
+            Method::POST,
+            "/api/problems/nope/cases",
+            Some(json!({"input": []})),
+        ),
+        (Method::DELETE, "/api/problems/nope/cases/1", None),
+        (Method::GET, "/api/drafts/nope", None),
+        (Method::PUT, "/api/drafts/nope", Some(json!({"code": ""}))),
+        (Method::DELETE, "/api/drafts/nope", None),
+        (Method::PUT, "/api/stars/nope", None),
+        (Method::DELETE, "/api/stars/nope", None),
+        (Method::GET, "/api/submissions?slug=nope", None),
+        (
+            Method::POST,
+            "/api/runs",
+            Some(json!({"slug": "nope", "code": ""})),
+        ),
+        (
+            Method::POST,
+            "/api/submissions",
+            Some(json!({"slug": "nope", "code": ""})),
+        ),
+    ] {
+        let answer = server.request(method.clone(), path, body).await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {path}");
+        assert_eq!(answer.code(), "unknown_problem", "{method} {path}");
+    }
+}
+
+#[tokio::test]
+async fn a_new_problem_comes_from_a_template_and_is_listed_at_once() {
+    let Some(server) = server() else { return };
+    let answer = server
+        .post(
+            "/api/problems",
+            json!({"slug": "add-them", "difficulty": "hard", "topics": ["Math"]}),
+        )
+        .await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+    let created = answer.json();
+    assert_eq!(created["pack"], "local");
+    let path = server.data.path().join("packs/local/problems/add-them");
+    assert_eq!(created["path"], path.display().to_string());
+    let problem = server.read("/api/problems/add-them").await;
+    assert_eq!(problem["title"], "Add Them");
+    assert_eq!(problem["difficulty"], "hard");
+    assert_eq!(
+        server.read("/api/problems").await.as_array().unwrap().len(),
+        19
+    );
+
+    // The template solves itself: its starter filled in is accepted.
+    let code = "class Solution:\n    def solve(self, nums):\n        return sum(nums)\n";
+    let finished = server.finish("/api/submissions", "add-them", code).await;
+    assert_eq!(finished["verdict"], "accepted", "{finished}");
+
+    for (body, status, code) in [
+        (
+            json!({"slug": "add-them"}),
+            StatusCode::CONFLICT,
+            "slug_taken",
+        ),
+        (
+            json!({"slug": "two-sum"}),
+            StatusCode::CONFLICT,
+            "slug_taken",
+        ),
+        (
+            json!({"slug": "../up"}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_slug",
+        ),
+        (
+            json!({"slug": "blank", "title": " "}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_problem",
+        ),
+    ] {
+        let answer = server.post("/api/problems", body.clone()).await;
+        assert_eq!(answer.status, status, "{body}: {}", answer.text);
+        assert_eq!(answer.code(), code, "{body}");
+    }
+}
+
+#[tokio::test]
+async fn a_pack_is_checked() {
+    let Some(server) = server() else { return };
+    let check = |path: String| server.post("/api/packs/check", json!({"path": path}));
+    let answer = check(starter_pack().display().to_string()).await;
+    assert_eq!(answer.json(), json!({"valid": true, "diagnostics": []}));
+
+    let broken = server.data.path().join("broken");
+    fs::create_dir_all(broken.join("problems")).unwrap();
+    let report = check(broken.display().to_string()).await.json();
+    assert_eq!(report["valid"], false);
+    assert_eq!(report["diagnostics"][0]["path"], "pack.toml");
+
+    let answer = check("packs/starter".to_owned()).await;
+    assert_eq!(answer.code(), "relative_path");
+    let answer = check("/no/such/pack".to_owned()).await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer.code(), "no_such_directory");
+}
+
+#[tokio::test]
+async fn drafts_are_saved_read_and_reset() {
+    let Some(server) = server() else { return };
+    let starter = server.read("/api/drafts/two-sum").await;
+    assert_eq!(starter["saved_at"], Value::Null);
+    assert!(starter["code"].as_str().unwrap().contains("pass"));
+
+    let saved = server
+        .request(
+            Method::PUT,
+            "/api/drafts/two-sum",
+            Some(json!({"code": "x = 1\n"})),
+        )
+        .await;
+    assert_eq!(saved.status, StatusCode::OK);
+    assert!(saved.json()["saved_at"].is_i64());
+    assert_eq!(server.read("/api/drafts/two-sum").await["code"], "x = 1\n");
+
+    let reset = server
+        .request(Method::DELETE, "/api/drafts/two-sum", None)
+        .await;
+    assert_eq!(reset.json(), starter);
+    assert_eq!(server.read("/api/drafts/two-sum").await, starter);
+}
+
+#[tokio::test]
+async fn time_adds_up() {
+    let Some(server) = server() else { return };
+    let path = "/api/problems/two-sum/time";
+    assert_eq!(server.read(path).await, json!({"seconds": 0}));
+    server.post(path, json!({"seconds": 30})).await;
+    let answer = server.post(path, json!({"seconds": 12})).await;
+    assert_eq!(answer.json(), json!({"seconds": 42}));
+    assert_eq!(server.read(path).await, json!({"seconds": 42}));
+    let answer = server.post(path, json!({"seconds": -1})).await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer.code(), "invalid_body");
+}
+
+#[tokio::test]
+async fn stars_show_in_the_list_and_the_progress() {
+    let Some(server) = server() else { return };
+    let star = server
+        .request(Method::PUT, "/api/stars/jump-game", None)
+        .await;
+    assert_eq!(star.json(), json!({"slug": "jump-game", "starred": true}));
+    let found = server.read("/api/problems?starred=true").await;
+    assert_eq!(slugs(&found), ["jump-game"]);
+
+    let progress = server.read("/api/progress").await;
+    assert_eq!(
+        (
+            &progress["solved"],
+            &progress["attempted"],
+            &progress["todo"]
+        ),
+        (&json!(0), &json!(0), &json!(18))
+    );
+    assert_eq!(progress["problems"].as_array().unwrap().len(), 18);
+
+    let unstar = server
+        .request(Method::DELETE, "/api/stars/jump-game", None)
+        .await;
+    assert_eq!(
+        unstar.json(),
+        json!({"slug": "jump-game", "starred": false})
+    );
+    let found = server.read("/api/problems?starred=true").await;
+    assert_eq!(slugs(&found), [] as [&str; 0]);
+}
+
+#[tokio::test]
+async fn settings_are_kept_and_never_above_the_machine() {
+    let Some(server) = server() else { return };
+    // Half of the two cores, a quarter of the 8 GB.
+    let defaults = json!({"theme": "system", "workers": 1, "memory_budget_mb": 2048});
+    assert_eq!(server.read("/api/settings").await, defaults);
+
+    for (body, code) in [
+        (json!({"workers": 3}), "invalid_workers"),
+        (json!({"workers": 0}), "invalid_workers"),
+        (
+            json!({"memory_budget_mb": 8192}),
+            "invalid_memory_budget_mb",
+        ),
+        // Refused as a whole: the good half is not kept either.
+        (json!({"theme": "paper", "workers": 3}), "invalid_workers"),
+        (json!({"theme": "../x", "workers": 2}), "invalid_theme"),
+        (json!({"colour": "red"}), "invalid_body"),
+    ] {
+        let answer = server
+            .request(Method::PATCH, "/api/settings", Some(body.clone()))
+            .await;
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(answer.code(), code, "{body}");
+    }
+    assert_eq!(server.read("/api/settings").await, defaults);
+
+    let wanted = json!({"theme": "paper-dark", "workers": 2, "memory_budget_mb": 1024});
+    let answer = server
+        .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
+        .await;
+    assert_eq!(answer.json(), wanted);
+    let machine = server.read("/api/machine").await;
+    assert_eq!(machine["workers"], 2);
+    assert_eq!(machine["memory_budget_mb"], 1024);
+
+    let server = server.restart();
+    assert_eq!(server.read("/api/settings").await, wanted);
+}
+
+#[tokio::test]
+async fn the_machine_says_what_it_has_and_how_runs_are_isolated() {
+    let Some(server) = server() else { return };
+    let machine = server.read("/api/machine").await;
+    assert_eq!(machine["cores"], 2);
+    assert_eq!(machine["memory_mb"], 8192);
+    assert_eq!(machine["max_memory_budget_mb"], 6144);
+    assert_eq!(machine["min_memory_budget_mb"], 256);
+    assert_eq!(
+        machine["load"],
+        json!({"used_workers": 0, "reserved_mb": 0, "queued": 0, "running": 0})
+    );
+    let level = machine["sandbox"]["level"].as_str().unwrap();
+    assert!(
+        ["full", "container", "degraded"].contains(&level),
+        "{level}"
+    );
+    assert_eq!(machine["sandbox"]["layers"].as_array().unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn bodies_that_cannot_be_read_are_refused_as_json() {
+    let Some(server) = server() else { return };
+    let send = |kind: &str, body: String| {
+        Request::builder()
+            .method(Method::POST)
+            .uri("/api/runs")
+            .header(header::AUTHORIZATION, format!("Bearer {TOKEN}"))
+            .header(header::CONTENT_TYPE, kind)
+            .body(Body::from(body))
+            .unwrap()
+    };
+    for (kind, body, status, code) in [
+        ("application/json", "{".to_owned(), 400, "invalid_body"),
+        ("application/json", "{}".to_owned(), 422, "invalid_body"),
+        ("text/plain", "{}".to_owned(), 415, "not_json"),
+        (
+            "application/json",
+            format!("{{\"code\": \"{}\"}}", "x".repeat(3 << 20)),
+            413,
+            "too_large",
+        ),
+    ] {
+        let answer = server.send(send(kind, body)).await;
+        assert_eq!(answer.status.as_u16(), status, "{kind} {code}");
+        assert_eq!(answer.code(), code);
+    }
+}
