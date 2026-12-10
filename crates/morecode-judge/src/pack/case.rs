@@ -4,7 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use super::meta::{Meta, Signature};
-use super::value::Value;
+use super::types::ValueType;
+use super::value::{Value, count_in_tree};
 
 /// One case file as JSON, before it is checked against a signature.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -21,7 +22,8 @@ impl Signature {
     /// Checks `args` against the parameters and reads them: one value per parameter, in order.
     ///
     /// On failure, returns every finding: a wrong number of arguments, or each argument (by index
-    /// and name) that does not match its type, at the first place in it where it goes wrong.
+    /// and name) that does not match its type, at the first place in it where it goes wrong. A
+    /// `TreeNode in <param>` argument must be the value of exactly one node of that argument.
     pub fn decode_args(&self, args: &[Json]) -> Result<Vec<Value>, Vec<String>> {
         let params = &self.params;
         if args.len() != params.len() {
@@ -43,9 +45,46 @@ impl Signature {
             }
         }
         if errors.is_empty() {
+            for (i, param) in params.iter().enumerate() {
+                if let Err(e) = self.node_in_args(&param.ty, &values[i], &values) {
+                    errors.push(format!("args[{i}] (`{}`, {}): {e}", param.name, param.ty));
+                }
+            }
+        }
+        if errors.is_empty() {
             Ok(values)
         } else {
             Err(errors)
+        }
+    }
+}
+
+impl Signature {
+    /// Checks that `value`, of type `ty`, is the value of exactly one node of the tree it is in,
+    /// when `ty` is `TreeNode in <param>`; `args` are the decoded arguments. Other types pass.
+    pub(crate) fn node_in_args(
+        &self,
+        ty: &ValueType,
+        value: &Value,
+        args: &[Value],
+    ) -> Result<(), String> {
+        let (Some(tree), Value::Int(v)) = (ty.node_in(), value) else {
+            return Ok(());
+        };
+        let nodes = self
+            .params
+            .iter()
+            .position(|p| p.name == tree)
+            .and_then(|i| args.get(i));
+        let Some(Value::TreeNode(nodes)) = nodes else {
+            return Err(format!("`{tree}` is not a TreeNode parameter"));
+        };
+        match count_in_tree(nodes, *v) {
+            1 => Ok(()),
+            0 => Err(format!("{v} is not the value of a node of `{tree}`")),
+            n => Err(format!(
+                "{v} is the value of {n} nodes of `{tree}`; it must name exactly one"
+            )),
         }
     }
 }
@@ -79,7 +118,14 @@ impl Case {
         let expected = match meta.expected_type() {
             None => None,
             Some(ty) => match Value::decode(ty, &self.expected) {
-                Ok(value) => Some(value),
+                Ok(value) => {
+                    if errors.is_empty()
+                        && let Err(e) = meta.signature.node_in_args(ty, &value, &args)
+                    {
+                        errors.push(format!("expected ({ty}): {e}"));
+                    }
+                    Some(value)
+                }
                 Err(e) => {
                     errors.push(format!("expected ({ty}): {e}"));
                     None
@@ -139,6 +185,37 @@ mod tests {
         );
         let case = Case::parse(r#"{"args": [1], "expected": "z"}"#).unwrap();
         assert_eq!(case.decode(&meta).unwrap_err().len(), 2);
+    }
+
+    #[test]
+    fn a_node_in_a_tree_is_one_of_its_values() {
+        let meta = meta(
+            r#"{ name = "root", type = "TreeNode" }, { name = "p", type = "TreeNode in root" }"#,
+            "TreeNode in root",
+            r#"kind = "exact""#,
+        );
+        let ok = Case::parse(r#"{"args": [[2, 1, 3], 3], "expected": 2}"#).unwrap();
+        assert_eq!(
+            ok.decode(&meta).unwrap().args,
+            [
+                Value::TreeNode(vec![Some(2), Some(1), Some(3)]),
+                Value::Int(3)
+            ]
+        );
+        // The expected value is checked only once the arguments are right.
+        let case = Case::parse(r#"{"args": [[2, 1, 1], 4], "expected": 1}"#).unwrap();
+        assert_eq!(
+            case.decode(&meta).unwrap_err(),
+            ["args[1] (`p`, TreeNode in root): 4 is not the value of a node of `root`"]
+        );
+        let case = Case::parse(r#"{"args": [[2, 1, 1], 2], "expected": 1}"#).unwrap();
+        assert_eq!(
+            case.decode(&meta).unwrap_err(),
+            [
+                "expected (TreeNode in root): 1 is the value of 2 nodes of `root`; it must name \
+              exactly one"
+            ]
+        );
     }
 
     #[test]

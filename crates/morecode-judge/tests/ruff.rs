@@ -107,7 +107,8 @@ fn positions_are_right_with_every_line_ending() {
 #[test]
 fn the_harness_globals_are_defined_and_other_names_are_not() {
     let Some(runtime) = runtime() else { return };
-    let diagnostics = ruff::check(&runtime, "x = ListNode, TreeNode\nprint(missing)\n").unwrap();
+    let diagnostics =
+        ruff::check(&runtime, "x = ListNode, TreeNode, Node\nprint(missing)\n").unwrap();
     assert_eq!(codes(&diagnostics), ["F821"], "{diagnostics:#?}");
     assert!(diagnostics[0].message.contains("missing"));
 }
