@@ -11,14 +11,15 @@
 //! simultaneous backups never share one), stripped of the index tables (the packs rebuild them),
 //! vacuumed, checked with `PRAGMA quick_check`, synced, and only then linked to its final name,
 //! which never replaces an existing file. So a file with a final name is always a whole, valid
-//! database, and nothing a backup wrote is ever overwritten.
+//! database, and nothing a backup wrote is ever overwritten. A crash can leave the `.partial`
+//! file behind; [`Store::remove_stale_partials`] deletes it.
 
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use rusqlite::Connection;
 use rusqlite::backup::{Backup, StepResult};
@@ -34,6 +35,11 @@ pub const KEEP_DAILY: usize = 7;
 
 const PREFIX: &str = "morecode-";
 const SUFFIX: &str = ".db";
+const PARTIAL: &str = ".partial";
+
+/// A partial file this old is stale even while a process with its id runs: no backup takes this
+/// long, and the id may have been given to another process.
+const STALE_AFTER: Duration = Duration::from_secs(5 * 60);
 
 /// Numbers the partial files of this process.
 static PARTIALS: AtomicU64 = AtomicU64::new(0);
@@ -44,6 +50,31 @@ fn daily_name(date: Date) -> String {
 
 fn daily_date(file_name: &str) -> Option<Date> {
     Date::parse(file_name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?)
+}
+
+fn partial_name(pid: u32, number: u64) -> String {
+    format!("{PREFIX}{pid}-{number}{PARTIAL}")
+}
+
+/// The process id in the name of a partial file, or of the journal files SQLite keeps beside one.
+fn partial_pid(file_name: &str) -> Option<u32> {
+    let name = ["-journal", "-wal", "-shm"]
+        .iter()
+        .find_map(|side| file_name.strip_suffix(side))
+        .unwrap_or(file_name);
+    let (pid, number) = name
+        .strip_prefix(PREFIX)?
+        .strip_suffix(PARTIAL)?
+        .split_once('-')?;
+    number.parse::<u64>().ok()?;
+    pid.parse().ok()
+}
+
+/// Whether a process with this id runs. Without `/proc` there is no telling, so it is taken to,
+/// and only the age of its files counts.
+fn is_running(pid: u32) -> bool {
+    let proc = Path::new("/proc");
+    !proc.join("self").exists() || proc.join(pid.to_string()).exists()
 }
 
 impl Store {
@@ -74,6 +105,39 @@ impl Store {
             fs::remove_file(path).map_err(|e| StoreError::io("delete", path, e))?;
         }
         Ok(written)
+    }
+
+    /// Delete the partial files that backups left in `backups/` by crashing: those whose process
+    /// no longer runs, and those not written to for five minutes. Returns what was deleted.
+    pub fn remove_stale_partials(&self) -> Result<Vec<PathBuf>> {
+        let dir = self.dir.backups_dir();
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(StoreError::io("read", dir, e)),
+        };
+        let now = SystemTime::now();
+        let mut removed = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|e| StoreError::io("read", &dir, e))?;
+            let Some(pid) = entry.file_name().to_str().and_then(partial_pid) else {
+                continue;
+            };
+            // The file's own time, not the store's clock: the file system stamped it.
+            let old = entry
+                .metadata()
+                .and_then(|meta| meta.modified())
+                .ok()
+                .and_then(|modified| now.duration_since(modified).ok())
+                .is_some_and(|age| age >= STALE_AFTER);
+            if old || !is_running(pid) {
+                let path = entry.path();
+                remove_if_present(&path)?;
+                removed.push(path);
+            }
+        }
+        removed.sort();
+        Ok(removed)
     }
 
     /// The daily backups on disk, oldest first.
@@ -136,7 +200,7 @@ fn write_partial(conn: &Connection, dir: &DataDir) -> Result<PathBuf> {
     let backups = dir.backups_dir();
     paths::create_private_dir(&backups)?;
     let number = PARTIALS.fetch_add(1, Ordering::Relaxed);
-    let partial = backups.join(format!("{PREFIX}{}-{number}.partial", std::process::id()));
+    let partial = backups.join(partial_name(std::process::id(), number));
     // Left by a process that crashed and had the same id.
     remove_if_present(&partial)?;
     let result = copy_user_data(conn, &partial).and_then(|()| {
@@ -294,6 +358,52 @@ mod tests {
         assert_eq!(draft_in(&second), "second", "a fresh copy, not the old one");
         assert_eq!(draft_in(&third), "third");
         assert_eq!(store.daily_backups().unwrap(), vec![]);
+    }
+
+    #[test]
+    fn only_partials_that_no_backup_is_writing_are_removed() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(
+            store.remove_stale_partials().unwrap(),
+            Vec::<PathBuf>::new()
+        );
+        let backups = tmp.path().join("backups");
+        fs::create_dir(&backups).unwrap();
+
+        let ours = std::process::id();
+        // Above the kernel's highest process id.
+        let gone = u32::MAX;
+        let put = |name: String, age: Duration| {
+            let path = backups.join(name);
+            let file = File::create(&path).unwrap();
+            file.set_modified(SystemTime::now() - age).unwrap();
+            path
+        };
+        let now = Duration::ZERO;
+        let long_ago = STALE_AFTER + Duration::from_secs(1);
+        let mut stale = vec![
+            put(partial_name(gone, 0), now),
+            put(format!("{}-journal", partial_name(gone, 0)), now),
+            put(format!("{}-wal", partial_name(gone, 1)), now),
+            put(format!("{}-shm", partial_name(gone, 1)), now),
+            put(partial_name(ours, 900), long_ago),
+        ];
+        let kept = [
+            put(partial_name(ours, 901), now),
+            put("morecode-2026-12-10.db".to_owned(), long_ago),
+            put(
+                "morecode-before-v1-2026-12-10-130405.db".to_owned(),
+                long_ago,
+            ),
+            put("notes.partial".to_owned(), long_ago),
+            put("morecode-x-0.partial".to_owned(), long_ago),
+        ];
+
+        stale.sort();
+        assert_eq!(store.remove_stale_partials().unwrap(), stale);
+        assert!(stale.iter().all(|path| !path.exists()));
+        assert!(kept.iter().all(|path| path.exists()), "{kept:?}");
     }
 
     #[test]
