@@ -20,21 +20,25 @@ the [store](core.md#the-store) for the index and the user's progress. It has no 
 `PackDirs { bundled, user }` names the directories; `PackDirs::resolve(&data_dir)` fills it for a
 real process and tests build their own.
 
-- **The bundled pack**, `starter/`, is found like the bundled runtime: under `$MORECODE_PACKS` if
-  set (strict: a value with no `starter/pack.toml` is an error; empty counts as unset), else
-  `packs/` next to the binary, else, in a debug build only, `packs/` of the checkout.
-  `$MORECODE_PACKS` names the directory that *holds* `starter/`.
-- **User packs** are every directory under `<data dir>/packs/` (`packs/local/`, …). Hidden entries
-  and plain files are ignored; the directory need not exist.
+- **Bundled packs** are every directory under one packs directory, found like the bundled runtime:
+  `$MORECODE_PACKS` if set (strict: a value with no `starter/pack.toml` is an error; empty counts as
+  unset), else `packs/` next to the binary, else, in a debug build only, `packs/` of the checkout.
+  A place counts only if it holds `starter/pack.toml`. The AppImage, the .deb and the Docker image
+  ship all of the checkout's `packs/`.
+- **User packs** are every directory under `<data dir>/packs/` (`packs/local/`, …). The directory
+  need not exist.
+
+In both, hidden entries and plain files are ignored.
 
 ### What loads
 
-- Packs load in this order: the bundled one, then user packs by directory name.
+- Packs load in this order: `starter`, the other bundled packs by directory name, then user packs
+  by directory name.
 - An invalid problem is left out; the rest of its pack loads. A pack with an unusable `pack.toml`
   or no readable `problems/` is left out whole.
 - A slug is unique across packs, because progress is kept by slug. The first pack to have it wins,
-  so the bundled pack always does; the other problem is skipped.
-- The name `starter` is reserved: a user pack that takes it is skipped whole.
+  so `starter` always does; the other problem is skipped.
+- The name `starter` is reserved: any other pack that takes it is skipped whole.
 - Everything left out is in `Catalog::diagnostics()`: the pack's directory, the path inside it and
   the reason; so is every [wiki reference](#the-wiki) to what no pack has. None of it is an error;
   only the store can make `load` or `reload` fail.

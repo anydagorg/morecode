@@ -1,0 +1,12 @@
+title = "Target Sum"
+difficulty = "Medium"
+topics = ["2-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=g0npyaQtAQM"
+
+[signature]
+method = "findTargetSumWays"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+  { name = "target", type = "int" },
+]

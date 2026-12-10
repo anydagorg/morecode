@@ -166,7 +166,7 @@ elsewhere.
 resources/                  Electron's process.resourcesPath
   morecode                  the server, with the UI embedded
   runtime/python, ruff      as scripts/fetch-runtime.sh left it, `__pycache__` and `.pyc` included
-  packs/starter/
+  packs/                    every pack of the checkout's packs/
   app.asar                  the shell: package.json and dist/ (no runtime npm dependencies)
 ```
 

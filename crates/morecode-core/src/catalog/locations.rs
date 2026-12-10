@@ -1,6 +1,6 @@
-//! Where the packs are: the bundled starter pack, and the user's own.
+//! Where the packs are: the bundled ones, and the user's own.
 //!
-//! The starter pack is found the way the bundled runtime is (`morecode_judge::runtime`).
+//! The bundled packs are found the way the bundled runtime is (`morecode_judge::runtime`).
 
 use std::ffi::OsString;
 use std::fmt;
@@ -21,15 +21,15 @@ pub const BUNDLED_PACK: &str = "starter";
 /// directories.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PackDirs {
-    /// The bundled pack's own directory (`…/packs/starter`), if there is one.
+    /// The directory holding one directory per bundled pack (`…/packs`), if there is one.
     pub bundled: Option<PathBuf>,
     /// The directory holding one directory per user pack (`<data dir>/packs`). It may not exist.
     pub user: PathBuf,
 }
 
 impl PackDirs {
-    /// The directories for this process: the bundled pack as [`Locations::resolve`] finds it, and
-    /// the user packs of `data`.
+    /// The directories for this process: the bundled packs as [`Locations::resolve`] finds them,
+    /// and the user packs of `data`.
     pub fn resolve(data: &DataDir) -> Result<Self, NotFound> {
         Ok(Self {
             bundled: Some(Locations::of_this_process().resolve()?),
@@ -38,7 +38,7 @@ impl PackDirs {
     }
 }
 
-/// What finding the bundled pack reads from the world, so that it can be given something else.
+/// What finding the bundled packs reads from the world, so that it can be given something else.
 #[derive(Debug, Clone, Default)]
 pub struct Locations {
     /// The value of `$MORECODE_PACKS`; empty counts as unset.
@@ -64,10 +64,10 @@ impl Locations {
         }
     }
 
-    /// The bundled pack's directory, `starter/` under the first of: `$MORECODE_PACKS`, `packs/`
-    /// next to the binary, `packs/` of the checkout. A place without `starter/pack.toml` is
-    /// passed over, except the one `$MORECODE_PACKS` names: setting it is a choice, so a wrong
-    /// value is an error rather than a silent switch to other problems.
+    /// The bundled packs directory, the first of: `$MORECODE_PACKS`, `packs/` next to the
+    /// binary, `packs/` of the checkout. A place without `starter/pack.toml` is passed over,
+    /// except the one `$MORECODE_PACKS` names: setting it is a choice, so a wrong value is an
+    /// error rather than a silent switch to other problems.
     pub fn resolve(&self) -> Result<PathBuf, NotFound> {
         let env = self
             .env
@@ -90,7 +90,7 @@ impl Locations {
         let mut tried = Vec::new();
         for (place, dir) in places {
             match open(&dir) {
-                Ok(pack) => return Ok(pack),
+                Ok(packs) => return Ok(packs),
                 Err(problem) => tried.push((place, dir, problem)),
             }
         }
@@ -98,13 +98,11 @@ impl Locations {
     }
 }
 
-/// The bundled pack's directory in the packs directory `dir`, absolute.
+/// The packs directory `dir`, absolute, if it holds the starter pack.
 fn open(dir: &Path) -> Result<PathBuf, String> {
-    let pack = fs::canonicalize(dir)
-        .map_err(|error| error.to_string())?
-        .join(BUNDLED_PACK);
-    if pack.join(PACK_FILE).is_file() {
-        Ok(pack)
+    let packs = fs::canonicalize(dir).map_err(|error| error.to_string())?;
+    if packs.join(BUNDLED_PACK).join(PACK_FILE).is_file() {
+        Ok(packs)
     } else {
         Err(format!("no {BUNDLED_PACK}/{PACK_FILE}"))
     }
@@ -167,11 +165,11 @@ mod tests {
         for dir in [&env, &beside, &checkout] {
             install(dir);
         }
-        assert_eq!(locations.resolve().unwrap(), env.join("starter"));
+        assert_eq!(locations.resolve().unwrap(), env);
         locations.env = Some(OsString::new());
-        assert_eq!(locations.resolve().unwrap(), beside.join("starter"));
+        assert_eq!(locations.resolve().unwrap(), beside);
         fs::remove_dir_all(&beside).unwrap();
-        assert_eq!(locations.resolve().unwrap(), checkout.join("starter"));
+        assert_eq!(locations.resolve().unwrap(), checkout);
     }
 
     #[test]
@@ -201,13 +199,13 @@ mod tests {
 
     #[test]
     #[cfg(debug_assertions)]
-    fn a_debug_build_finds_the_checkouts_starter_pack() {
+    fn a_debug_build_finds_the_checkouts_packs() {
         let locations = Locations {
             env: None,
             exe: None,
             ..Locations::of_this_process()
         };
-        let pack = locations.resolve().unwrap();
-        assert!(pack.ends_with("packs/starter"), "{pack:?}");
+        let packs = locations.resolve().unwrap();
+        assert!(packs.ends_with("packs"), "{packs:?}");
     }
 }
