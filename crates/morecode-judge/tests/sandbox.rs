@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use morecode_judge::runtime::Runtime;
 use morecode_judge::sandbox::{
-    BoxFile, Clock, Ending, Job, Layer, Level, Limits, Outcome, Sandbox,
+    BoxFile, Clock, Ending, Hooks, Job, Layer, Level, Limits, Outcome, Sandbox,
 };
 
 fn detected() -> &'static Sandbox {
@@ -412,6 +412,72 @@ fn a_sleeper_is_killed_by_the_wall_clock() {
             wall >= Duration::from_millis(500) && wall < Duration::from_secs(5),
             "{mode}: {wall:?}"
         );
+    }
+}
+
+#[test]
+fn a_stop_from_the_caller_kills_the_run_at_once() {
+    let job = sh("sleep 30").limits(Limits {
+        wall_time: Duration::from_secs(20),
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("a_stop_from_the_caller_kills_the_run_at_once") {
+        let start = Instant::now();
+        let stop = || start.elapsed() >= Duration::from_millis(300);
+        let hooks = Hooks {
+            stop: Some(&stop),
+            results: None,
+        };
+        let outcome = sandbox
+            .run_with(&job, hooks)
+            .expect("the sandbox runs the job");
+        assert_eq!(outcome.ending, Ending::Stopped, "{mode}: {outcome:?}");
+        assert!(
+            start.elapsed() < Duration::from_secs(2),
+            "{mode}: {:?}",
+            start.elapsed()
+        );
+        // A run that ends by itself is not stopped, however often it is asked.
+        let never = || false;
+        let hooks = Hooks {
+            stop: Some(&never),
+            results: None,
+        };
+        let outcome = sandbox.run_with(&sh("exit 3"), hooks).unwrap();
+        assert_eq!(outcome.ending, Ending::Exited(3), "{mode}");
+    }
+}
+
+#[test]
+fn results_stream_to_the_caller_as_they_are_written() {
+    let job = sh("echo first >&3; sleep 0.5; echo second >&3").limits(Limits {
+        wall_time: Duration::from_secs(10),
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("results_stream_to_the_caller_as_they_are_written") {
+        let (sender, receiver) = std::sync::mpsc::channel::<Vec<u8>>();
+        let streamed = std::thread::spawn(move || {
+            let mut first_at = None;
+            let mut bytes = Vec::new();
+            for chunk in receiver {
+                first_at.get_or_insert_with(Instant::now);
+                bytes.extend(chunk);
+            }
+            (first_at, bytes)
+        });
+        let hooks = Hooks {
+            stop: None,
+            results: Some(sender),
+        };
+        let outcome = sandbox.run_with(&job, hooks).unwrap();
+        let ended_at = Instant::now();
+        assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
+        let (first_at, streamed) = streamed.join().unwrap();
+        // The first line came while the payload still slept.
+        let early = ended_at - first_at.expect("a chunk");
+        assert!(early >= Duration::from_millis(300), "{mode}: {early:?}");
+        assert_eq!(text(&streamed), "first\nsecond\n", "{mode}");
+        assert_eq!(streamed, outcome.results.bytes, "{mode}");
     }
 }
 
