@@ -126,9 +126,11 @@ from `pack::load` or `Case::decode`, already checked and canonical.
      `cache_parameters`, usable on methods; it is generated with the cached function's own
      parameters (keyword calls work), or takes `*args, **kwds` for a function that has them. The C
      version recurses through C, which CPython 3.12 caps at about 3,300 levels; the wrapper only
-     meets the recursion limit, so a `@cache` recursion 100,000 deep works. It runs within about
-     1.5 times the C version's time and the same memory (a 1,000,000-state top-down DP: 0.7 s
-     against 0.5 s, 175 MB both). A bounded or `typed` `lru_cache` is the standard library's
+     meets the recursion limit, so a `@cache` recursion 100,000 deep works. Each cached call costs
+     one Python frame that the C version does not have: a top-down DP doing little else per state
+     takes 1.4 to 1.7 times the C version's time, with the same memory (1,000,000 states: 0.7 s
+     against 0.5 s, 175 MB both), where the standard library's pure-Python one took 4.4 times.
+     `tests/harness_speed.rs` holds it under twice. A bounded or `typed` `lru_cache` is the standard library's
      pure-Python one: deep too, but about four times slower per call than C.
    - **Recursion through a C-level call** stays capped by CPython 3.12's C recursion limit, whatever
      the recursion limit and the stack: through `__init__` or other dunders, `sorted(key=…)` or

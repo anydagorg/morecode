@@ -1021,47 +1021,6 @@ class Solution:
     );
 }
 
-#[test]
-fn the_cache_is_within_twice_the_c_lru_cache() {
-    // Top-down DP over 200 × 200 states, timed against the C `lru_cache` in the same process;
-    // the best of several rounds of each, so a busy machine does not decide it.
-    let solution = r#"
-import functools, time, _functools
-
-def c_cache(f):
-    return _functools._lru_cache_wrapper(f, None, False, functools._CacheInfo)
-
-def grid(decorate, n):
-    @decorate
-    def paths(i, j):
-        if i == 0 or j == 0:
-            return 1
-        return (paths(i - 1, j) + paths(i, j - 1)) % 1_000_000_007
-    for i in range(0, n, 50):
-        paths(i, i)
-    return paths(n - 1, n - 1)
-
-def best(decorate, n):
-    times = []
-    for _ in range(7):
-        start = time.perf_counter()
-        grid(decorate, n)
-        times.append(time.perf_counter() - start)
-    return min(times)
-
-class Solution:
-    def f(self, n):
-        assert grid(functools.cache, n) == grid(c_cache, n)
-        assert not isinstance(functools.cache(len), _functools._lru_cache_wrapper)
-        ours, theirs = best(functools.cache, n), best(c_cache, n)
-        return ours / theirs
-"#;
-    let harness = Harness::new(signature("f", &[("n", "int")], "float"), false);
-    let (_, report) = run_harness(&harness, solution, &[vec![json!(200)]]);
-    let ratio = ok_output(&report.cases[0]).as_f64().unwrap();
-    assert!(ratio < 2.0, "the cache is {ratio:.2} times slower than C");
-}
-
 // --- The codecs agree with Rust on structure, not just on round trips ----------------------------
 
 /// A tree's preorder and inorder walks, from its level order, computed in Rust.
