@@ -44,6 +44,7 @@
       "id": "lint",
       "what": "Lint Python code, with quick fixes",
       "status": "planned",
+      "landed": ["rest"],
       "rest": ["POST /api/lint"],
       "cli": ["lint"],
       "mcp": ["lint_code"]
@@ -52,6 +53,7 @@
       "id": "format",
       "what": "Format Python code",
       "status": "planned",
+      "landed": ["rest"],
       "rest": ["POST /api/format"],
       "cli": ["fmt"],
       "mcp": ["format_code"]

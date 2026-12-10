@@ -8,6 +8,7 @@ pub mod check;
 pub mod harness;
 pub mod pack;
 pub mod pipeline;
+pub mod ruff;
 pub mod runtime;
 pub mod sandbox;
 

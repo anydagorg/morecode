@@ -1,9 +1,9 @@
-//! The editor's side: drafts, and lint and format, which wait for ruff (#17).
+//! The editor's side: drafts, and lint and format, which are ruff (#17).
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
 use morecode_core::progress;
+use morecode_judge::ruff;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -102,30 +102,131 @@ pub(crate) async fn reset_draft(
     Ok(Json(draft))
 }
 
-fn not_yet(what: &str) -> ApiError {
-    ApiError::new(
-        StatusCode::NOT_IMPLEMENTED,
-        "not_implemented",
-        format!("{what} is not available in this version yet"),
-    )
+/// A range of the code in UTF-16 code units, as CodeMirror counts them. `to` is exclusive.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Span {
+    from: usize,
+    to: usize,
+}
+
+/// Replaces the span with `insert`.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Edit {
+    span: Span,
+    insert: String,
+}
+
+/// A quick fix: its edits all refer to the code as it was, so apply them from the same text.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Fix {
+    message: String,
+    /// `safe`, `unsafe` or `display_only`, as ruff says.
+    applicability: String,
+    edits: Vec<Edit>,
+}
+
+/// One thing ruff found.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Diagnostic {
+    /// The rule, such as `F401`; `invalid-syntax` for code that does not parse.
+    code: String,
+    message: String,
+    span: Span,
+    /// The fix, when ruff has one.
+    #[schema(required = true)]
+    fix: Option<Fix>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Lint {
+    /// Everything ruff found, in its order.
+    diagnostics: Vec<Diagnostic>,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Formatted {
+    /// The code as `ruff format` leaves it.
+    code: String,
+}
+
+impl From<ruff::Range> for Span {
+    fn from(span: ruff::Range) -> Self {
+        Self {
+            from: span.from,
+            to: span.to,
+        }
+    }
+}
+
+impl From<ruff::Diagnostic> for Diagnostic {
+    fn from(found: ruff::Diagnostic) -> Self {
+        Self {
+            code: found.code,
+            message: found.message,
+            span: found.range.into(),
+            fix: found.fix.map(|fix| Fix {
+                message: fix.message,
+                applicability: fix.applicability,
+                edits: fix
+                    .edits
+                    .into_iter()
+                    .map(|edit| Edit {
+                        span: edit.range.into(),
+                        insert: edit.insert,
+                    })
+                    .collect(),
+            }),
+        }
+    }
+}
+
+/// Code that does not parse is the one refusal; every other failure of ruff is the server's.
+fn ruff_error(error: ruff::Error) -> ApiError {
+    match error {
+        ruff::Error::Syntax(message) => ApiError::refused("syntax_error", message),
+        other => ApiError::internal(other),
+    }
 }
 
 #[utoipa::path(
     post, path = "/api/lint", operation_id = "lintCode", tag = "drafts",
-    summary = "Lint Python code (not available yet)",
+    summary = "Lint Python code with ruff: its diagnostics, and the fixes ruff offers",
     request_body = Code,
-    responses(Failures),
+    responses((status = 200, description = "What ruff found", body = Lint), Failures),
 )]
-pub(crate) async fn lint(ApiJson(_): ApiJson<Code>) -> ApiError {
-    not_yet("linting")
+pub(crate) async fn lint(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<Code>,
+) -> Result<Json<Lint>, ApiError> {
+    let lint = state
+        .blocking(move |app| {
+            let found = ruff::check(app.judge.runtime(), &body.code).map_err(ruff_error)?;
+            Ok(Lint {
+                diagnostics: found.into_iter().map(Diagnostic::from).collect(),
+            })
+        })
+        .await?;
+    Ok(Json(lint))
 }
 
 #[utoipa::path(
     post, path = "/api/format", operation_id = "formatCode", tag = "drafts",
-    summary = "Format Python code (not available yet)",
+    summary = "Format Python code with ruff",
     request_body = Code,
-    responses(Failures),
+    responses(
+        (status = 200, description = "The formatted code", body = Formatted),
+        Failures,
+    ),
 )]
-pub(crate) async fn format(ApiJson(_): ApiJson<Code>) -> ApiError {
-    not_yet("formatting")
+pub(crate) async fn format(
+    State(state): State<AppState>,
+    ApiJson(body): ApiJson<Code>,
+) -> Result<Json<Formatted>, ApiError> {
+    let formatted = state
+        .blocking(move |app| {
+            let code = ruff::format(app.judge.runtime(), &body.code).map_err(ruff_error)?;
+            Ok(Formatted { code })
+        })
+        .await?;
+    Ok(Json(formatted))
 }
