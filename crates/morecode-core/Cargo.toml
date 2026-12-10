@@ -9,9 +9,10 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
-# Only for the `pack` types and loader: the catalog runs no Python.
+# For the `pack` types and loader, and the data a calibration is made of. Core runs no Python.
 morecode-judge.workspace = true
 rusqlite.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
