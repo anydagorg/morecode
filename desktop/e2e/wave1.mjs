@@ -1,8 +1,12 @@
 /*
  * Wave 1 is done when this passes: steps 1 to 9 of the script in docs/plan.md, on the built app,
  * with no network. `scripts/e2e.sh` builds it and runs this in a network namespace that has only
- * loopback; run alone, it needs `MORECODE_BIN` (a release binary with `runtime/` and `packs/` beside
- * it, as a package has them) and a machine that is offline.
+ * loopback; run alone, it needs a machine that is offline, and one of:
+ *
+ * - `MORECODE_BIN`, a release binary with `runtime/` and `packs/` beside it, as a package has them:
+ *   the shell of this checkout runs on it.
+ * - `MORECODE_APP`, the `AppRun` of an extracted AppImage: the packaged app runs on its own server,
+ *   and steps 7 and 8 use the `morecode` inside it (`scripts/e2e.sh --appimage`).
  *
  * - Electron is headless unless `MORECODE_E2E_DISPLAY` is `x11` (it draws on `$DISPLAY`) or `xvfb`
  *   (`scripts/e2e.sh` starts one, as CI does).
@@ -11,18 +15,28 @@
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { _electron } from "playwright-core";
 import { budget, Mcp, measured, median, online, step, until } from "./support.mjs";
 
 const desktop = resolve(import.meta.dirname, "..");
 const repo = resolve(desktop, "..");
-const electron = createRequire(import.meta.url)("electron");
-const binary = process.env.MORECODE_BIN;
-assert(binary, "set MORECODE_BIN, or run scripts/e2e.sh");
+const packaged = process.env.MORECODE_APP;
+const electron = packaged || createRequire(import.meta.url)("electron");
+const binary = packaged ? join(dirname(packaged), "resources/morecode") : process.env.MORECODE_BIN;
+assert(binary, "set MORECODE_BIN or MORECODE_APP, or run scripts/e2e.sh");
 
 const root = mkdtempSync(join(tmpdir(), "morecode-e2e-"));
 const home = join(root, "data");
@@ -30,10 +44,18 @@ const profile = join(root, "profile");
 // The throwaway first launch of step 1.
 const spare = { home: join(root, "spare", "data"), profile: join(root, "spare", "profile") };
 const artifacts = process.env.MORECODE_E2E_ARTIFACTS || join(root, "artifacts");
-const env = { ...process.env, MORECODE_HOME: home, MORECODE_BIN: binary };
+const env = { ...process.env, MORECODE_HOME: home };
+// The packaged app has to find its server by itself.
+if (packaged) delete env.MORECODE_BIN;
+else env.MORECODE_BIN = binary;
 const windowed = ["x11", "xvfb"].includes(process.env.MORECODE_E2E_DISPLAY ?? "");
 const display = windowed ? "--ozone-platform=x11" : "--ozone-platform=headless";
-const args = [desktop, `--user-data-dir=${profile}`, display];
+const argsFor = (userData) => [
+  ...(packaged ? [] : [desktop]),
+  `--user-data-dir=${userData}`,
+  display,
+];
+const args = argsFor(profile);
 
 const SLUG = "longest-substring";
 const TITLE = "Longest Substring Without Repeating Characters";
@@ -226,12 +248,13 @@ try {
      * elsewhere reads Electron and the binary into the page cache, so that a runner's disk is not
      * what is measured.
      */
-    await launch({
-      args: [desktop, `--user-data-dir=${spare.profile}`, display],
-      env: { ...env, MORECODE_HOME: spare.home },
-    });
+    await launch({ args: argsFor(spare.profile), env: { ...env, MORECODE_HOME: spare.home } });
     await quit();
     budget("cold start to the problem list", await launch(), 1500);
+    if (packaged) {
+      const server = readlinkSync(`/proc/${serverInfo().pid}/exe`);
+      assert.equal(server, realpathSync(binary), "the server is not the package's own");
+    }
     assert.equal(await page.evaluate(() => location.origin), "morecode://app");
     assert.equal(await page.getByText(/sign in|log in|account/i).count(), 0);
     const reached = await app.evaluate(async () => {

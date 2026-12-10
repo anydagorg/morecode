@@ -1,6 +1,7 @@
-# The end-to-end test: wave 1's script in docs/plan.md (scripts/e2e.sh) on the built app, with no
-# network. `e2e` runs on every pull request and in the merge queue; `e2e (Docker)`, step 10 against
-# the Docker image, only for a release or a hotfix, or when the workflow is run by hand.
+# The end-to-end test: wave 1's script in docs/plan.md (scripts/e2e.sh). `e2e` runs the whole of it
+# on the checkout's build, with no network, on every pull request and in the merge queue. The
+# packages are tested only for a release or a hotfix, or when the workflow is run by hand:
+# `e2e (AppImage)` runs steps 1 to 9 on the AppImage, and `e2e (Docker)` step 10 on the image.
 name: e2e
 
 on:
@@ -52,7 +53,8 @@ jobs:
 
       # As in ci.yml: every sandbox layer but the separate uid. The test's network namespace needs
       # unprivileged user namespaces too, and Electron draws in xvfb.
-      - name: Make the sandbox's layers and a display available
+      - &sandbox
+        name: Make the sandbox's layers and a display available
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq bubblewrap xvfb
@@ -89,13 +91,56 @@ jobs:
           path: ${{ runner.temp }}/e2e
           if-no-files-found: ignore
 
-  docker:
-    name: e2e (Docker)
-    # Building the image is slow, and it is what a release ships: release and hotfix branches only.
-    if: >-
+  appimage:
+    name: e2e (AppImage)
+    # Building the packages is slow, and they are what a release ships: release and hotfix branches.
+    if: &release >-
       github.event_name == 'workflow_dispatch' ||
       startsWith(github.head_ref || github.ref_name, 'release/') ||
       startsWith(github.head_ref || github.ref_name, 'hotfix/')
+    # The runner package.yml builds on, so this is the AppImage a release ships.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Rust toolchain
+        run: rustup toolchain install # reads rust-toolchain.toml
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: |
+            ui/package-lock.json
+            desktop/package-lock.json
+
+      - name: Build the packages
+        run: npm run package --prefix desktop
+
+      - *sandbox
+
+      - name: Run steps 1 to 9 on the AppImage
+        env:
+          MORECODE_E2E_DISPLAY: xvfb
+          MORECODE_E2E_ARTIFACTS: ${{ runner.temp }}/e2e
+        run: scripts/e2e.sh --appimage desktop/out/*.AppImage
+
+      - name: Keep the failure's screenshot
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-appimage-failure
+          path: ${{ runner.temp }}/e2e
+          if-no-files-found: ignore
+
+  docker:
+    name: e2e (Docker)
+    if: *release
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -115,20 +160,24 @@ jobs:
       - name: Build the image
         run: docker build --tag morecode:e2e .
 
-      # D12: `morecode serve` on port 4400. The address it prints carries the token.
+      # As docs/architecture/desktop.md ("The Docker image") says to: the server is on port 4400,
+      # and a script reads its token from /data/server.json.
       - name: Run it
         run: |
-          docker run --detach --name morecode --publish 127.0.0.1:4400:4400 morecode:e2e
+          docker run --detach --name morecode --publish 127.0.0.1:4400:4400 \
+            --volume morecode:/data morecode:e2e
+          token=""
           for _ in $(seq 1 240); do
-            printed=$(docker logs morecode 2>&1 | sed -n 's/^MoreCode is serving \(http[^ ]*\).*/\1/p' | head -n 1)
-            [ -n "$printed" ] && break
+            token=$(docker exec morecode cat /data/server.json 2>/dev/null | jq -r .token || true)
+            [ -n "$token" ] &&
+              curl -sf -o /dev/null -H "Authorization: Bearer $token" http://127.0.0.1:4400/api/health &&
+              break
+            token=""
             sleep 0.5
           done
-          [ -n "$printed" ] || { docker logs morecode; exit 1; }
-          query=""
-          case "$printed" in *\?*) query="?${printed#*\?}" ;; esac
-          [ -z "$query" ] || echo "::add-mask::${query#*=}"
-          echo "MORECODE_E2E_URL=http://127.0.0.1:4400/$query" >> "$GITHUB_ENV"
+          [ -n "$token" ] || { echo 'the server did not answer' >&2; exit 1; }
+          echo "::add-mask::$token"
+          echo "MORECODE_E2E_URL=http://127.0.0.1:4400/?token=$token" >> "$GITHUB_ENV"
 
       - name: Step 10, in a browser
         run: node desktop/e2e/browser.mjs
