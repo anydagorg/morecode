@@ -128,10 +128,7 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
         }
         Command::Draft(command) => draft(&session, command, prepared)?,
         Command::Time(command) => time(&session, command)?,
-        Command::Lint { .. } => {
-            let answer = client.post(&path(&["lint"]), &json!({"code": prepared.code()}))?;
-            session.show(&answer, render::diagnostics);
-        }
+        Command::Lint { file } => lint(&session, &file, &prepared.code())?,
         Command::Fmt { file, write } => format(&session, &file, write, prepared.code())?,
         Command::Run { slug, .. } => {
             return judge(&session, Judging::Run, &slug, &prepared.code());
@@ -162,10 +159,7 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let machine = client.get(&path(&["machine"]), &[])?;
             session.show(&machine, |it| render::machine(it, now_ms()));
         }
-        Command::Calibrate => {
-            let answer = client.post(&path(&["machine", "calibration"]), &json!({}))?;
-            session.show(&answer, render::calibration);
-        }
+        Command::Calibrate => return calibrate(&session),
         Command::New {
             slug,
             title,
@@ -307,6 +301,50 @@ fn time(session: &Session, command: Time) -> Result<(), Failure> {
         render::clock(it["seconds"].as_u64().unwrap_or(0))
     });
     Ok(())
+}
+
+fn lint(session: &Session, file: &Path, code: &str) -> Result<(), Failure> {
+    let answer = session
+        .client
+        .post(&path(&["lint"]), &json!({"code": code}))?;
+    let name = if file == Path::new("-") {
+        "<stdin>".to_owned()
+    } else {
+        file.display().to_string()
+    };
+    session.show(&answer, |it| render::diagnostics(it, &name, code));
+    Ok(())
+}
+
+/// Follows a calibration, showing its steps on stderr and how it ended on stdout.
+fn calibrate(session: &Session) -> Result<ExitCode, Failure> {
+    let quiet = session.json;
+    let terminal = io::stderr().is_terminal();
+    if !quiet {
+        note("calibrating (Ctrl-C stops following it, not the calibration)");
+    }
+    let finished = session.client.calibrate(|event| {
+        if quiet {
+            return;
+        }
+        match render::calibration_step(event) {
+            // One line that follows the calibration.
+            Some(step) if terminal => {
+                let _ = write!(io::stderr(), "\r\x1b[K{step}");
+            }
+            Some(step) => note(step),
+            None if terminal && event["event"] == "finished" => {
+                let _ = write!(io::stderr(), "\r\x1b[K");
+            }
+            None => {}
+        }
+    })?;
+    session.show(&finished, render::calibration);
+    Ok(if finished["outcome"] == "calibrated" {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(FAILED)
+    })
 }
 
 fn format(session: &Session, file: &Path, write: bool, code: String) -> Result<(), Failure> {
