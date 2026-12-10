@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# The end-to-end test: the wave 1 script of docs/plan.md, on the built app, with no network.
+# Steps 1 to 9 drive the Electron app (desktop/e2e/wave1.mjs), with the CLI for step 7 and an MCP
+# client for step 8; step 10 opens a `morecode serve` in Chrome (desktop/e2e/browser.mjs). The
+# Docker image's step 10 is the release job in .github/workflows/e2e.yml.
+#
+#   scripts/e2e.sh              build the UI, a release binary and the shell, then test
+#   scripts/e2e.sh --no-build   test what is built
+#
+# MORECODE_E2E_DISPLAY=xvfb draws in an xvfb-run display (CI), x11 on $DISPLAY; the default is
+# headless. MORECODE_E2E_FACTOR, MORECODE_E2E_ARTIFACTS and MORECODE_E2E_BROWSER: desktop/e2e/.
+set -euo pipefail
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$root"
+target="${CARGO_TARGET_DIR:-$root/target}"
+
+if [[ "${1:-}" != "--no-build" ]]; then
+  [[ -x runtime/python/bin/python3 ]] || scripts/fetch-runtime.sh
+  for dir in ui desktop; do
+    [[ -d "$dir/node_modules" ]] || (cd "$dir" && npm ci)
+  done
+  (cd ui && npm run build) # first: the release binary embeds it
+  cargo build --release --locked -p morecode
+  (cd desktop && npm run build)
+fi
+
+# Electron is downloaded the first time it is asked for, which must be before the network goes.
+(cd desktop && node -e 'require("electron")' >/dev/null)
+
+# As a package lays it out: the binary, with runtime/ and packs/ beside it.
+app="$(mktemp -d "${TMPDIR:-/tmp}/morecode-e2e-app-XXXXXX")"
+trap 'rm -rf "$app"' EXIT
+cp "$target/release/morecode" "$app/morecode"
+ln -s "$root/runtime" "$app/runtime"
+ln -s "$root/packs" "$app/packs"
+export MORECODE_BIN="$app/morecode"
+
+# Runs a command with no network: new user and network namespaces where only loopback is up, and
+# the same uid and gid as here (a second user namespace maps them back), so the sandbox's layers
+# and the user's systemd are what they are outside.
+offline() {
+  unshare --user --map-root-user --net -- /bin/sh -c '
+    uid=$1 gid=$2
+    shift 2
+    ip link set lo up && exec unshare --user --map-user="$uid" --map-group="$gid" -- "$@"
+  ' sh "$(id -u)" "$(id -g)" "$@"
+}
+
+display=()
+if [[ "${MORECODE_E2E_DISPLAY:-}" == xvfb ]]; then
+  display=(xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24")
+fi
+
+offline "$MORECODE_BIN" doctor || true # what the sandbox has, for the log
+offline "${display[@]}" node desktop/e2e/wave1.mjs
+offline node desktop/e2e/browser.mjs

@@ -1,0 +1,122 @@
+/* What the end-to-end scripts share: waiting, budgets, the steps' log and an MCP client. */
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
+
+/**
+ * Budgets are the plan's numbers times this factor, as a shared CI runner is slower and noisier
+ * than a desktop: 4 in CI, 2 elsewhere, or `MORECODE_E2E_FACTOR`.
+ */
+export const FACTOR = Number(process.env.MORECODE_E2E_FACTOR || (process.env.CI ? 4 : 2));
+assert(FACTOR >= 1, `MORECODE_E2E_FACTOR is ${process.env.MORECODE_E2E_FACTOR}`);
+
+/** What a budget measured, kept for the summary at the end. */
+export const measured = [];
+
+/** Checks a measurement against `budget` ms times the factor, and says both. */
+export function budget(what, ms, limit) {
+  const allowed = limit * FACTOR;
+  const line = `${what}: ${ms.toFixed(1)} ms (budget ${limit} ms, ${allowed} ms with the ×${FACTOR} factor)`;
+  measured.push(line);
+  console.log(`  ${line}`);
+  assert(ms < allowed, `${what} took ${ms.toFixed(1)} ms, over ${allowed} ms`);
+}
+
+export const median = (values) => {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)] ?? Number.NaN;
+};
+
+export async function until(what, check, timeout = 30_000) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const value = await check();
+    if (value) return value;
+    assert(Date.now() < deadline, `gave up waiting for ${what}`);
+    await sleep(50);
+  }
+}
+
+/** Runs one step of the script, saying which it is and how long it took. */
+export async function step(name, body) {
+  const started = performance.now();
+  console.log(`\n${name}`);
+  await body();
+  console.log(`  ok (${((performance.now() - started) / 1000).toFixed(1)} s)`);
+}
+
+/** Whether this machine can reach anything outside it. The test runs with no network. */
+export async function online() {
+  try {
+    await fetch("http://1.1.1.1/", { signal: AbortSignal.timeout(3000) });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * An MCP client over a child's stdio, as an agent is: newline-delimited JSON-RPC, `initialize`,
+ * then `tools/call`.
+ */
+export class Mcp {
+  #child;
+  #next = 0;
+  #waiting = new Map();
+  #stderr = "";
+
+  constructor(binary, env) {
+    this.#child = spawn(binary, ["mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
+    this.#child.stderr.on("data", (chunk) => {
+      this.#stderr += chunk;
+    });
+    createInterface({ input: this.#child.stdout }).on("line", (line) => {
+      const message = JSON.parse(line);
+      const answer = this.#waiting.get(message.id);
+      if (!answer) return;
+      this.#waiting.delete(message.id);
+      answer(message);
+    });
+  }
+
+  #send(message) {
+    this.#child.stdin.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+  }
+
+  async request(method, params, timeout = 120_000) {
+    const id = ++this.#next;
+    const answered = new Promise((resolve) => this.#waiting.set(id, resolve));
+    this.#send({ id, method, params });
+    const message = await Promise.race([
+      answered,
+      sleep(timeout).then(() => assert.fail(`no answer to ${method}; stderr: ${this.#stderr}`)),
+    ]);
+    assert(!message.error, `${method}: ${JSON.stringify(message.error)}`);
+    return message.result;
+  }
+
+  async start() {
+    const info = await this.request("initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "morecode-e2e", version: "0" },
+    });
+    this.#send({ method: "notifications/initialized" });
+    return info;
+  }
+
+  /** A tool's answer as JSON; a result marked `isError` fails. */
+  async call(name, args) {
+    const result = await this.request("tools/call", { name, arguments: args });
+    const text = result.content?.map((part) => part.text ?? "").join("") ?? "";
+    assert(!result.isError, `${name} answered an error: ${text}`);
+    return JSON.parse(text);
+  }
+
+  async close() {
+    const ended = new Promise((resolve) => this.#child.once("exit", resolve));
+    this.#child.stdin.end();
+    await Promise.race([ended, sleep(5000).then(() => this.#child.kill())]);
+  }
+}
