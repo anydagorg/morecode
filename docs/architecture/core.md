@@ -179,6 +179,12 @@ A custom case is checked against the problem's signature when it is added
 `input` is the JSON array of arguments, `expected` one JSON value. Under the `custom` checker,
 `expected` is any JSON. A bad case is refused with every reason, and nothing is stored.
 
+A case may come without an `expected` value: the judge takes it from the reference solution. Under
+the `custom` checker that needs the problem's `check.py` to define `expected`
+([`content.md`](content.md#checkpy)); when it does not (`Problem::derives_expected`, a text check:
+core runs no Python), `add_case` and `keep_case` refuse a case without one (`CaseError::Invalid`,
+the reason naming the problem's checker).
+
 `keep_case` copies a failing case of a recorded Run or Submit, with the `expected` the run recorded,
 if any. That reads `submission_cases`, so whoever records a run writes each case's `input` as the
 whole JSON array of arguments and its `expected` (from the pack or the reference) as one JSON value,
@@ -187,7 +193,8 @@ neither of them cut short.
 `run_cases(store, problem)` gives a Run its cases: the problem's examples in the order it names
 them, then the custom cases, oldest first. Each is a `RunCase` whose `source.name()` (`pack:3`,
 `custom:7`) is the name to record its result under. A custom case that no longer fits a changed
-signature is not run: it is returned in `skipped` with the reason, and stays stored.
+problem (its signature, or a `check.py` that lost its `expected` while the case has no value) is not
+run: it is returned in `skipped` with the reason, and stays stored.
 
 ### What the doors expose
 

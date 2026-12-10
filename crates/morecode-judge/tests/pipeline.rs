@@ -6,11 +6,13 @@
 
 mod pipeline_common;
 
+use std::path::Path;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use morecode_judge::Judge;
+use morecode_judge::pack::{self, Problem};
 use morecode_judge::pipeline::{
     CancelFn, Control, Event, Limits, Mode, Refused, Request, TestCase, Verdict,
 };
@@ -694,6 +696,129 @@ fn a_case_the_reference_cannot_answer_is_an_internal_error() {
             .is_some_and(|m| m.contains("ValueError")),
         "{case:?}"
     );
+}
+
+/// Remove Duplicates of the starter pack: its checker is its own, and `expected` is not what the
+/// method returns.
+fn remove_duplicates() -> Problem {
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/starter");
+    pack::load_problem(&pack, "remove-duplicates-from-sorted-array")
+        .unwrap_or_else(|errors| panic!("{errors:#?}"))
+}
+
+fn unexpected(nums: serde_json::Value) -> TestCase {
+    TestCase {
+        args: vec![nums],
+        expected: None,
+    }
+}
+
+#[test]
+fn a_custom_checker_derives_the_expected_value_from_the_reference() {
+    let Some(judge) = judge("a_custom_checker_derives_the_expected_value_from_the_reference")
+    else {
+        return;
+    };
+    let problem = remove_duplicates();
+    let given = TestCase::all_of(&problem)[0].clone();
+    // Long enough that the derived value is megabytes of JSON.
+    let long: Vec<i64> = (0..200_000).map(|i| 1_000_000_000 + i).collect();
+    let cases = [
+        unexpected(json!([1, 1, 2, 3, 3])),
+        given.clone(),
+        unexpected(json!(long)),
+    ];
+    for mode in [Mode::Run, Mode::Submit] {
+        let (events, summary) = run(judge, &problem, &problem.reference, mode, &cases);
+        assert_eq!(summary.verdict, Verdict::Accepted, "{summary:?}");
+        let expected: Vec<_> = cases_of(&events).iter().map(|c| &c.expected).collect();
+        assert_eq!(expected[0], &Some(json!([1, 2, 3])));
+        assert_eq!(expected[1], &given.expected);
+        assert_eq!(expected[2], &Some(json!(long)));
+    }
+    let code = "class Solution:\n    def removeDuplicates(self, nums):\n        return 3\n";
+    let (events, summary) = run(judge, &problem, code, Mode::Run, &cases[..1]);
+    assert_eq!(summary.verdict, Verdict::WrongAnswer, "{events:#?}");
+    assert_eq!(
+        cases_of(&events)[0].message.as_deref(),
+        Some("nums[1] is 1, expected 2")
+    );
+}
+
+#[test]
+fn an_expected_that_cannot_be_derived_is_an_internal_error_naming_the_problem() {
+    let Some(judge) = judge("an_expected_that_cannot_be_derived_is_an_internal_error") else {
+        return;
+    };
+    let mut problem = remove_duplicates();
+    let check = "def check(args, after, returned, expected):\n    return None\n";
+    for (expected, wanted) in [
+        (
+            "def expected(args, after, returned):\n    raise ValueError('boom')\n",
+            "ValueError: boom",
+        ),
+        (
+            "def expected(args, after, returned):\n    return {1}\n",
+            "a value JSON cannot hold",
+        ),
+        (
+            "def expected(args, after, returned):\n    while True:\n        pass\n",
+            "it did not finish",
+        ),
+        ("", "its check.py has no `expected`"),
+    ] {
+        problem.check = Some(format!("{check}{expected}"));
+        let cases = [unexpected(json!([1, 1]))];
+        let (events, summary) = run(judge, &problem, &problem.reference, Mode::Run, &cases);
+        assert_eq!(summary.verdict, Verdict::InternalError, "{events:#?}");
+        let case = cases_of(&events)[0];
+        assert_eq!(case.expected, None);
+        let message = case.message.as_deref().unwrap_or_default();
+        assert!(
+            message.contains(wanted) && message.contains("`remove-duplicates-from-sorted-array`"),
+            "{message}"
+        );
+    }
+}
+
+#[test]
+fn cancelling_stops_the_expected_values_being_derived() {
+    let Some(judge) = judge("cancelling_stops_the_expected_values_being_derived") else {
+        return;
+    };
+    let mut problem = remove_duplicates();
+    problem.check = Some(
+        "def check(args, after, returned, expected):\n    return None\n\
+         def expected(args, after, returned):\n    while True:\n        pass\n"
+            .to_owned(),
+    );
+    let cases = vec![unexpected(json!([1, 1])); 20];
+    let cancelled = AtomicBool::new(false);
+    let control = Control {
+        cancel: &cancelled,
+        cores: &[],
+    };
+    let (summary, took) = std::thread::scope(|scope| {
+        let at = scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            cancelled.store(true, Ordering::SeqCst);
+            Instant::now()
+        });
+        let (_, summary) = run_with(
+            judge,
+            &problem,
+            &problem.reference,
+            Mode::Run,
+            &cases,
+            limits(),
+            &control,
+        );
+        let done = Instant::now();
+        (summary, done - at.join().unwrap())
+    });
+    assert_eq!(summary.verdict, Verdict::Cancelled);
+    // Twenty loops at 5 s of CPU each would be far past this.
+    assert!(took < Duration::from_secs(1), "{took:?}");
 }
 
 #[test]

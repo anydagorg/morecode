@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use super::case::Case;
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
-use super::statement::{defines_method, parse_hints, statement_errors};
+use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
 use super::{
     CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SOLUTION_FILE,
     STARTER_FILE, STATEMENT_FILE, TESTS_DIR,
@@ -75,6 +75,14 @@ impl Problem {
         } else {
             self.meta.examples.clone()
         }
+    }
+
+    /// Whether a case may come without an expected value: always, except under the `custom`
+    /// checker, where `check.py` has to define `expected` ([`defines_expected`]) to derive one
+    /// from the reference solution's call.
+    pub fn derives_expected(&self) -> bool {
+        !matches!(self.meta.checker, Checker::Custom)
+            || self.check.as_deref().is_some_and(defines_expected)
     }
 }
 
