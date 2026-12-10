@@ -1462,7 +1462,8 @@
           "stdout",
           "stderr",
           "submission",
-          "record_error"
+          "record_error",
+          "ref_ratio"
         ],
         "properties": {
           "cpu_time_ns": {
@@ -1507,6 +1508,14 @@
               "null"
             ],
             "description": "Why a run that should be in the history is not."
+          },
+          "ref_ratio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The runtime over the reference solution's on this machine (1.2 is \"1.2× the reference\");\nonly an accepted Submit has one."
           },
           "runtime_ns": {
             "type": [

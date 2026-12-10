@@ -5,6 +5,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use morecode::client::Judged;
+use morecode::position::line_column;
 use serde_json::Value;
 
 /// A value longer than this is cut where it is shown in a line.
@@ -54,6 +55,16 @@ fn runtime(ns: u64) -> String {
         format!("{ms:.1} ms")
     } else {
         format!("{} µs", ns / 1000)
+    }
+}
+
+/// A runtime over the reference solution's: `1.2×`. A second decimal keeps a tiny one from
+/// reading as nothing.
+fn times(ratio: f64) -> String {
+    if ratio < 0.095 {
+        format!("{ratio:.2}×")
+    } else {
+        format!("{ratio:.1}×")
     }
 }
 
@@ -196,8 +207,13 @@ pub fn result(slug: &str, problem: &Value, judged: &Judged, spent: Option<u64>) 
     if let Some(bytes) = finished["memory_bytes"].as_u64() {
         let _ = write!(shown, "   {}", megabytes(bytes));
     }
-    if let Some(seconds) = spent {
-        let _ = write!(shown, "\n  solved in {}", clock(seconds));
+    let compared = finished["ref_ratio"]
+        .as_f64()
+        .map(|ratio| format!("{} the reference", times(ratio)));
+    let solved = spent.map(|seconds| format!("solved in {}", clock(seconds)));
+    let after: Vec<String> = compared.into_iter().chain(solved).collect();
+    if !after.is_empty() {
+        let _ = write!(shown, "\n  {}", after.join(" · "));
     }
     let syntax = &finished["syntax_error"];
     if !syntax.is_null() {
@@ -377,6 +393,10 @@ fn summary(submission: &Value) -> Vec<String> {
             .as_u64()
             .map(|kb| megabytes(kb * 1024))
             .unwrap_or_default(),
+        submission["ref_ratio"]
+            .as_f64()
+            .map(|ratio| format!("{} ref", times(ratio)))
+            .unwrap_or_default(),
     ]
 }
 
@@ -446,12 +466,28 @@ pub fn settings(settings: &Value) -> String {
     table(&rows)
 }
 
-pub fn machine(machine: &Value) -> String {
+/// The calibrated speed, as `GET /api/machine` reports it: `null` until the first calibration.
+fn speed(calibration: &Value, now: i64) -> String {
+    let Some(factor) = calibration["speed_factor"].as_f64() else {
+        return "not calibrated yet".to_owned();
+    };
+    let when = ago(calibration["calibrated_at"].as_i64().unwrap_or(0), now);
+    let mut shown = format!("speed {factor:.2}× · calibrated {when}");
+    if calibration["current"] == false {
+        shown.push_str(
+            "\n  not current: it was measured with another runtime, processor or sandbox",
+        );
+    }
+    shown
+}
+
+pub fn machine(machine: &Value, now: i64) -> String {
     let load = &machine["load"];
     format!(
         "  {} cores · {} MB of memory\n  \
          workers {} · memory budget {} MB ({} to {})\n  \
-         {} running, {} queued\n{}",
+         {} running, {} queued\n  \
+         {}\n{}",
         machine["cores"],
         machine["memory_mb"],
         machine["workers"],
@@ -460,49 +496,75 @@ pub fn machine(machine: &Value) -> String {
         machine["max_memory_budget_mb"],
         load["running"],
         load["queued"],
+        speed(&machine["calibration"], now),
         text(&machine["sandbox"]["report"]).trim_end(),
     )
 }
 
-/// Whatever the server reports of a calibration.
-pub fn calibration(answer: &Value) -> String {
-    match answer {
-        Value::Null => "calibrating".to_owned(),
-        answer => format!("{answer:#}"),
+/// A step of a calibration as it begins; `None` for the event that ends it.
+pub fn calibration_step(event: &Value) -> Option<String> {
+    match event["event"].as_str()? {
+        "queued" => Some("  waiting to start".to_owned()),
+        "progress" => Some(match event["slug"].as_str() {
+            // The first step is the benchmark of the machine, so the problems count from 1.
+            Some(slug) => format!(
+                "  timing {}/{}: {slug}",
+                event["done"],
+                event["total"].as_u64().unwrap_or(1).saturating_sub(1),
+            ),
+            None => "  measuring the machine".to_owned(),
+        }),
+        _ => None,
     }
 }
 
-/// ruff's findings, one a line: `3:8  F401  `os` imported but unused`.
-pub fn diagnostics(answer: &Value) -> String {
-    let list = answer.get("diagnostics").unwrap_or(answer);
-    let Some(found) = list.as_array() else {
-        return format!("{answer:#}");
-    };
-    if found.is_empty() {
-        return "  no problem found".to_owned();
+/// How a calibration ended, and the problems it could not time.
+pub fn calibration(finished: &Value) -> String {
+    let mut shown = format!("  {}", text(&finished["outcome"]));
+    if let Some(speed) = finished["speed_factor"].as_f64() {
+        let timed = finished["timed"].as_u64().unwrap_or(0);
+        let _ = write!(
+            shown,
+            "   speed factor {speed:.2}   {timed} problem{} timed",
+            if timed == 1 { "" } else { "s" },
+        );
     }
-    found
-        .iter()
-        .map(|one| {
-            // Where ruff's own output, or a flatter form of it, puts the start.
-            let start = ["location", "start", "range"]
-                .iter()
-                .filter_map(|key| one.get(key))
-                .map(|at| at.get("start").unwrap_or(at))
-                .next()
-                .unwrap_or(one);
-            let number = |keys: [&str; 2]| keys.iter().find_map(|key| start[key].as_u64());
-            match (number(["row", "line"]), one["message"].as_str()) {
-                (Some(row), Some(message)) => format!(
-                    "  {row}:{}  {}  {message}",
-                    number(["column", "col"]).unwrap_or(1),
-                    text(&one["code"]),
-                ),
-                _ => format!("  {one}"),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    if let Some(error) = finished["error"].as_str() {
+        let _ = write!(shown, "\n  {}", error.trim_end());
+    }
+    for problem in items(&finished["failed"]) {
+        let _ = write!(
+            shown,
+            "\n  {} has no reference time: {}",
+            text(&problem["slug"]),
+            text(&problem["reason"]).trim_end(),
+        );
+    }
+    shown
+}
+
+/// ruff's findings in `code`, read from `file`: `sol.py:3:8: F401 `os` imported but unused`, and
+/// the fix below when ruff has one.
+pub fn diagnostics(answer: &Value, file: &str, code: &str) -> String {
+    let mut found = Vec::new();
+    for one in items(&answer["diagnostics"]) {
+        let (line, column) = line_column(code, one["span"]["from"].as_u64().unwrap_or(0));
+        let mut shown = format!(
+            "{file}:{line}:{column}: {} {}",
+            text(&one["code"]),
+            text(&one["message"]),
+        );
+        let fix = text(&one["fix"]["message"]);
+        if !fix.is_empty() {
+            let _ = write!(shown, "\n  fix: {fix}");
+        }
+        found.push(shown);
+    }
+    if found.is_empty() {
+        "  no problem found".to_owned()
+    } else {
+        found.join("\n")
+    }
 }
 
 pub fn created(created: &Value) -> String {
@@ -581,6 +643,69 @@ mod tests {
         );
     }
 
+    /// The plan's `1.2× the reference · solved in 18:42`.
+    #[test]
+    fn a_compared_submit_says_how_it_stands_to_the_reference() {
+        let judged = |ratio: f64| Judged {
+            queued: json!({"id": 1}),
+            cases: Vec::new(),
+            finished: json!({"verdict": "accepted", "passed": 11, "total": 11,
+                             "runtime_ns": 41_000_000, "memory_bytes": 14_890_000,
+                             "ref_ratio": ratio}),
+        };
+        let first = "  Accepted  11/11 cases   41 ms   14.2 MB\n";
+
+        assert_eq!(
+            result("longest-substring", &substring(), &judged(1.2), Some(1122)),
+            format!("{first}  1.2× the reference · solved in 18:42")
+        );
+        assert_eq!(
+            result("longest-substring", &substring(), &judged(0.04), None),
+            format!("{first}  0.04× the reference")
+        );
+    }
+
+    #[test]
+    fn the_history_compares_what_was_compared() {
+        let submission = |id: u64, mode: &str, ratio: Option<f64>| {
+            json!({"id": id, "slug": "two-sum", "mode": mode, "verdict": "accepted",
+                   "passed": 3, "total": 3, "runtime_ns": 41_000_000, "memory_kb": 14_540,
+                   "ref_ratio": ratio, "created_at": 0})
+        };
+        let found = json!([
+            submission(2, "submit", Some(1.2)),
+            submission(1, "run", None)
+        ]);
+
+        assert_eq!(
+            history(&found, 90_000),
+            "  #2  two-sum  submit  Accepted  3/3  41 ms  14.2 MB  1.2× ref  1 min ago\n  \
+             #1  two-sum  run     Accepted  3/3  41 ms  14.2 MB            1 min ago"
+        );
+    }
+
+    #[test]
+    fn the_machine_says_how_fast_it_is_and_since_when() {
+        let shown = |calibration: Value| {
+            let answer =
+                json!({"calibration": calibration, "sandbox": {"report": "sandbox: full\n"}});
+            machine(&answer, 2 * 3_600_000)
+        };
+        let stored =
+            |current: bool| json!({"speed_factor": 1.254, "calibrated_at": 0, "current": current});
+
+        let current = shown(stored(true));
+        assert!(
+            current.contains("\n  speed 1.25× · calibrated 2 h ago\nsandbox: full"),
+            "{current}"
+        );
+        assert!(shown(stored(false)).contains(
+            "calibrated 2 h ago\n  not current: it was measured with another runtime, \
+             processor or sandbox\n"
+        ));
+        assert!(shown(Value::Null).contains("\n  not calibrated yet\n"));
+    }
+
     #[test]
     fn the_problem_list_reads_as_in_the_plan() {
         let problem = |slug: &str, difficulty: &str, status: &str, ns: Option<u64>| {
@@ -621,15 +746,56 @@ mod tests {
         assert_eq!(ago(0, 3 * 86_400_000), "3 days ago");
     }
 
-    /// The lint route is not built yet (#17): the shapes ruff itself gives are read, and any
-    /// other is shown as it is.
     #[test]
-    fn diagnostics_are_one_a_line_or_shown_as_they_are() {
-        let ruff = json!({"diagnostics": [{"code": "F401", "message": "unused import",
-                                           "location": {"row": 1, "column": 8}}]});
+    fn diagnostics_give_their_line_and_column_and_their_fix() {
+        // `𝑥` is two of the units a span counts in, and one column.
+        let code = "x = 1\ny = '𝑥'; import os\n";
+        let answer = json!({"diagnostics": [
+            {"code": "F401", "message": "unused import", "span": {"from": 23, "to": 25},
+             "fix": {"message": "Remove it", "applicability": "safe", "edits": []}},
+            {"code": "F821", "message": "undefined", "span": {"from": 0, "to": 1}, "fix": null},
+        ]});
 
-        assert_eq!(diagnostics(&ruff), "  1:8  F401  unused import");
-        assert_eq!(diagnostics(&json!([])), "  no problem found");
-        assert!(diagnostics(&json!({"odd": 1})).contains("\"odd\": 1"));
+        assert_eq!(
+            diagnostics(&answer, "sol.py", code),
+            "sol.py:2:17: F401 unused import\n  fix: Remove it\nsol.py:1:1: F821 undefined"
+        );
+        assert_eq!(
+            diagnostics(&json!({"diagnostics": []}), "sol.py", code),
+            "  no problem found"
+        );
+    }
+
+    #[test]
+    fn a_calibration_says_its_steps_and_how_it_ended() {
+        let progress = |done: u64, slug: Value| {
+            calibration_step(&json!({"event": "progress", "done": done, "total": 19, "slug": slug}))
+        };
+        assert_eq!(
+            progress(0, Value::Null).as_deref(),
+            Some("  measuring the machine")
+        );
+        assert_eq!(
+            progress(3, json!("two-sum")).as_deref(),
+            Some("  timing 3/18: two-sum")
+        );
+        assert_eq!(calibration_step(&json!({"event": "finished"})), None);
+
+        assert_eq!(
+            calibration(
+                &json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 1,
+                                "failed": [{"slug": "mine", "reason": "no reference"}],
+                                "error": null})
+            ),
+            "  calibrated   speed factor 1.50   1 problem timed\n  \
+             mine has no reference time: no reference"
+        );
+        assert_eq!(
+            calibration(
+                &json!({"outcome": "failed", "speed_factor": null, "timed": 0,
+                                "failed": [], "error": "the benchmark failed"})
+            ),
+            "  failed\n  the benchmark failed"
+        );
     }
 }

@@ -1,9 +1,9 @@
 //! Python diagnostics and formatting with the bundled ruff (D4, D5).
 //!
 //! ruff works on a copy of the code in an empty scratch directory. It runs with `--isolated`, so no
-//! configuration file on the machine, or above the scratch directory, is read: the rules are
-//! [`OPTIONS`], passed as overrides, since `--isolated` forbids a file. ruff never runs the code, so
-//! it needs no sandbox, only a time limit and nothing from the network.
+//! configuration file on the machine, or above the scratch directory, is read: the rules are the
+//! `options` function, passed as overrides, since `--isolated` forbids a file. ruff never runs the
+//! code, so it needs no sandbox, only a time limit and nothing from the network.
 //!
 //! Positions are UTF-16 code units, which is what CodeMirror counts, so the editor needs no
 //! conversion.
@@ -29,18 +29,172 @@ pub const TIMEOUT: Duration = Duration::from_secs(10);
 /// The most JSON ruff may print for one check, so that a huge file's diagnostics are not cut.
 const OUTPUT_LIMIT: usize = 64 * 1024 * 1024;
 
+/// The names the harness's prelude defines before a solution runs: `PRELUDE` in `harness.py`, the
+/// `from typing import *` names included (the 99 of `typing.__all__` on the bundled Python 3.12).
+/// A solution may use them without importing them, so they are builtins here, and
+/// `tests/ruff.rs` fails if this list and what the prelude really defines differ.
+pub const PRELUDE_NAMES: &[&str] = &[
+    "AbstractSet",
+    "Annotated",
+    "Any",
+    "AnyStr",
+    "AsyncContextManager",
+    "AsyncGenerator",
+    "AsyncIterable",
+    "AsyncIterator",
+    "Awaitable",
+    "BinaryIO",
+    "ByteString",
+    "Callable",
+    "ChainMap",
+    "ClassVar",
+    "Collection",
+    "Concatenate",
+    "Container",
+    "ContextManager",
+    "Coroutine",
+    "Counter",
+    "DefaultDict",
+    "Deque",
+    "Dict",
+    "Final",
+    "ForwardRef",
+    "FrozenSet",
+    "Generator",
+    "Generic",
+    "Hashable",
+    "IO",
+    "ItemsView",
+    "Iterable",
+    "Iterator",
+    "KeysView",
+    "List",
+    "Literal",
+    "LiteralString",
+    "Mapping",
+    "MappingView",
+    "Match",
+    "MutableMapping",
+    "MutableSequence",
+    "MutableSet",
+    "NamedTuple",
+    "Never",
+    "NewType",
+    "NoReturn",
+    "NotRequired",
+    "Optional",
+    "OrderedDict",
+    "ParamSpec",
+    "ParamSpecArgs",
+    "ParamSpecKwargs",
+    "Pattern",
+    "Protocol",
+    "Required",
+    "Reversible",
+    "Self",
+    "Sequence",
+    "Set",
+    "Sized",
+    "SupportsAbs",
+    "SupportsBytes",
+    "SupportsComplex",
+    "SupportsFloat",
+    "SupportsIndex",
+    "SupportsInt",
+    "SupportsRound",
+    "TYPE_CHECKING",
+    "Text",
+    "TextIO",
+    "Tuple",
+    "Type",
+    "TypeAlias",
+    "TypeAliasType",
+    "TypeGuard",
+    "TypeVar",
+    "TypeVarTuple",
+    "TypedDict",
+    "Union",
+    "Unpack",
+    "ValuesView",
+    "accumulate",
+    "assert_never",
+    "assert_type",
+    "bisect",
+    "bisect_left",
+    "bisect_right",
+    "cache",
+    "cast",
+    "ceil",
+    "clear_overloads",
+    "cmp_to_key",
+    "collections",
+    "combinations",
+    "dataclass_transform",
+    "defaultdict",
+    "deque",
+    "final",
+    "floor",
+    "functools",
+    "gcd",
+    "get_args",
+    "get_origin",
+    "get_overloads",
+    "get_type_hints",
+    "heapify",
+    "heappop",
+    "heappush",
+    "heappushpop",
+    "heapq",
+    "heapreplace",
+    "inf",
+    "insort",
+    "is_typeddict",
+    "isqrt",
+    "itertools",
+    "lru_cache",
+    "math",
+    "nlargest",
+    "no_type_check",
+    "no_type_check_decorator",
+    "nsmallest",
+    "operator",
+    "overload",
+    "override",
+    "permutations",
+    "product",
+    "random",
+    "re",
+    "reduce",
+    "reveal_type",
+    "runtime_checkable",
+    "sqrt",
+    "string",
+];
+
+/// The harness's globals that are not in the prelude: `load_solution` sets them on the module (#7).
+const HARNESS_GLOBALS: &[&str] = &["ListNode", "TreeNode"];
+
 /// The rules and settings, as `--config` overrides. Pyflakes, the pycodestyle errors (E4, E9 and
 /// the statement rules of E7) and a few bugbear rules. E731 and E741 are style nags, so they are
-/// left out: this ruff does not honour an ignore of them, so the rules are listed instead. `ListNode`
-/// and `TreeNode` are the harness's globals (#7), so they are defined.
-pub const OPTIONS: &[&str] = &[
-    "target-version = \"py312\"",
-    "lint.select = [\"F\", \"E4\", \"E9\", \
-        \"E701\", \"E702\", \"E703\", \"E711\", \"E712\", \"E713\", \"E714\", \
-        \"E721\", \"E722\", \"E742\", \"E743\", \
-        \"B006\", \"B008\", \"B015\", \"B018\"]",
-    "builtins = [\"ListNode\", \"TreeNode\"]",
-];
+/// left out: this ruff does not honour an ignore of them, so the rules are listed instead. The
+/// builtins are the names the harness defines for a solution: [`PRELUDE_NAMES`] and
+/// [`HARNESS_GLOBALS`].
+fn options() -> Vec<String> {
+    let builtins: Vec<String> = PRELUDE_NAMES
+        .iter()
+        .chain(HARNESS_GLOBALS)
+        .map(|name| format!("\"{name}\""))
+        .collect();
+    vec![
+        "target-version = \"py312\"".into(),
+        "lint.select = [\"F\", \"E4\", \"E9\", \
+            \"E701\", \"E702\", \"E703\", \"E711\", \"E712\", \"E713\", \"E714\", \
+            \"E721\", \"E722\", \"E742\", \"E743\", \
+            \"B006\", \"B008\", \"B015\", \"B018\"]"
+            .into(),
+        format!("builtins = [{}]", builtins.join(", ")),
+    ]
+}
 
 /// A range of the code, in UTF-16 code units; `to` is exclusive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -155,8 +309,8 @@ impl Scratch {
             .stdin(Stdio::null())
             .args(subcommand)
             .args(["--isolated", "--no-cache"]);
-        for option in OPTIONS {
-            cmd.args(["--config", option]);
+        for option in options() {
+            cmd.args(["--config", &option]);
         }
         cmd.arg(FILE);
 

@@ -26,10 +26,10 @@ must go nowhere else.
 
 `get`, `post`, `put`, `patch` and `delete` give the route's JSON (`null` for 204) or an `Error`
 with the API's `code` and `message`; `judge` queues a Run or a Submit and waits for its `finished`
-event, and `calibrate` does the same for a calibration; `topic_names` turns topics written in any
-case into the packs' spelling; `path` builds an address from percent-encoded parts. The calls block.
-A client holds one server's address and token, so a long-lived process connects again for each
-piece of work.
+event, and `calibrate` does the same for a calibration, both handing each event to the caller;
+`topic_names` turns topics written in any case into the packs' spelling; `path` builds an address
+from percent-encoded parts. The calls block. A client holds one server's address and token, so a
+long-lived process connects again for each piece of work.
 
 ## The CLI
 
@@ -61,6 +61,10 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
   terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
   id, for `cancel`.
+- An accepted `submit` says how its runtime stands to the reference solution's and how long the user
+  took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
+- `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
+  2 h ago`), says when that calibration is not current, and `not calibrated yet` before the first.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
@@ -69,19 +73,27 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 | Exit code | When |
 |---|---|
 | 0 | success; also a `run` that was judged, whatever it found |
-| 1 | a refused or failed request, a wrong command line, a `run` that was cancelled or that MoreCode could not do, a pack that `pack check` finds wrong, a degraded sandbox for `doctor` |
+| 1 | a refused or failed request, a wrong command line, a `run` that was cancelled or that MoreCode could not do, a `calibrate` whose outcome is not `calibrated`, a pack that `pack check` finds wrong, a degraded sandbox for `doctor` |
 | 2 | a `submit` whose verdict is not Accepted |
 
-Until their routes exist, `lint` and `fmt` (#17) and `calibrate` (#87) pass the server's refusal
-on. They expect `lint` to answer a list of diagnostics, alone or under `diagnostics`, each with
-`code`, `message` and `location: {row, column}` (anything else is printed as it is), and `fmt` to
-answer `{code}`.
+### `lint` and `calibrate`
+
+- `lint` prints one `file:line:column: CODE message` for each diagnostic, with `  fix: <what ruff
+  would do>` below when it has a fix; `<stdin>` is the file for `-`, and `no problem found` stands
+  for none. The route's `span` counts UTF-16 code units, so the line and the column (both from 1,
+  the column in characters) are worked out from the code sent (`position.rs`, which the MCP's
+  `lint_code` uses too). Finding something is still exit code 0.
+- `calibrate` follows the calibration's [stream](api.md#calibration), or the one already going:
+  each step on stderr (`timing 3/18: two-sum`, after the benchmark of the machine), then the
+  outcome, the speed factor and any problem left without a reference time on stdout. Ctrl-C ends
+  the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
 
 `crates/morecode/tests/cli.rs` runs the binary against a server that its first command starts on a
 temporary data directory (skipped without the bundled runtime, failing under
-`MORECODE_REQUIRE_SANDBOX`), and against a stand-in server for what the real one cannot do yet.
+`MORECODE_REQUIRE_SANDBOX`), and against a stand-in server for what the real one cannot be made to
+do, such as a calibration that fails.
 `render.rs` holds the plan's terminal examples as unit tests.
 
 ## The MCP server
@@ -176,8 +188,7 @@ run too. Closing stdin ends `morecode mcp`; the `serve` it started goes on.
 
 `crates/morecode/tests/mcp.rs` is an MCP client over the process's stdio against a real server
 (skipped without the bundled runtime, as the CLI's tests), including wave 1's "list the unsolved
-Medium problems and submit one", and against a stand-in for calibration until its route lands
-(#87).
+Medium problems and submit one", and against a stand-in for calibration's stream.
 
 ## Parity
 
@@ -231,5 +242,16 @@ what is missing:
 feature `stars` is missing cli `unstar`, mcp `unstar_problem`
 ```
 
-It does not fail on a route, command or tool that no feature lists, so add the entry yourself when
-you build something new. `serve`, `mcp`, health and the like are not features.
+The test also works the other way. Every name a registry offers must be listed by some feature, in
+any status, or be one of the explicit exceptions in `not_features` (in `tests/parity.rs`):
+
+```
+rest `PUT /api/stars/{slug}` is offered but no feature in docs/parity.json lists it
+cli `star` is offered but no feature in docs/parity.json lists it
+```
+
+So a new route, command or tool fails until you add the feature (or the `landed` door) that lists it.
+The exceptions are what is not a feature: the health and OpenAPI routes (`GET /api/health`,
+`GET /api/openapi.json`), the CLI's `serve`, `doctor` and `mcp`, and the parent commands `draft`,
+`time`, `case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
+exception the code no longer offers fails too, so the list cannot hide a name that comes back.

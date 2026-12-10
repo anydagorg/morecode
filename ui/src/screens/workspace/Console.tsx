@@ -1,0 +1,280 @@
+import { Check, ChevronDown, CircleSlash, LoaderCircle, Square, X } from "lucide-react";
+import { useRef, useState, useSyncExternalStore } from "react";
+import type { Schemas } from "../../api/client";
+import { useApi } from "../../api/context";
+import { formatRuntime } from "../problems/ProblemTable";
+import { CasesEditor } from "./CasesEditor";
+import { CaseView, isCustom } from "./CaseView";
+import { customCases } from "./customCases";
+import { formatMemory, formatRatio, VERDICTS, verdictClass } from "./format";
+import { busy, type CaseReport, type Finished, type RunSession, type RunState } from "./runs";
+
+type Problem = Schemas["ProblemDetail"];
+
+export type ConsoleView = "result" | "cases";
+
+const KINDS = { run: "Run", submit: "Submit" } as const;
+const count = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
+
+function Summary({ run }: { run: RunState }) {
+  const { finished, kind } = run;
+  if (finished) {
+    return (
+      <>
+        <strong className={verdictClass(finished.verdict)}>{VERDICTS[finished.verdict]}</strong>
+        <span>
+          {[
+            KINDS[kind],
+            `${finished.passed} of ${count(finished.total)} passed`,
+            finished.runtime_ns !== null && formatRuntime(finished.runtime_ns),
+            finished.verdict !== "syntax_error" &&
+              finished.memory_bytes !== null &&
+              formatMemory(finished.memory_bytes),
+            finished.ref_ratio !== null && `${formatRatio(finished.ref_ratio)} the reference`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </span>
+      </>
+    );
+  }
+  if (run.phase === "lost" || run.phase === "refused") return null;
+  const waiting = run.phase === "queued" && run.position !== undefined;
+  return (
+    <>
+      <LoaderCircle className="mc-spin" aria-hidden="true" />
+      <strong>
+        {waiting && `Waiting in the queue, position ${(run.position ?? 0) + 1}`}
+        {run.phase === "running" && `Running: ${run.cases.length} of ${count(run.total ?? 0)} done`}
+        {!waiting && run.phase !== "running" && "Starting…"}
+      </strong>
+      <span>{KINDS[kind]}</span>
+    </>
+  );
+}
+
+/** What is said about the run as a whole: why no case ran, and what is not in a case. */
+function Notes({ run, finished }: { run: RunState; finished?: Finished }) {
+  const syntax = finished?.syntax_error;
+  return (
+    <>
+      {run.skipped.map(({ id, reason }) => (
+        <p key={id} className="mc-ws-empty">
+          One of your test cases was left out: {reason}
+        </p>
+      ))}
+      {syntax && (
+        <pre className="mc-run-error">
+          {`${syntax.type}${syntax.line === null ? "" : ` on line ${syntax.line}`}: ${syntax.message}`}
+          {syntax.text && `\n    ${syntax.text.trim()}`}
+        </pre>
+      )}
+      {!syntax && finished?.error && <pre className="mc-run-error">{finished.error}</pre>}
+      {finished?.record_error && (
+        <p className="mc-ws-error" role="alert">
+          This run is not in the history: {finished.record_error}
+        </p>
+      )}
+      {finished?.stdout && (
+        <details>
+          <summary>Printed outside the cases (stdout)</summary>
+          <pre>{finished.stdout}</pre>
+        </details>
+      )}
+      {finished?.stderr && (
+        <details>
+          <summary>Printed outside the cases (stderr)</summary>
+          <pre>{finished.stderr}</pre>
+        </details>
+      )}
+    </>
+  );
+}
+
+const caseName = (judged: CaseReport) =>
+  `Case ${judged.index + 1}${isCustom(judged) ? " (yours)" : ""}`;
+
+/** A tab for each case that has been judged; the first that failed is shown until one is picked. */
+function Cases({ problem, run }: { problem: Problem; run: RunState }) {
+  const [picked, setPicked] = useState<number>();
+  const tabs = useRef<HTMLDivElement>(null);
+  const { cases, finished } = run;
+  const shown =
+    cases.find(({ index }) => index === picked) ??
+    cases.find(({ verdict }) => verdict !== "accepted") ??
+    cases[0];
+  if (!shown) return null;
+
+  const move = (event: React.KeyboardEvent) => {
+    const at = cases.indexOf(shown);
+    const to = {
+      ArrowRight: at + 1,
+      ArrowLeft: at - 1,
+      Home: 0,
+      End: cases.length - 1,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = cases[(to + cases.length) % cases.length];
+    if (!next) return;
+    setPicked(next.index);
+    tabs.current?.querySelector<HTMLElement>(`[data-case="${next.index}"]`)?.focus();
+  };
+
+  return (
+    <>
+      <div className="mc-case-tabs" role="tablist" aria-label="Cases" ref={tabs} onKeyDown={move}>
+        {cases.map((judged) => {
+          const passed = judged.verdict === "accepted";
+          const Icon = passed ? Check : judged.verdict === "cancelled" ? CircleSlash : X;
+          return (
+            <button
+              key={judged.index}
+              type="button"
+              role="tab"
+              id={`mc-case-tab-${judged.index}`}
+              data-case={judged.index}
+              className={verdictClass(judged.verdict)}
+              aria-label={`${caseName(judged)}: ${VERDICTS[judged.verdict]}`}
+              aria-selected={judged === shown}
+              aria-controls="mc-case-panel"
+              tabIndex={judged === shown ? 0 : -1}
+              onClick={() => setPicked(judged.index)}
+            >
+              <Icon aria-hidden="true" />
+              {caseName(judged)}
+            </button>
+          );
+        })}
+      </div>
+      <div id="mc-case-panel" role="tabpanel" aria-labelledby={`mc-case-tab-${shown.index}`}>
+        <CaseView
+          key={shown.index}
+          problem={problem}
+          judged={shown}
+          submission={finished?.submission ?? null}
+          recorded={finished !== undefined}
+        />
+      </div>
+    </>
+  );
+}
+
+function Result({
+  problem,
+  session,
+  run,
+  onRetry,
+}: {
+  problem: Problem;
+  session: RunSession;
+  run: RunState | null;
+  onRetry: () => void;
+}) {
+  if (!run) {
+    return <p className="mc-ws-empty">Run tries the examples and your test cases.</p>;
+  }
+  return (
+    <>
+      <div className="mc-run-summary">
+        <div aria-live="polite">
+          <Summary run={run} />
+        </div>
+        {busy(run) && (
+          <button type="button" className="mc-button" onClick={() => void session.cancel()}>
+            <Square aria-hidden="true" />
+            Cancel run
+          </button>
+        )}
+      </div>
+      {run.error && (
+        <p className="mc-ws-error" role="alert">
+          {run.phase === "lost" && "Lost touch with this run: "}
+          {run.error}
+        </p>
+      )}
+      {run.phase === "lost" && (
+        <button type="button" className="mc-button" onClick={() => void session.reconnect()}>
+          Reconnect
+        </button>
+      )}
+      {run.phase === "refused" && (
+        <button type="button" className="mc-button" onClick={onRetry}>
+          Try again
+        </button>
+      )}
+      <Notes run={run} finished={run.finished} />
+      <Cases key={run.attempt} problem={problem} run={run} />
+    </>
+  );
+}
+
+/** Under the editor: the last Run or Submit, and the user's test cases. */
+export function Console({
+  problem,
+  session,
+  view,
+  onView,
+  onRetry,
+}: {
+  problem: Problem;
+  session: RunSession;
+  /** `null` while it is folded away. */
+  view: ConsoleView | null;
+  onView: (view: ConsoleView | null) => void;
+  onRetry: () => void;
+}) {
+  const api = useApi();
+  const store = customCases(api, problem.slug);
+  const { cases } = useSyncExternalStore(store.subscribe, store.snapshot);
+  const run = useSyncExternalStore(session.subscribe, session.snapshot);
+  const toggle = (next: ConsoleView) => {
+    if (next === "cases" && view !== next) void store.load();
+    onView(view === next ? null : next);
+  };
+
+  return (
+    <section
+      className={`mc-ws-console${view ? " mc-ws-console-open" : ""}`}
+      aria-label="Console"
+      aria-busy={busy(run)}
+    >
+      <div className="mc-console-head">
+        <button
+          type="button"
+          className="mc-button"
+          aria-pressed={view === "result"}
+          onClick={() => toggle("result")}
+        >
+          Result
+        </button>
+        <button
+          type="button"
+          className="mc-button"
+          aria-pressed={view === "cases"}
+          onClick={() => toggle("cases")}
+        >
+          {cases?.length ? `Test cases (${cases.length})` : "Test cases"}
+        </button>
+        <span className="mc-ws-gap" />
+        {view && (
+          <button
+            type="button"
+            className="mc-button"
+            aria-label="Close the console"
+            onClick={() => onView(null)}
+          >
+            <ChevronDown aria-hidden="true" />
+          </button>
+        )}
+      </div>
+      {/* Kept mounted, so that the case picked and a half-typed case are still there. */}
+      <div className="mc-console-body" hidden={view !== "result"}>
+        <Result problem={problem} session={session} run={run} onRetry={onRetry} />
+      </div>
+      <div className="mc-console-body" hidden={view !== "cases"}>
+        <CasesEditor problem={problem} />
+      </div>
+    </section>
+  );
+}

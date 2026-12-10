@@ -2,6 +2,8 @@
 
 use serde_json::{Value, json};
 
+use crate::position::line_column;
+
 /// A value longer than this, in bytes of text, is cut: one large test case would otherwise fill
 /// the context.
 const LONG: usize = 2000;
@@ -101,29 +103,11 @@ pub fn progress(mut progress: Value) -> Value {
     progress
 }
 
-/// The line and column, from 1, of an offset in UTF-16 code units, which is how lint counts.
-fn position(code: &str, offset: u64) -> (u64, u64) {
-    let (mut units, mut line, mut column) = (0, 1, 1);
-    for character in code.chars() {
-        if units >= offset {
-            break;
-        }
-        units += character.len_utf16() as u64;
-        if character == '\n' {
-            line += 1;
-            column = 1;
-        } else {
-            column += 1;
-        }
-    }
-    (line, column)
-}
-
 /// Lint's diagnostics, each also saying the line and column it starts at.
 pub fn lint(code: &str, mut answer: Value) -> Value {
     for diagnostic in answer["diagnostics"].as_array_mut().into_iter().flatten() {
         if let Some(from) = diagnostic["span"]["from"].as_u64() {
-            let (line, column) = position(code, from);
+            let (line, column) = line_column(code, from);
             diagnostic["line"] = json!(line);
             diagnostic["column"] = json!(column);
         }
@@ -211,9 +195,9 @@ mod tests {
     fn lint_offsets_count_utf16_units() {
         // `𝑥` is one character and two code units.
         let code = "a = '𝑥'\nimport os\n";
-        assert_eq!(position(code, 0), (1, 1));
-        assert_eq!(position(code, 7), (1, 7));
-        assert_eq!(position(code, 16), (2, 8));
+        assert_eq!(line_column(code, 0), (1, 1));
+        assert_eq!(line_column(code, 7), (1, 7));
+        assert_eq!(line_column(code, 16), (2, 8));
 
         let answer = lint(
             code,

@@ -6,6 +6,7 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
+use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
@@ -378,11 +379,19 @@ fn run_submit_history_and_cases_are_one_loop() {
     home.ok(&["time", "add", "two-sum", "1122"]);
     let accepted = home.output(&["submit", "two-sum", &right]);
     assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
-    contains(&stdout(&accepted), &["  Accepted  ", "solved in 18:42"]);
+    // The run times the reference if the start-up calibration did not, so it is compared.
+    contains(
+        &stdout(&accepted),
+        &["  Accepted  ", "× the reference · solved in 18:42"],
+    );
     contains(&stderr(&accepted), &["✓ case 1"]);
 
     let judged = home.json(&["submit", "two-sum", &right]);
     assert_eq!(judged["finished"]["verdict"], "accepted");
+    let ratio = judged["finished"]["ref_ratio"].as_f64().expect("compared");
+    let id = judged["finished"]["submission"].to_string();
+    assert_eq!(home.json(&["history", "--id", &id])["ref_ratio"], ratio);
+    contains(&home.ok(&["history", "--id", &id]), &["× ref"]);
     let total = judged["total"].as_u64().unwrap() as usize;
     assert_eq!(judged["cases"].as_array().unwrap().len(), total);
     let quiet = home.output(&["run", "two-sum", &right, "--json"]);
@@ -412,6 +421,11 @@ fn run_submit_history_and_cases_are_one_loop() {
     contains(&home.refused(&["history", "--id", "99"]), &["99"]);
     contains(&home.refused(&["history", "nope"]), &["nope"]);
 
+    contains(&history, &["× ref"]);
+    // The start-up calibration takes every worker, so the runs above waited for it.
+    let machine = home.ok(&["machine"]);
+    contains(&machine, &["  speed ", "× · calibrated "]);
+    assert!(!machine.contains("not current"), "{machine}");
     contains(
         &home.ok(&["progress"]),
         &["1 solved · 0 attempted · 17 not started", "✓  two-sum"],
@@ -559,25 +573,118 @@ fn a_new_problem_and_checking_a_pack() {
     );
 }
 
-/// `lint`, `fmt` and `calibrate` against the real server: whether or not it can do them yet, the
-/// command either succeeds or passes its refusal on.
 #[test]
-fn lint_fmt_and_calibrate_reach_the_server() {
+fn lint_points_at_the_line_and_column_and_fmt_formats() {
     if !has_runtime() {
         return;
     }
     let home = Home::new();
-    let file = home.file("code.py", "x = 1\n");
+    // `😀` is two of the units a span counts in, and one column.
+    let code = "x = 1\ny = '😀'; import os\n";
+    let file = home.file("code.py", code);
 
-    for args in [&["lint", &file][..], &["fmt", &file], &["calibrate"]] {
-        let output = home.output(args);
-        let said = stderr(&output);
-        match output.status.code() {
-            Some(0) => {}
-            Some(1) => assert!(said.starts_with("morecode: "), "{args:?}: {said}"),
-            other => panic!("{args:?} exited {other:?}: {said}"),
-        }
+    contains(
+        &home.ok(&["lint", &file]),
+        &[&format!(
+            "{file}:2:17: F401 `os` imported but unused\n  fix: Remove unused import: `os`\n"
+        )],
+    );
+    // The server's answer, with its own offsets.
+    let answer = home.json(&["lint", &file]);
+    let unused = answer["diagnostics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|diagnostic| diagnostic["code"] == "F401")
+        .unwrap();
+    assert_eq!(unused["span"], json!({"from": 23, "to": 25}));
+    assert!(unused["line"].is_null(), "unchanged: {unused}");
+
+    let piped = home
+        .command(&["lint", "-"])
+        .write_stdin("missing\n")
+        .output()
+        .unwrap();
+    contains(&stdout(&piped), &["<stdin>:1:1: F821 "]);
+    let clean = home.file("clean.py", "x = 1\n");
+    assert_eq!(home.ok(&["lint", &clean]), "  no problem found\n");
+
+    // Printed, and the file is left alone until `--write`.
+    let untidy = home.file("untidy.py", "x=1\n");
+    assert_eq!(home.ok(&["fmt", &untidy]), "x = 1\n");
+    assert_eq!(std::fs::read_to_string(&untidy).unwrap(), "x=1\n");
+    contains(&home.ok(&["fmt", &untidy, "--write"]), &["formatted "]);
+    assert_eq!(std::fs::read_to_string(&untidy).unwrap(), "x = 1\n");
+    let broken = home.file("broken.py", "def f(:\n");
+    contains(&home.refused(&["fmt", &broken]), &["morecode: "]);
+}
+
+#[test]
+fn calibrate_shows_its_progress_and_its_end() {
+    if !has_runtime() {
+        return;
     }
+    let home = Home::new();
+
+    let output = home.output(&["calibrate"]);
+    assert_eq!(output.status.code(), Some(0), "{output:?}");
+    contains(
+        &stderr(&output),
+        &["Ctrl-C stops following it", "  timing ", "/18: "],
+    );
+    contains(
+        &stdout(&output),
+        &["  calibrated   speed factor ", "18 problems timed"],
+    );
+
+    let end = home.json(&["calibrate"]);
+    assert_eq!(end["outcome"], "calibrated", "{end}");
+    assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
+}
+
+#[test]
+fn interrupting_calibrate_leaves_the_calibration_going() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let mut following = Command::new(env!("CARGO_BIN_EXE_morecode"))
+        .env("MORECODE_HOME", home.path())
+        .arg("calibrate")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        // A group of its own, so that the signal reaches it as a terminal's Ctrl-C would.
+        .process_group(0)
+        .spawn()
+        .unwrap();
+    let mut said = BufReader::new(following.stderr.take().unwrap());
+    let mut line = String::new();
+    while !line.contains("timing ") && !line.contains("measuring ") {
+        line.clear();
+        assert_ne!(said.read_line(&mut line).unwrap(), 0, "no step was shown");
+    }
+    let server = home.server().unwrap();
+
+    let interrupted = Command::new("kill")
+        .args(["-INT", "--", &format!("-{}", following.id())])
+        .status()
+        .unwrap();
+    assert!(interrupted.success());
+    let ended = following.wait().unwrap();
+    assert_eq!(ended.code(), None, "ended by the signal: {ended:?}");
+
+    // `calibrate` joined the server's start-up calibration, and nothing asks for another, so the
+    // end the server logs is the end of the one that was followed.
+    let log = home.path().join("server.log");
+    let deadline = Instant::now() + Duration::from_secs(180);
+    while !std::fs::read_to_string(&log)
+        .unwrap()
+        .contains("morecode: calibrated ")
+    {
+        assert!(Instant::now() < deadline, "it was not finished");
+        thread::sleep(Duration::from_millis(100));
+    }
+    assert_eq!(home.server(), Some(server));
 }
 
 /// A server that answers each route with what a test gives, and remembers what it was sent.
@@ -586,7 +693,7 @@ struct StandIn {
     requests: Arc<Mutex<Vec<String>>>,
 }
 
-fn stand_in(answers: fn(&str) -> Value) -> StandIn {
+fn stand_in(answers: fn(&str) -> String) -> StandIn {
     let home = Home::new();
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let info = ServerInfo {
@@ -615,7 +722,7 @@ fn stand_in(answers: fn(&str) -> Value) -> StandIn {
             let mut body = vec![0; length];
             reader.read_exact(&mut body).unwrap();
             let route = head.split(" HTTP/").next().unwrap().to_owned();
-            let answer = answers(&route).to_string();
+            let answer = answers(&route);
             seen.lock()
                 .unwrap()
                 .push(format!("{head}{}", String::from_utf8(body).unwrap()));
@@ -630,49 +737,38 @@ fn stand_in(answers: fn(&str) -> Value) -> StandIn {
     StandIn { home, requests }
 }
 
+/// An end the real server cannot be made to give on demand, over a stand-in.
 #[test]
-fn lint_fmt_and_calibrate_send_the_code_and_show_the_answer() {
-    let stand = stand_in(|route| match route {
-        "POST /api/lint" => json!({"diagnostics": [
-            {"code": "F401", "message": "`os` imported but unused", "location": {"row": 1, "column": 8}},
-        ]}),
-        "POST /api/format" => json!({"code": "x = 1\n"}),
-        _ => Value::Null,
+fn a_calibration_that_did_not_calibrate_is_exit_code_1() {
+    let stand = stand_in(|_| {
+        "event: queued\ndata: {\"event\":\"queued\"}\n\n\
+         event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"failed\",\
+         \"speed_factor\":null,\"timed\":0,\"failed\":[],\"error\":\"no benchmark\"}\n\n"
+            .to_owned()
     });
     let home = &stand.home;
-    let file = home.file("code.py", "x=1\n");
 
-    assert_eq!(
-        home.ok(&["lint", &file]),
-        "  1:8  F401  `os` imported but unused\n"
-    );
-    // Printed, and the file is left alone until `--write`.
-    assert_eq!(home.ok(&["fmt", &file]), "x = 1\n");
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "x=1\n");
-    contains(&home.ok(&["fmt", &file, "--write"]), &["formatted "]);
-    assert_eq!(std::fs::read_to_string(&file).unwrap(), "x = 1\n");
-    contains(&home.ok(&["calibrate"]), &["calibrating"]);
+    let output = home.output(&["calibrate"]);
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert_eq!(stdout(&output), "  failed\n  no benchmark\n");
+    contains(&stderr(&output), &["waiting to start"]);
+    let end: Value = serde_json::from_str(&home.exits(1, &["calibrate", "--json"])).unwrap();
+    assert_eq!(end["error"], "no benchmark");
 
     let requests = stand.requests.lock().unwrap();
-    let lint = requests
+    let asked = requests
         .iter()
-        .find(|request| request.starts_with("POST /api/lint "))
+        .find(|request| request.starts_with("POST /api/machine/calibration "))
         .unwrap();
     contains(
-        &lint.to_lowercase(),
+        &asked.to_lowercase(),
         &["authorization: bearer stand-in-token"],
-    );
-    contains(lint, &[r#"{"code":"x=1\n"}"#]);
-    assert!(
-        requests
-            .iter()
-            .any(|request| request.starts_with("POST /api/machine/calibration "))
     );
 }
 
 #[test]
 fn a_proxy_in_the_environment_never_sees_the_token() {
-    let stand = stand_in(|_| json!([]));
+    let stand = stand_in(|_| "[]".to_owned());
 
     stand
         .home

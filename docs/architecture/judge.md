@@ -80,11 +80,17 @@ symlinks resolved, so it can be bind-mounted as it is. `Locations` holds what re
 `morecode_judge::ruff`: `check(runtime, code)` returns ruff's diagnostics and their fixes, and
 `format(runtime, code)` returns the code as `ruff format` leaves it. Both run `runtime.ruff()` on
 the code in an empty scratch directory, with `--isolated --no-cache`, so no configuration file on
-the machine or above the directory is read. The rules are the constant `OPTIONS`, passed as
+the machine or above the directory is read. The rules come from the `options` function, passed as
 `--config` overrides, because `--isolated` forbids a file. They are pyflakes (F), the pycodestyle
-errors (E4, E9 and the statement rules of E7), a few bugbear rules, and `ListNode` and `TreeNode`
-as builtins, which are the harness's globals. The style nags E731 and E741 are left out. Listing the
-rules is needed: this ruff ignores an `ignore` of E741, so `select` is explicit.
+errors (E4, E9 and the statement rules of E7) and a few bugbear rules. The style nags E731 and E741
+are left out. Listing the rules is needed: this ruff ignores an `ignore` of E741, so `select` is
+explicit.
+
+The builtins, so that a solution's use of a name is not reported as undefined (F821), are the
+harness's globals: the names its prelude defines (`PRELUDE_NAMES` in `ruff.rs`, including the 99
+names of `from typing import *`), and `ListNode` and `TreeNode`. `PRELUDE_NAMES` is typed out, but
+`tests/ruff.rs` runs the prelude of `harness.py` on the bundled Python and fails if the two lists
+differ. Any other undefined name is still reported.
 
 ruff never runs the code, so it needs no sandbox, only the 10 s limit (`TIMEOUT`) and the bundled
 binary, offline. It runs outside the scheduler: a check is one small process, so the worker limit
@@ -163,6 +169,23 @@ from `pack::load` or `Case::decode`, already checked and canonical.
    line to it and calling `os._exit`, or patching the harness's own objects through `__main__`.
    That takes deliberate code, and for an offline practice app it only cheats the person who wrote
    it, so it is accepted; the sandbox keeps such code from reaching anything else.
+   - **Only the process the judge started writes results.** The harness records its pid, and a
+     process the solution forks (`os.fork`, at the top level or in the method) carries on in the
+     harness's code after the fork. It ends with `os._exit(0)` before writing anything: as the
+     method returns or raises, once the solution has loaded, and in the writer itself, so it runs
+     no further case and none of the parent's buffered output or `atexit` hooks run twice. An
+     at-fork hook also closes the moved descriptor in the child, so a child does not inherit it; a
+     fork through libc skips that hook but meets the pid check. The hook closes only the inherited
+     descriptor: a child that goes looking can reopen it through `/proc/<parent>/fd` and forge a
+     line, the same deliberate cheat as above, which the parent could do itself. A child's exit
+     status is what a plain Python process's would be (0 when it returns, 1 when it raises, the
+     code of a `SystemExit`), and the harness binds `os.getpid` and `os._exit` before the solution
+     loads, so replacing them changes nothing. Forking is not
+     prevented, and a solution that forks is
+     judged on the first process's answer: Two Sum that forks, waits for its child and returns the
+     right pair is `accepted`. A child that forges a line anyway (forked through libc, it finds the
+     descriptor still open and writes to it) gives a case a second line, which is
+     `internal_error`, as when the process forges a line and then returns: lines are never merged.
 2. Raises the recursion limit to 250,000 and runs everything in a thread with a **64 MiB stack**.
    The stack is virtual memory, which an address-space rlimit counts, and the sandbox without a
    cgroup sets `RLIMIT_AS` to twice the memory limit: 64 MiB leaves room under the smallest one
@@ -193,8 +216,10 @@ from `pack::load` or `Case::decode`, already checked and canonical.
    `from typing import *`, the modules `bisect collections functools heapq itertools math operator
    random re string`, and `bisect_left bisect_right insort Counter OrderedDict defaultdict deque
    cache cmp_to_key lru_cache reduce heapify heappop heappush heappushpop heapreplace nlargest
-   nsmallest accumulate combinations permutations product ceil floor gcd inf isqrt sqrt`. If its top
-   level raises, or it lacks the class or the method, that is one `load_error` line and the run ends.
+   nsmallest accumulate combinations permutations product ceil floor gcd inf isqrt sqrt`. The lint
+   (`ruff.rs`, "Lint and format") treats these names as defined, and a test keeps the two lists equal.
+   If its top level raises, or it lacks the class or the method, that is one `load_error` line and
+   the run ends.
 5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order),
    creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
    reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
@@ -880,8 +905,7 @@ its children's subreaper, so a process that escaped is still found.
 A known failure passes while it still fails with its verdict, and fails the test once the mode
 passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #83
 (without bubblewrap, a payload can break the cgroup keeper, overrun its wall limit and leave
-processes), #84 (without bubblewrap, a run folder the payload locks stays) and #85 (a solution that
-forks is `internal_error`).
+processes) and #84 (without bubblewrap, a run folder the payload locks stays).
 
 `scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
 3 s with the full sandbox). `MORECODE_HOSTILE=all` runs every mode the machine has, one run at a
