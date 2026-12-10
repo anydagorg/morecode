@@ -3,6 +3,7 @@
 //! Knows nothing about HTTP or SQLite.
 
 pub mod check;
+pub mod harness;
 pub mod pack;
 pub mod runtime;
 pub mod sandbox;

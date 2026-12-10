@@ -541,8 +541,12 @@ fn custom_cases_are_listed_oldest_first_and_deleted_by_id() {
         .map(|c| (c.id, c.input))
         .collect();
     assert_eq!(inputs, [(first, "1".to_owned()), (second, "2".to_owned())]);
-    assert!(store.delete_custom_case(first).unwrap());
-    assert!(!store.delete_custom_case(first).unwrap());
+    assert!(
+        !store.delete_custom_case("b", first).unwrap(),
+        "another problem's"
+    );
+    assert!(store.delete_custom_case("a", first).unwrap());
+    assert!(!store.delete_custom_case("a", first).unwrap());
     assert_eq!(store.custom_cases("a").unwrap().len(), 1);
 }
 

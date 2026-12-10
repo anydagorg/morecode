@@ -217,12 +217,14 @@ def check(args, after, returned, expected):
 |---|---|
 | `args` | the case's arguments as they were before the call, one per parameter, in order (a list) |
 | `after` | the same arguments after the method ran, so in-place changes show (a list) |
-| `returned` | what the method returned; `None` when it returned nothing |
+| `returned` | what the method returned; always `None` when the signature returns `None` |
 | `expected` | the case's `expected`, as written (any JSON) |
 
 Every value is plain Python decoded from canonical JSON: `int`, `float`, `bool`, `str`, `None`,
 `list` and `dict`. A `ListNode` is the list of its values and a `TreeNode` its level-order list, as
-in a case file: `check.py` never sees node objects.
+in a case file: `check.py` never sees node objects. A float JSON cannot hold (a NaN or an infinity
+the method returned) arrives as that `float`; NaN compares unequal to everything, so test with
+`math.isclose` or `math.isnan` rather than `abs(a - b) > tol`, which a NaN passes.
 
 - Returning `None` passes the case.
 - Returning a `str` fails it; the string is the reason shown to the user (cut at 500 characters).
