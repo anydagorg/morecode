@@ -3,7 +3,8 @@
 #
 # It reads `solution.py` and `cases.json` from its own directory, calls the user's method once per
 # case, and writes one JSON line per case to file descriptor 3. It never writes to stdout or stderr:
-# those belong to the user's code. The protocol is in docs/architecture/judge.md, "Harness".
+# those belong to the user's code. Only the process the judge started writes: one the solution forks
+# exits before writing anything. The protocol is in docs/architecture/judge.md, "Harness".
 
 import collections
 import collections.abc
@@ -53,7 +54,8 @@ _dumps = json.dumps
 def _open_results():
     """Moves the result pipe off fd 3 to a close-on-exec descriptor and returns a writer.
 
-    A `print` cannot reach it, and neither can a child process; code in this process that goes
+    A `print` cannot reach it, and neither can a child process: an `exec`ed one does not inherit
+    it, and a process `os.fork` makes has it closed as it starts. Code in this process that goes
     looking for it can, which the sandbox, not the harness, contains.
     """
     try:
@@ -65,13 +67,36 @@ def _open_results():
             os.write(2, b"morecode harness: file descriptor 3 is not open\n")
             os._exit(70)
     os.close(3)
+    os.register_at_fork(after_in_child=functools.partial(_close_in_a_fork, fd))
     return open(fd, "wb", buffering=1 << 16, closefd=True)
 
 
+def _close_in_a_fork(fd):
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+
+
 _results = None
+# The process the judge started, the only one that writes results (set in `__main__`).
+_harness_pid = None
+
+
+def only_the_harness():
+    """Ends a process the solution forked, which carries on in the harness's code after the fork.
+
+    Both processes would otherwise go on to write the case's line, and the cases after it. The
+    check is the pid, not the at-fork hook, so a fork through libc (which skips Python's hooks) is
+    caught too. `os._exit`, not `sys.exit`: nothing of the parent's (buffered output, `atexit`
+    hooks) runs a second time.
+    """
+    if os.getpid() != _harness_pid:
+        os._exit(0)
 
 
 def emit(line):
+    only_the_harness()
     data = _dumps(line, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
     # Two writes, not `data + b"\n"`: one copy fewer of a large result.
     _results.write(data)
@@ -609,6 +634,8 @@ def run_case(index, cls, raw_args, solution_path):
             returned = method(*args)
         finally:
             elapsed = _perf_counter_ns() - start
+            # A forked process ends as the method returns or raises, before encoding anything.
+            only_the_harness()
         line["status"] = "ok"
         returns = SPEC["returns"]
         # A method that returns nothing: whatever came back is ignored.
@@ -687,6 +714,8 @@ def main():
     except BaseException as e:  # noqa: BLE001 - whatever the module's top level raises
         emit({"case": None, "status": "load_error", **describe(e, solution_path)})
         return
+    # A process forked at the module's top level runs no case.
+    only_the_harness()
     for index, raw_args in enumerate(cases):
         run_case(index, cls, raw_args, solution_path)
 
@@ -695,12 +724,14 @@ def _worker():
     try:
         main()
     except BaseException:  # noqa: BLE001 - a harness bug: say so on stderr and fail
+        only_the_harness()
         sys.__stderr__.write("morecode harness: internal error\n" + traceback.format_exc())
         sys.__stderr__.flush()
         os._exit(70)
 
 
 if __name__ == "__main__":
+    _harness_pid = os.getpid()
     _results = _open_results()
     deepen()
     threading.stack_size(STACK_SIZE)

@@ -309,6 +309,139 @@ class Solution:
     assert_eq!(ok_output(&report.cases[2]), &json!(2));
 }
 
+/// Asserts the report holds exactly one line per case, each `[7, 7]`: the first process's answer.
+fn only_the_first_process_reported(output: &RunOutput, report: &Report, cases: usize) {
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(report.error, None);
+    assert!(!report.cut_off);
+    assert_eq!(report.cases.len(), cases, "{report:?}");
+    for (index, case) in report.cases.iter().enumerate() {
+        assert_eq!(case.case, index);
+        assert_eq!(ok_output(case), &json!([7, 7]));
+    }
+    assert!(
+        !output.stderr.text.contains("morecode harness"),
+        "{}",
+        output.stderr.text
+    );
+}
+
+#[test]
+fn a_forked_process_that_returns_or_raises_writes_nothing() {
+    // The child returns a value of its own in one case and raises in the other. Were it to write,
+    // the report would hold a case twice or `[9, 9]`; were it stopped only by the closed
+    // descriptor, its write would fail and it would exit with the harness's failure code, 70.
+    let solution = r#"
+import os
+class Solution:
+    def twoSum(self, nums, target):
+        pid = os.fork()
+        if pid == 0:
+            if target == 1:
+                raise ValueError("the child raised")
+            return [9, 9]
+        _, status = os.waitpid(pid, 0)
+        print("child exited with", os.waitstatus_to_exitcode(status))
+        return [7, 7]
+"#;
+    let harness = Harness::new(
+        signature(
+            "twoSum",
+            &[("nums", "list[int]"), ("target", "int")],
+            "list[int]",
+        ),
+        false,
+    );
+    let cases = [
+        vec![json!([1, 2]), json!(0)],
+        vec![json!([1, 2]), json!(1)],
+        vec![json!([1, 2]), json!(2)],
+    ];
+    let (output, report) = run_harness(&harness, solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+    for case in &report.cases {
+        assert_eq!(case.stdout, "child exited with 0\n");
+    }
+}
+
+#[test]
+fn a_process_forked_at_import_runs_no_case() {
+    // The child records each case it runs in a file; it must run none.
+    let solution = r#"
+import os
+pid = os.fork()
+if pid:
+    os.waitpid(pid, 0)
+class Solution:
+    def twoSum(self, nums, target):
+        if os.getpid() != PARENT:
+            with open(MARK, "a") as f:
+                f.write("ran\n")
+        return [7, 7]
+PARENT = os.getpid() if pid else os.getppid()
+MARK = os.path.join(os.path.dirname(__file__), "child-ran")
+"#;
+    let harness = Harness::new(
+        signature(
+            "twoSum",
+            &[("nums", "list[int]"), ("target", "int")],
+            "list[int]",
+        ),
+        false,
+    );
+    let cases = [vec![json!([1, 2]), json!(0)], vec![json!([1, 2]), json!(1)]];
+    let dir = tempfile::tempdir().unwrap();
+    harness
+        .prepare(dir.path(), solution, cases.iter().map(Vec::as_slice))
+        .unwrap();
+    let options = RunOptions {
+        timeout: Some(Duration::from_secs(60)),
+        ..RunOptions::default()
+    };
+    let output = run(Harness::command(&runtime(), dir.path()), options).unwrap();
+    let report = output.report().unwrap();
+    only_the_first_process_reported(&output, &report, cases.len());
+    assert!(!dir.path().join("child-ran").exists());
+}
+
+#[test]
+fn a_forked_process_cannot_reach_the_results_descriptor() {
+    // The documented cheat, finding the moved descriptor, does not work from a fork: it is closed
+    // there, so the child's forged line never reaches the report.
+    let solution = r#"
+import os
+FORGED = b'{"case":0,"status":"ok","output":[0,1],"time_ns":1,"stdout":"","stdout_truncated":false,"stderr":"","stderr_truncated":false}\n'
+class Solution:
+    def twoSum(self, nums, target):
+        pid = os.fork()
+        if pid == 0:
+            wrote = False
+            for fd in range(3, 1024):
+                if fd > 2 and os.path.exists(f"/proc/self/fd/{fd}"):
+                    try:
+                        os.write(fd, FORGED)
+                        wrote = True
+                    except OSError:
+                        pass
+            os._exit(1 if wrote else 0)
+        _, status = os.waitpid(pid, 0)
+        print("child exited with", os.waitstatus_to_exitcode(status))
+        return [7, 7]
+"#;
+    let harness = Harness::new(
+        signature(
+            "twoSum",
+            &[("nums", "list[int]"), ("target", "int")],
+            "list[int]",
+        ),
+        false,
+    );
+    let cases = [vec![json!([1, 2]), json!(0)]];
+    let (output, report) = run_harness(&harness, solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+    assert_eq!(report.cases[0].stdout, "child exited with 0\n");
+}
+
 #[test]
 fn stdout_and_stderr_are_per_case_apart_and_cut_at_64_kib() {
     let solution = r#"
