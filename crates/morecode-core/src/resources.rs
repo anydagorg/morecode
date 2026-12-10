@@ -49,6 +49,7 @@ pub struct Machine {
     memory_mb: u64,
     cpu_limited_by_cgroup: bool,
     memory_limited_by_cgroup: bool,
+    cpus_narrowed_by_affinity: bool,
 }
 
 impl Machine {
@@ -74,6 +75,12 @@ impl Machine {
                     .and_then(|list| parse_cpu_list(list.trim()))
             })
         });
+        let cpus_narrowed_by_affinity = mask.as_ref().zip(online.as_ref()).is_some_and(
+            |(mask, online)| {
+                let allowed = online.iter().filter(|cpu| mask.contains(cpu)).count();
+                allowed > 0 && allowed < online.len()
+            },
+        );
         let mut cpus = match (mask, online) {
             (Some(mask), Some(online)) => {
                 let both: Vec<usize> = mask
@@ -131,6 +138,7 @@ impl Machine {
             memory_mb: memory_mb.max(1),
             cpu_limited_by_cgroup,
             memory_limited_by_cgroup,
+            cpus_narrowed_by_affinity,
         }
     }
 
@@ -148,6 +156,7 @@ impl Machine {
             memory_mb: memory_mb.max(1),
             cpu_limited_by_cgroup: false,
             memory_limited_by_cgroup: false,
+            cpus_narrowed_by_affinity: false,
         }
     }
 
@@ -169,6 +178,18 @@ impl Machine {
     /// Whether a cgroup CPU quota (a container's `--cpus`) lowered [`Self::cores`].
     pub fn cpu_limited_by_cgroup(&self) -> bool {
         self.cpu_limited_by_cgroup
+    }
+
+    /// Whether the affinity mask (a container's cpuset) leaves out some of the online CPUs, so
+    /// that [`Self::cpus`] are CPUs set aside for this process rather than the lowest of all.
+    pub fn cpus_narrowed_by_affinity(&self) -> bool {
+        self.cpus_narrowed_by_affinity
+    }
+
+    /// Whether a run should be pinned to the cores the scheduler gives it: only when a cpuset set
+    /// CPUs aside, and never under a CPU quota, where every container sees the same lowest ids.
+    pub fn pins_runs(&self) -> bool {
+        self.cpus_narrowed_by_affinity && !self.cpu_limited_by_cgroup
     }
 
     /// Whether a cgroup memory limit (a container's `--memory`) lowered [`Self::memory_mb`].
