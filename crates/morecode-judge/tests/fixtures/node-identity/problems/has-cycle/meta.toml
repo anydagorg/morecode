@@ -1,0 +1,8 @@
+title = "Has a Cycle"
+difficulty = "Easy"
+topics = ["Linked List"]
+
+[signature]
+method = "hasCycle"
+returns = "bool"
+params = [{ name = "head", type = "CyclicListNode" }]

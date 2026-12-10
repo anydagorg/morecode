@@ -216,16 +216,16 @@ from `pack::load` or `Case::decode`, already checked and canonical.
 3. Compiles `solution.py` (what `py_compile` does). A syntax error is one `syntax_error` line and the
    run ends; so is code nested too deeply for the compiler (a 200,000-term `1+1+…`), as a
    `RecursionError`.
-4. Runs `solution.py` as the module `solution`, after a prelude: `ListNode`, `TreeNode`,
-   `from typing import *`, the modules `bisect collections functools heapq itertools math operator
+4. Runs `solution.py` as the module `solution`, after a prelude: `ListNode`, `TreeNode`, `Node`
+   (see [Node identity](#node-identity)), `from typing import *`, the modules `bisect collections functools heapq itertools math operator
    random re string`, and `bisect_left bisect_right insort Counter OrderedDict defaultdict deque
    cache cmp_to_key lru_cache reduce heapify heappop heappush heappushpop heapreplace nlargest
    nsmallest accumulate combinations permutations product ceil floor gcd inf isqrt sqrt`. The lint
    (`ruff.rs`, "Lint and format") treats these names as defined, and a test keeps the two lists equal.
    If its top level raises, or it lacks the class or the method, that is one `load_error` line and
    the run ends.
-5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order),
-   creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
+5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order,
+   the node-identity types as in [Node identity](#node-identity)), creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
    reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
    While the case runs, `sys.stdout` and `sys.stderr` are per-case buffers.
 6. Flushes the process's stdout and stderr (ignoring a stream the user replaced or closed) and exits
@@ -256,6 +256,7 @@ their order to that reader.
 | `status` | always | `ok` or `exception` |
 | `output` | `ok` | the return value, canonical JSON for the return type; always `null` when the return type is `None` (whatever came back is ignored) |
 | `after` | `ok`, when asked | the arguments after the call, one per parameter, encoded like `output`; asked for by `Harness::for_problem` when the checker is `in-place` or `custom` |
+| `rejected` | `ok`, when the harness rejects the answer itself | why: a returned copy shares a node with an argument, or a returned `TreeNode in <param>` is not a node of that tree ([Node identity](#node-identity)); `output` is still written, or `null` when it cannot be |
 | `type`, `message`, `traceback` | `exception` | the class name, `str(exc)`, and the traceback trimmed to frames in `solution.py` (the innermost 50, with a count of the rest) and the exception line, cut at 64 KiB; for an `OutputError`, just `OutputError: <message>` |
 | `time_ns` | always | the call alone, in ns; for an exception, until it raised |
 | `stdout`, `stderr` | always | what the case wrote to `sys.stdout` / `sys.stderr` (including `.buffer`), the first 64 KiB of UTF-8 each |
@@ -274,8 +275,9 @@ Anagrams), a `deque`, `map`, a generator. A value of the wrong type (a `str` for
 for a list) is written as plain JSON as it is, so the checker reports a wrong answer showing it.
 What a result cannot carry is that case's `"status":"exception"` with `"type":"OutputError"`, a
 message saying what was wrong and the traceback `OutputError: <message>`; the other cases are not
-affected. That is a `set` or another object where no list is due, a linked list with a cycle, a tree
-with a cycle or a shared node, a node without `.val`, an `int` outside `-2**63 ..= 2**64 - 1` (so
+affected. That is a `set` or another object where no list is due, a linked list with a cycle (but
+for a `CyclicListNode`, which writes it), a tree with a cycle or a shared node, a graph whose values
+are not 1 to n, a random pointer that leads out of its list, a node without `.val`, an `int` outside `-2**63 ..= 2**64 - 1` (so
 every integer reads back as an integer, never a float), and lists or dicts nested more than 64
 deep (a list that contains itself among them). A `str` with lone surrogates has them replaced by
 U+FFFD.
@@ -311,6 +313,40 @@ catches that `MemoryError`, drops the result, and writes the case as an `excepti
 its limit): `Report::parse` drops it and sets `Report::cut_off`, and keeps every complete line
 before it. `RunOutput::report` also sets `cut_off` when fd 3 went past `results_limit` at a line's
 end. Any other line that is not this format is a `ProtocolError`.
+
+### Node identity
+
+The types of [`content.md`](content.md#node-identity) that carry which node is which. The harness
+builds them for the method and writes them back as their canonical JSON:
+
+| Type | The method gets | Written back |
+|---|---|---|
+| `CyclicListNode` | a `ListNode` chain whose tail's `next` is the node at `pos` | walking `next` until a node comes back: the object with that node's index as `pos`, or the array when the walk ends |
+| `RandomListNode` | `Node(x, next=None, random=None)` nodes, `random` set from the indices | `[[val, random], …]`, `random` as the index of its node in the list; a cycle in `next`, or a `random` that leads to a node of neither the list nor the input, is an `OutputError` |
+| `GraphNode` | node 1 of `Node(val=0, neighbors=None)` nodes, `neighbors` a list | the adjacency list of every node reached from the returned one, by its value; values not 1 to n, each once, are an `OutputError` |
+| `TreeNode in <param>` | the node of that argument's tree with the value written (found after every other argument is built) | the node's `.val`, `null` for `None` |
+
+`Node` is the graph's class in a problem whose signature uses `GraphNode`, the random-pointer
+list's otherwise (a signature cannot use both). A solution that defines its own `class Node` uses
+its own: nodes are read by their attributes (`val`, `next`, `random`, `neighbors`).
+
+**What the harness rejects.** Every node it builds for a case's arguments is kept alive until the
+case's line is written, so no node the method makes can take the `id` of one of them. While the
+**return value** is written (not `after`):
+
+- any `RandomListNode` or `GraphNode` node in it that is a node of the arguments rejects the answer:
+  "the returned list shares nodes with the input list", "node 1 of the returned list has a random
+  pointer to a node of the input list" (written as that node's index in the input), "the returned
+  graph shares nodes with the input graph". These types are only ever returned as copies (Copy List
+  with Random Pointer, Clone Graph), so returning the input, or a copy that points into it, fails;
+- a returned `TreeNode in <param>` that is not one of the nodes the tree had when the case began
+  rejects it: "the returned node is not a node of the tree argument" (a new `TreeNode(6)` where the
+  tree's node 6 is due).
+
+A rejected answer is the case line's `rejected` reason, and the pipeline makes it a
+`wrong_answer` with that message without asking the checker; a rejected answer of the reference,
+deriving an expected value, leaves the case without one (`internal_error`). When the shared value
+cannot be written either (half a clone whose values repeat), `output` is `null`.
 
 ## Checkers
 
@@ -698,7 +734,7 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 | Verdict | When |
 |---|---|
 | `accepted` | exit code 0, no run line, fd 3 complete (not cut off, not past the output limit), exactly one line per case, and every case passed its checker |
-| `wrong_answer` | a checker said `Fail` (its reason is the case's `message`) |
+| `wrong_answer` | a checker said `Fail` (its reason is the case's `message`), or the harness rejected the answer ([Node identity](#node-identity)) |
 | `time_limit` | the sandbox killed the run at its CPU or wall-clock limit |
 | `memory_limit` | the cgroup's out-of-memory kill, or `MemoryError` from a case, from writing its result, or from the solution's top level (without the cgroup, the address-space rlimit makes allocations fail where the cgroup would kill) |
 | `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0, 70 included: the harness's failure code, with the stderr tail in the message) or ended before every case ran, and the empty harness still runs; the results passed the output limit |
