@@ -1,0 +1,11 @@
+title = "Merge k Sorted Lists"
+difficulty = "Hard"
+topics = ["Linked List"]
+video = "https://www.youtube.com/watch?v=q5a5OiGbT6Q"
+
+[signature]
+method = "mergeKLists"
+returns = "ListNode"
+params = [
+  { name = "lists", type = "list[ListNode]" },
+]
