@@ -10,6 +10,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 
 const home = mkdtempSync(join(tmpdir(), "morecode-cli-"));
 const env = { ...process.env, MORECODE_HOME: home };
@@ -27,6 +28,20 @@ function morecode(args, input = "") {
   assert.ifError(done.error);
   assert.equal(done.status, 0, `morecode ${args.join(" ")}: ${done.stderr}`);
   return done.stdout;
+}
+
+/** Stops the server that the commands left, and waits: it writes to its data as it ends. */
+async function stopServer() {
+  try {
+    const { pid } = JSON.parse(readFileSync(join(home, "server.json"), "utf8"));
+    process.kill(pid);
+    for (let waited = 0; waited < 15_000; waited += 50) {
+      process.kill(pid, 0);
+      await sleep(50);
+    }
+  } catch {
+    // There was none, or it has ended.
+  }
 }
 
 /** `morecode mcp`: a submission through it, then the end of its input ends it. */
@@ -71,10 +86,6 @@ try {
   await mcp();
   console.log(`${version} on PATH submits, shows its history and serves MCP`);
 } finally {
-  try {
-    process.kill(JSON.parse(readFileSync(join(home, "server.json"), "utf8")).pid);
-  } catch {
-    // No server was started.
-  }
-  rmSync(home, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  await stopServer();
+  rmSync(home, { recursive: true, force: true });
 }
