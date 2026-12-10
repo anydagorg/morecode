@@ -614,10 +614,9 @@ fn oversubscribed() -> bool {
 
 /// Holds a cancel to [`CANCEL_BUDGET`]: at once on a machine with a CPU to spare, and in one of
 /// three tries on an oversubscribed one.
-fn assert_cancels_in_budget(what: &str, mut cancel: impl FnMut() -> (Verdict, Latency)) {
+fn assert_cancels_in_budget(what: &str, mut cancel: impl FnMut() -> Latency) {
     for attempt in 1.. {
-        let (verdict, latency) = cancel();
-        assert_eq!(verdict, Verdict::Cancelled, "{what}");
+        let latency = cancel();
         say(&format!("{what}: a cancel ended the run: {latency:?}"));
         if latency.in_budget() {
             return;
@@ -630,7 +629,7 @@ fn assert_cancels_in_budget(what: &str, mut cancel: impl FnMut() -> (Verdict, La
 }
 
 /// Cancels a run whose results are a backlog of 1 MiB lines, as its first case is reported.
-fn cancel_a_large_output(judge: &Judge) -> (Verdict, Latency) {
+fn cancel_a_large_output(judge: &Judge) -> Latency {
     // 1 MiB a case, 100 cases: the results come faster than they are judged. The cancel comes
     // as the first case is reported, with the rest of the backlog unjudged.
     let (code, cases) = large_answer(1 << 20, 100);
@@ -657,9 +656,10 @@ fn cancel_a_large_output(judge: &Judge) -> (Verdict, Latency) {
             }
         })
         .unwrap();
+    assert_eq!(summary.verdict, Verdict::Cancelled, "{summary:?}");
     let latency = cancel.latency();
     assert_eq!(reported, 1);
-    (summary.verdict, latency)
+    latency
 }
 
 #[test]
@@ -1086,9 +1086,9 @@ fn overhead() {
     ));
 }
 
-/// Cancels a run of an endless loop once it is under way; returns the verdict and how long the
-/// cancel took to end the run, the watcher seeing it `late`.
-fn cancel_a_loop(judge: &Judge, late: Duration) -> (Verdict, Latency) {
+/// Cancels a run of an endless loop once it is under way; returns how long the cancel took to end
+/// the run, the watcher seeing it `late`.
+fn cancel_a_loop(judge: &Judge, late: Duration) -> Latency {
     let code = "class Solution:\n    def twoSum(self, nums, target):\n        while True:\n            pass\n";
     let problem = two_sum();
     let cases = cases();
@@ -1116,7 +1116,8 @@ fn cancel_a_loop(judge: &Judge, late: Duration) -> (Verdict, Latency) {
             limits,
             &control,
         );
-        (summary.verdict, cancel.latency())
+        assert_eq!(summary.verdict, Verdict::Cancelled, "{summary:?}");
+        cancel.latency()
     })
 }
 
@@ -1126,8 +1127,7 @@ fn a_late_cancel_is_over_the_budget() {
         return;
     };
     // However loaded the machine: the delay is the watcher asleep, never a wait for a CPU.
-    let (verdict, latency) = cancel_a_loop(judge, CANCEL_BUDGET + Duration::from_millis(100));
-    assert_eq!(verdict, Verdict::Cancelled);
+    let latency = cancel_a_loop(judge, CANCEL_BUDGET + Duration::from_millis(100));
     assert!(!latency.in_budget(), "{latency:?}");
 }
 
