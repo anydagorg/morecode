@@ -8,10 +8,11 @@
 //! running and changing the tree. So every step is taken relative to a directory descriptor, never
 //! a path: a directory is opened with `O_NOFOLLOW | O_DIRECTORY`, so a link is unlinked and never
 //! entered, and a mode is changed only on a descriptor of the directory itself, never on a name that
-//! could have become a link. The walk holds three descriptors at most whatever the depth: it climbs back
-//! through `..`, and stops if that is not the directory it came down from, so a folder moved out of
-//! the tree while it is being emptied does not take the walk with it. What it removes is either in
-//! the tree or something the payload moved out of it, which the payload could have removed itself.
+//! could have become a link. The walk holds three descriptors at most whatever the depth: it climbs
+//! back through `..`, and stops if that is not the directory it came down from, so a folder moved
+//! out of the tree while it is being emptied does not take the walk with it. What it removes is
+//! either in the tree or something the payload moved out of it, which the payload could have
+//! removed itself.
 
 use std::ffi::{CStr, OsStr, OsString};
 use std::io;
@@ -55,6 +56,9 @@ fn remove_once(parent: BorrowedFd<'_>, name: &OsStr) -> Result<(), Errno> {
     // The (device, inode) of each directory above the current one, up to the root.
     let mut above: Vec<(u64, u64)> = Vec::new();
     let mut current = root;
+    // The directory the walk just emptied and climbed out of: going straight back into it means
+    // something keeps filling it.
+    let mut emptied = None;
     let mut retries = 0;
     let mut retry = |error: Errno| {
         retries += 1;
@@ -69,6 +73,9 @@ fn remove_once(parent: BorrowedFd<'_>, name: &OsStr) -> Result<(), Errno> {
         match first_full_subdir(fd) {
             Ok(Some(child)) => match open_dir(fd, &child, |_| true) {
                 Ok(child) => {
+                    if emptied.take() == Some(id(&rustix::fs::fstat(&child)?)) {
+                        retry(Errno::NOTEMPTY)?;
+                    }
                     above.push(id(&rustix::fs::fstat(fd)?));
                     current = child;
                 }
@@ -80,6 +87,7 @@ fn remove_once(parent: BorrowedFd<'_>, name: &OsStr) -> Result<(), Errno> {
             },
             Ok(None) => {
                 let Some(expected) = above.pop() else { break };
+                emptied = Some(id(&rustix::fs::fstat(fd)?));
                 // Climb back, unless `..` is no longer where the walk came from.
                 current = open_dir(fd, OsStr::new(".."), |stat| id(stat) == expected)?;
             }
