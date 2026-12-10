@@ -5,6 +5,11 @@ returned order is checked against the words themselves.
 """
 
 
+def expected(args, after, returned):
+    """The `expected` a case without one gets: the reference's own answer."""
+    return returned
+
+
 def check(args, after, returned, expected):
     words = args[0]
     if expected == "":
