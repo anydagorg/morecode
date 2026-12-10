@@ -174,8 +174,13 @@ from `pack::load` or `Case::decode`, already checked and canonical.
      harness's code after the fork. It ends with `os._exit(0)` before writing anything: as the
      method returns or raises, once the solution has loaded, and in the writer itself, so it runs
      no further case and none of the parent's buffered output or `atexit` hooks run twice. An
-     at-fork hook also closes the moved descriptor in the child, so the cheat above does not work
-     from a fork; a fork through libc skips that hook but meets the pid check. Forking is not
+     at-fork hook also closes the moved descriptor in the child, so a child does not inherit it; a
+     fork through libc skips that hook but meets the pid check. The hook closes only the inherited
+     descriptor: a child that goes looking can reopen it through `/proc/<parent>/fd` and forge a
+     line, the same deliberate cheat as above, which the parent could do itself. A child's exit
+     status is what a plain Python process's would be (0 when it returns, 1 when it raises, the
+     code of a `SystemExit`), and the harness binds `os.getpid` and `os._exit` before the solution
+     loads, so replacing them changes nothing. Forking is not
      prevented, and a solution that forks is
      judged on the first process's answer: Two Sum that forks, waits for its child and returns the
      right pair is `accepted`. A child that forges a line anyway (forked through libc, it finds the

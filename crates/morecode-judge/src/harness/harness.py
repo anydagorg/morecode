@@ -46,6 +46,9 @@ RESULT_FD_MIN = 512
 
 _perf_counter_ns = time.perf_counter_ns
 _dumps = json.dumps
+# Bound now, so a solution that replaces `os.getpid` or `os._exit` cannot change who writes.
+_getpid = os.getpid
+_exit = os._exit
 
 
 # --- The result channel ------------------------------------------------------------------------
@@ -54,9 +57,10 @@ _dumps = json.dumps
 def _open_results():
     """Moves the result pipe off fd 3 to a close-on-exec descriptor and returns a writer.
 
-    A `print` cannot reach it, and neither can a child process: an `exec`ed one does not inherit
-    it, and a process `os.fork` makes has it closed as it starts. Code in this process that goes
-    looking for it can, which the sandbox, not the harness, contains.
+    A `print` cannot reach it, and a child process does not inherit it: an `exec`ed one never
+    gets it, and a process `os.fork` makes has it closed as it starts. Code that goes looking for
+    it can still reach it, from this process or from a child that reopens it through
+    `/proc/<pid>/fd`; the sandbox, not the harness, contains that code.
     """
     try:
         fd = fcntl.fcntl(3, fcntl.F_DUPFD_CLOEXEC, RESULT_FD_MIN)
@@ -83,16 +87,27 @@ _results = None
 _harness_pid = None
 
 
-def only_the_harness():
+def only_the_harness(code=0):
     """Ends a process the solution forked, which carries on in the harness's code after the fork.
 
     Both processes would otherwise go on to write the case's line, and the cases after it. The
     check is the pid, not the at-fork hook, so a fork through libc (which skips Python's hooks) is
     caught too. `os._exit`, not `sys.exit`: nothing of the parent's (buffered output, `atexit`
-    hooks) runs a second time.
+    hooks) runs a second time. `code` is the exit status the forked process ends with.
     """
-    if os.getpid() != _harness_pid:
-        os._exit(0)
+    if _getpid() != _harness_pid:
+        _exit(code)
+
+
+def exit_code(e):
+    """The status a process ending on `e` (or on nothing, `None`) would exit with, as Python's."""
+    if e is None:
+        return 0
+    if isinstance(e, SystemExit):
+        if e.code is None:
+            return 0
+        return e.code if isinstance(e.code, int) else 1
+    return 1
 
 
 def emit(line):
@@ -634,8 +649,9 @@ def run_case(index, cls, raw_args, solution_path):
             returned = method(*args)
         finally:
             elapsed = _perf_counter_ns() - start
-            # A forked process ends as the method returns or raises, before encoding anything.
-            only_the_harness()
+            # A forked process ends as the method returns or raises, before encoding anything,
+            # with the status its parent would see from a plain Python process.
+            only_the_harness(exit_code(sys.exception()))
         line["status"] = "ok"
         returns = SPEC["returns"]
         # A method that returns nothing: whatever came back is ignored.
@@ -731,7 +747,7 @@ def _worker():
 
 
 if __name__ == "__main__":
-    _harness_pid = os.getpid()
+    _harness_pid = _getpid()
     _results = _open_results()
     deepen()
     threading.stack_size(STACK_SIZE)

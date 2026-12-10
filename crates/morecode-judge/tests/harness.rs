@@ -330,7 +330,8 @@ fn only_the_first_process_reported(output: &RunOutput, report: &Report, cases: u
 fn a_forked_process_that_returns_or_raises_writes_nothing() {
     // The child returns a value of its own in one case and raises in the other. Were it to write,
     // the report would hold a case twice or `[9, 9]`; were it stopped only by the closed
-    // descriptor, its write would fail and it would exit with the harness's failure code, 70.
+    // descriptor, its write would fail and it would exit with the harness's failure code, 70. It
+    // exits as a plain Python process would: 0 when it returns, 1 when it raises.
     let solution = r#"
 import os
 class Solution:
@@ -359,9 +360,90 @@ class Solution:
     ];
     let (output, report) = run_harness(&harness, solution, &cases);
     only_the_first_process_reported(&output, &report, cases.len());
-    for case in &report.cases {
-        assert_eq!(case.stdout, "child exited with 0\n");
-    }
+    let exits: Vec<&str> = report
+        .cases
+        .iter()
+        .map(|case| case.stdout.as_str())
+        .collect();
+    assert_eq!(
+        exits,
+        [
+            "child exited with 0\n",
+            "child exited with 1\n",
+            "child exited with 0\n"
+        ]
+    );
+}
+
+fn two_sum() -> Harness {
+    Harness::new(
+        signature(
+            "twoSum",
+            &[("nums", "list[int]"), ("target", "int")],
+            "list[int]",
+        ),
+        false,
+    )
+}
+
+#[test]
+fn a_process_forked_through_libc_writes_nothing() {
+    // A fork through libc skips Python's at-fork hooks, so the results descriptor stays open in
+    // the child: only the pid check stops it from writing `[9, 9]` as a second line.
+    let solution = r#"
+import ctypes, os
+fork = ctypes.CDLL(None).fork
+class Solution:
+    def twoSum(self, nums, target):
+        pid = fork()
+        if pid == 0:
+            return [9, 9]
+        os.waitpid(pid, 0)
+        return [7, 7]
+"#;
+    let cases = [vec![json!([1, 2]), json!(0)], vec![json!([1, 2]), json!(1)]];
+    let (output, report) = run_harness(&two_sum(), solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+}
+
+#[test]
+fn a_process_forked_through_libc_while_the_result_is_read_writes_nothing() {
+    // The fork happens in a returned generator, as the harness reads the result after the method
+    // has returned: the child carries on to the writer, which is the last place it is stopped.
+    let solution = r#"
+import ctypes, os
+fork = ctypes.CDLL(None).fork
+def pair():
+    pid = fork()
+    if pid == 0:
+        yield 9
+        yield 9
+        return
+    os.waitpid(pid, 0)
+    yield 7
+    yield 7
+class Solution:
+    def twoSum(self, nums, target):
+        return pair()
+"#;
+    let cases = [vec![json!([1, 2]), json!(0)], vec![json!([1, 2]), json!(1)]];
+    let (output, report) = run_harness(&two_sum(), solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
+}
+
+#[test]
+fn a_solution_that_replaces_getpid_is_still_judged_on_its_answer() {
+    // The harness bound `os.getpid` before the solution loaded, so replacing it changes nothing.
+    let solution = r#"
+import os
+os.getpid = lambda: 12345
+class Solution:
+    def twoSum(self, nums, target):
+        return [7, 7]
+"#;
+    let cases = [vec![json!([1, 2]), json!(0)]];
+    let (output, report) = run_harness(&two_sum(), solution, &cases);
+    only_the_first_process_reported(&output, &report, cases.len());
 }
 
 #[test]
@@ -416,8 +498,10 @@ class Solution:
         pid = os.fork()
         if pid == 0:
             wrote = False
-            for fd in range(3, 1024):
-                if fd > 2 and os.path.exists(f"/proc/self/fd/{fd}"):
+            # The harness moves the descriptor to 512 or above; scanning only there keeps the
+            # test apart from whatever the test runner itself leaves open below.
+            for fd in range(512, 520):
+                if os.path.exists(f"/proc/self/fd/{fd}"):
                     try:
                         os.write(fd, FORGED)
                         wrote = True
