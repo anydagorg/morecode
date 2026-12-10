@@ -62,7 +62,7 @@ impl Signature {
 impl Signature {
     /// Checks that `value`, of type `ty`, is the value of exactly one node of the tree it is in,
     /// when `ty` is `TreeNode in <param>`; `args` are the decoded arguments. Other types pass.
-    pub(crate) fn node_in_args(
+    pub fn node_in_args(
         &self,
         ty: &ValueType,
         value: &Value,
