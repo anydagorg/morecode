@@ -1,0 +1,21 @@
+title = "Two Sum"
+difficulty = "Easy"
+topics = ["Arrays & Hashing"]
+video = "https://example.org/videos/two-sum"
+examples = [1, 2]
+
+[signature]
+class = "Solution"
+method = "twoSum"
+returns = "list[int]"
+params = [
+  { name = "nums", type = "list[int]" },
+  { name = "target", type = "int" },
+]
+
+[checker]
+kind = "unordered"
+
+[limits]
+time_factor = 3.0
+memory_mb = 256

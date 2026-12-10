@@ -1,0 +1,88 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MoreCode API (PLACEHOLDER)",
+    "version": "0.0.0",
+    "description": "PLACEHOLDER, written by hand for issue #18 so the UI has types to build against. Issue #16 replaces this whole file with the document generated from the server (utoipa); then run `npm run gen:api` in ui/ and update ui/src/api/mock.ts. The shapes here are guesses, not a contract."
+  },
+  "x-placeholder": true,
+  "paths": {
+    "/api/problems": {
+      "get": {
+        "operationId": "listProblems",
+        "summary": "List problems",
+        "responses": {
+          "200": {
+            "description": "Every problem",
+            "content": {
+              "application/json": {
+                "schema": { "type": "array", "items": { "$ref": "#/components/schemas/ProblemSummary" } }
+              }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "summary": "Read the settings",
+        "responses": {
+          "200": {
+            "description": "The settings",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/Settings" } }
+            }
+          },
+          "default": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "ProblemSummary": {
+        "type": "object",
+        "required": ["slug", "title", "difficulty", "topics", "status", "starred", "best_runtime_ns"],
+        "properties": {
+          "slug": { "type": "string" },
+          "title": { "type": "string" },
+          "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+          "topics": { "type": "array", "items": { "type": "string" } },
+          "status": { "type": "string", "enum": ["not_started", "attempted", "solved"] },
+          "starred": { "type": "boolean" },
+          "best_runtime_ns": { "type": ["integer", "null"] }
+        }
+      },
+      "Settings": {
+        "type": "object",
+        "required": ["theme", "workers", "memory_budget_mb"],
+        "properties": {
+          "theme": {
+            "type": "string",
+            "description": "\"system\" or the name of a folder in themes/."
+          },
+          "workers": { "type": "integer" },
+          "memory_budget_mb": { "type": "integer" }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "type": "string" },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "responses": {
+      "Error": {
+        "description": "A refusal or a failure",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/Error" } }
+        }
+      }
+    }
+  }
+}
