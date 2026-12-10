@@ -246,6 +246,11 @@ offending `text`.
 killed or timed out; `RunOutput::status` and `timed_out` say which. A harness bug exits with code
 70 and a traceback on stderr.
 
+**A result too large to write.** Writing a case's line takes copies of its output (the JSON text,
+its UTF-8 bytes), which an address-space limit can refuse after the method returned. The harness
+catches that `MemoryError`, drops the result, and writes the case as an `exception` of type
+`MemoryError` ("out of memory while writing the result"), as if the method had raised it.
+
 **A last line without its newline** was cut off mid-write (the process was killed, or fd 3 went past
 its limit): `Report::parse` drops it and sets `Report::cut_off`, and keeps every complete line
 before it. `RunOutput::report` also sets `cut_off` when fd 3 went past `results_limit` at a line's
@@ -452,9 +457,10 @@ joins a new session keyring, sets the rlimits, switches uid in a container and l
 contains `=`, or a variable name is invalid), a layer that broke, or, without bubblewrap and the
 keeper, a failed `exec`. Through bubblewrap or the keeper, an `exec` that fails after those checks
 (a missing interpreter or library) ends as `Exited(1)` with a `bwrap: ` line on stderr, or as
-`Exited(126 | 127)` from `env`; the pipeline runs only the bundled Python, so it reads a run that
-wrote nothing on fd 3 and ended that way as a broken installation (`internal_error`), not as the
-user's error.
+`Exited(126 | 127)` from `env`. User code can end the same way on purpose (`os._exit(127)`, a
+`bwrap: ` line written to fd 2), so the pipeline does not read a solution's run by its ending: it
+runs the empty harness afresh and calls the installation broken only when that fails too (see
+"Pipeline").
 
 `Outcome::ending` is, in this order: `MemoryLimit` when `memory.events` counts an `oom_kill`;
 `TimeLimit(Wall | Cpu)` when the server killed it at a limit; `Stopped` when the caller's
@@ -527,29 +533,46 @@ let judge = Judge::new(Sandbox::detect(), Runtime::resolve()?);
 let cases = TestCase::all_of(&problem);                       // Submit; a Run passes its own
 let request = Request { problem: &problem, code, mode: Mode::Submit, cases: &cases,
                         limits: Limits::new(cpu_time, problem.meta.limits.memory_mb) };
-let control = Control { cancel: &cancelled, cores: ctx.cores() };   // or Control::default()
-let summary = judge.run(&request, &control, &mut |event| { /* send it on */ });
+let cancel = CancelFn(move || token.is_cancelled());              // the scheduler's token
+let control = Control { cancel: &cancel, cores: ctx.cores() };     // or Control::default()
+let summary = judge.run(&request, &control, &mut |event| { /* send it on */ })?;
 ```
 
-`run` blocks its thread until the run is over (the sandbox's death signal is tied to it). It:
+`run` blocks its thread until the run is over (the sandbox's death signal is tied to it). A
+request with no case is refused (`Err(Refused::NoCases)`: nothing runs, no event is sent), since
+`accepted` on 0 of 0 would say nothing. Otherwise it:
 
-1. **Prepares the cases.** A case with `expected: None` (a custom case the user gave none) gets the
+1. **Sends `Started`** at once, so whoever shows the run sees it begin even while the reference
+   solution runs.
+2. **Prepares the cases.** A case with `expected: None` (a custom case the user gave none) gets the
    reference solution's answer: `reference.py` runs once, in the sandbox with the same limits, on
    all such cases (under `in-place`, the answer is the named argument after the call). A case the
    reference cannot answer (it raised, did not finish, did not load) runs anyway and is reported
    `internal_error` with the reason. Under the `custom` checker no answer can be derived (its
    `expected` means whatever `check.py` reads), so such a case is `internal_error` without running
    the reference.
-2. **Sends `Started`**, then runs `harness.py`, `solution.py` and `cases.json` in a fresh box.
-3. **Judges each case as its line arrives** on fd 3 (`Hooks::results` streams it; `Line::parse`
+3. **Runs** `harness.py`, `solution.py` and `cases.json` in a fresh box.
+4. **Judges each case as its line arrives** on fd 3 (`Hooks::results` streams it; `Line::parse`
    reads one line), with the problem's checker, and sends a `Case` event at once. `check.py` runs
    in the sandbox too (`check_limits`: 5 s of CPU, 256 MiB), so under the `custom` checker the
    cases are judged after the solution's process ends, so as not to take CPU from it and skew its
    times.
-4. **Submit stops at the first case that does not pass**: the reader sets the stop flag, the
+   The reader searches only each chunk's new bytes for a newline, so a 100 MiB result line costs
+   one pass, not one per chunk; once the verdict is known or the run is cancelled, it counts the
+   backlog without judging it.
+5. **Submit stops at the first case that does not pass**: the reader sets the stop flag, the
    sandbox kills the run (`Ending::Stopped`), and that case, with its input, output and expected
-   value, is the last one sent. Run judges every case.
-5. **Sends `Finished`** with the `Summary`, and returns it.
+   value, is the last one sent. Run judges every case the process reaches: the cases share one
+   process, so after a limit, a crash or an exit the case it was on is sent with that verdict and
+   the cases after it never run.
+6. **Asks whether the installation works** when the process exited with a code but 0 or died of
+   a signal (before any verdict was known): it runs the empty harness (below) afresh, with the
+   same limits. If that fails too, the installation is broken and the verdict `internal_error`
+   ("the installation is broken: an empty solution fails too …"); otherwise the ending is the
+   solution's. A damaged runtime (no `encodings`, no `threading.py`, no `lib/`) is caught this way,
+   and `os._exit(70)`, `os._exit(127)` or a forged `bwrap: ` line stays the user's
+   `runtime_error`.
+7. **Sends `Finished`** with the `Summary`, and returns it.
 
 ### Verdicts
 
@@ -560,11 +583,11 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 | `accepted` | exit code 0, no run line, fd 3 complete (not cut off, not past the output limit), exactly one line per case, and every case passed its checker |
 | `wrong_answer` | a checker said `Fail` (its reason is the case's `message`) |
 | `time_limit` | the sandbox killed the run at its CPU or wall-clock limit |
-| `memory_limit` | the cgroup's out-of-memory kill, or a case raised `MemoryError` (without the cgroup, the address-space rlimit makes allocations fail) |
-| `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0 and 70) or ended before every case ran; the results passed the output limit |
+| `memory_limit` | the cgroup's out-of-memory kill, or `MemoryError` from a case, from writing its result, or from the solution's top level (without the cgroup, the address-space rlimit makes allocations fail where the cgroup would kill) |
+| `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0, 70 included: the harness's failure code, with the stderr tail in the message) or ended before every case ran, and the empty harness still runs; the results passed the output limit |
 | `syntax_error` | `solution.py` does not compile; `Summary::syntax_error` says where |
 | `cancelled` | the caller cancelled before the verdict was known |
-| `internal_error` | the judge's fault, never the user's: the sandbox failed (`run` returned `Err`); the installation is broken (nothing on fd 3, and `Exited(1)` with a `bwrap: ` line on stderr, or `Exited(126/127)` from `env`); the harness failed (exit code 70); fd 3 held something the harness does not write; a checker failed (`CheckError`); a case had no expected value |
+| `internal_error` | the judge's fault, never the user's: the sandbox failed (`run` returned `Err`); the installation is broken (the run exited with a code but 0 or died of a signal, and the empty harness, run afresh, fails too); fd 3 held something the harness does not write; a checker failed (`CheckError`); a case had no expected value |
 
 A case's verdict is one of the first five, or `internal_error`. The run's verdict is the process's
 own end when it stopped early (a limit, a crash: that outranks a wrong answer before it), else the
@@ -574,10 +597,14 @@ with that verdict and no time; the cases after it never ran and are not sent.
 ### Events
 
 `Event` serializes with an `event` tag, ready for SSE: `{"event":"started","total":3}`,
-`{"event":"case","index":0,"verdict":"accepted","time_ns":2140,"input":[[3,8,11,4],7],"expected":[0,3],"output":[0,3],"message":null,"stdout":"","stderr":""}`,
-`{"event":"finished","verdict":"accepted","passed":3,"total":3,"runtime_ns":6420,"memory_bytes":131072,"failed_case":null,"error":null,"syntax_error":null,"stdout":"","stderr":""}`.
+`{"event":"case","index":0,"verdict":"accepted","time_ns":2140,"input":[[3,8,11,4],7],"expected":[0,3],"output":[0,3],"output_truncated":false,"message":null,"stdout":"","stderr":""}`,
+`{"event":"finished","verdict":"accepted","passed":3,"total":3,"runtime_ns":6420,"memory_bytes":131072,"cpu_time_ns":31000000,"wall_time_ns":44000000,"failed_case":null,"error":null,"syntax_error":null,"stdout":"","stderr":""}`.
 `input` is the whole JSON array of arguments and `expected` one JSON value, neither cut short, as
 `progress::record_submission` wants them. Under `in-place`, `output` is the argument after the call.
+What is sent on is cut, never what is judged: past `REPORTED_KEPT` (64 KiB) of JSON, `output` is a
+string of its JSON text cut there with a note of the whole size, and `output_truncated` is true;
+`message` is cut at 64 KiB too; a case's `stdout` and `stderr` already are (by the harness), and so
+are the process's in `Summary`.
 
 ### The state machine
 
@@ -600,6 +627,8 @@ pipeline feeds it inputs and sends on the events it returns.
                                    Finished: every input ignored, nothing sent
 ```
 
+The pipeline sends `Started` itself, before the reference runs, and builds the machine with
+`Machine::started`, which sends no other; the tests build it with `Machine::new` and feed `Start`.
 Whatever the inputs and their order, the events are one `Started`, first; cases in order from 0;
 and exactly one `Finished` once an `End` or a `Cancel` has come, last. A proptest-state-machine
 test (`pipeline/tests.rs`) feeds random sequences of starts, case lines in order and not, passing
@@ -614,7 +643,12 @@ and that feeding the same inputs again gives the same events.
   returned. Calibration, the median of three timed runs and the reference ratio are #15's.
 - **Memory**: the cgroup's `memory.peak` for the run less `Judge::baseline_memory()`, the peak of
   an empty run (the harness loading a `Solution` whose one method does nothing, with no case),
-  measured on first use and kept for the `Judge`'s life. `None` without the cgroup layer.
+  measured on first use and kept for the `Judge`'s life once measured (a failed measure is not
+  kept, and is tried again on the next run). `None` without the cgroup layer, and `None`, never
+  the raw peak, when there is no baseline; never negative.
+- **The whole process**: `Summary::cpu_time_ns` and `wall_time_ns`, from the sandbox's outcome:
+  what the limits count (Python's start-up, loading, every case). `cpu_time_ns` is `None` with
+  bubblewrap alone, which reports no CPU time.
 
 ### Limits
 
@@ -629,11 +663,15 @@ of stdout and of stderr with JSON escapes and a traceback; past it the run is a 
 ### Cancellation and cores
 
 `Control::cancel` is any `Cancel` (`is_cancelled`, cheap; `AtomicBool` and `Arc` of one implement
-it); `Control::default()` never cancels. The sandbox asks it every 5 ms with the keeper and every
+it); `Control::default()` never cancels. The scheduler's `CancelToken` lives in `morecode-core`
+and `Cancel` here, so no third crate may implement one for the other: it comes in as a closure,
+`CancelFn(move || token.is_cancelled())`, or through an `AtomicBool` its `on_cancel` sets. The sandbox asks it every 5 ms with the keeper and every
 10 ms without (`Hooks::stop`) and kills through its own path (`cgroup.kill`, or the process group
 before the payload is reaped), so a cancel never signals a process that is gone. A cancel ends a
-run in under 10 ms in every mode here (`tests/pipeline.rs` holds it under 200 ms). The reference run
-and each `check.py` run take the same cancel.
+run in under 10 ms in every mode here (`tests/pipeline.rs` holds it under 200 ms), and in under
+200 ms while a backlog of large results waits to be judged, since the reader stops judging once
+cancelled (a 150 MiB result: 76 s before that and the linear line split, 0.1 s after, in
+release). The reference run and each `check.py` run take the same cancel.
 
 `Control::cores` pins every process of the run to those CPU ids (`Job::cores`,
 `sched_setaffinity` in the child, inherited through `systemd-run`, the keeper and bubblewrap).
@@ -646,12 +684,26 @@ container sees the lowest ones.
 accepted in both modes, a wrong answer and where Submit stops, an endless loop, a syntax error,
 exceptions and load errors, a forged print, cases without expected values, cancellation, a memory
 hog (only with the cgroup), the memory measure, pinning, and accept, loop and cancel in every
-sandbox mode the machine has. `tests/starter_pack.rs` submits every starter problem's
+sandbox mode the machine has; and the review's cases: a 48 MiB result judged in bounded time, a
+cancel during a backlog of 1 MiB results within 200 ms, running out of memory at the top level
+and while writing a result with and without the cgroup (never `internal_error`), a damaged
+runtime copy (no `encodings`, no `threading.py`, no `lib/`) as `internal_error`, the user's
+`os._exit(70 | 126 | 127)` and a forged `bwrap: ` line as `runtime_error`, an empty request
+refused, and `Started` sent before a slow reference. `tests/starter_pack.rs` submits every starter problem's
 `reference.py` and expects `accepted`, and a wrong solution per checker and expects
 `wrong_answer`. Both skip with the reason on stderr without the runtime, and fail instead under
 `MORECODE_REQUIRE_SANDBOX` when the sandbox is not at that level.
 
 The wall time of a whole run, the median of 20 (`MORECODE_RUNTIME=$PWD/runtime cargo test
 --release -p morecode-judge --test pipeline -- --ignored --nocapture overhead`), full sandbox on the
-development machine: an empty run 46 ms, Two Sum's Run (2 examples) 46 ms, its Submit (3 cases)
-44 ms. The sandbox is about 18 ms of it, Python's start-up and the harness the rest.
+development machine: an empty answer (1 case) 46 ms, Two Sum's Run (2 examples) 46 ms, its
+Submit (3 cases) 44 ms. The sandbox is about 18 ms of it, Python's start-up and the harness the
+rest. A run that exits with a code but 0 or dies of a signal costs one empty run more (the
+installation check).
+
+Large results (`… -- --ignored --nocapture large_result_timings`): Submit with a 100 MiB answer
+takes 1.0 s (35 s when the line split searched the whole buffer for every chunk), and a cancel
+during a 150 MiB answer ends the run in 0.1 s (76 s before).
+
+`scripts/test_starter_tools.py` parses every problem's `starter.py` and `reference.py` (`ast`, no
+code runs) and checks the class, the method and its parameters against `meta.toml`.

@@ -847,3 +847,66 @@ fn every_sandbox_mode_judges_alike() {
         say(&format!("{mode}: a cancel ended the run in {took:?}"));
     }
 }
+
+/// The reviewer's two cases of a large result, for the docs:
+/// `cargo test --release -p morecode-judge --test pipeline -- --ignored --nocapture large_result_timings`.
+/// A 100 MiB answer on Submit (100 cases, so the output limit holds it), and a cancel at several
+/// points of a 150 MiB answer (150 cases); a run already judged when the cancel comes keeps its
+/// verdict.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn large_result_timings() {
+    let Some(judge) = judge("large_result_timings") else {
+        return;
+    };
+    let problem = two_sum();
+    let limits = Limits::new(Duration::from_secs(5), 2048);
+    let (code, cases) = large_answer(100 << 20, 100);
+    let start = Instant::now();
+    let (_, summary) = run_with(
+        judge,
+        &problem,
+        &code,
+        Mode::Submit,
+        &cases,
+        limits,
+        &Control::default(),
+    );
+    say(&format!(
+        "Submit, a 100 MiB answer: {} in {:?}",
+        summary.verdict,
+        start.elapsed()
+    ));
+
+    let (code, cases) = large_answer(150 << 20, 150);
+    for delay in [300u64, 800, 1500, 3000] {
+        let cancel = AtomicBool::new(false);
+        let (summary, took) = std::thread::scope(|scope| {
+            let worker = scope.spawn(|| {
+                let control = Control {
+                    cancel: &cancel,
+                    cores: &[],
+                };
+                let (_, summary) = run_with(
+                    judge,
+                    &problem,
+                    &code,
+                    Mode::Submit,
+                    &cases,
+                    limits,
+                    &control,
+                );
+                (summary, Instant::now())
+            });
+            std::thread::sleep(Duration::from_millis(delay));
+            let cancelled_at = Instant::now();
+            cancel.store(true, Ordering::SeqCst);
+            let (summary, finished_at) = worker.join().unwrap();
+            (summary, finished_at - cancelled_at)
+        });
+        say(&format!(
+            "a cancel {delay} ms into a 150 MiB answer: {} after {took:?}",
+            summary.verdict
+        ));
+    }
+}
