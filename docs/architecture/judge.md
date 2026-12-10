@@ -466,6 +466,24 @@ to the run's group with the sticky bit (`1770`): the payload can add files but c
 nor remove its inputs, and no other run can enter. `detect()` removes the folders of servers that
 are no longer running (by pid), and only the current user's.
 
+Without bubblewrap the payload can lock its folder: take the permissions off it, or off a folder it
+made in it. Both removals (after each run, and of a dead server's folders) go through
+`sandbox/remove.rs`, which gives the owner `rwx` back on each directory before emptying it. The
+payload may have planted symbolic links, and in the rlimits-only mode a process that left its
+session may still be changing the tree, so every step is relative to a directory descriptor, never a
+path:
+
+- a directory is opened `O_PATH | O_NOFOLLOW | O_DIRECTORY`: a link is unlinked, never entered;
+- its mode is set through that descriptor's `/proc/self/fd` entry (`fchmod` refuses an `O_PATH`
+  descriptor and `fchmodat` follows links), so the change reaches that directory and nothing else;
+- the walk climbs back through `..` and stops if that is not the directory it came down from
+  (device and inode), so a folder moved out of the tree while it is emptied does not take the walk
+  with it. It holds at most three descriptors whatever the depth, and no recursion.
+
+What it removes is in the tree, or something the payload moved out of it, which the payload could
+have removed itself. A tree that keeps changing is retried a few times, then left; a later server
+removes it at start-up.
+
 ### Descriptors
 
 The payload gets exactly four descriptors: 0 (stdin, fed from `Job::stdin`), 1 and 2 (captured, each
@@ -872,8 +890,7 @@ its children's subreaper, so a process that escaped is still found.
 A known failure passes while it still fails with its verdict, and fails the test once the mode
 passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #83
 (without bubblewrap, a payload can break the cgroup keeper, overrun its wall limit and leave
-processes), #84 (without bubblewrap, a run folder the payload locks stays) and #85 (a solution that
-forks is `internal_error`).
+processes) and #85 (a solution that forks is `internal_error`).
 
 `scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
 3 s with the full sandbox). `MORECODE_HOSTILE=all` runs every mode the machine has, one run at a
