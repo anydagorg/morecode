@@ -95,7 +95,7 @@ The jobs of `.github/workflows/e2e.yml`:
 | Job | When | Steps | On what |
 |---|---|---|---|
 | `e2e` | every pull request, the merge queue, pushes to `develop` | 1 to 10 | `scripts/e2e.sh`: the checkout's build, and its own `morecode serve` for step 10; offline, under xvfb |
-| `e2e (AppImage)` | `release/*`, `hotfix/*`, by hand | 1 to 9 | `scripts/e2e.sh --appimage`: the AppImage built there as [`package.yml`](#the-package-workflow) builds it, on the same runner; offline, under xvfb |
+| `e2e (AppImage)` | `release/*`, `hotfix/*`, by hand | 1 to 9 | `scripts/e2e.sh --appimage`: the AppImage that `Build the AppImage` made on Ubuntu 22.04, as [`package.yml`](#the-package-workflow) does; offline, under xvfb |
 | `e2e (Docker)` | `release/*`, `hotfix/*`, by hand | 10 | the [image](#the-docker-image) built there, run on port 4400, with `browser.mjs` given the token from its `/data/server.json`; this one has a network |
 
 "By hand" is `gh workflow run e2e.yml --ref <branch>`.
