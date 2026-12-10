@@ -157,6 +157,59 @@ fn missing(parity: &Parity, built: &Registries) -> Vec<String> {
     problems
 }
 
+/// What the code offers that is not a feature, so no entry lists it: the health and OpenAPI routes,
+/// the CLI's `serve`, `doctor` and `mcp`, and the parent commands whose subcommands are the
+/// features. Keep it short: a name here is never checked against the file.
+fn not_features(door: Door) -> &'static [&'static str] {
+    match door {
+        Door::Rest => &["GET /api/health", "GET /api/openapi.json"],
+        Door::Cli => &[
+            "serve", "doctor", "mcp", "draft", "time", "case", "config", "pack",
+        ],
+        Door::Mcp => &[],
+    }
+}
+
+/// What the code offers that no feature lists and that is not one of `not_features`, one line each.
+fn unlisted(parity: &Parity, built: &Registries) -> Vec<String> {
+    let mut problems = Vec::new();
+    for door in DOORS {
+        let listed: HashSet<&str> = parity
+            .features
+            .iter()
+            .flat_map(|feature| feature.wanted(door))
+            .map(String::as_str)
+            .collect();
+        for offered in built.offered(door) {
+            if !listed.contains(offered.as_str()) && !not_features(door).contains(&offered.as_str())
+            {
+                problems.push(format!(
+                    "{} `{offered}` is offered but no feature in docs/parity.json lists it",
+                    name(door)
+                ));
+            }
+        }
+    }
+    problems
+}
+
+/// What `not_features` names but the code no longer offers: a stale exception would hide a later
+/// unlisted door of the same name, so it is an error too.
+fn stale_exceptions(built: &Registries) -> Vec<String> {
+    let mut problems = Vec::new();
+    for door in DOORS {
+        for exempt in not_features(door) {
+            if !built.offered(door).iter().any(|offered| offered == exempt) {
+                problems.push(format!(
+                    "{} `{exempt}` is listed as not a feature but the code does not offer it",
+                    name(door)
+                ));
+            }
+        }
+    }
+    problems
+}
+
 #[test]
 fn the_parity_file_is_well_formed() {
     let problems = malformed(&load());
@@ -222,5 +275,51 @@ fn a_feature_with_every_door_landed_must_be_marked_done() {
     assert_eq!(
         malformed(&parity),
         ["feature `draft` has every door: set `status` to `done` and remove `landed`"]
+    );
+}
+
+#[test]
+fn every_offered_route_command_and_tool_is_listed_in_the_parity_file() {
+    let problems = unlisted(&load(), &registries());
+    assert!(
+        problems.is_empty(),
+        "the code offers these but docs/parity.json does not list them (add a feature, or list \
+         the name in `not_features` if it is not a feature):\n{}",
+        problems.join("\n")
+    );
+}
+
+#[test]
+fn every_name_in_not_features_is_still_offered() {
+    let problems = stale_exceptions(&registries());
+    assert!(problems.is_empty(), "\n{}", problems.join("\n"));
+}
+
+#[test]
+fn an_offered_route_command_or_tool_no_feature_lists_is_named() {
+    let built = Registries {
+        rest: vec![
+            "GET /api/drafts/{slug}".into(),
+            "PUT /api/drafts/{slug}".into(),
+            "POST /api/secret".into(),
+        ],
+        cli: vec![
+            "draft get".into(),
+            "draft".into(),
+            "serve".into(),
+            "forgotten".into(),
+        ],
+        mcp: vec!["get_draft".into(), "forgotten_tool".into()],
+    };
+
+    // The exceptions (`draft`, `serve`) are not flagged; the three unlisted names are, each with
+    // its door and its name.
+    assert_eq!(
+        unlisted(&one_feature(r#""status": "done""#), &built),
+        [
+            "rest `POST /api/secret` is offered but no feature in docs/parity.json lists it",
+            "cli `forgotten` is offered but no feature in docs/parity.json lists it",
+            "mcp `forgotten_tool` is offered but no feature in docs/parity.json lists it",
+        ]
     );
 }
