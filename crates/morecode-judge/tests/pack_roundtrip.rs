@@ -1,0 +1,178 @@
+//! Property tests: `meta.toml` and case values survive a write and a read unchanged.
+
+use morecode_judge::pack::{
+    Checker, Difficulty, Limits, Meta, Param, ReturnType, Signature, Value, ValueType,
+};
+use proptest::collection::vec;
+use proptest::option;
+use proptest::prelude::*;
+
+fn finite_f64() -> impl Strategy<Value = f64> {
+    any::<f64>().prop_filter("JSON and TOML values here are finite", |x| x.is_finite())
+}
+
+/// Every signature type: the leaves and `list[T]` nested up to three deep.
+fn value_type() -> impl Strategy<Value = ValueType> {
+    prop_oneof![
+        Just(ValueType::Int),
+        Just(ValueType::Float),
+        Just(ValueType::Bool),
+        Just(ValueType::Str),
+        Just(ValueType::ListNode),
+        Just(ValueType::TreeNode),
+    ]
+    .prop_recursive(3, 16, 1, |inner| inner.prop_map(ValueType::list))
+}
+
+/// Turns any sequence into a valid level-order tree: a present root, and nothing past the last
+/// open child slot.
+fn level_order(mut nodes: Vec<Option<i64>>) -> Vec<Option<i64>> {
+    if let Some(root) = nodes.first_mut() {
+        root.get_or_insert(0);
+    }
+    let mut open_slots = 1usize;
+    let mut len = 0;
+    for node in &nodes {
+        if open_slots == 0 {
+            break;
+        }
+        open_slots -= 1;
+        if node.is_some() {
+            open_slots += 2;
+        }
+        len += 1;
+    }
+    nodes.truncate(len);
+    nodes
+}
+
+fn value_of(ty: &ValueType) -> BoxedStrategy<Value> {
+    match ty {
+        ValueType::Int => any::<i64>().prop_map(Value::Int).boxed(),
+        ValueType::Float => finite_f64().prop_map(Value::Float).boxed(),
+        ValueType::Bool => any::<bool>().prop_map(Value::Bool).boxed(),
+        ValueType::Str => any::<String>().prop_map(Value::Str).boxed(),
+        ValueType::List(item) => vec(value_of(item), 0..4).prop_map(Value::List).boxed(),
+        ValueType::ListNode => vec(any::<i64>(), 0..8).prop_map(Value::ListNode).boxed(),
+        ValueType::TreeNode => vec(option::of(any::<i64>()), 0..24)
+            .prop_map(|nodes| Value::TreeNode(level_order(nodes)))
+            .boxed(),
+    }
+}
+
+fn typed_value() -> impl Strategy<Value = (ValueType, Value)> {
+    value_type().prop_flat_map(|ty| {
+        let values = value_of(&ty);
+        (Just(ty), values)
+    })
+}
+
+fn identifier() -> impl Strategy<Value = String> {
+    "[A-Za-z_][A-Za-z0-9_]{0,12}"
+}
+
+fn signature() -> impl Strategy<Value = Signature> {
+    (
+        identifier(),
+        identifier(),
+        vec((identifier(), value_type()), 0..5),
+        option::of(value_type()),
+    )
+        .prop_map(|(class, method, params, returns)| Signature {
+            class,
+            method,
+            params: params
+                .into_iter()
+                .map(|(name, ty)| Param { name, ty })
+                .collect(),
+            returns: returns.map_or(ReturnType::None, ReturnType::Value),
+        })
+}
+
+fn checker() -> impl Strategy<Value = Checker> {
+    prop_oneof![
+        Just(Checker::Exact),
+        Just(Checker::Unordered),
+        Just(Checker::UnorderedNested),
+        (finite_f64(), any::<bool>()).prop_map(|(tolerance, relative)| Checker::Float {
+            tolerance,
+            relative
+        }),
+        identifier().prop_map(|arg| Checker::InPlace { arg }),
+        Just(Checker::Custom),
+    ]
+}
+
+fn meta() -> impl Strategy<Value = Meta> {
+    (
+        any::<String>(),
+        prop_oneof![
+            Just(Difficulty::Easy),
+            Just(Difficulty::Medium),
+            Just(Difficulty::Hard)
+        ],
+        vec(any::<String>(), 0..4),
+        option::of(any::<String>()),
+        vec(any::<u32>(), 0..4),
+        signature(),
+        checker(),
+        (finite_f64(), any::<u32>()),
+    )
+        .prop_map(
+            |(title, difficulty, topics, video, examples, signature, checker, limits)| Meta {
+                title,
+                difficulty,
+                topics,
+                video,
+                examples,
+                signature,
+                checker,
+                limits: Limits {
+                    time_factor: limits.0,
+                    memory_mb: limits.1,
+                },
+            },
+        )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(512))]
+
+    #[test]
+    fn meta_toml_round_trips(meta in meta()) {
+        let text = meta.to_toml();
+        let parsed = Meta::parse(&text);
+        prop_assert!(parsed.is_ok(), "{text}\n{parsed:?}");
+        prop_assert_eq!(parsed.unwrap(), meta);
+    }
+
+    #[test]
+    fn case_values_round_trip_through_json((ty, value) in typed_value()) {
+        let json = value.encode();
+        let decoded = Value::decode(&ty, &json);
+        prop_assert_eq!(decoded.as_ref(), Ok(&value), "{} as {}", json, ty);
+        prop_assert_eq!(decoded.unwrap().encode(), json.clone());
+
+        // Through the text of a case file too, which is where floats could lose bits.
+        let text = serde_json::to_string(&json).unwrap();
+        let reparsed: serde_json::Value = serde_json::from_str(&text).unwrap();
+        prop_assert_eq!(Value::decode(&ty, &reparsed), Ok(value));
+    }
+}
+
+#[test]
+fn every_leaf_type_is_generated() {
+    // The property above is only as good as its generator: make sure it reaches each leaf.
+    use proptest::strategy::ValueTree;
+    use proptest::test_runner::TestRunner;
+    let mut runner = TestRunner::deterministic();
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..500 {
+        let mut ty = value_type().new_tree(&mut runner).unwrap().current();
+        while let ValueType::List(item) = ty {
+            ty = *item;
+        }
+        seen.insert(ty.to_string());
+    }
+    assert_eq!(seen.len(), 6, "{seen:?}");
+}

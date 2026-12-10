@@ -1,0 +1,423 @@
+//! Reading a whole pack from disk, and validating it on the way.
+
+use std::fmt;
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use super::case::Case;
+use super::manifest::{Manifest, is_slug};
+use super::meta::{Checker, Meta};
+use super::statement::{defines_method, parse_hints, statement_errors};
+use super::{
+    CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SOLUTION_FILE,
+    STARTER_FILE, STATEMENT_FILE, TESTS_DIR,
+};
+
+/// One thing wrong with a pack: where, and why.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Diagnostic {
+    /// The file or directory, relative to the pack's directory
+    /// (`problems/two-sum/tests/002.json`).
+    pub path: PathBuf,
+    /// What is wrong, in one sentence; may start with `line L, column C:`.
+    pub reason: String,
+}
+
+impl fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}: {}", self.path.display(), self.reason)
+    }
+}
+
+/// A valid pack, read in full.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Pack {
+    /// `pack.toml`.
+    pub manifest: Manifest,
+    /// Every problem, sorted by slug.
+    pub problems: Vec<Problem>,
+}
+
+/// A valid problem, read in full.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Problem {
+    /// The directory name under `problems/` (`two-sum`).
+    pub slug: String,
+    /// `meta.toml`.
+    pub meta: Meta,
+    /// `problem.md`.
+    pub statement: String,
+    /// `hints.md`, one entry per `## Hint N`, trimmed.
+    pub hints: Vec<String>,
+    /// `solution.md`.
+    pub solution: String,
+    /// `reference.py`.
+    pub reference: String,
+    /// `starter.py`.
+    pub starter: String,
+    /// `check.py`, present exactly when the checker is `custom`.
+    pub check: Option<String>,
+    /// The cases in order: `cases[i]` is `tests/` [`case_file_name`]`(i + 1)`. Every case has
+    /// been checked against the signature.
+    pub cases: Vec<Case>,
+}
+
+impl Problem {
+    /// The numbers of the cases shown as examples: `meta.examples`, or the first three.
+    pub fn example_numbers(&self) -> Vec<u32> {
+        if self.meta.examples.is_empty() {
+            (1..=self.cases.len().min(3) as u32).collect()
+        } else {
+            self.meta.examples.clone()
+        }
+    }
+}
+
+/// The file name of case number `n` (from 1): `001.json`, …, `999.json`, `1000.json`.
+pub fn case_file_name(n: u32) -> String {
+    format!("{n:03}.json")
+}
+
+/// Validates the pack in `dir`, returning everything wrong with it; empty when it is valid.
+///
+/// It does not stop at the first problem: every file is checked, and each finding names its path
+/// relative to `dir`.
+pub fn validate(dir: &Path) -> Vec<Diagnostic> {
+    load(dir).err().unwrap_or_default()
+}
+
+/// Reads and validates the pack in `dir`. On failure, returns every [`Diagnostic`], sorted by path.
+pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
+    let mut loader = Loader {
+        root: dir,
+        diagnostics: Vec::new(),
+    };
+    let manifest = loader.manifest();
+    let problems = loader.problems();
+    let mut diagnostics = loader.diagnostics;
+    match (manifest, problems) {
+        (Some(manifest), Some(problems)) if diagnostics.is_empty() => {
+            Ok(Pack { manifest, problems })
+        }
+        _ => {
+            diagnostics.sort();
+            Err(diagnostics)
+        }
+    }
+}
+
+struct Loader<'a> {
+    root: &'a Path,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl Loader<'_> {
+    fn report(&mut self, path: &Path, reason: impl Into<String>) {
+        self.diagnostics.push(Diagnostic {
+            path: path.to_owned(),
+            reason: reason.into(),
+        });
+    }
+
+    /// Reads a required file, reporting it when missing or unreadable.
+    fn read(&mut self, path: &Path) -> Option<String> {
+        match fs::read_to_string(self.root.join(path)) {
+            Ok(text) => Some(text),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                self.report(path, "missing");
+                None
+            }
+            Err(e) => {
+                self.report(path, format!("cannot read: {e}"));
+                None
+            }
+        }
+    }
+
+    /// Reads an optional file; `None` when it does not exist.
+    fn read_optional(&mut self, path: &Path) -> Option<String> {
+        if self.root.join(path).exists() {
+            self.read(path)
+        } else {
+            None
+        }
+    }
+
+    /// The sorted entry names of a required directory.
+    fn list(&mut self, path: &Path) -> Option<Vec<String>> {
+        let entries = match fs::read_dir(self.root.join(path)) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                self.report(path, "missing");
+                return None;
+            }
+            Err(e) => {
+                self.report(path, format!("cannot read: {e}"));
+                return None;
+            }
+        };
+        let mut names = Vec::new();
+        for entry in entries {
+            match entry {
+                Ok(entry) => match entry.file_name().into_string() {
+                    Ok(name) => names.push(name),
+                    Err(name) => self.report(&path.join(&name), "the file name is not valid UTF-8"),
+                },
+                Err(e) => self.report(path, format!("cannot read: {e}")),
+            }
+        }
+        names.sort();
+        Some(names)
+    }
+
+    fn manifest(&mut self) -> Option<Manifest> {
+        let path = Path::new(PACK_FILE);
+        let text = self.read(path)?;
+        let manifest = match Manifest::parse(&text) {
+            Ok(manifest) => manifest,
+            Err(e) => {
+                self.report(path, toml_reason(&text, &e));
+                return None;
+            }
+        };
+        for reason in manifest.errors() {
+            self.report(path, reason);
+        }
+        let dir_name = self
+            .root
+            .canonicalize()
+            .ok()
+            .and_then(|dir| dir.file_name().map(|n| n.to_string_lossy().into_owned()));
+        if let Some(dir_name) = dir_name
+            && dir_name != manifest.name
+        {
+            self.report(
+                path,
+                format!(
+                    "name `{}` differs from the pack's directory name `{dir_name}`",
+                    manifest.name
+                ),
+            );
+        }
+        Some(manifest)
+    }
+
+    fn problems(&mut self) -> Option<Vec<Problem>> {
+        let dir = Path::new(PROBLEMS_DIR);
+        let names = self.list(dir)?;
+        if names.is_empty() {
+            self.report(dir, "has no problems");
+        }
+        let mut problems = Vec::new();
+        let mut complete = true;
+        for name in names {
+            let path = dir.join(&name);
+            if !self.root.join(&path).is_dir() {
+                self.report(
+                    &path,
+                    "not a directory; problems/ holds one directory per problem",
+                );
+                complete = false;
+            } else if !is_slug(&name) {
+                self.report(
+                    &path,
+                    "the directory name is not a slug (lowercase letters, digits and single hyphens)",
+                );
+                complete = false;
+            } else {
+                match self.problem(&path, name) {
+                    Some(problem) => problems.push(problem),
+                    None => complete = false,
+                }
+            }
+        }
+        complete.then_some(problems)
+    }
+
+    fn problem(&mut self, dir: &Path, slug: String) -> Option<Problem> {
+        let before = self.diagnostics.len();
+
+        let meta_path = dir.join(META_FILE);
+        let meta = self
+            .read(&meta_path)
+            .and_then(|text| match Meta::parse(&text) {
+                Ok(meta) => Some(meta),
+                Err(e) => {
+                    self.report(&meta_path, toml_reason(&text, &e));
+                    None
+                }
+            });
+        if let Some(meta) = &meta {
+            for reason in meta.errors() {
+                self.report(&meta_path, reason);
+            }
+        }
+
+        let statement_path = dir.join(STATEMENT_FILE);
+        let statement = self.read(&statement_path);
+        for reason in statement
+            .as_deref()
+            .map(statement_errors)
+            .unwrap_or_default()
+        {
+            self.report(&statement_path, reason);
+        }
+
+        let hints_path = dir.join(HINTS_FILE);
+        let hints = self
+            .read(&hints_path)
+            .and_then(|text| match parse_hints(&text) {
+                Ok(hints) => Some(hints),
+                Err(reason) => {
+                    self.report(&hints_path, reason);
+                    None
+                }
+            });
+
+        let solution_path = dir.join(SOLUTION_FILE);
+        let solution = self.read(&solution_path);
+        if solution.as_deref().is_some_and(|s| s.trim().is_empty()) {
+            self.report(&solution_path, "is empty");
+        }
+
+        let python = |loader: &mut Self, file: &str| {
+            let path = dir.join(file);
+            let source = loader.read(&path)?;
+            if let Some(meta) = &meta
+                && let Err(reason) =
+                    defines_method(&source, &meta.signature.class, &meta.signature.method)
+            {
+                loader.report(&path, reason);
+            }
+            Some(source)
+        };
+        let reference = python(self, REFERENCE_FILE);
+        let starter = python(self, STARTER_FILE);
+
+        let check_path = dir.join(CHECK_FILE);
+        let check = self.read_optional(&check_path);
+        if let Some(meta) = &meta {
+            let custom = meta.checker == Checker::Custom;
+            if custom && check.is_none() && !self.root.join(&check_path).exists() {
+                self.report(&check_path, "missing; the `custom` checker needs it");
+            } else if !custom && check.is_some() {
+                self.report(
+                    &check_path,
+                    format!(
+                        "present, but the checker is `{}`; only `custom` uses check.py",
+                        meta.checker.kind()
+                    ),
+                );
+            }
+        }
+
+        let cases = self.cases(&dir.join(TESTS_DIR), meta.as_ref());
+
+        if let (Some(meta), Some(cases)) = (&meta, &cases) {
+            for &n in &meta.examples {
+                if n == 0 || n as usize > cases.len() {
+                    self.report(
+                        &meta_path,
+                        format!(
+                            "examples lists case {n}, but there are {} cases",
+                            cases.len()
+                        ),
+                    );
+                }
+            }
+        }
+
+        if self.diagnostics.len() > before {
+            return None;
+        }
+        Some(Problem {
+            slug,
+            meta: meta?,
+            statement: statement?,
+            hints: hints?,
+            solution: solution?,
+            reference: reference?,
+            starter: starter?,
+            check,
+            cases: cases?,
+        })
+    }
+
+    /// Reads `tests/`: `001.json`, `002.json`, … numbered from 1 without gaps.
+    fn cases(&mut self, dir: &Path, meta: Option<&Meta>) -> Option<Vec<Case>> {
+        let names = self.list(dir)?;
+        let mut numbered = Vec::new();
+        for name in names {
+            let path = dir.join(&name);
+            let number = name
+                .strip_suffix(".json")
+                .filter(|n| n.len() >= 3 && n.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|n| n.parse::<u32>().ok());
+            let Some(number) = number else {
+                self.report(
+                    &path,
+                    "not a case file; cases are named NNN.json (001.json, …)",
+                );
+                continue;
+            };
+            if name != case_file_name(number) {
+                self.report(
+                    &path,
+                    format!("case {number} should be named {}", case_file_name(number)),
+                );
+                continue;
+            }
+            let Some(text) = self.read(&path) else {
+                continue;
+            };
+            let case = match Case::parse(&text) {
+                Ok(case) => case,
+                Err(e) => {
+                    self.report(
+                        &path,
+                        format!("not a case ({{\"args\": [...], \"expected\": ...}}): {e}"),
+                    );
+                    continue;
+                }
+            };
+            if let Some(meta) = meta
+                && let Err(reason) = case.decode(meta)
+            {
+                self.report(&path, reason);
+            }
+            numbered.push((number, case));
+        }
+        if numbered.is_empty() {
+            self.report(dir, "has no cases");
+            return None;
+        }
+        let mut cases = Vec::with_capacity(numbered.len());
+        for (number, case) in numbered {
+            let wanted = cases.len() as u32 + 1;
+            if number != wanted {
+                self.report(
+                    &dir.join(case_file_name(wanted)),
+                    "missing; cases are numbered from 001 without gaps",
+                );
+                return None;
+            }
+            cases.push(case);
+        }
+        Some(cases)
+    }
+}
+
+/// A TOML error as one line: `line L, column C: message`.
+fn toml_reason(text: &str, error: &toml::de::Error) -> String {
+    let message = error.message().trim();
+    match error.span() {
+        Some(span) => {
+            let before = &text[..span.start.min(text.len())];
+            let line = before.matches('\n').count() + 1;
+            let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
+            format!("line {line}, column {column}: {message}")
+        }
+        None => message.to_owned(),
+    }
+}
