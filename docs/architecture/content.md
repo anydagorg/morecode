@@ -204,8 +204,10 @@ checker kind: `kind = "exact"` with `tolerance = 0.5` is an error.
 #### Types
 
 ```
-value  := int | float | bool | str | ListNode | TreeNode | list[value]
-return := value | None
+value  := int | float | bool | str | ListNode | TreeNode
+        | CyclicListNode | RandomListNode | GraphNode | list[value]
+param  := value | TreeNode in <param>
+return := param | None
 ```
 
 | Type | JSON in a case | Notes |
@@ -217,17 +219,72 @@ return := value | None
 | `list[T]` | `[…]` | nests: `list[list[int]]`, `list[ListNode]` |
 | `ListNode` | `[1, 2, 3]` | the values from head to tail; `[]` is `None` |
 | `TreeNode` | `[1, null, 2, 3]` | level order, `null` for a missing child; `[]` is `None`; trailing `null`s are dropped |
+| `CyclicListNode` | `{"values": [3, 2, 0, -4], "pos": 1}` | a `ListNode` whose tail links back to the node at index `pos`; `[1, 2]` (or `"pos": -1`) has no cycle |
+| `RandomListNode` | `[[7, null], [13, 0]]` | `[val, random]` per node, head to tail; `random` is the index of the node it points to, or `null`; `[]` is `None` |
+| `GraphNode` | `[[2, 4], [1, 3], [2, 4], [1, 3]]` | an adjacency list: entry `i` (from 1) lists the values of node `i`'s neighbours, in order, and node `i`'s value is `i`; the method gets node 1; `[]` is `None` |
+| `TreeNode in <param>` | `5` | a node of the `TreeNode` parameter `<param>`, written as its value: exactly one of that tree's nodes has it |
 | `None` | | return type only, for in-place methods |
 
 A tree's root cannot be `null`, and a missing node has no children written: every present node opens
 two child slots, every entry fills one, and an entry with no open slot is an error. Trailing `null`s
 are allowed and dropped on reading, before that check: `[1, null, null, null]` is the tree `[1]`.
 
+#### Node identity
+
+Four problems of NeetCode 150 depend on which node is which, not only on the values: Linked List
+Cycle, Copy List with Random Pointer, Clone Graph and Lowest Common Ancestor of a BST. The last four
+types above carry that, each inside its own argument, so a case is still `args` and `expected`.
+
+- **`CyclicListNode`** is a `ListNode` whose tail may link back to an earlier node, as LeetCode's
+  `head` with `pos`. `pos` is `-1` or an index of `values`; an empty list has no cycle. Only this
+  type takes a cycle: a plain `ListNode` stays acyclic, so no other problem's reference meets one.
+- **`RandomListNode`** is a linked list whose nodes also have `random`. Every `random` is `null` or
+  an index of the list (`0` to `len - 1`).
+- **`GraphNode`** is a graph given by its node 1. Every neighbour is a value from 1 to the number of
+  nodes, and every node must be reachable from node 1 (the method gets nothing else). Edges may be
+  one-way, repeated or self-loops; Clone Graph's cases are undirected, simple and connected.
+  A returned graph must start at the copy of node 1, and its neighbour lists are compared in
+  order under `exact`. A clone of an undirected graph need not keep that order, so Clone Graph
+  itself uses a `custom` checker that compares each node's neighbours as a set (the fixture keeps
+  `exact`, as its reference keeps the order).
+- **`TreeNode in <param>`** is a node of another argument: `<param>` names a parameter of type
+  `TreeNode`, and the value written must be that of exactly one node of the tree given in the same
+  case. As the return type, the method returns a node of that tree, and `expected` is its value.
+  It is a parameter's or the return's type, never inside a `list[…]`.
+
+`RandomListNode` and `GraphNode` are both the class `Node` to the solution, as on LeetCode, so one
+signature cannot use both. A **returned** value of either is a copy: the harness rejects it, as a
+wrong answer, when it shares a node with an argument, and a returned `TreeNode in <param>` when it
+is not a node of that tree ([`judge.md`](judge.md#node-identity)). In Python, a solution gets
+`ListNode` for `CyclicListNode`, `Node(x, next=None, random=None)` for `RandomListNode`,
+`Node(val=0, neighbors=None)` for `GraphNode`, and the `TreeNode` itself for `TreeNode in <param>`.
+
+```toml
+# Lowest Common Ancestor of a BST
+[signature]
+method = "lowestCommonAncestor"
+returns = "TreeNode in root"
+params = [
+  { name = "root", type = "TreeNode" },
+  { name = "p", type = "TreeNode in root" },
+  { name = "q", type = "TreeNode in root" },
+]
+```
+
+```json
+{"args": [[6, 2, 8, 0, 4, 7, 9, null, null, 3, 5], 2, 8], "expected": 6}
+```
+
+The fixture pack [`crates/morecode-judge/tests/fixtures/node-identity/`](../../crates/morecode-judge/tests/fixtures/node-identity/)
+has a problem per type, and `tests/node_identity.rs` runs their references through the judge.
+
 **Canonical form.** A value may be written more than one way; it has one canonical form, which is
 what `Value::encode` writes and what `pack::load` stores:
 
 - a `float` has a fractional part or an exponent: `[1, 2]` as `list[float]` is `[1.0, 2.0]`;
-- a `TreeNode` has no trailing `null`s: `[1, 2, null]` is `[1, 2]`.
+- a `TreeNode` has no trailing `null`s: `[1, 2, null]` is `[1, 2]`;
+- a `CyclicListNode` without a cycle is the array of its values: `{"values": [1, 2], "pos": -1}` is
+  `[1, 2]`, and one with a cycle is the object, `values` then `pos`.
 
 So a harness's output can be compared with a stored `expected` as JSON. Reading any spelling and
 writing it gives the canonical form, and writing a value and reading it back gives the same value
@@ -304,7 +361,8 @@ def expected(args, after, returned):   # optional
 
 Every value is plain Python decoded from canonical JSON: `int`, `float`, `bool`, `str`, `None`,
 `list` and `dict`. A `ListNode` is the list of its values and a `TreeNode` its level-order list, as
-in a case file: `check.py` never sees node objects. A float JSON cannot hold (a NaN or an infinity
+in a case file, and so are the node-identity types (a `CyclicListNode` with a cycle is a `dict`, a
+`TreeNode in <param>` an `int`): `check.py` never sees node objects. A float JSON cannot hold (a NaN or an infinity
 the method returned) arrives as that `float`; NaN compares unequal to everything, so test with
 `math.isclose` or `math.isnan` rather than `abs(a - b) > tol`, which a NaN passes.
 
@@ -461,7 +519,7 @@ or outside the problem's directory is a finding of the Markdown file that names 
 pack.toml: name `example` differs from the pack's directory name `other`
 problems/two-sum/hints.md: missing
 problems/two-sum/problem.md: image `tree.png`: missing
-problems/two-sum/meta.toml: line 13, column 29: unknown type `integer` (expected int, float, bool, str, ListNode, TreeNode or list[T])
+problems/two-sum/meta.toml: line 13, column 29: unknown type `integer` (expected int, float, bool, str, ListNode, TreeNode, CyclicListNode, RandomListNode, GraphNode, list[T] or TreeNode in <param>)
 problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums, target)
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
 ```
@@ -484,6 +542,7 @@ pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
+| `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

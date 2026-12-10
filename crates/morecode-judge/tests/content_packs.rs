@@ -98,7 +98,14 @@ fn run_reference(runtime: &Runtime, problem: &Problem) -> Vec<String> {
     for (result, case) in report.cases.iter().zip(&problem.cases) {
         let n = result.case + 1;
         let (output, after) = match &result.outcome {
-            Outcome::Ok { output, after } => (output, after.as_deref().unwrap_or(&[])),
+            Outcome::Ok {
+                rejected: Some(why),
+                ..
+            } => {
+                failures.push(format!("{slug}: case {n}: the harness rejected it: {why}"));
+                continue;
+            }
+            Outcome::Ok { output, after, .. } => (output, after.as_deref().unwrap_or(&[])),
             Outcome::Exception(error) => {
                 failures.push(format!("{slug}: case {n} raised {error:?}"));
                 continue;
