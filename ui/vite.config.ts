@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   // Relative asset paths, so one build works at `/` and under `morecode://`. Routes are in the hash.
   base: "./",
-  // `themes/` and `docs/api/` are at the repository root.
+  // `themes/` is at the repository root.
   server: { fs: { allow: [".."] } },
   test: { environment: "jsdom", setupFiles: ["src/test/setup.ts"] },
 });
