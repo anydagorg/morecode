@@ -1,0 +1,1 @@
+{"args": ["aabbbccc", "a*b*c*"], "expected": true}
