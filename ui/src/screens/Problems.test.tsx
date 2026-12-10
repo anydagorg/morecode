@@ -2,9 +2,10 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "../App";
-import { createApi, type Schemas } from "../api/client";
+import { createApi } from "../api/client";
 import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
+import { thousand } from "../test/problems";
 
 async function open(path = "/problems", mock = createMockApi()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -167,53 +168,6 @@ test("says so when the list cannot be loaded, and loads it again", async () => {
   mock.on("GET /api/problems", () => json(mock.data.problems));
   await click(chip("Try again"));
   await screen.findByRole("table");
-});
-
-function thousand(): Schemas["ProblemSummary"][] {
-  const words = ["Binary", "Tree", "Sum", "Window", "Median", "Path", "Merge", "Interval"];
-  const word = (i: number) => words[i % words.length] ?? "";
-  return Array.from({ length: 1000 }, (_, i) => ({
-    slug: `problem-${i}`,
-    pack: "starter",
-    title: `${word(i)} ${word(i * 7 + 3)} ${i}`,
-    difficulty: (["easy", "medium", "hard"] as const)[i % 3] ?? "easy",
-    topics: [word(i * 3)],
-    status: (["todo", "attempted", "solved"] as const)[i % 3] ?? "todo",
-    starred: i % 11 === 0,
-    best_runtime_ns: i % 3 === 2 ? i * 1000 : null,
-  }));
-}
-
-test("with 1,000 problems, draws only the rows in view and a keystroke takes under 16 ms", async () => {
-  const mock = createMockApi();
-  mock.data.problems = thousand();
-  await open("/problems", mock);
-  const rows = () => document.querySelectorAll(".mc-row").length;
-  expect(screen.getByText("1000 of 1000 problems")).toBeTruthy();
-  expect(rows()).toBeLessThan(60);
-
-  // Typing and erasing: lists that change entirely, and ones that barely do.
-  const typed = ["m", "me", "med", "medi", "media", "median", "media", "medi", "med", "me", "m"];
-  const keys = [...typed, "", "t", "tr", "tre", "tree", "tree ", "tree s", "tree ", "tree", ""];
-  const box = searchBox();
-  const times: number[] = [];
-  // The first round only warms the code up.
-  for (const round of [0, 1, 2]) {
-    for (const value of keys) {
-      const before = performance.now();
-      await act(async () => fireEvent.change(box, { target: { value } }));
-      if (round > 0) times.push(performance.now() - before);
-      expect(rows()).toBeLessThan(60);
-    }
-  }
-  /*
-   * The other test files and the machine's neighbours only ever add time, so the lower quartile is
-   * what is closest to the keystroke's own cost. jsdom and React's development build are slower
-   * than the app; drawing all 1,000 rows would take hundreds of milliseconds.
-   */
-  const typical = times.sort((a, b) => a - b)[Math.floor(times.length / 4)] ?? Number.NaN;
-  console.info(`keystroke over 1,000 problems: ${typical.toFixed(1)} ms`);
-  expect(typical).toBeLessThan(16);
 });
 
 test("the arrows reach rows that are not drawn yet", async () => {
