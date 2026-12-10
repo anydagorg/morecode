@@ -24,10 +24,12 @@ MoreCode ships its own CPython 3.12 and ruff and never uses the host's (D4).
 (glibc); ruff is the static musl build. Each checksum is copied from the publisher's own checksum
 file for that release (`SHA256SUMS`, `sha256.sum`).
 
-`scripts/fetch-runtime.sh` downloads, checks and unpacks them. It is a build and development step;
-nothing at run time uses the network. Running it again changes nothing, and an archive whose checksum
-is wrong is never unpacked. `--arch x86_64|aarch64` fetches the other architecture into
-`runtime-<arch>/`; `--dest` chooses the directory. CI caches `runtime/`, keyed on `runtime.lock`.
+`scripts/fetch-runtime.sh` downloads, checks and unpacks them, then precompiles the Python standard
+library. It is a build and development step; nothing at run time uses the network. Running it again
+changes nothing, an archive whose checksum is wrong is never unpacked, and nothing is compiled until
+every checksum has held. `--arch x86_64|aarch64` fetches the other architecture into
+`runtime-<arch>/`; `--dest` chooses the directory. CI caches `runtime/`, keyed on `runtime.lock` and
+the script.
 
 ```
 runtime/
@@ -35,7 +37,27 @@ runtime/
   ruff/ruff
 ```
 
-To move to a new release, change the version, checksum and URL of all the component's lines.
+To move to a new release, change the version, checksum and URL of all the component's lines. Both
+`python` lines name the same version.
+
+### Precompiled standard library
+
+A run is `python -B` in a read-only sandbox, so it never writes a `.pyc`: whatever `fetch-runtime.sh`
+did not compile is compiled from source on every run. Precompiling took an empty harness run from
+about 125 ms to 30 ms (median, i5-8300H) and adds 10 MB to the runtime. Only optimisation level 0 is
+compiled, the one the judge runs Python at (no `-O`).
+
+The `.pyc` files are **`unchecked-hash`** ones (PEP 552). The default kind records the source's mtime
+and is ignored when it differs, and the runtime is copied into the AppImage and the Docker image,
+which need not keep mtimes. `checked-hash` would survive that too, but reads and hashes each source on
+every import to catch edits, and these sources never change: a new release replaces `python/`
+whole. So editing a standard library `.py` in `runtime/` has no effect until it is compiled again
+(delete `runtime/python/.morecode-pyc` and run the script).
+
+`pip` (`site-packages`), `ensurepip`, `idlelib`, `lib2to3`, `pydoc_data`, `tkinter` and `turtledemo`
+are not compiled, which saves 8 MB; they still import, from source. For another architecture, the
+script downloads this machine's pinned Python as well and compiles with it, as bytecode does not
+depend on the architecture.
 
 ### Resolution
 

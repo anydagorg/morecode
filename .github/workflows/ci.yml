@@ -57,9 +57,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: runtime
-          key: runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime.lock') }}
+          key: runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime.lock', 'scripts/fetch-runtime.sh') }}
 
-      - name: Fetch the bundled runtime # checks runtime.lock's SHA-256; a no-op on a cache hit
+      - name: Fetch the bundled runtime # checks runtime.lock's SHA-256 and precompiles; a no-op on a cache hit
         run: scripts/fetch-runtime.sh
 
       - name: Run the fast tier

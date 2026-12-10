@@ -1,6 +1,6 @@
 //! `submissions` and `submission_cases`: every Run and Submit, with the result of each case.
 
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{OptionalExtension, Row, Transaction, params};
 
 use super::Store;
 use super::error::{Result, StoreError};
@@ -98,63 +98,75 @@ fn history_of_all_sql() -> String {
     format!("SELECT {SUBMISSION_COLUMNS} FROM submissions ORDER BY id DESC LIMIT ?1")
 }
 
+/// Insert a submission and its cases inside `tx`; returns its id.
+pub(super) fn insert_in(
+    tx: &Transaction<'_>,
+    new: &NewSubmission,
+    cases: &[CaseResult],
+    now: i64,
+) -> Result<i64> {
+    if new
+        .ref_ratio
+        .is_some_and(|ratio| !ratio.is_finite() || ratio < 0.0)
+    {
+        return Err(StoreError::Invalid {
+            field: "ref_ratio",
+            reason: "must be a finite number, not negative",
+        });
+    }
+    // `-0.0 + 0.0` is `0.0`: what SQLite would read back anyway.
+    let ref_ratio = new.ref_ratio.map(|ratio| ratio + 0.0);
+    tx.execute(
+        "INSERT INTO submissions (slug, language, mode, code, verdict, passed, total, \
+         runtime_ns, memory_kb, ref_ratio, error, created_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+        params![
+            new.slug,
+            new.language,
+            new.mode,
+            new.code,
+            new.verdict,
+            new.passed,
+            new.total,
+            new.runtime_ns,
+            new.memory_kb,
+            ref_ratio,
+            new.error,
+            now,
+        ],
+    )?;
+    let id = tx.last_insert_rowid();
+    let mut insert = tx.prepare_cached(
+        "INSERT INTO submission_cases (submission, case_index, name, verdict, time_ns, \
+         memory_kb, input, expected, output, stderr) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+    )?;
+    for (index, case) in cases.iter().enumerate() {
+        insert.execute(params![
+            id,
+            index as i64,
+            case.name,
+            case.verdict,
+            case.time_ns,
+            case.memory_kb,
+            case.input,
+            case.expected,
+            case.output,
+            case.stderr,
+        ])?;
+    }
+    Ok(id)
+}
+
 impl Store {
     /// Record a submission and its cases in one transaction; returns its id.
     /// Ids only grow, so id order is the order submissions were recorded in.
+    ///
+    /// This leaves `progress` alone: a finished run is recorded with
+    /// [`Store::record_submission`].
     pub fn insert_submission(&self, new: &NewSubmission, cases: &[CaseResult]) -> Result<i64> {
-        if new
-            .ref_ratio
-            .is_some_and(|ratio| !ratio.is_finite() || ratio < 0.0)
-        {
-            return Err(StoreError::Invalid {
-                field: "ref_ratio",
-                reason: "must be a finite number, not negative",
-            });
-        }
-        // `-0.0 + 0.0` is `0.0`: what SQLite would read back anyway.
-        let ref_ratio = new.ref_ratio.map(|ratio| ratio + 0.0);
         let tx = self.write()?;
-        tx.execute(
-            "INSERT INTO submissions (slug, language, mode, code, verdict, passed, total, \
-             runtime_ns, memory_kb, ref_ratio, error, created_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
-            params![
-                new.slug,
-                new.language,
-                new.mode,
-                new.code,
-                new.verdict,
-                new.passed,
-                new.total,
-                new.runtime_ns,
-                new.memory_kb,
-                ref_ratio,
-                new.error,
-                self.now_ms(),
-            ],
-        )?;
-        let id = tx.last_insert_rowid();
-        {
-            let mut insert = tx.prepare(
-                "INSERT INTO submission_cases (submission, case_index, name, verdict, time_ns, \
-                 memory_kb, input, expected, output, stderr) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-            )?;
-            for (index, case) in cases.iter().enumerate() {
-                insert.execute(params![
-                    id,
-                    index as i64,
-                    case.name,
-                    case.verdict,
-                    case.time_ns,
-                    case.memory_kb,
-                    case.input,
-                    case.expected,
-                    case.output,
-                    case.stderr,
-                ])?;
-            }
-        }
+        let id = insert_in(&tx, new, cases, self.now_ms())?;
         tx.commit()?;
         Ok(id)
     }
