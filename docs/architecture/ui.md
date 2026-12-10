@@ -54,6 +54,54 @@ no filter, and filters in the page, so a keystroke needs no request. `problems/f
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/workspace/<slug>`.
 
+## Workspace
+
+`#/workspace/<slug>`: `screens/Workspace.tsx` with its parts in `screens/workspace/`. It loads the
+problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/drafts/{slug}`,
+`/api/problems/{slug}/time`); a failure is an error state with Try again.
+
+- **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
+  move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
+  scrolls.
+- **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and Submissions
+  (`Submissions.tsx`, empty until #21). A hidden panel stays mounted, so its folds are kept.
+- **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
+  an image online is a link, any other shows its alternative text. Web links open outside the app;
+  links within the text do nothing, as the hash holds the app's route. The video is a link with the
+  problem's title, and plain text while the browser says it is offline.
+- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state, the
+  timer, Reset (asks first) and Format. #21 adds Run and Submit there, and its console under the
+  editor; the editor's handle gives the code (`code()`).
+- **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
+  Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
+  300 lines under 16 ms.
+- **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
+  (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
+  from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
+
+### The draft is never dropped
+
+`drafts.ts` keeps one `DraftSaver` for each problem for as long as the page lives:
+
+- A change is sent 500 ms after the typing stops, one request at a time, and at once when the window
+  is hidden, the problem is left or the page closes.
+- A failed save is sent again after 1, 2, 4, then every 8 s, whether or not the problem is still on
+  screen; the header says "Not saved" with **Retry now**. A refusal that would only be repeated
+  (such as `too_large`) waits for the next edit.
+- What the server does not have yet is also kept in `localStorage` (`morecode.draft.<slug>`), for a
+  window closed before it could be sent. At the next visit it wins over the server's draft, unless
+  that draft was changed since by another client (the CLI, MCP). In the desktop app the page's origin
+  is always `morecode://app`; a browser on another port does not see it, and has only the request
+  sent as the page closed.
+- Reset is `DELETE /api/drafts/{slug}`, through the same queue. In the editor it can be undone.
+
+### The timer
+
+`Timer.tsx` counts while the problem is open and the window is visible (`visibilitychange`), and
+adds the seconds with `POST /api/problems/{slug}/time` every 10 s, when the window is hidden and when
+the problem is left. Seconds the server did not take go with the next send. A gap of more than 5 s
+between two ticks (the machine slept) is not counted.
+
 ## Settings
 
 `screens/Settings.tsx` reads `GET /api/settings` and `GET /api/machine` together, so the limits are
