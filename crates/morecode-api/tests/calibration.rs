@@ -222,11 +222,15 @@ async fn a_submitted_reference_has_a_ratio_and_a_quadratic_trap_is_a_time_limit(
     let detail = server.read(&format!("/api/submissions/{id}")).await;
     let ratio = detail["ref_ratio"].as_f64().expect("compared");
     assert!(ratio > 0.2 && ratio < 5.0, "{ratio}");
+    assert_eq!(finished["ref_ratio"], detail["ref_ratio"], "{finished}");
+    let listed = server.read(&format!("/api/submissions?slug={slug}")).await;
+    assert_eq!(listed[0]["ref_ratio"], detail["ref_ratio"], "{listed}");
 
     let finished = server
         .finish("/api/submissions", slug, QUADRATIC_TRAP)
         .await;
     assert_eq!(finished["verdict"], "time_limit", "{finished}");
+    assert_eq!(finished["ref_ratio"], Value::Null);
     // Far below the ten seconds of an untimed problem.
     assert!(finished["cpu_time_ns"].as_u64().unwrap_or(0) < 5_000_000_000);
     assert_eq!(reference_time(&server, slug), Some(kept), "timed once");
@@ -236,6 +240,7 @@ async fn a_submitted_reference_has_a_ratio_and_a_quadratic_trap_is_a_time_limit(
 
     // A Run is compared with nothing.
     let finished = server.finish("/api/runs", "two-sum", TWO_SUM).await;
+    assert_eq!(finished["ref_ratio"], Value::Null);
     let id = finished["submission"].as_i64().unwrap();
     let detail = server.read(&format!("/api/submissions/{id}")).await;
     assert_eq!(detail["ref_ratio"], Value::Null);
