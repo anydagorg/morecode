@@ -34,3 +34,8 @@ unsafe_code = "deny"
 dbg_macro = "warn"
 todo = "warn"
 undocumented_unsafe_blocks = "warn"
+
+# SQLite is C: unoptimised it is several times slower, and the catalog's search budget is tested in
+# a debug build.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3

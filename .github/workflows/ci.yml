@@ -57,9 +57,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: runtime
-          key: runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime.lock') }}
+          key: runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime.lock', 'scripts/fetch-runtime.sh') }}
 
-      - name: Fetch the bundled runtime # checks runtime.lock's SHA-256; a no-op on a cache hit
+      - name: Fetch the bundled runtime # checks runtime.lock's SHA-256 and precompiles; a no-op on a cache hit
         run: scripts/fetch-runtime.sh
 
       # Every sandbox layer but the separate uid, so its tests run rather than skip:
@@ -85,6 +85,9 @@ jobs:
 
       - name: Run the fast tier
         run: scripts/checks.sh
+
+      - name: Check the search budget in a release build # the 5 ms budget applies to release builds
+        run: cargo test --release --locked -p morecode-core --test catalog_performance
 
       - name: Show the sandbox's layers
         if: always()

@@ -4,15 +4,16 @@
 //! made by a different layout ([`INDEX_VERSION`]), all of them are dropped and created empty, and
 //! the catalog fills them again. No user table refers to them.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
 use super::Store;
 use super::error::Result;
+use super::search::fold;
 
 /// The layout of the index tables. Bump it to rebuild them on the next open.
-const INDEX_VERSION: i64 = 2;
+const INDEX_VERSION: i64 = 3;
 
 const OBJECTS: &[(&str, &str)] = &[
     ("table", "index_meta"),
@@ -39,6 +40,8 @@ CREATE TABLE problems (
     pack        TEXT NOT NULL,
     position    INTEGER NOT NULL,
     title       TEXT NOT NULL,
+    title_folded TEXT NOT NULL,
+    topic_list  TEXT NOT NULL,
     difficulty  TEXT NOT NULL CHECK (difficulty IN ('easy', 'medium', 'hard')),
     limits      TEXT NOT NULL,
     hash        TEXT NOT NULL
@@ -153,7 +156,8 @@ impl Store {
         tx.execute_batch("DELETE FROM problem_topics; DELETE FROM problems;")?;
         {
             let mut problem = tx.prepare(&format!(
-                "INSERT INTO problems ({PROBLEM_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
+                "INSERT INTO problems ({PROBLEM_COLUMNS}, title_folded, topic_list) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
             ))?;
             let mut topic =
                 tx.prepare("INSERT OR IGNORE INTO problem_topics (slug, topic) VALUES (?1, ?2)")?;
@@ -165,7 +169,9 @@ impl Store {
                     p.title,
                     p.difficulty,
                     p.limits,
-                    p.hash
+                    p.hash,
+                    fold(&p.title),
+                    topic_list(&p.topics)
                 ])?;
                 for name in &p.topics {
                     topic.execute(params![p.slug, name])?;
@@ -241,8 +247,15 @@ impl Store {
     }
 }
 
+/// The topics as the search reads them back: a JSON array, sorted, without duplicates. It repeats
+/// `problem_topics`, so that listing needs no query per problem.
+fn topic_list(topics: &[String]) -> String {
+    let topics: BTreeSet<&str> = topics.iter().map(String::as_str).collect();
+    serde_json::Value::from_iter(topics).to_string()
+}
+
 /// Each word becomes a quoted prefix term, so no input is read as an FTS5 operator.
-fn fts_query(text: &str) -> Option<String> {
+pub(crate) fn fts_query(text: &str) -> Option<String> {
     let terms: Vec<String> = text
         .split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
