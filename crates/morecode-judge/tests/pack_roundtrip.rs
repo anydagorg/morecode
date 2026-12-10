@@ -13,6 +13,12 @@ fn finite_f64() -> impl Strategy<Value = f64> {
     any::<f64>().prop_filter("JSON and TOML values here are finite", |x| x.is_finite())
 }
 
+/// Any string, control characters included (newlines, tabs, NUL, DEL…), which `any::<String>()`
+/// never generates: TOML and JSON must escape them.
+fn text() -> impl Strategy<Value = String> {
+    vec(any::<char>(), 0..16).prop_map(String::from_iter)
+}
+
 /// Every signature type: the leaves and `list[T]` nested up to three deep.
 fn value_type() -> impl Strategy<Value = ValueType> {
     prop_oneof![
@@ -56,7 +62,7 @@ fn value_of(ty: &ValueType) -> BoxedStrategy<Value> {
         ValueType::Int => any::<i64>().prop_map(Value::Int).boxed(),
         ValueType::Float => finite_f64().prop_map(Value::Float).boxed(),
         ValueType::Bool => any::<bool>().prop_map(Value::Bool).boxed(),
-        ValueType::Str => any::<String>().prop_map(Value::Str).boxed(),
+        ValueType::Str => text().prop_map(Value::Str).boxed(),
         ValueType::List(item) => vec(value_of(item), 0..4).prop_map(Value::List).boxed(),
         ValueType::ListNode => vec(any::<i64>(), 0..8).prop_map(Value::ListNode).boxed(),
         ValueType::TreeNode => vec(option::of(any::<i64>()), 0..24)
@@ -130,14 +136,14 @@ fn checker() -> impl Strategy<Value = Checker> {
 
 fn meta() -> impl Strategy<Value = Meta> {
     (
-        any::<String>(),
+        text(),
         prop_oneof![
             Just(Difficulty::Easy),
             Just(Difficulty::Medium),
             Just(Difficulty::Hard)
         ],
-        vec(any::<String>(), 0..4),
-        option::of(any::<String>()),
+        vec(text(), 0..4),
+        option::of(text()),
         vec(any::<u32>(), 0..4),
         signature(),
         checker(),
