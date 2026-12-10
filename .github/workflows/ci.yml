@@ -86,6 +86,10 @@ jobs:
           echo "MORECODE_REQUIRE_SANDBOX=full" >> "$GITHUB_ENV"
 
       - name: Run the fast tier
+        env:
+          # Nothing else runs on this runner, so a cancel must take under 200 ms: without this the
+          # tests give it longer on a machine that looks busy.
+          MORECODE_REQUIRE_CANCEL_BUDGET: "1"
         run: scripts/checks.sh
 
       - name: Check the search budget in a release build # the 5 ms budget applies to release builds
