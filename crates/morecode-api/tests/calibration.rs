@@ -203,8 +203,8 @@ async fn a_busy_calibration_is_redone_at_the_next_start_and_never_replaces_an_id
     let end: Value = answer
         .text
         .lines()
-        .filter_map(|line| line.strip_prefix("data:"))
-        .last()
+        .rev()
+        .find_map(|line| line.strip_prefix("data:"))
         .map(|data| serde_json::from_str(data.trim()).unwrap())
         .unwrap();
     if std::fs::read_to_string("/proc/stat").is_err() {
