@@ -198,9 +198,8 @@ run: it is returned in `skipped` with the reason, and stays stored.
 
 ### What the doors expose
 
-None of these has a route, command or tool yet: #16 (API), #23 (CLI) and #24 (MCP) add them and mark
-`docs/parity.json`. A route should answer "unknown problem" itself (`Catalog::problem`) where the
-function takes only a slug.
+The [routes](api.md) are built on these; #23 (CLI) and #24 (MCP) add the other two doors. A route
+answers "unknown problem" itself (`Catalog::contains`) where the function takes only a slug.
 
 | `parity.json` feature | Functions in `progress` |
 |---|---|
@@ -210,7 +209,7 @@ function takes only a slug.
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
-| none yet | `add_time_spent`, `time_spent`, in whole seconds, saturating |
+| `time` | `add_time_spent`, `time_spent`, in whole seconds, saturating |
 
 ## Calibration
 
@@ -276,11 +275,11 @@ limit beyond the v1 files above. cgroup v1 is read only at the controller's moun
 v1 container; a process in a nested v1 cgroup on a host is not limited by it. `cpu_limited_by_cgroup()`
 and `memory_limited_by_cgroup()` say whether a cgroup lowered the value, for the machine page.
 
-**For the runner (#9):** a CPU quota is a share of time, not a set of CPUs, so a quota-limited
+**Pinning:** `Machine::pins_runs()` is true only when the affinity mask leaves out online CPUs
+(`cpus_narrowed_by_affinity`, a cpuset) and no CPU quota applies. A CPU quota is a share of time, not a set of CPUs, so a quota-limited
 container keeps the lowest ids of its mask. Two containers on one host, each with `--cpus 2` and
 no cpuset, both assign runs to CPUs 0 and 1: pinning to the assigned cores would make them
-compete for the same two CPUs while the others idle. Pin only when the mask itself was narrowed
-(a cpuset), or not at all under a quota.
+compete for the same two CPUs while the others idle.
 
 - `max_workers` = cores.
 - `max_memory_mb` = memory − 2048 (`SYSTEM_RESERVE_MB`), at least 1024 (`MIN_MAX_MEMORY_MB`),

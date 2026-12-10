@@ -8,6 +8,7 @@
 
 mod hash;
 mod locations;
+mod scaffold;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -19,6 +20,7 @@ use morecode_judge::pack::{self, Case, Checker, Limits, Signature};
 
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
+pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 
 use crate::store::{IndexProblem, Store, StoreError};
 
@@ -289,6 +291,21 @@ impl Catalog {
     /// The directories this catalog loads.
     pub fn dirs(&self) -> &PackDirs {
         &self.dirs
+    }
+
+    /// Whether a pack has `slug`, as of the last load; no file is read.
+    pub fn contains(&self, slug: &str) -> bool {
+        self.slugs.contains_key(slug)
+    }
+
+    /// How many problems the last load listed.
+    pub fn len(&self) -> usize {
+        self.slugs.len()
+    }
+
+    /// Whether the last load listed no problem.
+    pub fn is_empty(&self) -> bool {
+        self.slugs.is_empty()
     }
 
     /// The problems that pass `query`, with the user's progress on each.

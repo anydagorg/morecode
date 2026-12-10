@@ -1,5 +1,7 @@
 //! The command line. Every command calls an HTTP route; none reads the store.
 
+use std::net::{IpAddr, Ipv4Addr};
+
 use clap::{CommandFactory, Parser, Subcommand};
 
 /// Practise coding interview problems offline.
@@ -12,6 +14,18 @@ pub struct Cli {
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Serve the app and its API, until stopped.
+    Serve {
+        /// The port; 0 picks a free one.
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// The address to listen on.
+        #[arg(long, default_value_t = IpAddr::V4(Ipv4Addr::LOCALHOST))]
+        host: IpAddr,
+        /// Allow an address that other machines can reach (for Docker).
+        #[arg(long)]
+        allow_remote: bool,
+    },
     /// Check this machine: which sandbox layers work, and why the others do not.
     Doctor,
 }
