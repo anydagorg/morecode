@@ -4,16 +4,27 @@ import { createMemoryRouter } from "react-router";
 import { describe, expect, test } from "vitest";
 import { App } from "../App";
 import { createApi, type Schemas } from "../api/client";
-import { createMockApi, refuse } from "../api/mock";
+import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
 import { formatMb, perRun } from "./Settings";
 
 function open(mock = createMockApi()) {
+  // The machine is answered late, as on a busy machine, so every test waits for the screen's data.
+  mock.on("GET /api/machine", async () => {
+    await new Promise((done) => setTimeout(done, 30));
+    return json(mock.data.machine);
+  });
   const router = createMemoryRouter(routes, { initialEntries: ["/settings"] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
   return mock;
 }
+
+/**
+ * Waits for the loaded screen. The title is on the loading screen too, so it proves nothing: the
+ * heading of a section that only exists once both reads have answered does.
+ */
+const loaded = () => screen.findByRole("heading", { level: 2, name: "This machine" });
 
 const slider = (name: string) => screen.getByRole<HTMLInputElement>("slider", { name });
 const save = () => screen.getByRole<HTMLButtonElement>("button", { name: "Save limits" });
@@ -21,7 +32,7 @@ const theme = () => document.documentElement.dataset.theme;
 
 test("the sliders stop at the machine's limits", async () => {
   open();
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   expect(slider("Workers").max).toBe("8");
   expect(slider("Workers").min).toBe("1");
   expect(slider("Memory budget").min).toBe("256");
@@ -31,7 +42,7 @@ test("the sliders stop at the machine's limits", async () => {
 
 test("the sentence follows the sliders, and save stays off until something changed", async () => {
   open();
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   expect(save().disabled).toBe(true);
   fireEvent.change(slider("Workers"), { target: { value: "2" } });
   expect(screen.getByText("Up to 2 runs at once, 1.0 GB each.")).toBeTruthy();
@@ -40,7 +51,7 @@ test("the sentence follows the sliders, and save stays off until something chang
 
 test("saves only the limits that changed, and shows the server's answer", async () => {
   const mock = open();
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   fireEvent.change(slider("Workers"), { target: { value: "6" } });
   fireEvent.click(save());
   await waitFor(() => expect(mock.data.settings.workers).toBe(6));
@@ -53,7 +64,7 @@ test("a refusal from the API is shown inline, and nothing is saved", async () =>
   mock.on("PATCH /api/settings", () =>
     refuse(422, "invalid_workers", "Workers must be from 1 to the 8 cores here."),
   );
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   fireEvent.change(slider("Workers"), { target: { value: "8" } });
   fireEvent.click(save());
   expect(await screen.findByRole("alert")).toBeTruthy();
@@ -63,7 +74,7 @@ test("a refusal from the API is shown inline, and nothing is saved", async () =>
 
 test("picking a theme applies it and saves it", async () => {
   const mock = open();
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   fireEvent.click(screen.getByRole("radio", { name: /^Paper dark/ }));
   await waitFor(() => expect(mock.data.settings.theme).toBe("paper-dark"));
   expect(theme()).toBe("paper-dark");
@@ -72,7 +83,7 @@ test("picking a theme applies it and saves it", async () => {
 test("a theme the server refuses goes back to the one before", async () => {
   const mock = open();
   mock.on("PATCH /api/settings", () => refuse(422, "invalid_theme", "No such theme."));
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   const before = theme();
   fireEvent.click(screen.getByRole("radio", { name: /^Paper dark/ }));
   expect(await screen.findByRole("alert")).toBeTruthy();
@@ -82,7 +93,7 @@ test("a theme the server refuses goes back to the one before", async () => {
 
 test("the machine's sandbox and load are shown", async () => {
   open();
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   expect(screen.getByText("Full: every layer is on.")).toBeTruthy();
   expect(screen.getByText("bubblewrap")).toBeTruthy();
   expect(screen.getByText("0 running, 0 waiting, 0 MB reserved")).toBeTruthy();
@@ -119,7 +130,7 @@ function heldCalibration(mock: ReturnType<typeof createMockApi>) {
 
 test("shows the machine's speed and when it was calibrated", async () => {
   const mock = open();
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   expect(screen.getByText(/1\.25×/)).toBeTruthy();
   const at = mock.data.machine.calibration?.calibrated_at ?? 0;
   expect(screen.getByText(when(at))).toBeTruthy();
@@ -130,7 +141,7 @@ test("says when the machine was never calibrated", async () => {
   const mock = createMockApi();
   mock.data.machine.calibration = null;
   open(mock);
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   expect(screen.getByText("Never calibrated.")).toBeTruthy();
   expect(recalibrate().disabled).toBe(false);
 });
@@ -139,7 +150,7 @@ test("says when the calibration is from another runtime", async () => {
   const mock = createMockApi();
   mock.data.machine.calibration = { speed_factor: 1, calibrated_at: 0, current: false };
   open(mock);
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   expect(screen.getByText(STALE)).toBeTruthy();
 });
 
@@ -147,7 +158,7 @@ test("Recalibrate calls the calibration route and shows the new speed", async ()
   const mock = createMockApi();
   mock.data.machine.calibration = null;
   open(mock);
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   fireEvent.click(recalibrate());
   expect(await screen.findByText("Calibrated: 3 problems timed.")).toBeTruthy();
   expect(mock.requests).toContain("POST /api/machine/calibration");
@@ -160,7 +171,7 @@ test("a calibration's progress is shown while it runs, then what could not be ti
   const mock = createMockApi();
   const calibration = heldCalibration(mock);
   open(mock);
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   fireEvent.click(recalibrate());
   expect(recalibrate().disabled).toBe(true);
   await waitFor(() => expect(mock.requests).toContain("POST /api/machine/calibration"));
@@ -190,7 +201,7 @@ test.each(["cancelled", "failed"] as const)("a %s calibration says why", async (
   const mock = createMockApi();
   const calibration = heldCalibration(mock);
   open(mock);
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   fireEvent.click(recalibrate());
   await waitFor(() => expect(mock.requests).toContain("POST /api/machine/calibration"));
   calibration.send({
@@ -210,7 +221,7 @@ test("a stream that ends too early, and a refusal, are shown", async () => {
   const mock = createMockApi();
   const calibration = heldCalibration(mock);
   open(mock);
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   fireEvent.click(recalibrate());
   await waitFor(() => expect(mock.requests).toContain("POST /api/machine/calibration"));
   calibration.close();
@@ -225,7 +236,7 @@ test("a stream that ends too early, and a refusal, are shown", async () => {
 
 test("says so when the new speed cannot be read after a calibration", async () => {
   const mock = open();
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   mock.on("GET /api/machine", () => refuse(500, "internal_error", "The store is busy."));
   fireEvent.click(recalibrate());
   expect((await screen.findByRole("alert")).textContent).toBe(
@@ -237,7 +248,7 @@ test("leaving the screen stops reading the calibration", async () => {
   const mock = createMockApi();
   const calibration = heldCalibration(mock);
   open(mock);
-  await screen.findByRole("heading", { level: 1, name: "Settings" });
+  await loaded();
   fireEvent.click(recalibrate());
   await waitFor(() => expect(mock.requests).toContain("POST /api/machine/calibration"));
   calibration.send({ event: "queued" });
