@@ -156,7 +156,7 @@
       "id": "calibrate",
       "what": "Measure the machine's speed again",
       "status": "planned",
-      "landed": ["cli"],
+      "landed": ["rest", "cli"],
       "rest": ["POST /api/machine/calibration"],
       "cli": ["calibrate"],
       "mcp": ["calibrate_machine"]

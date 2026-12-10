@@ -229,6 +229,8 @@ pub fn serve_with(
         eprintln!("morecode: left out of the catalog: {left_out}");
     }
     let token = Token::generate().map_err(io_error("make a token"))?;
+    // Queued before any request is taken, so that no run starts ahead of it.
+    state.calibrate_if_needed();
 
     let done = runtime.block_on(run(&config, state, token, timing.backup_check, ready));
     // Whatever still runs on the blocking pool must not hold the process open.

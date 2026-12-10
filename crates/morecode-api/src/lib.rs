@@ -5,6 +5,7 @@
 
 mod auth;
 mod backups;
+mod calibration;
 mod error;
 mod events;
 mod routes;

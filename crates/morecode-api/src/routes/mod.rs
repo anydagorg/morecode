@@ -58,6 +58,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(progress::star, progress::unstar))
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
+        .routes(routes!(machine::calibrate))
         .routes(routes!(meta::health))
         .routes(routes!(meta::openapi))
 }

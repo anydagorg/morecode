@@ -75,6 +75,28 @@ fn answer(info: &ServerInfo, request: &str, body: &str, token: Option<&str>) -> 
     reply
 }
 
+/// Queues a run and returns its id.
+fn queue(info: &ServerInfo, path: &str, body: &str) -> u64 {
+    let reply = answer(info, &format!("POST {path}"), body, Some(&info.token));
+    assert!(reply.starts_with("HTTP/1.1 202"), "{reply}");
+    let json = &reply[reply.find("\r\n\r\n").unwrap() + 4..];
+    let queued: serde_json::Value = serde_json::from_str(json.trim()).unwrap();
+    queued["id"].as_u64().unwrap()
+}
+
+/// Waits until nothing is queued or running.
+fn wait_until_idle(info: &ServerInfo) {
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        let reply = answer(info, "GET /api/machine", "", Some(&info.token));
+        if reply.contains("\"queued\":0,\"running\":0") {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{reply}");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+}
+
 fn failed(output: Output, saying: &str) {
     assert!(!output.status.success());
     let said = String::from_utf8_lossy(&output.stderr);
@@ -125,11 +147,12 @@ fn serve_writes_a_private_server_json_and_stops_cleanly_with_a_run_going() {
     failed(second, "already running");
     assert_eq!(ServerInfo::read(&home).unwrap(), Some(info.clone()));
 
-    // A run that would go on for a while, and someone following it.
+    // A run that would go on for a while, and someone following it. It waits for the start-up
+    // calibration.
     let body = r#"{"slug":"two-sum","code":"import time\nclass Solution:\n    def twoSum(self, nums, target):\n        time.sleep(15)\n"}"#;
-    let reply = answer(&info, "POST /api/runs", body, Some(&info.token));
-    assert!(reply.starts_with("HTTP/1.1 202"), "{reply}");
-    let mut events = BufReader::new(send(&info, "GET /api/runs/1/events", "", Some(&info.token)));
+    let id = queue(&info, "/api/submissions", body);
+    let path = format!("GET /api/runs/{id}/events");
+    let mut events = BufReader::new(send(&info, &path, "", Some(&info.token)));
     let mut line = String::new();
     while !line.starts_with("event: started") {
         line.clear();
@@ -149,6 +172,28 @@ fn serve_writes_a_private_server_json_and_stops_cleanly_with_a_run_going() {
     assert!(status.success(), "{status}");
     assert!(stopping.elapsed() < Duration::from_secs(10));
     assert_eq!(ServerInfo::read(&home).unwrap(), None);
+}
+
+#[test]
+fn only_the_first_start_on_a_data_directory_calibrates() {
+    if !has_runtime() {
+        return;
+    }
+    let tmp = TempDir::new().unwrap();
+    let body = r#"{"slug":"two-sum","code":""}"#;
+    // The calibration is a job like a run, so it takes the first id.
+    for first_run in [2, 1] {
+        let mut server = start(tmp.path());
+        wait_until_idle(&server.info);
+        assert_eq!(queue(&server.info, "/api/runs", body), first_run);
+        wait_until_idle(&server.info);
+        let kill = Command::new("kill")
+            .args(["-TERM", &server.info.pid.to_string()])
+            .status()
+            .unwrap();
+        assert!(kill.success());
+        assert!(server.child.wait().unwrap().success());
+    }
 }
 
 #[test]

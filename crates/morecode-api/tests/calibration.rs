@@ -1,0 +1,266 @@
+//! Calibration through the server: at start-up, on demand, the limits runs get from it and the
+//! ratio a submission records. These measure time, so they take a lock and run one at a time.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::time::{Duration, Instant};
+
+use axum::http::{Method, StatusCode};
+use common::{ASLEEP, Server, TWO_SUM, parse_events, server, starter_pack};
+use morecode_core::calibration;
+use morecode_core::store::{DataDir, Store};
+use morecode_judge::calibration::{Calibration, ReferenceTime};
+use serde_json::{Value, json};
+use tokio::sync::{Mutex, MutexGuard};
+
+const QUADRATIC_TRAP: &str = "class Solution:
+    def trap(self, height):
+        water = 0
+        for i, h in enumerate(height):
+            water += min(max(height[: i + 1]), max(height[i:])) - h
+        return water
+";
+
+async fn alone() -> MutexGuard<'static, ()> {
+    static LOCK: Mutex<()> = Mutex::const_new(());
+    LOCK.lock().await
+}
+
+async fn idle(server: &Server) {
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while server.state.is_busy() {
+        assert!(Instant::now() < deadline, "still busy");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+
+fn store(server: &Server) -> Store {
+    Store::open(DataDir::new(server.data.path())).unwrap()
+}
+
+fn stored(server: &Server) -> Option<Calibration> {
+    calibration::load(&store(server)).unwrap()
+}
+
+fn reference_time(server: &Server, slug: &str) -> Option<ReferenceTime> {
+    calibration::reference(&store(server), slug).unwrap()
+}
+
+/// Queues the start-up calibration, as `serve` does, and waits for it.
+async fn start_up(server: &Server) -> bool {
+    let state = server.state.clone();
+    let queued = tokio::task::spawn_blocking(move || state.calibrate_if_needed())
+        .await
+        .unwrap();
+    idle(server).await;
+    queued
+}
+
+fn starter_problems() -> usize {
+    std::fs::read_dir(starter_pack().join("problems"))
+        .unwrap()
+        .count()
+}
+
+#[tokio::test]
+async fn the_first_start_calibrates_and_the_next_does_not_until_the_runtime_changes() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    assert_eq!(stored(&server), None);
+    assert!(start_up(&server).await, "an empty data directory");
+    let first = stored(&server).expect("kept");
+    assert_eq!(first.problems.len(), starter_problems());
+
+    let server = server.restart();
+    assert!(!start_up(&server).await, "it is current");
+    assert_eq!(stored(&server), Some(first.clone()));
+
+    // As left by another version of the bundled Python.
+    let mut old = first.clone();
+    old.environment.runtime = "3.11.0 (another build)".to_owned();
+    old.problems = BTreeMap::new();
+    calibration::save(&store(&server), &old).unwrap();
+    let server = server.restart();
+    assert!(start_up(&server).await, "another runtime");
+    let redone = stored(&server).unwrap();
+    assert_eq!(redone.environment, first.environment);
+    assert_eq!(redone.problems.len(), starter_problems());
+}
+
+#[tokio::test]
+async fn calibrating_on_demand_reports_progress_and_takes_every_worker() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    // A run holds one of two workers; the calibration needs both, so it waits.
+    let two = server
+        .request(Method::PATCH, "/api/settings", Some(json!({"workers": 2})))
+        .await;
+    assert_eq!(two.status, StatusCode::OK, "{}", two.text);
+    let run = server.queue("/api/submissions", "two-sum", ASLEEP).await;
+    let follow = server.request(Method::POST, "/api/machine/calibration", None);
+    let cancel = async {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while server.read("/api/machine").await["load"]["queued"] != 1 {
+            assert!(Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        // Asked again while one waits: no second job.
+        let state = server.state.clone();
+        tokio::task::spawn_blocking(move || state.calibrate_if_needed())
+            .await
+            .unwrap();
+        assert_eq!(server.read("/api/machine").await["load"]["queued"], 1);
+        let path = format!("/api/runs/{run}");
+        let answer = server.request(Method::DELETE, &path, None).await;
+        assert_eq!(answer.status, StatusCode::NO_CONTENT);
+    };
+    let (answer, ()) = tokio::join!(follow, cancel);
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    assert!(
+        answer.headers["content-type"]
+            .to_str()
+            .unwrap()
+            .starts_with("text/event-stream")
+    );
+
+    let events: Vec<(String, Value)> = answer
+        .text
+        .split("\n\n")
+        .filter_map(|block| {
+            let field = |name: &str| block.lines().find_map(|line| line.strip_prefix(name));
+            let data = serde_json::from_str(field("data:")?.trim()).unwrap();
+            Some((field("event:")?.trim().to_owned(), data))
+        })
+        .collect();
+    for (name, data) in &events {
+        assert_eq!(data["event"], name.as_str());
+    }
+    assert_eq!(events[0].0, "queued", "{events:?}");
+    let steps: Vec<u64> = events
+        .iter()
+        .filter(|(name, _)| name == "progress")
+        .map(|(_, data)| {
+            assert_eq!(data["total"], starter_problems() + 1);
+            data["done"].as_u64().unwrap()
+        })
+        .collect();
+    assert!(!steps.is_empty(), "{events:?}");
+    assert!(steps.is_sorted(), "{steps:?}");
+    let (name, end) = events.last().unwrap();
+    assert_eq!(name, "finished");
+    assert_eq!(end["outcome"], "calibrated", "{end}");
+    assert_eq!(end["timed"], starter_problems());
+    assert_eq!(end["failed"], json!([]));
+    assert_eq!(end["error"], Value::Null);
+    assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
+    assert!(stored(&server).is_some());
+
+    // The settings neither show it nor take it.
+    let settings = server.read("/api/settings").await;
+    let mut keys: Vec<&str> = settings
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(keys, ["memory_budget_mb", "theme", "workers"]);
+    for key in ["calibration", "reference_time.two-sum"] {
+        let answer = server
+            .request(Method::PATCH, "/api/settings", Some(json!({key: 1})))
+            .await;
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
+    }
+}
+
+#[tokio::test]
+async fn a_submitted_reference_has_a_ratio_and_a_quadratic_trap_is_a_time_limit() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    // No calibration: the run times the reference itself, and keeps the time.
+    let slug = "trapping-rain-water";
+    assert_eq!(reference_time(&server, slug), None);
+    let reference = std::fs::read_to_string(
+        starter_pack()
+            .join("problems")
+            .join(slug)
+            .join("reference.py"),
+    )
+    .unwrap();
+    let finished = server.finish("/api/submissions", slug, &reference).await;
+    assert_eq!(finished["verdict"], "accepted", "{finished}");
+    let kept = reference_time(&server, slug).expect("timed and kept");
+
+    let id = finished["submission"].as_i64().unwrap();
+    let detail = server.read(&format!("/api/submissions/{id}")).await;
+    let ratio = detail["ref_ratio"].as_f64().expect("compared");
+    assert!(ratio > 0.2 && ratio < 5.0, "{ratio}");
+
+    let finished = server
+        .finish("/api/submissions", slug, QUADRATIC_TRAP)
+        .await;
+    assert_eq!(finished["verdict"], "time_limit", "{finished}");
+    // Far below the ten seconds of an untimed problem.
+    assert!(finished["cpu_time_ns"].as_u64().unwrap_or(0) < 5_000_000_000);
+    assert_eq!(reference_time(&server, slug), Some(kept), "timed once");
+    let id = finished["submission"].as_i64().unwrap();
+    let detail = server.read(&format!("/api/submissions/{id}")).await;
+    assert_eq!(detail["ref_ratio"], Value::Null);
+
+    // A Run is compared with nothing.
+    let finished = server.finish("/api/runs", "two-sum", TWO_SUM).await;
+    let id = finished["submission"].as_i64().unwrap();
+    let detail = server.read(&format!("/api/submissions/{id}")).await;
+    assert_eq!(detail["ref_ratio"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_changed_reference_is_timed_again() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    let created = server
+        .post("/api/problems", json!({"slug": "mine"}))
+        .await
+        .json();
+    let dir = std::path::PathBuf::from(created["path"].as_str().unwrap());
+    let code = std::fs::read_to_string(dir.join("reference.py")).unwrap();
+
+    server.finish("/api/runs", "mine", &code).await;
+    let first = reference_time(&server, "mine").expect("timed");
+    std::fs::write(dir.join("reference.py"), format!("{code}\n# edited\n")).unwrap();
+    server.finish("/api/runs", "mine", &code).await;
+    let second = reference_time(&server, "mine").expect("timed again");
+    assert_ne!(first.key, second.key);
+}
+
+#[tokio::test]
+async fn a_shutdown_ends_a_waiting_calibrations_stream() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    let run = server.queue("/api/submissions", "two-sum", ASLEEP).await;
+    let follow = server.request(Method::POST, "/api/machine/calibration", None);
+    let stop = async {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        while server.read("/api/machine").await["load"]["queued"] != 1 {
+            assert!(Instant::now() < deadline);
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        server.state.shut_down();
+    };
+    let (answer, ()) = tokio::join!(follow, stop);
+    assert!(
+        answer.text.contains("\"outcome\":\"cancelled\""),
+        "{}",
+        answer.text
+    );
+    let events = parse_events(&server.get(&format!("/api/runs/{run}/events")).await.text);
+    assert_eq!(events.last().unwrap().data["verdict"], "cancelled");
+    assert_eq!(stored(&server), None);
+
+    let answer = server
+        .request(Method::POST, "/api/machine/calibration", None)
+        .await;
+    assert_eq!(answer.status, StatusCode::SERVICE_UNAVAILABLE);
+    assert_eq!(answer.code(), "shutting_down");
+}
