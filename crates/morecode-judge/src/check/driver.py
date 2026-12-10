@@ -14,8 +14,22 @@ import traceback
 CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "check.py")
 
 
+NON_FINITE = {"NaN": float("nan"), "Infinity": float("inf"), "-Infinity": float("-inf")}
+
+
+def floats(obj):
+    """The harness writes a float JSON cannot hold as {"float": "NaN"} (or "Infinity",
+    "-Infinity"); check.py gets the float itself. No case value is an object, so nothing else
+    looks like that."""
+    if len(obj) == 1:
+        tag = obj.get("float")
+        if isinstance(tag, str) and tag in NON_FINITE:
+            return NON_FINITE[tag]
+    return obj
+
+
 def judge():
-    request = json.loads(sys.stdin.buffer.read())
+    request = json.loads(sys.stdin.buffer.read(), object_hook=floats)
     spec = importlib.util.spec_from_file_location("check", CHECK)
     module = importlib.util.module_from_spec(spec)
     sys.modules["check"] = module
