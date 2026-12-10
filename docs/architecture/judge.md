@@ -52,3 +52,72 @@ names no runtime, resolution fails there rather than quietly using another Pytho
 won. If none does, the error names each place and what was wrong with it. `root()` is absolute with
 symlinks resolved, so it can be bind-mounted as it is. `Locations` holds what resolution reads
 (variable, binary path, checkout), so tests pass their own instead of changing the process's.
+
+## Checkers
+
+`morecode_judge::check::check(problem, case, observed, runner)` judges one case. `observed` is what
+the harness saw: `output`, the return value (`null` for none), and `after`, the arguments after the
+call. It returns `Verdict::Pass`, `Verdict::Fail(reason)` or a `CheckError`; an error means the case
+could not be judged and says nothing about the answer. Checkers run no user code.
+
+Values are compared as canonical JSON (`content.md`), so the case and the output must both be in that
+form. `pack::load` puts the cases in it; a case from anywhere else goes through `Case::canonical`.
+
+| `kind` | Passes when |
+|---|---|
+| `exact` | `output` equals `expected` as JSON: `1`, `1.0` and `true` are three values |
+| `unordered` | both are lists with the same items the same number of times; each item is compared exactly |
+| `unordered-nested` | as `unordered`, after sorting the items of each inner list; only that one level |
+| `float` | as `exact`, except that where `expected` holds a float, `output` may be any number within `tolerance` of it, or within `tolerance × abs(expected)` when `relative` (so an expected `0.0` then accepts only zero) |
+| `in-place` | `after[i]` equals `expected` as JSON, `i` being the named parameter's position; `output` is ignored |
+| `custom` | `check.py` returns `None` |
+
+**NaN and infinity.** JSON has neither, and a pack cannot expect them. Whatever the harness writes in
+an `output` for a non-finite float is therefore not a number to any checker: it is never within a
+tolerance, and only equals the same JSON.
+
+### Reasons
+
+One line, naming the first thing wrong. Values are written as JSON and cut at 60 characters.
+
+| Checker | Reason |
+|---|---|
+| `exact`, `float` | `expected 2, got 3` |
+| | `at [1][0]: expected 2, got 3` |
+| | `expected 3 items, got 2` |
+| | `expected 3 items, got 2; first difference at [0]: expected 1, got 4` |
+| `float` | `at [1]: expected 3.0, got 3.5 (tolerance 1e-5)`; `(relative tolerance 0.01)` when `relative` |
+| `unordered`, `unordered-nested` | `missing 2; unexpected 4` |
+| | `expected 3 items, got 2; missing 3` |
+| `in-place` | `` `nums` after the call: at [1]: expected 2, got 3 `` |
+| `custom` | the string `check.py` returned, or `check.py rejected the answer` when it is empty |
+
+An item quoted by `unordered-nested` is as it was written, not as sorted.
+
+### Running `check.py`
+
+The `custom` checker does not start processes itself. It builds a `CheckJob` and hands it to the
+caller's `CheckRunner`, which owns the isolation and the limits: the judge runs it in the sandbox
+(D6), and the crate's tests run it with the bundled Python directly, on trusted fixtures.
+
+| `CheckJob` | What the runner does |
+|---|---|
+| `files` | writes `check_driver.py` and `check.py`, by name, into a directory of their own |
+| `args` | runs the bundled Python there with `-I -B check_driver.py` |
+| `stdin` | writes the request to standard input |
+
+It returns a `CheckRun`: `results`, everything written on file descriptor 3, and `exit`, which is
+`Ok` only for exit code 0 and otherwise says how the process ended.
+
+The request is one JSON object, `{"args": [...], "after": [...], "returned": ..., "expected": ...}`.
+The driver imports `check.py`, calls `check` (`content.md` has the contract) and writes one JSON line
+on **file descriptor 3**, so nothing printed can pass for a verdict:
+
+```
+{"verdict": "pass"}
+{"verdict": "fail", "reason": "..."}
+{"verdict": "error", "message": "ValueError: boom (check.py line 2)"}
+```
+
+`fail` is a wrong answer. `error` is a `CheckError::Script`, and so is a process that did not exit
+with code 0, or a file descriptor 3 holding anything but exactly one such line.
