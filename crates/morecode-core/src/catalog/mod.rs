@@ -1,10 +1,11 @@
 //! The catalog: loads the packs, fills the store's index from them, and lists and reads problems.
 //!
-//! [`Catalog::load`] reads the bundled pack and every user pack. An invalid problem is left out
+//! [`Catalog::load`] reads every bundled pack and every user pack. An invalid problem is left out
 //! and reported in [`Catalog::diagnostics`]; the rest of its pack still loads. A slug is unique
-//! across packs, because the user's progress is kept by slug: the bundled pack wins, then the user
-//! packs in the order of their names. [`Catalog::reload`] reads again the packs whose files
-//! changed. See `docs/architecture/catalog.md`.
+//! across packs, because the user's progress is kept by slug: the first pack to have it wins, in
+//! the order `starter`, the other bundled packs by directory name, the user packs by directory
+//! name. [`Catalog::reload`] reads again the packs whose files changed. See
+//! `docs/architecture/catalog.md`.
 
 mod hash;
 mod locations;
@@ -12,6 +13,7 @@ mod scaffold;
 mod sets;
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -220,8 +222,12 @@ impl Catalog {
         let mut known = std::mem::take(&mut self.packs);
         let mut read = Vec::new();
         let mut packs = Vec::new();
-        let user = user_packs(&self.dirs.user, &mut diagnostics);
-        for dir in self.dirs.bundled.iter().cloned().chain(user) {
+        let bundled = match &self.dirs.bundled {
+            Some(dir) => bundled_packs(dir, &mut diagnostics),
+            None => Vec::new(),
+        };
+        let user = pack_dirs(&self.dirs.user, "user", &mut diagnostics);
+        for dir in bundled.into_iter().chain(user) {
             // Hashed before it is read: an edit in between shows up at the next reload.
             let hash = hash::pack_hash(&dir);
             let same = known.iter().position(|p| p.dir == dir && p.hash == hash);
@@ -234,6 +240,7 @@ impl Catalog {
             });
         }
 
+        let starter = self.dirs.bundled.as_ref().map(|d| d.join(BUNDLED_PACK));
         let mut slugs = BTreeMap::new();
         let mut taken_by: BTreeMap<&str, &str> = BTreeMap::new();
         let mut rows = Vec::new();
@@ -246,8 +253,8 @@ impl Catalog {
                     reason,
                 });
             };
-            let bundled = self.dirs.bundled.as_ref() == Some(&pack.dir);
-            if !bundled && self.dirs.bundled.is_some() && pack.name == BUNDLED_PACK {
+            let impostor = starter.as_ref().is_some_and(|dir| *dir != pack.dir);
+            if impostor && pack.name == BUNDLED_PACK {
                 report(
                     PathBuf::new(),
                     format!(
@@ -443,9 +450,18 @@ fn read_problem(origin: &Origin, slug: &str) -> Result<pack::Problem, CatalogErr
     })
 }
 
-/// The directories under `user`, by name, leaving out hidden entries and plain files.
-fn user_packs(user: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
-    let listed = fs::read_dir(user).and_then(|entries| {
+/// The packs under `bundled`: `starter` first, then the others by directory name.
+fn bundled_packs(bundled: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
+    let mut dirs = pack_dirs(bundled, "bundled", diagnostics);
+    // A stable sort, so the others stay in the order of their names.
+    dirs.sort_by_key(|dir| dir.file_name() != Some(OsStr::new(BUNDLED_PACK)));
+    dirs
+}
+
+/// The directories under `parent`, by name, leaving out hidden entries and plain files. `kind`
+/// names the packs in the diagnostic for a `parent` that cannot be listed.
+fn pack_dirs(parent: &Path, kind: &str, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
+    let listed = fs::read_dir(parent).and_then(|entries| {
         entries
             .map(|entry| entry.map(|entry| entry.file_name()))
             .collect::<io::Result<Vec<_>>>()
@@ -455,9 +471,9 @@ fn user_packs(user: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
         Err(error) => {
             if error.kind() != io::ErrorKind::NotFound {
                 diagnostics.push(Diagnostic {
-                    pack_dir: user.to_owned(),
+                    pack_dir: parent.to_owned(),
                     path: PathBuf::new(),
-                    reason: format!("cannot read the user packs: {error}"),
+                    reason: format!("cannot read the {kind} packs: {error}"),
                 });
             }
             return Vec::new();
@@ -467,7 +483,7 @@ fn user_packs(user: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
     names.sort();
     names
         .into_iter()
-        .map(|name| user.join(name))
+        .map(|name| parent.join(name))
         .filter(|dir| dir.is_dir())
         .collect()
 }

@@ -1,0 +1,11 @@
+title = "Find the Duplicate Number"
+difficulty = "Medium"
+topics = ["Linked List"]
+video = "https://www.youtube.com/watch?v=wjYnzkAhcNk"
+
+[signature]
+method = "findDuplicate"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]

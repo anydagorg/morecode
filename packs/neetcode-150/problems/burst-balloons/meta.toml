@@ -1,0 +1,11 @@
+title = "Burst Balloons"
+difficulty = "Hard"
+topics = ["2-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=VFskby7lUbw"
+
+[signature]
+method = "maxCoins"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]

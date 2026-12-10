@@ -1,0 +1,12 @@
+title = "Edit Distance"
+difficulty = "Medium"
+topics = ["2-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=XYi2-LPrwm4"
+
+[signature]
+method = "minDistance"
+returns = "int"
+params = [
+  { name = "word1", type = "str" },
+  { name = "word2", type = "str" },
+]

@@ -1,0 +1,12 @@
+title = "Longest Repeating Character Replacement"
+difficulty = "Medium"
+topics = ["Sliding Window"]
+video = "https://www.youtube.com/watch?v=gqXU1UyA8pk"
+
+[signature]
+method = "characterReplacement"
+returns = "int"
+params = [
+  { name = "s", type = "str" },
+  { name = "k", type = "int" },
+]

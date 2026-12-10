@@ -79,6 +79,15 @@ pub fn starter_pack() -> PathBuf {
         .expect("packs/starter")
 }
 
+/// A bundled packs directory that holds the starter pack alone, so that the tests' counts do not
+/// move with what else `packs/` ships.
+fn starter_only() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/starter-only")
+        .canonicalize()
+        .expect("testdata/starter-only")
+}
+
 pub struct Server {
     pub data: TempDir,
     pub state: AppState,
@@ -93,7 +102,7 @@ pub fn server() -> Option<Server> {
 fn open(data: TempDir, judge: Arc<Judge>) -> Server {
     let dir = DataDir::new(data.path());
     let packs = PackDirs {
-        bundled: Some(starter_pack()),
+        bundled: Some(starter_only()),
         user: dir.packs_dir(),
     };
     let state = AppState::new(dir, packs, Machine::new([0, 1], 8192), judge).unwrap();

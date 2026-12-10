@@ -1,0 +1,11 @@
+title = "Longest Increasing Path in a Matrix"
+difficulty = "Hard"
+topics = ["2-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=wCc_nd-GiEc"
+
+[signature]
+method = "longestIncreasingPath"
+returns = "int"
+params = [
+  { name = "matrix", type = "list[list[int]]" },
+]

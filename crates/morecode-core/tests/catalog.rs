@@ -22,20 +22,26 @@ fn reasons(diagnostics: &[Diagnostic]) -> Vec<String> {
 }
 
 #[test]
-fn the_bundled_starter_pack_loads_in_its_order() {
+fn the_checkouts_packs_load_with_starter_in_its_order() {
     let world = World::new();
-    let starter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/starter");
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let dirs = PackDirs {
-        bundled: Some(starter),
+        bundled: Some(packs),
         user: world.user(),
     };
     let catalog = Catalog::load(dirs, &world.store).unwrap();
 
+    // Nothing that ships is left out, such as a slug two packs share.
     assert_eq!(catalog.diagnostics(), []);
     let all = world.search(&catalog, &SearchQuery::default());
-    assert_eq!(all.len(), 18);
-    assert_eq!(all[0].slug, "two-sum");
-    assert_eq!(all[17].slug, "rotate-image");
+    let starter: Vec<&str> = all
+        .iter()
+        .filter(|p| p.pack == "starter")
+        .map(|p| p.slug.as_str())
+        .collect();
+    assert_eq!(starter.len(), 18);
+    assert_eq!(starter[0], "two-sum");
+    assert_eq!(starter[17], "rotate-image");
     for problem in &all {
         let detail = catalog.get(&world.store, &problem.slug).unwrap().unwrap();
         assert_eq!(&detail.summary, problem);
@@ -158,6 +164,89 @@ fn the_bundled_pack_wins_a_slug_and_keeps_its_name() {
     assert!(found[0].starts_with("problems/shared: skipped: the pack `starter`"));
     assert!(found[1].starts_with("problems/mine: skipped: the pack `local`"));
     assert!(found[2].contains("belongs to the bundled pack"));
+}
+
+#[test]
+fn every_bundled_pack_loads_starter_first_then_by_name_before_the_user_packs() {
+    let world = World::new();
+    // The names are such that load order is not alphabetical order.
+    let alpha = write_pack(
+        &world.bundled(),
+        "alpha",
+        &[spec("shared", "From Alpha"), spec("both", "From Alpha")],
+    );
+    let starter = write_pack(
+        &world.bundled(),
+        "starter",
+        &[spec("shared", "From Starter")],
+    );
+    let aaa = write_pack(
+        &world.user(),
+        "aaa",
+        &[
+            spec("shared", "From User"),
+            spec("both", "From User"),
+            spec("mine", "Mine"),
+        ],
+    );
+    write(world.bundled().join("NOTICE"), "not a pack");
+    fs::create_dir_all(world.bundled().join(".hidden")).unwrap();
+
+    let mut catalog = world.load();
+
+    assert_eq!(world.all(&catalog), ["mine", "both", "shared"]);
+    for (slug, pack) in [("shared", "starter"), ("both", "alpha"), ("mine", "aaa")] {
+        let detail = catalog.get(&world.store, slug).unwrap().unwrap();
+        assert_eq!(detail.summary.pack, pack, "{slug}");
+    }
+    let found: Vec<_> = catalog
+        .diagnostics()
+        .iter()
+        .map(|d| (d.pack_dir.clone(), d.to_string()))
+        .collect();
+    let expected = [
+        (&alpha, "shared", "starter"),
+        (&aaa, "shared", "starter"),
+        (&aaa, "both", "alpha"),
+    ];
+    assert_eq!(found.len(), expected.len(), "{found:#?}");
+    for ((dir, text), (pack, slug, owner)) in found.iter().zip(expected) {
+        assert_eq!(dir, pack);
+        let reason = format!("skipped: the pack `{owner}` already has a problem `{slug}`");
+        assert!(text.ends_with(&reason), "{text}");
+    }
+
+    // A bundled pack added later is read; the order of loading is the order of `read`.
+    for dir in [&alpha, &starter, &aaa] {
+        write_problem(dir, &spec("shared", "Renamed"));
+    }
+    let beta = write_pack(&world.bundled(), "beta", &[spec("new", "New")]);
+    let reload = catalog.reload(&world.store).unwrap();
+    assert_eq!(reload.read, [starter, alpha, beta, aaa]);
+    assert!(catalog.contains("new"));
+}
+
+#[test]
+fn only_the_starter_directory_may_be_named_starter() {
+    let world = World::new();
+    write_pack(&world.bundled(), "starter", &[spec("first", "First")]);
+    let copy = write_pack(&world.bundled(), "copy", &[spec("impostor", "Impostor")]);
+    let manifest = copy.join("pack.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(
+        &manifest,
+        text.replace("name = \"copy\"", "name = \"starter\""),
+    )
+    .unwrap();
+
+    let catalog = world.load();
+
+    assert_eq!(world.all(&catalog), ["first"]);
+    assert!(
+        catalog.diagnostics().iter().any(|d| d.pack_dir == copy),
+        "{:#?}",
+        catalog.diagnostics()
+    );
 }
 
 #[test]
