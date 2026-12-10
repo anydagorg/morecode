@@ -119,7 +119,7 @@
         "tags": [
           "drafts"
         ],
-        "summary": "Format Python code (not available yet)",
+        "summary": "Format Python code with ruff",
         "operationId": "formatCode",
         "requestBody": {
           "content": {
@@ -132,6 +132,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "The formatted code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Formatted"
+                }
+              }
+            }
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -167,7 +177,7 @@
         "tags": [
           "drafts"
         ],
-        "summary": "Lint Python code (not available yet)",
+        "summary": "Lint Python code with ruff: its diagnostics, and the fixes ruff offers",
         "operationId": "lintCode",
         "requestBody": {
           "content": {
@@ -180,6 +190,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "description": "What ruff found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Lint"
+                }
+              }
+            }
+          },
           "default": {
             "$ref": "#/components/responses/Error"
           }
@@ -1158,6 +1178,39 @@
           }
         }
       },
+      "Diagnostic": {
+        "type": "object",
+        "description": "One thing ruff found.",
+        "required": [
+          "code",
+          "message",
+          "span",
+          "fix"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The rule, such as `F401`; `invalid-syntax` for code that does not parse."
+          },
+          "fix": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Fix",
+                "description": "The fix, when ruff has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "span": {
+            "$ref": "#/components/schemas/Span"
+          }
+        }
+      },
       "Difficulty": {
         "type": "string",
         "enum": [
@@ -1184,6 +1237,22 @@
             ],
             "format": "int64",
             "description": "When the draft was saved, in milliseconds since the Unix epoch; `null` when this is the\nproblem's starter code."
+          }
+        }
+      },
+      "Edit": {
+        "type": "object",
+        "description": "Replaces the span with `insert`.",
+        "required": [
+          "span",
+          "insert"
+        ],
+        "properties": {
+          "insert": {
+            "type": "string"
+          },
+          "span": {
+            "$ref": "#/components/schemas/Span"
           }
         }
       },
@@ -1341,6 +1410,42 @@
           }
         }
       },
+      "Fix": {
+        "type": "object",
+        "description": "A quick fix: its edits all refer to the code as it was, so apply them from the same text.",
+        "required": [
+          "message",
+          "applicability",
+          "edits"
+        ],
+        "properties": {
+          "applicability": {
+            "type": "string",
+            "description": "`safe`, `unsafe` or `display_only`, as ruff says."
+          },
+          "edits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Edit"
+            }
+          },
+          "message": {
+            "type": "string"
+          }
+        }
+      },
+      "Formatted": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The code as `ruff format` leaves it."
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -1360,6 +1465,21 @@
           },
           "version": {
             "type": "string"
+          }
+        }
+      },
+      "Lint": {
+        "type": "object",
+        "required": [
+          "diagnostics"
+        ],
+        "properties": {
+          "diagnostics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            },
+            "description": "Everything ruff found, in its order."
           }
         }
       },
@@ -2103,6 +2223,24 @@
           },
           "reason": {
             "type": "string"
+          }
+        }
+      },
+      "Span": {
+        "type": "object",
+        "description": "A range of the code in UTF-16 code units, as CodeMirror counts them. `to` is exclusive.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "to": {
+            "type": "integer",
+            "minimum": 0
           }
         }
       },
