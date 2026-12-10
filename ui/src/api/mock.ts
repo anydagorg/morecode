@@ -74,6 +74,11 @@ function machine(): Schemas["Machine"] {
     workers: 4,
     memory_budget_mb: 2048,
     load: { used_workers: 0, reserved_mb: 0, queued: 0, running: 0 },
+    calibration: {
+      speed_factor: 1.25,
+      calibrated_at: Date.UTC(2026, 11, 1, 9, 30),
+      current: true,
+    },
     sandbox: {
       level: "full",
       report: "bubblewrap: available\ncgroup v2: available\nrlimits: available",
@@ -84,6 +89,26 @@ function machine(): Schemas["Machine"] {
       ],
     },
   };
+}
+
+/** `POST /api/machine/calibration`: a calibration that has already run when the stream is read. */
+function calibrate(data: { machine: Schemas["Machine"] }): Response {
+  const speed_factor = 1.5;
+  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true };
+  const events: Schemas["CalibrationEvent"][] = [
+    { event: "queued" },
+    { event: "progress", done: 0, total: 4, slug: null },
+    { event: "progress", done: 1, total: 4, slug: "two-sum" },
+    {
+      event: "finished",
+      outcome: "calibrated",
+      speed_factor,
+      timed: 3,
+      failed: [],
+      error: null,
+    },
+  ];
+  return eventStream(events.map((event) => ({ event: event.event, data: event })));
 }
 
 /** `PATCH /api/settings` as the server answers it: the same refusals for the same values. */
@@ -150,6 +175,7 @@ export function createMockApi() {
     ["GET /api/settings", () => json(data.settings)],
     ["PATCH /api/settings", (request) => updateSettings(data, request)],
     ["GET /api/machine", () => json(data.machine)],
+    ["POST /api/machine/calibration", () => calibrate(data)],
   ]);
   const requests: string[] = [];
 
