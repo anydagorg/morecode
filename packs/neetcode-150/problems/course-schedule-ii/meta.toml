@@ -1,0 +1,15 @@
+title = "Course Schedule II"
+difficulty = "Medium"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=Akt3glAwyfY"
+
+[signature]
+method = "findOrder"
+returns = "list[int]"
+params = [
+  { name = "numCourses", type = "int" },
+  { name = "prerequisites", type = "list[list[int]]" },
+]
+
+[checker]
+kind = "custom"

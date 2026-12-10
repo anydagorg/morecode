@@ -1,0 +1,1 @@
+{"args": ["rotorlevel"], "expected": [["r", "o", "t", "o", "r", "l", "e", "v", "e", "l"], ["r", "o", "t", "o", "r", "l", "eve", "l"], ["r", "o", "t", "o", "r", "level"], ["r", "oto", "r", "l", "e", "v", "e", "l"], ["r", "oto", "r", "l", "eve", "l"], ["r", "oto", "r", "level"], ["rotor", "l", "e", "v", "e", "l"], ["rotor", "l", "eve", "l"], ["rotor", "level"]]}
