@@ -225,7 +225,8 @@ pub struct Usage {
     pub cpu_time: Option<Duration>,
     /// Bytes, from `memory.peak`.
     pub peak_memory: Option<u64>,
-    /// Processes and threads at the busiest moment, from `pids.peak`.
+    /// Processes and threads at the busiest moment, from `pids.peak`, or on kernels without it
+    /// the most seen while watching.
     pub peak_tasks: Option<u64>,
 }
 
@@ -455,10 +456,11 @@ fn watch_keeper(
                 return Err(io::Error::other("the keeper died before the payload ended"));
             }
         }
+        let cpu = run.sample();
         if killed_for.is_none() {
             let clock = if start.elapsed() >= limits.wall_time {
                 Some(Clock::Wall)
-            } else if run.cpu().is_some_and(|cpu| cpu >= limits.cpu_time) {
+            } else if cpu.is_some_and(|cpu| cpu >= limits.cpu_time) {
                 Some(Clock::Cpu)
             } else {
                 None

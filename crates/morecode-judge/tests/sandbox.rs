@@ -206,13 +206,14 @@ fn a_fork_bomb_stays_under_pids_max() {
         wall_time: Duration::from_secs(2),
         ..Limits::default()
     };
-    let job = sh("bomb() { bomb | bomb & }; bomb; wait").limits(limits);
+    // Keeps forking until the server kills it; one core at most, by `cpu.max`.
+    let job = sh("bomb() { bomb | bomb & }; while :; do bomb 2>/dev/null; done").limits(limits);
     let outcome = run(sandbox, &job);
     let peak = outcome.usage.peak_tasks.expect("pids.peak is read");
     assert!(peak <= 64, "{peak} tasks");
     assert!(peak > 8, "the bomb did fork: {peak} tasks");
     assert!(
-        matches!(outcome.ending, Ending::TimeLimit(_) | Ending::MemoryLimit),
+        matches!(outcome.ending, Ending::TimeLimit(_)),
         "{:?}",
         outcome.ending
     );

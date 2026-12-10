@@ -159,6 +159,8 @@ pub(super) struct Stats {
 pub(super) struct Run {
     leaf: PathBuf,
     go: Option<PipeWriter>,
+    /// The most tasks seen by [`sample`](Self::sample), for kernels without `pids.peak`.
+    most_tasks: u64,
 }
 
 impl Run {
@@ -203,7 +205,11 @@ impl Run {
         write(&leaf, "pids.max", &limits.tasks.to_string())?;
         // One core: 100 ms of CPU in every 100 ms period.
         write(&leaf, "cpu.max", "100000 100000")?;
-        Ok(Self { leaf, go: Some(go) })
+        Ok(Self {
+            leaf,
+            go: Some(go),
+            most_tasks: 0,
+        })
     }
 
     /// Lets the keeper start the payload.
@@ -225,13 +231,22 @@ impl Run {
         key(&stat, "usage_usec").map(Duration::from_micros)
     }
 
+    /// Notes the current number of tasks, and returns the CPU time used so far.
+    pub(super) fn sample(&mut self) -> Option<Duration> {
+        let current = fs::read_to_string(self.leaf.join("pids.current")).ok();
+        if let Some(current) = current.and_then(|text| text.trim().parse().ok()) {
+            self.most_tasks = self.most_tasks.max(current);
+        }
+        self.cpu()
+    }
+
     pub(super) fn stats(&self) -> Stats {
         let read = |file: &str| fs::read_to_string(self.leaf.join(file)).ok();
         let number = |file: &str| read(file).and_then(|text| text.trim().parse().ok());
         Stats {
             peak_memory: number("memory.peak"),
             cpu: self.cpu(),
-            peak_tasks: number("pids.peak"),
+            peak_tasks: number("pids.peak").or(Some(self.most_tasks)),
             oom_kills: read("memory.events")
                 .and_then(|events| key(&events, "oom_kill"))
                 .unwrap_or(0),
