@@ -17,6 +17,10 @@ pub struct Manifest {
     pub version: String,
     /// The licence of the pack's own content, as an SPDX expression (`MIT`).
     pub licence: String,
+    /// The display order of the pack's problems, by slug. Problems not listed come after, sorted
+    /// by slug. Every entry names a problem of the pack, once.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub problems: Vec<String>,
     /// Where content came from, for credits and `NOTICE`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sources: Vec<Source>,
@@ -77,6 +81,11 @@ impl Manifest {
         if self.licence.trim().is_empty() {
             errors.push("licence is empty".to_owned());
         }
+        for (i, slug) in self.problems.iter().enumerate() {
+            if self.problems[..i].contains(slug) {
+                errors.push(format!("problems lists `{slug}` twice"));
+            }
+        }
         for source in &self.sources {
             if source.name.trim().is_empty() || source.licence.trim().is_empty() {
                 errors.push("a source needs a name and a licence".to_owned());
@@ -125,6 +134,7 @@ format = 1
 name = "starter"
 version = "0.1.0"
 licence = "MIT"
+problems = ["two-sum", "3sum"]
 
 [[sources]]
 name = "openleetcode"
@@ -136,11 +146,15 @@ provides = "tests"
         assert!(manifest.errors().is_empty(), "{:?}", manifest.errors());
         assert_eq!(Manifest::parse(&manifest.to_toml()).unwrap(), manifest);
 
+        assert_eq!(manifest.problems, ["two-sum", "3sum"]);
         let bad = Manifest {
             format: 2,
             version: "1.0".to_owned(),
+            problems: vec!["a".to_owned(), "b".to_owned(), "a".to_owned()],
             ..manifest
         };
-        assert_eq!(bad.errors().len(), 2, "{:?}", bad.errors());
+        let errors = bad.errors();
+        assert_eq!(errors.len(), 3, "{errors:?}");
+        assert!(errors.contains(&"problems lists `a` twice".to_owned()));
     }
 }

@@ -4,7 +4,7 @@
 //!
 //! ```text
 //! <pack>/
-//!   pack.toml                  Manifest: format, name, version, licence, sources
+//!   pack.toml                  Manifest: format, name, version, licence, problem order, sources
 //!   problems/<slug>/
 //!     meta.toml                Meta: title, difficulty, topics, signature, checker, limits, video
 //!     problem.md               the statement (no level-1 heading)

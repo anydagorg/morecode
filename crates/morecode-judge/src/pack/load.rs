@@ -36,7 +36,8 @@ impl fmt::Display for Diagnostic {
 pub struct Pack {
     /// `pack.toml`.
     pub manifest: Manifest,
-    /// Every problem, sorted by slug.
+    /// Every problem, in the pack's display order: those listed in `pack.toml`'s `problems`, in
+    /// that order, then the rest sorted by slug.
     pub problems: Vec<Problem>,
 }
 
@@ -97,10 +98,24 @@ pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
         diagnostics: Vec::new(),
     };
     let manifest = loader.manifest();
-    let problems = loader.problems();
+    let (slugs, problems) = loader.problems();
+    if let Some(manifest) = &manifest {
+        loader.order(manifest, &slugs);
+    }
     let mut diagnostics = loader.diagnostics;
     match (manifest, problems) {
-        (Some(manifest), Some(problems)) if diagnostics.is_empty() => {
+        (Some(manifest), Some(mut problems)) if diagnostics.is_empty() => {
+            let rank = |slug: &str| manifest.problems.iter().position(|s| s == slug);
+            problems.sort_by(|a, b| {
+                // Listed problems first, in their listed order; then the rest by slug.
+                let (ra, rb) = (rank(&a.slug), rank(&b.slug));
+                match (ra, rb) {
+                    (Some(x), Some(y)) => x.cmp(&y),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => a.slug.cmp(&b.slug),
+                }
+            });
             Ok(Pack { manifest, problems })
         }
         _ => {
@@ -208,9 +223,26 @@ impl Loader<'_> {
         Some(manifest)
     }
 
-    fn problems(&mut self) -> Option<Vec<Problem>> {
+    /// Checks `pack.toml`'s `problems` order against the problem directories found.
+    fn order(&mut self, manifest: &Manifest, slugs: &BTreeSet<String>) {
+        for slug in &manifest.problems {
+            if !slugs.contains(slug) {
+                self.report(
+                    Path::new(PACK_FILE),
+                    format!("problems lists `{slug}`, which is not a problem in problems/"),
+                );
+            }
+        }
+    }
+
+    /// Reads `problems/`. Returns the names of its problem directories (valid or not), and every
+    /// problem when all of them are valid.
+    fn problems(&mut self) -> (BTreeSet<String>, Option<Vec<Problem>>) {
         let dir = Path::new(PROBLEMS_DIR);
-        let names = self.list(dir)?;
+        let mut slugs = BTreeSet::new();
+        let Some(names) = self.list(dir) else {
+            return (slugs, None);
+        };
         if names.is_empty() {
             self.report(dir, "has no problems");
         }
@@ -231,13 +263,14 @@ impl Loader<'_> {
                 );
                 complete = false;
             } else {
+                slugs.insert(name.clone());
                 match self.problem(&path, name) {
                     Some(problem) => problems.push(problem),
                     None => complete = false,
                 }
             }
         }
-        complete.then_some(problems)
+        (slugs, complete.then_some(problems))
     }
 
     fn problem(&mut self, dir: &Path, slug: String) -> Option<Problem> {

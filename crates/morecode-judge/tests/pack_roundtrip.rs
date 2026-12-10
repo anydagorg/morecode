@@ -2,7 +2,8 @@
 //! value's other spellings read as its canonical form.
 
 use morecode_judge::pack::{
-    Checker, Difficulty, Limits, Meta, Param, ReturnType, Signature, Value, ValueType,
+    Checker, Difficulty, Limits, Manifest, Meta, Param, ReturnType, Signature, Source, Value,
+    ValueType,
 };
 use proptest::collection::vec;
 use proptest::option;
@@ -166,6 +167,33 @@ fn meta() -> impl Strategy<Value = Meta> {
         )
 }
 
+fn manifest() -> impl Strategy<Value = Manifest> {
+    (
+        any::<u32>(),
+        (text(), text(), text()),
+        vec(text(), 0..4),
+        vec((text(), text(), text(), option::of(text())), 0..3),
+    )
+        .prop_map(
+            |(format, (name, version, licence), problems, sources)| Manifest {
+                format,
+                name,
+                version,
+                licence,
+                problems,
+                sources: sources
+                    .into_iter()
+                    .map(|(name, url, licence, provides)| Source {
+                        name,
+                        url,
+                        licence,
+                        provides,
+                    })
+                    .collect(),
+            },
+        )
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(512))]
 
@@ -175,6 +203,14 @@ proptest! {
         let parsed = Meta::parse(&text);
         prop_assert!(parsed.is_ok(), "{text}\n{parsed:?}");
         prop_assert_eq!(parsed.unwrap(), meta);
+    }
+
+    #[test]
+    fn pack_toml_round_trips(manifest in manifest()) {
+        let text = manifest.to_toml();
+        let parsed = Manifest::parse(&text);
+        prop_assert!(parsed.is_ok(), "{text}\n{parsed:?}");
+        prop_assert_eq!(parsed.unwrap(), manifest);
     }
 
     #[test]

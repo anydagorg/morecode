@@ -385,3 +385,43 @@ fn loaded_cases_are_canonical() {
     assert_eq!(serde_json::to_string(&case.args).unwrap(), "[[3,8],7]");
     assert_eq!(serde_json::to_string(&case.expected).unwrap(), "[0,3]");
 }
+
+#[test]
+fn pack_toml_orders_the_problems() {
+    let (_tmp, dir) = copy_of_example();
+    let problems = dir.join("problems");
+    for slug in ["alpha", "beta", "zeta"] {
+        copy_dir(&problems.join("two-sum"), &problems.join(slug));
+    }
+    let slugs = |dir: &Path| -> Vec<String> {
+        let pack = pack::load(dir).unwrap_or_else(|d| panic!("{d:#?}"));
+        pack.problems.into_iter().map(|p| p.slug).collect()
+    };
+    // Listed first in their order, then the rest by slug.
+    edit(
+        &dir.join("pack.toml"),
+        r#"problems = ["two-sum"]"#,
+        r#"problems = ["zeta", "two-sum"]"#,
+    );
+    assert_eq!(slugs(&dir), ["zeta", "two-sum", "alpha", "beta"]);
+
+    edit(
+        &dir.join("pack.toml"),
+        r#"problems = ["zeta", "two-sum"]"#,
+        r#"problems = ["zeta", "nope", "zeta"]"#,
+    );
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "pack.toml"),
+        [
+            "problems lists `nope`, which is not a problem in problems/",
+            "problems lists `zeta` twice",
+        ]
+    );
+    // No list: by slug.
+    edit(
+        &dir.join("pack.toml"),
+        "problems = [\"zeta\", \"nope\", \"zeta\"]\n",
+        "",
+    );
+    assert_eq!(slugs(&dir), ["alpha", "beta", "two-sum", "zeta"]);
+}
