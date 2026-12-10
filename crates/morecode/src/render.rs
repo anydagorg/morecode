@@ -475,7 +475,8 @@ fn speed(calibration: &Value, now: i64) -> String {
     let mut shown = format!("speed {factor:.2}× · calibrated {when}");
     if calibration["current"] == false {
         shown.push_str(
-            "\n  not current: it was measured with another runtime, processor or sandbox",
+            "\n  not current: it was measured with another runtime, processor or sandbox, \
+             so `morecode calibrate` measures it again",
         );
     }
     if let Some(busy) = busy(&calibration["other_work"]) {
@@ -728,7 +729,7 @@ mod tests {
         );
         assert!(shown(stored(false)).contains(
             "calibrated 2 h ago\n  not current: it was measured with another runtime, \
-             processor or sandbox\n"
+             processor or sandbox, so `morecode calibrate` measures it again\n"
         ));
         assert!(shown(Value::Null).contains("\n  not calibrated yet\n"));
 
