@@ -53,6 +53,15 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
+      - name: Cache the bundled runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: runtime
+          key: runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime.lock') }}
+
+      - name: Fetch the bundled runtime # checks runtime.lock's SHA-256; a no-op on a cache hit
+        run: scripts/fetch-runtime.sh
+
       # Every sandbox layer but the separate uid, so its tests run rather than skip:
       # MORECODE_REQUIRE_SANDBOX=full turns a missing layer into a failure.
       - name: Make the sandbox's layers available

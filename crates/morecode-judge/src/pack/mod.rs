@@ -1,0 +1,57 @@
+//! Pack format v1: the files a problem pack is made of, their types, and validation.
+//!
+//! A pack is a directory:
+//!
+//! ```text
+//! <pack>/
+//!   pack.toml                  Manifest: format, name, version, licence, problem order, sources
+//!   problems/<slug>/
+//!     meta.toml                Meta: title, difficulty, topics, signature, checker, limits, video
+//!     problem.md               the statement (no level-1 heading)
+//!     hints.md                 `## Hint 1`, `## Hint 2`, …
+//!     solution.md              the solution article
+//!     reference.py             the reference solution
+//!     starter.py               what the editor starts with
+//!     check.py                 only with the `custom` checker
+//!     tests/001.json, …        Case: {"args": [...], "expected": ...}
+//! ```
+//!
+//! [`load`] reads a pack and [`validate`] lists everything wrong with one. The format is described,
+//! with a full example, in `docs/architecture/content.md`.
+
+mod case;
+mod load;
+mod manifest;
+mod meta;
+mod statement;
+mod types;
+mod value;
+
+pub use case::{Case, TypedCase};
+pub use load::{Diagnostic, Pack, Problem, case_file_name, load, validate};
+pub use manifest::{FORMAT, Manifest, Source, is_slug};
+pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
+pub use statement::{defines_method, parse_hints, statement_errors};
+pub use types::{ReturnType, UnknownType, ValueType};
+pub use value::{DecodeError, Value};
+
+/// `pack.toml`.
+pub const PACK_FILE: &str = "pack.toml";
+/// The directory holding one directory per problem.
+pub const PROBLEMS_DIR: &str = "problems";
+/// A problem's `meta.toml`.
+pub const META_FILE: &str = "meta.toml";
+/// A problem's statement.
+pub const STATEMENT_FILE: &str = "problem.md";
+/// A problem's hints.
+pub const HINTS_FILE: &str = "hints.md";
+/// A problem's solution article.
+pub const SOLUTION_FILE: &str = "solution.md";
+/// A problem's reference solution.
+pub const REFERENCE_FILE: &str = "reference.py";
+/// What the editor starts with.
+pub const STARTER_FILE: &str = "starter.py";
+/// The custom checker, when the checker is `custom`.
+pub const CHECK_FILE: &str = "check.py";
+/// The directory of case files.
+pub const TESTS_DIR: &str = "tests";

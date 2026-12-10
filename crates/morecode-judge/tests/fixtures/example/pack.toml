@@ -1,0 +1,11 @@
+format = 1
+name = "example"
+version = "0.1.0"
+licence = "MIT"
+problems = ["two-sum"]
+
+[[sources]]
+name = "Example tests"
+url = "https://example.org/tests"
+licence = "MIT"
+provides = "tests"

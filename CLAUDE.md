@@ -29,7 +29,8 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 
 | Command | What it does |
 |---|---|
-| `scripts/checks.sh` | The fast tier, the pre-push check and CI's `CI passed`: rustfmt, clippy, Rust tests, Biome, `tsc`, Vitest |
+| `scripts/checks.sh` | The fast tier, the pre-push check and CI's `CI passed`: rustfmt, clippy, Rust tests, the fetch script's tests, Biome, the colour check, `tsc`, Vitest |
+| `scripts/fetch-runtime.sh` | Downloads the pinned Python 3.12 and ruff (`runtime.lock`) into `runtime/`; run it once in a new clone or worktree |
 | `scripts/install-hooks.sh` | Installs the git pre-push hook that runs `scripts/checks.sh` |
 | `scripts/secrets.sh` | gitleaks over the history of the checked-out commit (needs `gitleaks` on `PATH`) |
 | `cargo build` / `cargo test --workspace` | Build and test the Rust workspace; the toolchain is pinned in `rust-toolchain.toml` |
@@ -37,6 +38,8 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 | `cargo fmt --all` | Format the Rust code |
 | `cd ui && npm ci` | Install the UI's dependencies; the Node version is in `.nvmrc` |
 | `cd ui && npm run dev` / `build` | Vite dev server / production build into `ui/dist` |
+| `cd ui && npm run dev:mock` | The dev server against the mock API, with no `morecode serve` |
+| `cd ui && npm run gen:api` | Regenerate the API types from `docs/api/openapi.json` |
 | `cd ui && npm run lint` / `typecheck` / `test` | Biome / `tsc --noEmit` / Vitest, once |
 | `cd ui && npm run format` | Apply Biome's formatting and safe fixes |
 
