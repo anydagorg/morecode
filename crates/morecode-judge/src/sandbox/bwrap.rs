@@ -1,6 +1,7 @@
 //! The namespace layer: bubblewrap's command line.
 
 use std::ffi::OsString;
+use std::os::fd::RawFd;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -28,6 +29,7 @@ impl Bwrap {
         let output = |arg: &str| {
             Command::new(&path)
                 .arg(arg)
+                .env_clear()
                 .output()
                 .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
                 .map_err(|error| format!("{} {arg}: {error}", path.display()))
@@ -43,8 +45,9 @@ impl Bwrap {
     }
 
     /// The command line that runs `job` inside a new sandbox. `files` holds the job's box files,
-    /// bound read-only into `/box` under their names.
-    pub(super) fn argv(&self, job: &Job, files: &Path) -> Vec<OsString> {
+    /// bound read-only into `/box` under their names; `seccomp` is the descriptor bubblewrap reads
+    /// the system call filter from.
+    pub(super) fn argv(&self, job: &Job, files: &Path, seccomp: Option<RawFd>) -> Vec<OsString> {
         let mut argv = Args(vec![self.path.clone().into()]);
         // Every namespace. `--unshare-user` rather than `--unshare-all`'s "try", so a machine that
         // cannot make a user namespace fails instead of silently running without one.
@@ -61,6 +64,10 @@ impl Bwrap {
         }
         argv.push(["--die-with-parent", "--new-session", "--cap-drop", "ALL"]);
         argv.push(["--hostname", "morecode"]);
+        if let Some(fd) = seccomp {
+            // Loaded last, just before the payload starts; bubblewrap closes the descriptor.
+            argv.push(["--seccomp".into(), OsString::from(fd.to_string())]);
+        }
         argv.push(["--clearenv"]);
         for (key, value) in super::environment(job, Path::new(BOX)) {
             argv.push(["--setenv".into(), key, value]);
@@ -105,6 +112,11 @@ impl Bwrap {
     }
 }
 
+/// Whether `path` lies under what every sandbox sees: `/usr` and the system directories.
+pub(super) fn reaches(path: &Path) -> bool {
+    path.starts_with("/usr") || SYSTEM_DIRS.iter().any(|dir| path.starts_with(dir))
+}
+
 struct Args(Vec<OsString>);
 
 impl Args {
@@ -129,7 +141,7 @@ mod tests {
 
     fn argv(job: &Job) -> Vec<String> {
         bwrap()
-            .argv(job, Path::new("/tmp/files"))
+            .argv(job, Path::new("/tmp/files"), Some(6))
             .into_iter()
             .map(|arg| arg.into_string().unwrap())
             .collect()
@@ -218,6 +230,7 @@ mod tests {
             "{argv}"
         );
         assert!(argv.contains("--setenv HOME /box"), "{argv}");
+        assert!(argv.contains("--seccomp 6"), "{argv}");
     }
 
     #[test]
@@ -227,7 +240,7 @@ mod tests {
             size: false,
             ..bwrap()
         };
-        let argv: Vec<_> = old.argv(&job(), Path::new("/tmp/files"));
+        let argv: Vec<_> = old.argv(&job(), Path::new("/tmp/files"), None);
         assert!(!argv.contains(&"--size".into()));
         assert!(!argv.contains(&"--disable-userns".into()));
     }

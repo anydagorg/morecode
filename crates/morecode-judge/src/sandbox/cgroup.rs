@@ -37,13 +37,20 @@ set +e
 (
   echo 0 > "$cg/run/cgroup.procs" || exit 1
   echo started >&4
-  exec "$@" 4>&- 5<&-
+  exec /usr/bin/env -i "$@" 4>&- 5<&-
 )
 status=$?
 exec 3>&-
 echo "exit $status" >&4
 wait
 "#;
+
+/// How long a cgroup file that answers `EBUSY` is retried.
+const BUSY_FOR: Duration = Duration::from_millis(100);
+
+/// The variables `systemd-run` needs to reach the user manager; nothing else of the server's
+/// environment reaches the scope, and the keeper clears even these for the payload.
+const SYSTEMD_ENVIRONMENT: [&str; 3] = ["PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
 
 /// The controllers the `run` leaf needs.
 const CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
@@ -70,6 +77,7 @@ impl Systemd {
     pub(super) fn new(path: PathBuf) -> Self {
         let help = std::process::Command::new(&path)
             .arg("--help")
+            .env_clear()
             .output()
             .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
             .unwrap_or_default();
@@ -81,7 +89,16 @@ impl Systemd {
 }
 
 impl Systemd {
-    /// The command line that runs `payload` in a new scope through the keeper.
+    /// The server's variables `systemd-run` may see.
+    pub(super) fn environment() -> Vec<(OsString, OsString)> {
+        SYSTEMD_ENVIRONMENT
+            .iter()
+            .filter_map(|name| Some(((*name).into(), std::env::var_os(name)?)))
+            .collect()
+    }
+
+    /// The command line that runs `payload` in a new scope through the keeper, which runs it with
+    /// `env -i`: `payload` may start with `NAME=value` words, its whole environment.
     pub(super) fn argv(&self, limits: &Limits, payload: Vec<OsString>) -> Vec<OsString> {
         static NEXT: AtomicU64 = AtomicU64::new(0);
         let unit = format!(
@@ -267,8 +284,24 @@ impl Drop for Run {
 
 fn write(dir: &Path, file: &str, value: &str) -> io::Result<()> {
     let path = dir.join(file);
-    fs::write(&path, value)
-        .map_err(|error| io::Error::new(error.kind(), format!("{}: {error}", path.display())))
+    let mut pause = Duration::from_micros(500);
+    let mut waited = Duration::ZERO;
+    loop {
+        match fs::write(&path, value) {
+            // A process that just left the cgroup (the keeper's `mkdir`) still counts for a few
+            // milliseconds, and the kernel refuses to enable controllers until it is gone.
+            Err(error) if error.raw_os_error() == Some(libc::EBUSY) && waited < BUSY_FOR => {
+                std::thread::sleep(pause);
+                waited += pause;
+                pause = (pause * 2).min(Duration::from_millis(16));
+            }
+            result => {
+                return result.map_err(|error| {
+                    io::Error::new(error.kind(), format!("{}: {error}", path.display()))
+                });
+            }
+        }
+    }
 }
 
 /// The value of `name` in a flat-keyed cgroup file such as `cpu.stat`.

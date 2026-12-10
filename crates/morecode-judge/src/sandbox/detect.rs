@@ -77,10 +77,11 @@ impl Detection {
         self.layer(layer).available
     }
 
+    /// Derived from what [`Sandbox::run`] applies: a uid of its own only without the cgroup.
     pub fn level(&self) -> Level {
         if self.available(Layer::Bubblewrap) && self.available(Layer::Cgroup) {
             Level::Full
-        } else if self.available(Layer::SeparateUid) {
+        } else if self.available(Layer::SeparateUid) && !self.available(Layer::Cgroup) {
             Level::Container
         } else {
             Level::Degraded
@@ -102,7 +103,10 @@ impl fmt::Display for Detection {
         let level = match self.level() {
             Level::Full => "full",
             Level::Container => "container: each run gets its own uid",
-            Level::Degraded => "DEGRADED: submitted code is not fully isolated",
+            Level::Degraded => {
+                "DEGRADED: submitted code is not fully isolated; it may read what this user can \
+                 (files, other processes' environments) and reach local sockets"
+            }
         };
         writeln!(f, "sandbox: {level}")?;
         for status in &self.layers {
@@ -114,6 +118,7 @@ impl fmt::Display for Detection {
 }
 
 pub(super) fn detect() -> Sandbox {
+    super::clean_stale_runs(&std::env::temp_dir());
     let mut sandbox = Sandbox {
         bwrap: None,
         systemd: None,
@@ -172,16 +177,31 @@ pub(super) fn detect() -> Sandbox {
         .iter()
         .any(|marker| Path::new(marker).exists());
     let separate_uid = if root && container {
-        sandbox.separate_uid = true;
-        status(
-            Layer::SeparateUid,
-            true,
-            format!(
-                "root in a container: runs take uids {}-{}",
-                super::FIRST_RUN_UID,
-                super::FIRST_RUN_UID + 999
+        let alone = Sandbox {
+            separate_uid: true,
+            bwrap: sandbox.bwrap.clone(),
+            ..rlimits_only.clone()
+        };
+        match smoke_uid(&alone) {
+            Ok(()) => {
+                sandbox.separate_uid = true;
+                let mut detail = format!(
+                    "root in a container: runs take uids {}-{}",
+                    super::FIRST_RUN_UID,
+                    super::FIRST_RUN_UID + 999
+                );
+                if sandbox.systemd.is_some() {
+                    detail
+                        .push_str(", but not with the cgroup, whose scope keeps the server's uid");
+                }
+                status(Layer::SeparateUid, true, detail)
+            }
+            Err(said) => status(
+                Layer::SeparateUid,
+                false,
+                format!("root in a container, but a run could not take its uid: {said}"),
             ),
-        )
+        }
     } else {
         let why = if root {
             "not in a container"
@@ -217,13 +237,29 @@ fn systemd() -> Result<Systemd, String> {
 
 /// Runs a trivial job through `sandbox`; the error is what went wrong, in a line.
 fn smoke(sandbox: &Sandbox) -> Result<(), String> {
+    smoke_with(sandbox, "exit 0")
+}
+
+/// Runs a job that succeeds only if neither its real nor its effective uid is root.
+fn smoke_uid(sandbox: &Sandbox) -> Result<(), String> {
+    smoke_with(
+        sandbox,
+        r#"exec < /proc/self/status
+           while read -r key real effective _; do
+             if [ "$key" = Uid: ]; then [ "$real" != 0 ] && [ "$effective" != 0 ]; exit; fi
+           done
+           exit 1"#,
+    )
+}
+
+fn smoke_with(sandbox: &Sandbox, script: &str) -> Result<(), String> {
     let limits = Limits {
         memory: 64 << 20,
         cpu_time: Duration::from_secs(2),
         wall_time: Duration::from_secs(10),
         ..Limits::default()
     };
-    let job = Job::new("/bin/sh").args(["-c", "exit 0"]).limits(limits);
+    let job = Job::new("/bin/sh").args(["-c", script]).limits(limits);
     match sandbox.run(&job) {
         Ok(outcome) if outcome.ending == Ending::Exited(0) => Ok(()),
         Ok(outcome) => {
