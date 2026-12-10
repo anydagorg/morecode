@@ -14,6 +14,7 @@ CREATE TABLE submissions (
     runtime_ns  INTEGER CHECK (runtime_ns >= 0),
     memory_kb   INTEGER CHECK (memory_kb >= 0),
     ref_ratio   REAL,                                -- runtime over the reference solution's
+    error       TEXT,                                -- why no case ran: a syntax error, a sandbox failure
     created_at  INTEGER NOT NULL
 );
 CREATE INDEX submissions_by_slug ON submissions (slug, id);

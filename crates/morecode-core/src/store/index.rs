@@ -4,19 +4,22 @@
 //! made by a different layout ([`INDEX_VERSION`]), all of them are dropped and created empty, and
 //! the catalog fills them again. No user table refers to them.
 
+use std::collections::HashMap;
+
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
 
 use super::Store;
 use super::error::Result;
 
 /// The layout of the index tables. Bump it to rebuild them on the next open.
-const INDEX_VERSION: i64 = 1;
+const INDEX_VERSION: i64 = 2;
 
 const OBJECTS: &[(&str, &str)] = &[
     ("table", "index_meta"),
     ("table", "problems"),
     ("table", "problem_topics"),
     ("table", "problems_fts"),
+    ("index", "problems_by_pack"),
     ("index", "problem_topics_by_topic"),
     ("trigger", "problems_fts_insert"),
     ("trigger", "problems_fts_delete"),
@@ -34,11 +37,13 @@ const CREATE: &str = "
 CREATE TABLE problems (
     slug        TEXT PRIMARY KEY NOT NULL,
     pack        TEXT NOT NULL,
+    position    INTEGER NOT NULL,
     title       TEXT NOT NULL,
     difficulty  TEXT NOT NULL CHECK (difficulty IN ('easy', 'medium', 'hard')),
     limits      TEXT NOT NULL,
     hash        TEXT NOT NULL
 );
+CREATE INDEX problems_by_pack ON problems (pack, position, slug);
 CREATE TABLE problem_topics (
     slug   TEXT NOT NULL REFERENCES problems (slug) ON DELETE CASCADE,
     topic  TEXT NOT NULL,
@@ -113,6 +118,9 @@ text_enum! {
 pub struct IndexProblem {
     pub slug: String,
     pub pack: String,
+    /// Where the problem comes in its pack's display order: the pack's `problems` list, if it
+    /// has one, else whatever order the catalog gives.
+    pub position: u32,
     pub title: String,
     pub difficulty: Difficulty,
     /// The problem's limits as the pack states them, as JSON. The judge reads them.
@@ -123,16 +131,17 @@ pub struct IndexProblem {
     pub topics: Vec<String>,
 }
 
-const PROBLEM_COLUMNS: &str = "slug, pack, title, difficulty, limits, hash";
+const PROBLEM_COLUMNS: &str = "slug, pack, position, title, difficulty, limits, hash";
 
 fn problem_from_row(row: &Row<'_>) -> rusqlite::Result<IndexProblem> {
     Ok(IndexProblem {
         slug: row.get(0)?,
         pack: row.get(1)?,
-        title: row.get(2)?,
-        difficulty: row.get(3)?,
-        limits: row.get(4)?,
-        hash: row.get(5)?,
+        position: row.get(2)?,
+        title: row.get(3)?,
+        difficulty: row.get(4)?,
+        limits: row.get(5)?,
+        hash: row.get(6)?,
         topics: Vec::new(),
     })
 }
@@ -144,7 +153,7 @@ impl Store {
         tx.execute_batch("DELETE FROM problem_topics; DELETE FROM problems;")?;
         {
             let mut problem = tx.prepare(&format!(
-                "INSERT INTO problems ({PROBLEM_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6)"
+                "INSERT INTO problems ({PROBLEM_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"
             ))?;
             let mut topic =
                 tx.prepare("INSERT OR IGNORE INTO problem_topics (slug, topic) VALUES (?1, ?2)")?;
@@ -152,6 +161,7 @@ impl Store {
                 problem.execute(params![
                     p.slug,
                     p.pack,
+                    p.position,
                     p.title,
                     p.difficulty,
                     p.limits,
@@ -188,26 +198,28 @@ impl Store {
         Ok(Some(problem))
     }
 
-    /// Every problem, by slug, with its topics.
+    /// Every problem, in display order (by pack, then position in the pack, then slug), with
+    /// its topics.
     pub fn problems(&self) -> Result<Vec<IndexProblem>> {
         let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT {PROBLEM_COLUMNS} FROM problems ORDER BY slug"
+            "SELECT {PROBLEM_COLUMNS} FROM problems ORDER BY pack, position, slug"
         ))?;
         let mut problems: Vec<IndexProblem> = stmt
             .query_map([], problem_from_row)?
             .collect::<rusqlite::Result<_>>()?;
+        let at: HashMap<String, usize> = problems
+            .iter()
+            .enumerate()
+            .map(|(at, p)| (p.slug.clone(), at))
+            .collect();
         let mut stmt = self
             .conn
             .prepare_cached("SELECT slug, topic FROM problem_topics ORDER BY slug, topic")?;
         let mut rows = stmt.query([])?;
-        let mut at = 0;
         while let Some(row) = rows.next()? {
             let slug: String = row.get(0)?;
-            while problems.get(at).is_some_and(|p| p.slug < slug) {
-                at += 1;
-            }
-            if let Some(problem) = problems.get_mut(at).filter(|p| p.slug == slug) {
-                problem.topics.push(row.get(1)?);
+            if let Some(&at) = at.get(&slug) {
+                problems[at].topics.push(row.get(1)?);
             }
         }
         Ok(problems)

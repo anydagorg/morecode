@@ -29,6 +29,8 @@ pub struct NewSubmission {
     /// Runtime over the reference solution's on this machine: finite and not negative.
     /// `-0.0` is stored as `0.0`, as SQLite keeps no sign on zero.
     pub ref_ratio: Option<f64>,
+    /// Why no case ran, for a run that produced no cases: a syntax error, a sandbox failure.
+    pub error: Option<String>,
 }
 
 /// A recorded submission.
@@ -45,6 +47,8 @@ pub struct Submission {
     pub runtime_ns: Option<u64>,
     pub memory_kb: Option<u64>,
     pub ref_ratio: Option<f64>,
+    /// Why no case ran, if none did.
+    pub error: Option<String>,
     /// Milliseconds since the Unix epoch.
     pub created_at: i64,
 }
@@ -64,7 +68,7 @@ pub struct CaseResult {
 }
 
 const SUBMISSION_COLUMNS: &str = "id, slug, language, mode, code, verdict, passed, total, \
-                                  runtime_ns, memory_kb, ref_ratio, created_at";
+                                  runtime_ns, memory_kb, ref_ratio, error, created_at";
 
 fn submission_from_row(row: &Row<'_>) -> rusqlite::Result<Submission> {
     Ok(Submission {
@@ -79,7 +83,8 @@ fn submission_from_row(row: &Row<'_>) -> rusqlite::Result<Submission> {
         runtime_ns: row.get(8)?,
         memory_kb: row.get(9)?,
         ref_ratio: row.get(10)?,
-        created_at: row.get(11)?,
+        error: row.get(11)?,
+        created_at: row.get(12)?,
     })
 }
 
@@ -101,8 +106,8 @@ impl Store {
         let tx = self.write()?;
         tx.execute(
             "INSERT INTO submissions (slug, language, mode, code, verdict, passed, total, \
-             runtime_ns, memory_kb, ref_ratio, created_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+             runtime_ns, memory_kb, ref_ratio, error, created_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 new.slug,
                 new.language,
@@ -114,6 +119,7 @@ impl Store {
                 new.runtime_ns,
                 new.memory_kb,
                 ref_ratio,
+                new.error,
                 self.now_ms(),
             ],
         )?;

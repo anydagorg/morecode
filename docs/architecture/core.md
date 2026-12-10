@@ -37,19 +37,21 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 
 | Table | Kind | Columns |
 |---|---|---|
-| `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `created_at` |
+| `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `error` (why no case ran: a syntax error, a sandbox failure), `created_at` |
 | `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr` |
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input`, `expected` (none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
 | `settings` | user | `key`, `value` (JSON), `updated_at` |
-| `problems` | index | `slug`, `pack`, `title`, `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
+| `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic` |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
 
 **No user table refers to an index table**, so the index can be dropped and rebuilt at any time
 without touching user data. Verdicts are stored as the judge names them; the store does not
-interpret them. Which settings exist, and their limits (D8), belong to the settings feature.
+interpret them. `Store::problems()` lists problems in display order: by pack, then `position`
+(the order of the pack's optional `problems = [...]` list in `pack.toml`, #3), then slug. Which
+settings exist, and their limits (D8), belong to the settings feature.
 
 ### Opening
 

@@ -41,6 +41,7 @@ fn submission(slug: &str, verdict: &str) -> NewSubmission {
         runtime_ns: Some(1_250_000),
         memory_kb: Some(9_216),
         ref_ratio: Some(1.5),
+        error: None,
     }
 }
 
@@ -48,6 +49,7 @@ fn problem(slug: &str, title: &str, difficulty: Difficulty, topics: &[&str]) -> 
     IndexProblem {
         slug: slug.into(),
         pack: "starter".into(),
+        position: 0,
         title: title.into(),
         difficulty,
         limits: r#"{"time_multiplier":3,"memory_mb":256}"#.into(),
@@ -524,7 +526,11 @@ fn the_index_is_replaced_whole_and_searched_by_title() {
         .into_iter()
         .map(|p| p.slug)
         .collect();
-    assert_eq!(slugs, ["longest-substring", "three-sum", "two-sum"]);
+    assert_eq!(
+        slugs,
+        ["longest-substring", "three-sum", "two-sum"],
+        "equal positions fall back to the slug"
+    );
     assert_eq!(store.problems().unwrap()[0].topics, ["sliding-window"]);
 
     assert_eq!(
@@ -641,6 +647,63 @@ fn a_backup_sees_writes_from_another_connection() {
     );
 }
 
+#[test]
+fn problems_are_listed_by_pack_then_position() {
+    let (_tmp, _clock, store) = fresh();
+    let at = |pack: &str, position: u32, slug: &str| IndexProblem {
+        pack: pack.into(),
+        position,
+        ..problem(slug, slug, Difficulty::Easy, &[slug])
+    };
+    store
+        .replace_index(&[
+            at("b-pack", 0, "z"),
+            at("a-pack", 2, "a"),
+            at("a-pack", 0, "c"),
+            at("a-pack", 1, "b"),
+        ])
+        .unwrap();
+    let got: Vec<_> = store
+        .problems()
+        .unwrap()
+        .into_iter()
+        .map(|p| (p.pack, p.position, p.slug.clone(), p.topics == [p.slug]))
+        .collect();
+    assert_eq!(
+        got,
+        [
+            ("a-pack".to_owned(), 0, "c".to_owned(), true),
+            ("a-pack".to_owned(), 1, "b".to_owned(), true),
+            ("a-pack".to_owned(), 2, "a".to_owned(), true),
+            ("b-pack".to_owned(), 0, "z".to_owned(), true),
+        ]
+    );
+    assert_eq!(store.problem("a").unwrap().unwrap().position, 2);
+}
+
+#[test]
+fn a_submission_can_record_why_no_case_ran() {
+    let (_tmp, _clock, store) = fresh();
+    let id = store
+        .insert_submission(
+            &NewSubmission {
+                verdict: "compile_error".into(),
+                passed: 0,
+                total: 0,
+                error: Some("SyntaxError: invalid syntax (line 2)".into()),
+                ..submission("a", "compile_error")
+            },
+            &[],
+        )
+        .unwrap();
+    let got = store.submission(id).unwrap().unwrap();
+    assert_eq!(
+        got.error.as_deref(),
+        Some("SyntaxError: invalid syntax (line 2)")
+    );
+    assert_eq!(store.submission_cases(id).unwrap(), vec![]);
+}
+
 fn new_submission() -> impl Strategy<Value = NewSubmission> {
     let mode = prop_oneof![Just(Mode::Run), Just(Mode::Submit)];
     let small = 0u64..=i64::MAX as u64;
@@ -663,12 +726,13 @@ fn new_submission() -> impl Strategy<Value = NewSubmission> {
                     | proptest::num::f64::SUBNORMAL
                     | proptest::num::f64::ZERO,
             ),
+            proptest::option::of(any::<String>()),
         ),
     )
         .prop_map(
             |(
                 (slug, language, mode, code, verdict),
-                (passed, total, runtime_ns, memory_kb, ref_ratio),
+                (passed, total, runtime_ns, memory_kb, ref_ratio, error),
             )| {
                 NewSubmission {
                     slug,
@@ -681,6 +745,7 @@ fn new_submission() -> impl Strategy<Value = NewSubmission> {
                     runtime_ns,
                     memory_kb,
                     ref_ratio,
+                    error,
                 }
             },
         )
@@ -745,6 +810,7 @@ proptest! {
             prop_assert_eq!(row.runtime_ns, new.runtime_ns);
             prop_assert_eq!(row.memory_kb, new.memory_kb);
             prop_assert_eq!(row.ref_ratio.map(f64::to_bits), new.ref_ratio.map(f64::to_bits));
+            prop_assert_eq!(&row.error, &new.error);
             prop_assert_eq!(&store.submission_cases(*id).unwrap(), cases);
             prop_assert_eq!(store.submission(*id).unwrap(), Some(row.clone()));
         }
