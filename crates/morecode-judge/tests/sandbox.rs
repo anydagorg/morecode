@@ -12,6 +12,7 @@
 use std::io::{ErrorKind, Write};
 use std::net::TcpListener;
 use std::os::fd::AsFd;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
@@ -196,6 +197,13 @@ fn runtime(test: &str) -> Option<Runtime> {
     }
 }
 
+/// A temporary folder that a run can reach even when it has a uid of its own.
+fn reachable_folder() -> tempfile::TempDir {
+    let folder = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(folder.path(), PermissionsExt::from_mode(0o755)).unwrap();
+    folder
+}
+
 fn sh(script: &str) -> Job {
     Job::new("/bin/sh").args(["-c", script])
 }
@@ -312,6 +320,67 @@ fn nothing_outside_the_box_is_writable() {
     assert!(stdout.contains("fine"), "{stdout}");
     assert!(stdout.contains("null-is-writable"), "{stdout}");
     assert!(!runtime.path().join("x").exists());
+}
+
+#[test]
+fn a_run_with_its_own_uid_holds_no_capability() {
+    let test = "a_run_with_its_own_uid_holds_no_capability";
+    let Some(sandbox) = needs(test, &[Layer::SeparateUid]) else {
+        return;
+    };
+    if sandbox.detection().level() != Level::Container {
+        return skip(
+            test,
+            "the cgroup keeps the server's uid",
+            Some(Layer::SeparateUid),
+        );
+    }
+    // The server may be one that is not root and holds capabilities: none may cross over.
+    let outcome = run(sandbox, &sh("grep -E '^(Uid|Cap)' /proc/self/status"));
+    let status = text(&outcome.stdout.bytes);
+    assert!(status.contains("Uid:\t60"), "{status}");
+    for set in ["CapInh", "CapPrm", "CapEff", "CapAmb"] {
+        assert!(
+            status.contains(&format!("{set}:\t0000000000000000")),
+            "{status}"
+        );
+    }
+}
+
+#[test]
+fn nothing_a_run_with_its_own_uid_writes_outlives_it() {
+    let test = "nothing_a_run_with_its_own_uid_writes_outlives_it";
+    let Some(sandbox) = needs(test, &[Layer::SeparateUid]) else {
+        return;
+    };
+    if sandbox.detection().level() != Level::Container {
+        return skip(
+            test,
+            "the cgroup keeps the server's uid",
+            Some(Layer::SeparateUid),
+        );
+    }
+    let name = format!("morecode-left-{}", std::process::id());
+    // Everywhere it can write, with folders it locks against its owner; `echo`es what it managed.
+    let script = format!(
+        r#"echo "$HOME"
+           for dir in /tmp /var/tmp /dev/shm /run/lock "$HOME"; do
+             mkdir -p "$dir/{name}/locked/inner" 2>/dev/null || continue
+             echo secret > "$dir/{name}/locked/inner/file"
+             chmod 000 "$dir/{name}/locked/inner" "$dir/{name}/locked" "$dir/{name}"
+             echo "wrote $dir"
+           done"#
+    );
+    let outcome = run(sandbox, &sh(&script));
+    let said = text(&outcome.stdout.bytes);
+    let folder = said.lines().next().expect("the run folder");
+    assert!(said.contains(&format!("wrote {folder}")), "{said}");
+    assert!(said.contains("wrote /dev/shm"), "{said}");
+    assert!(!Path::new(folder).exists(), "{folder} is still there");
+    for dir in ["/tmp", "/var/tmp", "/dev/shm", "/run/lock"] {
+        let left = Path::new(dir).join(&name);
+        assert!(!left.exists(), "{} is still there", left.display());
+    }
 }
 
 #[test]
@@ -605,14 +674,10 @@ fn a_cpu_hog_that_ignores_sigxcpu_is_still_reported_as_cpu() {
 
 #[test]
 fn a_job_that_cannot_start_is_an_error_not_an_ending() {
-    let outside = tempfile::tempdir().unwrap();
+    let outside = reachable_folder();
     let program = outside.path().join("program");
     std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    std::fs::set_permissions(
-        &program,
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
     for (mode, sandbox) in every_mode("a_job_that_cannot_start_is_an_error_not_an_ending") {
         for job in [
             Job::new("/usr/bin/no-such-program-here"),
@@ -958,14 +1023,10 @@ fn a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper() {
     // Executable, but its interpreter is missing: `execve` fails with ENOENT. Without bubblewrap
     // or the keeper, the server's own `exec` fails and must say so: `std` reports it on a pipe the
     // child's descriptors must not overwrite.
-    let folder = tempfile::tempdir().unwrap();
+    let folder = reachable_folder();
     let program = folder.path().join("script");
     std::fs::write(&program, "#!/no/such/interpreter\n").unwrap();
-    std::fs::set_permissions(
-        &program,
-        std::os::unix::fs::PermissionsExt::from_mode(0o755),
-    )
-    .unwrap();
+    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
     let name = "a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper";
     for (mode, sandbox) in every_mode(name) {
         let detection = sandbox.detection();

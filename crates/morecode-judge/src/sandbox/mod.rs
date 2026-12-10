@@ -9,7 +9,8 @@
 //! - **rlimits**: CPU seconds, file size and no core dumps, always, with a system call filter
 //!   that denies the kernel keyrings and io_uring.
 //!
-//! Without the cgroup, a server running as root in a container gives each run its own uid;
+//! Without the cgroup, a server in a container that may switch uid (root, or holding the
+//! capabilities for it) gives each run its own, and clears what that uid left afterwards;
 //! without bubblewrap and the cgroup or that uid, the sandbox says it is degraded. Nothing of the
 //! server's environment reaches the payload. The payload's results travel on file descriptor 3,
 //! never stdout, so its `print`s cannot forge them.
@@ -59,6 +60,19 @@ const RUN_UIDS: u32 = 1000;
 /// Run folders are named `morecode-run-<server pid>-<random>` in the temporary directory, so a
 /// server starting up can tell the folders a dead server left behind.
 const RUN_PREFIX: &str = "morecode-run-";
+
+/// Where a run with its own uid can leave files for a later run to find, besides its folder: the
+/// places anyone may write.
+const SHARED_FOLDERS: [&str; 5] = ["/tmp", "/var/tmp", "/dev/shm", "/dev/mqueue", "/run/lock"];
+
+/// Removes what the uid `$1` owns inside the other arguments, run as that uid. Folders are made
+/// writable first, each before `find` reads it. What cannot be entered (another run's folder) holds
+/// nothing of this uid's, so `find`'s complaints are expected and only a missing tool fails.
+const SWEEP: &str = r#"me=$1; shift
+command -v find >/dev/null && command -v chmod >/dev/null || exit 127
+find "$@" -mindepth 1 -user "$me" -type d -exec chmod u+rwx {} ';'
+find "$@" -mindepth 1 -user "$me" -delete
+exit 0"#;
 
 /// How long a pipe thread waits before it looks again whether the run is over.
 const POLL_SLICE: Duration = Duration::from_millis(20);
@@ -491,13 +505,19 @@ impl Sandbox {
             Some((reports, go)) => watch_keeper(&mut child, &reports, go, &job.limits, hooks.stop),
             None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start, hooks.stop),
         };
-        // Whatever the payload left running under its uid, wherever it went.
-        let killed = user.map(child::kill_every_process_of).transpose();
+        // Whatever the payload left running under its uid, wherever it went, then whatever it
+        // left on disk.
+        let cleared = user
+            .map(|uid| {
+                child::kill_every_process_of(uid)?;
+                sweep(uid, workdir.path())
+            })
+            .transpose();
         stop_feeding.store(true, Ordering::Relaxed);
         if let Some(stdin) = stdin {
             let _ = stdin.join();
         }
-        let watched = match (watched, killed) {
+        let watched = match (watched, cleared) {
             (Ok(watched), Ok(_)) => watched,
             (Err(error), _) | (Ok(_), Err(error)) => {
                 let _ = child.kill();
@@ -639,6 +659,33 @@ fn clean_stale_runs(temp: &Path) {
         if !alive && mine {
             let _ = fs::remove_dir_all(&path);
         }
+    }
+}
+
+/// Removes the files a run with its own `uid` left in its folder and in [`SHARED_FOLDERS`], so
+/// that no later run finds them and the server can remove the folder. Call it once every process
+/// of the uid is dead.
+fn sweep(uid: u32, run_folder: &Path) -> io::Result<()> {
+    let mut command = Command::new("/bin/sh");
+    command
+        .args(["-c", SWEEP, "sh", &uid.to_string()])
+        .arg(run_folder)
+        .args(SHARED_FOLDERS)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut setup = child::Setup::new(Vec::new())?;
+    setup.user(uid, uid);
+    let status = child::spawn(command, setup)?.wait()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other(format!(
+            "could not clear what uid {uid} left behind ({status})"
+        )))
     }
 }
 

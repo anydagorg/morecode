@@ -1,5 +1,6 @@
 //! What the child does between `fork` and `exec`: place its inherited descriptors, set its
-//! rlimits, leave the server's keyrings, and, in a container, drop to the run's uid. Also the
+//! rlimits, leave the server's keyrings, and, in a container, drop to the run's uid and give up
+//! every capability. Also the
 //! other raw system calls of the sandbox: reaping with resource usage and killing a run's uid.
 //! The only unsafe code of the sandbox.
 
@@ -12,6 +13,7 @@ use std::process::{Command, ExitStatus};
 use std::time::Duration;
 
 use rustix::process::{Pid, Resource, Rlimit, Signal};
+use rustix::thread::{CapabilitySet, CapabilitySets};
 
 /// Inherited descriptors are moved to at least this number in the parent first, so placing them at
 /// 3, 4, 5... in the child can never overwrite one that is still to be placed.
@@ -135,6 +137,7 @@ impl Setup {
                 rustix::process::Uid::from_raw(uid),
                 rustix::process::Uid::from_raw(uid),
             )?;
+            drop_capabilities()?;
             // Changing credentials clears the death signal: set it again.
             self.die_with_the_server()?;
         }
@@ -179,6 +182,21 @@ impl Setup {
     }
 }
 
+/// Gives up every capability. Switching away from root clears them by itself, but switching away
+/// from any other uid keeps them, and a server that is not root (the Docker image's) holds the
+/// few it needs to switch. One raw system call, so a child may call it between `fork` and `exec`.
+fn drop_capabilities() -> rustix::io::Result<()> {
+    let none = CapabilitySet::empty();
+    rustix::thread::set_capabilities(
+        None,
+        CapabilitySets {
+            effective: none,
+            permitted: none,
+            inheritable: none,
+        },
+    )
+}
+
 /// Loads `filter` for this process and every process it starts. `no_new_privs` first, which lets
 /// an unprivileged process load a filter and keeps a set-uid program from escaping it.
 fn load_filter(filter: &[libc::sock_filter]) -> io::Result<()> {
@@ -208,8 +226,8 @@ pub(super) fn spawn(mut command: Command, setup: Setup) -> io::Result<std::proce
     // SAFETY: the closure runs in the forked child, where only async-signal-safe work is allowed.
     // `Setup::apply` allocates nothing and takes no lock: everything it reads was prepared before
     // the fork, and it only makes raw system calls (prctl, getppid, setsid, dup2, close_range,
-    // fcntl, keyctl, prlimit, sched_setaffinity, setgroups, setresgid, setresuid, seccomp). Its errors are built from
-    // an errno, without allocating.
+    // fcntl, keyctl, prlimit, sched_setaffinity, setgroups, setresgid, setresuid, capset,
+    // seccomp). Its errors are built from an errno, without allocating.
     unsafe {
         command.pre_exec(move || setup.apply());
     }
@@ -249,21 +267,25 @@ pub(super) fn reap(pid: Pid) -> io::Result<Option<(ExitStatus, Duration)>> {
     }
 }
 
-/// Kills every process of `uid`, from a short-lived child that takes that uid: `kill(-1)` reaches
-/// exactly the processes it may signal, which are that uid's, at once, so none can fork away.
+/// Kills every process of `uid`, from a short-lived child that takes that uid and gives up every
+/// capability: `kill(-1)` then reaches exactly the processes of that uid, at once, so none can
+/// fork away. (With `CAP_KILL` still held it would reach every process there is, the server
+/// included.)
 pub(super) fn kill_every_process_of(uid: u32) -> io::Result<()> {
     if uid == 0 {
         return Err(io::Error::other("refusing to kill every process of root"));
     }
-    // SAFETY: the child makes only raw, async-signal-safe system calls (setresuid, kill) and
-    // leaves with `_exit`, never returning into the server's code.
+    // SAFETY: the child makes only raw, async-signal-safe system calls (setresuid, capset, kill)
+    // and leaves with `_exit`, never returning into the server's code.
     let pid = unsafe { libc::fork() };
     if pid < 0 {
         return Err(io::Error::last_os_error());
     }
     if pid == 0 {
         let uid = rustix::process::Uid::from_raw(uid);
-        let status = match rustix::thread::set_thread_res_uid(uid, uid, uid) {
+        let status = match rustix::thread::set_thread_res_uid(uid, uid, uid)
+            .and_then(|()| drop_capabilities())
+        {
             Ok(()) => {
                 // SAFETY: `kill` takes no pointers. Twice, for anything mid-fork the first time.
                 unsafe {

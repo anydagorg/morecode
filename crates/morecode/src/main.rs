@@ -81,7 +81,8 @@ fn start(port: u16, host: IpAddr, allow_remote: bool) -> Result<(), Box<dyn std:
     };
     // One for the whole server; the API is given it and never sees how it isolates a run.
     let sandbox = Sandbox::detect();
-    if sandbox.detection().level() == Level::Degraded {
+    // Not only when degraded: a run in a container's sandbox still shares its network.
+    if sandbox.detection().level() != Level::Full {
         eprint!("morecode: warning: {}", sandbox.detection());
     }
     let judge = Judge::new(sandbox, Runtime::resolve()?);
