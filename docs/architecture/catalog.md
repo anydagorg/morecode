@@ -7,3 +7,70 @@
 - **D3.** Problems are plain files in packs (`packs/<pack>/problems/<slug>/`). The index tables are
   rebuilt from them and hold nothing that cannot be recreated.
 - **D9.** Wave 1 ships an 18-problem starter pack; the bulk import waits for wave 2.
+
+## The catalog
+
+Module `morecode_core::catalog`. It uses `morecode_judge::pack` to read packs (nothing is run) and
+the [store](core.md#the-store) for the index and the user's progress. The catalog has no route,
+command or tool yet, so it adds nothing to `docs/parity.json`: the features built on it do.
+
+### Where packs come from
+
+`PackDirs { bundled, user }` names the directories; `PackDirs::resolve(&data_dir)` fills it for a
+real process and tests build their own.
+
+- **The bundled pack**, `starter/`, is found like the bundled runtime: under `$MORECODE_PACKS` if
+  set (strict: a value with no `starter/pack.toml` is an error; empty counts as unset), else
+  `packs/` next to the binary, else, in a debug build only, `packs/` of the checkout.
+  `$MORECODE_PACKS` names the directory that *holds* `starter/`.
+- **User packs** are every directory under `<data dir>/packs/` (`packs/local/`, …). Hidden entries
+  and plain files are ignored; the directory need not exist.
+
+### What loads
+
+- Packs load in this order: the bundled one, then user packs by directory name.
+- An invalid problem is left out; the rest of its pack loads. A pack with an unusable `pack.toml`
+  or no readable `problems/` is left out whole.
+- A slug is unique across packs, because progress is kept by slug. The first pack to have it wins,
+  so the bundled pack always does; the other problem is skipped.
+- The name `starter` is reserved: a user pack that takes it is skipped whole.
+- Everything left out is in `Catalog::diagnostics()`: the pack's directory, the path inside it and
+  the reason. None of it is an error; only the store can make `load` or `reload` fail.
+
+### Reload and the index
+
+`Catalog::reload` hashes each pack's `pack.toml` and `problems/` tree (hidden entries apart), reads
+again only the packs that are new or whose hash changed, and forgets those that are gone. The index
+tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
+database whose index was dropped is filled again too. Each row's `hash` is of that problem's files.
+Nothing watches the disk: whoever changes a pack calls `reload`. Progress, history and stars are
+kept for a problem that disappears.
+
+### Search
+
+`Catalog::search(&store, &SearchQuery)` returns `ProblemSummary`s: slug, pack, title, difficulty,
+topics, status, starred and the best submission's runtime. A problem is listed when it passes every
+filter; an empty set or `None` filters nothing.
+
+| Filter | Passes when |
+|---|---|
+| `text` | the title contains it, ignoring case; or the slug does; or every word of it starts a word of the title, ignoring case and accents (FTS5). Surrounding white space is ignored |
+| `difficulties` | the problem has any of them |
+| `topics` | the problem has at least one of them, named exactly |
+| `statuses` | its status is any of them; `Todo` is "not started", including problems with no progress row |
+| `starred` | `Some(true)`: starred; `Some(false)`: not starred |
+
+`sort` is `Pack` (the default: by pack name, then the pack's order), `Title` (ignoring case, by code
+point) or `Difficulty` (Easy, Medium, Hard); ties keep pack order. It is one SQL statement
+(`Store::search_problems`), and in pack order it reads an index and sorts nothing. A test holds
+the median search over 1,000 problems under 5 ms in a debug build (0.4 to 3 ms on a desktop); for
+that, the workspace compiles SQLite optimised in the dev profile too.
+
+### Reading a problem
+
+`Catalog::get(&store, slug)` returns a `ProblemDetail`: the summary, signature, checker, limits,
+video link, statement, hints, solution, starter code and the examples (the cases `meta.toml` names,
+else the first three). `Catalog::problem(slug)` returns the whole `pack::Problem`, with the reference
+solution, `check.py` and every case, for the judge. Both give `None` for an unknown slug, and both
+read the files at the time of the call (the catalog keeps no problem text in memory), so an edit
+shows before the next reload, and a problem that no longer loads is `CatalogError::Unloadable`.

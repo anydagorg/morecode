@@ -425,3 +425,77 @@ fn pack_toml_orders_the_problems() {
     );
     assert_eq!(slugs(&dir), ["alpha", "beta", "two-sum", "zeta"]);
 }
+
+/// A second, broken problem beside the example's `two-sum`.
+fn add_broken_problem(dir: &Path, slug: &str) {
+    let problem = dir.join("problems").join(slug);
+    copy_dir(&dir.join("problems/two-sum"), &problem);
+    fs::remove_file(problem.join("hints.md")).unwrap();
+}
+
+#[test]
+fn a_partial_load_keeps_the_valid_problems_and_says_what_it_left_out() {
+    let (_tmp, dir) = copy_of_example();
+    add_broken_problem(&dir, "broken");
+    fs::write(dir.join("problems/notes.txt"), "stray").unwrap();
+
+    let (pack, diagnostics) = pack::load_partial(&dir).unwrap();
+
+    assert_eq!(
+        pack.problems
+            .iter()
+            .map(|p| p.slug.as_str())
+            .collect::<Vec<_>>(),
+        ["two-sum"]
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/broken/hints.md"),
+        ["missing"]
+    );
+    assert_eq!(reasons_for(&diagnostics, "problems/notes.txt").len(), 1);
+    assert_eq!(diagnostics.len(), 2);
+    assert_eq!(pack::load(&dir).unwrap_err(), diagnostics);
+}
+
+#[test]
+fn a_partial_load_of_a_valid_pack_is_the_whole_pack() {
+    let (pack, diagnostics) = pack::load_partial(&example()).unwrap();
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+    assert_eq!(pack, pack::load(&example()).unwrap());
+}
+
+#[test]
+fn a_bad_manifest_or_no_problems_directory_leaves_no_pack() {
+    let (_tmp, dir) = copy_of_example();
+    edit(&dir.join("pack.toml"), "format = 1", "format = 2");
+    let diagnostics = pack::load_partial(&dir).unwrap_err();
+    assert_eq!(reasons_for(&diagnostics, "pack.toml").len(), 1);
+
+    let (_tmp, dir) = copy_of_example();
+    fs::remove_dir_all(dir.join("problems")).unwrap();
+    let diagnostics = pack::load_partial(&dir).unwrap_err();
+    assert_eq!(reasons_for(&diagnostics, "problems"), ["missing"]);
+}
+
+#[test]
+fn one_problem_loads_on_its_own() {
+    let (_tmp, dir) = copy_of_example();
+    add_broken_problem(&dir, "broken");
+
+    let problem = pack::load_problem(&dir, "two-sum").unwrap();
+    assert_eq!(
+        problem,
+        pack::load_partial(&dir).unwrap().0.problems.remove(0)
+    );
+
+    let diagnostics = pack::load_problem(&dir, "broken").unwrap_err();
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/broken/hints.md"),
+        ["missing"]
+    );
+    let diagnostics = pack::load_problem(&dir, "absent").unwrap_err();
+    assert_eq!(reasons_for(&diagnostics, "problems/absent"), ["missing"]);
+    for slug in ["..", "../problems/two-sum", ""] {
+        assert!(pack::load_problem(&dir, slug).is_err(), "{slug:?}");
+    }
+}

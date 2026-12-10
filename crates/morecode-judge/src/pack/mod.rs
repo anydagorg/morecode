@@ -16,8 +16,9 @@
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
 //! ```
 //!
-//! [`load`] reads a pack and [`validate`] lists everything wrong with one. The format is described,
-//! with a full example, in `docs/architecture/content.md`.
+//! [`load`] reads a pack and [`validate`] lists everything wrong with one; [`load_partial`] reads
+//! what is valid of one, and [`load_problem`] one of its problems. The format is described, with a
+//! full example, in `docs/architecture/content.md`.
 
 mod case;
 mod load;
@@ -28,7 +29,9 @@ mod types;
 mod value;
 
 pub use case::{Case, TypedCase};
-pub use load::{Diagnostic, Pack, Problem, case_file_name, load, validate};
+pub use load::{
+    Diagnostic, Pack, Problem, case_file_name, load, load_partial, load_problem, validate,
+};
 pub use manifest::{FORMAT, Manifest, Source, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
 pub use statement::{defines_method, parse_hints, statement_errors};
