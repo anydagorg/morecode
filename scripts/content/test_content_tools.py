@@ -138,6 +138,11 @@ class Statements(unittest.TestCase):
         theirs = "Given nums, return true if any value appears at least twice."
         self.assertEqual(build_cases.shared_run(ours, theirs), ["return", "true", "if"])
 
+    def test_the_examples_layout_is_not_prose(self):
+        ours = "Add them.\n\n**Example 1**\n\n```\nInput: a = 1, b = 2\nOutput: 3\n```\n"
+        theirs = "Sum them.\nExample 1:\nInput: a = 1, b = 2\nOutput: 3\nExample 2:\nInput: a = 2\n"
+        self.assertEqual(build_cases.shared_run(ours, theirs), ["them"])
+
 
 class Scaffold(unittest.TestCase):
     def test_signatures_become_pack_types(self):

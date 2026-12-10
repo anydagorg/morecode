@@ -226,8 +226,16 @@ def cross_check(meta, recipe, check, inputs, expected, results: dict[str, list[d
     return agreed, errors
 
 
+def prose(text: str) -> str:
+    """A statement without its examples' layout: code blocks, and Example/Input/Output lines."""
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    lines = text.splitlines()
+    kept = [ln for ln in lines if not re.match(r"\W*(example \d+|input|output)\b", ln, re.I)]
+    return "\n".join(kept)
+
+
 def words(text: str) -> list[str]:
-    return re.findall(r"[a-z]+", text.lower())
+    return re.findall(r"[a-z]+", prose(text).lower())
 
 
 def shared_run(ours: str, theirs: str) -> list[str]:

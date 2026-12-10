@@ -106,8 +106,8 @@ node-identity problems (Min Stack, Linked List Cycle, …) wait for the format t
    NeetCode's, openleetcode's and `ALTERNATIVE`) and judged with the problem's checker, or its
    `check.py`. A solution that disagrees on any case fails the build unless `SKIP` names it, and at
    least one must agree on every case. Upstream code runs under bubblewrap with no network
-   (`--no-sandbox` runs it directly). The build also fails when `problem.md` shares a run of 10
-   words with LeetCode's statement. Re-running writes byte-identical files.
+   (`--no-sandbox` runs it directly). The build also fails when `problem.md`'s prose (its examples'
+   layout aside) shares a run of 10 words with LeetCode's statement. Re-running writes byte-identical files.
 6. **Verify through the judge.** `crates/morecode-judge/tests/content_packs.rs` validates every
    pack of `packs/` except `starter`, then runs each reference on all of its cases through the
    `Harness` and `check`. It is part of `cargo test`; the build script needs the sources, the test
