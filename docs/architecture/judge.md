@@ -98,7 +98,9 @@ does not count it.
 
 - A diagnostic's `range` and each fix edit's `range` are **UTF-16 code units**, `to` exclusive,
   which is what CodeMirror counts. ruff's positions are 1-based rows and character columns;
-  `Index` converts them, so a character outside the Basic Multilingual Plane is two units.
+  `Index` converts them, so a character outside the Basic Multilingual Plane is two units. As ruff
+  does, it ends a row at `\n`, `\r\n` or a lone `\r`, and starts column 1 of the first row after a
+  leading byte order mark (still one unit of the offset).
 - Code that does not parse is a diagnostic with the code `invalid-syntax` from `check`, and
   `Error::Syntax` from `format`, which the API answers as 422 `syntax_error`.
 - A fix's edits all refer to the code as it was: apply them last first, from the same text.
