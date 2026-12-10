@@ -5,7 +5,7 @@
 !LICENSE
 !crates
 !docker
-!packs/starter
+!packs
 !runtime.lock
 !rust-toolchain.toml
 !scripts/fetch-runtime.sh

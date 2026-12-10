@@ -54,8 +54,9 @@ fn has_runtime() -> bool {
 /// A data directory, and whatever server a command started on it, stopped at the end.
 struct Home {
     dir: TempDir,
-    /// The packs the server reads instead of the checkout's.
-    packs: Option<PathBuf>,
+    /// The bundled packs directory the server reads. By default it holds the starter pack alone,
+    /// whatever else `packs/` ships.
+    packs: PathBuf,
 }
 
 impl Drop for Home {
@@ -87,7 +88,7 @@ impl Home {
     fn new() -> Self {
         Self {
             dir: TempDir::new().unwrap(),
-            packs: None,
+            packs: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/starter-only"),
         }
     }
 
@@ -95,14 +96,14 @@ impl Home {
     /// its reference takes. For a test of something else: a limit calibrated on a busy machine
     /// can end a correct run as `Time limit exceeded`.
     fn with_roomy_time_limits(mut self, slug: &str) -> Self {
-        let packs = self.path().join("packs");
+        let packs = self.path().join("bundled");
         let starter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/starter");
         copy_dir(&starter, &packs.join("starter"));
         let meta = packs.join("starter/problems").join(slug).join("meta.toml");
         let mut text = std::fs::read_to_string(&meta).unwrap();
         text.push_str("\n[limits]\ntime_factor = 1e9\n");
         std::fs::write(meta, text).unwrap();
-        self.packs = Some(packs);
+        self.packs = packs;
         self
     }
 
@@ -139,11 +140,9 @@ impl Home {
         let mut command = assert_cmd::Command::new(env!("CARGO_BIN_EXE_morecode"));
         command
             .env("MORECODE_HOME", self.path())
+            .env("MORECODE_PACKS", &self.packs)
             .args(args)
             .timeout(Duration::from_secs(120));
-        if let Some(packs) = &self.packs {
-            command.env("MORECODE_PACKS", packs);
-        }
         command
     }
 
