@@ -8,7 +8,7 @@ use proptest::prelude::*;
 use proptest_state_machine::{ReferenceStateMachine, StateMachineTest, prop_state_machine};
 use serde_json::json;
 
-use super::machine::{End, Ended, Input, Judged, Machine, Prepared};
+use super::machine::{End, Ended, Input, Judged, Machine, Prepared, cap_json, cap_text};
 use super::*;
 use crate::harness::{RunError, UserException};
 use crate::sandbox::Clock;
@@ -55,6 +55,8 @@ fn ended() -> impl Strategy<Value = Ended> {
         .prop_map(|(how, memory, truncated)| Ended {
             how,
             memory,
+            cpu_time: Some(Duration::from_millis(5)),
+            wall_time: Some(Duration::from_millis(9)),
             truncated,
             stdout: String::new(),
             stderr: String::new(),
@@ -353,7 +355,8 @@ fn a_process_stopped_mid_run_reports_the_case_it_was_on() {
         (End::Signaled(11), Verdict::RuntimeError),
         (End::Exited(1), Verdict::RuntimeError),
         (End::Exited(0), Verdict::RuntimeError),
-        (End::Exited(70), Verdict::InternalError),
+        // The harness's failure code, but the installation was found to work: the solution's.
+        (End::Exited(70), Verdict::RuntimeError),
     ] {
         let mut machine = Machine::new(Mode::Run, &cases);
         machine.feed(judged(0, Verdict::WrongAnswer));
@@ -465,4 +468,110 @@ fn the_output_limit_grows_with_the_cases_within_bounds() {
     assert_eq!(output_limit(0), 16 << 20);
     assert_eq!(output_limit(100), 108 << 20);
     assert_eq!(output_limit(10_000), 256 << 20);
+}
+
+#[test]
+fn a_line_in_many_chunks_is_split_in_time_linear_in_its_length() {
+    // 64 MiB in 64 KiB chunks, as fd 3 delivers a large result. Searching the whole buffer for
+    // every chunk took minutes; searching the new bytes alone takes well under a second, even
+    // unoptimised.
+    let chunk = vec![b'a'; 64 << 10];
+    let mut lines = Lines::default();
+    let start = std::time::Instant::now();
+    for _ in 0..1024 {
+        assert!(lines.push(&chunk).is_empty());
+    }
+    let done = lines.push(b"a\nb");
+    let took = start.elapsed();
+    assert_eq!(done.len(), 1);
+    assert_eq!(done[0].len(), (64 << 20) + 1);
+    assert_eq!(lines.rest, b"b");
+    assert_eq!(lines.seen, (64 << 20) + 3);
+    assert!(took < Duration::from_secs(10), "splitting took {took:?}");
+
+    // Skipped bytes are counted and not kept.
+    lines.skip(b"cd\n");
+    assert!(lines.rest.is_empty());
+    assert_eq!(lines.seen, (64 << 20) + 6);
+}
+
+#[test]
+fn a_memory_error_at_load_is_a_memory_limit() {
+    let cases = prepared(2);
+    let mut machine = Machine::new(Mode::Submit, &cases);
+    machine.feed(Input::Run(RunError::LoadError(UserException {
+        type_name: "MemoryError".to_owned(),
+        message: String::new(),
+        traceback: "MemoryError\n".to_owned(),
+    })));
+    let events = machine.feed(Input::End(Ended::new(End::Exited(0))));
+    assert_eq!(summary(&events).verdict, Verdict::MemoryLimit);
+}
+
+#[test]
+fn the_summary_carries_the_process_times() {
+    let cases = prepared(1);
+    let mut machine = Machine::started(Mode::Run, &cases);
+    assert!(machine.feed(judged(0, Verdict::Accepted)).len() == 1);
+    let mut ended = Ended::new(End::Exited(0));
+    ended.cpu_time = Some(Duration::from_millis(12));
+    ended.wall_time = Some(Duration::from_millis(30));
+    let events = machine.feed(Input::End(ended));
+    let summary = summary(&events);
+    assert_eq!(summary.verdict, Verdict::Accepted);
+    assert_eq!(summary.cpu_time_ns, Some(12_000_000));
+    assert_eq!(summary.wall_time_ns, Some(30_000_000));
+}
+
+#[test]
+fn a_started_machine_sends_no_second_started() {
+    let cases = prepared(1);
+    let mut machine = Machine::started(Mode::Run, &cases);
+    let events = machine.feed(Input::Cancel);
+    assert_eq!(events.len(), 1, "{events:#?}");
+    assert_eq!(summary(&events).verdict, Verdict::Cancelled);
+}
+
+#[test]
+fn large_outputs_and_messages_are_cut_in_reports_but_judged_whole() {
+    let small = json!([1, 2, 3]);
+    assert_eq!(cap_json(small.clone()), (small, false));
+    let text = "é".repeat(REPORTED_KEPT);
+    let (cut, was_cut) = cap_json(json!(text));
+    assert!(was_cut);
+    let Json::String(cut) = cut else {
+        panic!("{cut:?}")
+    };
+    assert!(cut.len() < REPORTED_KEPT + 100, "{}", cut.len());
+    assert!(cut.starts_with("\"éé"));
+    assert!(cut.ends_with(&format!("(cut: {} bytes of JSON in all)", text.len() + 2)));
+    // Escapes count: control characters six bytes each.
+    let (_, was_cut) = cap_json(json!("\u{1}".repeat(REPORTED_KEPT / 4)));
+    assert!(was_cut);
+    let nested = json!(vec![vec![0u32; 1000]; 100]);
+    assert!(cap_json(nested).1);
+
+    assert_eq!(cap_text("short".to_owned()), "short");
+    let long = cap_text("x".repeat(REPORTED_KEPT * 2));
+    assert!(long.len() < REPORTED_KEPT + 100);
+    assert!(long.ends_with(&format!("(cut: {} bytes in all)", REPORTED_KEPT * 2)));
+
+    // Through the machine: the checker saw the whole output; the report carries the cut one.
+    let cases = prepared(1);
+    let mut machine = Machine::new(Mode::Run, &cases);
+    let events = machine.feed(Input::Case(Judged {
+        index: 0,
+        verdict: Verdict::WrongAnswer,
+        time_ns: 1,
+        output: Some(json!("a".repeat(1 << 20))),
+        message: Some("m".repeat(1 << 20)),
+        stdout: String::new(),
+        stderr: String::new(),
+    }));
+    let Event::Case(case) = &events[1] else {
+        panic!("{events:#?}")
+    };
+    assert!(case.output_truncated);
+    assert!(case.output.as_ref().unwrap().as_str().unwrap().len() < REPORTED_KEPT + 100);
+    assert!(case.message.as_ref().unwrap().len() < REPORTED_KEPT + 100);
 }

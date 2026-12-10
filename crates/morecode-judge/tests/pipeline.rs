@@ -9,7 +9,10 @@ mod pipeline_common;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use morecode_judge::pipeline::{Control, Limits, Mode, TestCase, Verdict};
+use morecode_judge::Judge;
+use morecode_judge::pipeline::{Control, Event, Limits, Mode, Refused, Request, TestCase, Verdict};
+use morecode_judge::runtime::{Locations, Runtime};
+use morecode_judge::sandbox::{Layer, Sandbox};
 use pipeline_common::*;
 use serde_json::json;
 
@@ -39,6 +42,12 @@ fn a_correct_solution_is_accepted_in_both_modes() {
             has_cgroup(judge),
             "{summary:?}"
         );
+        // The whole process's times, for the reference ratio: more than the calls alone.
+        let wall = summary.wall_time_ns.expect("the wall time");
+        assert!(wall > sum, "{summary:?}");
+        if let Some(cpu) = summary.cpu_time_ns {
+            assert!(cpu > 0 && cpu < 5_000_000_000, "{summary:?}");
+        }
         let first = cases_of(&events)[0];
         assert_eq!(first.input, [json!([3, 8, 11, 4]), json!(7)]);
         assert_eq!(first.expected, Some(json!([0, 3])));
@@ -194,6 +203,349 @@ fn exceptions_and_load_errors_are_runtime_errors() {
     let (events, summary) = run(judge, &problem, exits, Mode::Run, &cases());
     assert_eq!(summary.verdict, Verdict::RuntimeError, "{events:#?}");
     assert_eq!(verdicts(&events), [Verdict::RuntimeError]);
+}
+
+#[test]
+fn exits_that_look_like_a_broken_installation_are_the_users() {
+    let Some(judge) = judge("exits_that_look_like_a_broken_installation_are_the_users") else {
+        return;
+    };
+    let problem = two_sum();
+    // The harness's failure code, `env`'s "cannot run" codes, and bubblewrap's message: the
+    // installation works (the empty harness runs), so each is the solution's runtime error.
+    let endings = [
+        ("os._exit(70)", "code 70"),
+        ("os._exit(126)", "code 126"),
+        ("os._exit(127)", "code 127"),
+        (
+            "os.write(2, b'bwrap: execvp python3: No such file\\n'); os._exit(1)",
+            "code 1",
+        ),
+        (
+            "os.write(2, b'morecode harness: internal error\\n'); os._exit(70)",
+            "morecode harness: internal error",
+        ),
+    ];
+    for (ending, said) in endings {
+        let code = format!(
+            "import os\nclass Solution:\n    def twoSum(self, nums, target):\n        {ending}\n"
+        );
+        for (mode, at_load) in [(Mode::Submit, false), (Mode::Run, true)] {
+            // Also from the top level, before any case.
+            let code = if at_load {
+                format!("import os\n{ending}\n")
+            } else {
+                code.clone()
+            };
+            let (events, summary) = run(judge, &problem, &code, mode, &cases());
+            assert_eq!(
+                summary.verdict,
+                Verdict::RuntimeError,
+                "{ending} ({mode:?}): {events:#?}"
+            );
+            let message = summary.error.clone().unwrap_or_default();
+            assert!(message.contains(said), "{ending}: {message}");
+            assert!(!message.contains("installation"), "{ending}: {message}");
+        }
+    }
+}
+
+/// A copy of the bundled runtime (hard links where it can) in a fresh directory, for damaging.
+fn runtime_copy(name: &str, real: &Runtime) -> std::path::PathBuf {
+    let dir = std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("runtime-{name}"));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let copy = dir.join("runtime");
+    let linked = std::process::Command::new("cp")
+        .arg("-al")
+        .arg(real.root())
+        .arg(&copy)
+        .status()
+        .is_ok_and(|s| s.success());
+    if !linked {
+        let _ = std::fs::remove_dir_all(&copy);
+        let copied = std::process::Command::new("cp")
+            .arg("-a")
+            .arg(real.root())
+            .arg(&copy)
+            .status()
+            .unwrap();
+        assert!(copied.success());
+    }
+    copy
+}
+
+#[test]
+fn a_broken_installation_is_an_internal_error_not_the_users() {
+    let Some(judge) = judge("a_broken_installation_is_an_internal_error_not_the_users") else {
+        return;
+    };
+    let problem = two_sum();
+    let damages: [(&str, &[&str]); 3] = [
+        ("encodings", &["python/lib/python3.12/encodings"]),
+        (
+            "threading",
+            &[
+                "python/lib/python3.12/threading.py",
+                "python/lib/python3.12/__pycache__",
+            ],
+        ),
+        ("lib", &["python/lib"]),
+    ];
+    for (name, removed) in damages {
+        let root = runtime_copy(name, judge.runtime());
+        for path in removed {
+            let path = root.join(path);
+            if path.is_dir() {
+                std::fs::remove_dir_all(&path).unwrap();
+            } else {
+                std::fs::remove_file(&path).unwrap();
+            }
+        }
+        let runtime = Locations {
+            env: Some(root.clone().into_os_string()),
+            ..Locations::default()
+        }
+        .resolve()
+        .unwrap();
+        let broken = Judge::new(judge.sandbox().clone(), runtime);
+        let (events, summary) = run(&broken, &problem, TWO_SUM, Mode::Submit, &cases());
+        assert_eq!(
+            summary.verdict,
+            Verdict::InternalError,
+            "{name}: {events:#?}"
+        );
+        let message = summary.error.clone().unwrap_or_default();
+        assert!(
+            message.contains("installation is broken"),
+            "{name}: {message}"
+        );
+        assert_eq!(summary.memory_bytes, None, "{name}");
+        let _ = std::fs::remove_dir_all(root.parent().unwrap());
+    }
+}
+
+#[test]
+fn a_run_without_cases_is_refused() {
+    let Some(judge) = judge("a_run_without_cases_is_refused") else {
+        return;
+    };
+    let problem = two_sum();
+    let request = Request {
+        problem: &problem,
+        code: TWO_SUM,
+        mode: Mode::Run,
+        cases: &[],
+        limits: limits(),
+    };
+    let mut events = Vec::new();
+    let refused = judge.run(&request, &Control::default(), &mut |event| {
+        events.push(event)
+    });
+    assert_eq!(refused, Err(Refused::NoCases));
+    assert!(events.is_empty(), "{events:#?}");
+}
+
+#[test]
+fn started_comes_at_once_before_the_reference_runs() {
+    let Some(judge) = judge("started_comes_at_once_before_the_reference_runs") else {
+        return;
+    };
+    let mut problem = two_sum();
+    problem.reference = format!("import time\ntime.sleep(1)\n{TWO_SUM}");
+    let cases = [TestCase {
+        args: vec![json!([1, 2, 3]), json!(5)],
+        expected: None,
+    }];
+    let request = Request {
+        problem: &problem,
+        code: TWO_SUM,
+        mode: Mode::Run,
+        cases: &cases,
+        limits: limits(),
+    };
+    let start = Instant::now();
+    let mut started = None;
+    let summary = judge
+        .run(&request, &Control::default(), &mut |event| {
+            if matches!(event, Event::Started { .. }) {
+                started = Some(start.elapsed());
+            }
+        })
+        .unwrap();
+    assert_eq!(summary.verdict, Verdict::Accepted, "{summary:?}");
+    let started = started.expect("a Started event");
+    assert!(started < Duration::from_millis(100), "{started:?}");
+    assert!(start.elapsed() > Duration::from_secs(1));
+}
+
+/// A solution that returns `'a' * size`, a wrong answer as long as `size` bytes, on `repeat`
+/// copies of Two Sum's first case (the output limit grows with the cases).
+fn large_answer(size: usize, repeat: usize) -> (String, Vec<TestCase>) {
+    let code = format!(
+        "class Solution:\n    def twoSum(self, nums, target):\n        return 'a' * {size}\n"
+    );
+    let cases = vec![cases()[0].clone(); repeat];
+    (code, cases)
+}
+
+#[test]
+fn a_large_result_is_judged_in_bounded_time() {
+    let Some(judge) = judge("a_large_result_is_judged_in_bounded_time") else {
+        return;
+    };
+    // 48 MiB in one line: searching the whole buffer for a newline on every chunk took minutes.
+    let (code, cases) = large_answer(48 << 20, 48);
+    let limits = Limits::new(Duration::from_secs(5), 512);
+    let start = Instant::now();
+    let (events, summary) = run_with(
+        judge,
+        &two_sum(),
+        &code,
+        Mode::Submit,
+        &cases,
+        limits,
+        &Control::default(),
+    );
+    let took = start.elapsed();
+    assert_eq!(summary.verdict, Verdict::WrongAnswer, "{summary:?}");
+    let case = cases_of(&events)[0];
+    // Judged whole, reported cut.
+    assert!(case.output_truncated);
+    assert!(case.output.as_ref().unwrap().as_str().unwrap().len() < 100 << 10);
+    assert!(took < Duration::from_secs(20), "the run took {took:?}");
+    say(&format!("a 48 MiB result was judged in {took:?}"));
+}
+
+#[test]
+fn a_cancel_during_a_large_output_ends_the_run_within_200_ms() {
+    let Some(judge) = judge("a_cancel_during_a_large_output_ends_the_run_within_200_ms") else {
+        return;
+    };
+    // 1 MiB a case, 100 cases: the results come faster than they are judged. The cancel comes
+    // as the first case is reported, with the rest of the backlog unjudged.
+    let (code, cases) = large_answer(1 << 20, 100);
+    let limits = Limits::new(Duration::from_secs(5), 512);
+    let problem = two_sum();
+    let request = Request {
+        problem: &problem,
+        code: &code,
+        mode: Mode::Run,
+        cases: &cases,
+        limits,
+    };
+    let cancel = AtomicBool::new(false);
+    let control = Control {
+        cancel: &cancel,
+        cores: &[],
+    };
+    let mut cancelled_at = None;
+    let mut reported = 0;
+    let summary = judge
+        .run(&request, &control, &mut |event| {
+            if let Event::Case(_) = event {
+                reported += 1;
+                if cancelled_at.is_none() {
+                    cancelled_at = Some(Instant::now());
+                    cancel.store(true, Ordering::SeqCst);
+                }
+            }
+        })
+        .unwrap();
+    let took = cancelled_at.expect("a case was reported").elapsed();
+    assert_eq!(summary.verdict, Verdict::Cancelled, "{summary:?}");
+    assert_eq!(reported, 1);
+    assert!(
+        took < Duration::from_millis(200),
+        "cancelling took {took:?}"
+    );
+    say(&format!(
+        "a cancel during a large output ended the run in {took:?}"
+    ));
+}
+
+/// The judge in each sandbox mode this machine has, cgroup or not.
+fn modes(judge: &Judge) -> Vec<(&'static str, Judge)> {
+    let full = judge.sandbox();
+    let detection = full.detection();
+    let mut modes = vec![(
+        "detected",
+        Judge::new(full.clone(), judge.runtime().clone()),
+    )];
+    let rlimits: Sandbox = full
+        .without(Layer::Bubblewrap)
+        .without(Layer::Cgroup)
+        .without(Layer::SeparateUid);
+    if detection.available(Layer::Cgroup) {
+        modes.push((
+            "without the cgroup",
+            Judge::new(full.without(Layer::Cgroup), judge.runtime().clone()),
+        ));
+    }
+    if detection.available(Layer::Bubblewrap) || detection.available(Layer::Cgroup) {
+        modes.push((
+            "rlimits alone",
+            Judge::new(rlimits, judge.runtime().clone()),
+        ));
+    }
+    modes
+}
+
+#[test]
+fn running_out_of_memory_is_a_memory_limit_with_or_without_the_cgroup() {
+    let Some(judge) = judge("running_out_of_memory_is_a_memory_limit_with_or_without_the_cgroup")
+    else {
+        return;
+    };
+    let problem = two_sum();
+    let limits = Limits::new(Duration::from_secs(5), 64);
+    for (mode, judge) in modes(judge) {
+        // At the top level: the cgroup kills it; without, the allocation fails at load.
+        let hog = format!("x = bytearray(600 << 20)\n{TWO_SUM}");
+        let (events, summary) = run_with(
+            &judge,
+            &problem,
+            &hog,
+            Mode::Submit,
+            &cases(),
+            limits,
+            &Control::default(),
+        );
+        assert_eq!(summary.verdict, Verdict::MemoryLimit, "{mode}: {events:#?}");
+
+        // A result too large to write: never the judge's error.
+        for size in [8usize, 12, 14, 16, 20, 28] {
+            let (code, cases) = large_answer(size << 20, 1);
+            let (events, summary) = run_with(
+                &judge,
+                &problem,
+                &code,
+                Mode::Submit,
+                &cases,
+                limits,
+                &Control::default(),
+            );
+            assert!(
+                matches!(
+                    summary.verdict,
+                    Verdict::MemoryLimit | Verdict::WrongAnswer | Verdict::RuntimeError
+                ),
+                "{mode}, {size} MiB: {events:#?}"
+            );
+            if summary.verdict == Verdict::RuntimeError {
+                // Only past the output limit (16 MiB for one case).
+                let error = summary.error.clone().unwrap_or_default();
+                assert!(
+                    error.contains("output limit"),
+                    "{mode}, {size} MiB: {error}"
+                );
+            }
+            say(&format!(
+                "{mode}: a {size} MiB answer is {}",
+                summary.verdict
+            ));
+        }
+    }
 }
 
 #[test]
@@ -397,8 +749,8 @@ fn overhead() {
     };
     say(&format!("{}", judge.sandbox().detection()));
     say(&format!(
-        "empty run (no case): {:?}",
-        measure(empty, Mode::Run, &[])
+        "empty answer (1 case): {:?}",
+        measure(empty, Mode::Run, &all[..1])
     ));
     say(&format!(
         "Two Sum, Run (2 examples): {:?}",

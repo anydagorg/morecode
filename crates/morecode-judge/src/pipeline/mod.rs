@@ -2,11 +2,13 @@
 //!
 //! [`Judge::run`] prepares a fresh box with the harness, `solution.py` and the cases, runs the
 //! bundled Python in the [sandbox](crate::sandbox), judges each case as its line arrives on file
-//! descriptor 3, and sends [`Event`]s: one `Started`, a `Case` per case in order, and exactly one
-//! `Finished` with the [`Summary`]. It blocks the calling thread until the run is over, which the
-//! sandbox requires (its death signal is tied to that thread).
+//! descriptor 3, and sends [`Event`]s: one `Started` (at once, before anything runs), a `Case` per
+//! case in order, and exactly one `Finished` with the [`Summary`]. It blocks the calling thread
+//! until the run is over, which the sandbox requires (its death signal is tied to that thread).
 //!
-//! - **Run** ([`Mode::Run`]) judges every case it is given, wrong answers and all.
+//! - **Run** ([`Mode::Run`]) judges every case the process reaches, wrong answers and all. The
+//!   cases share one process, so when it stops early (a time or memory limit, a crash, an exit)
+//!   the case it was on is reported with that verdict and the cases after it never run.
 //! - **Submit** ([`Mode::Submit`]) stops at the first case that does not pass: the run is killed,
 //!   and that case, with its input, output and expected value, is the last one reported.
 //!
@@ -43,6 +45,10 @@ pub const MEMORY_FLOOR: u64 = 64 << 20;
 
 /// What `stdout` and `stderr` keep of the process's own output (outside the cases).
 const PROCESS_OUTPUT_KEPT: usize = 64 << 10;
+
+/// What a [`CaseReport`] carries of a case's output (as JSON text) and of its message. Judging
+/// uses the whole value; only what is sent on is cut.
+pub const REPORTED_KEPT: usize = 64 << 10;
 
 /// The limits a `check.py` run gets. It judges one case and should be quick.
 fn check_limits() -> sandbox::Limits {
@@ -175,10 +181,37 @@ impl Limits {
 
 /// Whether the caller wants the run to stop. Asked every few milliseconds while a process of the
 /// run (the solution, the reference, `check.py`) runs, and between the steps of a run; it must be
-/// cheap. The scheduler's cancel token fits as it is, or through an [`AtomicBool`] its
-/// `on_cancel` callback sets.
+/// cheap.
+///
+/// A crate that holds both this trait and another crate's token cannot implement one for the
+/// other (neither is its own), so a token from elsewhere, such as the scheduler's
+/// `morecode_core::scheduler::CancelToken`, comes in through [`CancelFn`]:
+///
+/// ```ignore
+/// let token = job.cancel_token().clone();
+/// let cancel = CancelFn(move || token.is_cancelled());
+/// let control = Control { cancel: &cancel, cores: job.cores() };
+/// ```
+///
+/// An [`AtomicBool`] (or an `Arc` of one) that the token's `on_cancel` callback sets works too.
 pub trait Cancel: Sync {
     fn is_cancelled(&self) -> bool;
+}
+
+/// A closure as a [`Cancel`]: `CancelFn(move || token.is_cancelled())`.
+#[derive(Clone, Copy)]
+pub struct CancelFn<F>(pub F);
+
+impl<F: Fn() -> bool + Sync> Cancel for CancelFn<F> {
+    fn is_cancelled(&self) -> bool {
+        (self.0)()
+    }
+}
+
+impl<F> fmt::Debug for CancelFn<F> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("CancelFn(..)")
+    }
 }
 
 impl Cancel for AtomicBool {
@@ -249,11 +282,30 @@ pub struct Request<'a> {
     pub limits: Limits,
 }
 
+/// Why [`Judge::run`] refused a request: nothing ran and no event was sent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Refused {
+    /// The request has no case: there is nothing to judge, and `accepted` on 0 of 0 would be a
+    /// lie.
+    NoCases,
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Refused::NoCases => f.write_str("a run needs at least one case"),
+        }
+    }
+}
+
+impl std::error::Error for Refused {}
+
 /// What a run sends, in this order: `Started`, the cases, `Finished`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
-    /// The run has begun; `total` cases are to run.
+    /// The run has begun; `total` cases are to run. Sent at once, before the reference solution
+    /// (for cases without an expected value) or the solution runs.
     Started { total: usize },
     /// One case, judged; cases come in order from 0.
     Case(CaseReport),
@@ -275,9 +327,13 @@ pub struct CaseReport {
     /// The expected value, given or from the reference; `None` when there is none.
     pub expected: Option<Json>,
     /// What came back: the return value, or under `in-place` the argument after the call; `None`
-    /// when the call did not return.
+    /// when the call did not return. Past [`REPORTED_KEPT`] bytes of JSON it is a string instead:
+    /// the JSON text cut there, with a note of the whole size (and `output_truncated` is true).
     pub output: Option<Json>,
-    /// Why it did not pass: the checker's reason, the exception with its traceback, the limit.
+    /// Whether `output` was cut. It was judged whole.
+    pub output_truncated: bool,
+    /// Why it did not pass: the checker's reason, the exception with its traceback, the limit;
+    /// cut at [`REPORTED_KEPT`] bytes.
     pub message: Option<String>,
     /// What the case printed to `sys.stdout`, cut at 64 KiB.
     pub stdout: String,
@@ -296,8 +352,15 @@ pub struct Summary {
     /// The sum of the cases' call times, in nanoseconds; `None` when no case returned.
     pub runtime_ns: Option<u64>,
     /// Peak memory of the run less the empty harness's ([`Judge::baseline_memory`]), in bytes;
-    /// `None` without the sandbox's cgroup layer, or for a run that ended before it was read.
+    /// `None` without the sandbox's cgroup layer, when the empty run's could not be measured, or
+    /// for a run that ended before it was read.
     pub memory_bytes: Option<u64>,
+    /// CPU time of the solution's whole process (Python's start-up, loading the solution, every
+    /// case), in nanoseconds, as the time limit counts it; `None` when the sandbox cannot tell
+    /// (bubblewrap without the cgroup) or nothing ran.
+    pub cpu_time_ns: Option<u64>,
+    /// Wall-clock time of the solution's whole process, in nanoseconds; `None` when nothing ran.
+    pub wall_time_ns: Option<u64>,
     /// The case the verdict comes from, when it comes from one.
     pub failed_case: Option<usize>,
     /// Why, when no case says it: the syntax error, the load error's traceback, the limit, the
@@ -317,7 +380,9 @@ pub struct Summary {
 pub struct Judge {
     sandbox: Sandbox,
     runtime: Runtime,
-    baseline: OnceLock<Option<u64>>,
+    /// The empty run's peak, once measured; a failed measure is not kept, so the next run tries
+    /// again.
+    baseline: OnceLock<u64>,
 }
 
 impl Judge {
@@ -338,14 +403,32 @@ impl Judge {
     }
 
     /// The peak memory of an empty run, in bytes: the harness loading a `Solution` whose one
-    /// method does nothing, with no case. Measured on first use, once per `Judge`, and taken
-    /// off every run's peak. `None` without the cgroup layer, which alone measures memory, or if
-    /// that run failed.
+    /// method does nothing, with no case. Measured on first use and taken off every run's peak;
+    /// kept for the `Judge`'s life once measured. `None` without the cgroup layer, which alone
+    /// measures memory, or when that run failed (it is tried again next time).
     pub fn baseline_memory(&self) -> Option<u64> {
-        *self.baseline.get_or_init(|| self.measure_baseline())
+        if let Some(&baseline) = self.baseline.get() {
+            return Some(baseline);
+        }
+        let limits = sandbox::Limits {
+            cpu_time: Duration::from_secs(5),
+            wall_time: Duration::from_secs(10),
+            ..sandbox::Limits::default()
+        };
+        let outcome = self.empty_run(limits, &[], &Never).ok()?;
+        let peak = (outcome.ending == Ending::Exited(0))
+            .then_some(outcome.usage.peak_memory)
+            .flatten()?;
+        Some(*self.baseline.get_or_init(|| peak))
     }
 
-    fn measure_baseline(&self) -> Option<u64> {
+    /// The empty harness (a `Solution` whose one method does nothing, no case), run afresh.
+    fn empty_run(
+        &self,
+        limits: sandbox::Limits,
+        cores: &[usize],
+        cancel: &dyn Cancel,
+    ) -> io::Result<Outcome> {
         let harness = Harness::new(
             Signature {
                 class: "Solution".to_owned(),
@@ -356,32 +439,72 @@ impl Judge {
             false,
         );
         let code = "class Solution:\n    def f(self):\n        pass\n";
-        let limits = sandbox::Limits {
-            cpu_time: Duration::from_secs(5),
-            wall_time: Duration::from_secs(10),
-            ..sandbox::Limits::default()
+        let job = self.job(&harness, code, std::iter::empty(), limits, cores);
+        let stop = || cancel.is_cancelled();
+        let hooks = Hooks {
+            stop: Some(&stop),
+            results: None,
         };
-        let job = self.job(&harness, code, std::iter::empty(), limits, &[]);
-        let outcome = self.sandbox.run(&job).ok()?;
-        (outcome.ending == Ending::Exited(0))
-            .then_some(outcome.usage.peak_memory)
-            .flatten()
+        self.sandbox.run_with(&job, hooks)
+    }
+
+    /// Whether the installation works, asked after a run ended in a way only a broken one or the
+    /// user's own code can (an exit code but 0, a signal): the empty harness, run afresh with the
+    /// same limits, must end cleanly with nothing to say. `Err` says why it did not; `Ok(false)`
+    /// means the caller cancelled it.
+    fn installation_works(
+        &self,
+        limits: sandbox::Limits,
+        control: &Control<'_>,
+    ) -> Result<bool, String> {
+        let outcome = self
+            .empty_run(limits, control.cores, control.cancel)
+            .map_err(|error| format!("the sandbox failed: {error}"))?;
+        if outcome.ending == Ending::Stopped {
+            return Ok(false);
+        }
+        let report = Report::parse(&outcome.results.bytes);
+        let clean = outcome.ending == Ending::Exited(0)
+            && matches!(&report, Ok(report) if report.error.is_none() && report.cases.is_empty() && !report.cut_off);
+        if clean {
+            return Ok(true);
+        }
+        let stderr = String::from_utf8_lossy(&outcome.stderr.bytes);
+        let said = stderr.trim();
+        let said = if said.is_empty() {
+            "it wrote nothing on stderr".to_owned()
+        } else {
+            machine::tail(said)
+        };
+        Err(format!(
+            "the installation is broken: an empty solution fails too ({}): {said}",
+            describe(outcome.ending)
+        ))
     }
 
     /// Runs `request` to its end and returns its summary, sending every event to `events` as it
-    /// happens (`Finished` carries the same summary).
+    /// happens (`Finished` carries the same summary). `Started` is sent first, at once.
     ///
     /// `events` is called from this thread and, while the solution runs, from one other thread
     /// this call starts and joins; never from two at once, and always in order.
+    ///
+    /// A request with no case is refused: nothing runs and no event is sent.
     pub fn run(
         &self,
         request: &Request<'_>,
         control: &Control<'_>,
         events: &mut (dyn FnMut(Event) + Send),
-    ) -> Summary {
+    ) -> Result<Summary, Refused> {
+        if request.cases.is_empty() {
+            return Err(Refused::NoCases);
+        }
         let mut summary = None;
+        // At once, so whoever shows the run sees it begin, before the reference solution runs.
+        events(Event::Started {
+            total: request.cases.len(),
+        });
         let prepared = self.prepare(request, control);
-        let mut machine = Machine::new(request.mode, &prepared);
+        let mut machine = Machine::started(request.mode, &prepared);
         let mut send = |sent: Vec<Event>, summary: &mut Option<Summary>| {
             for event in sent {
                 if let Event::Finished(done) = &event {
@@ -390,17 +513,16 @@ impl Judge {
                 events(event);
             }
         };
-        send(machine.feed(Input::Start), &mut summary);
         if control.cancel.is_cancelled() {
             send(machine.feed(Input::Cancel), &mut summary);
-            return summary.expect("a cancelled run is finished");
+            return Ok(summary.expect("a cancelled run is finished"));
         }
 
         let problem = request.problem;
         let harness = Harness::for_problem(&problem.meta);
         let limits = sandbox_limits(&request.limits, prepared.len());
         let args = prepared.iter().map(|p| p.case.args.as_slice());
-        let job = self.job(&harness, request.code, args, limits, control.cores);
+        let job = self.job(&harness, request.code, args, limits.clone(), control.cores);
         let runner = SandboxRunner {
             judge: self,
             cores: control.cores,
@@ -423,9 +545,22 @@ impl Judge {
                 let reader = scope.spawn(|| {
                     let mut lines = Lines::default();
                     for chunk in chunks {
+                        // Once the verdict is known (or the run cancelled), the backlog is only
+                        // counted: judging it would hold up the end of the run for nothing.
+                        if !machine.decided() && control.cancel.is_cancelled() {
+                            send(machine.feed(Input::Cancel), &mut summary);
+                        }
+                        if machine.decided() {
+                            lines.skip(&chunk);
+                            continue;
+                        }
                         for line in lines.push(&chunk) {
                             if machine.decided() {
-                                continue;
+                                break;
+                            }
+                            if control.cancel.is_cancelled() {
+                                send(machine.feed(Input::Cancel), &mut summary);
+                                break;
                             }
                             send(machine.feed(judging.input(&line)), &mut summary);
                             if machine.wants_stop() {
@@ -461,7 +596,7 @@ impl Judge {
                     machine.feed(Input::End(Ended::new(End::Broken(why)))),
                     &mut summary,
                 );
-                return summary.expect("an ended run is finished");
+                return Ok(summary.expect("an ended run is finished"));
             }
         };
         // What the reader did not see: everything when nothing streamed.
@@ -483,36 +618,55 @@ impl Judge {
             let why = "the last result line has no newline".to_owned();
             send(machine.feed(Input::Protocol(why)), &mut summary);
         }
-        let how = match broken(&outcome) {
-            Some(why) => End::Broken(why),
-            None => match outcome.ending {
-                Ending::Exited(code) => End::Exited(code),
-                Ending::Signaled(signal) => End::Signaled(signal),
-                Ending::MemoryLimit => End::MemoryLimit,
-                Ending::TimeLimit(clock) => End::TimeLimit(clock),
-                Ending::Stopped => {
-                    if control.cancel.is_cancelled() && !machine.decided() {
-                        send(machine.feed(Input::Cancel), &mut summary);
-                    }
-                    End::Stopped
-                }
-            },
+        let how = match outcome.ending {
+            // The user's code can exit with any code (`os._exit`) or crash, and so can a broken
+            // installation (a missing module, a library that will not load, bubblewrap unable to
+            // start Python): the empty harness, run afresh, tells them apart.
+            Ending::Exited(code) if code != 0 && !machine.decided() => {
+                self.ask_installation(&limits, control, End::Exited(code))
+            }
+            Ending::Signaled(signal) if !machine.decided() => {
+                self.ask_installation(&limits, control, End::Signaled(signal))
+            }
+            Ending::Exited(code) => End::Exited(code),
+            Ending::Signaled(signal) => End::Signaled(signal),
+            Ending::MemoryLimit => End::MemoryLimit,
+            Ending::TimeLimit(clock) => End::TimeLimit(clock),
+            Ending::Stopped => End::Stopped,
         };
+        if how == End::Stopped && control.cancel.is_cancelled() && !machine.decided() {
+            send(machine.feed(Input::Cancel), &mut summary);
+        }
         if !machine.is_finished() {
-            let memory = outcome
-                .usage
-                .peak_memory
-                .map(|peak| peak.saturating_sub(self.baseline_memory().unwrap_or(0)));
+            // Only with a peak to take it from: without the cgroup there is never a baseline,
+            // and asking would run the empty harness every time.
+            let memory = outcome.usage.peak_memory.and_then(|peak| {
+                self.baseline_memory()
+                    .map(|baseline| peak.saturating_sub(baseline))
+            });
             let ended = Ended {
                 how,
                 memory,
+                cpu_time: outcome.usage.cpu_time,
+                wall_time: Some(outcome.usage.wall_time),
                 truncated: outcome.results.truncated,
                 stdout: text(&outcome.stdout),
                 stderr: text(&outcome.stderr),
             };
             send(machine.feed(Input::End(ended)), &mut summary);
         }
-        summary.expect("every run ends with a summary")
+        Ok(summary.expect("every run ends with a summary"))
+    }
+
+    /// How a run that ended `how` (an exit code but 0, or a signal) is to be read: as it is when
+    /// the installation works, as broken when it does not, as stopped when the caller cancelled
+    /// while it was being asked.
+    fn ask_installation(&self, limits: &sandbox::Limits, control: &Control<'_>, how: End) -> End {
+        match self.installation_works(limits.clone(), control) {
+            Ok(true) => how,
+            Ok(false) => End::Stopped,
+            Err(why) => End::Broken(why),
+        }
     }
 
     /// The cases with their expected values, those missing taken from the reference solution.
@@ -686,8 +840,11 @@ pub fn output_limit(cases: usize) -> usize {
         .clamp(16 << 20, 256 << 20)
 }
 
-/// A run that wrote no result and ended the way a broken installation does: bubblewrap could not
-/// start the program, or `env` could not run it. That is the judge's failure, not the user's.
+/// A run of the judge's own code (the reference solution, `check.py`) that wrote no result and
+/// ended the way a broken installation does: bubblewrap could not start the program, or `env`
+/// could not run it; it words the failure. The solution's own run is never read this way, since
+/// its code can end like that on purpose: there the empty harness is asked
+/// ([`Judge::installation_works`]).
 fn broken(outcome: &Outcome) -> Option<String> {
     if !outcome.results.bytes.is_empty() {
         return None;
@@ -737,11 +894,18 @@ struct Lines {
 }
 
 impl Lines {
-    /// Takes more bytes; returns the lines they complete, without their newlines.
+    /// Takes more bytes; returns the lines they complete, without their newlines. Only the new
+    /// bytes are searched, so a line arriving in many chunks costs time in its length, not in
+    /// its length times its chunks.
     fn push(&mut self, bytes: &[u8]) -> Vec<Vec<u8>> {
         self.seen += bytes.len();
+        let before = self.rest.len();
         self.rest.extend_from_slice(bytes);
-        let Some(last) = self.rest.iter().rposition(|&b| b == b'\n') else {
+        let Some(last) = bytes
+            .iter()
+            .rposition(|&b| b == b'\n')
+            .map(|at| before + at)
+        else {
             return Vec::new();
         };
         let tail = self.rest.split_off(last + 1);
@@ -750,6 +914,12 @@ impl Lines {
             .split(|&b| b == b'\n')
             .map(<[u8]>::to_vec)
             .collect()
+    }
+
+    /// Counts bytes that will not be judged, keeping none of them.
+    fn skip(&mut self, bytes: &[u8]) {
+        self.seen += bytes.len();
+        self.rest.clear();
     }
 }
 

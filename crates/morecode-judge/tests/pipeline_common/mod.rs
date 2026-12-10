@@ -120,7 +120,9 @@ pub fn run_with(
         limits,
     };
     let mut events = Vec::new();
-    let summary = judge.run(&request, control, &mut |event| events.push(event));
+    let summary = judge
+        .run(&request, control, &mut |event| events.push(event))
+        .expect("a request with cases is never refused");
     assert!(
         matches!(events.first(), Some(Event::Started { total }) if *total == cases.len()),
         "{events:#?}"

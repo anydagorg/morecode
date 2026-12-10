@@ -6,9 +6,11 @@
 //! cases in order from 0, and end with exactly one `Finished`, after which nothing more comes.
 //! `docs/architecture/judge.md` ("Pipeline") draws it.
 
+use std::time::Duration;
+
 use serde_json::Value as Json;
 
-use super::{CaseReport, Event, Mode, Summary, Verdict};
+use super::{CaseReport, Event, Mode, REPORTED_KEPT, Summary, Verdict};
 use crate::harness::RunError;
 use crate::pack::Case;
 use crate::sandbox::Clock;
@@ -38,7 +40,8 @@ pub(crate) struct Judged {
 /// How the process ended, as the machine needs it.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum End {
-    /// It exited with this code: 0 is the harness's own end, 70 a harness failure.
+    /// It exited with this code: 0 is the harness's own end. Any other code is the solution's
+    /// doing (`os._exit`, or a failure it caused), the installation having been found to work.
     Exited(i32),
     /// A signal killed it.
     Signaled(i32),
@@ -56,6 +59,10 @@ pub(crate) struct Ended {
     pub(crate) how: End,
     /// Peak memory less the empty harness's, in bytes; `None` without the cgroup layer.
     pub(crate) memory: Option<u64>,
+    /// CPU time of the whole process; `None` when the sandbox cannot tell.
+    pub(crate) cpu_time: Option<Duration>,
+    /// Wall-clock time of the whole process.
+    pub(crate) wall_time: Option<Duration>,
     /// File descriptor 3 went past the output limit, so the lines after it were lost.
     pub(crate) truncated: bool,
     pub(crate) stdout: String,
@@ -67,6 +74,8 @@ impl Ended {
         Self {
             how,
             memory: None,
+            cpu_time: None,
+            wall_time: None,
             truncated: false,
             stdout: String::new(),
             stderr: String::new(),
@@ -77,7 +86,9 @@ impl Ended {
 /// What the machine is told.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) enum Input {
-    /// The run begins.
+    /// The run begins. The pipeline sends `Started` itself ([`Machine::started`]); the state
+    /// machine's tests feed it.
+    #[cfg_attr(not(test), allow(dead_code))]
     Start,
     /// A case line, judged.
     Case(Judged),
@@ -135,6 +146,14 @@ impl<'a> Machine<'a> {
             first_failure: None,
             run_error: None,
         }
+    }
+
+    /// A machine that has already sent `Started` (the pipeline sends it itself, at once, before
+    /// the reference solution runs), so it sends no other.
+    pub(crate) fn started(mode: Mode, cases: &'a [Prepared]) -> Self {
+        let mut machine = Self::new(mode, cases);
+        machine.phase = Phase::Running;
+        machine
     }
 
     /// Whether the run should be stopped now: its verdict is known.
@@ -258,6 +277,13 @@ impl<'a> Machine<'a> {
         stderr: String,
     ) -> CaseReport {
         let case = &self.cases[index];
+        let (output, output_truncated) = match output {
+            Some(output) => {
+                let (output, cut) = cap_json(output);
+                (Some(output), cut)
+            }
+            None => (None, false),
+        };
         CaseReport {
             index,
             verdict,
@@ -265,7 +291,8 @@ impl<'a> Machine<'a> {
             input: case.case.args.clone(),
             expected: case.missing.is_none().then(|| case.case.expected.clone()),
             output,
-            message,
+            output_truncated,
+            message: message.map(cap_text),
             stdout,
             stderr,
         }
@@ -292,6 +319,9 @@ impl<'a> Machine<'a> {
         if let Some(error) = self.run_error.take() {
             let verdict = match &error {
                 RunError::SyntaxError(_) => Verdict::SyntaxError,
+                // Without the cgroup, the address-space rlimit makes a large allocation at the
+                // top level fail this way; with it, the same code is an out-of-memory kill.
+                RunError::LoadError(e) if e.type_name == "MemoryError" => Verdict::MemoryLimit,
                 RunError::LoadError(_) => Verdict::RuntimeError,
             };
             let message = run_error_message(&error);
@@ -322,9 +352,11 @@ impl<'a> Machine<'a> {
                 Verdict::RuntimeError,
                 "the process ended before every case had run".to_owned(),
             )),
+            // The harness's code for its own failure; but the empty harness works here, so the
+            // solution's code exited with it, or made the harness fail. Its stderr says which.
             End::Exited(70) => Some((
-                Verdict::InternalError,
-                format!("the harness failed: {}", tail(&ended.stderr)),
+                Verdict::RuntimeError,
+                format!("the process exited with code 70: {}", tail(&ended.stderr)),
             )),
             End::Exited(code) => Some((
                 Verdict::RuntimeError,
@@ -397,9 +429,18 @@ impl<'a> Machine<'a> {
         ended: Option<Ended>,
     ) -> Event {
         self.phase = Phase::Finished;
-        let (memory_bytes, stdout, stderr) = match ended {
-            Some(ended) => (ended.memory, ended.stdout, ended.stderr),
-            None => (None, String::new(), String::new()),
+        let (memory_bytes, cpu_time, wall_time, stdout, stderr) = match ended {
+            Some(ended) => (
+                ended.memory,
+                ended.cpu_time,
+                ended.wall_time,
+                ended.stdout,
+                ended.stderr,
+            ),
+            None => (None, None, None, String::new(), String::new()),
+        };
+        let nanos = |time: Option<Duration>| {
+            time.map(|time| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX))
         };
         Event::Finished(Summary {
             verdict,
@@ -407,6 +448,8 @@ impl<'a> Machine<'a> {
             total: u32::try_from(self.cases.len()).unwrap_or(u32::MAX),
             runtime_ns: self.runtime_ns,
             memory_bytes,
+            cpu_time_ns: nanos(cpu_time),
+            wall_time_ns: nanos(wall_time),
             failed_case,
             error,
             syntax_error,
@@ -443,8 +486,55 @@ pub(crate) fn exception_message(error: &crate::harness::UserException) -> String
     }
 }
 
+/// `output` as sent on: as it is up to [`REPORTED_KEPT`] bytes of JSON; past that, a string of
+/// its JSON text cut there, with the whole size. Whether it was cut.
+pub(crate) fn cap_json(output: Json) -> (Json, bool) {
+    // Strings and arrays alone grow large; a number or a bool is never near the limit. A JSON
+    // escape is at most six bytes a byte (`\u0000`).
+    let text = match &output {
+        Json::String(s) if s.len() < REPORTED_KEPT / 6 - 2 => return (output, false),
+        Json::Array(items)
+            if items.len() < 64
+                && !items
+                    .iter()
+                    .any(|i| i.is_array() || i.is_string() || i.is_object()) =>
+        {
+            return (output, false);
+        }
+        Json::Null | Json::Bool(_) | Json::Number(_) => return (output, false),
+        _ => output.to_string(),
+    };
+    if text.len() <= REPORTED_KEPT {
+        return (output, false);
+    }
+    let mut end = REPORTED_KEPT;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    let whole = text.len();
+    (
+        Json::String(format!(
+            "{}… (cut: {whole} bytes of JSON in all)",
+            &text[..end]
+        )),
+        true,
+    )
+}
+
+/// `text` cut at [`REPORTED_KEPT`] bytes, with a note when it was.
+pub(crate) fn cap_text(text: String) -> String {
+    if text.len() <= REPORTED_KEPT {
+        return text;
+    }
+    let mut end = REPORTED_KEPT;
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}\n… (cut: {} bytes in all)", &text[..end], text.len())
+}
+
 /// The last lines of a stream, for a message.
-fn tail(text: &str) -> String {
+pub(crate) fn tail(text: &str) -> String {
     const KEPT: usize = 2000;
     let text = text.trim_end();
     match text.char_indices().rev().nth(KEPT) {
