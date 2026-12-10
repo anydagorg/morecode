@@ -34,10 +34,10 @@ pub struct CaseResult {
 pub enum Outcome {
     /// The method returned.
     Ok {
-        /// The return value as canonical JSON for the return type (`null` for `None`). A value of
-        /// another type is written as it is, so a checker sees what came back. A float that JSON
-        /// cannot hold is written `{"float": "NaN"}`, `{"float": "Infinity"}` or
-        /// `{"float": "-Infinity"}` ([`read_float`]).
+        /// The return value as canonical JSON for the return type (always `null` when that is
+        /// `None`, whatever came back). A value of another type is written as it is, so a checker
+        /// sees what came back. A float that JSON cannot hold is written `{"float": "NaN"}`,
+        /// `{"float": "Infinity"}` or `{"float": "-Infinity"}` ([`read_float`]).
         #[serde(default)]
         output: Json,
         /// The arguments after the call, one per parameter, encoded like `output`; present when
@@ -58,7 +58,7 @@ pub struct UserException {
     /// `str(exception)`.
     pub message: String,
     /// The traceback, trimmed to frames in `solution.py` (at most the innermost 50), followed by
-    /// the exception line; empty for an `OutputError`.
+    /// the exception line; for an `OutputError`, only `OutputError: <message>`.
     pub traceback: String,
 }
 
@@ -75,8 +75,8 @@ pub enum RunError {
 /// Where and why `solution.py` does not compile.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SyntaxError {
-    /// `SyntaxError`, `IndentationError` or `TabError` (or `ValueError` for source Python cannot
-    /// read at all).
+    /// `SyntaxError`, `IndentationError` or `TabError`; `ValueError` for source Python cannot
+    /// read at all, `RecursionError` or `MemoryError` for code too deeply nested to compile.
     #[serde(rename = "type")]
     pub type_name: String,
     /// The line, from 1.
@@ -97,6 +97,10 @@ pub struct Report {
     /// One result per case that ran, in order. Fewer than the cases given means the process
     /// stopped early (it exited, was killed, or ran out of time).
     pub cases: Vec<CaseResult>,
+    /// The last line had no newline: the process was cut off while writing it (killed, or past
+    /// an output limit). That line is dropped; every complete line before it is kept. A run whose
+    /// report is cut off is not Accepted, whatever its cases say.
+    pub cut_off: bool,
 }
 
 /// fd 3 output that is not what the harness writes.
@@ -120,17 +124,13 @@ impl Report {
     /// Reads the bytes the harness wrote to fd 3.
     ///
     /// Each line is one JSON object. Case lines come in order from 0; a run line comes alone.
-    /// A last line without its newline is an error: the process was cut off mid-write.
+    /// A last line without its newline was cut off mid-write: it is dropped and
+    /// [`cut_off`](Self::cut_off) is set, and the complete lines before it still count. Any other
+    /// line that is not what the harness writes is an error.
     pub fn parse(bytes: &[u8]) -> Result<Report, ProtocolError> {
         let mut report = Report::default();
         let mut lines: Vec<&[u8]> = bytes.split(|&b| b == b'\n').collect();
-        let unterminated = lines.pop().filter(|last| !last.is_empty());
-        if unterminated.is_some() {
-            return Err(ProtocolError {
-                line: lines.len() + 1,
-                reason: "the line is cut off".into(),
-            });
-        }
+        report.cut_off = lines.pop().is_some_and(|last| !last.is_empty());
         for (i, line) in lines.into_iter().enumerate() {
             let err = |reason: String| ProtocolError {
                 line: i + 1,
@@ -244,7 +244,6 @@ mod tests {
     #[test]
     fn rejects_what_the_harness_does_not_write() {
         let cases = [
-            (OK.to_string(), "cut off"),
             (format!("{RAISED}\n"), "case 1 where case 0 was due"),
             (format!("{OK}\n{OK}\n"), "case 0 where case 1 was due"),
             ("not json\n".to_string(), "expected"),
@@ -262,6 +261,28 @@ mod tests {
             let err = Report::parse(text.as_bytes()).unwrap_err();
             assert!(err.reason.contains(reason), "{text:?}: {err}");
         }
+    }
+
+    #[test]
+    fn a_cut_off_last_line_keeps_the_complete_lines_before_it() {
+        let whole = format!("{OK}\n{RAISED}\n");
+        let report = Report::parse(whole.as_bytes()).unwrap();
+        assert!(!report.cut_off);
+        // Cut anywhere inside the second line: the first case stays.
+        for end in OK.len() + 2..whole.len() - 1 {
+            let report = Report::parse(&whole.as_bytes()[..end]).unwrap();
+            assert!(report.cut_off, "{end}");
+            assert_eq!(report.cases.len(), 1, "{end}");
+            assert_eq!(report.cases[0].case, 0);
+        }
+        // Cut inside the first line: nothing, but no error either.
+        let report = Report::parse(&OK.as_bytes()[..10]).unwrap();
+        assert!(report.cut_off);
+        assert!(report.cases.is_empty());
+        // Cut right after a newline: complete, as far as the report can tell.
+        let report = Report::parse(&whole.as_bytes()[..OK.len() + 1]).unwrap();
+        assert!(!report.cut_off);
+        assert_eq!(report.cases.len(), 1);
     }
 
     #[test]

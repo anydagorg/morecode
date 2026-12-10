@@ -14,7 +14,8 @@ use super::protocol::{ProtocolError, Report};
 
 /// How much of the process's stdout and of its stderr is kept: 64 KiB each.
 pub const CAPTURE_LIMIT: usize = 64 * 1024;
-/// How much of fd 3 is kept: 256 MiB. Past it the results are cut, and do not parse.
+/// How much of fd 3 is kept: 256 MiB. Past it the results are cut, and the report is
+/// [`cut_off`](Report::cut_off).
 pub const RESULTS_LIMIT: usize = 256 * 1024 * 1024;
 
 /// How long a run may take, and how much of its output is kept.
@@ -68,9 +69,12 @@ pub struct RunOutput {
 }
 
 impl RunOutput {
-    /// Reads the results into a [`Report`].
+    /// Reads the results into a [`Report`]; it is [`cut_off`](Report::cut_off) when fd 3 went
+    /// past the limit, even at a line's end.
     pub fn report(&self) -> Result<Report, ProtocolError> {
-        Report::parse(&self.results)
+        let mut report = Report::parse(&self.results)?;
+        report.cut_off |= self.results_truncated;
+        Ok(report)
     }
 }
 

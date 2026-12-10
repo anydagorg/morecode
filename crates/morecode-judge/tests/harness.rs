@@ -2,6 +2,7 @@
 //! protocol, captured output, deep recursion and syntax errors.
 
 use std::path::Path;
+use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use morecode_judge::harness::{
@@ -35,14 +36,23 @@ fn signature(method: &str, params: &[(&str, &str)], returns: &str) -> Signature 
 
 /// Prepares a working directory, runs the harness in it and reads the report.
 fn run_harness(harness: &Harness, solution: &str, cases: &[Vec<Json>]) -> (RunOutput, Report) {
-    let dir = tempfile::tempdir().unwrap();
-    harness
-        .prepare(dir.path(), solution, cases.iter().map(Vec::as_slice))
-        .unwrap();
     let options = RunOptions {
         timeout: Some(Duration::from_secs(60)),
         ..RunOptions::default()
     };
+    run_with(harness, solution, cases, options)
+}
+
+fn run_with(
+    harness: &Harness,
+    solution: &str,
+    cases: &[Vec<Json>],
+    options: RunOptions,
+) -> (RunOutput, Report) {
+    let dir = tempfile::tempdir().unwrap();
+    harness
+        .prepare(dir.path(), solution, cases.iter().map(Vec::as_slice))
+        .unwrap();
     let output = run(Harness::command(&runtime(), dir.path()), options).unwrap();
     let report = output
         .report()
@@ -638,4 +648,512 @@ fn deep_skewed_trees_and_long_lists_survive() {
         ],
     );
     assert_identity(&ValueType::ListNode, &[Value::ListNode(chain)]);
+}
+
+// --- Review fixes --------------------------------------------------------------------------------
+
+fn int_harness() -> Harness {
+    Harness::new(signature("f", &[("n", "int")], "int"), false)
+}
+
+#[test]
+fn an_output_json_cannot_carry_spoils_only_its_own_case() {
+    let solution = r#"
+import math
+class Solution:
+    def f(self, n):
+        if n == 1:
+            return math.factorial(200)
+        if n == 2:
+            return 2 ** 70
+        if n == 3:
+            return 2 ** 64 - 1
+        if n == 4:
+            return -2 ** 63
+        if n == 5:
+            return -2 ** 63 - 1
+        if n == 6:
+            deep = 1
+            for _ in range(130):
+                deep = [deep]
+            return deep
+        if n == 7:
+            loop = []
+            loop.append(loop)
+            return loop
+        return n
+"#;
+    let cases: Vec<Vec<Json>> = (0..9).map(|n| vec![json!(n)]).collect();
+    let (output, report) = run_harness(&int_harness(), solution, &cases);
+    assert!(output.status.success());
+    assert!(!report.cut_off);
+    assert_eq!(report.cases.len(), 9);
+    assert_eq!(ok_output(&report.cases[0]), &json!(0));
+    assert_eq!(ok_output(&report.cases[8]), &json!(8));
+    for i in [1, 2, 5] {
+        let e = exception(&report.cases[i]);
+        assert_eq!(e.type_name, "OutputError");
+        assert!(e.message.contains("-2**63 to 2**64 - 1"), "{}", e.message);
+        assert_eq!(e.traceback, format!("OutputError: {}\n", e.message));
+    }
+    // The ends of the range are read as integers, not floats.
+    assert_eq!(ok_output(&report.cases[3]).as_u64(), Some(u64::MAX));
+    assert_eq!(ok_output(&report.cases[4]).as_i64(), Some(i64::MIN));
+    for i in [6, 7] {
+        let e = exception(&report.cases[i]);
+        assert_eq!(e.type_name, "OutputError");
+        assert!(
+            e.message.contains("nested more than 64 levels"),
+            "{}",
+            e.message
+        );
+    }
+    // Nested lists as the return type allows are fine, and so is a 64-deep wrong answer.
+    let harness = Harness::new(
+        signature("f", &[("n", "int")], "list[list[list[int]]]"),
+        false,
+    );
+    let solution = "class Solution:\n    def f(self, n):\n        x = [[[n]]]\n        for _ in range(n):\n            x = [x]\n        return x\n";
+    let (_, report) = run_harness(&harness, solution, &[vec![json!(0)], vec![json!(60)]]);
+    assert_eq!(ok_output(&report.cases[0]), &json!([[[0]]]));
+    assert!(matches!(report.cases[1].outcome, Outcome::Ok { .. }));
+}
+
+#[test]
+fn a_report_cut_off_mid_line_keeps_the_cases_before_it() {
+    let solution = r#"
+class Solution:
+    def f(self, n):
+        print("x" * n)
+        return n
+"#;
+    let cases = [vec![json!(1)], vec![json!(50_000)], vec![json!(1)]];
+    // Room for the first line and part of the second.
+    let options = RunOptions {
+        timeout: Some(Duration::from_secs(60)),
+        results_limit: 1_000,
+        ..RunOptions::default()
+    };
+    let (output, report) = run_with(&int_harness(), solution, &cases, options);
+    assert!(output.results_truncated);
+    assert!(report.cut_off);
+    assert_eq!(report.cases.len(), 1);
+    assert_eq!(ok_output(&report.cases[0]), &json!(1));
+}
+
+#[test]
+fn ordinary_iterables_are_accepted_where_a_list_is_due() {
+    let solution = r#"
+from collections import deque
+class Solution:
+    def f(self, n):
+        groups = {"a": [1], "b": [2, 3]}
+        return [
+            groups.values(),
+            [list(groups.keys())],
+            [deque([4, 5])],
+            [map(int, "67")],
+            [(x for x in range(2))],
+            [(8, 9)],
+            ["str"],
+        ][n]
+"#;
+    let harness = Harness::new(signature("f", &[("n", "int")], "list[list[int]]"), false);
+    let cases: Vec<Vec<Json>> = (0..7).map(|n| vec![json!(n)]).collect();
+    let (_, report) = run_harness(&harness, solution, &cases);
+    let outputs: Vec<&Json> = report.cases.iter().map(ok_output).collect();
+    assert_eq!(
+        outputs,
+        [
+            &json!([[1], [2, 3]]),
+            &json!([["a", "b"]]),
+            &json!([[4, 5]]),
+            &json!([[6, 7]]),
+            &json!([[0, 1]]),
+            &json!([[8, 9]]),
+            // A str is not taken as a list of characters: a wrong answer, shown as it is.
+            &json!(["str"]),
+        ]
+    );
+
+    let solution = r#"
+class Solution:
+    def f(self, n):
+        if n == 0:
+            return (x for x in [1])
+        def boom():
+            yield 1
+            raise ValueError("bad item")
+        return boom()
+"#;
+    let (_, report) = run_harness(&int_harness(), solution, &[vec![json!(0)]]);
+    let e = exception(&report.cases[0]);
+    assert_eq!(
+        e.message,
+        "the return value is a generator, which cannot be written as JSON"
+    );
+    assert!(e.traceback.contains("OutputError: the return value"));
+    // An iterable that raises while it is read is the user's exception, with its traceback.
+    let harness = Harness::new(signature("f", &[("n", "int")], "list[int]"), false);
+    let (_, report) = run_harness(&harness, solution, &[vec![json!(1)]]);
+    let e = exception(&report.cases[0]);
+    assert_eq!(e.type_name, "ValueError");
+    assert!(e.traceback.contains("in boom"), "{}", e.traceback);
+}
+
+#[test]
+fn a_none_return_type_ignores_what_came_back() {
+    let solution = "class Solution:\n    def f(self, n):\n        return ListNode(n)\n";
+    let harness = Harness::new(signature("f", &[("n", "int")], "None"), false);
+    let (_, report) = run_harness(&harness, solution, &[vec![json!(1)]]);
+    assert_eq!(ok_output(&report.cases[0]), &Json::Null);
+}
+
+#[test]
+fn code_too_deeply_nested_to_compile_is_a_syntax_error() {
+    let solution = format!(
+        "class Solution:\n    def f(self, n):\n        return {}1\n",
+        "1+".repeat(200_000)
+    );
+    let (output, report) = run_harness(&int_harness(), &solution, &[vec![json!(1)]]);
+    assert!(output.status.success(), "{}", output.stderr.text);
+    let Some(RunError::SyntaxError(e)) = report.error else {
+        panic!("{report:?}");
+    };
+    assert_eq!(e.type_name, "RecursionError");
+    assert!(e.message.contains("recursion"), "{}", e.message);
+}
+
+#[test]
+fn replacing_or_closing_stdout_at_import_does_not_fail_the_run() {
+    for prelude in [
+        "import sys\nsys.stdout = None\n",
+        "import sys\nprint('hi')\nsys.stdout.close()\n",
+        "import sys\nsys.stderr = sys.stdout = 42\n",
+    ] {
+        let solution =
+            format!("{prelude}class Solution:\n    def f(self, n):\n        return n + 1\n");
+        let (output, report) = run_harness(&int_harness(), &solution, &[vec![json!(1)]]);
+        assert!(output.status.success(), "{prelude}: {}", output.stderr.text);
+        assert_eq!(ok_output(&report.cases[0]), &json!(2), "{prelude}");
+    }
+}
+
+#[test]
+fn recursion_through_c_calls_works_to_cpythons_limit_then_raises() {
+    // `sorted(key=...)` takes much C stack per level: 16 MiB crashed here.
+    let solution = r#"
+class Solution:
+    def f(self, n):
+        def h(k):
+            if k == 0:
+                return 0
+            return sorted([k - 1], key=h)[0] + 1
+        return h(n)
+"#;
+    let (output, report) = run_harness(
+        &int_harness(),
+        solution,
+        &[vec![json!(3_000)], vec![json!(100_000)], vec![json!(5)]],
+    );
+    assert!(output.status.success(), "{}", output.stderr.text);
+    assert_eq!(ok_output(&report.cases[0]), &json!(3_000));
+    assert_eq!(exception(&report.cases[1]).type_name, "RecursionError");
+    assert_eq!(ok_output(&report.cases[2]), &json!(5));
+}
+
+/// Runs the files of [`Harness::files`] with [`Harness::ARGS`] in a bare directory, as the sandbox
+/// does, under an address-space limit (`ulimit -v`, in KiB): the sandbox's fallback without a
+/// cgroup sets one at twice the memory limit.
+fn run_like_the_box(harness: &Harness, solution: &str, cases: &[Vec<Json>], kib: u64) -> Report {
+    let dir = tempfile::tempdir().unwrap();
+    for (name, contents) in harness.files(solution, cases.iter().map(Vec::as_slice)) {
+        std::fs::write(dir.path().join(name), contents).unwrap();
+    }
+    let mut cmd = Command::new("/bin/sh");
+    cmd.args(["-c", &format!(r#"ulimit -v {kib} && exec "$0" "$@""#)])
+        .arg(runtime().python())
+        .args(Harness::ARGS)
+        .current_dir(dir.path())
+        .env_clear()
+        .stdin(Stdio::null());
+    let options = RunOptions {
+        timeout: Some(Duration::from_secs(60)),
+        ..RunOptions::default()
+    };
+    let output = run(cmd, options).unwrap();
+    assert!(output.status.success(), "{}", output.stderr.text);
+    output.report().unwrap()
+}
+
+#[test]
+fn the_box_files_run_under_twice_a_64_mib_memory_limit() {
+    let solution = r#"
+class Solution:
+    def f(self, n):
+        def down(k):
+            return 0 if k == 0 else 1 + down(k - 1)
+        return down(n)
+"#;
+    let report = run_like_the_box(
+        &int_harness(),
+        solution,
+        &[vec![json!(1)], vec![json!(10_000)]],
+        128 * 1024,
+    );
+    assert_eq!(ok_output(&report.cases[0]), &json!(1));
+    assert_eq!(ok_output(&report.cases[1]), &json!(10_000));
+}
+
+#[test]
+fn the_box_files_are_the_three_the_harness_reads() {
+    let harness = int_harness();
+    let files = harness.files("x = 1\n", [&[json!(1)][..], &[json!(2)][..]]);
+    let names: Vec<&str> = files.iter().map(|(name, _)| *name).collect();
+    assert_eq!(names, ["harness.py", "solution.py", "cases.json"]);
+    assert_eq!(files[0].1, harness.script().into_bytes());
+    assert_eq!(files[1].1, b"x = 1\n");
+    assert_eq!(
+        serde_json::from_slice::<Json>(&files[2].1).unwrap(),
+        json!([[1], [2]])
+    );
+    assert_eq!(Harness::ARGS.last(), Some(&"harness.py"));
+}
+
+#[test]
+fn the_cache_replacements_behave_like_functools() {
+    let solution = r#"
+import functools
+from functools import cache, lru_cache
+
+class Solution:
+    @cache
+    def method(self, k):
+        return k * 2
+
+    def f(self, n):
+        calls = []
+
+        @cache
+        def sq(x, *, plus=0):
+            calls.append(x)
+            return x * x + plus
+
+        out = [sq(3), sq(3), sq(3, plus=1), sq(3, plus=1)]
+        info = sq.cache_info()
+        out += [info.hits, info.misses, info.currsize, info.maxsize, len(calls)]
+        out.append(sq.__name__ == "sq" and sq.__wrapped__ is not None)
+        sq.cache_clear()
+        out += [sq.cache_info().currsize, sq(3), len(calls)]
+        out += [self.method(4), self.method(4), Solution.method.cache_info().hits]
+
+        @lru_cache(maxsize=None)
+        def a(x):
+            return x + 1
+        @lru_cache(maxsize=2)
+        def b(x):
+            return x + 1
+        @lru_cache
+        def c(x):
+            return x + 1
+        @lru_cache(typed=True)
+        def d(x):
+            return x
+        out += [a(1), b(1), b(2), b(3), b.cache_info().currsize, c(1), c.cache_info().maxsize]
+        out += [d(1), d(1.0) == 1.0, d.cache_info().misses]
+        # Defaults, positional-only and keyword-only parameters, keyword calls, *args.
+        @cache
+        def kw(a, b=10, /, c=1, *, d=2):
+            return a + b + c + d
+        @cache
+        def va(*xs, **named):
+            return len(xs) + 10 * len(named)
+        out += [kw(1), kw(1, 10, 1, d=2), kw(1, c=1), kw.cache_info().misses, kw(1, c=5)]
+        out += [va(1, 2), va(1, z=3), va(1, z=3), va.cache_info().misses]
+        try:
+            sq([1])
+        except TypeError:
+            out.append("unhashable")
+        return out
+"#;
+    let harness = Harness::new(signature("f", &[("n", "int")], "list[int]"), false);
+    let (_, report) = run_harness(&harness, solution, &[vec![json!(0)]]);
+    assert_eq!(
+        ok_output(&report.cases[0]),
+        &json!([
+            9,
+            9,
+            10,
+            10, // sq: two keys, each computed once
+            2,
+            2,
+            2,
+            null,
+            2,    // hits, misses, size, maxsize None, calls
+            true, // update_wrapper
+            0,
+            9,
+            3, // cleared, recomputed
+            8,
+            8,
+            1, // a cached method
+            2,
+            2,
+            3,
+            4,
+            2,
+            2,
+            128, // unbounded, bounded at 2, bare
+            1,
+            true,
+            2, // typed
+            14,
+            14,
+            14,
+            1,
+            18, // one key for the same arguments, however passed
+            2,
+            11,
+            11,
+            2, // the generic wrapper
+            "unhashable"
+        ])
+    );
+}
+
+#[test]
+fn the_cache_is_within_twice_the_c_lru_cache() {
+    // Top-down DP over 200 × 200 states, timed against the C `lru_cache` in the same process;
+    // the best of several rounds of each, so a busy machine does not decide it.
+    let solution = r#"
+import functools, time, _functools
+
+def c_cache(f):
+    return _functools._lru_cache_wrapper(f, None, False, functools._CacheInfo)
+
+def grid(decorate, n):
+    @decorate
+    def paths(i, j):
+        if i == 0 or j == 0:
+            return 1
+        return (paths(i - 1, j) + paths(i, j - 1)) % 1_000_000_007
+    for i in range(0, n, 50):
+        paths(i, i)
+    return paths(n - 1, n - 1)
+
+def best(decorate, n):
+    times = []
+    for _ in range(7):
+        start = time.perf_counter()
+        grid(decorate, n)
+        times.append(time.perf_counter() - start)
+    return min(times)
+
+class Solution:
+    def f(self, n):
+        assert grid(functools.cache, n) == grid(c_cache, n)
+        assert not isinstance(functools.cache(len), _functools._lru_cache_wrapper)
+        ours, theirs = best(functools.cache, n), best(c_cache, n)
+        return ours / theirs
+"#;
+    let harness = Harness::new(signature("f", &[("n", "int")], "float"), false);
+    let (_, report) = run_harness(&harness, solution, &[vec![json!(200)]]);
+    let ratio = ok_output(&report.cases[0]).as_f64().unwrap();
+    assert!(ratio < 2.0, "the cache is {ratio:.2} times slower than C");
+}
+
+// --- The codecs agree with Rust on structure, not just on round trips ----------------------------
+
+/// A tree's preorder and inorder walks, from its level order, computed in Rust.
+fn walks(level_order: &[Option<i64>]) -> (Vec<i64>, Vec<i64>) {
+    // Children of node `i` in the arena: (left, right).
+    let mut values = Vec::new();
+    let mut children: Vec<(Option<usize>, Option<usize>)> = Vec::new();
+    let mut queue = std::collections::VecDeque::new();
+    let mut items = level_order.iter();
+    if let Some(Some(root)) = items.next() {
+        values.push(*root);
+        children.push((None, None));
+        queue.push_back(0);
+    }
+    while let Some(parent) = queue.pop_front() {
+        for side in 0..2 {
+            let Some(item) = items.next() else { break };
+            if let Some(v) = item {
+                let id = values.len();
+                values.push(*v);
+                children.push((None, None));
+                if side == 0 {
+                    children[parent].0 = Some(id);
+                } else {
+                    children[parent].1 = Some(id);
+                }
+                queue.push_back(id);
+            }
+        }
+    }
+    fn pre(n: Option<usize>, v: &[i64], c: &[(Option<usize>, Option<usize>)], out: &mut Vec<i64>) {
+        if let Some(n) = n {
+            out.push(v[n]);
+            pre(c[n].0, v, c, out);
+            pre(c[n].1, v, c, out);
+        }
+    }
+    fn ino(n: Option<usize>, v: &[i64], c: &[(Option<usize>, Option<usize>)], out: &mut Vec<i64>) {
+        if let Some(n) = n {
+            ino(c[n].0, v, c, out);
+            out.push(v[n]);
+            ino(c[n].1, v, c, out);
+        }
+    }
+    let root = (!values.is_empty()).then_some(0);
+    let (mut a, mut b) = (Vec::new(), Vec::new());
+    pre(root, &values, &children, &mut a);
+    ino(root, &values, &children, &mut b);
+    (a, b)
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(16))]
+
+    /// A codec that mirrored left and right on both sides would survive the round trip; reading
+    /// the tree in Python and comparing the walks with Rust's does not let it.
+    #[test]
+    fn python_reads_trees_and_lists_as_rust_wrote_them(
+        trees in vec(tree(), 1..16),
+        lists in vec(vec(any::<i64>(), 0..32), 1..16),
+    ) {
+        let solution = r#"
+class Solution:
+    def walk(self, root, head):
+        pre, ino, seq = [], [], []
+        def p(n):
+            if n:
+                pre.append(n.val); p(n.left); p(n.right)
+        def i(n):
+            if n:
+                i(n.left); ino.append(n.val); i(n.right)
+        p(root)
+        i(root)
+        while head:
+            seq.append(head.val)
+            head = head.next
+        return [pre, ino, seq]
+"#;
+        let harness = Harness::new(
+            signature("walk", &[("root", "TreeNode"), ("head", "ListNode")], "list[list[int]]"),
+            false,
+        );
+        let cases: Vec<Vec<Json>> = trees
+            .iter()
+            .zip(lists.iter().cycle())
+            .map(|(t, l)| vec![t.encode(), json!(l)])
+            .collect();
+        let (_, report) = run_harness(&harness, solution, &cases);
+        for ((result, t), l) in report.cases.iter().zip(&trees).zip(lists.iter().cycle()) {
+            let Value::TreeNode(level) = t else { unreachable!() };
+            let (pre, ino) = walks(level);
+            prop_assert_eq!(ok_output(result), &json!([pre, ino, l]));
+        }
+    }
 }

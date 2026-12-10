@@ -6,6 +6,7 @@
 # those belong to the user's code. The protocol is in docs/architecture/judge.md, "Harness".
 
 import collections
+import collections.abc
 import fcntl
 import functools
 import importlib.util
@@ -27,8 +28,16 @@ CASES_FILE = "cases.json"
 # Captured stdout and stderr, and a traceback, are each cut at this many UTF-8 bytes.
 CAPTURE_LIMIT = 64 * 1024
 # The worker thread's stack, and the interpreter's recursion limit: deep recursion must work.
-STACK_SIZE = 256 * 1024 * 1024
+# 64 MiB is virtual memory, which an address-space rlimit counts (the sandbox without a cgroup sets
+# one at twice the memory limit), so it stays well under the smallest limit; 32 MiB already ran
+# every recursion probe, while 16 MiB crashed on recursion through `sorted(key=...)`.
+STACK_SIZE = 64 * 1024 * 1024
 RECURSION_LIMIT = 250_000
+# What an output may hold: ints from i64's minimum to u64's maximum (what a JSON reader takes as an
+# integer, not a float), and lists or dicts nested at most this deep.
+INT_MIN = -(1 << 63)
+INT_MAX = (1 << 64) - 1
+MAX_DEPTH = 64
 # How many of the user's frames a traceback keeps (the innermost ones).
 TRACEBACK_FRAMES = 50
 # The lowest descriptor the result pipe is moved to, away from the well-known 3.
@@ -221,72 +230,107 @@ def non_finite(x):
     return {"float": "Infinity" if x > 0 else "-Infinity"}
 
 
-def plain(value, where):
+def _nested(where, depth):
+    if depth >= MAX_DEPTH:
+        raise OutputError(f"{where} is nested more than {MAX_DEPTH} levels deep")
+    return depth + 1
+
+
+def plain(value, where, depth=0):
     """Any value built from None, bool, int, float, str, list, tuple and dict with str keys."""
-    if value is None or isinstance(value, (bool, int)):
+    if value is None or isinstance(value, bool):
         return value
+    if isinstance(value, int):
+        if INT_MIN <= value <= INT_MAX:
+            return value
+        raise OutputError(
+            f"{where} holds an int of {value.bit_length()} bits; results can carry ints from "
+            "-2**63 to 2**64 - 1"
+        )
     if isinstance(value, float):
         return value if math.isfinite(value) else non_finite(value)
     if isinstance(value, str):
         return clean(value)
     if isinstance(value, (list, tuple)):
-        return [plain(v, where) for v in value]
+        inner = _nested(where, depth)
+        return [plain(v, where, inner) for v in value]
     if isinstance(value, dict):
+        inner = _nested(where, depth)
         out = {}
         for k, v in value.items():
             if not isinstance(k, str):
                 raise OutputError(f"{where} has a dict key of type {type(k).__name__}")
-            out[clean(k)] = plain(v, where)
+            out[clean(k)] = plain(v, where, inner)
         return out
     raise OutputError(f"{where} is a {type(value).__name__}, which cannot be written as JSON")
 
 
-def encode(ty, value, where):
+def as_list(value):
+    """`value` as a list where a list is due, or None when it is not one.
+
+    Any iterable is taken (a tuple, `dict.values()`, a deque, a generator) except a str, bytes and
+    a mapping, which are written as they are and so show up as a wrong answer.
+    """
+    if isinstance(value, list):
+        return value
+    if isinstance(value, (str, bytes, bytearray, collections.abc.Mapping)):
+        return None
+    if isinstance(value, collections.abc.Iterable):
+        return list(value)
+    return None
+
+
+def encode(ty, value, where, depth=0):
     """A Python value as canonical JSON for `ty`.
 
     A value of the wrong type is written as it is (`plain`), so the checker reports a wrong answer
     showing what came back; only what JSON cannot hold at all is an error.
     """
     if isinstance(ty, dict):
-        if isinstance(value, (list, tuple)):
-            return [encode(ty["list"], v, where) for v in value]
-        return plain(value, where)
+        items = as_list(value)
+        if items is None:
+            return plain(value, where, depth)
+        inner = _nested(where, depth)
+        return [encode(ty["list"], v, where, inner) for v in items]
     if ty == "float":
         if isinstance(value, int) and not isinstance(value, bool):
             return float(value)
-        return plain(value, where)
+        return plain(value, where, depth)
     if ty == "ListNode":
-        return encode_list_node(value, where)
+        return encode_list_node(value, where, depth)
     if ty == "TreeNode":
-        return encode_tree(value, where)
-    return plain(value, where)
+        return encode_tree(value, where, depth)
+    return plain(value, where, depth)
 
 
-def _node_val(node, where):
+def _node_val(node, where, depth):
     try:
-        return plain(node.val, where)
+        val = node.val
     except AttributeError:
         raise OutputError(f"{where} is a {type(node).__name__}, not a node with .val") from None
+    return plain(val, where, depth)
 
 
-def encode_list_node(head, where):
+def encode_list_node(head, where, depth=0):
     out = []
     seen = set()
     node = head
+    inner = _nested(where, depth)
     while node is not None:
         if id(node) in seen:
             raise OutputError(f"{where} is a linked list with a cycle")
         seen.add(id(node))
-        out.append(_node_val(node, where))
+        out.append(_node_val(node, where, inner))
         node = getattr(node, "next", None)
     return out
 
 
-def encode_tree(root, where):
+def encode_tree(root, where, depth=0):
     if root is None:
         return []
     out = []
     seen = set()
+    inner = _nested(where, depth)
     queue = collections.deque([root])
     while queue:
         node = queue.popleft()
@@ -296,7 +340,7 @@ def encode_tree(root, where):
         if id(node) in seen:
             raise OutputError(f"{where} is a tree with a cycle or a shared node")
         seen.add(id(node))
-        out.append(_node_val(node, where))
+        out.append(_node_val(node, where, inner))
         queue.append(getattr(node, "left", None))
         queue.append(getattr(node, "right", None))
     while out and out[-1] is None:
@@ -343,15 +387,105 @@ def describe(exc, solution_path):
 
 
 # --- Deep recursion ------------------------------------------------------------------------------
+#
+# CPython 3.12 caps C-level recursion (about 3,300 levels through the C `functools.cache`) whatever
+# the recursion limit is. A cache written in Python recurses as plain Python calls, which only the
+# recursion limit and the stack bound, so the harness replaces `functools.cache` and
+# `functools.lru_cache` before the solution imports them.
+
+# The cache's wrapper, generated per parameter list. With the cached function's own parameters it
+# needs no `*args, **kwds`, whose dict on every call costs a third of the time; keyword calls still
+# work. `_mc_` names are the harness's own.
+_CACHE_TEMPLATE = """\
+def _mc_make(_mc_cache, _mc_call, _mc_missing, _mc_info):
+    _mc_lookup = _mc_cache.get
+    _mc_hits = _mc_misses = 0
+
+    def wrapper({params}):
+        nonlocal _mc_hits, _mc_misses
+        _mc_key = {key}
+        _mc_result = _mc_lookup(_mc_key, _mc_missing)
+        if _mc_result is not _mc_missing:
+            _mc_hits += 1
+            return _mc_result
+        _mc_misses += 1
+        _mc_result = _mc_call({args})
+        _mc_cache[_mc_key] = _mc_result
+        return _mc_result
+
+    def cache_info():
+        return _mc_info(_mc_hits, _mc_misses, None, len(_mc_cache))
+
+    def cache_clear():
+        nonlocal _mc_hits, _mc_misses
+        _mc_cache.clear()
+        _mc_hits = _mc_misses = 0
+
+    return wrapper, cache_info, cache_clear
+"""
+# Any arguments at all: keyed on the positional ones, or on them and the keyword items.
+_GENERIC_SHAPE = (
+    "*_mc_args, **_mc_kwds",
+    "(_mc_args, _mc_missing, tuple(_mc_kwds.items())) if _mc_kwds else _mc_args",
+    "*_mc_args, **_mc_kwds",
+)
+_CO_VARARGS = 0x04
+_CO_VARKEYWORDS = 0x08
+_makers = {}
+
+
+def _cache_shape(user_function):
+    """The wrapper's parameters, its key and its call, mirroring `user_function`'s parameters."""
+    code = getattr(user_function, "__code__", None)
+    if type(user_function) is not types.FunctionType or code.co_flags & (
+        _CO_VARARGS | _CO_VARKEYWORDS
+    ):
+        return _GENERIC_SHAPE
+    positional = code.co_varnames[: code.co_argcount]
+    keyword = code.co_varnames[code.co_argcount : code.co_argcount + code.co_kwonlyargcount]
+    if any(name.startswith("_mc_") for name in positional + keyword):
+        return _GENERIC_SHAPE
+    params = list(positional)
+    if code.co_posonlyargcount:
+        params.insert(code.co_posonlyargcount, "/")
+    if keyword:
+        params.append("*")
+        params.extend(keyword)
+    names = positional + keyword
+    key = f"({', '.join(names)},)" if names else "()"
+    args = ", ".join(list(positional) + [f"{k}={k}" for k in keyword])
+    return ", ".join(params), key, args
+
+
+def unbounded_cache(user_function):
+    """`functools.cache` (and `lru_cache(maxsize=None)`) as a lean Python wrapper.
+
+    A dict keyed on the arguments; close to the C version's speed, where the standard library's
+    pure-Python one is four times slower. It has `cache_info`, `cache_clear` and
+    `cache_parameters`, and works on methods.
+    """
+    shape = _cache_shape(user_function)
+    make = _makers.get(shape)
+    if make is None:
+        params, key, args = shape
+        namespace = {}
+        source = _CACHE_TEMPLATE.format(params=params, key=key, args=args)
+        exec(compile(source, "<morecode cache>", "exec"), namespace)  # noqa: S102 - our template
+        make = _makers[shape] = namespace["_mc_make"]
+    wrapper, cache_info, cache_clear = make({}, user_function, object(), functools._CacheInfo)
+    if shape is not _GENERIC_SHAPE:
+        wrapper.__defaults__ = user_function.__defaults__
+        wrapper.__kwdefaults__ = (
+            dict(user_function.__kwdefaults__) if user_function.__kwdefaults__ else None
+        )
+    wrapper.cache_info = cache_info
+    wrapper.cache_clear = cache_clear
+    wrapper.cache_parameters = lambda: {"maxsize": None, "typed": False}
+    return functools.update_wrapper(wrapper, user_function)
 
 
 def _pure_python_functools():
-    """`functools` without its C accelerator.
-
-    CPython 3.12 caps C-level recursion (about 3,300 levels through `functools.cache`) whatever the
-    recursion limit is. The pure-Python `lru_cache` recurses as plain Python calls, which only the
-    recursion limit bounds.
-    """
+    """`functools` without its C accelerator, for its pure-Python `lru_cache`."""
     saved = sys.modules.get("_functools")
     sys.modules["_functools"] = None
     try:
@@ -368,9 +502,16 @@ def _pure_python_functools():
 
 def deepen():
     sys.setrecursionlimit(RECURSION_LIMIT)
-    py = _pure_python_functools()
-    functools.lru_cache = py.lru_cache
-    functools.cache = py.cache
+    py_lru_cache = _pure_python_functools().lru_cache
+
+    def lru_cache(maxsize=128, typed=False):
+        # Unbounded: the lean wrapper. Bounded or typed: the standard library's pure-Python one.
+        if maxsize is None and not typed:
+            return unbounded_cache
+        return py_lru_cache(maxsize, typed)
+
+    functools.lru_cache = functools.update_wrapper(lru_cache, py_lru_cache)
+    functools.cache = unbounded_cache
 
 
 # --- The solution --------------------------------------------------------------------------------
@@ -393,6 +534,16 @@ def compile_solution(path):
         source = f.read()
     try:
         return compile(source, path, "exec", dont_inherit=True), None
+    except (RecursionError, MemoryError) as e:  # an expression too deeply nested to compile
+        return None, {
+            "case": None,
+            "status": "syntax_error",
+            "type": type(e).__name__,
+            "line": None,
+            "column": None,
+            "message": cut(str(e) or "out of memory while compiling")[0],
+            "text": None,
+        }
     except SyntaxError as e:
         return None, {
             "case": None,
@@ -454,23 +605,15 @@ def run_case(index, cls, raw_args, solution_path):
             elapsed = _perf_counter_ns() - start
         line["status"] = "ok"
         returns = SPEC["returns"]
-        if returns is None:
-            line["output"] = plain(returned, "the return value")
-        else:
-            line["output"] = encode(returns, returned, "the return value")
+        # A method that returns nothing: whatever came back is ignored.
+        line["output"] = None if returns is None else encode(returns, returned, "the return value")
         if SPEC["after"]:
             line["after"] = [
                 encode(ty, a, f"argument {i + 1} after the call")
                 for i, (ty, a) in enumerate(zip(params, args, strict=True))
             ]
     except OutputError as e:
-        line = {
-            "case": index,
-            "status": "exception",
-            "type": "OutputError",
-            "message": cut(str(e))[0],
-            "traceback": "",
-        }
+        line = output_error(index, str(e))
     except BaseException as e:  # noqa: BLE001 - SystemExit and KeyboardInterrupt are the user's too
         line = {"case": index, "status": "exception", **describe(e, solution_path)}
     finally:
@@ -481,20 +624,22 @@ def run_case(index, cls, raw_args, solution_path):
     try:
         emit(line)
     except (TypeError, ValueError, RecursionError) as e:
-        emit(
-            {
-                "case": index,
-                "status": "exception",
-                "type": "OutputError",
-                "message": cut(f"the result cannot be written as JSON: {e}")[0],
-                "traceback": "",
-                "time_ns": elapsed,
-                "stdout": line["stdout"],
-                "stdout_truncated": line["stdout_truncated"],
-                "stderr": line["stderr"],
-                "stderr_truncated": line["stderr_truncated"],
-            }
-        )
+        fallback = output_error(index, f"the result cannot be written as JSON: {e}")
+        for key in ("time_ns", "stdout", "stdout_truncated", "stderr", "stderr_truncated"):
+            fallback[key] = line[key]
+        emit(fallback)
+
+
+def output_error(index, message):
+    """The line for a result that cannot be written: an exception of the case, `OutputError`."""
+    message = cut(message)[0]
+    return {
+        "case": index,
+        "status": "exception",
+        "type": "OutputError",
+        "message": message,
+        "traceback": cut(f"OutputError: {message}\n")[0],
+    }
 
 
 def main():
@@ -532,6 +677,10 @@ if __name__ == "__main__":
     worker.join()
     _results.close()
     # Skip interpreter teardown: the user's threads and atexit hooks must not outlive the cases.
-    sys.stdout.flush()
-    sys.stderr.flush()
+    # What was printed at import still goes out, unless the user replaced or closed the stream.
+    for stream in (sys.stdout, sys.stderr, sys.__stdout__, sys.__stderr__):
+        try:
+            stream.flush()
+        except BaseException:  # noqa: BLE001, S110 - None, closed, or the user's own object
+            pass
     os._exit(0)

@@ -120,6 +120,48 @@ fn passes_and_gives_the_scripts_reason() {
 }
 
 #[test]
+fn non_finite_floats_from_the_harness_reach_check_py_as_floats() {
+    // A float check: a NaN return is a wrong answer, not a checker that crashed on a dict.
+    let script = r#"
+import math
+def check(args, after, returned, expected):
+    if not math.isclose(returned, expected, abs_tol=1e-6):
+        return f"expected {expected}, got {returned}"
+    return None
+"#;
+    let verdict = judge(
+        script,
+        json!([[1]]),
+        json!([[1]]),
+        json!({"float": "NaN"}),
+        json!(2.0),
+    );
+    assert_eq!(
+        verdict.unwrap(),
+        Verdict::Fail("expected 2.0, got nan".to_owned())
+    );
+
+    let script = r#"
+def check(args, after, returned, expected):
+    return repr((after, returned))
+"#;
+    let verdict = judge(
+        script,
+        json!([[1]]),
+        json!([[{"float": "Infinity"}, {"float": "-Infinity"}, {"float": "nan"}, {"float": 1}]]),
+        json!([{"float": "-Infinity"}, {"float": "NaN", "x": 1}]),
+        json!(1),
+    );
+    assert_eq!(
+        verdict.unwrap(),
+        Verdict::Fail(
+            "([[inf, -inf, {'float': 'nan'}, {'float': 1}]], [-inf, {'float': 'NaN', 'x': 1}])"
+                .to_owned()
+        )
+    );
+}
+
+#[test]
 fn receives_the_four_values_as_plain_python() {
     let script = r#"
 def check(args, after, returned, expected):

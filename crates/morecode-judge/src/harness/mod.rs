@@ -9,11 +9,13 @@
 //!   cases.json      [[arg, arg, …], …]: each case's arguments, canonical JSON
 //! ```
 //!
-//! [`Harness::command`] is the plain `python3 -I … harness.py` command; a sandbox wraps it. The
-//! harness writes one JSON line per case to file descriptor 3, never to stdout, so the user's
-//! `print`s cannot forge a result: [`run`] hands the child a pipe as fd 3, captures stdout and
-//! stderr apart, and returns what came back; [`RunOutput::report`] reads the lines into a
-//! [`Report`]. The protocol is described in `docs/architecture/judge.md`, "Harness".
+//! In the sandbox, [`Harness::files`] gives those files by name and [`Harness::ARGS`] the bundled
+//! Python's arguments, relative to the box. Without one, [`Harness::prepare`] writes them to a
+//! directory and [`Harness::command`] runs them there. The harness writes one JSON line per case
+//! to file descriptor 3, never to stdout, so the user's `print`s cannot forge a result: [`run`]
+//! hands the child a pipe as fd 3, captures stdout and stderr apart, and returns what came back;
+//! [`RunOutput::report`] reads the lines into a [`Report`]. The protocol is described in
+//! `docs/architecture/judge.md`, "Harness".
 
 mod protocol;
 mod run;
@@ -87,33 +89,54 @@ impl Harness {
         TEMPLATE.replacen(PLACEHOLDER, &literal, 1)
     }
 
-    /// Writes `harness.py`, `solution.py` and `cases.json` into `dir`, which must exist.
+    /// The bundled Python's arguments, after the program: isolated mode, no bytecode files,
+    /// UTF-8, and `harness.py` relative to the working directory, which must hold [`files`].
+    ///
+    /// [`files`]: Self::files
+    pub const ARGS: [&'static str; 5] = ["-I", "-B", "-X", "utf8=1", HARNESS_FILE];
+
+    /// The run's files, by name: `harness.py`, `solution.py` and `cases.json`. They go side by
+    /// side in the working directory (the sandbox's box), where [`Self::ARGS`] finds them.
     ///
     /// Each case is its arguments, one per parameter, already checked against the signature and
     /// canonical (as [`crate::pack::load`] and [`crate::pack::Case::canonical`] give them); the
     /// harness does not check them again.
+    pub fn files<'a>(
+        &self,
+        solution: &str,
+        cases: impl IntoIterator<Item = &'a [Json]>,
+    ) -> Vec<(&'static str, Vec<u8>)> {
+        let cases: Vec<&[Json]> = cases.into_iter().collect();
+        vec![
+            (HARNESS_FILE, self.script().into_bytes()),
+            (SOLUTION_FILE, solution.as_bytes().to_vec()),
+            (
+                CASES_FILE,
+                serde_json::to_vec(&cases).expect("JSON values always serialize"),
+            ),
+        ]
+    }
+
+    /// Writes [`Self::files`] into `dir`, which must exist, for a run outside the sandbox.
     pub fn prepare<'a>(
         &self,
         dir: &Path,
         solution: &str,
         cases: impl IntoIterator<Item = &'a [Json]>,
     ) -> io::Result<()> {
-        let cases: Vec<&[Json]> = cases.into_iter().collect();
-        fs::write(dir.join(HARNESS_FILE), self.script())?;
-        fs::write(dir.join(SOLUTION_FILE), solution)?;
-        fs::write(dir.join(CASES_FILE), serde_json::to_vec(&cases)?)?;
+        for (name, contents) in self.files(solution, cases) {
+            fs::write(dir.join(name), contents)?;
+        }
         Ok(())
     }
 
-    /// The command that runs the harness prepared in `dir` with the bundled Python: no
-    /// environment, stdin from `/dev/null`, `dir` as the working directory.
-    ///
-    /// Run it with [`run`], which supplies file descriptor 3, or wrap it in a sandbox that passes
-    /// fd 3 through.
+    /// The command that runs the harness prepared in `dir` with the bundled Python, unsandboxed:
+    /// [`Self::ARGS`], no environment, stdin from `/dev/null`, `dir` as the working directory.
+    /// Run it with [`run`], which supplies file descriptor 3. It is for tests and trusted code;
+    /// the judge builds a sandbox job from [`Self::files`] and [`Self::ARGS`] instead.
     pub fn command(runtime: &Runtime, dir: &Path) -> Command {
         let mut cmd = Command::new(runtime.python());
-        cmd.args(["-I", "-B", "-X", "utf8=1"])
-            .arg(dir.join(HARNESS_FILE))
+        cmd.args(Self::ARGS)
             .current_dir(dir)
             .env_clear()
             .stdin(Stdio::null());
