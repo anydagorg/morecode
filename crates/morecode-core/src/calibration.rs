@@ -39,6 +39,14 @@ pub fn load(store: &Store) -> Result<Option<Calibration>> {
     Ok(Some(calibration))
 }
 
+/// The stored calibration of the machine and when it was kept ([`save`]), in milliseconds since
+/// the Unix epoch, without the reference times; `None` where [`load`] gives `None`. A problem
+/// timed later ([`save_reference`]) does not move the time.
+pub fn latest(store: &Store) -> Result<Option<(Calibration, i64)>> {
+    let stored = store.setting_with_time(CALIBRATION_KEY)?;
+    Ok(stored.and_then(|(value, at)| Some((serde_json::from_str(&value).ok()?, at))))
+}
+
 /// The stored reference time of `slug`, with or without a calibration of the machine. Whether it
 /// still applies is [`ReferenceTime::is_for`]'s to say.
 pub fn reference(store: &Store, slug: &str) -> Result<Option<ReferenceTime>> {

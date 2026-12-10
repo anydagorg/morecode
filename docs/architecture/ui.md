@@ -70,8 +70,11 @@ shown against the machine they apply to.
   that counts (D8).
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
-- **Speed.** The API does not report the speed factor or the last calibration yet, so Recalibrate is
-  disabled.
+- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from
+  `GET /api/machine`, or that the machine was never calibrated, with a warning when it is not
+  `current`. Recalibrate follows `POST /api/machine/calibration`
+  ([api.md](api.md#calibration)), shows each step and how it ended (with the problems that were not
+  timed), and reads the machine again. Leaving the screen stops reading; the calibration goes on.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
 
@@ -93,7 +96,7 @@ colours in `src/`. A test rejects a `--mc-*` variable that some theme does not d
 ## API client
 
 `createApi()` gives `client` (openapi-fetch, typed by `schema.d.ts`) and `events(path, onEvent,
-signal)`; components get it from `useApi()`. `unwrap` turns a `{ code, message }` refusal into an
+signal, method)`, `method` being `GET` unless the route is posted; components get it from `useApi()`. `unwrap` turns a `{ code, message }` refusal into an
 `ApiError`. The UI holds no token: the server's cookie or Electron's protocol adds it.
 
 `events` reads server-sent events through `fetch` rather than `EventSource`, so the mock server can

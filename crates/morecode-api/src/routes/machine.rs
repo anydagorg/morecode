@@ -1,4 +1,5 @@
-//! What this machine has, what runs may take of it, and how well the sandbox isolates them.
+//! What this machine has, what runs may take of it, how fast it is, and how well the sandbox
+//! isolates them.
 
 use std::convert::Infallible;
 
@@ -10,7 +11,7 @@ use morecode_judge::sandbox::Level;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::calibration::{self, CalibrationEvent};
+use crate::calibration::{self, CalibrationEvent, MachineCalibration};
 use crate::error::{ApiError, Failures};
 use crate::state::AppState;
 
@@ -64,14 +65,18 @@ pub(crate) struct Machine {
     memory_budget_mb: u64,
     load: Load,
     sandbox: Sandbox,
+    /// The last calibration; `null` when the machine was never calibrated.
+    #[schema(required = true)]
+    calibration: Option<MachineCalibration>,
 }
 
 #[utoipa::path(
     get, path = "/api/machine", operation_id = "getMachine", tag = "machine",
-    summary = "See the machine's resources, limits and sandbox layers",
+    summary = "See the machine's resources, limits, sandbox layers and speed",
     responses((status = 200, description = "The machine", body = Machine), Failures),
 )]
 pub(crate) async fn get_machine(State(state): State<AppState>) -> Result<Json<Machine>, ApiError> {
+    let calibration = state.blocking(calibration::stored).await?;
     let machine = state.scheduler.machine();
     let snapshot = state.scheduler.snapshot();
     let detection = state.judge.sandbox().detection();
@@ -107,6 +112,7 @@ pub(crate) async fn get_machine(State(state): State<AppState>) -> Result<Json<Ma
                 })
                 .collect(),
         },
+        calibration,
     }))
 }
 
