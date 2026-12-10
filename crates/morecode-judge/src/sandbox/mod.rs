@@ -9,7 +9,8 @@
 //! - **rlimits**: CPU seconds, file size and no core dumps, always, with a system call filter
 //!   that denies the kernel keyrings and io_uring.
 //!
-//! Without the cgroup, a server running as root in a container gives each run its own uid;
+//! Without the cgroup, a server in a container that may switch uid (root, or holding the
+//! capabilities for it) gives each run its own, and clears what that uid left afterwards;
 //! without bubblewrap and the cgroup or that uid, the sandbox says it is degraded. Nothing of the
 //! server's environment reaches the payload. The payload's results travel on file descriptor 3,
 //! never stdout, so its `print`s cannot forge them.
@@ -28,7 +29,7 @@ use std::os::fd::{AsFd, OwnedFd, RawFd};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -60,6 +61,24 @@ const RUN_UIDS: u32 = 1000;
 /// Run folders are named `morecode-run-<server pid>-<random>` in the temporary directory, so a
 /// server starting up can tell the folders a dead server left behind.
 const RUN_PREFIX: &str = "morecode-run-";
+
+/// Where a run with its own uid can leave files for a later run to find, besides its folder: the
+/// places anyone may write.
+const SHARED_FOLDERS: [&str; 5] = ["/tmp", "/var/tmp", "/dev/shm", "/dev/mqueue", "/run/lock"];
+
+/// Removes what the uid `$1` owns inside the other arguments, run as that uid. Folders are made
+/// writable first, each before `find` reads it, by name from the folder it is in: a full path can be
+/// longer than the kernel takes. What cannot be entered (another run's folder) holds nothing of this
+/// uid's, so `find`'s complaints are expected and only a missing tool fails.
+const SWEEP: &str = r#"me=$1; shift
+command -v find >/dev/null && command -v chmod >/dev/null || exit 127
+find "$@" -mindepth 1 -user "$me" -type d -execdir chmod u+rwx {} ';'
+find "$@" -mindepth 1 -user "$me" -delete
+exit 0"#;
+
+/// How long [`SWEEP`] may take, so that a huge or very deep tree does not hold a judge worker. Past
+/// it, what remains stays, as a folder that cannot be removed does.
+const SWEEP_DEADLINE: Duration = Duration::from_secs(30);
 
 /// How long a pipe thread waits before it looks again whether the run is over.
 const POLL_SLICE: Duration = Duration::from_millis(20);
@@ -395,7 +414,7 @@ impl Sandbox {
         job.check(self.bwrap.is_some())?;
         let run_uid = self.applies_uid().then(RunUid::take).transpose()?;
         let user = run_uid.as_ref().map(|run_uid| run_uid.uid);
-        let workdir = RunDir::create(user, &job.files)?;
+        let mut workdir = RunDir::create(user, &job.files)?;
         let filter = seccomp::filter();
 
         let (results, results_writer) = io::pipe()?;
@@ -492,13 +511,22 @@ impl Sandbox {
             Some((reports, go)) => watch_keeper(&mut child, &reports, go, &job.limits, hooks.stop),
             None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start, hooks.stop),
         };
-        // Whatever the payload left running under its uid, wherever it went.
-        let killed = user.map(child::kill_every_process_of).transpose();
+        // Whatever the payload left running under its uid, wherever it went, then whatever it
+        // left on disk.
+        let cleared = user
+            .map(|uid| {
+                child::kill_every_process_of(uid)?;
+                sweep(uid, workdir.path())
+            })
+            .transpose();
+        if matches!(cleared, Ok(Some(Swept::OutOfTime))) {
+            workdir.leave();
+        }
         stop_feeding.store(true, Ordering::Relaxed);
         if let Some(stdin) = stdin {
             let _ = stdin.join();
         }
-        let watched = match (watched, killed) {
+        let watched = match (watched, cleared) {
             (Ok(watched), Ok(_)) => watched,
             (Err(error), _) | (Ok(_), Err(error)) => {
                 let _ = child.kill();
@@ -536,6 +564,8 @@ impl Sandbox {
 /// removed with [`remove::remove_tree`], which gets through that.
 struct RunDir {
     path: PathBuf,
+    /// Set by [`leave`](Self::leave).
+    left: bool,
 }
 
 impl RunDir {
@@ -549,6 +579,7 @@ impl RunDir {
                 .permissions(fs::Permissions::from_mode(0o700))
                 .tempdir()?
                 .keep(),
+            left: false,
         };
         for file in files {
             let path = dir.path().join(&file.name);
@@ -569,10 +600,19 @@ impl RunDir {
     fn home(&self) -> &Path {
         &self.path
     }
+
+    /// Keeps the folder when the run ends: removing it could take as long again as the sweep that
+    /// gave up on it.
+    fn leave(&mut self) {
+        self.left = true;
+    }
 }
 
 impl Drop for RunDir {
     fn drop(&mut self) {
+        if self.left {
+            return;
+        }
         // Like `TempDir`, a folder that cannot be removed is left; it goes when a later server
         // starts up, as a dead server's.
         // `O_PATH`: the parent need not be readable, only searchable, as for `TempDir`.
@@ -664,6 +704,76 @@ fn clean_stale_runs(temp: &Path) {
             });
         if !alive && mine {
             let _ = remove::remove_tree(temp.as_fd(), &name);
+        }
+    }
+}
+
+/// How [`sweep`] ended.
+enum Swept {
+    Done,
+    /// It was killed at [`SWEEP_DEADLINE`].
+    OutOfTime,
+}
+
+/// Removes the files a run with its own `uid` left in its folder and in [`SHARED_FOLDERS`], so
+/// that no later run finds them and the server can remove the folder. Call it once every process
+/// of the uid is dead.
+fn sweep(uid: u32, run_folder: &Path) -> io::Result<Swept> {
+    let mut command = Command::new("/bin/sh");
+    command
+        .args(["-c", SWEEP, "sh", &uid.to_string()])
+        .arg(run_folder)
+        .args(SHARED_FOLDERS)
+        .env_clear()
+        .env("PATH", "/usr/bin:/bin")
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    let mut setup = child::Setup::new(Vec::new())?;
+    // A process group of its own, so that `find` and its `chmod`s can be killed with it.
+    setup.new_session();
+    setup.user(uid, uid);
+    let mut child = child::spawn(command, setup)?;
+    let Some(status) = wait_or_kill(&mut child, SWEEP_DEADLINE)? else {
+        return Ok(Swept::OutOfTime);
+    };
+    if status.success() {
+        Ok(Swept::Done)
+    } else {
+        Err(io::Error::other(format!(
+            "could not clear what uid {uid} left behind ({status})"
+        )))
+    }
+}
+
+/// Waits at most `limit` for `child`, which leads a process group of its own. Past it, kills the
+/// group, so that what the child started goes with it, and returns `None`.
+fn wait_or_kill(child: &mut Child, limit: Duration) -> io::Result<Option<ExitStatus>> {
+    let start = Instant::now();
+    let pid = Pid::from_child(child);
+    let pidfd = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty()).ok();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        let left = limit.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            // Not reaped yet, so its pid, which is the group's id, cannot have been reused.
+            rustix::process::kill_process_group(pid, Signal::KILL)?;
+            child.wait()?;
+            return Ok(None);
+        }
+        match &pidfd {
+            Some(pidfd) => {
+                let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
+                let timeout = Timespec::try_from(left).unwrap_or(Timespec {
+                    tv_sec: 1,
+                    tv_nsec: 0,
+                });
+                let _ = rustix::event::poll(&mut fds, Some(&timeout));
+            }
+            None => std::thread::sleep(left.min(TICK)),
         }
     }
 }
@@ -1183,6 +1293,43 @@ mod tests {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o500)).unwrap();
         drop(dir);
         assert!(fs::symlink_metadata(&path).is_err());
+    }
+
+    #[test]
+    fn a_run_folder_the_sweep_gave_up_on_is_left() {
+        let mut dir = RunDir::create(None, &[]).unwrap();
+        let path = dir.path().to_owned();
+        dir.leave();
+        drop(dir);
+        assert!(path.is_dir());
+        fs::remove_dir(&path).unwrap();
+    }
+
+    #[test]
+    fn a_command_past_its_limit_is_killed_with_what_it_started() {
+        let shell = |script: &str| {
+            let mut command = Command::new("/bin/sh");
+            command
+                .args(["-c", script])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+            let mut setup = child::Setup::new(Vec::new()).unwrap();
+            setup.new_session();
+            child::spawn(command, setup).unwrap()
+        };
+        let mut quick = shell("exit 3");
+        let status = wait_or_kill(&mut quick, Duration::from_secs(60)).unwrap();
+        assert_eq!(status.and_then(|status| status.code()), Some(3));
+
+        let start = Instant::now();
+        let mut slow = shell("sleep 60 & wait");
+        let status = wait_or_kill(&mut slow, Duration::from_millis(200)).unwrap();
+        assert_eq!(status, None);
+        // The pipe closes only once the `sleep` holding it is dead too.
+        let mut said = Vec::new();
+        slow.stdout.take().unwrap().read_to_end(&mut said).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(30));
     }
 
     #[test]

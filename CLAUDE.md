@@ -55,3 +55,7 @@ the scripts. Others are added by the issues that create them and listed here as 
   them, with its data in `.dev-home/`.
 - `npm run smoke --prefix desktop`: drive the built app headless against the real server (start-up
   time, reconnecting, who stops the server). Run it after changing `desktop/`.
+- `npm run package --prefix desktop`: build the AppImage and the .deb into `desktop/out/`;
+  `desktop/scripts/package-smoke.sh` tries them on a clean Ubuntu 24.04 container, offline.
+- `docker build -t morecode:dev .`, then `docker/smoke.sh morecode:dev` (use the image) and
+  `docker/test-sandbox.sh morecode:dev` (the judge's tests in container mode).

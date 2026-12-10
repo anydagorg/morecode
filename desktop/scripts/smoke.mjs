@@ -1,19 +1,33 @@
 /*
  * `npm run smoke`: drives the built app, without a screen, against the real server. It is not part of
  * scripts/checks.sh: it needs the Electron binary.
+ *
+ * With MORECODE_APP it drives a package instead, on the display there is (scripts/package-smoke.sh
+ * gives it one): an installed or unpacked executable gets the whole test, an AppImage file only the
+ * first part, as what it unpacks is gone once it closes. MORECODE_APP_ARGS adds arguments.
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { _electron } from "playwright-core";
 
 const desktop = resolve(import.meta.dirname, "..");
-const electron = createRequire(import.meta.url)("electron");
-const real = process.env.MORECODE_BIN;
+const packaged = process.env.MORECODE_APP;
+const appImage = packaged?.endsWith(".AppImage") ?? false;
+const electron = packaged ?? createRequire(import.meta.url)("electron");
+// The binary a restart goes to. A package brings its own, which nothing is told about at first.
+const real = packaged ? join(dirname(packaged), "resources/morecode") : process.env.MORECODE_BIN;
 assert(real, "set MORECODE_BIN, or run `npm run smoke`");
 
 const root = mkdtempSync(join(tmpdir(), "morecode-smoke-"));
@@ -32,7 +46,10 @@ exec '${real}' "$@"
   { mode: 0o755 },
 );
 const env = { ...process.env, MORECODE_HOME: home, MORECODE_BIN: binary };
-const args = [desktop, `--user-data-dir=${join(root, "profile")}`, "--ozone-platform=headless"];
+const profile = `--user-data-dir=${join(root, "profile")}`;
+const args = packaged
+  ? [profile, ...(process.env.MORECODE_APP_ARGS?.split(" ").filter(Boolean) ?? [])]
+  : [desktop, profile, "--ozone-platform=headless"];
 
 const serverInfo = () => {
   try {
@@ -61,9 +78,9 @@ async function until(what, check, timeout = 20_000) {
   }
 }
 
-async function launch() {
+async function launch(environment = env) {
   const started = performance.now();
-  const app = await _electron.launch({ executablePath: electron, args, env });
+  const app = await _electron.launch({ executablePath: electron, args, env: environment });
   const page = await app.firstWindow();
   await page.getByRole("heading", { name: "Problems" }).first().waitFor();
   // Not just its heading: whatever it was loading has arrived.
@@ -87,12 +104,54 @@ async function quit(app) {
   await closed;
 }
 
-try {
+/** A package as it is installed: its window opens on the problems, and its own server judges. */
+async function installed() {
+  const own = { ...process.env, MORECODE_HOME: home };
+  delete own.MORECODE_BIN;
+  const { app, page } = await launch(own);
+  await until("the window", () =>
+    app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
+  );
+  await page.getByText("Two Sum").first().waitFor();
+  const server = serverInfo();
+  const exe = readlinkSync(`/proc/${server.pid}/exe`);
+  assert.match(exe, /\/resources\/morecode$/, "the server is not the package's own");
+  const verdict = await page.evaluate(async () => {
+    const code = [
+      "class Solution:",
+      "    def twoSum(self, nums, target):",
+      "        seen = {}",
+      "        for i, x in enumerate(nums):",
+      "            if target - x in seen:",
+      "                return [seen[target - x], i]",
+      "            seen[x] = i",
+    ].join("\n");
+    const queued = await fetch("/api/submissions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ slug: "two-sum", code }),
+    });
+    const { id } = await queued.json();
+    const events = await (await fetch(`/api/runs/${id}/events`)).text();
+    const last = events
+      .split("\n")
+      .filter((line) => line.startsWith("data: "))
+      .pop();
+    return JSON.parse(last.slice("data: ".length)).verdict;
+  });
+  assert.equal(verdict, "accepted");
+  await quit(app);
+  await until("the server to stop", () => !alive(server.pid));
+  console.log("the package opens its window on the problems, and its server accepts Two Sum");
+}
+
+async function lifecycle() {
   // Warm the caches, then measure.
   await quit((await launch()).app);
   const { app, page, took } = await launch();
   console.log(`warm start to the problems screen: ${took} ms`);
-  assert(took < 1500, `the warm start took ${took} ms`);
+  // A package's test runs in a container on a virtual display: its time says nothing.
+  assert(packaged || took < 1500, `the warm start took ${took} ms`);
   const first = serverInfo();
 
   assert.equal(await health(page), 200);
@@ -203,10 +262,19 @@ try {
   await sleep(500);
   assert(alive(other.pid), "the CLI's server was stopped");
   console.log("the CLI's server is used and left running");
+}
 
+try {
+  if (packaged) await installed();
+  if (!appImage) {
+    // The package test leaves nothing running: start the lifecycle on clean data.
+    rmSync(home, { recursive: true, force: true });
+    await lifecycle();
+  }
   console.log("\nSmoke test passed.");
 } finally {
   const left = serverInfo();
   if (left && alive(left.pid)) process.kill(left.pid, "SIGTERM");
-  rmSync(root, { recursive: true, force: true });
+  // A server on its way out may still be writing: retry, and do not hide what failed.
+  rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 }
