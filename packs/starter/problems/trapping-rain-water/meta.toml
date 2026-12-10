@@ -1,0 +1,10 @@
+title = "Trapping Rain Water"
+difficulty = "Hard"
+topics = ["Two Pointers"]
+
+[signature]
+method = "trap"
+returns = "int"
+params = [
+  { name = "height", type = "list[int]" },
+]

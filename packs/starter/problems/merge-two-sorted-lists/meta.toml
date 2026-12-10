@@ -1,0 +1,11 @@
+title = "Merge Two Sorted Lists"
+difficulty = "Easy"
+topics = ["Linked List"]
+
+[signature]
+method = "mergeTwoLists"
+returns = "ListNode"
+params = [
+  { name = "list1", type = "ListNode" },
+  { name = "list2", type = "ListNode" },
+]

@@ -1,0 +1,13 @@
+title = "Merge Intervals"
+difficulty = "Medium"
+topics = ["Intervals"]
+
+[signature]
+method = "merge"
+returns = "list[list[int]]"
+params = [
+  { name = "intervals", type = "list[list[int]]" },
+]
+
+[checker]
+kind = "unordered"

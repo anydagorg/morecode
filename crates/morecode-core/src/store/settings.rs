@@ -1,0 +1,52 @@
+//! `settings`: one JSON value per key. Which keys exist, and the limits on their values, belong
+//! to the settings feature; this is storage only.
+
+use rusqlite::{OptionalExtension, params};
+
+use super::Store;
+use super::error::{Result, StoreError};
+
+impl Store {
+    /// The JSON value of `key`.
+    pub fn setting(&self, key: &str) -> Result<Option<String>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT value FROM settings WHERE key = ?1")?;
+        Ok(stmt.query_row([key], |row| row.get(0)).optional()?)
+    }
+
+    /// Every setting, by key.
+    pub fn settings(&self) -> Result<Vec<(String, String)>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT key, value FROM settings ORDER BY key")?;
+        let rows = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
+    /// Set `key` to the JSON `value`. A value that is not one whole JSON value is refused
+    /// ([`StoreError::Invalid`]) and nothing is written.
+    pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        if serde_json::from_str::<serde_json::Value>(value).is_err() {
+            return Err(StoreError::Invalid {
+                field: "value",
+                reason: "must be one JSON value",
+            });
+        }
+        let mut stmt = self.conn.prepare_cached(
+            "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)",
+        )?;
+        stmt.execute(params![key, value, self.now_ms()])?;
+        Ok(())
+    }
+
+    /// Remove `key`; returns whether it was set.
+    pub fn delete_setting(&self, key: &str) -> Result<bool> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("DELETE FROM settings WHERE key = ?1")?;
+        Ok(stmt.execute([key])? > 0)
+    }
+}

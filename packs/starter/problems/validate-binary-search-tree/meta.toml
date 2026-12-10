@@ -1,0 +1,10 @@
+title = "Validate Binary Search Tree"
+difficulty = "Medium"
+topics = ["Trees"]
+
+[signature]
+method = "isValidBST"
+returns = "bool"
+params = [
+  { name = "root", type = "TreeNode" },
+]

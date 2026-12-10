@@ -1,0 +1,10 @@
+title = "Valid Parentheses"
+difficulty = "Easy"
+topics = ["Stack"]
+
+[signature]
+method = "isValid"
+returns = "bool"
+params = [
+  { name = "s", type = "str" },
+]

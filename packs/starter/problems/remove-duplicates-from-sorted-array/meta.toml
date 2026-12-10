@@ -1,0 +1,13 @@
+title = "Remove Duplicates from Sorted Array"
+difficulty = "Easy"
+topics = ["Two Pointers"]
+
+[signature]
+method = "removeDuplicates"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]
+
+[checker]
+kind = "custom"

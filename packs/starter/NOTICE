@@ -1,0 +1,68 @@
+The MoreCode starter pack
+
+The pack's own content (the statements, the metadata, the starter code, check.py, the hand-written
+cases of Maximum Depth of Binary Tree and the generated 100,000-element case of Trapping Rain Water)
+is MIT licensed, as the rest of MoreCode. The statements are written in our own words.
+
+It includes material from the two projects below, both under the MIT License. Their copyright and
+permission notices follow in full.
+
+--------------------------------------------------------------------------------
+openleetcode
+https://github.com/mbucko/openleetcode
+commit 34abfc244a63864411366483ca3f2f3a27a240e0
+
+Used for: the test cases (tests/*.json) of every problem except Maximum Depth of Binary Tree,
+converted by scripts/import-openleetcode.py.
+
+MIT License
+
+Copyright (c) 2024 mbucko
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+--------------------------------------------------------------------------------
+NeetCode
+https://github.com/neetcode-gh/leetcode
+commit 92556571dc26bfd5dc3b3d6fbda45a8edf117f27
+
+Used for: the hints (hints.md), solution articles (solution.md) and reference solutions
+(reference.py), adapted: shortened, rewritten and in places corrected; and the topic names.
+
+MIT License
+
+Copyright (c) 2022 neetcode-gh
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
