@@ -103,6 +103,11 @@ pub enum Command {
     Case(Case),
     /// See what is solved, attempted and not started.
     Progress,
+    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each.
+    Roadmap {
+        /// The roadmap to see, such as `neetcode`.
+        id: Option<String>,
+    },
     /// Star a problem.
     Star { slug: String },
     /// Unstar a problem.

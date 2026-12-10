@@ -15,6 +15,7 @@
 //!     check.py                 only with the `custom` checker
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
 //!     *.png, *.svg, …          optional images the Markdown shows, by relative path
+//!   roadmaps/<id>.toml         optional topic graphs: Roadmap
 //! ```
 //!
 //! [`load`] reads a pack and [`validate`] lists everything wrong with one; [`load_partial`] reads
@@ -26,6 +27,7 @@ mod image;
 mod load;
 mod manifest;
 mod meta;
+mod roadmap;
 mod statement;
 mod types;
 mod value;
@@ -37,6 +39,7 @@ pub use load::{
 };
 pub use manifest::{FORMAT, Manifest, Source, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
+pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};
 pub use value::{DecodeError, Value};
@@ -61,3 +64,5 @@ pub const STARTER_FILE: &str = "starter.py";
 pub const CHECK_FILE: &str = "check.py";
 /// The directory of case files.
 pub const TESTS_DIR: &str = "tests";
+/// The optional directory of topic graphs.
+pub const ROADMAPS_DIR: &str = "roadmaps";
