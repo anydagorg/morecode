@@ -46,7 +46,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr` |
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
-| `custom_cases` | user | `id`, `slug`, `input`, `expected` (none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
+| `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
 | `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics again, as a JSON array, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic` |
@@ -145,3 +145,60 @@ let store = Store::open_with_clock(DataDir::new(tmp.path()), clock.clone())?;
 ```
 
 Never open the real data directory in a test.
+
+## Progress
+
+Module `morecode_core::progress`: the rules for what the user does; its SQL is in the store. Progress
+is keyed by slug, and a problem that leaves its pack keeps it, so only the functions that need the
+problem (starter code, signature) take the catalog or the `pack::Problem`.
+
+### Status and best submission
+
+Not started (`todo`) → `attempted` on the first Run or Submit, whatever its verdict → `solved` on the
+first accepted **Submit** (a Run tries only some cases). It never goes back. `solved_at` is the time
+of that first solve. Drafts, stars and the timer change no status.
+
+The verdict that passes is `progress::ACCEPTED` (`"accepted"`), for a submission and for one case.
+
+`best_submission` is the fastest accepted Submit by `runtime_ns`. A tie keeps the earlier one; a
+submission without a runtime counts as slower than any timed one.
+
+### One change, one statement
+
+`progress::record_submission` writes the submission, its cases and the progress in **one write
+transaction** (`Store::record_submission`). Stars and time spent are single upserts that name only
+their own column. So two connections cannot undo each other's changes; `Store::save_progress`,
+which replaces the whole row, is for tests and no feature calls it.
+
+### Test cases
+
+A custom case is checked against the problem's signature when it is added
+(`pack::Signature::decode_args`, and the checker's `expected` type) and stored in canonical form:
+`input` is the JSON array of arguments, `expected` one JSON value. Under the `custom` checker,
+`expected` is any JSON. A bad case is refused with every reason, and nothing is stored.
+
+`keep_case` copies a failing case of a recorded Run or Submit, with the `expected` the run recorded,
+if any. That reads `submission_cases`, so whoever records a run writes each case's `input` as the
+whole JSON array of arguments and its `expected` (from the pack or the reference) as one JSON value,
+neither of them cut short.
+
+`run_cases(store, problem)` gives a Run its cases: the problem's examples in the order it names
+them, then the custom cases, oldest first. Each is a `RunCase` whose `source.name()` (`pack:3`,
+`custom:7`) is the name to record its result under. A custom case that no longer fits a changed
+signature is not run: it is returned in `skipped` with the reason, and stays stored.
+
+### What the doors expose
+
+None of these has a route, command or tool yet: #16 (API), #23 (CLI) and #24 (MCP) add them and mark
+`docs/parity.json`. A route should answer "unknown problem" itself (`Catalog::problem`) where the
+function takes only a slug.
+
+| `parity.json` feature | Functions in `progress` |
+|---|---|
+| `draft` | `load_draft` (the draft, else the starter), `save_draft`, `reset_draft` |
+| `run`, `submit` | `run_cases` (Run), `record_submission` (both) |
+| `history`, `submission` | `history`, `submission` |
+| `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
+| `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
+| `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
+| none yet | `add_time_spent`, `time_spent`, in whole seconds, saturating |

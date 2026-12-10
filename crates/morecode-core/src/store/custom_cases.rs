@@ -19,6 +19,7 @@ text_enum! {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewCustomCase {
     pub slug: String,
+    /// The arguments; [`crate::progress`] writes a JSON array of canonical values.
     pub input: String,
     /// `None`: run it without checking the output.
     pub expected: Option<String>,
@@ -80,11 +81,11 @@ impl Store {
         Ok(rows)
     }
 
-    /// Delete a custom case; returns whether there was one.
-    pub fn delete_custom_case(&self, id: i64) -> Result<bool> {
+    /// Delete the custom case `id` of `slug`; returns whether that problem had it.
+    pub fn delete_custom_case(&self, slug: &str, id: i64) -> Result<bool> {
         let mut stmt = self
             .conn
-            .prepare_cached("DELETE FROM custom_cases WHERE id = ?1")?;
-        Ok(stmt.execute([id])? > 0)
+            .prepare_cached("DELETE FROM custom_cases WHERE slug = ?1 AND id = ?2")?;
+        Ok(stmt.execute(params![slug, id])? > 0)
     }
 }
