@@ -130,7 +130,7 @@ export function LeftPane({ problem }: { problem: Problem }) {
           {id === "question" && <Question problem={problem} />}
           {id === "hints" && <Hints hints={problem.hints} />}
           {id === "solution" && <Markdown text={problem.solution} />}
-          {id === "submissions" && <Submissions />}
+          {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
         </div>
       ))}
     </section>
