@@ -1,0 +1,12 @@
+title = "Minimum Window Substring"
+difficulty = "Hard"
+topics = ["Sliding Window"]
+video = "https://www.youtube.com/watch?v=jSto0O4AJbM"
+
+[signature]
+method = "minWindow"
+returns = "str"
+params = [
+  { name = "s", type = "str" },
+  { name = "t", type = "str" },
+]

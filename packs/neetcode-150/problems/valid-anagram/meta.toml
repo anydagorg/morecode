@@ -1,0 +1,12 @@
+title = "Valid Anagram"
+difficulty = "Easy"
+topics = ["Arrays & Hashing"]
+video = "https://www.youtube.com/watch?v=9UtInBqnCgA"
+
+[signature]
+method = "isAnagram"
+returns = "bool"
+params = [
+  { name = "s", type = "str" },
+  { name = "t", type = "str" },
+]

@@ -1,0 +1,11 @@
+title = "Number of 1 Bits"
+difficulty = "Easy"
+topics = ["Bit Manipulation"]
+video = "https://www.youtube.com/watch?v=5Km3utixwZs"
+
+[signature]
+method = "hammingWeight"
+returns = "int"
+params = [
+  { name = "n", type = "int" },
+]

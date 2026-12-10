@@ -1,0 +1,11 @@
+title = "Spiral Matrix"
+difficulty = "Medium"
+topics = ["Math & Geometry"]
+video = "https://www.youtube.com/watch?v=BJnMZNwUk1M"
+
+[signature]
+method = "spiralOrder"
+returns = "list[int]"
+params = [
+  { name = "matrix", type = "list[list[int]]" },
+]

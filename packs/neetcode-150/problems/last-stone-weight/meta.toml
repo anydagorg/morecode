@@ -1,0 +1,11 @@
+title = "Last Stone Weight"
+difficulty = "Easy"
+topics = ["Heap / Priority Queue"]
+video = "https://www.youtube.com/watch?v=B-QCq79-Vfw"
+
+[signature]
+method = "lastStoneWeight"
+returns = "int"
+params = [
+  { name = "stones", type = "list[int]" },
+]

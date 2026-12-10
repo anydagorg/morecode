@@ -1,0 +1,12 @@
+title = "Sum of Two Integers"
+difficulty = "Medium"
+topics = ["Bit Manipulation"]
+video = "https://www.youtube.com/watch?v=gVUrDV4tZfY"
+
+[signature]
+method = "getSum"
+returns = "int"
+params = [
+  { name = "a", type = "int" },
+  { name = "b", type = "int" },
+]

@@ -1,0 +1,11 @@
+title = "Longest Consecutive Sequence"
+difficulty = "Medium"
+topics = ["Arrays & Hashing"]
+video = "https://www.youtube.com/watch?v=P6RZZMu_maU"
+
+[signature]
+method = "longestConsecutive"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]
