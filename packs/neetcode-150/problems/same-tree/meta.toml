@@ -1,0 +1,12 @@
+title = "Same Tree"
+difficulty = "Easy"
+topics = ["Trees"]
+video = "https://www.youtube.com/watch?v=vRbbcKXCxOw"
+
+[signature]
+method = "isSameTree"
+returns = "bool"
+params = [
+  { name = "p", type = "TreeNode" },
+  { name = "q", type = "TreeNode" },
+]

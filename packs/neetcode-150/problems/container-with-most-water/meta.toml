@@ -1,0 +1,11 @@
+title = "Container With Most Water"
+difficulty = "Medium"
+topics = ["Two Pointers"]
+video = "https://www.youtube.com/watch?v=UuiTKBwPgAo"
+
+[signature]
+method = "maxArea"
+returns = "int"
+params = [
+  { name = "height", type = "list[int]" },
+]

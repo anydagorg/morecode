@@ -1,0 +1,11 @@
+title = "Missing Number"
+difficulty = "Easy"
+topics = ["Bit Manipulation"]
+video = "https://www.youtube.com/watch?v=WnPLSRLSANE"
+
+[signature]
+method = "missingNumber"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]

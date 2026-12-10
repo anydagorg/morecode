@@ -126,6 +126,11 @@ impl Mcp {
     fn start(home: &Home) -> (Self, Value) {
         let mut child = Command::new(env!("CARGO_BIN_EXE_morecode"))
             .env("MORECODE_HOME", home.path())
+            // The starter pack alone, whatever else `packs/` ships.
+            .env(
+                "MORECODE_PACKS",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+            )
             .arg("mcp")
             .current_dir(home.path())
             .stdin(Stdio::piped())

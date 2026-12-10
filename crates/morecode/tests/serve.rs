@@ -14,7 +14,14 @@ use tempfile::TempDir;
 
 fn morecode(home: &Path, args: &[&str]) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_morecode"));
-    command.env("MORECODE_HOME", home).args(args);
+    command
+        .env("MORECODE_HOME", home)
+        // The starter pack alone, whatever else `packs/` ships.
+        .env(
+            "MORECODE_PACKS",
+            concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+        )
+        .args(args);
     command
 }
 

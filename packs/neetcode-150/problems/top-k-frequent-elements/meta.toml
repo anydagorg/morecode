@@ -1,0 +1,15 @@
+title = "Top K Frequent Elements"
+difficulty = "Medium"
+topics = ["Arrays & Hashing"]
+video = "https://www.youtube.com/watch?v=YPTqKIgVk-k"
+
+[signature]
+method = "topKFrequent"
+returns = "list[int]"
+params = [
+  { name = "nums", type = "list[int]" },
+  { name = "k", type = "int" },
+]
+
+[checker]
+kind = "unordered"

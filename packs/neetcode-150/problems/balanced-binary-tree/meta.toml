@@ -1,0 +1,11 @@
+title = "Balanced Binary Tree"
+difficulty = "Easy"
+topics = ["Trees"]
+video = "https://www.youtube.com/watch?v=QfJsau0ItOY"
+
+[signature]
+method = "isBalanced"
+returns = "bool"
+params = [
+  { name = "root", type = "TreeNode" },
+]

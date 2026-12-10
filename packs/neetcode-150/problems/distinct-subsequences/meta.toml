@@ -1,0 +1,12 @@
+title = "Distinct Subsequences"
+difficulty = "Hard"
+topics = ["2-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=-RDzMJ33nx8"
+
+[signature]
+method = "numDistinct"
+returns = "int"
+params = [
+  { name = "s", type = "str" },
+  { name = "t", type = "str" },
+]

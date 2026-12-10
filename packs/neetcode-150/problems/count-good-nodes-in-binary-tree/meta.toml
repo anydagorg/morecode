@@ -1,0 +1,11 @@
+title = "Count Good Nodes in Binary Tree"
+difficulty = "Medium"
+topics = ["Trees"]
+video = "https://www.youtube.com/watch?v=7cp5imvDzl4"
+
+[signature]
+method = "goodNodes"
+returns = "int"
+params = [
+  { name = "root", type = "TreeNode" },
+]

@@ -107,11 +107,12 @@ impl World {
         self.store.data_dir().packs_dir()
     }
 
-    /// The catalog over `bundled/starter` (if written) and the data directory's `packs/`.
+    /// The catalog over `bundled/` (if anything is written there) and the data directory's
+    /// `packs/`.
     pub fn load(&self) -> Catalog {
-        let starter = self.bundled().join("starter");
+        let bundled = self.bundled();
         let dirs = PackDirs {
-            bundled: starter.is_dir().then_some(starter),
+            bundled: bundled.is_dir().then_some(bundled),
             user: self.user(),
         };
         Catalog::load(dirs, &self.store).unwrap()

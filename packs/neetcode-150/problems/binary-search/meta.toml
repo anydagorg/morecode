@@ -1,0 +1,12 @@
+title = "Binary Search"
+difficulty = "Easy"
+topics = ["Binary Search"]
+video = "https://www.youtube.com/watch?v=s4DPM8ct1pI"
+
+[signature]
+method = "search"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+  { name = "target", type = "int" },
+]
