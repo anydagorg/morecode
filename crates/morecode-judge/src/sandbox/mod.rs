@@ -29,13 +29,14 @@ use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::sync::mpsc::RecvTimeoutError;
+use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rustix::event::{PollFd, PollFlags, Timespec};
 use rustix::io::Errno;
 use rustix::process::{Pid, Resource, Signal};
+use rustix::thread::CpuSet;
 
 pub use detect::{Detection, Layer, LayerStatus, Level};
 
@@ -44,6 +45,9 @@ pub const BOX: &str = "/box";
 
 /// How often a running payload's clocks are checked.
 const TICK: Duration = Duration::from_millis(5);
+
+/// How long a run without the keeper sleeps at most between two looks at [`Hooks::stop`].
+const STOP_POLL: Duration = Duration::from_millis(10);
 
 /// How long the keeper may take to start, and the payload to die once killed.
 const GRACE: Duration = Duration::from_secs(10);
@@ -123,6 +127,7 @@ pub struct Job {
     files: Vec<BoxFile>,
     stdin: Vec<u8>,
     limits: Limits,
+    cores: Vec<usize>,
 }
 
 impl Job {
@@ -138,6 +143,7 @@ impl Job {
             files: Vec::new(),
             stdin: Vec::new(),
             limits: Limits::default(),
+            cores: Vec::new(),
         }
     }
 
@@ -178,6 +184,15 @@ impl Job {
         self
     }
 
+    /// Pins the payload to these CPU ids (`sched_setaffinity`, inherited by everything it
+    /// starts). Empty, the default, leaves it wherever the server may run. Only the caller knows
+    /// which ids are free: under a CPU quota every container sees the lowest ids, so the sandbox
+    /// never picks any itself.
+    pub fn cores(mut self, cores: impl Into<Vec<usize>>) -> Self {
+        self.cores = cores.into();
+        self
+    }
+
     /// Refuses what cannot run, so such a mistake is an error of [`Sandbox::run`], never an
     /// [`Ending`] that would read as the payload's own.
     fn check(&self, bwrap: bool) -> io::Result<()> {
@@ -210,6 +225,12 @@ impl Job {
             return Err(invalid(format!(
                 "the program {} is outside /usr and the read-only paths",
                 self.program.display()
+            )));
+        }
+        if let Some(core) = self.cores.iter().find(|&&core| core >= CpuSet::MAX_CPU) {
+            return Err(invalid(format!(
+                "CPU {core} is past the {} a CPU set holds",
+                CpuSet::MAX_CPU
             )));
         }
         for (key, value) in &self.env {
@@ -260,6 +281,8 @@ pub enum Ending {
     MemoryLimit,
     /// A time limit killed it.
     TimeLimit(Clock),
+    /// The caller's [`Hooks::stop`] asked for it to end, and it was killed.
+    Stopped,
 }
 
 /// Which time limit.
@@ -300,6 +323,21 @@ pub struct Outcome {
     pub stderr: Output,
     /// What the payload wrote on file descriptor 3.
     pub results: Output,
+}
+
+/// What the caller may do while a run is under way, for [`Sandbox::run_with`].
+#[derive(Default)]
+pub struct Hooks<'a> {
+    /// Asked every few milliseconds ([`TICK`] with the keeper, at most 10 ms without it) on the
+    /// thread that called `run_with`; once it returns true the payload is killed through the
+    /// sandbox's own path (`cgroup.kill`, or its process group before it is reaped) and the run
+    /// ends as [`Ending::Stopped`], unless it had already ended. It is never called again after
+    /// that, and nothing is signalled once the payload is reaped.
+    pub stop: Option<&'a dyn Fn() -> bool>,
+    /// Gets what the payload writes on file descriptor 3 as it arrives, in order: exactly the
+    /// bytes [`Outcome::results`] keeps, so nothing past [`Limits::output`]. Sent from a reader
+    /// thread; the sender is dropped when that stream ends, shortly after the run.
+    pub results: Option<Sender<Vec<u8>>>,
 }
 
 /// The sandbox of this machine: the layers that work here, found once at start-up.
@@ -347,6 +385,12 @@ impl Sandbox {
     /// An `Err` is the sandbox's own failure (a job that cannot run, a layer that broke) and says
     /// nothing about the payload; an [`Outcome`] is always how the payload itself ended.
     pub fn run(&self, job: &Job) -> io::Result<Outcome> {
+        self.run_with(job, Hooks::default())
+    }
+
+    /// [`run`](Self::run), with the caller able to stop the run and to read its results as they
+    /// arrive.
+    pub fn run_with(&self, job: &Job, hooks: Hooks<'_>) -> io::Result<Outcome> {
         job.check(self.bwrap.is_some())?;
         let run_uid = self.applies_uid().then(RunUid::take).transpose()?;
         let user = run_uid.as_ref().map(|run_uid| run_uid.uid);
@@ -413,6 +457,13 @@ impl Sandbox {
             setup.rlimit(Resource::Nproc, tasks, tasks);
             setup.user(uid, uid);
         }
+        if !job.cores.is_empty() {
+            let mut cores = CpuSet::new();
+            for &core in &job.cores {
+                cores.set(core);
+            }
+            setup.affinity(cores);
+        }
         if let (None, Some(filter)) = (&self.bwrap, filter) {
             setup.filter(filter);
         }
@@ -426,14 +477,19 @@ impl Sandbox {
             .and_then(|pipe| feed(pipe, job.stdin.clone(), Arc::clone(&stop_feeding)));
         let stop_reading = Arc::new(AtomicBool::new(false));
         let streams = [
-            capture(child.stdout.take(), job.limits.output, &stop_reading),
-            capture(child.stderr.take(), job.limits.output, &stop_reading),
-            capture(Some(results), job.limits.output, &stop_reading),
+            capture(child.stdout.take(), job.limits.output, &stop_reading, None),
+            capture(child.stderr.take(), job.limits.output, &stop_reading, None),
+            capture(
+                Some(results),
+                job.limits.output,
+                &stop_reading,
+                hooks.results,
+            ),
         ];
 
         let watched = match keeper {
-            Some((reports, go)) => watch_keeper(&mut child, &reports, go, &job.limits),
-            None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start),
+            Some((reports, go)) => watch_keeper(&mut child, &reports, go, &job.limits, hooks.stop),
+            None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start, hooks.stop),
         };
         // Whatever the payload left running under its uid, wherever it went.
         let killed = user.map(child::kill_every_process_of).transpose();
@@ -591,10 +647,17 @@ fn clean_stale_runs(temp: &Path) {
 struct Watched {
     /// The raw status: an exit code, or the signal that killed the direct child.
     status: Status,
-    /// The limit the server killed the payload for.
-    killed_for: Option<Clock>,
+    /// Why the server killed the payload.
+    killed_for: Option<Kill>,
     wall: Duration,
     stats: cgroup::Stats,
+}
+
+/// Why the server killed a payload.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Kill {
+    Limit(Clock),
+    Stopped,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -622,6 +685,7 @@ fn watch_keeper(
     reports: &std::sync::mpsc::Receiver<cgroup::Report>,
     go: io::PipeWriter,
     limits: &Limits,
+    stop: Option<&dyn Fn() -> bool>,
 ) -> io::Result<Watched> {
     let scope = match reports.recv_timeout(GRACE) {
         Ok(cgroup::Report::Cgroup(scope)) => scope,
@@ -646,16 +710,19 @@ fn watch_keeper(
         }
         let cpu = run.sample();
         if killed_for.is_none() {
-            let clock = if start.elapsed() >= limits.wall_time {
-                Some(Clock::Wall)
+            let kill = if start.elapsed() >= limits.wall_time {
+                Some(Kill::Limit(Clock::Wall))
             } else if cpu.is_some_and(|cpu| cpu >= limits.cpu_time) {
-                Some(Clock::Cpu)
+                Some(Kill::Limit(Clock::Cpu))
+            } else if stop.is_some_and(|stop| stop()) {
+                Some(Kill::Stopped)
             } else {
                 None
             };
-            if let Some(clock) = clock {
+            if let Some(kill) = kill {
+                // `cgroup.kill` reaches whatever is in the leaf, and never a reaped pid.
                 run.kill()?;
-                killed_for = Some(clock);
+                killed_for = Some(kill);
                 killed_at = Some(Instant::now());
             }
         } else if killed_at.is_some_and(|at| at.elapsed() > GRACE) {
@@ -691,6 +758,7 @@ fn watch_direct(
     limits: &Limits,
     bwrap: bool,
     start: Instant,
+    stop: Option<&dyn Fn() -> bool>,
 ) -> io::Result<Watched> {
     let pid = Pid::from_child(child);
     // Readable when the child ends, so the wait wakes at once rather than on the next tick.
@@ -704,13 +772,28 @@ fn watch_direct(
         if let Some(ended) = child::reap(pid)? {
             break ended;
         }
+        // The payload is not reaped yet, so its pid, which is its process group's id, cannot have
+        // been reused: the kills below reach only what it left in its group.
         let left = limits.wall_time.saturating_sub(start.elapsed());
-        if killed_for.is_none() && left.is_zero() {
-            // bubblewrap takes its whole PID namespace down with it.
-            kill_group();
-            killed_for = Some(Clock::Wall);
+        if killed_for.is_none() {
+            let kill = if left.is_zero() {
+                Some(Kill::Limit(Clock::Wall))
+            } else if stop.is_some_and(|stop| stop()) {
+                Some(Kill::Stopped)
+            } else {
+                None
+            };
+            if let Some(kill) = kill {
+                // bubblewrap takes its whole PID namespace down with it.
+                kill_group();
+                killed_for = Some(kill);
+            }
         }
-        let wait = if killed_for.is_none() { left } else { TICK };
+        let wait = match (killed_for, stop) {
+            (None, None) => left,
+            (None, Some(_)) => left.min(STOP_POLL),
+            (Some(_), _) => TICK,
+        };
         match &pidfd {
             Some(pidfd) => {
                 let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
@@ -755,8 +838,10 @@ fn classify(watched: &Watched, limits: &Limits) -> Ending {
     if watched.stats.oom_kills > 0 {
         return Ending::MemoryLimit;
     }
-    if let Some(clock) = watched.killed_for {
-        return Ending::TimeLimit(clock);
+    match watched.killed_for {
+        Some(Kill::Limit(clock)) => return Ending::TimeLimit(clock),
+        Some(Kill::Stopped) => return Ending::Stopped,
+        None => {}
     }
     let signal = match watched.status {
         Status::Signal(signal) => Some(signal),
@@ -855,10 +940,12 @@ fn wait_for(fd: impl AsFd, flags: PollFlags) {
 type Stream = Option<(Arc<Mutex<Output>>, std::sync::mpsc::Receiver<()>)>;
 
 /// Reads `pipe` on a thread, keeping at most `limit` bytes, until its end of file or `stop`.
+/// With `tee`, also sends each piece it keeps there.
 fn capture(
     pipe: Option<impl Read + AsFd + Send + 'static>,
     limit: usize,
     stop: &Arc<AtomicBool>,
+    tee: Option<Sender<Vec<u8>>>,
 ) -> Stream {
     let pipe = pipe?;
     let output = Arc::new(Mutex::new(Output::default()));
@@ -881,8 +968,16 @@ fn capture(
             };
             let mut output = shared.lock().unwrap_or_else(|poison| poison.into_inner());
             let room = limit.saturating_sub(output.bytes.len());
-            output.bytes.extend_from_slice(&chunk[..read.min(room)]);
+            let kept = &chunk[..read.min(room)];
+            output.bytes.extend_from_slice(kept);
             output.truncated |= read > room;
+            drop(output);
+            if let Some(tee) = &tee
+                && !kept.is_empty()
+            {
+                // A receiver that went away wants no more; the bytes are still kept.
+                let _ = tee.send(kept.to_vec());
+            }
         }
         let _ = done.send(());
     });
@@ -967,10 +1062,27 @@ mod tests {
     fn memory_wins_over_time_and_time_over_the_signal_it_caused() {
         let limits = Limits::default();
         let mut run = watched(through_bwrap(137));
-        run.killed_for = Some(Clock::Wall);
+        run.killed_for = Some(Kill::Limit(Clock::Wall));
         assert_eq!(classify(&run, &limits), Ending::TimeLimit(Clock::Wall));
         run.stats.oom_kills = 1;
         assert_eq!(classify(&run, &limits), Ending::MemoryLimit);
+    }
+
+    #[test]
+    fn a_run_the_caller_stopped_reads_as_stopped_not_as_the_signal() {
+        let limits = Limits::default();
+        let mut run = watched(through_bwrap(128 + libc::SIGKILL));
+        run.killed_for = Some(Kill::Stopped);
+        assert_eq!(classify(&run, &limits), Ending::Stopped);
+        run.stats.cpu = Some(limits.cpu_time);
+        assert_eq!(classify(&run, &limits), Ending::Stopped);
+    }
+
+    #[test]
+    fn cores_past_a_cpu_set_are_refused() {
+        let job = Job::new("/usr/bin/true");
+        assert!(job.clone().cores([0, 1]).check(false).is_ok());
+        assert!(job.cores([CpuSet::MAX_CPU]).check(false).is_err());
     }
 
     #[test]

@@ -72,8 +72,10 @@ _results = None
 
 
 def emit(line):
-    data = _dumps(line, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
-    _results.write(data.encode("utf-8") + b"\n")
+    data = _dumps(line, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    # Two writes, not `data + b"\n"`: one copy fewer of a large result.
+    _results.write(data)
+    _results.write(b"\n")
     _results.flush()
 
 
@@ -534,7 +536,10 @@ def compile_solution(path):
         source = f.read()
     try:
         return compile(source, path, "exec", dont_inherit=True), None
-    except (RecursionError, MemoryError) as e:  # an expression too deeply nested to compile
+    except (
+        RecursionError,
+        MemoryError,
+    ) as e:  # an expression too deeply nested to compile
         return None, {
             "case": None,
             "status": "syntax_error",
@@ -594,6 +599,7 @@ def run_case(index, cls, raw_args, solution_path):
     saved = sys.stdout, sys.stderr
     sys.stdout, sys.stderr = out, err
     elapsed = 0
+    args = returned = None
     try:
         args = [decode(ty, v) for ty, v in zip(params, raw_args, strict=True)]
         instance = cls()
@@ -621,13 +627,39 @@ def run_case(index, cls, raw_args, solution_path):
     line["time_ns"] = elapsed
     line["stdout"], line["stdout_truncated"] = out.text(), out.truncated
     line["stderr"], line["stderr_truncated"] = err.text(), err.truncated
+    # The result lives on in `line` alone, so dropping it frees it.
+    args = returned = None
     try:
         emit(line)
     except (TypeError, ValueError, RecursionError) as e:
         fallback = output_error(index, f"the result cannot be written as JSON: {e}")
-        for key in ("time_ns", "stdout", "stdout_truncated", "stderr", "stderr_truncated"):
-            fallback[key] = line[key]
-        emit(fallback)
+        emit(_with_case_fields(fallback, line))
+    except MemoryError:
+        # Writing a large result needs copies of it, which a memory limit enforced by the
+        # address-space rlimit refuses: that is the case running out of memory, as if it had
+        # raised `MemoryError` itself.
+        kept = {key: line[key] for key in _CASE_FIELDS}
+        line = None
+        message = "out of memory while writing the result"
+        emit(
+            {
+                "case": index,
+                "status": "exception",
+                "type": "MemoryError",
+                "message": message,
+                "traceback": f"MemoryError: {message}\n",
+                **kept,
+            }
+        )
+
+
+_CASE_FIELDS = ("time_ns", "stdout", "stdout_truncated", "stderr", "stderr_truncated")
+
+
+def _with_case_fields(fallback, line):
+    for key in _CASE_FIELDS:
+        fallback[key] = line[key]
+    return fallback
 
 
 def output_error(index, message):

@@ -31,6 +31,8 @@ pub(super) struct Setup {
     user: Option<(u32, u32)>,
     /// The system call filter to load last, when bubblewrap does not load it.
     filter: Option<Vec<libc::sock_filter>>,
+    /// The CPUs to pin the child to.
+    affinity: Option<rustix::thread::CpuSet>,
     /// The server, whose death must take the child with it.
     parent: Pid,
     /// The highest descriptor number to mark close-on-exec if `close_range` is missing.
@@ -52,6 +54,7 @@ impl Setup {
             new_session: false,
             user: None,
             filter: None,
+            affinity: None,
             parent: rustix::process::getpid(),
             open_files,
         })
@@ -77,6 +80,10 @@ impl Setup {
 
     pub(super) fn filter(&mut self, filter: Vec<libc::sock_filter>) {
         self.filter = Some(filter);
+    }
+
+    pub(super) fn affinity(&mut self, cpus: rustix::thread::CpuSet) {
+        self.affinity = Some(cpus);
     }
 
     /// Runs in the child after the fork. Only raw system calls, no allocation, no locks.
@@ -110,6 +117,10 @@ impl Setup {
         };
         for &(resource, limit) in &self.rlimits {
             rustix::process::setrlimit(resource, limit)?;
+        }
+        if let Some(cpus) = &self.affinity {
+            // The child is single-threaded; what it starts inherits the mask.
+            rustix::thread::sched_setaffinity(None, cpus)?;
         }
         if let Some((uid, gid)) = self.user {
             // The child is single-threaded, so the per-thread system calls change the process.
@@ -197,7 +208,7 @@ pub(super) fn spawn(mut command: Command, setup: Setup) -> io::Result<std::proce
     // SAFETY: the closure runs in the forked child, where only async-signal-safe work is allowed.
     // `Setup::apply` allocates nothing and takes no lock: everything it reads was prepared before
     // the fork, and it only makes raw system calls (prctl, getppid, setsid, dup2, close_range,
-    // fcntl, keyctl, prlimit, setgroups, setresgid, setresuid, seccomp). Its errors are built from
+    // fcntl, keyctl, prlimit, sched_setaffinity, setgroups, setresgid, setresuid, seccomp). Its errors are built from
     // an errno, without allocating.
     unsafe {
         command.pre_exec(move || setup.apply());

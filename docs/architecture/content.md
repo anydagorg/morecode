@@ -46,8 +46,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 - **Linked lists and trees.** `starter.py` and `reference.py` annotate them as strings
   (`"ListNode | None"`) and show the class in a comment; whatever runs them provides `ListNode(val,
   next)` and `TreeNode(val, left, right)` as globals of the solution.
-- **Checks.** A Rust test validates the pack. `scripts/check-starter.py` runs every `reference.py`
-  against every case; it is temporary, until the judge runs packs.
+- **Checks.** A Rust test validates the pack, and `crates/morecode-judge/tests/starter_pack.rs`
+  submits every `reference.py` through the judge, in the sandbox, and expects every case accepted
+  (and a wrong solution per checker rejected).
 
 ## Pack format v1
 
