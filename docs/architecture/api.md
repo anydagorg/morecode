@@ -23,6 +23,9 @@ morecode serve [--port N] [--host ADDR] [--allow-remote]
 and runs until `SIGINT` or `SIGTERM`: then it removes `server.json`, cancels every run (their event
 streams end with `finished`) and exits, waiting at most 5 s.
 
+On stderr it says what [opening the database](core.md#opening) did, and it keeps a
+[daily backup](core.md#when-serve-backs-up) of the user data while it runs.
+
 In the [data directory](core.md#where-the-data-lives):
 
 | File | What |
