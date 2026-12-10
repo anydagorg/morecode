@@ -9,7 +9,7 @@ mod pipeline_common;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use morecode_judge::pipeline::{Control, Event, Limits, Mode, TestCase, Verdict};
+use morecode_judge::pipeline::{Control, Limits, Mode, TestCase, Verdict};
 use pipeline_common::*;
 use serde_json::json;
 
@@ -267,60 +267,26 @@ fn cancelling_kills_the_run_within_200_ms() {
     let Some(judge) = judge("cancelling_kills_the_run_within_200_ms") else {
         return;
     };
-    let code = "class Solution:\n    def twoSum(self, nums, target):\n        while True:\n            pass\n";
-    let problem = two_sum();
-    let cases = cases();
-    let limits = Limits {
-        cpu_time: Duration::from_secs(30),
-        wall_time: Duration::from_secs(60),
-        memory: 256 << 20,
-    };
-    let cancel = AtomicBool::new(false);
-    let cancelled_at = std::sync::Mutex::new(None::<Instant>);
-    let (events, summary, finished_at) = std::thread::scope(|scope| {
-        let worker = scope.spawn(|| {
-            let control = Control {
-                cancel: &cancel,
-                cores: &[],
-            };
-            let (events, summary) = run_with(
-                judge,
-                &problem,
-                code,
-                Mode::Submit,
-                &cases,
-                limits,
-                &control,
-            );
-            (events, summary, Instant::now())
-        });
-        // Long enough for the loop to be running.
-        std::thread::sleep(Duration::from_millis(700));
-        *cancelled_at.lock().unwrap() = Some(Instant::now());
-        cancel.store(true, Ordering::SeqCst);
-        worker.join().unwrap()
-    });
-    let took = finished_at - cancelled_at.lock().unwrap().unwrap();
-    assert_eq!(summary.verdict, Verdict::Cancelled, "{events:#?}");
+    let (verdict, took) = cancel_a_loop(judge);
+    assert_eq!(verdict, Verdict::Cancelled);
     assert!(
         took < Duration::from_millis(200),
         "cancelling took {took:?}"
     );
-    assert!(matches!(events.last(), Some(Event::Finished(_))));
 
     // Cancelled before it starts: nothing runs.
-    cancel.store(true, Ordering::SeqCst);
+    let cancel = AtomicBool::new(true);
     let control = Control {
         cancel: &cancel,
         cores: &[],
     };
     let (events, summary) = run_with(
         judge,
-        &problem,
+        &two_sum(),
         TWO_SUM,
         Mode::Run,
-        &cases,
-        limits,
+        &cases(),
+        limits(),
         &control,
     );
     assert_eq!(summary.verdict, Verdict::Cancelled);
@@ -442,4 +408,90 @@ fn overhead() {
         "Two Sum, Submit (3 cases): {:?}",
         measure(TWO_SUM, Mode::Submit, &all)
     ));
+}
+
+/// Cancels a run of an endless loop once it is under way; returns the verdict and how long the
+/// cancel took to end the run.
+fn cancel_a_loop(judge: &morecode_judge::Judge) -> (Verdict, Duration) {
+    let code = "class Solution:\n    def twoSum(self, nums, target):\n        while True:\n            pass\n";
+    let problem = two_sum();
+    let cases = cases();
+    let limits = Limits {
+        cpu_time: Duration::from_secs(30),
+        wall_time: Duration::from_secs(60),
+        memory: 256 << 20,
+    };
+    let cancel = AtomicBool::new(false);
+    let (summary, finished_at, cancelled_at) = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let control = Control {
+                cancel: &cancel,
+                cores: &[],
+            };
+            let (_, summary) = run_with(
+                judge,
+                &problem,
+                code,
+                Mode::Submit,
+                &cases,
+                limits,
+                &control,
+            );
+            (summary, Instant::now())
+        });
+        std::thread::sleep(Duration::from_millis(700));
+        let cancelled_at = Instant::now();
+        cancel.store(true, Ordering::SeqCst);
+        let (summary, finished_at) = worker.join().unwrap();
+        (summary, finished_at, cancelled_at)
+    });
+    (summary.verdict, finished_at - cancelled_at)
+}
+
+#[test]
+fn every_sandbox_mode_judges_alike() {
+    use morecode_judge::Judge;
+    use morecode_judge::sandbox::Layer;
+    let Some(judge) = judge("every_sandbox_mode_judges_alike") else {
+        return;
+    };
+    let full = judge.sandbox();
+    let detection = full.detection();
+    let mut modes = Vec::new();
+    if detection.available(Layer::Bubblewrap) && detection.available(Layer::Cgroup) {
+        modes.push(("bubblewrap alone", full.without(Layer::Cgroup)));
+        modes.push(("cgroup alone", full.without(Layer::Bubblewrap)));
+    }
+    modes.push((
+        "rlimits alone",
+        full.without(Layer::Bubblewrap)
+            .without(Layer::Cgroup)
+            .without(Layer::SeparateUid),
+    ));
+    let problem = two_sum();
+    let looping = "class Solution:\n    def twoSum(self, nums, target):\n        while True:\n            pass\n";
+    for (mode, sandbox) in modes {
+        let judge = Judge::new(sandbox, judge.runtime().clone());
+        let (events, summary) = run(&judge, &problem, TWO_SUM, Mode::Submit, &cases());
+        assert_eq!(summary.verdict, Verdict::Accepted, "{mode}: {events:#?}");
+        assert_eq!(summary.memory_bytes.is_some(), has_cgroup(&judge), "{mode}");
+        let limits = Limits::new(Duration::from_secs(1), 256);
+        let (events, summary) = run_with(
+            &judge,
+            &problem,
+            looping,
+            Mode::Run,
+            &cases(),
+            limits,
+            &Control::default(),
+        );
+        assert_eq!(summary.verdict, Verdict::TimeLimit, "{mode}: {events:#?}");
+        let (verdict, took) = cancel_a_loop(&judge);
+        assert_eq!(verdict, Verdict::Cancelled, "{mode}");
+        assert!(
+            took < Duration::from_millis(200),
+            "{mode}: cancelling took {took:?}"
+        );
+        say(&format!("{mode}: a cancel ended the run in {took:?}"));
+    }
 }

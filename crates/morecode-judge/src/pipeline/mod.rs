@@ -173,9 +173,11 @@ impl Limits {
     }
 }
 
-/// Whether the caller wants the run to stop. Asked every few milliseconds while the solution
-/// runs, and between the steps of a run, on the thread that called [`Judge::run`].
-pub trait Cancel {
+/// Whether the caller wants the run to stop. Asked every few milliseconds while a process of the
+/// run (the solution, the reference, `check.py`) runs, and between the steps of a run; it must be
+/// cheap. The scheduler's cancel token fits as it is, or through an [`AtomicBool`] its
+/// `on_cancel` callback sets.
+pub trait Cancel: Sync {
     fn is_cancelled(&self) -> bool;
 }
 
@@ -185,7 +187,7 @@ impl Cancel for AtomicBool {
     }
 }
 
-impl<T: Cancel + ?Sized> Cancel for Arc<T> {
+impl<T: Cancel + ?Sized + Send> Cancel for Arc<T> {
     fn is_cancelled(&self) -> bool {
         (**self).is_cancelled()
     }
@@ -402,6 +404,7 @@ impl Judge {
         let runner = SandboxRunner {
             judge: self,
             cores: control.cores,
+            cancel: control.cancel,
         };
         let judging = Judging {
             problem,
@@ -467,11 +470,13 @@ impl Judge {
             if machine.decided() {
                 break;
             }
+            // Judging may run `check.py`, which a cancel stops: then the cancel is the news.
+            let input = judging.input(&line);
             if control.cancel.is_cancelled() {
                 send(machine.feed(Input::Cancel), &mut summary);
                 break;
             }
-            send(machine.feed(judging.input(&line)), &mut summary);
+            send(machine.feed(input), &mut summary);
         }
         let clean_exit = outcome.ending == Ending::Exited(0) && !outcome.results.truncated;
         if clean_exit && !lines.rest.is_empty() {
@@ -841,10 +846,11 @@ impl Judging<'_> {
     }
 }
 
-/// Runs `check.py` in the sandbox, on the run's cores.
+/// Runs `check.py` in the sandbox, on the run's cores, stopped by a cancel.
 struct SandboxRunner<'a> {
     judge: &'a Judge,
     cores: &'a [usize],
+    cancel: &'a dyn Cancel,
 }
 
 impl CheckRunner for SandboxRunner<'_> {
@@ -859,7 +865,12 @@ impl CheckRunner for SandboxRunner<'_> {
         for (name, contents) in &job.files {
             sandboxed = sandboxed.file(BoxFile::new(*name, contents.clone())?);
         }
-        let outcome = self.judge.sandbox.run(&sandboxed)?;
+        let stop = || self.cancel.is_cancelled();
+        let hooks = Hooks {
+            stop: Some(&stop),
+            results: None,
+        };
+        let outcome = self.judge.sandbox.run_with(&sandboxed, hooks)?;
         if let Some(why) = broken(&outcome) {
             return Err(io::Error::other(why));
         }
