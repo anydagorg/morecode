@@ -153,11 +153,13 @@ fn failing(case: &Value, problem: &Value) -> String {
     if !case["expected"].is_null() {
         let _ = write!(shown, "   expected {}", short(&case["expected"]));
     }
-    // A wrong answer is explained by the two values, unless the problem's own checker judged it
-    // or there is nothing to compare with.
+    // A wrong answer is explained by the two values, unless the problem's own checker judged it,
+    // there is nothing to compare with, or it is a design problem, whose reason names the call
+    // that went wrong in a sequence too long to compare by eye.
     let explains = verdict_code != "wrong_answer"
         || case["expected"].is_null()
-        || problem["checker"]["kind"] == "custom";
+        || problem["checker"]["kind"] == "custom"
+        || !problem["design"].is_null();
     if explains && let Some(message) = case["message"].as_str() {
         shown.push_str(&indented(message));
     }
@@ -666,6 +668,23 @@ mod tests {
             "  Wrong answer  3/4 cases   38 ms\n  \
              case 4  s = \"abba\"   got 3   expected 2\n  \
              keep it: morecode case keep longest-substring 4"
+        );
+    }
+
+    #[test]
+    fn a_design_problems_wrong_answer_names_the_call() {
+        let problem = json!({"signature": {"params": [{"name": "calls", "type": "list[call]"}]},
+                             "checker": {"kind": "exact"},
+                             "design": [{"name": "getMin", "returns": "int", "params": []}]});
+        let case = json!({"index": 0, "name": "pack:1", "verdict": "wrong_answer",
+                          "input": [[["push", -3], ["getMin"]]], "output": [null, -2],
+                          "expected": [null, -3], "message": "call 2, getMin(): expected -3, got -2",
+                          "stdout": "", "stderr": ""});
+
+        assert!(
+            failing(&case, &problem).ends_with("call 2, getMin(): expected -3, got -2"),
+            "{}",
+            failing(&case, &problem)
         );
     }
 

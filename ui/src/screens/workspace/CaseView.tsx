@@ -112,11 +112,12 @@ export function CaseView({ problem, judged, submission, recorded = true }: Props
   const comparable = failed && returned && judged.expected != null;
   const anyOrder = problem.checker.kind.startsWith("unordered");
   // As in the CLI: the two values explain a wrong answer, unless the problem's own checker judged
-  // it or there is nothing to compare with.
+  // it, there is nothing to compare with, or it is a design problem, whose reason names the call.
   const explains =
     judged.verdict !== "wrong_answer" ||
     judged.expected == null ||
-    problem.checker.kind === "custom";
+    problem.checker.kind === "custom" ||
+    problem.design != null;
   return (
     <div className="mc-case">
       <dl>
