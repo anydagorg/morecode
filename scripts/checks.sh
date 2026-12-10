@@ -15,6 +15,7 @@ step() {
 step cargo fmt --all --check
 step cargo clippy --workspace --all-targets --locked -- -D warnings
 step cargo test --workspace --locked
+step scripts/test-fetch-runtime.sh
 
 cd ui
 [ -d node_modules ] || step npm ci
