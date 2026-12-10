@@ -714,8 +714,10 @@ fn stand_in(answers: fn(&str) -> String) -> StandIn {
                     break;
                 }
             }
-            let length = head
-                .to_lowercase()
+            let lower = head.to_lowercase();
+            // Closing over bytes not read resets the connection, so a body must say its length.
+            assert!(!lower.contains("transfer-encoding:"), "chunked: {head}");
+            let length = lower
                 .lines()
                 .find_map(|line| line.strip_prefix("content-length:").map(str::to_owned))
                 .map_or(0, |value| value.trim().parse().unwrap());
@@ -762,8 +764,23 @@ fn a_calibration_that_did_not_calibrate_is_exit_code_1() {
         .unwrap();
     contains(
         &asked.to_lowercase(),
-        &["authorization: bearer stand-in-token"],
+        &["authorization: bearer stand-in-token", "content-length: 0"],
     );
+}
+
+/// The other request with no body: a `PUT`.
+#[test]
+fn a_request_with_nothing_to_send_says_its_length_is_0() {
+    let stand = stand_in(|_| "{\"slug\":\"two-sum\",\"starred\":true}".to_owned());
+
+    stand.home.ok(&["star", "two-sum"]);
+
+    let requests = stand.requests.lock().unwrap();
+    let asked = requests
+        .iter()
+        .find(|request| request.starts_with("PUT /api/stars/two-sum "))
+        .unwrap();
+    contains(&asked.to_lowercase(), &["content-length: 0"]);
 }
 
 #[test]
