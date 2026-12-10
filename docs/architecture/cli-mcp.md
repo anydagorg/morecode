@@ -64,7 +64,8 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 - An accepted `submit` says how its runtime stands to the reference solution's and how long the user
   took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
 - `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
-  2 h ago`), says when that calibration is not current, and `not calibrated yet` before the first.
+  2 h ago`), says when that calibration is not current (and that `morecode calibrate` measures it
+  again), and `not calibrated yet` before the first.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
