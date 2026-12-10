@@ -66,6 +66,8 @@ async function launch() {
   const app = await _electron.launch({ executablePath: electron, args, env });
   const page = await app.firstWindow();
   await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  // Not just its heading: whatever it was loading has arrived.
+  await page.locator(".mc-spin").first().waitFor({ state: "detached" });
   return { app, page, took: Math.round(performance.now() - started) };
 }
 
