@@ -1,0 +1,11 @@
+title = "Min Cost Climbing Stairs"
+difficulty = "Easy"
+topics = ["1-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=ktmzAZWkEZ0"
+
+[signature]
+method = "minCostClimbingStairs"
+returns = "int"
+params = [
+  { name = "cost", type = "list[int]" },
+]

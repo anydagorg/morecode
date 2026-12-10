@@ -1,0 +1,11 @@
+title = "Plus One"
+difficulty = "Easy"
+topics = ["Math & Geometry"]
+video = "https://www.youtube.com/watch?v=jIaA8boiG1s"
+
+[signature]
+method = "plusOne"
+returns = "list[int]"
+params = [
+  { name = "digits", type = "list[int]" },
+]

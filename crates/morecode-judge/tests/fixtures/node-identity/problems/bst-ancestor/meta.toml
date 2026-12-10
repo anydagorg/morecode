@@ -1,0 +1,12 @@
+title = "Lowest Common Ancestor in a BST"
+difficulty = "Medium"
+topics = ["Trees"]
+
+[signature]
+method = "lowestCommonAncestor"
+returns = "TreeNode in root"
+params = [
+  { name = "root", type = "TreeNode" },
+  { name = "p", type = "TreeNode in root" },
+  { name = "q", type = "TreeNode in root" },
+]

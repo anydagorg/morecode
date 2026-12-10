@@ -1,0 +1,17 @@
+title = "Pow(x, n)"
+difficulty = "Medium"
+topics = ["Math & Geometry"]
+video = "https://www.youtube.com/watch?v=g9YQyYi4IQQ"
+
+[signature]
+method = "myPow"
+returns = "float"
+params = [
+  { name = "x", type = "float" },
+  { name = "n", type = "int" },
+]
+
+[checker]
+kind = "float"
+tolerance = 1e-5
+relative = true
