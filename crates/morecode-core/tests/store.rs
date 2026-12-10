@@ -566,6 +566,28 @@ fn settings_hold_one_value_per_key() {
 }
 
 #[test]
+fn a_setting_that_is_not_json_is_refused() {
+    let (_tmp, _clock, store) = fresh();
+    store.set_setting("theme", "\"paper\"").unwrap();
+    for bad in ["paper", "", "{", "1 2", "{\"a\": 1,}", "NaN"] {
+        assert!(
+            matches!(
+                store.set_setting("theme", bad),
+                Err(StoreError::Invalid { field: "value", .. })
+            ),
+            "{bad:?}"
+        );
+    }
+    assert_eq!(
+        store.setting("theme").unwrap().as_deref(),
+        Some("\"paper\"")
+    );
+    for good in ["null", "true", " 4 ", "[1, \"x\"]", "{\"a\": {\"b\": 1.5}}"] {
+        store.set_setting("other", good).unwrap();
+    }
+}
+
+#[test]
 fn the_index_is_replaced_whole_and_searched_by_title() {
     let (_tmp, _clock, store) = fresh();
     store

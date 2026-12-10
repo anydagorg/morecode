@@ -4,7 +4,7 @@
 use rusqlite::{OptionalExtension, params};
 
 use super::Store;
-use super::error::Result;
+use super::error::{Result, StoreError};
 
 impl Store {
     /// The JSON value of `key`.
@@ -26,8 +26,15 @@ impl Store {
         Ok(rows)
     }
 
-    /// Set `key` to the JSON `value`.
+    /// Set `key` to the JSON `value`. A value that is not one whole JSON value is refused
+    /// ([`StoreError::Invalid`]) and nothing is written.
     pub fn set_setting(&self, key: &str, value: &str) -> Result<()> {
+        if serde_json::from_str::<serde_json::Value>(value).is_err() {
+            return Err(StoreError::Invalid {
+                field: "value",
+                reason: "must be one JSON value",
+            });
+        }
         let mut stmt = self.conn.prepare_cached(
             "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)",
         )?;

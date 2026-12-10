@@ -46,7 +46,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input`, `expected` (none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
-| `settings` | user | `key`, `value` (JSON), `updated_at` |
+| `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic` |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
@@ -73,8 +73,9 @@ the id, so neither scans nor sorts; a test checks both query plans.
 3. If an existing database needs migrating, write a fresh
    `backups/morecode-before-vN-<date>-<HHMMSS>.db` (a new name every time: an existing copy is
    never reused or overwritten), then run every pending migration and the `user_version` bump in
-   **one** write transaction, with foreign keys off; `PRAGMA foreign_key_check` runs after each migration, inside the transaction, and a
-   row left pointing nowhere rolls everything back (`StoreError::ForeignKeyViolation`).
+   **one** write transaction, with foreign keys off; `PRAGMA foreign_key_check` runs after each
+   migration, inside the transaction, and a row left pointing nowhere rolls everything back
+   (`StoreError::ForeignKeyViolation`).
 4. `foreign_keys = ON`.
 5. If any index table is missing, or `index_meta.version` differs from the build's, drop them all
    and create them empty. `OpenReport::index_recreated` tells the catalog to refill.
@@ -86,9 +87,11 @@ each other up to the busy timeout.
 ### Migrations
 
 `crates/morecode-core/src/store/migrations/NNNN_*.sql`, listed in `migrations.rs`. Forward-only:
-to change a user table, append a migration; never edit or reorder a released one. A migration must
-not contain `BEGIN`, `COMMIT`, `ROLLBACK`, `VACUUM` or `user_version` (a test checks): the runner
-owns the transaction and the version. Version 1 creates the user tables.
+to change a user table, append a migration; never edit or reorder a released one. No statement of
+a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `VACUUM`,
+`PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
+the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
+user tables.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -103,8 +106,8 @@ The index tables are not migrated. To change their layout, edit `index.rs` and b
 
 `Store::daily_backup()` writes `backups/morecode-<today UTC>.db` unless it exists, then deletes
 every daily copy but today's and the newest 6 others (`KEEP_DAILY` is 7); today's is kept even if
-a wrong clock once left copies dated in the future. Files with any other name are left alone. `serve` is
-to call it at start-up and once a day while running (#34).
+a wrong clock once left copies dated in the future. Files with any other name are left alone.
+`serve` is to call it at start-up and once a day while running (#34).
 
 Each copy is made with SQLite's online backup API in **one step**: one read transaction, so the
 copy is a consistent snapshot while other connections keep writing (WAL). Copying a few pages per
@@ -118,8 +121,9 @@ vacuumed, checked with `PRAGMA quick_check` and synced, and only then hard-linke
 (renamed on a file system without hard links). Linking never replaces a file: when two
 `daily_backup()` calls race, one publishes today's copy and the other returns `None`.
 
-To restore: quit MoreCode, delete `morecode.db`, `morecode.db-wal` and `morecode.db-shm`, copy the
-backup to `morecode.db`, and start MoreCode; the index is rebuilt from the packs.
+To restore: quit MoreCode; move `morecode.db`, `morecode.db-wal` and `morecode.db-shm` aside (to a
+folder of their own, not deleted: they are the newest data you have if the restore goes wrong);
+copy the backup to `morecode.db`; start MoreCode. The index is rebuilt from the packs.
 
 ### Time
 

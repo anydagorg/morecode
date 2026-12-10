@@ -137,17 +137,124 @@ mod tests {
         }
     }
 
-    #[test]
-    fn migrations_do_not_manage_their_own_transaction_or_version() {
-        for migration in MIGRATIONS {
-            let sql = migration.sql.to_ascii_uppercase();
-            for word in ["BEGIN", "COMMIT", "ROLLBACK", "USER_VERSION", "VACUUM"] {
-                assert!(
-                    !sql.contains(word),
-                    "migration {} says {word}",
-                    migration.version
-                );
+    /// The statements a migration may not run: the runner owns the transaction, the version and
+    /// the pragmas.
+    const FORBIDDEN: &[&str] = &[
+        "BEGIN",
+        "COMMIT",
+        "END",
+        "ROLLBACK",
+        "SAVEPOINT",
+        "RELEASE",
+        "VACUUM",
+        "PRAGMA",
+        "ATTACH",
+        "DETACH",
+    ];
+
+    /// The words and semicolons of `sql`, upper-cased, without comments or quoted text.
+    fn tokens(sql: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut chars = sql.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '-' if chars.peek() == Some(&'-') => {
+                    chars.by_ref().find(|&c| c == '\n');
+                }
+                '/' if chars.peek() == Some(&'*') => {
+                    chars.next();
+                    let mut last = ' ';
+                    for c in chars.by_ref() {
+                        if last == '*' && c == '/' {
+                            break;
+                        }
+                        last = c;
+                    }
+                }
+                '\'' | '"' | '`' => {
+                    chars.by_ref().find(|&end| end == c);
+                }
+                '[' => {
+                    chars.by_ref().find(|&end| end == ']');
+                }
+                ';' => out.push(";".to_owned()),
+                c if c.is_ascii_alphabetic() || c == '_' => {
+                    let mut word = c.to_ascii_uppercase().to_string();
+                    while let Some(&next) = chars.peek() {
+                        if !(next.is_ascii_alphanumeric() || next == '_') {
+                            break;
+                        }
+                        word.push(next.to_ascii_uppercase());
+                        chars.next();
+                    }
+                    out.push(word);
+                }
+                _ => {}
             }
+        }
+        out
+    }
+
+    /// The first statement of `sql` that starts with a forbidden word. A trigger's
+    /// `BEGIN … END` body (with any `CASE … END` in it) is part of its `CREATE TRIGGER`.
+    fn forbidden_statement(sql: &str) -> Option<String> {
+        let (mut first, mut is_trigger, mut in_body, mut cases) = (None::<String>, false, false, 0);
+        for token in tokens(sql) {
+            match (first.as_deref(), token.as_str()) {
+                (_, ";") if !in_body => (first, is_trigger) = (None, false),
+                (None, word) if FORBIDDEN.contains(&word) => return Some(token),
+                (None, ";") => {}
+                (None, _) => first = Some(token),
+                (Some("CREATE"), "TRIGGER") => is_trigger = true,
+                (_, "BEGIN") if is_trigger && !in_body => in_body = true,
+                (_, "CASE") if in_body => cases += 1,
+                (_, "END") if in_body && cases > 0 => cases -= 1,
+                (_, "END") if in_body => in_body = false,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn migrations_do_not_manage_their_own_transaction_version_or_pragmas() {
+        for migration in MIGRATIONS {
+            assert_eq!(
+                forbidden_statement(migration.sql),
+                None,
+                "migration {}",
+                migration.version
+            );
+        }
+    }
+
+    #[test]
+    fn the_migration_rule_allows_triggers_and_catches_transaction_control() {
+        let trigger = "
+            CREATE TABLE t (x INTEGER); -- BEGIN in a comment
+            CREATE TRIGGER t_touch AFTER UPDATE ON t BEGIN
+                UPDATE t SET x = CASE WHEN new.x > 0 THEN 1 ELSE 0 END WHERE x = 'END; BEGIN';
+                DELETE FROM t WHERE x IS NULL;
+            END;
+            CREATE INDEX t_by_x ON t (x);
+        ";
+        assert_eq!(forbidden_statement(trigger), None);
+        for (sql, word) in [
+            ("BEGIN; CREATE TABLE t (x);", "BEGIN"),
+            ("CREATE TABLE t (x); COMMIT;", "COMMIT"),
+            ("CREATE TABLE t (x);\n  end transaction;", "END"),
+            ("SAVEPOINT a; RELEASE a;", "SAVEPOINT"),
+            (
+                "CREATE TABLE t (x); /* note */ PRAGMA user_version = 3;",
+                "PRAGMA",
+            ),
+            (
+                "CREATE TRIGGER g AFTER INSERT ON t BEGIN SELECT 1; END; VACUUM;",
+                "VACUUM",
+            ),
+            ("ROLLBACK", "ROLLBACK"),
+        ] {
+            assert_eq!(forbidden_statement(sql).as_deref(), Some(word), "{sql}");
         }
     }
 
