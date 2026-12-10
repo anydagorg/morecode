@@ -8,6 +8,7 @@ that is not of the return type.
 import json
 import sys
 import threading
+import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -29,6 +30,14 @@ inf = float("inf")
 """
 
 
+def provide_node_modules() -> None:
+    """openleetcode's solutions import `treenode` and `listnode`, its own helper modules."""
+    for name in ("treenode", "listnode"):
+        module = types.ModuleType(name)
+        module.TreeNode, module.ListNode = TreeNode, ListNode
+        sys.modules[name] = module
+
+
 def method_of(cls, name: str):
     if hasattr(cls, name):
         return name
@@ -40,6 +49,7 @@ def method_of(cls, name: str):
 
 def main() -> None:
     job = json.load(sys.stdin)
+    provide_node_modules()
     namespace = {"__name__": "solution", "ListNode": ListNode, "TreeNode": TreeNode}
     exec(compile(PRELUDE + job["source"], "solution.py", "exec"), namespace)
     cls = namespace[job.get("class", "Solution")]

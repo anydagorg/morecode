@@ -149,7 +149,8 @@ def run(
         "types": [p["type"] for p in signature["params"]],
         "returns": returns,
         "inputs": inputs,
-        "after": True,
+        # The arguments after the call, only for the checkers that read them (as in the judge).
+        "after": meta.get("checker", {}).get("kind") in ("in-place", "custom"),
     }
     command = [python(), "-I", "-B", str(RUNNER)]
     if sandbox:
