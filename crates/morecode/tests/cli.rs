@@ -660,7 +660,7 @@ fn calibrate_shows_its_progress_and_its_end() {
     }
     let home = Home::new();
 
-    let output = home.output(&["calibrate"]);
+    let output = home.output(&["calibrate", "--all"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     contains(
         &stderr(&output),
@@ -674,6 +674,11 @@ fn calibrate_shows_its_progress_and_its_end() {
     let end = home.json(&["calibrate"]);
     assert_eq!(end["outcome"], "calibrated", "{end}");
     assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
+    assert_eq!(end["timed"], 0, "the machine alone");
+    contains(
+        &home.ok(&["calibrate"]),
+        &["each problem is timed on its next run"],
+    );
 }
 
 #[test]
@@ -684,7 +689,8 @@ fn interrupting_calibrate_leaves_the_calibration_going() {
     let home = Home::new();
     let mut following = Command::new(env!("CARGO_BIN_EXE_morecode"))
         .env("MORECODE_HOME", home.path())
-        .arg("calibrate")
+        // Long enough to be interrupted; it queues behind the start-up calibration.
+        .args(["calibrate", "--all"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         // A group of its own, so that the signal reaches it as a terminal's Ctrl-C would.
@@ -707,13 +713,12 @@ fn interrupting_calibrate_leaves_the_calibration_going() {
     let ended = following.wait().unwrap();
     assert_eq!(ended.code(), None, "ended by the signal: {ended:?}");
 
-    // `calibrate` joined the server's start-up calibration, and nothing asks for another, so the
-    // end the server logs is the end of the one that was followed.
+    // Only the calibration that was followed times problems, so this is its end.
     let log = home.path().join("server.log");
     let deadline = Instant::now() + Duration::from_secs(180);
     while !std::fs::read_to_string(&log)
         .unwrap()
-        .contains("morecode: calibrated ")
+        .contains("morecode: calibrated 18 problems")
     {
         assert!(Instant::now() < deadline, "it was not finished");
         thread::sleep(Duration::from_millis(100));

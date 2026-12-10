@@ -138,7 +138,7 @@
     },
     {
       "id": "calibrate",
-      "what": "Measure the machine's speed again",
+      "what": "Measure the machine's speed again, optionally timing every reference",
       "status": "done",
       "rest": ["POST /api/machine/calibration"],
       "cli": ["calibrate"],

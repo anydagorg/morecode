@@ -85,9 +85,11 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
   the column in characters) are worked out from the code sent (`position.rs`, which the MCP's
   `lint_code` uses too), with lines and columns as ruff counts them: a lone `\r` ends a line, and a
   leading byte order mark is not a column. Finding something is still exit code 0.
-- `calibrate` follows the calibration's [stream](api.md#calibration), or the one already going:
-  each step on stderr (`timing 3/18: two-sum`, after the benchmark of the machine), then the
-  outcome, the speed factor and any problem left without a reference time on stdout. Ctrl-C ends
+- `calibrate` measures the machine; `calibrate --all` also times every problem's reference. It
+  follows the calibration's [stream](api.md#calibration), or the one already going: each step on
+  stderr (`measuring the machine`, then with `--all` `timing 3/18: two-sum`), then the outcome, the
+  speed factor, and either how many problems were timed with any left without a reference time, or
+  that each is timed on its next run, on stdout. Ctrl-C ends
   the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
@@ -180,7 +182,7 @@ another.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
 - `calibrate_machine` waits for the `finished` event and answers it; any outcome but `calibrated`
-  is an error `not_calibrated`.
+  is an error `not_calibrated`. `all_references: true` is the CLI's `--all`.
 - `check_pack` takes a relative `path` from the MCP server's working directory.
 
 A client that cancels a `run_code` or `submit_solution` call (`notifications/cancelled`) cancels the

@@ -243,9 +243,10 @@ Module `morecode_core::calibration` keeps what the judge measured
 `load(store)` puts them together (`None` without a readable `calibration`; an unreadable time is
 skipped), `save(store, &calibration)` writes all of them in one transaction,
 `save_reference(store, slug, &time)` adds one problem timed later, and `reference(store, slug)`
-reads one back, with or without a machine calibration. Times of problems a save does not have are
-left: each says what it was measured on, so a stale one is never used. These two kinds of key are
-not user settings: a settings door shows and sets only its own keys.
+reads one back, with or without a machine calibration. A save replaces everything measured
+before: the times of problems it does not have are removed in the same transaction, so a
+calibration of the machine alone leaves none, and each problem is timed afresh when next needed.
+These two kinds of key are not user settings: a settings door shows and sets only its own keys.
 
 `latest(store)` is the machine's part without the reference times, with when `save` wrote it
 (the `calibration` row's `updated_at`; timing one problem does not move it). `GET /api/machine`
