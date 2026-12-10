@@ -6,7 +6,7 @@ Instructions for every agent working on MoreCode, and the short version of
 (`docs/architecture/<area>.md`, once it exists).
 
 - Plan artifact (mock, architecture, judge, data layout): https://claude.ai/artifact/UtG466Y5PtM44UnxbuDA7k
-- Wave 1 tracker (the issue DAG, kept up to date by the orchestrator): TRACKER_URL
+- Wave 1 tracker (the issue DAG, kept up to date by the orchestrator): https://claude.ai/artifact/3JgyNU3k2BHN8k4E7K6AQv
 - Milestone: **Wave 1 Â· Solve**. We stop after wave 1, test locally, and release `v0.1.0`.
 
 ## Before you write any code
@@ -65,8 +65,7 @@ gh issue create --repo anydagorg/morecode --title "<what>" --milestone "Wave 1 Â
 
 Give it Why, Scope, Out of scope and Acceptance criteria. If it blocks your issue, record the
 relationship (`gh api -X POST repos/anydagorg/morecode/issues/<yours>/dependencies/blocked_by -F issue_id=<its database id>`)
-and stop. Add it to the project: `gh project item-add 1 --owner anydagorg --url <issue url>` (check the
-number with `gh project list --owner anydagorg`). **Name every issue you filed in your final report**;
+and stop. Add it to the project: `gh project item-add 2 --owner anydagorg --url <issue url>`. **Name every issue you filed in your final report**;
 the orchestrator adds it to the tracker and the queue.
 
 ## Your final report
