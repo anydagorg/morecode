@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "scripts": {
+    "desktop:dev": "node desktop/scripts/dev.mjs"
+  }
+}
