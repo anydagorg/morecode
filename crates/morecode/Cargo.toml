@@ -11,5 +11,10 @@ publish.workspace = true
 [dependencies]
 clap.workspace = true
 
+[dev-dependencies]
+morecode-api.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
 [lints]
 workspace = true
