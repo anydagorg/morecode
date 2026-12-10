@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { app, BrowserWindow, Menu, protocol, screen, shell, WebContentsView } from "electron";
 import { Connection, type State } from "./connection.ts";
 import { APP_URL, isApp, isExternal } from "./links.ts";
-import { dataDir, serverBinary } from "./paths.ts";
+import { dataDir, serverBinary, windowIcon } from "./paths.ts";
 import { proxy } from "./proxy.ts";
 import { ensureServer, healthy } from "./server.ts";
 import { RETRY_URL, type Status, statusPage } from "./status-page.ts";
@@ -111,6 +111,11 @@ function createWindow(): void {
     minWidth: MINIMUM.width,
     minHeight: MINIMUM.height,
     title: "MoreCode",
+    icon: windowIcon({
+      packaged: app.isPackaged,
+      resources: process.resourcesPath,
+      app: app.getAppPath(),
+    }),
     show: false,
   });
   window = created;
