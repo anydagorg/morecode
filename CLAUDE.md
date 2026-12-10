@@ -27,5 +27,18 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 
 ## Commands
 
-`scripts/checks.sh` is the fast tier and the pre-push check (it lands with #1). Others are added by
-the issues that create them and listed here as they land.
+| Command | What it does |
+|---|---|
+| `scripts/checks.sh` | The fast tier, the pre-push check and CI's `CI passed`: rustfmt, clippy, Rust tests, Biome, `tsc`, Vitest |
+| `scripts/install-hooks.sh` | Installs the git pre-push hook that runs `scripts/checks.sh` |
+| `scripts/secrets.sh` | gitleaks over the history of the checked-out commit (needs `gitleaks` on `PATH`) |
+| `cargo build` / `cargo test --workspace` | Build and test the Rust workspace; the toolchain is pinned in `rust-toolchain.toml` |
+| `cargo run -p morecode -- --version` | Run the binary |
+| `cargo fmt --all` | Format the Rust code |
+| `cd ui && npm ci` | Install the UI's dependencies; the Node version is in `.nvmrc` |
+| `cd ui && npm run dev` / `build` | Vite dev server / production build into `ui/dist` |
+| `cd ui && npm run lint` / `typecheck` / `test` | Biome / `tsc --noEmit` / Vitest, once |
+| `cd ui && npm run format` | Apply Biome's formatting and safe fixes |
+
+A new crate under `crates/` and a new `*.test.ts(x)` under `ui/src` are picked up with no change to
+the scripts. Others are added by the issues that create them and listed here as they land.
