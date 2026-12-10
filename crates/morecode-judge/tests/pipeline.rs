@@ -1,0 +1,445 @@
+//! The Run and Submit pipeline with the bundled Python, in the sandbox this machine has, over the
+//! Two Sum fixture.
+//!
+//! The hostile payloads (a loop, a memory hog) run only through the sandbox and its limits: the
+//! loop meets the CPU time limit in every mode; the memory hog runs only with the cgroup layer.
+
+mod pipeline_common;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use morecode_judge::pipeline::{Control, Event, Limits, Mode, TestCase, Verdict};
+use pipeline_common::*;
+use serde_json::json;
+
+fn cases() -> Vec<TestCase> {
+    TestCase::all_of(&two_sum())
+}
+
+#[test]
+fn a_correct_solution_is_accepted_in_both_modes() {
+    let Some(judge) = judge("a_correct_solution_is_accepted_in_both_modes") else {
+        return;
+    };
+    let problem = two_sum();
+    for mode in [Mode::Run, Mode::Submit] {
+        let (events, summary) = run(judge, &problem, TWO_SUM, mode, &cases());
+        assert_eq!(summary.verdict, Verdict::Accepted, "{mode:?}: {events:#?}");
+        assert_eq!((summary.passed, summary.total), (3, 3));
+        assert_eq!(verdicts(&events), [Verdict::Accepted; 3]);
+        assert_eq!(summary.failed_case, None);
+        assert_eq!(summary.error, None);
+        // The runtime is the sum of the calls' times.
+        let sum: u64 = cases_of(&events).iter().filter_map(|c| c.time_ns).sum();
+        assert_eq!(summary.runtime_ns, Some(sum));
+        assert!(sum > 0);
+        assert_eq!(
+            summary.memory_bytes.is_some(),
+            has_cgroup(judge),
+            "{summary:?}"
+        );
+        let first = cases_of(&events)[0];
+        assert_eq!(first.input, [json!([3, 8, 11, 4]), json!(7)]);
+        assert_eq!(first.expected, Some(json!([0, 3])));
+        assert_eq!(first.output, Some(json!([0, 3])));
+    }
+}
+
+#[test]
+fn a_wrong_answer_names_its_case_and_submit_stops_there() {
+    let Some(judge) = judge("a_wrong_answer_names_its_case_and_submit_stops_there") else {
+        return;
+    };
+    // Right on the first case only: the second answer is out by one.
+    let code = TWO_SUM.replace(
+        "return [seen[target - x], i]",
+        "return [seen[target - x], i + (target != 7)]",
+    );
+    let problem = two_sum();
+    let (events, summary) = run(judge, &problem, &code, Mode::Submit, &cases());
+    assert_eq!(summary.verdict, Verdict::WrongAnswer, "{events:#?}");
+    assert_eq!(verdicts(&events), [Verdict::Accepted, Verdict::WrongAnswer]);
+    assert_eq!((summary.passed, summary.total), (1, 3));
+    assert_eq!(summary.failed_case, Some(1));
+    let failed = cases_of(&events)[1];
+    assert_eq!(failed.input, [json!([5, 5]), json!(10)]);
+    assert_eq!(failed.expected, Some(json!([0, 1])));
+    assert_eq!(failed.output, Some(json!([0, 2])));
+    assert!(
+        failed.message.as_deref().is_some_and(|m| m.contains('2')),
+        "{failed:?}"
+    );
+
+    // Run goes on past it, and reports every case.
+    let (events, summary) = run(judge, &problem, &code, Mode::Run, &cases());
+    assert_eq!(summary.verdict, Verdict::WrongAnswer);
+    assert_eq!(
+        verdicts(&events),
+        [
+            Verdict::Accepted,
+            Verdict::WrongAnswer,
+            Verdict::WrongAnswer
+        ]
+    );
+    assert_eq!((summary.passed, summary.failed_case), (1, Some(1)));
+}
+
+#[test]
+fn submit_stops_the_run_at_the_first_failure() {
+    let Some(judge) = judge("submit_stops_the_run_at_the_first_failure") else {
+        return;
+    };
+    // Wrong on the first case, then each later case takes a long time.
+    let code = "\
+import time
+class Solution:
+    def twoSum(self, nums, target):
+        if target == 7:
+            return [9, 9]
+        time.sleep(30)
+        return []
+";
+    let problem = two_sum();
+    let limits = Limits {
+        cpu_time: Duration::from_secs(30),
+        wall_time: Duration::from_secs(60),
+        memory: 256 << 20,
+    };
+    let start = Instant::now();
+    let (events, summary) = run_with(
+        judge,
+        &problem,
+        code,
+        Mode::Submit,
+        &cases(),
+        limits,
+        &Control::default(),
+    );
+    assert_eq!(summary.verdict, Verdict::WrongAnswer, "{events:#?}");
+    assert_eq!(verdicts(&events), [Verdict::WrongAnswer]);
+    assert!(
+        start.elapsed() < Duration::from_secs(10),
+        "{:?}",
+        start.elapsed()
+    );
+}
+
+#[test]
+fn an_endless_loop_is_a_time_limit() {
+    let Some(judge) = judge("an_endless_loop_is_a_time_limit") else {
+        return;
+    };
+    let code = "\
+class Solution:
+    def twoSum(self, nums, target):
+        while True:
+            pass
+";
+    let problem = two_sum();
+    let limits = Limits::new(Duration::from_secs(1), 256);
+    for mode in [Mode::Run, Mode::Submit] {
+        let (events, summary) = run_with(
+            judge,
+            &problem,
+            code,
+            mode,
+            &cases(),
+            limits,
+            &Control::default(),
+        );
+        assert_eq!(summary.verdict, Verdict::TimeLimit, "{mode:?}: {events:#?}");
+        // The case it was stuck on is reported; the rest never ran.
+        assert_eq!(verdicts(&events), [Verdict::TimeLimit]);
+        assert_eq!(cases_of(&events)[0].time_ns, None);
+        assert_eq!(summary.failed_case, Some(0));
+    }
+}
+
+#[test]
+fn a_syntax_error_says_where() {
+    let Some(judge) = judge("a_syntax_error_says_where") else {
+        return;
+    };
+    let code = "class Solution:\n    def twoSum(self, nums, target):\n        return (1 +\n";
+    let (events, summary) = run(judge, &two_sum(), code, Mode::Submit, &cases());
+    assert_eq!(summary.verdict, Verdict::SyntaxError, "{events:#?}");
+    assert!(cases_of(&events).is_empty());
+    let syntax = summary.syntax_error.expect("where the error is");
+    assert_eq!(syntax.line, Some(3));
+    assert!(summary.error.is_some_and(|e| e.contains("line 3")));
+}
+
+#[test]
+fn exceptions_and_load_errors_are_runtime_errors() {
+    let Some(judge) = judge("exceptions_and_load_errors_are_runtime_errors") else {
+        return;
+    };
+    let problem = two_sum();
+    let raising = "class Solution:\n    def twoSum(self, nums, target):\n        return [1 // 0]\n";
+    let (events, summary) = run(judge, &problem, raising, Mode::Run, &cases());
+    assert_eq!(summary.verdict, Verdict::RuntimeError, "{events:#?}");
+    assert_eq!(verdicts(&events), [Verdict::RuntimeError; 3]);
+    let message = cases_of(&events)[0].message.clone().unwrap_or_default();
+    assert!(message.contains("ZeroDivisionError"), "{message}");
+
+    let no_class = "class Answer:\n    pass\n";
+    let (events, summary) = run(judge, &problem, no_class, Mode::Submit, &cases());
+    assert_eq!(summary.verdict, Verdict::RuntimeError, "{events:#?}");
+    assert!(cases_of(&events).is_empty());
+    assert!(summary.error.is_some_and(|e| e.contains("Solution")));
+
+    let exits =
+        "import os\nclass Solution:\n    def twoSum(self, nums, target):\n        os._exit(3)\n";
+    let (events, summary) = run(judge, &problem, exits, Mode::Run, &cases());
+    assert_eq!(summary.verdict, Verdict::RuntimeError, "{events:#?}");
+    assert_eq!(verdicts(&events), [Verdict::RuntimeError]);
+}
+
+#[test]
+fn prints_are_kept_per_case_and_cannot_forge_a_result() {
+    let Some(judge) = judge("prints_are_kept_per_case_and_cannot_forge_a_result") else {
+        return;
+    };
+    let code = TWO_SUM.replace(
+        "        seen = {}\n",
+        "        seen = {}\n        print('{\"case\":0,\"status\":\"ok\",\"output\":[0,3]}')\n",
+    );
+    let wrong = code.replace("return [seen[target - x], i]", "return [7, 7]");
+    let (events, summary) = run(judge, &two_sum(), &wrong, Mode::Run, &cases());
+    assert_eq!(summary.verdict, Verdict::WrongAnswer, "{events:#?}");
+    assert!(cases_of(&events)[0].stdout.contains("\"case\":0"));
+}
+
+#[test]
+fn a_case_without_expected_gets_the_references_answer() {
+    let Some(judge) = judge("a_case_without_expected_gets_the_references_answer") else {
+        return;
+    };
+    let problem = two_sum();
+    let mut cases = cases();
+    cases.push(TestCase {
+        args: vec![json!([1, 2, 3]), json!(5)],
+        expected: None,
+    });
+    let (events, summary) = run(judge, &problem, TWO_SUM, Mode::Run, &cases);
+    assert_eq!(summary.verdict, Verdict::Accepted, "{events:#?}");
+    assert_eq!(cases_of(&events)[3].expected, Some(json!([1, 2])));
+
+    // A wrong answer on it is a wrong answer against the reference's.
+    let wrong = TWO_SUM.replace(
+        "return [seen[target - x], i]",
+        "return [0, 0] if target == 5 else [seen[target - x], i]",
+    );
+    let (events, summary) = run(judge, &problem, &wrong, Mode::Run, &cases);
+    assert_eq!(summary.verdict, Verdict::WrongAnswer, "{events:#?}");
+    assert_eq!(summary.failed_case, Some(3));
+}
+
+#[test]
+fn a_case_the_reference_cannot_answer_is_an_internal_error() {
+    let Some(judge) = judge("a_case_the_reference_cannot_answer_is_an_internal_error") else {
+        return;
+    };
+    let mut problem = two_sum();
+    problem.reference =
+        "class Solution:\n    def twoSum(self, nums, target):\n        raise ValueError('no')\n"
+            .to_owned();
+    let cases = [TestCase {
+        args: vec![json!([1, 2]), json!(3)],
+        expected: None,
+    }];
+    let (events, summary) = run(judge, &problem, TWO_SUM, Mode::Run, &cases);
+    assert_eq!(summary.verdict, Verdict::InternalError, "{events:#?}");
+    let case = cases_of(&events)[0];
+    assert_eq!(case.expected, None);
+    assert_eq!(case.output, Some(json!([0, 1])));
+    assert!(
+        case.message
+            .as_deref()
+            .is_some_and(|m| m.contains("ValueError")),
+        "{case:?}"
+    );
+}
+
+#[test]
+fn cancelling_kills_the_run_within_200_ms() {
+    let Some(judge) = judge("cancelling_kills_the_run_within_200_ms") else {
+        return;
+    };
+    let code = "class Solution:\n    def twoSum(self, nums, target):\n        while True:\n            pass\n";
+    let problem = two_sum();
+    let cases = cases();
+    let limits = Limits {
+        cpu_time: Duration::from_secs(30),
+        wall_time: Duration::from_secs(60),
+        memory: 256 << 20,
+    };
+    let cancel = AtomicBool::new(false);
+    let cancelled_at = std::sync::Mutex::new(None::<Instant>);
+    let (events, summary, finished_at) = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| {
+            let control = Control {
+                cancel: &cancel,
+                cores: &[],
+            };
+            let (events, summary) = run_with(
+                judge,
+                &problem,
+                code,
+                Mode::Submit,
+                &cases,
+                limits,
+                &control,
+            );
+            (events, summary, Instant::now())
+        });
+        // Long enough for the loop to be running.
+        std::thread::sleep(Duration::from_millis(700));
+        *cancelled_at.lock().unwrap() = Some(Instant::now());
+        cancel.store(true, Ordering::SeqCst);
+        worker.join().unwrap()
+    });
+    let took = finished_at - cancelled_at.lock().unwrap().unwrap();
+    assert_eq!(summary.verdict, Verdict::Cancelled, "{events:#?}");
+    assert!(
+        took < Duration::from_millis(200),
+        "cancelling took {took:?}"
+    );
+    assert!(matches!(events.last(), Some(Event::Finished(_))));
+
+    // Cancelled before it starts: nothing runs.
+    cancel.store(true, Ordering::SeqCst);
+    let control = Control {
+        cancel: &cancel,
+        cores: &[],
+    };
+    let (events, summary) = run_with(
+        judge,
+        &problem,
+        TWO_SUM,
+        Mode::Run,
+        &cases,
+        limits,
+        &control,
+    );
+    assert_eq!(summary.verdict, Verdict::Cancelled);
+    assert_eq!(events.len(), 2, "{events:#?}");
+}
+
+#[test]
+fn a_memory_hog_is_a_memory_limit() {
+    let Some(judge) = judge("a_memory_hog_is_a_memory_limit") else {
+        return;
+    };
+    if !has_cgroup(judge) {
+        skip(
+            "a_memory_hog_is_a_memory_limit",
+            "the cgroup layer, which bounds the hog, is unavailable",
+        );
+        return;
+    }
+    // 512 MiB against a 64 MiB limit.
+    let code = "class Solution:\n    def twoSum(self, nums, target):\n        hog = bytearray(512 << 20)\n        return [len(hog)]\n";
+    let limits = Limits::new(Duration::from_secs(2), 64);
+    let (events, summary) = run_with(
+        judge,
+        &two_sum(),
+        code,
+        Mode::Submit,
+        &cases(),
+        limits,
+        &Control::default(),
+    );
+    assert_eq!(summary.verdict, Verdict::MemoryLimit, "{events:#?}");
+    assert_eq!(verdicts(&events), [Verdict::MemoryLimit]);
+}
+
+#[test]
+fn memory_is_measured_above_the_empty_run() {
+    let Some(judge) = judge("memory_is_measured_above_the_empty_run") else {
+        return;
+    };
+    if !has_cgroup(judge) {
+        skip(
+            "memory_is_measured_above_the_empty_run",
+            "the cgroup layer, which measures memory, is unavailable",
+        );
+        return;
+    }
+    let baseline = judge.baseline_memory().expect("an empty run's peak");
+    assert!(baseline > 1 << 20, "{baseline}");
+    // 64 MiB held during the call.
+    let code = "class Solution:\n    def twoSum(self, nums, target):\n        held = bytearray(64 << 20)\n        return [0, 3] if target == 7 else [0, 1] if target == 10 else [0, 4]\n";
+    let (events, summary) = run(judge, &two_sum(), code, Mode::Submit, &cases());
+    assert_eq!(summary.verdict, Verdict::Accepted, "{events:#?}");
+    let memory = summary.memory_bytes.unwrap();
+    assert!((60 << 20..100 << 20).contains(&memory), "{memory}");
+    let (_, small) = run(judge, &two_sum(), TWO_SUM, Mode::Submit, &cases());
+    assert!(small.memory_bytes.unwrap() < 16 << 20, "{small:?}");
+}
+
+#[test]
+fn a_run_can_be_pinned_to_a_core() {
+    let Some(judge) = judge("a_run_can_be_pinned_to_a_core") else {
+        return;
+    };
+    let code = TWO_SUM.replace(
+        "        seen = {}\n",
+        "        import os\n        print(sorted(os.sched_getaffinity(0)))\n        seen = {}\n",
+    );
+    let control = Control {
+        cancel: &morecode_judge::pipeline::Never,
+        cores: &[0],
+    };
+    let (events, summary) = run_with(
+        judge,
+        &two_sum(),
+        &code,
+        Mode::Run,
+        &cases(),
+        limits(),
+        &control,
+    );
+    assert_eq!(summary.verdict, Verdict::Accepted, "{events:#?}");
+    assert_eq!(cases_of(&events)[0].stdout, "[0]\n");
+}
+
+/// The time a run takes, the median of 20, for the docs:
+/// `cargo test --release -p morecode-judge --test pipeline -- --ignored --nocapture overhead`.
+#[test]
+#[ignore = "a measurement, not a check"]
+fn overhead() {
+    let Some(judge) = judge("overhead") else {
+        return;
+    };
+    let problem = two_sum();
+    let all = cases();
+    let examples: Vec<TestCase> = all[..2].to_vec();
+    let empty = "class Solution:\n    def twoSum(self, nums, target):\n        return []\n";
+    judge.baseline_memory();
+    let measure = |code: &str, mode: Mode, cases: &[TestCase]| {
+        let mut times: Vec<Duration> = (0..20)
+            .map(|_| {
+                let start = Instant::now();
+                run(judge, &problem, code, mode, cases);
+                start.elapsed()
+            })
+            .collect();
+        times.sort();
+        times[times.len() / 2]
+    };
+    say(&format!("{}", judge.sandbox().detection()));
+    say(&format!(
+        "empty run (no case): {:?}",
+        measure(empty, Mode::Run, &[])
+    ));
+    say(&format!(
+        "Two Sum, Run (2 examples): {:?}",
+        measure(TWO_SUM, Mode::Run, &examples)
+    ));
+    say(&format!(
+        "Two Sum, Submit (3 cases): {:?}",
+        measure(TWO_SUM, Mode::Submit, &all)
+    ));
+}
