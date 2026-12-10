@@ -43,9 +43,7 @@ def signature_problems(problem: Path) -> list[str]:
             failures.append(f"{file}: {type(error).__name__}: {error}")
             continue
         classes = [
-            node
-            for node in tree.body
-            if isinstance(node, ast.ClassDef) and node.name == class_name
+            node for node in tree.body if isinstance(node, ast.ClassDef) and node.name == class_name
         ]
         if not classes:
             failures.append(f"{file}: no class {class_name}")
@@ -53,8 +51,7 @@ def signature_problems(problem: Path) -> list[str]:
         methods = [
             node
             for node in classes[-1].body
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-            and node.name == method
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == method
         ]
         if not methods:
             failures.append(f"{file}: class {class_name} has no method {method}")
@@ -62,9 +59,7 @@ def signature_problems(problem: Path) -> list[str]:
         args = methods[-1].args
         found = [a.arg for a in args.posonlyargs + args.args][1:]
         if found != names or args.vararg or args.kwarg or args.kwonlyargs:
-            failures.append(
-                f"{file}: {method}'s parameters are {found}, meta.toml says {names}"
-            )
+            failures.append(f"{file}: {method}'s parameters are {found}, meta.toml says {names}")
     return failures
 
 
@@ -72,11 +67,7 @@ class Signatures(unittest.TestCase):
     def test_every_starter_and_reference_matches_its_signature(self):
         problems = sorted(p for p in PROBLEMS.iterdir() if p.is_dir())
         self.assertTrue(problems)
-        failures = [
-            f"{p.name}: {failure}"
-            for p in problems
-            for failure in signature_problems(p)
-        ]
+        failures = [f"{p.name}: {failure}" for p in problems for failure in signature_problems(p)]
         self.assertEqual(failures, [])
 
     def test_a_broken_starter_is_caught(self):
