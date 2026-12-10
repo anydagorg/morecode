@@ -603,6 +603,7 @@ a regression takes, only when none was. It passes if one of three tries is in bu
 | Measured | CPU to spare | None |
 |---|---|---|
 | a stop from the caller, from the stop to the end of the run | 1 s | 5 s |
+| a run that leaves an escaped process holding its input | 1.5 s | 8 s |
 | an escaped process holding the output, where it is killed | 800 ms | 5 s |
 | the same in rlimits alone, which gives up on the pipes after 1 s | 2.5 s | 8 s |
 | the wall time of a CPU hog that ignores `SIGXCPU` (1 s limit) | 10 s | 40 s |
