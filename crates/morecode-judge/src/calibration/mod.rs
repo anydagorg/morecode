@@ -12,7 +12,7 @@ mod load;
 #[cfg(test)]
 mod tests;
 
-pub use load::{BUSY_FLOOR, BUSY_SHARE, OtherWork};
+pub use load::{BUSY_FLOOR, BUSY_SHARE, LOADED_FLOOR, LOADED_SHARE, OtherWork};
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -52,6 +52,11 @@ const ANSWER: u64 = 1_274_136;
 const NOMINAL_NS: u64 = 155_000_000;
 /// Timed runs of the benchmark, after one to warm the machine up.
 const BENCHMARK_RUNS: usize = 5;
+
+/// A calibration made beside noticeable other work ([`OtherWork::loaded`]) whose speed factor is
+/// under this share of a current one made on an idle machine does not replace it: 15% slower,
+/// where calibrations of an idle machine agree within a few per cent.
+pub const MARKEDLY_SLOWER: f64 = 0.85;
 
 /// What a calibration was measured on. A calibration is current only on the same one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -93,6 +98,15 @@ impl ReferenceTime {
     }
 }
 
+/// Why a calibration was not kept in place of the earlier one ([`Calibration::replaces`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotKept {
+    /// It was made on a busy machine.
+    Busy,
+    /// It was made beside noticeable other work and reads markedly slower.
+    Slower,
+}
+
 /// A calibration of this machine. Serializable as it is.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Calibration {
@@ -123,6 +137,30 @@ impl Calibration {
         self.other_work.is_some_and(|other| other.busy())
     }
 
+    /// Whether other work was noticeable while this was measured ([`OtherWork::loaded`]).
+    pub fn loaded(&self) -> bool {
+        self.other_work.is_some_and(|other| other.loaded())
+    }
+
+    /// Whether this, just measured, is kept in place of `earlier`, the calibration stored before
+    /// it. It is, unless `earlier` is a current one made on a machine that was not busy and this
+    /// one was made on a busy machine, or beside noticeable other work and reads markedly slower
+    /// ([`MARKEDLY_SLOWER`]): `earlier` then says more about this machine.
+    pub fn replaces(&self, earlier: Option<&Calibration>) -> Result<(), NotKept> {
+        let Some(earlier) =
+            earlier.filter(|earlier| earlier.is_current(&self.environment) && !earlier.busy())
+        else {
+            return Ok(());
+        };
+        if self.busy() {
+            Err(NotKept::Busy)
+        } else if self.loaded() && self.speed_factor < earlier.speed_factor * MARKEDLY_SLOWER {
+            Err(NotKept::Slower)
+        } else {
+            Ok(())
+        }
+    }
+
     /// The reference time of `problem`, if this calibration has one for the problem as it is now.
     pub fn reference(&self, problem: &Problem) -> Option<&ReferenceTime> {
         self.problems
@@ -135,9 +173,10 @@ impl Calibration {
         time_limits(problem, self.reference(problem), cases)
     }
 
-    /// The comparison with the reference to record on a submission: `summary`'s runtime over the
-    /// reference's. Only for an accepted Submit of the whole problem, the one case set the
-    /// reference was timed on; `None` otherwise, or without a reference time.
+    /// The comparison with the reference to record on a submission: `summary`'s fastest runtime
+    /// over the reference's, the fastest of its runs too, so that the reference itself is 1×.
+    /// Only for an accepted Submit of the whole problem, the one case set the reference was timed
+    /// on; `None` otherwise, or without a reference time.
     pub fn ref_ratio(&self, request: &Request<'_>, summary: &Summary) -> Option<f64> {
         let whole = request.mode == Mode::Submit
             && summary.verdict == Verdict::Accepted
@@ -145,7 +184,8 @@ impl Calibration {
         if !whole {
             return None;
         }
-        self.reference(request.problem)?.ratio(summary.runtime_ns?)
+        self.reference(request.problem)?
+            .ratio(summary.fastest_runtime_ns.or(summary.runtime_ns)?)
     }
 }
 
@@ -337,7 +377,7 @@ impl Judge {
                 problem.cases.len(),
                 core_of(&cores, run),
             );
-            let watching = Watch::start();
+            let watching = watch.start();
             let (timing, _) = self.timed(&job, problem.cases.len(), control.cancel)?;
             watch.end(watching, timing.cpu_time);
             runtimes.push(timing.runtime_ns);
@@ -383,7 +423,7 @@ impl Judge {
                 1,
                 core_of(&cores, run),
             );
-            let watching = Watch::start();
+            let watching = watch.start();
             let (timing, report) = self.timed(&job, 1, control.cancel)?;
             watch.end(watching, timing.cpu_time);
             check_answer(&report)?;

@@ -36,10 +36,15 @@ fn calibration(time: ReferenceTime) -> Calibration {
         benchmark_ns: NOMINAL_NS,
         speed_factor: 1.0,
         problems: BTreeMap::from([("two-sum".to_owned(), time)]),
-        other_work: Some(OtherWork {
-            busy_cpus: 0.25,
-            cpus: 12,
-        }),
+        other_work: Some(other(0.25, 12.0, 0.65)),
+    }
+}
+
+fn other(busy_cpus: f64, cpus: f64, own_cpus: f64) -> OtherWork {
+    OtherWork {
+        busy_cpus,
+        cpus,
+        own_cpus,
     }
 }
 
@@ -114,7 +119,9 @@ fn the_ratio_is_of_an_accepted_submit_of_the_whole_problem() {
         verdict: Verdict::Accepted,
         passed: 3,
         total: 3,
-        runtime_ns: Some(12_000_000),
+        // The median of three executions, and the fastest, which is what the reference's is.
+        runtime_ns: Some(13_000_000),
+        fastest_runtime_ns: Some(12_000_000),
         memory_bytes: None,
         cpu_time_ns: None,
         wall_time_ns: None,
@@ -168,68 +175,237 @@ fn a_calibration_of_the_first_format_reads_back_without_other_work() {
 }
 
 #[test]
-fn a_machine_is_busy_when_other_work_kept_half_its_cpus_busy() {
-    let other = |busy_cpus: f64, cpus: u32| OtherWork { busy_cpus, cpus };
-    // Twelve CPUs: six is the line.
-    assert!(!other(0.0, 12).busy());
-    assert!(!other(6.0, 12).busy());
-    assert!(other(6.1, 12).busy());
-    assert!(other(11.5, 12).busy());
-    // Few CPUs: at least half of one.
-    assert!(!other(0.5, 1).busy());
-    assert!(other(0.6, 1).busy());
-    assert!(!other(1.0, 2).busy());
-    assert!(other(2.1, 4).busy());
+fn busy_and_loaded_are_shares_of_the_room_the_runs_left() {
+    // Twelve CPUs, of which the runs kept 0.65 busy: a room of 11.35. Measured on a 12-thread
+    // i5-11400H (docs/architecture/judge.md, "On a busy machine").
+    let twelve = |busy_cpus| other(busy_cpus, 12.0, 0.65);
+    assert!(!twelve(0.7).loaded(), "idle");
+    assert!(twelve(3.0).loaded(), "two busy loops");
+    assert!(!twelve(6.7).busy(), "five");
+    assert!(twelve(6.9).busy(), "six");
+    assert!(twelve(11.3).busy(), "twelve");
+    // One CPU, which a busy loop shares with the runs: they keep 0.6 of it, and the loop fills
+    // the rest. Idle, the sandbox's own helpers and the rest of the system take about 0.15 of it:
+    // nearly half of the room, but not a quarter of a CPU.
+    let one = |busy_cpus| other(busy_cpus, 1.0, 0.6);
+    assert!((one(0.39).share() - 0.975).abs() < 1e-9);
+    assert!(one(0.39).busy());
+    assert!(one(0.3).busy(), "a busy loop in a container");
+    // Spinning threads of the test itself left the runs 0.27 of it, and took all of that.
+    let little_room = other(0.22, 1.0, 0.75);
+    assert!(little_room.busy() && little_room.loaded(), "busy is loaded");
+    assert!(!one(0.16).loaded());
+    // Two CPUs: idle, then one loop and two.
+    let two = |busy_cpus| other(busy_cpus, 2.0, 0.62);
+    assert!(!two(0.33).loaded());
+    assert!(two(1.06).busy());
+    assert!(two(1.36).busy());
+    // However small the room, a fifth of a CPU is never busy, and a quarter never loaded: an idle
+    // CPU in a container, where the runs keep it busy longer.
+    assert!(!other(0.16, 1.0, 0.88).busy());
+    assert!(!other(0.16, 1.0, 0.88).loaded());
+    assert!(!other(0.2, 2.0, 1.4).loaded());
+    assert_eq!(other(0.5, 1.0, 1.0).share(), 0.0, "no room");
+    // Stored before the runs' own share was: the room is every CPU.
+    let text = r#"{"busy_cpus": 7.5, "cpus": 12}"#;
+    let old: OtherWork = serde_json::from_str(text).unwrap();
+    assert_eq!(old.own_cpus, 0.0);
+    assert!(old.busy());
     let mut calibration = calibration(reference(10, 30));
     assert!(!calibration.busy());
-    calibration.other_work = Some(other(11.5, 12));
+    calibration.other_work = Some(twelve(11.3));
     assert!(calibration.busy());
 }
 
-/// `/proc/stat`'s first lines with `busy` and `idle` ticks over four CPUs.
-fn stat(busy: u64, idle: u64) -> load::CpuTime {
-    let text = format!("cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 1\ncpu1 1\ncpu2 1\ncpu3 1\n");
-    load::CpuTime::parse(&text).unwrap()
+#[test]
+fn a_calibration_is_kept_unless_a_better_one_of_this_machine_is_there() {
+    let made = |busy_cpus: Option<f64>, speed_factor: f64, runtime: &str| Calibration {
+        environment: Environment {
+            runtime: runtime.to_owned(),
+            ..environment()
+        },
+        speed_factor,
+        other_work: busy_cpus.map(|busy_cpus| other(busy_cpus, 12.0, 0.65)),
+        ..calibration(reference(10, 30))
+    };
+    let runtime = &environment().runtime;
+    let idle = made(Some(0.7), 2.0, runtime);
+    let unknown = made(None, 2.0, runtime);
+    let busy = made(Some(11.3), 0.77, runtime);
+    let elsewhere = made(Some(0.7), 2.0, "3.11.9 (main)");
+    // Made on an idle machine: kept, whatever was there, even when slower.
+    let slower_idle = made(Some(0.7), 1.2, runtime);
+    for earlier in [None, Some(&idle), Some(&busy), Some(&elsewhere)] {
+        assert_eq!(idle.replaces(earlier), Ok(()));
+        assert_eq!(unknown.replaces(earlier), Ok(()));
+        assert_eq!(slower_idle.replaces(earlier), Ok(()));
+    }
+    // Made on a busy machine: kept unless one of this machine that was not busy is there.
+    assert_eq!(busy.replaces(Some(&idle)), Err(NotKept::Busy));
+    assert_eq!(busy.replaces(Some(&unknown)), Err(NotKept::Busy));
+    assert_eq!(busy.replaces(None), Ok(()));
+    assert_eq!(busy.replaces(Some(&made(Some(9.0), 0.8, runtime))), Ok(()));
+    assert_eq!(busy.replaces(Some(&elsewhere)), Ok(()));
+    // Beside noticeable work (4 busy loops on 12 CPUs): kept unless markedly slower than one of
+    // this machine that was not busy.
+    let loaded = |speed_factor| made(Some(5.2), speed_factor, runtime);
+    assert!(!loaded(1.0).busy() && loaded(1.0).loaded());
+    assert_eq!(loaded(1.47).replaces(Some(&idle)), Err(NotKept::Slower));
+    assert_eq!(loaded(1.69).replaces(Some(&idle)), Err(NotKept::Slower));
+    assert_eq!(loaded(1.71).replaces(Some(&idle)), Ok(()));
+    assert_eq!(
+        loaded(1.47).replaces(Some(&loaded(1.9))),
+        Err(NotKept::Slower)
+    );
+    assert_eq!(loaded(1.47).replaces(Some(&busy)), Ok(()));
+    assert_eq!(loaded(1.47).replaces(Some(&elsewhere)), Ok(()));
+    assert_eq!(loaded(1.47).replaces(None), Ok(()));
+}
+
+/// `/proc/stat` with `busy` and `idle` ticks on each of four CPUs.
+fn stat(busy: u64, idle: u64) -> load::Sample {
+    let mut text = format!("cpu  {} 0 0 {} 0 0 0 0 0 0\n", busy * 4, idle * 4);
+    for cpu in 0..4 {
+        text += &format!("cpu{cpu} {busy} 0 0 {idle} 0 0 0 0 0 0\n");
+    }
+    load::Sample {
+        stat: load::CpuTime::parse(&text, &[]),
+        usage: None,
+    }
+}
+
+fn anywhere() -> load::Usable {
+    load::Usable {
+        cpus: Vec::new(),
+        quota: None,
+    }
+}
+
+#[test]
+fn only_the_cpus_this_process_may_use_are_counted() {
+    let text = "cpu  85 2 3 110 5 0 0 0 0 0\n\
+                cpu0 10 0 0 40 0 0 0 0 0 0\n\
+                cpu1 30 0 0 20 0 0 0 0 0 0\n\
+                cpu2 10 0 0 40 0 0 0 0 0 0\n\
+                cpu3 30 2 3 10 5 0 0 0 0 0\n\
+                intr 12345\n";
+    let all = load::CpuTime::parse(text, &[]).unwrap();
+    assert_eq!((all.busy, all.total, all.cpus), (85, 200, 4));
+    // `taskset -c 1,3`, or `docker run --cpuset-cpus=1,3`.
+    let some = load::CpuTime::parse(text, &[1, 3]).unwrap();
+    assert_eq!((some.busy, some.total, some.cpus), (65, 100, 2));
+    // A CPU that is offline has no line.
+    let one = load::CpuTime::parse(text, &[3, 7]).unwrap();
+    assert_eq!(one.cpus, 1);
+    assert_eq!(load::CpuTime::parse(text, &[7]), None);
+    assert_eq!(load::CpuTime::parse("cpu0 1 2 3\n", &[]), None);
+}
+
+#[test]
+fn a_cpu_quota_is_the_tightest_on_the_way_to_the_root() {
+    assert_eq!(load::parse_cpu_max("200000 100000\n"), Some(2.0));
+    assert_eq!(load::parse_cpu_max("150000 100000"), Some(1.5));
+    assert_eq!(load::parse_cpu_max("max 100000\n"), None);
+    assert_eq!(load::parse_cpu_max(""), None);
+    assert_eq!(
+        load::parse_usage("usage_usec 2500000\nuser_usec 2000000\n"),
+        Some(Duration::from_millis(2_500))
+    );
+    assert_eq!(load::parse_usage("user_usec 1\n"), None);
+
+    let root = tempfile::tempdir().unwrap();
+    let dir = |path: &str| {
+        let dir = root.path().join(path);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    };
+    std::fs::write(dir("").join("cpu.max"), "400000 100000\n").unwrap();
+    std::fs::write(dir("a").join("cpu.max"), "150000 100000\n").unwrap();
+    std::fs::write(dir("a/b").join("cpu.max"), "max 100000\n").unwrap();
+    let quota = load::quota(root.path(), "1:name=systemd:/x\n0::/a/b\n").unwrap();
+    assert_eq!(quota.cpus, 1.5);
+    assert_eq!(quota.stat, root.path().join("a/cpu.stat"));
+    // In a container's own cgroup namespace, its cgroup is the root of the mount.
+    let quota = load::quota(root.path(), "0::/\n").unwrap();
+    assert_eq!(quota.cpus, 4.0);
+    // No quota anywhere, or no cgroup v2.
+    std::fs::write(dir("").join("cpu.max"), "max 100000\n").unwrap();
+    std::fs::write(dir("a").join("cpu.max"), "max 100000\n").unwrap();
+    assert_eq!(load::quota(root.path(), "0::/a/b\n"), None);
+    assert_eq!(load::quota(root.path(), "1:cpu:/a\n"), None);
 }
 
 #[test]
 fn other_work_is_what_kept_the_cpus_busy_beside_the_run() {
     let second = Duration::from_secs(1);
-    let mut watch = load::Watch::default();
+    let mut watch = load::Watch::new(anywhere());
     assert_eq!(watch.other_work(), None, "nothing watched");
-    // 400 ticks over four CPUs, 300 busy: three CPUs, of which the run itself kept one. Half the
-    // CPUs is not busy yet.
-    watch.add(stat(0, 0), stat(300, 100), second, Some(second));
-    assert_eq!(
-        watch.other_work(),
-        Some(OtherWork {
-            busy_cpus: 2.0,
-            cpus: 4
-        })
-    );
-    assert!(!watch.other_work().unwrap().busy());
+    // 400 ticks over four CPUs, 300 busy: three CPUs, of which the run itself kept one. That is
+    // two of the three it left, more than half.
+    watch.add(stat(0, 0), stat(75, 25), second, Some(second));
+    assert_eq!(watch.other_work(), Some(other(2.0, 4.0, 1.0)));
+    assert!(watch.other_work().unwrap().busy());
     // A run that had only half of its CPU, three seconds long, beside work that kept all four
     // busy: three and a half CPUs of other work. Averaged over the four seconds watched.
-    watch.add(stat(0, 0), stat(400, 0), second * 3, Some(second * 3 / 2));
-    let other = watch.other_work().unwrap();
+    watch.add(stat(0, 0), stat(100, 0), second * 3, Some(second * 3 / 2));
+    let work = watch.other_work().unwrap();
     assert!(
-        (other.busy_cpus - (2.0 + 3.5 * 3.0) / 4.0).abs() < 1e-9,
-        "{other:?}"
+        (work.busy_cpus - (2.0 + 3.5 * 3.0) / 4.0).abs() < 1e-9,
+        "{work:?}"
     );
-    assert!(other.busy());
+    assert!((work.own_cpus - (1.0 + 0.5 * 3.0) / 4.0).abs() < 1e-9);
+    assert!(work.busy());
 }
 
 #[test]
 fn a_run_whose_cpu_time_is_unknown_counts_as_one_cpu() {
     let second = Duration::from_secs(1);
-    let mut watch = load::Watch::default();
-    watch.add(stat(0, 0), stat(100, 300), second, None);
-    assert_eq!(watch.other_work().unwrap().busy_cpus, 0.0);
+    let mut watch = load::Watch::new(anywhere());
+    watch.add(stat(0, 0), stat(25, 75), second, None);
+    assert_eq!(watch.other_work(), Some(other(0.0, 4.0, 1.0)));
     // Too short a while to count anything says nothing.
-    let mut watch = load::Watch::default();
+    let mut watch = load::Watch::new(anywhere());
     watch.add(stat(5, 5), stat(5, 5), second, None);
     assert_eq!(watch.other_work(), None);
-    assert!(load::CpuTime::parse("cpu  1 2 3\n").is_none());
+}
+
+#[test]
+fn under_a_quota_other_work_in_its_cgroup_counts_against_the_quota() {
+    let second = Duration::from_secs(1);
+    // `docker run --cpus=2` on four CPUs.
+    let usable = load::Usable {
+        cpus: Vec::new(),
+        quota: Some(load::Quota {
+            cpus: 2.0,
+            stat: "cpu.stat".into(),
+        }),
+    };
+    let used = |sample: load::Sample, seconds: f64| load::Sample {
+        usage: Some(Duration::from_secs_f64(seconds)),
+        ..sample
+    };
+    // Two busy loops in the container share the quota with a run, which gets half a CPU: the
+    // cgroup used its two CPUs, one and a half of them by the loops, all of the room the run
+    // left. Counted on the four CPUs, the same work is two of three and a half.
+    let mut watch = load::Watch::new(usable.clone());
+    watch.add(
+        used(stat(0, 0), 0.0),
+        used(stat(65, 35), 2.0),
+        second,
+        Some(second / 2),
+    );
+    let work = watch.other_work().unwrap();
+    assert_eq!(work, other(1.5, 2.0, 0.5));
+    assert!(work.busy());
+    // Work outside the container, on the CPUs it may run on, still counts when it is the busier.
+    let mut watch = load::Watch::new(usable);
+    watch.add(
+        used(stat(0, 0), 0.0),
+        used(stat(100, 0), 0.6),
+        second,
+        Some(second / 2),
+    );
+    assert_eq!(watch.other_work().unwrap(), other(3.5, 4.0, 0.5));
 }
 
 #[test]

@@ -492,10 +492,11 @@ fn speed(calibration: &Value, now: i64) -> String {
 /// What kept the machine busy during a calibration, when it did; `None` when it did not.
 fn busy(other_work: &Value) -> Option<String> {
     (other_work["busy"] == true).then(|| {
+        // 12, or 1.5 under a CPU quota.
+        let cpus = (other_work["cpus"].as_f64().unwrap_or(0.0) * 10.0).round() / 10.0;
         format!(
-            "other work kept {:.1} of {} CPUs busy while it measured",
+            "other work kept {:.1} of {cpus} CPUs busy while it measured",
             other_work["busy_cpus"].as_f64().unwrap_or(0.0),
-            other_work["cpus"],
         )
     })
 }
@@ -551,14 +552,15 @@ pub fn calibration(finished: &Value) -> String {
     if let Some(error) = finished["error"].as_str() {
         let _ = write!(shown, "\n  {}", error.trim_end());
     }
-    if let Some(busy) = busy(&finished["other_work"]) {
-        let _ = write!(shown, "\n  {busy}");
-        if finished["outcome"] == "calibrated" {
-            shown.push_str(
-                ", so it is likely slower than this machine: it is measured again at the next start, \
-                 or run `morecode calibrate` when the machine is idle",
-            );
-        }
+    // One that was not kept says why in its error, and the earlier one stays as it is.
+    if finished["outcome"] == "calibrated"
+        && let Some(busy) = busy(&finished["other_work"])
+    {
+        let _ = write!(
+            shown,
+            "\n  {busy}, so it is likely slower than this machine: it is measured again at the next \
+             start, or run `morecode calibrate` when the machine is idle"
+        );
     }
     for problem in items(&finished["failed"]) {
         let _ = write!(
@@ -734,7 +736,7 @@ mod tests {
         assert!(shown(Value::Null).contains("\n  not calibrated yet\n"));
 
         let mut busy = stored(true);
-        busy["other_work"] = json!({"busy_cpus": 11.46, "cpus": 12, "busy": true});
+        busy["other_work"] = json!({"busy_cpus": 11.46, "cpus": 12.0, "busy": true});
         assert!(
             shown(busy.clone()).contains(
                 "calibrated 2 h ago\n  other work kept 11.5 of 12 CPUs busy while it measured, \
@@ -841,7 +843,7 @@ mod tests {
             "  failed\n  the benchmark failed"
         );
 
-        let busy = json!({"busy_cpus": 11.46, "cpus": 12, "busy": true});
+        let busy = json!({"busy_cpus": 11.46, "cpus": 12.0, "busy": true});
         assert_eq!(
             calibration(
                 &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
@@ -852,11 +854,20 @@ mod tests {
              machine: it is measured again at the next start, or run `morecode calibrate` when \
              the machine is idle"
         );
+        // Not kept: the error says why, once.
         assert_eq!(
             calibration(&json!({"outcome": "busy", "speed_factor": 0.7, "timed": 0,
                                 "failed": [], "other_work": busy, "error": "not kept"})),
-            "  busy   speed factor 0.70   0 problems timed\n  not kept\n  \
-             other work kept 11.5 of 12 CPUs busy while it measured"
+            "  busy   speed factor 0.70   0 problems timed\n  not kept"
+        );
+        // Under a CPU quota of one and a half.
+        let quota = json!({"busy_cpus": 1.2, "cpus": 1.5, "busy": true});
+        assert!(
+            calibration(
+                &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
+                                "failed": [], "other_work": quota, "error": null})
+            )
+            .contains("other work kept 1.2 of 1.5 CPUs busy while it measured, so"),
         );
     }
 }

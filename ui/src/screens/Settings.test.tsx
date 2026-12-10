@@ -192,15 +192,52 @@ test("a calibration on a busy machine that was not kept says why", async () => {
     timed: 0,
     failed: [],
     other_work: { busy_cpus: 11.46, cpus: 12, busy: true },
-    error: "this calibration was not kept: the one made earlier on an idle machine stays",
+    error:
+      "other work kept 11.5 of 12 CPUs busy while it measured, so this calibration (speed " +
+      "factor 0.70) was not kept: the one made earlier on an idle machine (speed factor 1.25) stays",
   });
   calibration.close();
   expect((await screen.findByRole("alert")).textContent).toBe(
-    "The machine was not calibrated: this calibration was not kept: the one made earlier on an " +
-      "idle machine stays. Other work kept 11.5 of 12 CPUs busy while it measured.",
+    "The machine was not calibrated: other work kept 11.5 of 12 CPUs busy while it measured, so " +
+      "this calibration (speed factor 0.70) was not kept: the one made earlier on an idle machine " +
+      "(speed factor 1.25) stays",
   );
-  // The earlier one is still the machine's speed.
+  // Said once, and the earlier one is still the machine's speed.
+  expect(screen.getAllByText(BUSY)).toHaveLength(1);
   expect(screen.getByText(/1\.25×/)).toBeTruthy();
+});
+
+test("a busy calibration that was kept is warned of once", async () => {
+  const mock = createMockApi();
+  const calibration = heldCalibration(mock);
+  open(mock);
+  await loaded();
+  fireEvent.click(recalibrate());
+  await waitFor(() => expect(mock.requests).toContain("POST /api/machine/calibration"));
+  const other_work = { busy_cpus: 1.2, cpus: 1.5, busy: true };
+  // As the server stores it, with nothing better to keep.
+  mock.data.machine.calibration = {
+    speed_factor: 0.7,
+    calibrated_at: 0,
+    current: true,
+    other_work,
+  };
+  calibration.send({
+    event: "finished",
+    outcome: "calibrated",
+    speed_factor: 0.7,
+    timed: 3,
+    failed: [],
+    other_work,
+    error: null,
+  });
+  calibration.close();
+  expect(await screen.findByText("Calibrated: 3 problems timed.")).toBeTruthy();
+  expect(await screen.findByText(/0\.70×/)).toBeTruthy();
+  expect(screen.getAllByText(BUSY).map((warning) => warning.textContent)).toEqual([
+    "Other work kept 1.2 of 1.5 CPUs busy while it measured, so it is likely slower than this " +
+      "machine. It is measured again at the next start; or Recalibrate when the machine is idle.",
+  ]);
 });
 
 test("Recalibrate calls the calibration route and shows the new speed", async () => {
@@ -243,10 +280,6 @@ test("a calibration's progress is shown while it runs, then what could not be ti
   });
   calibration.close();
   expect(await screen.findByText("Calibrated: 1 problem timed.")).toBeTruthy();
-  // Kept, as there was nothing better, and said to be slower than the machine.
-  expect(
-    screen.getByText(/Other work kept 9\.0 of 12 CPUs busy while it measured, so/),
-  ).toBeTruthy();
   expect(screen.getByText("3sum").parentElement?.textContent).toBe("3sum: the reference crashed");
   expect(recalibrate().disabled).toBe(false);
 });

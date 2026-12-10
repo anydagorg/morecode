@@ -64,7 +64,8 @@ fn with_other_work(calibration: Calibration, busy_cpus: f64) -> Calibration {
     Calibration {
         other_work: Some(OtherWork {
             busy_cpus,
-            cpus: 12,
+            cpus: 12.0,
+            own_cpus: 0.65,
         }),
         ..calibration
     }
@@ -185,7 +186,7 @@ async fn a_busy_calibration_is_redone_at_the_next_start_and_never_replaces_an_id
     assert_eq!(calibration["current"], true);
     assert_eq!(
         calibration["other_work"],
-        json!({"busy_cpus": 11.5, "cpus": 12, "busy": true})
+        json!({"busy_cpus": 11.5, "cpus": 12.0, "busy": true})
     );
     let server = server.restart();
     assert!(start_up(&server).await, "made while the machine was busy");

@@ -169,8 +169,8 @@ shown against the machine they apply to.
   `GET /api/machine`, or that the machine was never calibrated, with a warning when it is not
   `current` and another when `other_work.busy` says it was made on a busy machine. Recalibrate
   follows `POST /api/machine/calibration` ([api.md](api.md#calibration)), shows each step and how
-  it ended (with the problems that were not timed, and the busy machine, kept or not), and reads
-  the machine again. Leaving the screen stops reading; the calibration goes on.
+  it ended (with the problems that were not timed, or why it was not kept), and reads the machine
+  again; a busy calibration that was kept is then warned of once, in the rows. Leaving the screen stops reading; the calibration goes on.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
 

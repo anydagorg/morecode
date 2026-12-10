@@ -89,9 +89,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
   never calibrated: `speed_factor` (1 is the machine the limits were designed on, 2 one twice as
   fast), `calibrated_at` (milliseconds since the Unix epoch), `current`, `false` when it was
   measured with another runtime, processor or sandbox (the next start redoes it), and `other_work`
-  (`busy_cpus` of `cpus`, and `busy` when that was more than half of them: the next start redoes
-  it too; `null` where the machine cannot say). The route only reads; it never starts a
-  calibration.
+  (`busy_cpus` of `cpus`, the CPUs MoreCode may use or its CPU quota, and `busy` when that was more
+  than 60% of what the calibration's own runs left of them: the next start redoes it too; `null`
+  where the machine cannot say). The route only reads; it never starts a calibration.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
@@ -160,8 +160,9 @@ lists and saves the result; a cancelled or failed one saves nothing. There is **
 or running: asking again follows it.
 
 A calibration made while other work kept the machine busy ([judge.md](judge.md#on-a-busy-machine))
-is saved only when there is no current calibration made on an idle machine to keep instead; it then
-ends `busy` and saves nothing. Kept, it is redone at the next start.
+is saved only when there is no current calibration made on an idle machine to keep instead; when
+there is, it ends `busy` and saves nothing. So does one made beside noticeable other work that reads
+more than 15% slower than that one. A busy one that was kept is redone at the next start.
 
 - **At start-up**, when there is no stored calibration, it is from another machine, runtime or
   sandbox, or it was made on a busy machine (`AppState::calibrate_if_needed`). It is queued before the first request is taken, so a
@@ -169,8 +170,8 @@ ends `busy` and saves nothing. Kept, it is redone at the next start.
   job id, and shows in `/api/machine`'s `load`.
 - **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
   `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
-  benchmark) and one `finished` (`outcome` `calibrated`, `busy` (measured on a busy machine and not
-  kept), `cancelled` or `failed`, `speed_factor` as measured, `timed`, `failed` with each untimed
+  benchmark) and one `finished` (`outcome` `calibrated`, `busy` (measured on a busy machine, or
+  beside other work and markedly slower, and not kept: `error` says which), `cancelled` or `failed`, `speed_factor` as measured, `timed`, `failed` with each untimed
   problem's `slug` and `reason`, `other_work` as in `GET /api/machine`, `error`). Each reader gets the
   state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
   the calibration.

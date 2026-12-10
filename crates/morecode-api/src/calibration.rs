@@ -13,7 +13,7 @@ use morecode_core::calibration;
 use morecode_core::scheduler::RunContext;
 use morecode_judge::Judge;
 use morecode_judge::calibration::{
-    self as measured, Calibration, CalibrationError, Progress, Step,
+    self as measured, Calibration, CalibrationError, NotKept, Progress, Step,
 };
 use morecode_judge::pack::Problem;
 use morecode_judge::pipeline::{CancelFn, Control};
@@ -45,11 +45,13 @@ pub struct OtherWork {
     /// How many CPUs work other than the calibration's own runs kept busy, on average, while
     /// those runs ran.
     pub busy_cpus: f64,
-    /// The CPUs of the machine.
-    pub cpus: u32,
-    /// Whether that made the machine busy: more than half of its CPUs. Such a calibration is
-    /// likely slower than the machine, so its time limits are looser than they should be. It is
-    /// measured again at the next start, and it never replaces one made on an idle machine.
+    /// The CPUs MoreCode may use: those it may run on, or its cgroup's CPU quota where that is
+    /// less (1.5 for `docker run --cpus=1.5`).
+    pub cpus: f64,
+    /// Whether that made the machine busy: other work kept more than 60% of what the
+    /// calibration's own runs left of those CPUs busy. Such a calibration is likely slower than
+    /// the machine, so its time limits are looser than they should be. It is measured again at
+    /// the next start, and it never replaces one made on an idle machine.
     pub busy: bool,
 }
 
@@ -88,8 +90,9 @@ pub enum CalibrationOutcome {
     /// Measured and kept. `other_work` says whether the machine was busy meanwhile: kept then
     /// only because there was no calibration made on an idle machine to keep instead.
     Calibrated,
-    /// Measured while other work kept the machine busy, and not kept: the calibration made
-    /// earlier on an idle machine stays.
+    /// Measured while other work kept the machine busy, or beside noticeable other work and
+    /// markedly slower than the calibration made earlier on an idle machine; not kept: that one
+    /// stays. `error` says which.
     Busy,
     /// Stopped before it was done; nothing was kept.
     Cancelled,
@@ -254,13 +257,6 @@ pub(crate) fn start_if_needed(app: &App) -> Result<bool, ApiError> {
     Ok(true)
 }
 
-/// Whether `new` is kept in place of `earlier`: unless it was made on a busy machine and
-/// `earlier` is a current one made on an idle machine, which says more about this machine.
-fn replaces(new: &Calibration, earlier: Option<&Calibration>) -> bool {
-    !new.busy()
-        || !earlier.is_some_and(|earlier| earlier.is_current(&new.environment) && !earlier.busy())
-}
-
 /// Every problem the catalog lists, and those whose files no longer load.
 fn problems(app: &App) -> (Vec<Problem>, Vec<UntimedProblem>) {
     let catalog = app.catalog();
@@ -326,13 +322,13 @@ fn measure(
     let other_work = new.other_work.map(OtherWork::from);
     let kept = stores
         .with(|store| {
-            let earlier = if new.busy() {
+            let earlier = if new.loaded() {
                 calibration::load(store)?
             } else {
                 None
             };
-            if !replaces(&new, earlier.as_ref()) {
-                return Ok(earlier);
+            if let Err(why) = new.replaces(earlier.as_ref()) {
+                return Ok(earlier.map(|earlier| (why, earlier)));
             }
             calibration::save(store, &new).map(|()| None)
         })
@@ -342,17 +338,13 @@ fn measure(
             CalibrationOutcome::Failed,
             format!("the calibration was not kept: {error}"),
         ),
-        Ok(Some(earlier)) => CalibrationEnd {
+        Ok(Some((why, earlier))) => CalibrationEnd {
             outcome: CalibrationOutcome::Busy,
             speed_factor: Some(new.speed_factor),
             timed: 0,
             failed,
             other_work,
-            error: Some(format!(
-                "other work kept the machine busy, so this calibration (speed factor {:.2}) was \
-                 not kept: the one made earlier on an idle machine (speed factor {:.2}) stays",
-                new.speed_factor, earlier.speed_factor
-            )),
+            error: Some(not_kept(&new, &earlier, why)),
         },
         Ok(None) => CalibrationEnd {
             outcome: CalibrationOutcome::Calibrated,
@@ -365,28 +357,81 @@ fn measure(
     }
 }
 
-fn log(end: &CalibrationEnd) {
-    for problem in &end.failed {
-        eprintln!(
-            "morecode: `{}` has no reference time: {}",
-            problem.slug, problem.reason
-        );
-    }
-    match (&end.error, end.speed_factor) {
-        (Some(error), _) => eprintln!("morecode: {error}"),
-        (None, Some(speed)) => eprintln!(
-            "morecode: calibrated {} problems, speed factor {speed:.2}",
-            end.timed
+/// Why `new` was not kept in place of `earlier`.
+fn not_kept(new: &Calibration, earlier: &Calibration, why: NotKept) -> String {
+    let other = new.other_work.unwrap_or(measured::OtherWork {
+        busy_cpus: 0.0,
+        cpus: 0.0,
+        own_cpus: 0.0,
+    });
+    let beside = format!(
+        "other work kept {:.1} of {} CPUs busy while it measured",
+        other.busy_cpus,
+        cpus(other.cpus)
+    );
+    let stays = format!(
+        "the one made earlier on an idle machine (speed factor {:.2}) stays",
+        earlier.speed_factor
+    );
+    match why {
+        NotKept::Busy => format!(
+            "{beside}, so this calibration (speed factor {:.2}) was not kept: {stays}",
+            new.speed_factor
         ),
+        NotKept::Slower => format!(
+            "{beside}, and this calibration (speed factor {:.2}) reads {:.0}% slower than the \
+             earlier one, so it was not kept: {stays}",
+            new.speed_factor,
+            (1.0 - new.speed_factor / earlier.speed_factor) * 100.0
+        ),
+    }
+}
+
+/// A count of CPUs as people write it: 12, or 1.5 under a quota.
+pub(crate) fn cpus(cpus: f64) -> String {
+    let rounded = (cpus * 10.0).round() / 10.0;
+    format!("{rounded}")
+}
+
+fn log(end: &CalibrationEnd) {
+    for line in log_lines(end) {
+        eprintln!("morecode: {line}");
+    }
+}
+
+/// What the server's log says of a calibration that ended.
+fn log_lines(end: &CalibrationEnd) -> Vec<String> {
+    let mut lines: Vec<String> = end
+        .failed
+        .iter()
+        .map(|problem| {
+            format!(
+                "`{}` has no reference time: {}",
+                problem.slug, problem.reason
+            )
+        })
+        .collect();
+    match (&end.error, end.speed_factor) {
+        (Some(error), _) => lines.push(error.clone()),
+        (None, Some(speed)) => lines.push(format!(
+            "calibrated {} problems, speed factor {speed:.2}",
+            end.timed
+        )),
         (None, None) => {}
     }
-    if let Some(other) = end.other_work.filter(|other| other.busy) {
-        eprintln!(
-            "morecode: other work kept {:.1} of {} CPUs busy while it measured; it is measured \
-             again at the next start",
-            other.busy_cpus, other.cpus
-        );
+    // Kept although the machine was busy, as there was nothing better: it is redone. One that
+    // was not kept said so in its error, and the earlier one stays as it is.
+    if end.outcome == CalibrationOutcome::Calibrated
+        && let Some(other) = end.other_work.filter(|other| other.busy)
+    {
+        lines.push(format!(
+            "other work kept {:.1} of {} CPUs busy while it measured; it is measured again at \
+             the next start",
+            other.busy_cpus,
+            cpus(other.cpus)
+        ));
     }
+    lines
 }
 
 /// What a run of `problem` takes its limits and ratio from: its reference time on this machine,
@@ -451,43 +496,65 @@ pub(crate) fn for_run(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use morecode_judge::calibration::Environment;
 
-    fn made(busy_cpus: Option<f64>, runtime: &str) -> Calibration {
+    fn made(busy_cpus: f64, speed_factor: f64) -> Calibration {
         Calibration {
-            environment: Environment {
+            environment: measured::Environment {
                 format: measured::FORMAT,
-                runtime: runtime.to_owned(),
+                runtime: "3.12".to_owned(),
                 cpu: "x86_64 A CPU".to_owned(),
                 sandbox: "rlimits".to_owned(),
             },
             benchmark_ns: 100_000_000,
-            speed_factor: 1.5,
+            speed_factor,
             problems: BTreeMap::new(),
-            other_work: busy_cpus.map(|busy_cpus| measured::OtherWork {
+            other_work: Some(measured::OtherWork {
                 busy_cpus,
-                cpus: 12,
+                cpus: 12.0,
+                own_cpus: 0.65,
             }),
         }
     }
 
     #[test]
-    fn a_busy_calibration_never_replaces_a_current_idle_one() {
-        let idle = made(Some(0.5), "3.12");
-        let unknown = made(None, "3.12");
-        let busy = made(Some(11.5), "3.12");
-        let elsewhere = made(Some(0.5), "3.11");
-        // Made on an idle machine: kept, whatever was there.
-        for earlier in [None, Some(&idle), Some(&busy), Some(&elsewhere)] {
-            assert!(replaces(&idle, earlier));
-            assert!(replaces(&unknown, earlier));
-        }
-        // Made on a busy machine: kept unless an idle one of this machine is there.
-        assert!(!replaces(&busy, Some(&idle)));
-        assert!(!replaces(&busy, Some(&unknown)));
-        assert!(replaces(&busy, None));
-        assert!(replaces(&busy, Some(&made(Some(9.0), "3.12"))));
-        assert!(replaces(&busy, Some(&elsewhere)));
+    fn a_calibration_that_was_not_kept_says_why_and_what_stays() {
+        let idle = made(0.7, 2.0);
+        let busy = not_kept(&made(11.3, 0.77), &idle, NotKept::Busy);
+        assert_eq!(
+            busy,
+            "other work kept 11.3 of 12 CPUs busy while it measured, so this calibration (speed \
+             factor 0.77) was not kept: the one made earlier on an idle machine (speed factor \
+             2.00) stays"
+        );
+        let slower = not_kept(&made(5.2, 1.5), &idle, NotKept::Slower);
+        assert_eq!(
+            slower,
+            "other work kept 5.2 of 12 CPUs busy while it measured, and this calibration (speed \
+             factor 1.50) reads 25% slower than the earlier one, so it was not kept: the one made \
+             earlier on an idle machine (speed factor 2.00) stays"
+        );
+        assert_eq!(cpus(1.5), "1.5");
+        assert_eq!(cpus(2.0), "2");
+    }
+
+    #[test]
+    fn the_log_says_a_busy_calibration_is_redone_only_when_it_was_kept() {
+        let end = |outcome, error: Option<&str>| CalibrationEnd {
+            outcome,
+            speed_factor: Some(0.77),
+            timed: 0,
+            failed: Vec::new(),
+            other_work: made(11.3, 0.77).other_work.map(OtherWork::from),
+            error: error.map(str::to_owned),
+        };
+        let kept = log_lines(&end(CalibrationOutcome::Calibrated, None));
+        assert_eq!(kept.len(), 2, "{kept:?}");
+        assert!(
+            kept[1].ends_with("it is measured again at the next start"),
+            "{kept:?}"
+        );
+        let not_kept = log_lines(&end(CalibrationOutcome::Busy, Some("not kept: 2.00 stays")));
+        assert_eq!(not_kept, ["not kept: 2.00 stays"]);
     }
 
     #[test]

@@ -653,9 +653,12 @@ impl Server {
         description = "Measure the machine's speed again, which sets the time limits, and wait \
                        for it: it runs alone, after the runs before it, and takes a while. Only \
                        needed when verdicts of time limit look wrong. Calibrate while the \
-                       machine is otherwise idle: one made while other work kept it busy is the \
-                       error `machine_busy` and is not kept when an idle one exists, or is kept \
-                       with `other_work.busy` true when none does.",
+                       machine is otherwise idle. When a calibration made earlier on an idle \
+                       machine exists, one made while other work kept the machine busy, or one \
+                       that reads markedly slower beside other work, is not kept: the answer is \
+                       the error `machine_busy`, and the earlier one stays. When none exists, a \
+                       busy one is kept: the answer is a success with `other_work.busy` true, \
+                       and it is measured again at the next start.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,

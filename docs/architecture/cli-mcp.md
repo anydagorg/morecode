@@ -89,9 +89,9 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
   leading byte order mark is not a column. Finding something is still exit code 0.
 - `calibrate` follows the calibration's [stream](api.md#calibration), or the one already going:
   each step on stderr (`timing 3/18: two-sum`, after the benchmark of the machine), then the
-  outcome, the speed factor, what other work kept busy when that made the machine busy, and any
-  problem left without a reference time on stdout. A calibration on a busy machine that was not
-  kept (`busy`) is exit code 1, like any outcome but `calibrated`. Ctrl-C ends
+  outcome, the speed factor, why it was not kept or, kept on a busy machine, what other work kept
+  busy, and any problem left without a reference time on stdout. A calibration that was not kept
+  (`busy`) is exit code 1, like any outcome but `calibrated`. Ctrl-C ends
   the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
@@ -183,8 +183,9 @@ another.
 - `get_progress` lists only the problems started, starred or timed; the counts cover all.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
-- `calibrate_machine` waits for the `finished` event and answers it; `busy` (made on a busy machine
-  and not kept) is an error `machine_busy`, and any other outcome but `calibrated` an error
+- `calibrate_machine` waits for the `finished` event and answers it; `busy` (made on a busy machine,
+  or beside other work and markedly slower, and not kept) is an error `machine_busy`, and any other
+  outcome but `calibrated` an error
   `not_calibrated`, each with the event as its message.
 - `check_pack` takes a relative `path` from the MCP server's working directory.
 

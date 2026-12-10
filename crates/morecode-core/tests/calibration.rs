@@ -63,7 +63,8 @@ fn what_other_work_did_is_kept_with_the_calibration() {
     let busy = Calibration {
         other_work: Some(OtherWork {
             busy_cpus: 11.5,
-            cpus: 12,
+            cpus: 12.0,
+            own_cpus: 0.65,
         }),
         ..measured(0.7, &[("two-sum", 10)])
     };
