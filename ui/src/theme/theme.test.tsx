@@ -74,11 +74,12 @@ describe("theme.json to --mc-* variables", () => {
   });
 
   test("after any run of switches, only the last theme's variables remain", () => {
+    root().style.setProperty("--other", "1"); // not a theme's, so no switch removes it
     fc.assert(
       fc.property(fc.array(fc.constantFrom(...themes), { minLength: 1, maxLength: 3 }), (run) => {
         for (const theme of run) applyTheme(theme);
         const last = run[run.length - 1] ?? paper;
-        root().style.setProperty("--other", "1");
+        expect(root().style.getPropertyValue("--other")).toBe("1");
         expect(root().dataset.theme).toBe(last.name);
         expect([...onScreen().keys()].sort()).toEqual([...themeVars(last).keys()].sort());
         expect(onScreen().get("--mc-color-ink")).toBe(last.color.ink);
