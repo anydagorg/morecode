@@ -1,0 +1,10 @@
+# The pinned runtime that scripts/fetch-runtime.sh downloads (D4). One artifact per line:
+#
+#   component  arch  version  sha256  url
+#
+# python: python-build-standalone, install_only. Checksums from the release's SHA256SUMS file.
+# ruff:   the static musl build. Checksums from the release's sha256.sum file.
+python x86_64  3.12.16+20261208 806a07aa04d11dc3d630be26c1b17b282a87b306044dd5c21adaea0a43f05998 https://github.com/astral-sh/python-build-standalone/releases/download/20261208/cpython-3.12.16%2B20261208-x86_64-unknown-linux-gnu-install_only.tar.gz
+python aarch64 3.12.16+20261208 6726c9862595a65f3747d0fee00c94a4be6c2279a594cd164805bca3b8d25dea https://github.com/astral-sh/python-build-standalone/releases/download/20261208/cpython-3.12.16%2B20261208-aarch64-unknown-linux-gnu-install_only.tar.gz
+ruff   x86_64  0.17.6 3c8d5a4264558df8b1587ce32409b658069b6a1ef5bfe4d279431eb1db62a183 https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-x86_64-unknown-linux-musl.tar.gz
+ruff   aarch64 0.17.6 dc96feed20df78c9498106cd2483e710a4db8b00b13a75954b2a37bc9f61e65c https://github.com/astral-sh/ruff/releases/download/0.17.6/ruff-aarch64-unknown-linux-musl.tar.gz

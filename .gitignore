@@ -2,7 +2,8 @@ target/
 node_modules/
 dist/
 out/
-runtime/
+/runtime/
+/runtime-*/
 *.local
 .env
 .env.*
