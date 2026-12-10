@@ -212,11 +212,14 @@ fn a_fork_bomb_stays_under_pids_max() {
     let peak = outcome.usage.peak_tasks.expect("pids.peak is read");
     assert!(peak <= 64, "{peak} tasks");
     assert!(peak > 8, "the bomb did fork: {peak} tasks");
+    // bash keeps forking until the wall clock kills it; dash gives up with status 2 when its own
+    // fork fails at the limit. Either way the bomb ended, under the limit.
     assert!(
-        matches!(outcome.ending, Ending::TimeLimit(_)),
+        matches!(outcome.ending, Ending::TimeLimit(_) | Ending::Exited(2)),
         "{:?}",
         outcome.ending
     );
+    assert!(outcome.usage.wall_time < Duration::from_secs(10));
 }
 
 #[test]
