@@ -85,6 +85,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
+- `GET /api/machine`: `calibration` is the stored [calibration](#calibration), `null` on a machine
+  never calibrated: `speed_factor` (1 is the machine the limits were designed on, 2 one twice as
+  fast), `calibrated_at` (milliseconds since the Unix epoch) and `current`, `false` when it was
+  measured with another runtime, processor or sandbox (the next start redoes it). The route only
+  reads; it never starts a calibration.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
@@ -175,8 +180,9 @@ A `Store` is one SQLite connection (`Send`, not `Sync`) and its calls block, so 
 one. `AppState::blocking` moves the work to tokio's blocking pool, where `App::store` lends it an
 idle connection (opening one if none is, keeping at most 4 afterwards). WAL lets them read while one
 writes. A run's thread records its result the same way. The catalog is behind a `RwLock`, written
-only when a problem is created. The judge is only ever called inside a scheduler job, on that job's
-thread.
+only when a problem is created. The judge runs code only inside a scheduler job, on that job's
+thread; asking what this machine is (`Judge::environment`, which starts the bundled Python the first
+time) is the one thing done outside one.
 
 Nothing watches the packs on disk: files edited by hand show on the next read of the problem, but a
 new or renamed problem, or a changed title, appears in the list after a restart.

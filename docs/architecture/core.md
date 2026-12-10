@@ -247,6 +247,10 @@ reads one back, with or without a machine calibration. Times of problems a save 
 left: each says what it was measured on, so a stale one is never used. These two kinds of key are
 not user settings: a settings door shows and sets only its own keys.
 
+`latest(store)` is the machine's part without the reference times, with when `save` wrote it
+(the `calibration` row's `updated_at`; timing one problem does not move it). `GET /api/machine`
+answers from it.
+
 When to calibrate, and what a run takes from it, is the server's:
 [`api.md`](api.md#calibration).
 
