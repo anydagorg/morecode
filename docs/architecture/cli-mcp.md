@@ -5,7 +5,8 @@
 ## Decisions
 
 - **D1.** The CLI and MCP are thin clients of the HTTP routes: they never open the store. They start
-  `serve` in the background when it is not running.
+  `serve` in the background when it is not running, and find it through
+  [`server.json`](api.md#morecode-serve).
 
 ## Parity
 
@@ -42,7 +43,7 @@ changes the entry in the same pull request.
 
 | Door | Registry | How to register |
 |---|---|---|
-| `rest` | `morecode_api::routes()` in `crates/morecode-api/src/lib.rs` | add `METHOD /path`, spelled as in `parity.json`. Return the list from the same declaration that builds the router, so a listed route is a served one. |
+| `rest` | `morecode_api::routes()` in `crates/morecode-api/src/lib.rs` | nothing to list by hand: add the handler with its `#[utoipa::path]` to `routes::router()`, which builds the server and the list from it ([`api.md`](api.md#one-declaration)). |
 | `cli` | `morecode::cli::commands()` in `crates/morecode/src/cli.rs` | nothing to do: it is read from the clap tree, so add the subcommand to `Cli`. Hidden commands do not count. |
 | `mcp` | `morecode::mcp::tools()` in `crates/morecode/src/mcp.rs` | return the tool's name, taken from the same list the server serves. |
 

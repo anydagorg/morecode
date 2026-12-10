@@ -36,6 +36,8 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 | `scripts/secrets.sh` | gitleaks over the history of the checked-out commit (needs `gitleaks` on `PATH`) |
 | `cargo build` / `cargo test --workspace` | Build and test the Rust workspace; the toolchain is pinned in `rust-toolchain.toml` |
 | `cargo run -p morecode -- --version` | Run the binary |
+| `cargo run -p morecode -- serve` | Run the server, with the UI if `ui/dist` is built; it prints the address to open |
+| `MORECODE_UPDATE_OPENAPI=1 cargo test -p morecode-api --test openapi` | Regenerate `docs/api/openapi.json` after changing a route or its types, then `npm run gen:api` |
 | `cargo fmt --all` | Format the Rust code |
 | `cd ui && npm ci` | Install the UI's dependencies; the Node version is in `.nvmrc` |
 | `cd ui && npm run dev` / `build` | Vite dev server / production build into `ui/dist` |
