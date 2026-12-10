@@ -751,7 +751,9 @@ off the latency what the thread watching the payload spent runnable but not runn
 number of its `/proc/thread-self/schedstat`); a sleep, a block or the judge's own work is not such
 a wait, so a late kill still fails (`a_late_cancel_is_over_the_budget`). The killed payload also
 waits for a CPU to die, which cannot be read once it is gone, so a cancel still over 200 ms is
-measured again, twice at most, and only while the load average is over the number of CPUs.
+measured again, twice at most, and only after a try during which less than one CPU was idle on
+average (`/proc/stat`, which unlike the load average does not lag behind a build that has just
+started). Neither excuses a cancel that takes 2 s: that fails on any machine.
 
 `Control::cores` pins every process of the run to those CPU ids (`Job::cores`,
 `sched_setaffinity` in the child, inherited through `systemd-run`, the keeper and bubblewrap).

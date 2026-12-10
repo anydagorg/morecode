@@ -514,9 +514,14 @@ fn a_large_result_is_judged_in_bounded_time() {
 ///   (`a_late_cancel_is_over_the_budget`).
 /// - The killed payload needs a CPU to die too, and it is gone before it can be asked how long it
 ///   waited: with five busy processes a CPU a cancel took 0.8 s while its watcher waited 1 ms. So
-///   a cancel over the budget is measured again, twice at most, and only while the load average is
-///   over the number of CPUs ([`assert_cancels_in_budget`]).
+///   a cancel over the budget is measured again, twice at most, and only after a try during which
+///   the machine had no CPU to spare ([`assert_cancels_in_budget`]).
+///
+/// Neither excuses a cancel that takes [`CANCEL_CEILING`].
 const CANCEL_BUDGET: Duration = Duration::from_millis(200);
+
+/// A cancel that takes this long fails, however long its watcher waited for a CPU.
+const CANCEL_CEILING: Duration = Duration::from_secs(2);
 
 /// How long a cancel took to end a run, and how long of that the watching thread waited for a CPU.
 #[derive(Debug)]
@@ -527,7 +532,7 @@ struct Latency {
 
 impl Latency {
     fn in_budget(&self) -> bool {
-        self.took.saturating_sub(self.waited_for_cpu) < CANCEL_BUDGET
+        self.took < CANCEL_CEILING && self.took.saturating_sub(self.waited_for_cpu) < CANCEL_BUDGET
     }
 }
 
@@ -603,29 +608,90 @@ impl Cancel for TimedCancel {
     }
 }
 
-/// Whether more has wanted to run over the last minute than there are CPUs.
-fn oversubscribed() -> bool {
-    let load: Option<f64> = std::fs::read_to_string("/proc/loadavg")
-        .ok()
-        .and_then(|text| text.split_whitespace().next()?.parse().ok());
-    let cpus = std::thread::available_parallelism().map_or(1, usize::from);
-    load.is_some_and(|load| load > cpus as f64)
+/// The time all CPUs have spent so far, in `/proc/stat`'s ticks.
+#[derive(Clone, Copy)]
+struct CpuTime {
+    idle: u64,
+    total: u64,
+    cpus: u64,
+}
+
+impl CpuTime {
+    fn parse(stat: &str) -> Option<Self> {
+        // user, nice, system, idle, iowait, irq, softirq, steal; the guest times that follow are
+        // already in user and nice.
+        let fields: Vec<u64> = stat
+            .lines()
+            .next()?
+            .split_whitespace()
+            .skip(1)
+            .take(8)
+            .map(|field| field.parse().ok())
+            .collect::<Option<_>>()?;
+        let [_, _, _, idle, iowait, _, _, _] = fields[..] else {
+            return None;
+        };
+        let cpus = stat.lines().skip(1).filter(|l| l.starts_with("cpu"));
+        Some(Self {
+            idle: idle + iowait,
+            total: fields.iter().sum(),
+            cpus: cpus.count() as u64,
+        })
+    }
+
+    fn now() -> Option<Self> {
+        Self::parse(&std::fs::read_to_string("/proc/stat").ok()?)
+    }
+
+    /// Whether less than one CPU was idle, on average, from `start` to here.
+    fn no_cpu_to_spare_since(self, start: Self) -> bool {
+        let idle = self.idle.saturating_sub(start.idle);
+        idle * self.cpus < self.total.saturating_sub(start.total)
+    }
 }
 
 /// Holds a cancel to [`CANCEL_BUDGET`]: at once on a machine with a CPU to spare, and in one of
-/// three tries on an oversubscribed one.
+/// three tries on one without.
 fn assert_cancels_in_budget(what: &str, mut cancel: impl FnMut() -> Latency) {
     for attempt in 1.. {
+        let start = CpuTime::now();
         let latency = cancel();
+        let busy = start
+            .zip(CpuTime::now())
+            .is_some_and(|(start, end)| end.no_cpu_to_spare_since(start));
         say(&format!("{what}: a cancel ended the run: {latency:?}"));
         if latency.in_budget() {
             return;
         }
         assert!(
-            attempt < 3 && oversubscribed(),
-            "{what}: cancelling, try {attempt}: {latency:?}"
+            attempt < 3 && busy,
+            "{what}: cancelling, try {attempt}, no CPU to spare: {busy}: {latency:?}"
         );
     }
+}
+
+#[test]
+#[should_panic(expected = "cancelling, try")]
+fn a_cancel_that_takes_seconds_fails_however_loaded() {
+    // Nearly all of it a wait for a CPU, and still too long.
+    assert_cancels_in_budget("made up", || Latency {
+        took: CANCEL_CEILING,
+        waited_for_cpu: CANCEL_CEILING - Duration::from_millis(1),
+    });
+}
+
+#[test]
+fn a_cpu_is_to_spare_while_one_is_idle_on_average() {
+    // Four CPUs. The guest column (70) is not counted, and waiting for I/O is idle.
+    let at = |idle: u64, iowait: u64, user: u64| {
+        let stat = format!(
+            "cpu  {user} 0 0 {idle} {iowait} 0 0 0 70 0\ncpu0 1\ncpu1 1\ncpu2 1\ncpu3 1\nintr 1\n"
+        );
+        CpuTime::parse(&stat).unwrap()
+    };
+    let start = at(0, 0, 0);
+    assert!(!at(60, 40, 300).no_cpu_to_spare_since(start));
+    assert!(at(59, 40, 301).no_cpu_to_spare_since(start));
 }
 
 /// Cancels a run whose results are a backlog of 1 MiB lines, as its first case is reported.
