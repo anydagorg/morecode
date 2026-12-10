@@ -171,7 +171,8 @@ shown against the machine they apply to.
   `current`. Recalibrate follows `POST /api/machine/calibration` with no body, which measures the
   machine alone ([api.md](api.md#calibration)), shows each step and how it ended (that each problem
   is timed on its next run, or, when it joined a calibration of every reference, how many were
-  timed and which were not), and reads the machine again. Leaving the screen stops reading; the calibration goes on.
+  timed and which were not), and reads the machine again. Leaving the screen stops reading; the
+  calibration goes on.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
 

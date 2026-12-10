@@ -180,8 +180,8 @@ while one of the machine alone is going queues a second one behind it.
 **A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
 time (its first run since the last calibration, or since it or the machine changed) is timed first,
 inside the run's own job, and the time is kept for the next run. Such a timing may share the machine
-with other runs, which only makes its limit more generous until the next calibration. A reference that cannot be timed
-leaves the 10 s ceiling and no ratio, and is tried again by the next run.
+with other runs, which only makes its limit more generous until the next calibration. A reference
+that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
 
 ## The store, and not blocking
 
