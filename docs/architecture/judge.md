@@ -594,6 +594,19 @@ error. CI sets `full` after installing bubblewrap, lifting AppArmor's user-names
 starting a systemd user manager, so `CI passed` exercises every layer but the separate uid, which the
 `package` workflow covers.
 
+A test of the sandbox or the pipeline that bounds a time holds it to `tests/load/mod.rs`'s rule:
+the strict bound when at least one CPU was idle on average while it was measured (`/proc/stat`),
+and always under `MORECODE_REQUIRE_TIME_BUDGETS`, which CI sets; a looser one, still far below what
+a regression takes, only when none was. It passes if one of three tries is in budget. In
+`sandbox.rs` these are:
+
+| Measured | CPU to spare | None |
+|---|---|---|
+| a stop from the caller, from the stop to the end of the run | 1 s | 5 s |
+| an escaped process holding the output, where it is killed | 800 ms | 5 s |
+| the same in rlimits alone, which gives up on the pipes after 1 s | 2.5 s | 8 s |
+| the wall time of a CPU hog that ignores `SIGXCPU` (1 s limit) | 10 s | 40 s |
+
 The separate uid runs only in a container. `docker/test-sandbox.sh <image>` runs these tests, the hostile
 corpus and the pipeline's inside a built [MoreCode image](desktop.md#the-docker-image), as its user with its
 capabilities and as root; the `package` workflow does. To exercise the root case alone, build the
@@ -781,7 +794,7 @@ threads that drain its pipes), and a cancel takes several times that with nothin
 `tests/pipeline.rs` holds a cancel to 200 ms when at least one CPU was idle on average while it was
 measured (`/proc/stat`, which unlike the load average does not lag behind a build that has just
 started), and to 2 s when none was: a cancel that takes seconds fails on any machine. It passes if
-one of three tries is in budget. `MORECODE_REQUIRE_CANCEL_BUDGET` (CI sets it) keeps the 200 ms
+one of three tries is in budget. `MORECODE_REQUIRE_TIME_BUDGETS` (CI sets it) keeps the 200 ms
 however busy the machine looks.
 
 `Control::cores` pins every process of the run to those CPU ids (`Job::cores`,
