@@ -1,0 +1,12 @@
+title = "Search in Rotated Sorted Array"
+difficulty = "Medium"
+topics = ["Binary Search"]
+video = "https://www.youtube.com/watch?v=U8XENwh8Oy8"
+
+[signature]
+method = "search"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+  { name = "target", type = "int" },
+]

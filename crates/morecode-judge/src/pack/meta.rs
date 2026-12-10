@@ -104,6 +104,7 @@ impl Meta {
         if self.design.is_some() || self.round_trip.is_some() {
             self.class_errors(&mut errors);
         }
+        errors.extend(sig.node_errors());
         // What the checker compares: the return value, or a round trip's decoded value. A design
         // problem's results are checked by `class_errors`.
         let decoded;
@@ -191,6 +192,37 @@ impl Meta {
     /// The rules of a design problem (`[design]`) and of a round trip (`[round_trip]`).
     fn class_errors(&self, errors: &mut Vec<String>) {
         let sig = &self.signature;
+        // The harness checks node identity only for a single method's arguments and return, so a
+        // design problem or a round trip refuses the types that carry it, wherever they are.
+        let kind = if self.design.is_some() {
+            "a design problem"
+        } else {
+            "a round trip"
+        };
+        let methods = self.design.iter().flat_map(|d| &d.methods);
+        let typed = sig
+            .params
+            .iter()
+            .map(|p| (format!("parameter `{}`", p.name), &p.ty))
+            .chain(sig.returns.value().map(|ty| ("the return".to_owned(), ty)))
+            .chain(methods.flat_map(|m| {
+                m.params
+                    .iter()
+                    .map(|p| (format!("parameter `{}` of `{}`", p.name, m.name), &p.ty))
+                    .chain(
+                        m.returns
+                            .value()
+                            .map(|ty| (format!("the return of `{}`", m.name), ty)),
+                    )
+            }));
+        for (what, ty) in typed {
+            if ty.carries_identity() {
+                errors.push(format!(
+                    "{what} is `{ty}`, which carries node identity: {kind} takes ListNode and \
+                     TreeNode, not CyclicListNode, RandomListNode, GraphNode or TreeNode in <param>"
+                ));
+            }
+        }
         if let Some(design) = &self.design {
             if self.round_trip.is_some() {
                 errors.push("a problem has `[design]` or `[round_trip]`, not both".to_owned());
@@ -320,6 +352,44 @@ impl Signature {
     /// The parameter with this name.
     pub fn param(&self, name: &str) -> Option<&Param> {
         self.params.iter().find(|p| p.name == name)
+    }
+
+    /// The types of the parameters, then the returned one (unless it is `None`).
+    pub fn types(&self) -> impl Iterator<Item = &ValueType> {
+        self.params
+            .iter()
+            .map(|p| &p.ty)
+            .chain(self.returns.value())
+    }
+
+    /// What is wrong with the node types of this signature: a `TreeNode in <param>` whose
+    /// `<param>` is not a `TreeNode` parameter, and both `RandomListNode` and `GraphNode`, which
+    /// are both `Node` to the solution.
+    fn node_errors(&self) -> Vec<String> {
+        let mut errors = Vec::new();
+        let named = self
+            .params
+            .iter()
+            .map(|p| (format!("parameter `{}`", p.name), &p.ty))
+            .chain(self.returns.value().map(|ty| ("the return".to_owned(), ty)));
+        for (what, ty) in named {
+            if let Some(tree) = ty.node_in()
+                && self.param(tree).is_none_or(|p| p.ty != ValueType::TreeNode)
+            {
+                errors.push(format!(
+                    "{what} is `{ty}`, but `{tree}` is not a TreeNode parameter"
+                ));
+            }
+        }
+        let uses = |node: ValueType| self.types().any(|ty| ty.contains(&node));
+        if uses(ValueType::RandomListNode) && uses(ValueType::GraphNode) {
+            errors.push(
+                "a signature cannot use both RandomListNode and GraphNode: both are the class \
+                 `Node` to the solution"
+                    .to_owned(),
+            );
+        }
+        errors
     }
 }
 
@@ -636,6 +706,106 @@ kind = "unordered"
             errors.contains(&"checker `in-place` needs a None return, not list[int]".to_owned()),
             "{errors:?}"
         );
+    }
+
+    #[test]
+    fn node_types_name_what_they_need() {
+        let text = TWO_SUM
+            .replace("kind = \"unordered\"", "kind = \"exact\"")
+            .replace(
+                r#"returns = "list[int]""#,
+                r#"returns = "TreeNode in nums""#,
+            )
+            .replace(
+                r#"{ name = "target", type = "int" },"#,
+                r#"{ name = "p", type = "TreeNode in root" }, { name = "g", type = "GraphNode" },
+                   { name = "r", type = "list[RandomListNode]" },"#,
+            );
+        let errors = Meta::parse(&text).unwrap().errors();
+        assert_eq!(
+            errors,
+            [
+                "parameter `p` is `TreeNode in root`, but `root` is not a TreeNode parameter",
+                "the return is `TreeNode in nums`, but `nums` is not a TreeNode parameter",
+                "a signature cannot use both RandomListNode and GraphNode: both are the class \
+                 `Node` to the solution",
+            ]
+        );
+        let lca = TWO_SUM
+            .replace("kind = \"unordered\"", "kind = \"exact\"")
+            .replace(
+                r#"returns = "list[int]""#,
+                r#"returns = "TreeNode in root""#,
+            )
+            .replace(
+                r#"{ name = "nums", type = "list[int]" },"#,
+                r#"{ name = "root", type = "TreeNode" },"#,
+            )
+            .replace(
+                r#"{ name = "target", type = "int" },"#,
+                r#"{ name = "p", type = "TreeNode in root" },"#,
+            );
+        let meta = Meta::parse(&lca).unwrap();
+        assert!(meta.errors().is_empty(), "{:?}", meta.errors());
+        assert_eq!(
+            meta.expected_type(),
+            Some(&ValueType::NodeIn("root".into()))
+        );
+    }
+
+    #[test]
+    fn design_problems_and_round_trips_refuse_node_identity() {
+        let design = r#"
+title = "Iterator"
+difficulty = "Medium"
+
+[signature]
+class = "Iterator"
+method = "__init__"
+params = [{ name = "root", type = "TreeNode" }, { name = "start", type = "TreeNode in root" }]
+returns = "None"
+
+[design]
+methods = [
+  { name = "add", params = [{ name = "graph", type = "GraphNode" }], returns = "None" },
+  { name = "chain", returns = "list[CyclicListNode]" },
+  { name = "plain", params = [{ name = "head", type = "ListNode" }], returns = "TreeNode" },
+]
+"#;
+        let errors = Meta::parse(design).unwrap().errors();
+        let why = "which carries node identity: a design problem takes ListNode and TreeNode, not \
+                   CyclicListNode, RandomListNode, GraphNode or TreeNode in <param>";
+        assert_eq!(
+            errors,
+            [
+                format!("parameter `start` is `TreeNode in root`, {why}"),
+                format!("parameter `graph` of `add` is `GraphNode`, {why}"),
+                format!("the return of `chain` is `list[CyclicListNode]`, {why}"),
+            ]
+        );
+        let round_trip = r#"
+title = "Codec"
+difficulty = "Hard"
+
+[signature]
+class = "Codec"
+method = "serialize"
+params = [{ name = "head", type = "RandomListNode" }]
+returns = "str"
+
+[round_trip]
+decode = "deserialize"
+"#;
+        assert_eq!(
+            Meta::parse(round_trip).unwrap().errors(),
+            [
+                "parameter `head` is `RandomListNode`, which carries node identity: a round trip \
+                 takes ListNode and TreeNode, not CyclicListNode, RandomListNode, GraphNode or \
+                 TreeNode in <param>"
+            ]
+        );
+        let tree = round_trip.replace("RandomListNode", "TreeNode");
+        assert!(Meta::parse(&tree).unwrap().errors().is_empty());
     }
 
     #[test]

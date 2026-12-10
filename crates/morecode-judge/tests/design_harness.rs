@@ -70,8 +70,14 @@ fn judged(problem: &Problem, solution: &str) -> Vec<Option<String>> {
         .iter()
         .zip(&problem.cases)
         .map(|(result, case)| match &result.outcome {
-            Outcome::Ok { output, after } => {
+            Outcome::Ok {
+                output,
+                after,
+                rejected,
+            } => {
                 assert_eq!(after, &None);
+                // Node identity is never checked in a design problem or a round trip.
+                assert_eq!(rejected, &None);
                 let observed = Observed { output, after: &[] };
                 match check::check(problem, case, observed, &NoScripts).unwrap() {
                     Verdict::Pass => None,

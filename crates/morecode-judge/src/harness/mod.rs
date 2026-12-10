@@ -107,11 +107,12 @@ impl Harness {
 
     /// The text of `harness.py`.
     pub fn script(&self) -> String {
+        let sig = &self.signature;
         let spec = json!({
-            "class": self.signature.class,
-            "method": self.signature.method,
-            "params": self.signature.params.iter().map(|p| type_spec(&p.ty)).collect::<Vec<_>>(),
-            "returns": return_spec(&self.signature.returns),
+            "class": sig.class,
+            "method": sig.method,
+            "params": sig.params.iter().map(|p| type_spec(&p.ty, sig)).collect::<Vec<_>>(),
+            "returns": return_spec(&sig.returns, sig),
             "after": self.report_after,
             "design": self.design.as_ref().map(|design| {
                 design
@@ -119,8 +120,8 @@ impl Harness {
                     .iter()
                     .map(|m| {
                         let spec = json!({
-                            "params": m.params.iter().map(|p| type_spec(&p.ty)).collect::<Vec<_>>(),
-                            "returns": return_spec(&m.returns),
+                            "params": m.params.iter().map(|p| type_spec(&p.ty, sig)).collect::<Vec<_>>(),
+                            "returns": return_spec(&m.returns, sig),
                         });
                         (m.name.clone(), spec)
                     })
@@ -189,17 +190,21 @@ impl Harness {
 }
 
 /// A return type as the harness reads it: a type, or `null` for `None`.
-fn return_spec(returns: &ReturnType) -> Json {
+fn return_spec(returns: &ReturnType, signature: &Signature) -> Json {
     match returns {
         ReturnType::None => Json::Null,
-        ReturnType::Value(ty) => type_spec(ty),
+        ReturnType::Value(ty) => type_spec(ty, signature),
     }
 }
 
-/// A type as the harness reads it: `"int"`, …, `"TreeNode"`, or `{"list": <type>}`.
-fn type_spec(ty: &ValueType) -> Json {
+/// A type as the harness reads it: `"int"`, …, `"GraphNode"`, `{"list": <type>}`, or
+/// `{"node_in": <index>}` for `TreeNode in <param>`, `<index>` being the parameter's position.
+fn type_spec(ty: &ValueType, signature: &Signature) -> Json {
     match ty {
-        ValueType::List(item) => json!({ "list": type_spec(item) }),
+        ValueType::List(item) => json!({ "list": type_spec(item, signature) }),
+        ValueType::NodeIn(tree) => {
+            json!({ "node_in": signature.params.iter().position(|p| p.name == *tree) })
+        }
         other => Json::String(other.to_string()),
     }
 }

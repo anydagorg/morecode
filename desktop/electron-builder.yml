@@ -14,15 +14,15 @@ toolsets:
 files:
   - dist
   - package.json
-# The server, the bundled Python and ruff, and the starter pack, side by side in the resources
+# The server, the bundled Python and ruff, and every pack, side by side in the resources
 # directory, where the binary looks for them. Copied whole: the runtime's `__pycache__` too.
 extraResources:
   - from: ${env.MORECODE_PACKAGE_BIN}
     to: morecode
   - from: ../runtime
     to: runtime
-  - from: ../packs/starter
-    to: packs/starter
+  - from: ../packs
+    to: packs
   - from: ../LICENSE
     to: LICENSE
   # The window's icon (BrowserWindow `icon`), read from the resources directory: outside the asar.

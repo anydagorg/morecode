@@ -1,0 +1,1 @@
+{"args": ["aaababbababababbabbb", ".*a*b*.*a*b*.*ab*.."], "expected": true}

@@ -1,0 +1,1 @@
+{"args": ["teststring", "te*t*st*ring"], "expected": false}

@@ -1,0 +1,12 @@
+title = "Remove Nth Node From End of List"
+difficulty = "Medium"
+topics = ["Linked List"]
+video = "https://www.youtube.com/watch?v=XVuQxVej6y8"
+
+[signature]
+method = "removeNthFromEnd"
+returns = "ListNode"
+params = [
+  { name = "head", type = "ListNode" },
+  { name = "n", type = "int" },
+]

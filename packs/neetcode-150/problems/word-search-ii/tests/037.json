@@ -1,0 +1,1 @@
+{"args": [[["x", "y", "z", "w"], ["x", "y", "z", "w"], ["x", "y", "z", "w"], ["x", "y", "z", "w"]], ["xyzz", "xwyz", "wxzy", "zywx", "zwxy", "zyxw", "yxwz", "wyxz"]], "expected": ["xyzz"]}

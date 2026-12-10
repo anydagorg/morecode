@@ -1,0 +1,11 @@
+title = "Binary Tree Level Order Traversal"
+difficulty = "Medium"
+topics = ["Trees"]
+video = "https://www.youtube.com/watch?v=6ZnyEApgFYg"
+
+[signature]
+method = "levelOrder"
+returns = "list[list[int]]"
+params = [
+  { name = "root", type = "TreeNode" },
+]
