@@ -28,7 +28,7 @@ use std::os::fd::{AsFd, OwnedFd, RawFd};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::mpsc::{RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
@@ -74,6 +74,10 @@ command -v find >/dev/null && command -v chmod >/dev/null || exit 127
 find "$@" -mindepth 1 -user "$me" -type d -execdir chmod u+rwx {} ';'
 find "$@" -mindepth 1 -user "$me" -delete
 exit 0"#;
+
+/// How long [`SWEEP`] may take, so that a huge or very deep tree does not hold a judge worker. Past
+/// it, what remains stays, as a folder that cannot be removed does.
+const SWEEP_DEADLINE: Duration = Duration::from_secs(30);
 
 /// How long a pipe thread waits before it looks again whether the run is over.
 const POLL_SLICE: Duration = Duration::from_millis(20);
@@ -409,7 +413,7 @@ impl Sandbox {
         job.check(self.bwrap.is_some())?;
         let run_uid = self.applies_uid().then(RunUid::take).transpose()?;
         let user = run_uid.as_ref().map(|run_uid| run_uid.uid);
-        let workdir = RunDir::create(user, &job.files)?;
+        let mut workdir = RunDir::create(user, &job.files)?;
         let filter = seccomp::filter();
 
         let (results, results_writer) = io::pipe()?;
@@ -514,6 +518,9 @@ impl Sandbox {
                 sweep(uid, workdir.path())
             })
             .transpose();
+        if matches!(cleared, Ok(Some(Swept::OutOfTime))) {
+            workdir.leave();
+        }
         stop_feeding.store(true, Ordering::Relaxed);
         if let Some(stdin) = stdin {
             let _ = stdin.join();
@@ -584,6 +591,12 @@ impl RunDir {
 
     fn home(&self) -> &Path {
         self.dir.path()
+    }
+
+    /// Keeps the folder when the run ends: removing it would take as long as the sweep that gave
+    /// up on it.
+    fn leave(&mut self) {
+        self.dir.disable_cleanup(true);
     }
 }
 
@@ -663,10 +676,17 @@ fn clean_stale_runs(temp: &Path) {
     }
 }
 
+/// How [`sweep`] ended.
+enum Swept {
+    Done,
+    /// It was killed at [`SWEEP_DEADLINE`].
+    OutOfTime,
+}
+
 /// Removes the files a run with its own `uid` left in its folder and in [`SHARED_FOLDERS`], so
 /// that no later run finds them and the server can remove the folder. Call it once every process
 /// of the uid is dead.
-fn sweep(uid: u32, run_folder: &Path) -> io::Result<()> {
+fn sweep(uid: u32, run_folder: &Path) -> io::Result<Swept> {
     let mut command = Command::new("/bin/sh");
     command
         .args(["-c", SWEEP, "sh", &uid.to_string()])
@@ -679,14 +699,50 @@ fn sweep(uid: u32, run_folder: &Path) -> io::Result<()> {
         .stdout(Stdio::null())
         .stderr(Stdio::null());
     let mut setup = child::Setup::new(Vec::new())?;
+    // A process group of its own, so that `find` and its `chmod`s can be killed with it.
+    setup.new_session();
     setup.user(uid, uid);
-    let status = child::spawn(command, setup)?.wait()?;
+    let mut child = child::spawn(command, setup)?;
+    let Some(status) = wait_or_kill(&mut child, SWEEP_DEADLINE)? else {
+        return Ok(Swept::OutOfTime);
+    };
     if status.success() {
-        Ok(())
+        Ok(Swept::Done)
     } else {
         Err(io::Error::other(format!(
             "could not clear what uid {uid} left behind ({status})"
         )))
+    }
+}
+
+/// Waits at most `limit` for `child`, which leads a process group of its own. Past it, kills the
+/// group, so that what the child started goes with it, and returns `None`.
+fn wait_or_kill(child: &mut Child, limit: Duration) -> io::Result<Option<ExitStatus>> {
+    let start = Instant::now();
+    let pid = Pid::from_child(child);
+    let pidfd = rustix::process::pidfd_open(pid, rustix::process::PidfdFlags::empty()).ok();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            return Ok(Some(status));
+        }
+        let left = limit.saturating_sub(start.elapsed());
+        if left.is_zero() {
+            // Not reaped yet, so its pid, which is the group's id, cannot have been reused.
+            rustix::process::kill_process_group(pid, Signal::KILL)?;
+            child.wait()?;
+            return Ok(None);
+        }
+        match &pidfd {
+            Some(pidfd) => {
+                let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
+                let timeout = Timespec::try_from(left).unwrap_or(Timespec {
+                    tv_sec: 1,
+                    tv_nsec: 0,
+                });
+                let _ = rustix::event::poll(&mut fds, Some(&timeout));
+            }
+            None => std::thread::sleep(left.min(TICK)),
+        }
     }
 }
 
@@ -1181,6 +1237,33 @@ mod tests {
         clean_stale_runs(temp.path());
         assert!(!stale.exists());
         assert!(live.exists() && unrelated.exists() && other.exists());
+    }
+
+    #[test]
+    fn a_command_past_its_limit_is_killed_with_what_it_started() {
+        let shell = |script: &str| {
+            let mut command = Command::new("/bin/sh");
+            command
+                .args(["-c", script])
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+            let mut setup = child::Setup::new(Vec::new()).unwrap();
+            setup.new_session();
+            child::spawn(command, setup).unwrap()
+        };
+        let mut quick = shell("exit 3");
+        let status = wait_or_kill(&mut quick, Duration::from_secs(60)).unwrap();
+        assert_eq!(status.and_then(|status| status.code()), Some(3));
+
+        let start = Instant::now();
+        let mut slow = shell("sleep 60 & wait");
+        let status = wait_or_kill(&mut slow, Duration::from_millis(200)).unwrap();
+        assert_eq!(status, None);
+        // The pipe closes only once the `sleep` holding it is dead too.
+        let mut said = Vec::new();
+        slow.stdout.take().unwrap().read_to_end(&mut said).unwrap();
+        assert!(start.elapsed() < Duration::from_secs(30));
     }
 
     #[test]
