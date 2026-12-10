@@ -735,28 +735,54 @@ fn a_process_that_escapes_the_session_cannot_hang_the_run() {
     // 1 MiB of input, far more than a pipe holds, and a process that keeps stdin and never reads.
     let stdin = vec![b'x'; 1 << 20];
     for (mode, sandbox) in every_mode("a_process_that_escapes_the_session_cannot_hang_the_run") {
-        let marker = marker(3);
-        let job = sh(r#"setsid sleep "$1" >/dev/null 2>&1 3>&- & exit 0"#)
-            .arg("sh")
-            .arg(&marker)
-            .stdin(stdin.clone())
-            .limits(Limits {
-                wall_time: Duration::from_secs(2),
-                ..Limits::default()
-            });
-        let start = Instant::now();
-        let outcome = run(&sandbox, &job);
-        let took = start.elapsed();
-        assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
-        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
-        let left = sleepers_after(&marker, Duration::from_millis(500));
-        if contains_escapes(&sandbox) {
-            assert_eq!(
-                left,
-                Vec::<i32>::new(),
-                "{mode}: the escaped process survived"
-            );
-        }
+        let contained = contains_escapes(&sandbox);
+        // A run that waits for the escaped process takes its 30 s.
+        Budget::millis(1500, 8000).assert(&format!("{mode}: an escape with the input"), || {
+            let marker = marker(30);
+            // A shell gives `&` a `/dev/null` stdin, so the input goes through descriptor 4. As in
+            // the test below, the shell leaves only once the process has escaped.
+            let script = r#"exec 4<&0
+                setsid sleep "$1" <&4 >/dev/null 2>&1 3>&- 4<&- &
+                while read -r name < /proc/$!/comm && [ "$name" != sleep ]; do :; done"#;
+            let job = sh(script)
+                .arg("sh")
+                .arg(&marker)
+                .stdin(stdin.clone())
+                .limits(Limits {
+                    wall_time: Duration::from_secs(20),
+                    ..Limits::default()
+                });
+            let start = Instant::now();
+            let outcome = run(&sandbox, &job);
+            let took = start.elapsed();
+            assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
+            if contained {
+                // A killed process needs a CPU to go: give it a while.
+                let left = sleepers_after(&marker, Duration::from_secs(10));
+                assert_eq!(
+                    left,
+                    Vec::<i32>::new(),
+                    "{mode}: the escaped process survived"
+                );
+            } else if took < Duration::from_secs(30) {
+                // (After 30 s it has ended by itself, and the budget fails the run.)
+                // `exec` names the process a moment before its command line can be read.
+                let deadline = Instant::now() + Duration::from_secs(10);
+                while sleepers(&marker).is_empty() && Instant::now() < deadline {
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                let input: Vec<_> = sleepers(&marker)
+                    .iter()
+                    .map(|pid| std::fs::read_link(format!("/proc/{pid}/fd/0")).unwrap())
+                    .collect();
+                sleepers_after(&marker, Duration::ZERO);
+                assert!(
+                    matches!(&input[..], [pipe] if pipe.to_string_lossy().starts_with("pipe:")),
+                    "{mode}: no process escaped holding the input: {input:?}"
+                );
+            }
+            took
+        });
     }
 }
 

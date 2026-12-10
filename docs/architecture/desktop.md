@@ -97,9 +97,26 @@ passes, and `scripts/e2e.sh` runs it: it builds the UI, a release binary and the
 binary out with `runtime/` and `packs/` beside it as a package does, and runs the test with **no
 network**, in new user and network namespaces where only loopback is up (a second user namespace
 gives back the same uid, so the sandbox has every layer it has outside). `--no-build` tests what is
-built. CI's `e2e` job (`.github/workflows/e2e.yml`) runs it under xvfb on every pull request and in
-the merge queue. It prints `morecode doctor`'s sandbox level, and in CI anything but `full` fails.
-A machine without the cgroup layer fails step 5, which checks the memory figure.
+built. It prints `morecode doctor`'s sandbox level, and in CI anything but `full` fails. A machine
+without the cgroup layer fails step 5, which checks the memory figure.
+
+The jobs of `.github/workflows/e2e.yml`:
+
+| Job | When | Steps | On what |
+|---|---|---|---|
+| `e2e` | every pull request, the merge queue, pushes to `develop` | 1 to 10 | `scripts/e2e.sh`: the checkout's build, and its own `morecode serve` for step 10; offline, under xvfb |
+| `e2e (AppImage)` | `release/*`, `hotfix/*`, by hand | 1 to 9 | `scripts/e2e.sh --appimage`: the AppImage that `Build the AppImage` made on Ubuntu 22.04, as [`package.yml`](#the-package-workflow) does; offline, under xvfb |
+| `e2e (Docker)` | `release/*`, `hotfix/*`, by hand | 10 | the [image](#the-docker-image) built there, run on port 4400, with `browser.mjs` given the token from its `/data/server.json`; this one has a network |
+
+"By hand" is `gh workflow run e2e.yml --ref <branch>`.
+
+`scripts/e2e.sh --appimage <file>` extracts the AppImage (`--appimage-extract`, as FUSE cannot mount
+inside the test's namespaces) and starts its `AppRun`, as the AppImage itself would, with
+`MORECODE_BIN` unset: the app has to find its own server. Steps 7 and 8 run
+[the AppImage's `morecode`](#from-a-terminal-and-an-mcp-client): the same `AppRun`, with
+`ARGV0=morecode`, which is what the runtime leaves there when the AppImage is run through a link of
+that name (a link to the extracted `AppRun` would not set it, and would open the app). The
+AppImage's own runtime and mount are not tried.
 
 | Script | Steps |
 |---|---|
@@ -125,15 +142,11 @@ verdict, under 300 ms (the median of five, after the calibration). Each is multi
 headless. A failure from the first window on leaves a screenshot in `MORECODE_E2E_ARTIFACTS`, and
 the servers' logs are printed.
 
-**Step 10 against the Docker image** is the `e2e (Docker)` job, on release and hotfix branches only
-(or run by hand, `workflow_dispatch`): it builds the image, runs it on port 4400 and gives
-`browser.mjs` the address the container printed.
-
 ## Packages
 
 `npm run package --prefix desktop` builds the UI, the release binary and the shell, then, with
-electron-builder ([`electron-builder.yml`](../../desktop/electron-builder.yml)), an AppImage and a
-.deb of this machine's architecture in `desktop/out/`. x86_64 and aarch64 are built, each on its own
+electron-builder ([`electron-builder.yml`](../../desktop/electron-builder.yml)), a .deb and an
+AppImage of this machine's architecture in `desktop/out/`. x86_64 and aarch64 are built, each on its own
 architecture. The binary needs the glibc it was built against or later, so build on the oldest
 distribution the packages are for: CI uses Ubuntu 22.04. `MORECODE_PACKAGE_BIN` names a binary built
 elsewhere.
@@ -164,13 +177,65 @@ What the machine needs:
   .deb installs an AppArmor profile instead, and keeps it.
 
 The .deb installs into `/opt/MoreCode/`, with `morecode-desktop` as the command that opens the app.
-Neither package puts the `morecode` CLI on `PATH`.
+
+### From a terminal and an MCP client
+
+Both packages give a `morecode` command: the [CLI and the MCP server](cli-mcp.md), on the same data
+as the app.
+
+**The .deb** has it on `PATH` as soon as it is installed. `/usr/bin/morecode` is a link to
+`/opt/MoreCode/resources/morecode`, and a file of the package:
+
+```sh
+sudo apt install ./MoreCode-*.deb
+morecode --version
+sudo apt remove morecode-desktop    # the app and the command; your data stays
+```
+
+**The AppImage** is the command when it is run by the name `morecode`, and the app by any other name.
+Link it once, from the folder it was downloaded to:
+
+```sh
+chmod +x MoreCode-*.AppImage
+mkdir -p ~/.local/bin
+ln -sf "$PWD"/MoreCode-*.AppImage ~/.local/bin/morecode
+morecode --version
+```
+
+If `morecode` is not found, log out and in once: Ubuntu puts `~/.local/bin` on `PATH` at login, and
+only if the folder exists then. After moving or updating the AppImage, run the `ln` again.
+
+**An MCP client** runs `morecode mcp`
+([adding it to an agent](cli-mcp.md#adding-it-to-an-agent)), with either package:
+
+```sh
+claude mcp add --scope user morecode -- morecode mcp
+```
+
+A client that does not have your `PATH` takes the full path, `/usr/bin/morecode` or
+`/home/<you>/.local/bin/morecode`.
+
+**How the AppImage does it.** Its runtime leaves the name it was run by in `$ARGV0`.
+[`appimage-launcher.sh`](../../desktop/packaging/appimage-launcher.sh) stands where AppRun expects the
+Electron binary, and becomes either `resources/morecode` or that binary. No Electron starts for a
+command, so it needs no display, and standard input, output and the exit code are the binary's own.
+The server that a command starts goes on after it, as with any install, and keeps the image mounted
+until it stops. A server left by a killed app loses the image instead
+([#150](https://github.com/anydagorg/morecode/issues/150)).
+
+**Without FUSE** (no `fusermount3`), set `APPIMAGE_EXTRACT_AND_RUN=1` and `NO_CLEANUP=1`, in the MCP
+client's environment too. The image is then unpacked into `$TMPDIR` and left there (about 550 MB),
+as the server runs from those files. The .deb is the better choice on such a machine.
+
+### Trying them
 
 `desktop/scripts/package-smoke.sh` tries both on a clean Ubuntu 24.04 container with a virtual
 display and no network: the .deb installs, opens its window on the problems, its own server accepts
-Two Sum, and it goes through the rest of the smoke test; the AppImage opens and judges. The container
-has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's own mount is tried
-there.
+Two Sum, and it goes through the rest of the smoke test; the AppImage opens and judges. Then each
+`morecode` (the .deb's, and the link to the AppImage) submits, shows its history and serves MCP
+([`cli-smoke.mjs`](../../desktop/scripts/cli-smoke.mjs)), and `apt remove` must leave no file of the
+.deb's. The container has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's
+own mount is tried there.
 
 ## The Docker image
 

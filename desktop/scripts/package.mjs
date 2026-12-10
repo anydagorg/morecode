@@ -1,12 +1,12 @@
 /*
- * `npm run package`: builds the UI, the release binary and the shell, then the AppImage and the
- * .deb of this machine's architecture, in out/. Extra arguments go to electron-builder.
+ * `npm run package`: builds the UI, the release binary and the shell, then the .deb and the AppImage
+ * of this machine's architecture, in out/. Extra arguments go to electron-builder.
  *
  * The packages run where the binary does, so build them on the oldest distribution they are for.
  * MORECODE_PACKAGE_BIN names a release binary built elsewhere, which is then not built here.
  */
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join, relative, resolve } from "node:path";
 
@@ -41,15 +41,20 @@ if (!binary) {
 rmSync(join(desktop, "dist"), { recursive: true, force: true });
 rmSync(join(desktop, "out"), { recursive: true, force: true });
 run("npm", ["run", "build"], desktop);
-run(
-  "npx",
-  ["electron-builder", "--linux", "--publish", "never", ...process.argv.slice(2)],
-  desktop,
-  {
-    // electron-builder reads it as a path from desktop/, even when it starts with `/`.
-    MORECODE_PACKAGE_BIN: relative(desktop, resolve(root, binary)),
-  },
-);
+
+function electronBuilder(...args) {
+  run(
+    "npx",
+    ["electron-builder", "--linux", ...args, "--publish", "never", ...process.argv.slice(2)],
+    desktop,
+    {
+      // electron-builder reads it as a path from desktop/, even when it starts with `/`.
+      MORECODE_PACKAGE_BIN: relative(desktop, resolve(root, binary)),
+    },
+  );
+}
+
+electronBuilder("deb");
 
 // A source that electron-builder cannot find is only a warning to it.
 const out = join(desktop, "out");
@@ -68,3 +73,10 @@ if (unpacked.length === 0 || missing.length > 0) {
   console.error(`package: incomplete packages, missing: ${missing.join(", ") || "everything"}`);
   process.exit(1);
 }
+
+// The AppImage is the same app but for its launcher, which makes it the CLI too. The .deb is built
+// first, without it: its AppArmor profile is for the Electron binary at morecode-desktop.
+const app = join(out, unpacked[0]);
+renameSync(join(app, "morecode-desktop"), join(app, "morecode-desktop.bin"));
+copyFileSync(join(desktop, "packaging/appimage-launcher.sh"), join(app, "morecode-desktop"));
+electronBuilder("AppImage", "--prepackaged", app);
