@@ -6,9 +6,9 @@
 
 mod pipeline_common;
 
-use std::path::Path;
-use std::sync::OnceLock;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Once, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
 use morecode_judge::Judge;
@@ -501,11 +501,66 @@ fn a_large_result_is_judged_in_bounded_time() {
     say(&format!("a 48 MiB result was judged in {took:?}"));
 }
 
-#[test]
-fn a_cancel_during_a_large_output_ends_the_run_within_200_ms() {
-    let Some(judge) = judge("a_cancel_during_a_large_output_ends_the_run_within_200_ms") else {
-        return;
-    };
+/// How long a cancel may take to end a run on a machine with a CPU to spare.
+const CANCEL_BUDGET: Duration = Duration::from_millis(200);
+
+/// How long a cancel took to end a run, and how much of that the run's own threads spent ready to
+/// run but waiting for a CPU.
+///
+/// The second part is not held against [`CANCEL_BUDGET`]: on an oversubscribed machine (several
+/// builds at once) the thread that has to notice the cancel and kill the payload can wait hundreds
+/// of milliseconds for its turn. The kernel counts that wait for each thread, so exactly it is
+/// taken off. A sleep, a block or work of the judge's own is not a wait for a CPU, so a late kill
+/// still fails, and on an idle machine the budget is the plain 200 ms
+/// (`a_late_cancel_is_over_the_budget`). A retry would let a cancel that is slow now and then pass,
+/// and the load average is a minute's mean that says nothing of these threads.
+///
+/// What is not taken off, the waits of the threads reading the pipes and of the payload's own
+/// processes as they die, has to fit in the budget: with three busy loops a CPU, what was left of
+/// a cancel stayed under 100 ms.
+#[derive(Debug)]
+struct Latency {
+    took: Duration,
+    waited_for_cpu: Duration,
+}
+
+impl Latency {
+    fn in_budget(&self) -> bool {
+        self.took.saturating_sub(self.waited_for_cpu) < CANCEL_BUDGET
+    }
+}
+
+/// The calling thread's `schedstat`, which any thread of this process may read while it lives.
+fn this_threads_schedstat() -> PathBuf {
+    let task = std::fs::read_link("/proc/thread-self").expect("Linux has /proc/thread-self");
+    Path::new("/proc").join(task).join("schedstat")
+}
+
+/// How long a thread has been runnable and not running since it started: the second number of its
+/// `schedstat`. Zero on a kernel that does not count it, which leaves the budget strict.
+fn waited_for_cpu(schedstat: &Path) -> Duration {
+    let nanos = std::fs::read_to_string(schedstat)
+        .ok()
+        .and_then(|stat| stat.split_whitespace().nth(1)?.parse().ok());
+    Duration::from_nanos(nanos.unwrap_or(0))
+}
+
+/// `flag` as a run's cancel, seen only `late` after it is set: zero for the tests of the budget,
+/// more to stand for a kill that comes late. The threads that ask meanwhile sleep or block, so
+/// none of it counts as waiting for a CPU.
+fn seen_late(flag: &AtomicBool, late: Duration) -> CancelFn<impl Fn() -> bool + Sync + '_> {
+    let delayed = Once::new();
+    CancelFn(move || {
+        let set = flag.load(Ordering::SeqCst);
+        if set && !late.is_zero() {
+            delayed.call_once(|| std::thread::sleep(late));
+        }
+        set
+    })
+}
+
+/// Cancels a run whose results are a backlog of 1 MiB lines, as its first case is reported.
+fn cancel_a_large_output(judge: &Judge, late: Duration) -> (Verdict, Latency) {
     // 1 MiB a case, 100 cases: the results come faster than they are judged. The cancel comes
     // as the first case is reported, with the rest of the backlog unjudged.
     let (code, cases) = large_answer(1 << 20, 100);
@@ -518,33 +573,59 @@ fn a_cancel_during_a_large_output_ends_the_run_within_200_ms() {
         cases: &cases,
         limits,
     };
-    let cancel = AtomicBool::new(false);
+    let flag = AtomicBool::new(false);
+    let cancel = seen_late(&flag, late);
     let control = Control {
         cancel: &cancel,
         cores: &[],
     };
-    let mut cancelled_at = None;
+    // Two threads end the run: this one, which kills the payload, and the pipeline's reader,
+    // which reports the cases and, with a backlog, the end.
+    let caller = this_threads_schedstat();
+    let mut cancelled = None;
+    let mut reader_waited = Duration::ZERO;
     let mut reported = 0;
     let summary = judge
-        .run(&request, &control, &mut |event| {
-            if let Event::Case(_) = event {
+        .run(&request, &control, &mut |event| match event {
+            Event::Case(_) => {
                 reported += 1;
-                if cancelled_at.is_none() {
-                    cancelled_at = Some(Instant::now());
-                    cancel.store(true, Ordering::SeqCst);
+                if cancelled.is_none() {
+                    let reader = this_threads_schedstat();
+                    let before = (waited_for_cpu(&caller), waited_for_cpu(&reader));
+                    cancelled = Some((Instant::now(), before, reader));
+                    flag.store(true, Ordering::SeqCst);
                 }
             }
+            Event::Finished(_) => {
+                if let Some((_, (_, before), reader)) = &cancelled
+                    && *reader != caller
+                    && *reader == this_threads_schedstat()
+                {
+                    reader_waited = waited_for_cpu(reader).saturating_sub(*before);
+                }
+            }
+            Event::Started { .. } => {}
         })
         .unwrap();
-    let took = cancelled_at.expect("a case was reported").elapsed();
-    assert_eq!(summary.verdict, Verdict::Cancelled, "{summary:?}");
+    let (cancelled_at, (caller_before, _), _) = cancelled.expect("a case was reported");
+    let latency = Latency {
+        took: cancelled_at.elapsed(),
+        waited_for_cpu: waited_for_cpu(&caller).saturating_sub(caller_before) + reader_waited,
+    };
     assert_eq!(reported, 1);
-    assert!(
-        took < Duration::from_millis(200),
-        "cancelling took {took:?}"
-    );
+    (summary.verdict, latency)
+}
+
+#[test]
+fn a_cancel_during_a_large_output_ends_the_run_within_200_ms() {
+    let Some(judge) = judge("a_cancel_during_a_large_output_ends_the_run_within_200_ms") else {
+        return;
+    };
+    let (verdict, latency) = cancel_a_large_output(judge, Duration::ZERO);
+    assert_eq!(verdict, Verdict::Cancelled);
+    assert!(latency.in_budget(), "cancelling: {latency:?}");
     say(&format!(
-        "a cancel during a large output ended the run in {took:?}"
+        "a cancel during a large output ended the run: {latency:?}"
     ));
 }
 
@@ -826,12 +907,9 @@ fn cancelling_kills_the_run_within_200_ms() {
     let Some(judge) = judge("cancelling_kills_the_run_within_200_ms") else {
         return;
     };
-    let (verdict, took) = cancel_a_loop(judge);
+    let (verdict, latency) = cancel_a_loop(judge, Duration::ZERO);
     assert_eq!(verdict, Verdict::Cancelled);
-    assert!(
-        took < Duration::from_millis(200),
-        "cancelling took {took:?}"
-    );
+    assert!(latency.in_budget(), "cancelling: {latency:?}");
 
     // Cancelled before it starts: nothing runs.
     let cancel = AtomicBool::new(true);
@@ -971,7 +1049,7 @@ fn overhead() {
 
 /// Cancels a run of an endless loop once it is under way; returns the verdict and how long the
 /// cancel took to end the run.
-fn cancel_a_loop(judge: &morecode_judge::Judge) -> (Verdict, Duration) {
+fn cancel_a_loop(judge: &Judge, late: Duration) -> (Verdict, Latency) {
     let code = "class Solution:\n    def twoSum(self, nums, target):\n        while True:\n            pass\n";
     let problem = two_sum();
     let cases = cases();
@@ -980,9 +1058,15 @@ fn cancel_a_loop(judge: &morecode_judge::Judge) -> (Verdict, Duration) {
         wall_time: Duration::from_secs(60),
         memory: 256 << 20,
     };
-    let cancel = AtomicBool::new(false);
-    let (summary, finished_at, cancelled_at) = std::thread::scope(|scope| {
+    let flag = AtomicBool::new(false);
+    let cancel = seen_late(&flag, late);
+    let (send_schedstat, schedstat) = mpsc::channel();
+    std::thread::scope(|scope| {
+        // The thread that runs the judge also watches the payload and kills it; the loop writes
+        // no results, so the pipeline's reader has nothing to do.
         let worker = scope.spawn(|| {
+            let watcher = this_threads_schedstat();
+            send_schedstat.send(watcher.clone()).unwrap();
             let control = Control {
                 cancel: &cancel,
                 cores: &[],
@@ -996,15 +1080,36 @@ fn cancel_a_loop(judge: &morecode_judge::Judge) -> (Verdict, Duration) {
                 limits,
                 &control,
             );
-            (summary, Instant::now())
+            (summary, Instant::now(), waited_for_cpu(&watcher))
         });
+        let watcher = schedstat.recv().unwrap();
         std::thread::sleep(Duration::from_millis(700));
+        let waited_before = waited_for_cpu(&watcher);
         let cancelled_at = Instant::now();
-        cancel.store(true, Ordering::SeqCst);
-        let (summary, finished_at) = worker.join().unwrap();
-        (summary, finished_at, cancelled_at)
-    });
-    (summary.verdict, finished_at - cancelled_at)
+        flag.store(true, Ordering::SeqCst);
+        let (summary, finished_at, waited) = worker.join().unwrap();
+        let latency = Latency {
+            took: finished_at - cancelled_at,
+            waited_for_cpu: waited.saturating_sub(waited_before),
+        };
+        (summary.verdict, latency)
+    })
+}
+
+#[test]
+fn a_late_cancel_is_over_the_budget() {
+    let Some(judge) = judge("a_late_cancel_is_over_the_budget") else {
+        return;
+    };
+    // However loaded the machine, the delay is a sleep, never taken off as a wait for a CPU.
+    let late = CANCEL_BUDGET + Duration::from_millis(100);
+    for (what, (verdict, latency)) in [
+        ("a loop", cancel_a_loop(judge, late)),
+        ("a large output", cancel_a_large_output(judge, late)),
+    ] {
+        assert_eq!(verdict, Verdict::Cancelled, "{what}");
+        assert!(!latency.in_budget(), "{what}: {latency:?}");
+    }
 }
 
 #[test]
@@ -1045,13 +1150,10 @@ fn every_sandbox_mode_judges_alike() {
             &Control::default(),
         );
         assert_eq!(summary.verdict, Verdict::TimeLimit, "{mode}: {events:#?}");
-        let (verdict, took) = cancel_a_loop(&judge);
+        let (verdict, latency) = cancel_a_loop(&judge, Duration::ZERO);
         assert_eq!(verdict, Verdict::Cancelled, "{mode}");
-        assert!(
-            took < Duration::from_millis(200),
-            "{mode}: cancelling took {took:?}"
-        );
-        say(&format!("{mode}: a cancel ended the run in {took:?}"));
+        assert!(latency.in_budget(), "{mode}: cancelling: {latency:?}");
+        say(&format!("{mode}: a cancel ended the run: {latency:?}"));
     }
 }
 
