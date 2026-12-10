@@ -165,6 +165,9 @@ fn meta() -> impl Strategy<Value = Meta> {
                     time_factor: limits.0,
                     memory_mb: limits.1,
                 },
+                // Design problems and round trips: `design_roundtrip.rs`.
+                design: None,
+                round_trip: None,
             },
         )
 }

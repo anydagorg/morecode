@@ -9,6 +9,11 @@
 //!   cases.json      [[arg, arg, …], …]: each case's arguments, canonical JSON
 //! ```
 //!
+//! A design problem's harness ([`Harness::for_design`]) constructs the class with a case's first
+//! arguments and makes the calls of its last one on that instance, and its output is the list of
+//! results; a round trip's ([`Harness::for_round_trip`]) encodes the argument with one instance,
+//! decodes it with another, and its output is what decoding returned.
+//!
 //! In the sandbox, [`Harness::files`] gives those files by name and [`Harness::ARGS`] the bundled
 //! Python's arguments, relative to the box. Without one, [`Harness::prepare`] writes them to a
 //! directory and [`Harness::command`] runs them there. The harness writes one JSON line per case
@@ -27,7 +32,7 @@ use std::process::{Command, Stdio};
 
 use serde_json::{Value as Json, json};
 
-use crate::pack::{Checker, Meta, ReturnType, Signature, ValueType};
+use crate::pack::{Checker, Design, Meta, ReturnType, RoundTrip, Signature, ValueType};
 use crate::runtime::Runtime;
 
 pub use protocol::{
@@ -49,11 +54,14 @@ const TEMPLATE: &str = include_str!("harness.py");
 const PLACEHOLDER: &str = "__MORECODE_SPEC__";
 
 /// What the harness needs to know about a problem: the signature, and whether to report the
-/// arguments after the call.
+/// arguments after the call; for a design problem its methods, and for a round trip its decoding
+/// method.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Harness {
     signature: Signature,
     report_after: bool,
+    design: Option<Design>,
+    round_trip: Option<RoundTrip>,
 }
 
 impl Harness {
@@ -61,7 +69,29 @@ impl Harness {
     /// checker reads them: `in-place` and `custom`.
     pub fn for_problem(meta: &Meta) -> Self {
         let report_after = matches!(meta.checker, Checker::InPlace { .. } | Checker::Custom);
-        Self::new(meta.signature.clone(), report_after)
+        let mut harness = Self::new(meta.signature.clone(), report_after);
+        harness.design = meta.design.clone();
+        harness.round_trip = meta.round_trip.clone();
+        harness
+    }
+
+    /// The harness for a design problem: `constructor` builds the instance (its `method` is
+    /// `__init__`), and each case's last argument is the calls to make on it, each
+    /// `[method, arg, …]`; the output is the list of their results.
+    pub fn for_design(constructor: Signature, design: Design) -> Self {
+        Self {
+            design: Some(design),
+            ..Self::new(constructor, false)
+        }
+    }
+
+    /// The harness for a round trip: `encode` takes the case's one argument, `decode` what it
+    /// returned; the output is what `decode` returned.
+    pub fn for_round_trip(encode: Signature, decode: RoundTrip) -> Self {
+        Self {
+            round_trip: Some(decode),
+            ..Self::new(encode, false)
+        }
     }
 
     /// The harness for a signature; `report_after` adds the arguments after the call to each
@@ -70,6 +100,8 @@ impl Harness {
         Self {
             signature,
             report_after,
+            design: None,
+            round_trip: None,
         }
     }
 
@@ -79,11 +111,22 @@ impl Harness {
             "class": self.signature.class,
             "method": self.signature.method,
             "params": self.signature.params.iter().map(|p| type_spec(&p.ty)).collect::<Vec<_>>(),
-            "returns": match &self.signature.returns {
-                ReturnType::None => Json::Null,
-                ReturnType::Value(ty) => type_spec(ty),
-            },
+            "returns": return_spec(&self.signature.returns),
             "after": self.report_after,
+            "design": self.design.as_ref().map(|design| {
+                design
+                    .methods
+                    .iter()
+                    .map(|m| {
+                        let spec = json!({
+                            "params": m.params.iter().map(|p| type_spec(&p.ty)).collect::<Vec<_>>(),
+                            "returns": return_spec(&m.returns),
+                        });
+                        (m.name.clone(), spec)
+                    })
+                    .collect::<serde_json::Map<_, _>>()
+            }),
+            "decode": self.round_trip.as_ref().map(|r| r.decode.clone()),
         });
         // A JSON string literal is also a valid Python string literal.
         let literal = Json::String(spec.to_string()).to_string();
@@ -145,6 +188,14 @@ impl Harness {
     }
 }
 
+/// A return type as the harness reads it: a type, or `null` for `None`.
+fn return_spec(returns: &ReturnType) -> Json {
+    match returns {
+        ReturnType::None => Json::Null,
+        ReturnType::Value(ty) => type_spec(ty),
+    }
+}
+
 /// A type as the harness reads it: `"int"`, …, `"TreeNode"`, or `{"list": <type>}`.
 fn type_spec(ty: &ValueType) -> Json {
     match ty {
@@ -197,6 +248,8 @@ mod tests {
                 "params": [{"list": {"list": "int"}}, "TreeNode"],
                 "returns": null,
                 "after": true,
+                "design": null,
+                "decode": null,
             })
         );
     }

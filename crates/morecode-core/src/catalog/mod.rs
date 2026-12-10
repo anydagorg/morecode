@@ -16,7 +16,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use morecode_judge::pack::{self, Case, Checker, Limits, Signature};
+use morecode_judge::pack::{self, Case, Checker, Design, Limits, RoundTrip, Signature};
 
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
@@ -69,7 +69,12 @@ pub struct Example {
 pub struct ProblemDetail {
     /// The list's view of it, with the user's progress.
     pub summary: ProblemSummary,
+    /// The method; a design problem's constructor; a round trip's encoding method.
     pub signature: Signature,
+    /// A design problem's methods, which its cases call after the constructor.
+    pub design: Option<Design>,
+    /// A round trip's decoding method.
+    pub round_trip: Option<RoundTrip>,
     pub checker: Checker,
     pub limits: Limits,
     /// A link, shown with the title and never fetched.
@@ -364,6 +369,8 @@ impl Catalog {
                 best_runtime_ns,
             },
             signature: problem.meta.signature,
+            design: problem.meta.design,
+            round_trip: problem.meta.round_trip,
             checker: problem.meta.checker,
             limits: problem.meta.limits,
             video: problem.meta.video,

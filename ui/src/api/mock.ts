@@ -71,6 +71,8 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
       params: [{ name: "s", type: "str" }],
       returns: "int",
     },
+    design: null,
+    round_trip: null,
     checker: { kind: "exact" },
     limits: { time_factor: 3, memory_mb: 256 },
     video: "https://example.org/videos/walkthrough",

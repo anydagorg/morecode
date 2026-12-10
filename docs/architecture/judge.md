@@ -123,6 +123,7 @@ The judge runs it in the sandbox; tests and trusted code run it directly.
   harness.py     generated per run from the signature (Harness::script)
   solution.py    the user's code
   cases.json     [[arg, arg, …], …]: each case's arguments, canonical JSON, one per parameter
+                 (a design problem's last is its calls)
 ```
 
 **In the sandbox** (the pipeline, below, does this). The sandbox spawns the process itself from a `Job`, in a box that is
@@ -228,6 +229,19 @@ from `pack::load` or `Case::decode`, already checked and canonical.
    creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
    reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
    While the case runs, `sys.stdout` and `sys.stderr` are per-case buffers.
+   - **A design problem** (`content.md`, "Design problems and round trips"): decodes the
+     constructor's arguments, creates the instance, then makes each call of `calls` on it in order,
+     decoding its arguments by the method's parameter types and encoding its result by its return
+     type (`null` for `None`, whatever came back). `output` is the list of results. `time_ns` is the
+     constructor and the calls alone, each between two `time.perf_counter_ns()` reads. An exception
+     names the call it came from: `message` ends with `(in call 6, top())` and the traceback starts
+     with `In call 6, top():`; a result that cannot be written is an `OutputError` naming it (`the
+     result of call 2, get(1), is a set, …`).
+   - **A round trip**: creates two instances, calls the encoding method on one with the decoded
+     argument and the decoding method on the other with what came back; `output` is what decoding
+     returned, encoded by the argument's type. An encoded value that is not of the signature's
+     return type is an `OutputError` (`encode returned a list, where the signature says str`); an
+     exception names the method it came from (`(in decode, given what encode returned)`).
 6. Flushes the process's stdout and stderr (ignoring a stream the user replaced or closed) and exits
    with `os._exit(0)`, so threads and `atexit` hooks of the user's do not outlive the cases.
 
@@ -254,7 +268,7 @@ their order to that reader.
 |---|---|---|
 | `case` | always | the case's index |
 | `status` | always | `ok` or `exception` |
-| `output` | `ok` | the return value, canonical JSON for the return type; always `null` when the return type is `None` (whatever came back is ignored) |
+| `output` | `ok` | the return value, canonical JSON for the return type; always `null` when the return type is `None` (whatever came back is ignored). For a design problem, the list of the calls' results; for a round trip, what decoding returned |
 | `after` | `ok`, when asked | the arguments after the call, one per parameter, encoded like `output`; asked for by `Harness::for_problem` when the checker is `in-place` or `custom` |
 | `type`, `message`, `traceback` | `exception` | the class name, `str(exc)`, and the traceback trimmed to frames in `solution.py` (the innermost 50, with a count of the rest) and the exception line, cut at 64 KiB; for an `OutputError`, just `OutputError: <message>` |
 | `time_ns` | always | the call alone, in ns; for an exception, until it raised |
@@ -331,6 +345,10 @@ form. `pack::load` puts the cases in it; a case from anywhere else goes through 
 | `in-place` | `after[i]` equals `expected` as JSON, `i` being the named parameter's position; `output` is ignored |
 | `custom` | `check.py` returns `None` |
 
+**A design problem** compares each call's result with the expected one, exactly or, with `float`,
+within the tolerance; it fails at the first call that differs. **A round trip** applies its checker
+to what decoding returned and the case's `expected`, which is its argument.
+
 **NaN and infinity.** JSON has neither, and a pack cannot expect them. Whatever the harness writes in
 an `output` for a non-finite float is therefore not a number to any checker: it is never within a
 tolerance, and only equals the same JSON. `check.py` is the exception: the driver turns the tagged
@@ -352,6 +370,8 @@ One line, naming the first thing wrong. Values are written as JSON and cut at 60
 | | `expected 3 items, got 2; missing 3` |
 | `in-place` | `` `nums` after the call: at [1]: expected 2, got 3 `` |
 | `custom` | the string `check.py` returned, or `check.py rejected the answer` when it is empty |
+| design | `call 4, getMin(): expected -3, got -2`: the call, from 1, then the reason above for its result |
+| round trip | `deserialize(serialize(root)) is not root: expected 3 items, got 2` |
 
 An item quoted by `unordered-nested` is as it was written, not as sorted.
 
