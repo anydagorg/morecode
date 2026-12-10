@@ -1,0 +1,257 @@
+/* The Problems screen. Colours come from the theme, as everywhere (see shell.css). */
+
+.mc-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mc-problems {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-3);
+  height: 100%;
+  padding: var(--mc-ui-space-3) var(--mc-ui-space-4) var(--mc-ui-space-2);
+}
+
+.mc-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-search {
+  position: relative;
+  display: flex;
+  flex: 1 1 180px;
+  align-items: center;
+}
+
+.mc-search .lucide {
+  position: absolute;
+  left: 10px;
+  width: 15px;
+  height: 15px;
+  color: var(--mc-color-muted);
+  pointer-events: none;
+}
+
+.mc-search input,
+.mc-filters select {
+  min-height: var(--mc-ui-control-md);
+  padding: var(--mc-ui-space-1) 10px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
+}
+
+.mc-search input {
+  width: 100%;
+  padding-left: 32px;
+}
+
+.mc-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: var(--mc-ui-control-md);
+  padding: 3px 10px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-card);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  cursor: pointer;
+}
+
+.mc-chip[aria-pressed="true"] {
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-ink);
+}
+
+.mc-chip .lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.mc-star .lucide {
+  width: 17px;
+  height: 17px;
+}
+
+.mc-row td > .lucide {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.mc-chip-star[aria-pressed="true"] .lucide,
+.mc-star[aria-pressed="true"] .lucide {
+  color: var(--mc-color-warning);
+  fill: currentColor;
+}
+
+/* Positioned, so the rows' text for screen readers scrolls here and does not stretch the page. */
+.mc-table-view {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+/* Fixed columns: which rows are drawn must not change their widths. */
+.mc-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.mc-table th,
+.mc-table td {
+  height: var(--mc-ui-row-list);
+  padding: 0 var(--mc-ui-space-2);
+  overflow: hidden;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  background: var(--mc-color-card);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: 500;
+}
+
+.mc-table td {
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-table td.mc-spacer {
+  padding: 0;
+  border: 0;
+}
+
+.mc-table td.mc-col-star {
+  padding: 0 2px;
+}
+
+.mc-table th.mc-col-star {
+  width: 36px;
+}
+
+.mc-col-status {
+  width: 34px;
+}
+
+.mc-col-difficulty {
+  width: 90px;
+}
+
+.mc-col-topic {
+  width: 28%;
+}
+
+.mc-col-runtime {
+  width: 96px;
+}
+
+.mc-row {
+  cursor: pointer;
+}
+
+.mc-row:hover td,
+.mc-row:focus-within td {
+  background: var(--mc-color-paper100);
+}
+
+.mc-title {
+  color: var(--mc-color-ink);
+  text-decoration: none;
+}
+
+.mc-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mc-ui-control-md);
+  height: var(--mc-ui-control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-muted);
+  cursor: pointer;
+}
+
+.mc-star:hover {
+  background: var(--mc-color-paper200);
+}
+
+.mc-status-solved {
+  color: var(--mc-color-successText);
+}
+
+.mc-status-attempted {
+  color: var(--mc-color-warningText);
+}
+
+.mc-status-todo {
+  color: var(--mc-color-muted);
+}
+
+.mc-difficulty-easy {
+  color: var(--mc-color-successText);
+}
+
+.mc-difficulty-medium {
+  color: var(--mc-color-warningText);
+}
+
+.mc-difficulty-hard {
+  color: var(--mc-color-dangerText);
+}
+
+.mc-topics {
+  color: var(--mc-color-slate);
+}
+
+.mc-runtime {
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-ui-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-no-match {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mc-ui-space-2);
+  color: var(--mc-color-slate);
+}
+
+.mc-no-match p,
+.mc-count,
+.mc-problems-error {
+  margin: 0;
+}
+
+.mc-count {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-problems-error {
+  color: var(--mc-color-dangerText);
+}
