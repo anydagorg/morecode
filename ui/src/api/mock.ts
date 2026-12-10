@@ -62,6 +62,47 @@ function problems(): Schemas["ProblemSummary"][] {
   ];
 }
 
+function details(summary: Schemas["ProblemSummary"], method: string): Schemas["ProblemDetail"] {
+  return {
+    ...summary,
+    signature: {
+      class: "Solution",
+      method,
+      params: [{ name: "s", type: "str" }],
+      returns: "int",
+    },
+    checker: { kind: "exact" },
+    limits: { time_factor: 3, memory_mb: 256 },
+    video: "https://example.org/videos/walkthrough",
+    statement: `Solve **${summary.title}**.\n\n## Constraints\n\n- \`0 <= len(s) <= 5 * 10^4\``,
+    hints: ["Think of a window.", "Slide it along."],
+    solution: "## Sliding window\n\nGrow the window one character at a time.",
+    starter: `class Solution:\n    def ${method}(self, s: str) -> int:\n        pass\n`,
+    examples: [{ number: 1, args: ["abcabcbb"], expected: 3 }],
+  };
+}
+
+/** What ruff says about the one mistake the mock knows: an import that is never used. */
+function lint(code: string): Schemas["Lint"] {
+  const diagnostics: Schemas["Diagnostic"][] = [];
+  for (const found of code.matchAll(/^import (\w+)\n?/gm)) {
+    const [line, name = ""] = found;
+    if (new RegExp(`\\b${name}\\b`).test(code.replace(line, ""))) continue;
+    const from = found.index + "import ".length;
+    diagnostics.push({
+      code: "F401",
+      message: `\`${name}\` imported but unused`,
+      span: { from, to: from + name.length },
+      fix: {
+        message: `Remove unused import: \`${name}\``,
+        applicability: "safe",
+        edits: [{ span: { from: found.index, to: found.index + line.length }, insert: "" }],
+      },
+    });
+  }
+  return { diagnostics };
+}
+
 /** A machine with 8 cores and 16 GB, the limits the server would report for it. */
 function machine(): Schemas["Machine"] {
   return {
@@ -159,7 +200,32 @@ export function createMockApi() {
     problems: problems(),
     settings: { theme: "system", workers: 4, memory_budget_mb: 2048 } as Schemas["Settings"],
     machine: machine(),
+    /** Saved drafts by slug; a problem without one shows its starter code. */
+    drafts: new Map<string, Schemas["Draft"]>(),
+    /** Seconds spent by slug. */
+    time: new Map<string, number>(),
   };
+  /** A route of one problem: 404 for a slug no pack has. */
+  const forProblem =
+    (
+      answer: (
+        problem: Schemas["ProblemSummary"],
+        request: Request,
+      ) => Response | Promise<Response>,
+    ): MockHandler =>
+    (request, { slug = "" }) => {
+      const problem = data.problems.find((p) => p.slug === slug);
+      if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
+      return answer(problem, request);
+    };
+  const detail = (problem: Schemas["ProblemSummary"]) =>
+    details(
+      problem,
+      problem.slug.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()),
+    );
+  const draftOf = (problem: Schemas["ProblemSummary"]): Schemas["Draft"] =>
+    data.drafts.get(problem.slug) ?? { code: detail(problem).starter, saved_at: null };
+  let saves = 0;
   const star =
     (starred: boolean): MockHandler =>
     (_request, { slug = "" }) => {
@@ -170,6 +236,48 @@ export function createMockApi() {
     };
   const routes = new Map<string, MockHandler>([
     ["GET /api/problems", () => json(data.problems)],
+    ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
+    ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
+    [
+      "PUT /api/drafts/{slug}",
+      forProblem(async (problem, request) => {
+        const { code } = (await request.json()) as Schemas["Code"];
+        saves += 1;
+        data.drafts.set(problem.slug, { code, saved_at: saves });
+        return json(draftOf(problem));
+      }),
+    ],
+    [
+      "DELETE /api/drafts/{slug}",
+      forProblem((problem) => {
+        data.drafts.delete(problem.slug);
+        return json(draftOf(problem));
+      }),
+    ],
+    [
+      "GET /api/problems/{slug}/time",
+      forProblem((problem) => json({ seconds: data.time.get(problem.slug) ?? 0 })),
+    ],
+    [
+      "POST /api/problems/{slug}/time",
+      forProblem(async (problem, request) => {
+        const { seconds } = (await request.json()) as Schemas["AddTime"];
+        const total = (data.time.get(problem.slug) ?? 0) + seconds;
+        data.time.set(problem.slug, total);
+        return json({ seconds: total } satisfies Schemas["TimeSpent"]);
+      }),
+    ],
+    [
+      "POST /api/lint",
+      async (request) => json(lint(((await request.json()) as Schemas["Code"]).code)),
+    ],
+    [
+      "POST /api/format",
+      async (request) => {
+        const { code } = (await request.json()) as Schemas["Code"];
+        return json({ code: `${code.replace(/[ \t]+$/gm, "").trimEnd()}\n` });
+      },
+    ],
     ["PUT /api/stars/{slug}", star(true)],
     ["DELETE /api/stars/{slug}", star(false)],
     ["GET /api/settings", () => json(data.settings)],
