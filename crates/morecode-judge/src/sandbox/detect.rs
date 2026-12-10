@@ -188,7 +188,7 @@ pub(super) fn detect() -> Sandbox {
                 let mut detail = format!(
                     "root in a container: runs take uids {}-{}",
                     super::FIRST_RUN_UID,
-                    super::FIRST_RUN_UID + 999
+                    super::FIRST_RUN_UID + super::RUN_UIDS - 1
                 );
                 if sandbox.systemd.is_some() {
                     detail

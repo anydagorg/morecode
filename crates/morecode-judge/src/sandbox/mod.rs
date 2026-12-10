@@ -24,7 +24,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::os::fd::{AsFd, OwnedFd, RawFd};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -48,8 +48,9 @@ const TICK: Duration = Duration::from_millis(5);
 /// How long the keeper may take to start, and the payload to die once killed.
 const GRACE: Duration = Duration::from_secs(10);
 
-/// The first uid given to runs in a container; each run takes the next of a thousand.
+/// The first uid given to runs in a container; each run takes the next free one of a thousand.
 const FIRST_RUN_UID: u32 = 60_000;
+const RUN_UIDS: u32 = 1000;
 
 /// Run folders are named `morecode-run-<server pid>-<random>` in the temporary directory, so a
 /// server starting up can tell the folders a dead server left behind.
@@ -347,7 +348,8 @@ impl Sandbox {
     /// nothing about the payload; an [`Outcome`] is always how the payload itself ended.
     pub fn run(&self, job: &Job) -> io::Result<Outcome> {
         job.check(self.bwrap.is_some())?;
-        let user = self.applies_uid().then(next_run_uid);
+        let run_uid = self.applies_uid().then(RunUid::take).transpose()?;
+        let user = run_uid.as_ref().map(|run_uid| run_uid.uid);
         let workdir = RunDir::create(user, &job.files)?;
         let filter = seccomp::filter();
 
@@ -472,18 +474,16 @@ impl Sandbox {
     }
 }
 
-/// The folder a run's files are written to, removed when the run ends.
+/// The folder a run's files are written to, removed when the run ends. Without bubblewrap it is
+/// also the payload's working directory, `HOME` and `TMPDIR`.
 struct RunDir {
     dir: tempfile::TempDir,
-    /// `HOME` and `TMPDIR` without bubblewrap: the folder itself, or with a uid of its own, a
-    /// `tmp` folder inside that the run owns.
-    home: PathBuf,
 }
 
 impl RunDir {
-    /// Only the server may enter it (`0700`). With a uid, the server keeps it and gives the run's
-    /// group read and traverse only (`0750`), so the payload can neither replace its inputs nor
-    /// read another run's.
+    /// Only the server may enter it (`0700`). With a uid, the server keeps it and gives it to the
+    /// run's group with the sticky bit (`1770`): the payload can add files, but neither replace
+    /// nor remove the server's, and no other run can enter.
     fn create(user: Option<u32>, files: &[BoxFile]) -> io::Result<Self> {
         let dir = tempfile::Builder::new()
             .prefix(&format!("{RUN_PREFIX}{}-", std::process::id()))
@@ -494,16 +494,11 @@ impl RunDir {
             fs::write(&path, &file.contents)?;
             fs::set_permissions(&path, fs::Permissions::from_mode(0o444))?;
         }
-        let mut home = dir.path().to_owned();
         if let Some(uid) = user {
             std::os::unix::fs::chown(dir.path(), None, Some(uid))?;
-            fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o750))?;
-            home = dir.path().join("tmp");
-            fs::create_dir(&home)?;
-            std::os::unix::fs::chown(&home, Some(uid), Some(uid))?;
-            fs::set_permissions(&home, fs::Permissions::from_mode(0o700))?;
+            fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o1770))?;
         }
-        Ok(Self { dir, home })
+        Ok(Self { dir })
     }
 
     fn path(&self) -> &Path {
@@ -511,7 +506,56 @@ impl RunDir {
     }
 
     fn home(&self) -> &Path {
-        &self.home
+        self.dir.path()
+    }
+}
+
+/// A uid of the run's own, held until the run ends. A lock file per uid makes it this run's
+/// alone, even with several servers in the container: one run's kill of its uid's processes must
+/// never reach another's.
+struct RunUid {
+    uid: u32,
+    _lock: fs::File,
+}
+
+impl RunUid {
+    fn take() -> io::Result<Self> {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let locks = std::env::temp_dir().join("morecode-uids");
+        match fs::DirBuilder::new().mode(0o700).create(&locks) {
+            Err(error) if error.kind() != io::ErrorKind::AlreadyExists => return Err(error),
+            _ => {}
+        }
+        // Made by this user and no one else may write in it, or a payload could have made it.
+        let meta = fs::symlink_metadata(&locks)?;
+        if !meta.is_dir()
+            || meta.uid() != rustix::process::geteuid().as_raw()
+            || meta.mode() & 0o022 != 0
+        {
+            return Err(io::Error::other(format!(
+                "{} is not a folder of this user's alone",
+                locks.display()
+            )));
+        }
+        for _ in 0..RUN_UIDS {
+            let uid = FIRST_RUN_UID + NEXT.fetch_add(1, Ordering::Relaxed) % RUN_UIDS;
+            let lock = fs::OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .mode(0o600)
+                .open(locks.join(uid.to_string()))?;
+            match lock.try_lock() {
+                Ok(()) => {
+                    // Anything a run of a server that died left under this uid.
+                    child::kill_every_process_of(uid)?;
+                    return Ok(Self { uid, _lock: lock });
+                }
+                Err(fs::TryLockError::WouldBlock) => {}
+                Err(fs::TryLockError::Error(error)) => return Err(error),
+            }
+        }
+        Err(io::Error::other("every run uid is in use"))
     }
 }
 
@@ -770,11 +814,6 @@ fn direct_argv(job: &Job, home: &Path, through_keeper: bool) -> Vec<OsString> {
     argv.push(job.program.clone().into());
     argv.extend(job.args.iter().cloned());
     argv
-}
-
-fn next_run_uid() -> u32 {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    FIRST_RUN_UID + NEXT.fetch_add(1, Ordering::Relaxed) % 1000
 }
 
 /// Writes `bytes` to the payload's stdin on a thread, until they are written, the payload stops

@@ -498,6 +498,18 @@ fn box_files_are_read_only_and_output_is_capped() {
         if !root || sandbox.detection().level() == Level::Container {
             assert!(!text(&outcome.stdout.bytes).contains("WROTE"), "{mode}");
         }
+        if sandbox.detection().level() == Level::Container {
+            // The run's folder is writable, but the server's files in it stay the server's.
+            let replace =
+                sh("echo new > mine && rm -f input.txt; mv input.txt x; cat mine input.txt")
+                    .file(BoxFile::new("input.txt", b"given\n".to_vec()).unwrap());
+            let outcome = run(&sandbox, &replace);
+            assert_eq!(
+                text(&outcome.stdout.bytes),
+                "new\ngiven\n",
+                "{mode}: {outcome:?}"
+            );
+        }
         assert_eq!(outcome.stdout.bytes.len(), 1000, "{mode}");
         assert!(outcome.stdout.truncated, "{mode}");
         assert!(!outcome.stderr.truncated, "{mode}");
