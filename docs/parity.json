@@ -113,6 +113,14 @@
       "mcp": ["get_progress"]
     },
     {
+      "id": "roadmap",
+      "what": "See a topic graph and the progress on each topic",
+      "status": "done",
+      "rest": ["GET /api/roadmaps", "GET /api/roadmaps/{id}"],
+      "cli": ["roadmap"],
+      "mcp": ["list_roadmaps", "get_roadmap"]
+    },
+    {
       "id": "stars",
       "what": "Star and unstar a problem",
       "status": "done",

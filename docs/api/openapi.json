@@ -684,6 +684,67 @@
         }
       }
     },
+    "/api/roadmaps": {
+      "get": {
+        "tags": [
+          "roadmaps"
+        ],
+        "summary": "List the roadmaps",
+        "operationId": "listRoadmaps",
+        "responses": {
+          "200": {
+            "description": "The packs' roadmaps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/RoadmapSummary"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/roadmaps/{id}": {
+      "get": {
+        "tags": [
+          "roadmaps"
+        ],
+        "summary": "See a roadmap's topics and the progress on each",
+        "operationId": "getRoadmap",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The topic graph",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Roadmap"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/runs": {
       "post": {
         "tags": [
@@ -2191,6 +2252,206 @@
           "total": {
             "type": "integer",
             "description": "How many cases it runs.",
+            "minimum": 0
+          }
+        }
+      },
+      "Roadmap": {
+        "type": "object",
+        "required": [
+          "id",
+          "pack",
+          "title",
+          "description",
+          "topics",
+          "edges"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoadmapEdge"
+            }
+          },
+          "id": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoadmapTopic"
+            },
+            "description": "By layer, then position."
+          }
+        }
+      },
+      "RoadmapByDifficulty": {
+        "type": "object",
+        "required": [
+          "easy",
+          "medium",
+          "hard"
+        ],
+        "properties": {
+          "easy": {
+            "$ref": "#/components/schemas/RoadmapTally"
+          },
+          "hard": {
+            "$ref": "#/components/schemas/RoadmapTally"
+          },
+          "medium": {
+            "$ref": "#/components/schemas/RoadmapTally"
+          }
+        }
+      },
+      "RoadmapEdge": {
+        "type": "object",
+        "description": "A prerequisite and a topic that comes after it, by name.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "RoadmapProblem": {
+        "type": "object",
+        "required": [
+          "slug",
+          "title",
+          "difficulty",
+          "status"
+        ],
+        "properties": {
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "RoadmapSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "pack",
+          "title",
+          "description",
+          "topics"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "pack": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topics": {
+            "type": "integer",
+            "description": "How many topics it has.",
+            "minimum": 0
+          }
+        }
+      },
+      "RoadmapTally": {
+        "type": "object",
+        "required": [
+          "total",
+          "solved"
+        ],
+        "properties": {
+          "solved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "RoadmapTopic": {
+        "type": "object",
+        "required": [
+          "name",
+          "layer",
+          "position",
+          "total",
+          "solved",
+          "attempted",
+          "by_difficulty",
+          "done",
+          "problems"
+        ],
+        "properties": {
+          "attempted": {
+            "type": "integer",
+            "description": "Submitted and not solved yet.",
+            "minimum": 0
+          },
+          "by_difficulty": {
+            "$ref": "#/components/schemas/RoadmapByDifficulty"
+          },
+          "done": {
+            "type": "boolean",
+            "description": "Every problem is solved, and there is at least one. Topics after one that is not done are\nopen all the same."
+          },
+          "layer": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The length of the longest path to it from a topic with no prerequisites.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string"
+          },
+          "position": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place in the layer, from 0.",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RoadmapProblem"
+            },
+            "description": "Every problem with this topic, by pack and then the pack's order."
+          },
+          "solved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
             "minimum": 0
           }
         }

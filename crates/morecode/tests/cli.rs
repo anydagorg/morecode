@@ -106,6 +106,20 @@ impl Home {
         self
     }
 
+    /// Adds the checkout's NeetCode roadmap, in a user pack with no problems of its own. Before
+    /// the first command, which starts the server.
+    fn with_the_neetcode_roadmap(self) -> Self {
+        let pack = self.path().join("packs/learn");
+        std::fs::create_dir_all(pack.join("problems")).unwrap();
+        std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
+        let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+        std::fs::write(pack.join("pack.toml"), manifest).unwrap();
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packs/neetcode-150/roadmaps/neetcode.toml");
+        std::fs::copy(shipped, pack.join("roadmaps/neetcode.toml")).unwrap();
+        self
+    }
+
     fn path(&self) -> &Path {
         self.dir.path()
     }
@@ -287,6 +301,38 @@ fn problems_are_filtered_listed_and_shown() {
     );
     let refused: Value = serde_json::from_str(&home.refused(&["star", "nope", "--json"])).unwrap();
     assert_eq!(refused["code"], "unknown_problem");
+}
+
+#[test]
+fn the_roadmap_is_listed_and_printed_layer_by_layer() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_roadmap();
+
+    contains(
+        &home.ok(&["roadmap"]),
+        &["neetcode", "NeetCode Roadmap", "18 topics"],
+    );
+    let shown = home.ok(&["roadmap", "neetcode"]);
+    contains(
+        &shown,
+        &["layer 0", "Arrays & Hashing", "layer 7", "Math & Geometry"],
+    );
+    let arrays = shown
+        .lines()
+        .find(|l| l.contains("Arrays & Hashing"))
+        .unwrap();
+    assert!(
+        arrays.starts_with("  ·") && arrays.ends_with("0/3"),
+        "{arrays:?}"
+    );
+    assert!(shown.find("layer 0").unwrap() < shown.find("layer 7").unwrap());
+
+    let json = home.json(&["roadmap", "neetcode"]);
+    assert_eq!(json["topics"].as_array().unwrap().len(), 18);
+    assert_eq!(home.json(&["roadmap"])[0]["id"], "neetcode");
+    contains(&home.refused(&["roadmap", "nowhere"]), &["nowhere"]);
 }
 
 #[test]
