@@ -19,6 +19,7 @@ one file that imports Electron, and the rest is tested without it.
 |---|---|
 | `main.ts` | single instance, the window, the menu, quitting |
 | `server.ts` | finding or starting the server, health, stopping |
+| `appimage.ts` | which descriptor keeps the AppImage mounted |
 | `connection.ts` | the lifecycle: connecting, connected, failed, closed |
 | `proxy.ts` | `morecode://app/…` to the server |
 | `status-page.ts` | what covers the window without a server |
@@ -35,9 +36,19 @@ up to 15 s for it to answer. If another client's server is just then starting or
 same data, the app looks again rather than failing. The server's stderr goes to `serve.log` in the
 Electron profile (`~/.config/MoreCode/`); its stdout, which has the token, goes nowhere.
 
-It is started through `bash`, which closes every inherited file descriptor and then becomes the
-server: Chromium's sockets would otherwise stay open in it, and keep the helper processes of a killed
-app alive.
+It is started through `bash`, which closes every inherited file descriptor above the standard three
+and then becomes the server: Chromium's sockets would otherwise stay open in it, and keep the helper
+processes of a killed app alive.
+
+**In an AppImage one descriptor is kept.** The server's binary, runtime and packs are in the mounted
+image. Its runtime serves that image from a process of its own, which holds the writing end of a pipe
+and unmounts once nobody holds the reading end; the app is given the reading end. The server gets it
+too (as descriptor 3, which `bash` then leaves open), so the image stays mounted until the app and
+the server have both ended. `src/appimage.ts` finds it by what it is, not by its number: a pipe this
+process has open for reading whose writing end is held by a process running the file `$APPIMAGE`.
+So Chromium's descriptors are not taken for it, nor is the keepalive of another AppImage that the app
+inherited. Chromium's helpers do not hold it, and the judge's runs do not inherit it. An AppImage run
+with `--appimage-extract-and-run` has no such pipe.
 
 **Who stops it.** Closing the window (or `SIGINT`, `SIGTERM`) stops a server the app started, and
 leaves one the CLI, MCP or a person started. The profile keeps a hash of the token of the last server

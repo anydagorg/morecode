@@ -4,11 +4,13 @@
  * set, as for the Rust tests.
  */
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { ensureServer, healthy, type Options, readServerInfo, type Server } from "../src/server.ts";
+import { image } from "./image.ts";
 
 const repository = resolve(import.meta.dirname, "../..");
 const target = resolve(repository, process.env.CARGO_TARGET_DIR ?? "target");
@@ -97,6 +99,22 @@ describe.skipIf(!present && !process.env.MORECODE_REQUIRE_SANDBOX)("a real serve
     await again.stop();
     await gone;
     expect(alive(first.info.pid)).toBe(false);
+  });
+
+  it("keeps the AppImage mounted for as long as it runs, when the app is gone", async () => {
+    const mounted = await image();
+    try {
+      const server = await ensure({ env: { ...options.env, APPIMAGE: mounted.exe } });
+      const fds = `/proc/${server.info.pid}/fd`;
+      expect(readdirSync(fds).map((fd) => readlinkSync(join(fds, fd)))).toContain(mounted.pipe);
+      mounted.release();
+      await sleep(200);
+      expect(mounted.mounted()).toBe(true);
+      await server.stop();
+      await expect.poll(mounted.mounted).toBe(false);
+    } finally {
+      mounted.remove();
+    }
   });
 
   it("says what went wrong when it cannot start", async () => {
