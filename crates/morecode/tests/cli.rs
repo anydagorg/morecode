@@ -673,7 +673,8 @@ fn interrupting_calibrate_leaves_the_calibration_going() {
     let ended = following.wait().unwrap();
     assert_eq!(ended.code(), None, "ended by the signal: {ended:?}");
 
-    // Nothing else asks for a calibration, so this is the one that was followed.
+    // `calibrate` joined the server's start-up calibration, and nothing asks for another, so the
+    // end the server logs is the end of the one that was followed.
     let log = home.path().join("server.log");
     let deadline = Instant::now() + Duration::from_secs(180);
     while !std::fs::read_to_string(&log)
