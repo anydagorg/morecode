@@ -80,11 +80,17 @@ symlinks resolved, so it can be bind-mounted as it is. `Locations` holds what re
 `morecode_judge::ruff`: `check(runtime, code)` returns ruff's diagnostics and their fixes, and
 `format(runtime, code)` returns the code as `ruff format` leaves it. Both run `runtime.ruff()` on
 the code in an empty scratch directory, with `--isolated --no-cache`, so no configuration file on
-the machine or above the directory is read. The rules are the constant `OPTIONS`, passed as
+the machine or above the directory is read. The rules come from the `options` function, passed as
 `--config` overrides, because `--isolated` forbids a file. They are pyflakes (F), the pycodestyle
-errors (E4, E9 and the statement rules of E7), a few bugbear rules, and `ListNode` and `TreeNode`
-as builtins, which are the harness's globals. The style nags E731 and E741 are left out. Listing the
-rules is needed: this ruff ignores an `ignore` of E741, so `select` is explicit.
+errors (E4, E9 and the statement rules of E7) and a few bugbear rules. The style nags E731 and E741
+are left out. Listing the rules is needed: this ruff ignores an `ignore` of E741, so `select` is
+explicit.
+
+The builtins, so that a solution's use of a name is not reported as undefined (F821), are the
+harness's globals: the names its prelude defines (`PRELUDE_NAMES` in `ruff.rs`, including the 99
+names of `from typing import *`), and `ListNode` and `TreeNode`. `PRELUDE_NAMES` is typed out, but
+`tests/ruff.rs` runs the prelude of `harness.py` on the bundled Python and fails if the two lists
+differ. Any other undefined name is still reported.
 
 ruff never runs the code, so it needs no sandbox, only the 10 s limit (`TIMEOUT`) and the bundled
 binary, offline. It runs outside the scheduler: a check is one small process, so the worker limit
@@ -193,8 +199,10 @@ from `pack::load` or `Case::decode`, already checked and canonical.
    `from typing import *`, the modules `bisect collections functools heapq itertools math operator
    random re string`, and `bisect_left bisect_right insort Counter OrderedDict defaultdict deque
    cache cmp_to_key lru_cache reduce heapify heappop heappush heappushpop heapreplace nlargest
-   nsmallest accumulate combinations permutations product ceil floor gcd inf isqrt sqrt`. If its top
-   level raises, or it lacks the class or the method, that is one `load_error` line and the run ends.
+   nsmallest accumulate combinations permutations product ceil floor gcd inf isqrt sqrt`. The lint
+   (`ruff.rs`, "Lint and format") treats these names as defined, and a test keeps the two lists equal.
+   If its top level raises, or it lacks the class or the method, that is one `load_error` line and
+   the run ends.
 5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order),
    creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
    reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
