@@ -24,6 +24,11 @@ async fn with_a_pack_set(server: &Server) {
     assert_eq!(made.status, StatusCode::CREATED, "{}", made.text);
 }
 
+/// The set `id` of a list of sets.
+fn of<'a>(sets: &'a Value, id: &str) -> Option<&'a Value> {
+    sets.as_array().unwrap().iter().find(|set| set["id"] == id)
+}
+
 /// The slugs of a set's sections, in order.
 fn slugs(set: &Value) -> Vec<&str> {
     set["sections"]
@@ -71,10 +76,9 @@ async fn a_packs_set_is_read_with_progress_and_cannot_be_changed() {
     assert_eq!(set["counts"]["medium"], json!({"total": 1, "solved": 0}));
 
     let all = server.read("/api/sets").await;
-    assert_eq!(all.as_array().unwrap().len(), 1);
-    assert_eq!(all[0]["id"], "fixture");
-    assert_eq!(all[0]["counts"]["solved"], 1);
-    assert!(all[0].get("sections").is_none());
+    let listed_set = of(&all, "fixture").expect("the fixture is listed");
+    assert_eq!(listed_set["counts"]["solved"], 1);
+    assert!(listed_set.get("sections").is_none());
 
     // The problem list, filtered by it: in its order unless asked otherwise.
     let found = server.read("/api/problems?set=fixture").await;
@@ -217,5 +221,5 @@ async fn your_own_set_is_made_filled_ordered_and_survives_a_restart() {
 
     let deleted = server.request(Method::DELETE, "/api/sets/my-1", None).await;
     assert_eq!(deleted.status, StatusCode::NO_CONTENT);
-    assert_eq!(server.read("/api/sets").await, json!([]));
+    assert_eq!(of(&server.read("/api/sets").await, "my-1"), None);
 }

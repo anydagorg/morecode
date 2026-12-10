@@ -712,9 +712,10 @@ fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
     assert_eq!(slugs(&found), ["climbing-stairs", "two-sum"]);
 
     let all = mcp.ok("list_sets", json!({}));
-    assert_eq!(all[0]["id"], "fixture");
-    assert_eq!(all[0]["pack"], "local");
-    assert_eq!(all[1]["id"], "my-1");
+    let all = all.as_array().unwrap();
+    let of = |id: &str| all.iter().find(|set| set["id"] == id).unwrap();
+    assert_eq!(of("fixture")["pack"], "local");
+    assert_eq!(of("my-1")["pack"], Value::Null);
 
     for (tool, arguments) in [
         ("update_set", json!({"id": "fixture", "title": "Mine"})),

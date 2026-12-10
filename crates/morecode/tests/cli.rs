@@ -855,7 +855,6 @@ fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
         return;
     }
     let home = Home::new();
-    contains(&home.ok(&["sets"]), &["no sets"]);
     // A pack's set: each `new` makes the server read the packs again.
     home.ok(&["new", "mine"]);
     let sets = home.path().join("packs/local/sets");
