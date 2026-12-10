@@ -201,6 +201,21 @@ fn the_data_directory_is_created() {
     assert_eq!(store.data_dir().root(), root);
 }
 
+#[cfg(unix)]
+#[test]
+fn the_data_and_backup_directories_are_private() {
+    use std::os::unix::fs::PermissionsExt;
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("morecode");
+    let clock = Arc::new(ManualClock::at(start()));
+    let store = open_at(&root, &clock);
+    store.daily_backup().unwrap();
+    for dir in [root.clone(), root.join("backups")] {
+        let mode = fs::metadata(&dir).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode, 0o700, "{}", dir.display());
+    }
+}
+
 #[test]
 fn deleting_the_index_tables_and_reopening_loses_no_user_data() {
     let (tmp, clock, store) = fresh();

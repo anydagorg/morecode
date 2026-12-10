@@ -26,7 +26,7 @@ use rusqlite::backup::{Backup, StepResult};
 use super::clock::Date;
 use super::error::{Result, StoreError};
 use super::index;
-use super::paths::DataDir;
+use super::paths::{self, DataDir};
 use super::{BUSY_TIMEOUT, Store};
 
 /// How many daily backups are kept.
@@ -134,7 +134,7 @@ pub(crate) fn before_migration(
 /// Write a checked, synced copy of the user data to a new `.partial` file in `backups/`.
 fn write_partial(conn: &Connection, dir: &DataDir) -> Result<PathBuf> {
     let backups = dir.backups_dir();
-    fs::create_dir_all(&backups).map_err(|e| StoreError::io("create", &backups, e))?;
+    paths::create_private_dir(&backups)?;
     let number = PARTIALS.fetch_add(1, Ordering::Relaxed);
     let partial = backups.join(format!("{PREFIX}{}-{number}.partial", std::process::id()));
     // Left by a process that crashed and had the same id.

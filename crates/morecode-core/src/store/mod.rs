@@ -14,7 +14,6 @@
 //! The user tables are migrated ([`migrations`]); the index tables are recreated when missing
 //! (`index`); backups are in [`backup`]. See `docs/architecture/core.md`.
 
-use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
@@ -165,7 +164,7 @@ impl Store {
     ///
     /// Every timestamp the store writes comes from `clock`.
     pub fn open_with_clock(dir: DataDir, clock: Arc<dyn Clock>) -> Result<Self> {
-        fs::create_dir_all(dir.root()).map_err(|e| StoreError::io("create", dir.root(), e))?;
+        paths::create_private_dir(dir.root())?;
         let path = dir.db_path();
         let conn = Connection::open(&path)?;
         conn.busy_timeout(BUSY_TIMEOUT)?;

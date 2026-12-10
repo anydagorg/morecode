@@ -11,6 +11,10 @@ pub enum StoreError {
     #[error("no data directory: set MORECODE_HOME, XDG_DATA_HOME or HOME")]
     NoDataDir,
 
+    /// `MORECODE_HOME` names a relative path, which would move with the working directory.
+    #[error("{var} must be an absolute path, not {}", .path.display())]
+    RelativeDataDir { var: &'static str, path: PathBuf },
+
     /// A file-system operation failed.
     #[error("cannot {action} {}: {source}", .path.display())]
     Io {

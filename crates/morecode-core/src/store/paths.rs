@@ -1,6 +1,7 @@
 //! Where the data lives on disk.
 
 use std::ffi::OsString;
+use std::fs::DirBuilder;
 use std::path::{Path, PathBuf};
 
 use super::error::{Result, StoreError};
@@ -19,28 +20,36 @@ impl DataDir {
 
     /// The data directory named by the environment; see [`DataDir::resolve`].
     pub fn from_env() -> Result<Self> {
-        Self::resolve(|name| std::env::var_os(name))
-            .map(Self::new)
-            .ok_or(StoreError::NoDataDir)
+        Self::resolve(|name| std::env::var_os(name)).map(Self::new)
     }
 
     /// `$MORECODE_HOME`, else `$XDG_DATA_HOME/morecode`, else `$HOME/.local/share/morecode`.
     ///
-    /// Empty variables count as unset, and a relative `XDG_DATA_HOME` is ignored, as the XDG Base
-    /// Directory specification says. `var` reads one environment variable.
-    pub fn resolve(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    /// Empty variables count as unset. A relative `MORECODE_HOME` is an error
+    /// ([`StoreError::RelativeDataDir`]): the data would move with the working directory. A
+    /// relative `XDG_DATA_HOME` is ignored, as the XDG Base Directory specification says. `var`
+    /// reads one environment variable.
+    pub fn resolve(var: impl Fn(&str) -> Option<OsString>) -> Result<PathBuf> {
         let set = |name: &str| {
             var(name)
                 .filter(|value| !value.is_empty())
                 .map(PathBuf::from)
         };
         if let Some(home) = set("MORECODE_HOME") {
-            return Some(home);
+            if !home.is_absolute() {
+                return Err(StoreError::RelativeDataDir {
+                    var: "MORECODE_HOME",
+                    path: home,
+                });
+            }
+            return Ok(home);
         }
         if let Some(data) = set("XDG_DATA_HOME").filter(|path| path.is_absolute()) {
-            return Some(data.join("morecode"));
+            return Ok(data.join("morecode"));
         }
-        set("HOME").map(|home| home.join(".local/share/morecode"))
+        set("HOME")
+            .map(|home| home.join(".local/share/morecode"))
+            .ok_or(StoreError::NoDataDir)
     }
 
     /// The directory itself.
@@ -59,6 +68,18 @@ impl DataDir {
     }
 }
 
+/// Create `path` and any missing parent, readable by the owner only (mode `0700`): the data holds
+/// the user's code and history. An existing directory keeps its mode.
+pub(crate) fn create_private_dir(path: &Path) -> Result<()> {
+    let mut builder = DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder
+        .create(path)
+        .map_err(|e| StoreError::io("create", path, e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -69,6 +90,29 @@ mod tests {
                 .find(|(key, _)| *key == name)
                 .map(|(_, value)| OsString::from(value))
         })
+        .ok()
+    }
+
+    #[test]
+    fn a_relative_morecode_home_is_an_error() {
+        let err = DataDir::resolve(|name| {
+            (name == "MORECODE_HOME" || name == "HOME").then(|| OsString::from("data"))
+        })
+        .unwrap_err();
+        assert!(
+            matches!(&err, StoreError::RelativeDataDir { var: "MORECODE_HOME", path }
+                if path == Path::new("data")),
+            "{err}"
+        );
+        assert!(err.to_string().contains("absolute"), "{err}");
+    }
+
+    #[test]
+    fn nothing_set_is_an_error() {
+        assert!(matches!(
+            DataDir::resolve(|_| None),
+            Err(StoreError::NoDataDir)
+        ));
     }
 
     #[test]
@@ -106,11 +150,6 @@ mod tests {
             resolve(&vars),
             Some(PathBuf::from("/h/.local/share/morecode"))
         );
-    }
-
-    #[test]
-    fn nothing_set_is_none() {
-        assert_eq!(resolve(&[]), None);
     }
 
     #[test]

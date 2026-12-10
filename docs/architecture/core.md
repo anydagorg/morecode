@@ -22,7 +22,9 @@ functions on `Store`. The store has no route, command or tool of its own, so it 
 ### Where the data lives
 
 `DataDir::from_env()`: `$MORECODE_HOME`, else `$XDG_DATA_HOME/morecode`, else
-`~/.local/share/morecode`. Empty variables count as unset and a relative `XDG_DATA_HOME` is ignored.
+`~/.local/share/morecode`. Empty variables count as unset. A relative `MORECODE_HOME` is an error
+(`StoreError::RelativeDataDir`); a relative `XDG_DATA_HOME` is ignored, as the XDG spec says. The
+store creates the data directory and `backups/` with mode `0700`; an existing one keeps its mode.
 
 ```
 <data dir>/
