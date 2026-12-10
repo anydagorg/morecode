@@ -863,9 +863,18 @@ away from.
 `calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint and
 the ratio without running anything. `tests/calibration.rs` runs the real thing, one test at a time:
 two calibrations of the starter pack agree within 15% (speed factor, every time limit, Trapping
-Rain Water's reference time; up to three tries, for a runner that was busy), an O(n²) Trapping Rain
-Water is a `time_limit` on the 100,000 heights while the reference is accepted, every starter
-reference passes under its own limit, a failing reference is named, and a cancel ends it.
+Rain Water's reference time; up to three pairs in a row), an O(n²) Trapping Rain Water is a
+`time_limit` on the 100,000 heights while the reference is accepted, every starter reference passes
+under its own limit, a failing reference is named, and a cancel ends it.
+
+Agreement is a promise about an idle machine, and calibration times wall clock, so a disagreement
+fails the test only when other work left the machine idle during both calibrations: at most one CPU
+busy, as `/proc/stat` counts it in a 50 ms gap before each step and after the last, when the
+calibration has nothing running. Other work is counted by CPUs busy rather than by run-queue delay
+because it moves the timings (a shared core, a lower clock) well before anything has to wait for a
+CPU. When every pair that disagreed ran beside other work, the test says it is inconclusive and
+passes. `MORECODE_REQUIRE_AGREEMENT`, which `ci.yml` sets, takes that way out: every disagreement
+counts, whatever else was running.
 
 ## Hostile corpus
 
