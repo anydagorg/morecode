@@ -1,0 +1,1 @@
+{"args": ["cat", "c.t*s*"], "expected": true}
