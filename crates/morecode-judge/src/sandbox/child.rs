@@ -5,12 +5,10 @@
 
 #![allow(unsafe_code)]
 
-use std::fs::File;
 use std::io;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, ExitStatus};
-use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use rustix::process::{Pid, Resource, Rlimit, Signal};
@@ -79,11 +77,6 @@ impl Setup {
 
     pub(super) fn filter(&mut self, filter: Vec<libc::sock_filter>) {
         self.filter = Some(filter);
-    }
-
-    /// How many descriptors land at 3 and above.
-    pub(super) fn inherited(&self) -> usize {
-        self.inherit.len()
     }
 
     /// Runs in the child after the fork. Only raw system calls, no allocation, no locks.
@@ -195,22 +188,12 @@ fn load_filter(filter: &[libc::sock_filter]) -> io::Result<()> {
 /// Makes `command` apply `setup` in the child before it executes, and spawns it.
 ///
 /// `std` reports a failed exec through a close-on-exec pipe it makes just before the fork, at the
-/// lowest free descriptor numbers. If those were 3, 4... the child's `dup2`s would overwrite it.
-/// So, under a lock that keeps concurrent runs from freeing numbers in between, every free number
-/// the child will place a descriptor at is held by a placeholder until the spawn returns.
+/// lowest free descriptor numbers; were that 3, 4..., the child's `dup2`s would overwrite it. It
+/// cannot be: `command` pipes stdin, stdout and stderr, and `std` makes those six descriptors
+/// first, so they take any free number below the exec pipe's. (Only another thread closing a low
+/// descriptor in the instant between the two could free one, and then a failed exec would read as
+/// a payload exiting 127.)
 pub(super) fn spawn(mut command: Command, setup: Setup) -> io::Result<std::process::Child> {
-    static SPAWNING: Mutex<()> = Mutex::new(());
-    let lock: MutexGuard<'_, ()> = SPAWNING.lock().unwrap_or_else(|poison| poison.into_inner());
-    let last = 3 + RawFd::try_from(setup.inherited()).unwrap_or(RawFd::MAX);
-    let mut placeholders = Vec::new();
-    let null = File::open("/dev/null")?;
-    loop {
-        let fd = rustix::io::fcntl_dupfd_cloexec(&null, 3)?;
-        if fd.as_raw_fd() >= last {
-            break;
-        }
-        placeholders.push(fd);
-    }
     // SAFETY: the closure runs in the forked child, where only async-signal-safe work is allowed.
     // `Setup::apply` allocates nothing and takes no lock: everything it reads was prepared before
     // the fork, and it only makes raw system calls (prctl, getppid, setsid, dup2, close_range,
@@ -223,8 +206,6 @@ pub(super) fn spawn(mut command: Command, setup: Setup) -> io::Result<std::proce
     // The command holds the parent's copies of the inherited descriptors; the readers see their
     // end only once those are closed.
     drop(command);
-    drop(placeholders);
-    drop(lock);
     child
 }
 

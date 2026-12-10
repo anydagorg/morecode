@@ -883,3 +883,27 @@ fn overhead_of_an_empty_run() {
         ));
     }
 }
+
+#[test]
+fn a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper() {
+    // Executable, but its interpreter is missing: `execve` fails with ENOENT. Without bubblewrap
+    // or the keeper, the server's own `exec` fails and must say so: `std` reports it on a pipe the
+    // child's descriptors must not overwrite.
+    let folder = tempfile::tempdir().unwrap();
+    let program = folder.path().join("script");
+    std::fs::write(&program, "#!/no/such/interpreter\n").unwrap();
+    std::fs::set_permissions(
+        &program,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let name = "a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper";
+    for (mode, sandbox) in every_mode(name) {
+        let detection = sandbox.detection();
+        if detection.available(Layer::Bubblewrap) || detection.available(Layer::Cgroup) {
+            continue;
+        }
+        let error = sandbox.run(&Job::new(&program)).expect_err(mode);
+        assert_eq!(error.kind(), ErrorKind::NotFound, "{mode}: {error}");
+    }
+}
