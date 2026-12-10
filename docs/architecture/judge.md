@@ -386,7 +386,7 @@ degraded.
 | cgroup v2 | A `systemd-run --user --scope -p Delegate=yes` per run, through a keeper (below). The payload's `run` leaf gets `memory.max`, `memory.swap.max = 0`, `memory.oom.group = 1`, `pids.max` (64) and `cpu.max = 100000 100000` (one core). The scope's own properties (`MemoryMax`, `MemorySwapMax=0`, `TasksMax`, `CPUQuota=100%`) are a backstop a little above them. Needs Linux 5.14 for `cgroup.kill`. |
 | rlimits | Always: `RLIMIT_CPU` (the CPU limit rounded up to whole seconds, `SIGXCPU`, then `SIGKILL` a second later), `RLIMIT_FSIZE` (16 MiB: a bigger file gets `SIGXFSZ`) and `RLIMIT_CORE = 0`. The kernel fires `RLIMIT_CPU` on its tick-sampled process clock, so on a VM with steal time the precise CPU time `wait4` reports can be well short of the limit (about 0.85 s for 1 s); the verdict is still the CPU limit. Without the cgroup, also `RLIMIT_AS` at twice the memory limit, a backstop that makes allocations fail. |
 | system call filter | Always, on x86-64 and AArch64 (`sandbox/seccomp.rs`): `keyctl`, `add_key`, `request_key` and the three `io_uring` calls fail with `ENOSYS`, and a call of another ABI (32-bit, x32) kills the process. bubblewrap loads it just before the payload; without bubblewrap the child loads it in `pre_exec`, after `no_new_privs`. The child also joins a fresh, empty session keyring: the inherited one links the user's own keyring, whose keys a payload could otherwise read. |
-| separate uid | Only when the server is root in a container (`/.dockerenv` or `/run/.containerenv`), a smoke run proves it can switch uid, and there is no cgroup layer (the scope belongs to the server's user manager and keeps its uid). Each run takes a free uid of 60000-60999, held by a lock file in `$TMPDIR/morecode-uids` so two servers never share one, with no supplementary groups, `RLIMIT_NPROC` at the task limit and the death signal set again after the switch (changing uid clears it). Before a uid is used and after every run, every process of that uid is killed (`kill(-1)` from a child holding that uid), so nothing a run started outlives it, `setsid` or not. |
+| separate uid | Only in a container (`/.dockerenv` or `/run/.containerenv`), for a server that is root or holds `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN` and `CAP_KILL` (the [Docker image's](desktop.md#the-docker-image) is the second), when a smoke run proves it can switch uid and there is no cgroup layer (the scope belongs to the server's user manager and keeps its uid). Each run takes a free uid of 60000-60999, held by a lock file in `$TMPDIR/morecode-uids` so two servers never share one, with no supplementary groups, `RLIMIT_NPROC` at the task limit and the death signal set again after the switch (changing uid clears it). Before a uid is used and after every run, every process of that uid is killed (`kill(-1)` from a child holding that uid), so nothing a run started outlives it, `setsid` or not. The run, and the helper that kills, give up every capability after the switch: the kernel keeps them when the server's uid is not 0, and with `CAP_KILL` that `kill(-1)` would reach the server too. After the kill, everything the uid owns in the run folder, `/tmp`, `/var/tmp`, `/dev/shm`, `/dev/mqueue` and `/run/lock` is removed (a `find` run as that uid), so no later run finds it and a folder it locked does not stay. |
 
 The level follows what `run()` applies: **full** with bubblewrap and the cgroup, **container** with a
 separate uid (which never comes with the cgroup), and **degraded** otherwise, which the server must
@@ -401,8 +401,11 @@ server's too, through `/proc/<pid>/environ`), signals to those processes, the ne
 abstract Unix sockets (a session bus, an X server), and, with the cgroup alone, the payload's own
 `run` leaf, whose limits it may be able to rewrite since the scope is delegated to its user. With
 rlimits alone a process that leaves the session (`setsid`) survives the run. In a container with a
-separate uid, the container is what stands between the payload and the host, and the payload still
-shares its network and `/tmp`.
+separate uid, the container is what stands between the payload and the host, and **the payload
+still shares its network**: it can reach whatever the container can, the server's own port included
+(which asks for the token). The start-up warning says so. While it runs, what it puts in a folder
+anyone may write (`/dev/shm`; `/tmp` too, in an image that leaves it open) can be seen by a run
+beside it, and System V shared memory is not cleared.
 
 `detect()` names the setting that blocks bubblewrap: Ubuntu's
 `kernel.apparmor_restrict_unprivileged_userns = 1` (24.04 and later), `kernel.unprivileged_userns_clone = 0`
@@ -547,10 +550,13 @@ skipped with the reason on stderr, where `cargo test` shows it. `MORECODE_REQUIR
 skips failures: `full` for a missing bubblewrap, cgroup or rlimits layer, `container` for a missing
 separate uid, and either for a missing tool, home folder, runtime or keyring; any other value is an
 error. CI sets `full` after installing bubblewrap, lifting AppArmor's user-namespace restriction and
-starting a systemd user manager, so CI exercises every layer but the separate uid.
+starting a systemd user manager, so `CI passed` exercises every layer but the separate uid, which the
+`package` workflow covers.
 
-The separate uid runs only as root in a container. To exercise it, build the tests and run the binary
-in a container with a recent glibc, the checkout mounted at the same path:
+The separate uid runs only in a container. `docker/test-sandbox.sh <image>` runs these tests and the
+pipeline's inside a built [MoreCode image](desktop.md#the-docker-image), as its user with its
+capabilities and as root; the `package` workflow does. To exercise the root case alone, build the
+tests and run the binary in a container with a recent glibc, the checkout mounted at the same path:
 
 ```sh
 bin=$(cargo test -p morecode-judge --test sandbox --no-run 2>&1 | grep -o 'target/[^ )]*sandbox-[0-9a-f]*')

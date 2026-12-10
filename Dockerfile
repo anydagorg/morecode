@@ -57,6 +57,11 @@ RUN --mount=type=bind,from=build,source=/src/target/release,target=/mnt/build \
 COPY --chmod=0755 docker/entrypoint.sh /opt/morecode/entrypoint.sh
 COPY --chmod=0644 LICENSE /opt/morecode/LICENSE
 
+LABEL org.opencontainers.image.title="MoreCode" \
+    org.opencontainers.image.description="Practise coding interview problems offline" \
+    org.opencontainers.image.source="https://github.com/anydagorg/morecode" \
+    org.opencontainers.image.licenses="MIT"
+
 ENV MORECODE_HOME=/data
 USER 10001:10001
 WORKDIR /data
