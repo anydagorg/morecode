@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use super::error::{Result, StoreError};
 
-/// The data directory: `morecode.db` and `backups/`.
+/// The data directory: `morecode.db`, `backups/` and the user's `packs/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataDir {
     root: PathBuf,
@@ -65,6 +65,11 @@ impl DataDir {
     /// `backups/`.
     pub fn backups_dir(&self) -> PathBuf {
         self.root.join("backups")
+    }
+
+    /// `packs/`: the user's own problem packs.
+    pub fn packs_dir(&self) -> PathBuf {
+        self.root.join("packs")
     }
 }
 
@@ -157,5 +162,6 @@ mod tests {
         let dir = DataDir::new("/d");
         assert_eq!(dir.db_path(), PathBuf::from("/d/morecode.db"));
         assert_eq!(dir.backups_dir(), PathBuf::from("/d/backups"));
+        assert_eq!(dir.packs_dir(), PathBuf::from("/d/packs"));
     }
 }

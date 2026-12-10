@@ -29,6 +29,7 @@ store creates the data directory and `backups/` with mode `0700`; an existing on
 ```
 <data dir>/
   morecode.db                              the database (WAL: also -wal and -shm while open)
+  packs/<pack>/                            the user's problem packs (see catalog.md)
   backups/morecode-YYYY-MM-DD.db           daily copies of the user tables, newest 7 kept
   backups/morecode-before-vN-YYYY-MM-DD-HHMMSS.db
                                            the copy taken before migrating away from version N
@@ -47,7 +48,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input`, `expected` (none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
 | `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
-| `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
+| `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics again, as a JSON array, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic` |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
 
@@ -60,6 +61,10 @@ settings exist, and their limits (D8), belong to the settings feature.
 `Store::submissions(slug, limit)` lists history **newest first**, of one problem or of all, at most
 `limit` rows (the newest). One problem's history reads `submissions_by_slug` and all of it reads
 the id, so neither scans nor sorts; a test checks both query plans.
+
+`Store::search_problems(query)` is the problem list: the index joined with `progress` and the best
+submission, filtered and sorted ([`catalog.md`](catalog.md#search)). The catalog is what fills the
+index, and `DataDir::packs_dir()` (`<data dir>/packs`) is where it looks for the user's packs.
 
 ### Opening
 
