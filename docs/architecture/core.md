@@ -212,6 +212,44 @@ function takes only a slug.
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 | none yet | `add_time_spent`, `time_spent`, in whole seconds, saturating |
 
+## Calibration
+
+Module `morecode_core::calibration` keeps what the judge measured
+([`judge.md`](judge.md#calibration)) in the settings table. It runs nothing and computes no limit.
+
+| Setting | Value |
+|---|---|
+| `calibration` | the machine's part of `morecode_judge::calibration::Calibration`: `environment`, `benchmark_ns`, `speed_factor` |
+| `reference_time.<slug>` | that problem's `ReferenceTime`: `key`, `runtime_ns`, `overhead_ns` |
+
+`load(store)` puts them together (`None` without a readable `calibration`; an unreadable time is
+skipped), `save(store, &calibration)` writes all of them in one transaction, and
+`save_reference(store, slug, &time)` adds one problem timed later. Times of problems a save does
+not have are left: each says what it was measured on, so a stale one is never used. These two kinds
+of key are not user settings: a settings door shows and sets only its own keys.
+
+The `calibrate` feature of `parity.json` has no route, command or tool yet (#16, #23, #24). What
+they build is one scheduler job, which takes every worker by reserving the whole budget:
+
+```rust
+let budget = scheduler.snapshot().limits.memory_budget_mb;
+scheduler.submit(budget, move |ctx| {
+    let token = ctx.cancel_token().clone();
+    let cancel = CancelFn(move || token.is_cancelled());
+    let control = Control { cancel: &cancel, cores: ctx.cores() };
+    match judge.calibrate(&problems, budget, &control, &mut |progress| { /* report it */ }) {
+        Ok(done) => { /* calibration::save(&store, &done.calibration), report done.failed */ }
+        Err(error) => { /* report it: cancelled, or the installation's fault */ }
+    }
+})?;
+```
+
+A server does this at start-up when `load` gives nothing or `is_current(&judge.environment()?)` is
+false, and on demand. For a Run or Submit it takes the limits from
+`calibration.limits(&problem, cases)` (timing a problem that has no `reference(&problem)` first,
+with `Judge::time_reference` and `save_reference`), and records `calibration.ref_ratio(&request,
+&summary)` with the submission.
+
 ## Resources and the scheduler
 
 Modules `morecode_core::resources` (what the machine has, the user's limits within it) and

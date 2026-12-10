@@ -10,12 +10,14 @@
 //!   cases share one process, so when it stops early (a time or memory limit, a crash, an exit)
 //!   the case it was on is reported with that verdict and the cases after it never run.
 //! - **Submit** ([`Mode::Submit`]) stops at the first case that does not pass: the run is killed,
-//!   and that case, with its input, output and expected value, is the last one reported.
+//!   and that case, with its input, output and expected value, is the last one reported. An
+//!   accepted Submit is run twice more, and its summary reports the median of the three
+//!   ([`TIMED_RUNS`]).
 //!
 //! A case without an expected value (a custom case the user gave none) gets one from the
 //! problem's reference solution, run first in the sandbox with the same limits; under the `custom`
-//! checker, `check.py`'s `expected` makes it from the reference's call. Time limits are
-//! taken as given; calibrating them is not this module's job. The rules, the verdicts and the
+//! checker, `check.py`'s `expected` makes it from the reference's call. Time limits are taken as
+//! given; [`calibration`](crate::calibration) works them out. The rules, the verdicts and the
 //! state machine are in `docs/architecture/judge.md`, "Pipeline".
 
 mod machine;
@@ -43,6 +45,9 @@ use machine::{End, Ended, Input, Judged, Machine, Prepared, exception_message, r
 /// sandbox caps the address space at twice the limit, and the harness's 64 MiB thread stack and
 /// the interpreter need about 128 MiB of it.
 pub const MEMORY_FLOOR: u64 = 64 << 20;
+
+/// How many times an accepted Submit, and a reference solution at calibration, are timed (D7).
+pub const TIMED_RUNS: usize = 3;
 
 /// What `stdout` and `stderr` keep of the process's own output (outside the cases).
 const PROCESS_OUTPUT_KEPT: usize = 64 << 10;
@@ -351,7 +356,10 @@ pub struct Summary {
     pub passed: u32,
     /// Cases in the request.
     pub total: u32,
-    /// The sum of the cases' call times, in nanoseconds; `None` when no case returned.
+    /// The sum of the cases' call times, in nanoseconds; `None` when no case returned. For an
+    /// accepted Submit it is the median of [`TIMED_RUNS`] executions, and so can differ from the
+    /// sum of the [`CaseReport::time_ns`] sent, which are the first's; `memory_bytes`,
+    /// `cpu_time_ns` and `wall_time_ns` are those of the same execution.
     pub runtime_ns: Option<u64>,
     /// Peak memory of the run less the empty harness's ([`Judge::baseline_memory`]), in bytes;
     /// `None` without the sandbox's cgroup layer, when the empty run's could not be measured, or
@@ -385,6 +393,8 @@ pub struct Judge {
     /// The empty run's peak, once measured; a failed measure is not kept, so the next run tries
     /// again.
     baseline: OnceLock<u64>,
+    /// The bundled Python's `sys.version`, once asked.
+    version: OnceLock<String>,
 }
 
 impl Judge {
@@ -393,6 +403,7 @@ impl Judge {
             sandbox,
             runtime,
             baseline: OnceLock::new(),
+            version: OnceLock::new(),
         }
     }
 
@@ -422,6 +433,155 @@ impl Judge {
             .then_some(outcome.usage.peak_memory)
             .flatten()?;
         Some(*self.baseline.get_or_init(|| peak))
+    }
+
+    /// The bundled Python's `sys.version`: its version and when it was built.
+    pub(crate) fn python_version(&self) -> Result<String, String> {
+        if let Some(version) = self.version.get() {
+            return Ok(version.clone());
+        }
+        let job = Job::new(self.runtime.python())
+            .read_only(self.runtime.root())
+            .args(["-I", "-B", "-c", "import sys; print(sys.version)"]);
+        let outcome = self
+            .sandbox
+            .run(&job)
+            .map_err(|error| format!("the sandbox failed: {error}"))?;
+        let version = String::from_utf8_lossy(&outcome.stdout.bytes);
+        let version = version.trim();
+        if outcome.ending != Ending::Exited(0) || version.is_empty() {
+            return Err(format!(
+                "the bundled Python did not say its version ({})",
+                describe(outcome.ending)
+            ));
+        }
+        Ok(self.version.get_or_init(|| version.to_owned()).clone())
+    }
+
+    /// A sandbox job running the harness over `count` `cases`, within `limits`.
+    pub(crate) fn run_job<'c>(
+        &self,
+        harness: &Harness,
+        code: &str,
+        cases: impl IntoIterator<Item = &'c [Json]>,
+        limits: &Limits,
+        count: usize,
+        cores: &[usize],
+    ) -> Job {
+        let limits = sandbox_limits(limits, count);
+        self.job(harness, code, cases, limits, cores)
+    }
+
+    /// One execution of `job` for its timings alone: nothing is judged. An error unless the
+    /// process ended cleanly and all `cases` cases returned.
+    pub(crate) fn timed(
+        &self,
+        job: &Job,
+        cases: usize,
+        cancel: &dyn Cancel,
+    ) -> Result<(Timing, Report), Untimed> {
+        if cancel.is_cancelled() {
+            return Err(Untimed::Cancelled);
+        }
+        let stop = || cancel.is_cancelled();
+        let hooks = Hooks {
+            stop: Some(&stop),
+            results: None,
+        };
+        let outcome = self
+            .sandbox
+            .run_with(job, hooks)
+            .map_err(|error| Untimed::Failed(format!("the sandbox failed: {error}")))?;
+        match outcome.ending {
+            Ending::Stopped => return Err(Untimed::Cancelled),
+            Ending::Exited(0) if !outcome.results.truncated => {}
+            ending => {
+                let stderr = String::from_utf8_lossy(&outcome.stderr.bytes);
+                return Err(Untimed::Failed(format!(
+                    "the run did not finish ({}) {}",
+                    describe(ending),
+                    machine::tail(stderr.trim())
+                )));
+            }
+        }
+        let report = Report::parse(&outcome.results.bytes)
+            .map_err(|error| Untimed::Failed(format!("unreadable results: {error}")))?;
+        if let Some(error) = &report.error {
+            return Err(Untimed::Failed(run_error_message(error)));
+        }
+        if report.cut_off || report.cases.len() != cases {
+            return Err(Untimed::Failed(format!(
+                "{} of {cases} cases ran",
+                report.cases.len()
+            )));
+        }
+        let mut runtime_ns = 0_u64;
+        for case in &report.cases {
+            if let harness::Outcome::Exception(error) = &case.outcome {
+                return Err(Untimed::Failed(format!(
+                    "case {} raised {}: {}",
+                    case.case + 1,
+                    error.type_name,
+                    error.message
+                )));
+            }
+            runtime_ns = runtime_ns.saturating_add(case.time_ns);
+        }
+        let timing = Timing {
+            runtime_ns,
+            memory_bytes: self.memory_used(&outcome),
+            cpu_time: outcome.usage.cpu_time,
+            wall_time: outcome.usage.wall_time,
+        };
+        Ok((timing, report))
+    }
+
+    /// The run's peak memory less the empty harness's. Only with a peak to take it from: without
+    /// the cgroup there is never a baseline, and asking would run the empty harness every time.
+    fn memory_used(&self, outcome: &Outcome) -> Option<u64> {
+        outcome.usage.peak_memory.and_then(|peak| {
+            self.baseline_memory()
+                .map(|baseline| peak.saturating_sub(baseline))
+        })
+    }
+
+    /// For a Submit that is about to be reported accepted: runs it [`TIMED_RUNS`] − 1 more times
+    /// and puts the median execution's measures in the summary. A repeat that fails, or is
+    /// cancelled, is left out: the verdict is already known.
+    fn take_median(&self, job: &Job, cases: usize, cancel: &dyn Cancel, sent: &mut [Event]) {
+        for event in sent {
+            let Event::Finished(summary) = event else {
+                continue;
+            };
+            if summary.verdict != Verdict::Accepted {
+                continue;
+            }
+            // What the summary says of the first execution.
+            let nanos = |ns: Option<u64>| ns.map(Duration::from_nanos);
+            let (Some(runtime_ns), Some(wall_time)) =
+                (summary.runtime_ns, nanos(summary.wall_time_ns))
+            else {
+                continue;
+            };
+            let mut runs = vec![Timing {
+                runtime_ns,
+                memory_bytes: summary.memory_bytes,
+                cpu_time: nanos(summary.cpu_time_ns),
+                wall_time,
+            }];
+            for _ in 1..TIMED_RUNS {
+                if let Ok((timing, _)) = self.timed(job, cases, cancel) {
+                    runs.push(timing);
+                }
+            }
+            runs.sort_by_key(|run| run.runtime_ns);
+            let median = &runs[(runs.len() - 1) / 2];
+            let ns = |time: Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+            summary.runtime_ns = Some(median.runtime_ns);
+            summary.memory_bytes = median.memory_bytes;
+            summary.cpu_time_ns = median.cpu_time.map(ns);
+            summary.wall_time_ns = Some(ns(median.wall_time));
+        }
     }
 
     /// The empty harness (a `Solution` whose one method does nothing, no case), run afresh.
@@ -640,22 +800,20 @@ impl Judge {
             send(machine.feed(Input::Cancel), &mut summary);
         }
         if !machine.is_finished() {
-            // Only with a peak to take it from: without the cgroup there is never a baseline,
-            // and asking would run the empty harness every time.
-            let memory = outcome.usage.peak_memory.and_then(|peak| {
-                self.baseline_memory()
-                    .map(|baseline| peak.saturating_sub(baseline))
-            });
             let ended = Ended {
                 how,
-                memory,
+                memory: self.memory_used(&outcome),
                 cpu_time: outcome.usage.cpu_time,
                 wall_time: Some(outcome.usage.wall_time),
                 truncated: outcome.results.truncated,
                 stdout: text(&outcome.stdout),
                 stderr: text(&outcome.stderr),
             };
-            send(machine.feed(Input::End(ended)), &mut summary);
+            let mut sent = machine.feed(Input::End(ended));
+            if request.mode == Mode::Submit {
+                self.take_median(&job, prepared.len(), control.cancel, &mut sent);
+            }
+            send(sent, &mut summary);
         }
         Ok(summary.expect("every run ends with a summary"))
     }
@@ -837,6 +995,31 @@ fn expected_of(
             }),
         _ => Ok(observed.output.clone()),
     }
+}
+
+/// What one execution of a job measured.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Timing {
+    /// The method calls alone.
+    pub runtime_ns: u64,
+    pub memory_bytes: Option<u64>,
+    /// The whole process.
+    pub cpu_time: Option<Duration>,
+    pub wall_time: Duration,
+}
+
+/// Why an execution gave no [`Timing`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Untimed {
+    Cancelled,
+    Failed(String),
+}
+
+/// The middle value (the lower of the two for an even count); 0 of nothing.
+pub(crate) fn median(mut values: Vec<u64>) -> u64 {
+    values.sort_unstable();
+    let middle = values.len().saturating_sub(1) / 2;
+    values.get(middle).copied().unwrap_or(0)
 }
 
 /// The sandbox's limits for a run of `cases` cases.

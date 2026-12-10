@@ -586,7 +586,12 @@ request with no case is refused (`Err(Refused::NoCases)`: nothing runs, no event
    solution's. A damaged runtime (no `encodings`, no `threading.py`, no `lib/`) is caught this way,
    and `os._exit(70)`, `os._exit(127)` or a forged `bwrap: ` line stays the user's
    `runtime_error`.
-7. **Sends `Finished`** with the `Summary`, and returns it.
+7. **Times an accepted Submit twice more** (`TIMED_RUNS` is 3, D7): the same job, nothing judged
+   and no event, on the same cores. The summary's `runtime_ns`, `memory_bytes`, `cpu_time_ns` and
+   `wall_time_ns` are those of the execution with the median runtime. A repeat that fails (a limit,
+   a crash, an exception) or is cancelled is left out, and the verdict stays `accepted`: it was
+   known. With one repeat left out, the lower of the two is taken. A Run is timed once.
+8. **Sends `Finished`** with the `Summary`, and returns it.
 
 ### Verdicts
 
@@ -654,7 +659,8 @@ and that feeding the same inputs again gives the same events.
 
 - **Per case**: `time_ns`, the method call alone (the harness's `perf_counter_ns`).
 - **Runtime**: `Summary::runtime_ns`, the sum of the cases' call times; `None` when no case
-  returned. Calibration, the median of three timed runs and the reference ratio are #15's.
+  returned. For an accepted Submit it is the median of three executions (step 7), so it need not be
+  the sum of the `time_ns` the `Case` events carried, which are the first execution's.
 - **Memory**: the cgroup's `memory.peak` for the run less `Judge::baseline_memory()`, the peak of
   an empty run (the harness loading a `Solution` whose one method does nothing, with no case),
   measured on first use and kept for the `Judge`'s life once measured (a failed measure is not
@@ -668,8 +674,8 @@ and that feeding the same inputs again gives the same events.
 
 `Limits { cpu_time, wall_time, memory }` bound the whole process (Python's start-up, loading the
 solution, every case); `Limits::new(cpu, memory_mb)` sets the wall clock at twice the CPU time
-plus a second. The pipeline takes them as given. The memory limit is never set below
-`MEMORY_FLOOR` (64 MiB): without the cgroup the sandbox caps the address space at twice the limit,
+plus a second. The pipeline takes them as given; [Calibration](#calibration) works them out. The
+memory limit is never set below `MEMORY_FLOOR` (64 MiB): without the cgroup the sandbox caps the address space at twice the limit,
 and the harness's 64 MiB thread stack and the interpreter need about 128 MiB of it. `Limits::output`
 is `output_limit(cases)`: 1 MiB per case plus 8 MiB, from 16 to 256 MiB, room for each case's 64 KiB
 of stdout and of stderr with JSON escapes and a traceback; past it the run is a `runtime_error`.
@@ -710,8 +716,8 @@ refused, and `Started` sent before a slow reference. `tests/starter_pack.rs` sub
 
 The wall time of a whole run, the median of 20 (`MORECODE_RUNTIME=$PWD/runtime cargo test
 --release -p morecode-judge --test pipeline -- --ignored --nocapture overhead`), full sandbox on the
-development machine: an empty answer (1 case) 46 ms, Two Sum's Run (2 examples) 46 ms, its
-Submit (3 cases) 44 ms. The sandbox is about 18 ms of it, Python's start-up and the harness the
+development machine: an empty answer (1 case) 52 ms, Two Sum's Run (2 examples) 56 ms, its
+accepted Submit (3 cases, three executions) 158 ms. The sandbox is about 18 ms of it, Python's start-up and the harness the
 rest. A run that exits with a code but 0 or dies of a signal costs one empty run more (the
 installation check).
 
@@ -721,3 +727,84 @@ during a 150 MiB answer ends the run in 0.1 s (76 s before).
 
 `scripts/test_starter_tools.py` parses every problem's `starter.py` and `reference.py` (`ast`, no
 code runs) and checks the class, the method and its parameters against `meta.toml`.
+
+## Calibration
+
+`morecode_judge::calibration` measures the machine and turns the measurements into time limits
+(D7). The judge measures and computes; `morecode_core::calibration` stores the data
+([`core.md`](core.md#calibration)). Nothing here knows SQLite.
+
+### What it measures
+
+`Judge::calibrate(problems, memory_mb, control, progress) -> Result<Calibrated, CalibrationError>`
+blocks while it runs, one process at a time, in the sandbox:
+
+1. **The benchmark** (`calibration/benchmark.py`): fixed interpreter work of the kinds solutions do
+   (arithmetic, list, dict and set access, calls, recursion, sorting), about 150 ms, run once to
+   warm up and then five times. `benchmark_ns` is the median call time and `speed_factor` is
+   `155 ms / benchmark_ns`: 1 on the development machine, 2 on one twice as fast. A wrong answer
+   from it fails the calibration.
+2. **Each problem's reference solution**, on all its cases, three times. A `ReferenceTime` is the
+   median `runtime_ns` (the calls alone, as a submission's is counted) and the median
+   `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
+   the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
+   (bubblewrap alone).
+
+A reference that fails is listed in `Calibrated::failed` and the others go on; a cancel, or a
+failing benchmark, ends the whole with an error and nothing to store.
+`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem, for
+one added or changed since (a user's pack). On the development machine the benchmark and the 18
+starter problems take 4.5 s.
+
+**Pinned runs.** Each timed run is pinned to one CPU, going through `control.cores` (or, with none,
+the calling thread's own CPUs) in the same order every time. Cores differ in speed: on the
+development machine one core ran the benchmark in 125 ms and another in 156 ms, each repeating
+within 5%, while unpinned runs spread over 25% and two calibrations could differ by more than 15%.
+Pinned, they agree within 2%.
+
+**Alone.** Anything running beside a calibration slows what it measures. A server submits it to the
+scheduler as one job that reserves the whole memory budget, which takes every worker, so it runs
+alone and within the limits (D8), and passes that budget as `memory_mb`. No run of a calibration
+gets more memory than that, or than its problem's `memory_mb`.
+
+### Time limits
+
+`time_limits(problem, reference, cases)`, or `calibration.limits(problem, cases)`, gives the
+`pipeline::Limits` of a run of `cases` cases. The CPU time is
+
+```
+min(10 s, overhead + max(time_factor × reference runtime, 100 ms × cases))
+```
+
+with `time_factor` from `meta.toml` (3 by default). The 100 ms per case (`CASE_FLOOR`) is shared by
+the run's cases, as the limit is the whole process's and not each call's: the starter problems'
+references take microseconds (Trapping Rain Water, with 100,000 heights, 20 ms), so their limits
+are the floor plus the overhead, about 0.5 to 1.6 s. The 10 s (`CEILING`) bounds the whole. With no
+reference time the CPU time is the ceiling, so an unmeasured problem is never failed unfairly.
+The wall clock and memory are as in `Limits::new`.
+
+### The reference ratio
+
+`calibration.ref_ratio(&request, &summary)` is what a submission records as `ref_ratio` ("1.2×"):
+`summary.runtime_ns` (already the median of three) over the reference's `runtime_ns`. It is `None`
+for a Run, a Submit that was not accepted, or one of only some of the cases. Where the reference
+takes microseconds, the ratio is coarse.
+
+### When to calibrate again
+
+A `Calibration` records its `Environment`: the format of this module (`FORMAT`), the bundled
+Python's `sys.version` (version and build), the CPU's architecture and model, and the sandbox
+layers in use. `judge.environment()` gives the current one; `calibration.is_current(&environment)`
+false means calibrate again, which is how a new runtime does. Each `ReferenceTime` also carries a
+fingerprint of the environment, the signature, the checker, `reference.py` and the cases'
+arguments, so `calibration.reference(problem)` ignores a time the problem or the machine has moved
+away from.
+
+### Tests
+
+`calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint and
+the ratio without running anything. `tests/calibration.rs` runs the real thing, one test at a time:
+two calibrations of the starter pack agree within 15% (speed factor, every time limit, Trapping
+Rain Water's reference time; up to three tries, for a runner that was busy), an O(n²) Trapping Rain
+Water is a `time_limit` on the 100,000 heights while the reference is accepted, every starter
+reference passes under its own limit, a failing reference is named, and a cancel ends it.
