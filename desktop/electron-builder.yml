@@ -24,11 +24,17 @@ extraResources:
     to: packs/starter
   - from: ../LICENSE
     to: LICENSE
+  # The window's icon (BrowserWindow `icon`), read from the resources directory: outside the asar.
+  - from: build/icons/512x512.png
+    to: icon.png
 linux:
   target:
     - AppImage
     - deb
   executableName: morecode-desktop
+  # One PNG per size, named by it (build/icons, from build/icon.svg by scripts/icon.sh). The .deb
+  # installs them into hicolor and the AppImage takes the largest as its .DirIcon.
+  icon: build/icons
   # The window's class matches the .desktop entry, so the shell ties the two together.
   syncDesktopName: true
   artifactName: ${productName}-${version}-${arch}.${ext}

@@ -39,3 +39,13 @@ export function serverBinary(env: Env, install: Install): string {
     ? join(install.resources, "morecode")
     : join(install.app, "../target/debug/morecode");
 }
+
+/**
+ * The window's icon: `icon.png` in a package's resources directory (copied there by
+ * electron-builder), else the 512 px PNG of the checkout.
+ */
+export function windowIcon(install: Install): string {
+  return install.packaged
+    ? join(install.resources, "icon.png")
+    : join(install.app, "build/icons/512x512.png");
+}

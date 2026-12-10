@@ -59,6 +59,7 @@ const parts = [
   "runtime/python/bin/python3",
   "runtime/ruff/ruff",
   "packs/starter/pack.toml",
+  "icon.png",
 ];
 const missing = unpacked.flatMap((dir) =>
   parts.map((part) => join(out, dir, "resources", part)).filter((path) => !existsSync(path)),
