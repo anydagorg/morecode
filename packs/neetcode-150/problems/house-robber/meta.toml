@@ -1,0 +1,11 @@
+title = "House Robber"
+difficulty = "Medium"
+topics = ["1-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=73r3KWiEvyk"
+
+[signature]
+method = "rob"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]

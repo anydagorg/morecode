@@ -1,0 +1,14 @@
+title = "Longest Palindromic Substring"
+difficulty = "Medium"
+topics = ["1-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=XYQecbcd6_c"
+
+[signature]
+method = "longestPalindrome"
+returns = "str"
+params = [
+  { name = "s", type = "str" },
+]
+
+[checker]
+kind = "custom"

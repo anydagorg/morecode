@@ -1,0 +1,1 @@
+{"args": ["aabbccddeeff", ["aa", "bb", "cc", "dd", "ee", "ff", "abc", "def", "ef", "cd", "ab", "de", "fe", "bc", "dc", "ad", "da", "fb", "bf", "ba", "ac", "ca", "ea", "ae", "be", "eb"]], "expected": true}
