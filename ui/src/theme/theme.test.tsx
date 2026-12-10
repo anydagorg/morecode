@@ -1,0 +1,127 @@
+import { act, cleanup, render } from "@testing-library/react";
+import fc from "fast-check";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { type ThemeControl, ThemeProvider, useTheme } from "./ThemeProvider";
+import { resolveTheme, SYSTEM, themes } from "./themes";
+import { applyTheme, themeVars } from "./vars";
+
+const [paper, dark] = [resolveTheme("paper", false), resolveTheme("paper-dark", false)];
+const root = () => document.documentElement;
+
+/** The `--mc-*` variables now on `<html>`. */
+const onScreen = () =>
+  new Map(
+    Array.from(root().style)
+      .filter((name) => name.startsWith("--mc-"))
+      .map((name) => [name, root().style.getPropertyValue(name)]),
+  );
+
+/** A desktop whose colour scheme the test can flip. */
+function desktop(dark: boolean) {
+  const listeners = new Set<() => void>();
+  const query = {
+    matches: dark,
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  };
+  vi.stubGlobal("matchMedia", () => query);
+  return (next: boolean) => {
+    query.matches = next;
+    for (const listener of listeners) listener();
+  };
+}
+
+const seen = {} as { control: ThemeControl };
+
+function Probe() {
+  seen.control = useTheme();
+  return null;
+}
+
+function provide() {
+  render(
+    <ThemeProvider>
+      <Probe />
+    </ThemeProvider>,
+  );
+  return seen;
+}
+
+afterEach(() => vi.unstubAllGlobals());
+
+describe("theme.json to --mc-* variables", () => {
+  test("names a variable by its path and gives numbers their unit", () => {
+    const vars = themeVars(paper);
+    expect(vars.get("--mc-color-successSoft")).toBe(paper.color.successSoft);
+    expect(vars.get("--mc-color-hues-indigo")).toBe(paper.color.hues.indigo);
+    expect(vars.get("--mc-metric-radius-card")).toBe("16px");
+    expect(vars.get("--mc-color-tintMix")).toBe(String(paper.color.tintMix));
+    expect(vars.get("--mc-ui-motion-fast")).toBe("120ms");
+    expect(vars.get("--mc-ui-weight-strong")).toBe("600");
+    expect(vars.get("--mc-font-mono")).toBe(paper.fonts.mono);
+  });
+
+  test("renames the theme's references to its own variables", () => {
+    for (const theme of themes) {
+      for (const value of themeVars(theme).values()) expect(value).not.toContain("--dag-");
+    }
+    expect(themeVars(paper).get("--mc-ui-elevation-raised")).toContain("var(--mc-color-shadow)");
+  });
+
+  test("every theme declares the same variables, so a switch restyles everything", () => {
+    const names = [...themeVars(paper).keys()].sort();
+    for (const theme of themes) expect([...themeVars(theme).keys()].sort()).toEqual(names);
+  });
+
+  test("after any run of switches, only the last theme's variables remain", () => {
+    root().style.setProperty("--other", "1"); // not a theme's, so no switch removes it
+    fc.assert(
+      fc.property(fc.array(fc.constantFrom(...themes), { minLength: 1, maxLength: 3 }), (run) => {
+        for (const theme of run) applyTheme(theme);
+        const last = run[run.length - 1] ?? paper;
+        expect(root().style.getPropertyValue("--other")).toBe("1");
+        expect(root().dataset.theme).toBe(last.name);
+        expect([...onScreen().keys()].sort()).toEqual([...themeVars(last).keys()].sort());
+        expect(onScreen().get("--mc-color-ink")).toBe(last.color.ink);
+      }),
+      { numRuns: 4 },
+    );
+  }, 30_000); // jsdom takes ~150 ms to set a theme's variables
+});
+
+describe("the choice", () => {
+  test("follows the desktop until the user picks", () => {
+    const flip = desktop(false);
+    const seen = provide();
+    expect(seen.control.choice).toBe(SYSTEM);
+    expect(root().dataset.theme).toBe("paper");
+    act(() => flip(true));
+    expect(root().dataset.theme).toBe("paper-dark");
+    expect(onScreen().get("--mc-color-paper")).toBe(dark.color.paper);
+    act(() => seen.control.setChoice("paper"));
+    act(() => flip(false));
+    act(() => flip(true));
+    expect(root().dataset.theme).toBe("paper");
+  });
+
+  test("is remembered for the next start", () => {
+    const first = provide();
+    act(() => first.control.setChoice("paper-dark"));
+    cleanup();
+    expect(provide().control.choice).toBe("paper-dark");
+  });
+
+  test("is not undone by settings that arrive after the user picked", () => {
+    const seen = provide();
+    act(() => seen.control.adopt("paper-dark"));
+    expect(root().dataset.theme).toBe("paper-dark");
+    act(() => seen.control.setChoice("paper"));
+    act(() => seen.control.adopt("paper-dark"));
+    expect(root().dataset.theme).toBe("paper");
+  });
+
+  test("of a theme that does not exist falls back to the desktop's", () => {
+    expect(resolveTheme("gone", true).name).toBe("paper-dark");
+    expect(resolveTheme("gone", false).name).toBe("paper");
+  });
+});
