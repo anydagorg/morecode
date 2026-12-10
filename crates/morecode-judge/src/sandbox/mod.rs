@@ -508,7 +508,8 @@ impl Sandbox {
             (Ok(watched), Ok(_)) => watched,
             (Err(error), _) | (Ok(_), Err(error)) => {
                 let _ = child.kill();
-                let _ = child.wait();
+                // Bounded: a child that outlives its `SIGKILL` is the error being returned.
+                let _ = reap(&mut child, GRACE);
                 let [_, stderr, _] = collect(streams, Duration::from_secs(1), &stop_reading);
                 let said = String::from_utf8_lossy(&stderr.bytes);
                 let said = said.trim();
@@ -720,11 +721,10 @@ fn watch_keeper(
         match reports.recv_timeout(TICK) {
             Ok(cgroup::Report::Started) => started = true,
             Ok(cgroup::Report::Exit(code)) => break Some(code),
-            Ok(other) if !started => {
-                return Err(io::Error::other(format!("the keeper said {other:?} late")));
-            }
             // The keeper ended, or its reports stopped making sense, before the payload's end.
-            Ok(_) | Err(RecvTimeoutError::Disconnected) => {
+            // (The reader ends the reports at one out of order, so a second `cgroup` never
+            // comes.)
+            Ok(cgroup::Report::Cgroup(_)) | Err(RecvTimeoutError::Disconnected) => {
                 keeper_failed = true;
                 break None;
             }

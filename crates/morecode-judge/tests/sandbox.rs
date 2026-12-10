@@ -938,6 +938,92 @@ fn a_payload_that_locks_its_scopes_files_still_meets_its_limits_and_leaves_nothi
     }
 }
 
+#[test]
+fn a_payload_that_throttles_its_scope_still_ends_on_time_and_leaves_nothing() {
+    const NAME: &str = "a_payload_that_throttles_its_scope_still_ends_on_time_and_leaves_nothing";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    // Only without bubblewrap does the payload see its cgroup, which belongs to its user.
+    let sandbox = sandbox.without(Layer::Bubblewrap);
+    // Fifty spinners, then a thousandth of a core for them: once killed, they would need minutes
+    // of the wall clock to get the CPU to end.
+    let spin = r#"pids=
+i=0
+while [ $i -lt 50 ]; do
+  (while :; do :; done) &
+  pids="$pids $!"
+  i=$((i + 1))
+done
+sleep 0.3
+"#;
+    let own = r#"mkdir "$scope/hog" && echo +cpu > "$scope/hog/cgroup.subtree_control" &&
+mkdir "$scope/hog/spin" || exit 8
+for pid in $pids; do echo "$pid" > "$scope/hog/spin/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$scope/hog/spin/cpu.max" || exit 8
+echo 1 > "$scope/hog/cpu.idle"
+"#;
+    // A hundred levels down, the top one locked: the server walks the scope one descriptor at a
+    // time, and unlocks what it must enter.
+    let deep = r#"d="$scope/deep"
+mkdir "$d" || exit 8
+i=0
+while [ $i -lt 100 ]; do
+  echo +cpu > "$d/cgroup.subtree_control" && mkdir "$d/n" || exit 8
+  d="$d/n"
+  i=$((i + 1))
+done
+for pid in $pids; do echo "$pid" > "$d/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$d/cpu.max" || exit 8
+chmod 0 "$scope/deep"
+"#;
+    // Where the payload throttles its processes.
+    let cases = [
+        (
+            "the scope",
+            r#"echo "1000 1000000" > "$scope/cpu.max" || exit 8"#,
+        ),
+        (
+            "run",
+            r#"echo "1000 1000000" > "$scope/run/cpu.max" || exit 8"#,
+        ),
+        ("a cgroup of its own", own),
+        ("a cgroup a hundred levels down, locked", deep),
+    ];
+    for (target, throttle) in cases {
+        let marker = marker(30);
+        let job = sh(&format!(
+            "{FIND_THE_SCOPE}echo \"$scope\"\n{LEAVE_A_SLEEPER}{spin}{throttle}\nwhile :; do :; done\n"
+        ))
+        .arg("sh")
+        .arg(&marker)
+        .limits(Limits {
+            wall_time: Duration::from_millis(1500),
+            cpu_time: Duration::from_secs(5),
+            ..Limits::default()
+        });
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        let left = sleepers(&marker);
+        sleepers_after(&marker, Duration::ZERO);
+        assert_eq!(
+            outcome.ending,
+            Ending::TimeLimit(Clock::Wall),
+            "{target}: {outcome:?}"
+        );
+        assert!(took < Duration::from_millis(2500), "{target}: {took:?}");
+        assert_eq!(left, Vec::<i32>::new(), "{target}: a process survived");
+        let stdout = text(&outcome.stdout.bytes);
+        let scope = Path::new(stdout.lines().next().expect("the payload names its scope"));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while scope.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!scope.exists(), "{target}: {} is left", scope.display());
+    }
+}
+
 /// Set on a copy of this test binary that plays a server the test kills.
 const DIE_MODE: &str = "MORECODE_TEST_DIE_MODE";
 const DIE_MARKER: &str = "MORECODE_TEST_DIE_MARKER";
@@ -947,7 +1033,8 @@ fn a_server_that_dies_takes_its_payloads_with_it() {
     const NAME: &str = "a_server_that_dies_takes_its_payloads_with_it";
     if let (Ok(mode), Ok(marker)) = (std::env::var(DIE_MODE), std::env::var(DIE_MARKER)) {
         // The server: runs `sleep` until it is killed. Where the payload can reach its scope (the
-        // cgroup without bubblewrap), it first locks the files the keeper's cleanup needs.
+        // cgroup without bubblewrap), it first locks the files the keeper's cleanup needs, and
+        // leaves a process outside `run` that locks the scope again as soon as it is unlocked.
         let (_, sandbox) = every_mode(NAME)
             .into_iter()
             .find(|(name, _)| *name == mode)
@@ -956,7 +1043,12 @@ fn a_server_that_dies_takes_its_payloads_with_it() {
   case $line in 0::*) group=/sys/fs/cgroup${line#0::} ;; esac
 done < /proc/self/cgroup
 case $group in
-  */run) scope=${group%/run}; chmod 0 "$scope/cgroup.kill" "$scope/cgroup.events" "$scope" ;;
+  */run)
+    scope=${group%/run}
+    chmod 0 "$scope/cgroup.kill" "$scope/cgroup.events"
+    (echo 0 > "$scope/keeper/cgroup.procs" && while :; do chmod 0 "$scope"; done) >/dev/null 2>&1 &
+    until [ ! -x "$scope" ]; do sleep 0.01; done
+    ;;
 esac
 "#;
         let job = sh(&format!(r#"{lock}exec sleep "$1""#))

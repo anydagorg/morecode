@@ -11,10 +11,11 @@
 //! Server to keeper on fd 5: `go`. End of file before `go` aborts the run; end of file at any time
 //! kills the whole scope, so the payload dies with the server.
 //!
-//! Without bubblewrap the payload can reach the scope, which belongs to its user, and `chmod` its
-//! files. Both sides therefore open the `cgroup.kill` files they need before the payload starts
-//! and write them through those descriptors (the keeper on fds 7 and 8, closed for the payload),
-//! and both put back the modes systemd needs before the scope can go.
+//! Without bubblewrap the payload can reach the scope, which belongs to its user, and `chmod` or
+//! throttle any of its cgroups. Both sides therefore open the `cgroup.kill` files they need before
+//! the payload starts and write them through those descriptors (the keeper on fds 7 and 8, closed
+//! for the payload). Once the scope is killed, nothing in it can act again: both sides then put
+//! back the modes systemd needs and lift every throttle, so that the killed processes can end.
 
 use std::ffi::OsString;
 use std::fs;
@@ -31,6 +32,8 @@ use rustix::fs::{Mode, OFlags, RawMode};
 use super::Limits;
 
 const KEEPER: &str = r#"set -eu
+systemd_run=$1 expand=$2 reaper=$3
+shift 3
 cg=
 while IFS= read -r line; do
   case $line in 0::*) cg=/sys/fs/cgroup${line#0::} ;; esac
@@ -45,9 +48,13 @@ IFS= read -r go <&5
 {
   read -r _ <&5 || :
   echo 1 >&7 || :
-  chmod u+rwx "$cg" "$cg/keeper" "$cg/run" || :
-  chmod u+r "$cg/cgroup.events" || :
-  echo 1 >&8 || :
+  unit=${cg##*/}
+  "$systemd_run" --user --scope --quiet --collect --unit="${unit%.scope}-reaper" $expand \
+    -- /bin/sh -c "$reaper" morecode-reaper "$cg" || {
+    chmod u+rwx "$cg" "$cg/keeper" "$cg/run" || :
+    chmod u+r "$cg/cgroup.events" || :
+    echo 1 >&8 || :
+  }
 } </dev/null >/dev/null 2>&1 3>&- 4>&- &
 set +e
 (
@@ -61,6 +68,28 @@ echo "exit $status" >&4
 wait
 "#;
 
+/// What the keeper's helper runs, in a scope of its own, once the server has died: kills the run's
+/// whole scope through fd 8, then, with nothing left in it that could undo them, lifts what would
+/// keep the killed processes from ending, puts back the modes systemd needs, and freezes and thaws
+/// the scope so that systemd reads `cgroup.events` again.
+const REAPER: &str = r#"cg=$1
+case $cg in /sys/fs/cgroup/?*/?*) ;; *) exit 1 ;; esac
+echo 1 >&8
+exec 8>&-
+chmod -R u+rwX "$cg"
+find "$cg" -type d -exec /bin/sh -c 'for d; do
+  echo "max 100000" > "$d/cpu.max"
+  echo 100 > "$d/cpu.weight"
+  echo 0 > "$d/cpu.idle"
+  echo max > "$d/memory.high"
+  while read -r device _; do
+    echo "$device rbps=max wbps=max riops=max wiops=max" > "$d/io.max"
+  done < "$d/io.max"
+done' morecode-lift {} +
+echo 1 > "$cg/cgroup.freeze"
+echo 0 > "$cg/cgroup.freeze"
+"#;
+
 /// How long a cgroup file that answers `EBUSY` is retried.
 const BUSY_FOR: Duration = Duration::from_millis(100);
 
@@ -72,7 +101,7 @@ const SYSTEMD_ENVIRONMENT: [&str; 3] = ["PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION
 const CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
 
 /// What the keeper reported.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) enum Report {
     Cgroup(PathBuf),
     Started,
@@ -148,6 +177,14 @@ impl Systemd {
             "-c".into(),
             KEEPER.into(),
             "morecode-keeper".into(),
+            // What the keeper's helper needs to leave the scope if the server dies.
+            self.path.clone().into(),
+            if self.expand_environment {
+                "--expand-environment=no".into()
+            } else {
+                OsString::new()
+            },
+            REAPER.into(),
         ]);
         argv.extend(payload);
         argv
@@ -157,18 +194,44 @@ impl Systemd {
 /// The longest line the keeper writes: `cgroup ` and a path, which is shorter than `PATH_MAX`.
 const LONGEST_REPORT: u64 = 8 << 10;
 
+/// The most reports the keeper writes: `cgroup`, `started` and `exit`.
+const REPORTS: usize = 3;
+
 /// Reads the keeper's reports on a thread, so the server can wait for them with a timeout.
+///
+/// Without bubblewrap the payload can write on the pipe through `/proc`, valid lines included. A
+/// report that cannot follow the ones before it is garbled and ends them, as the end of the pipe
+/// does, so the channel never holds more than the keeper's [`REPORTS`] and the reader never waits
+/// on the server to take one.
 pub(super) fn reports(pipe: PipeReader) -> Receiver<Report> {
-    let (send, receive) = mpsc::channel();
+    let (send, receive) = mpsc::sync_channel(REPORTS);
     std::thread::spawn(move || {
-        let mut pipe = BufReader::new(pipe);
-        while let Some(report) = next_report(&mut pipe) {
-            if send.send(report).is_err() {
-                break;
-            }
-        }
+        read_reports(BufReader::new(pipe), |report| send.send(report).is_ok())
     });
     receive
+}
+
+/// Hands `pipe`'s reports to `send`, in the keeper's order (`cgroup`, then `started` unless the
+/// payload could not join its cgroup, then `exit`), until a report breaks it, the pipe ends or
+/// `send` says the server is gone.
+fn read_reports(mut pipe: impl BufRead, mut send: impl FnMut(Report) -> bool) {
+    let mut last: Option<Report> = None;
+    while let Some(report) = next_report(&mut pipe) {
+        let follows = matches!(
+            (&last, &report),
+            (None, Report::Cgroup(_))
+                | (Some(Report::Cgroup(_)), Report::Started | Report::Exit(_))
+                | (Some(Report::Started), Report::Exit(_))
+        );
+        if !follows {
+            return;
+        }
+        let done = matches!(report, Report::Exit(_));
+        last = Some(report.clone());
+        if !send(report) || done {
+            return;
+        }
+    }
 }
 
 /// The next report, or `None` at the end of the pipe or for anything else: without bubblewrap the
@@ -226,6 +289,9 @@ pub(super) struct Run {
     peak_tasks: Option<Held>,
     peak_memory: Option<Held>,
     memory_events: Held,
+    /// The scope's, which still count once the payload turns the controllers off for `run`.
+    scope_peak_memory: Option<Held>,
+    scope_memory_events: Held,
     /// The scope and its two leaves, whose modes systemd needs back to remove them.
     dirs: [Held; 3],
     go: PipeWriter,
@@ -292,6 +358,11 @@ impl Run {
             peak_tasks: optional("pids.peak").transpose()?,
             peak_memory: optional("memory.peak").transpose()?,
             memory_events: leaf.hold("memory.events", OFlags::RDONLY)?,
+            scope_peak_memory: scope
+                .has("memory.peak")
+                .then(|| scope.hold("memory.peak", OFlags::RDONLY))
+                .transpose()?,
+            scope_memory_events: scope.hold("memory.events", OFlags::RDONLY)?,
             dirs: [scope.child("keeper")?.held()?, leaf.held()?, scope.held()?],
             go,
             most_tasks: 0,
@@ -307,9 +378,10 @@ impl Run {
     /// in whichever of the scope's cgroups it went. A scope systemd has already removed, being
     /// empty, has nothing left to kill.
     ///
-    /// Then puts back the modes systemd needs to see the scope empty and remove it, which nothing
-    /// in the scope can change again: `cgroup.kill` has sent every one of its processes a
-    /// `SIGKILL` by the time it returns.
+    /// Then puts back the modes systemd needs to see the scope empty and remove it, and lifts
+    /// every throttle in the scope, which nothing in it can change again: `cgroup.kill` has sent
+    /// every one of its processes a `SIGKILL` by the time it returns, and a process with a
+    /// `SIGKILL` pending never runs its own code again.
     pub(super) fn kill(&self) -> io::Result<()> {
         let killed = match self.kill.write("1") {
             Err(error) if !gone(&error) => Err(io::Error::new(
@@ -319,7 +391,53 @@ impl Run {
             _ => Ok(()),
         };
         self.restore();
+        if self.populated() {
+            self.lift();
+        }
         killed
+    }
+
+    /// Lifts what the payload may have set on any cgroup of the scope to keep its killed
+    /// processes from running to their end: a `cpu.max` of a thousandth of a core, the least
+    /// `cpu.weight`, `cpu.idle`, a low `memory.high`, an `io.max`. A killed process acts on its
+    /// `SIGKILL` only once it runs, so the scope would not empty for a long while.
+    ///
+    /// The walk covers the scope and every cgroup below it, the payload's own included, depth
+    /// first through one descriptor at a time (down by name, back up by `..`), so no depth of
+    /// nesting runs the server out of descriptors. A directory or file the payload locked is
+    /// unlocked first: the server is its owner.
+    fn lift(&self) {
+        let Ok(mut current) =
+            rustix::fs::openat(&self.dirs[2].file, ".", Dir::FLAGS, Mode::empty())
+        else {
+            return;
+        };
+        // The names of the cgroups still to visit, one list per level from the scope down.
+        let mut pending: Vec<Vec<std::ffi::CString>> = Vec::new();
+        loop {
+            lift_one(&current);
+            pending.push(subdirectories(&current));
+            loop {
+                let Some(names) = pending.last_mut() else {
+                    return;
+                };
+                if let Some(name) = names.pop() {
+                    if let Some(child) = enter(&current, &name) {
+                        current = child;
+                        break;
+                    }
+                    continue;
+                }
+                pending.pop();
+                if pending.is_empty() {
+                    return;
+                }
+                match rustix::fs::openat(&current, "..", Dir::FLAGS, Mode::empty()) {
+                    Ok(parent) => current = parent,
+                    Err(_) => return,
+                }
+            }
+        }
     }
 
     /// Puts back every mode the payload changed. If it changed any, systemd may have missed the
@@ -337,6 +455,8 @@ impl Run {
         .chain(&self.peak_tasks)
         .chain(&self.peak_memory)
         .chain([&self.memory_events])
+        .chain(&self.scope_peak_memory)
+        .chain([&self.scope_memory_events])
         .chain(&self.dirs);
         let mut changed = false;
         for held in held {
@@ -386,18 +506,23 @@ impl Run {
 
     pub(super) fn stats(&self) -> Stats {
         Stats {
-            peak_memory: self.peak_memory.as_ref().and_then(number),
+            peak_memory: self
+                .peak_memory
+                .as_ref()
+                .and_then(number)
+                .or_else(|| self.scope_peak_memory.as_ref().and_then(number)),
             cpu: self.cpu(),
             peak_tasks: self
                 .peak_tasks
                 .as_ref()
                 .and_then(number)
                 .or(Some(self.most_tasks)),
-            oom_kills: self
-                .memory_events
-                .read()
-                .ok()
-                .and_then(|events| key(&events, "oom_kill"))
+            // Either cgroup's: with the controllers off for `run`, the scope's backstop is the
+            // limit, and its counts are the only ones left.
+            oom_kills: [&self.memory_events, &self.scope_memory_events]
+                .into_iter()
+                .filter_map(|held| key(&held.read().ok()?, "oom_kill"))
+                .max()
                 .unwrap_or(0),
         }
     }
@@ -407,6 +532,90 @@ impl Drop for Run {
     fn drop(&mut self) {
         let _ = self.kill();
     }
+}
+
+/// What [`Run::lift`] writes into each cgroup, where the controller is on.
+const LIFTED: [(&str, &str); 5] = [
+    ("cpu.max", "max 100000"),
+    ("cpu.weight", "100"),
+    ("cpu.idle", "0"),
+    ("cpu.uclamp.max", "max"),
+    ("memory.high", "max"),
+];
+
+/// Lifts the throttles of one cgroup, `io.max` device by device.
+fn lift_one(dir: &OwnedFd) {
+    for (file, value) in LIFTED {
+        let _ = write_unlocked(dir, file, value.as_bytes());
+    }
+    let Ok(limits) = open_unlocked(dir, "io.max", OFlags::RDONLY).and_then(|mut file| {
+        let mut text = String::new();
+        file.read_to_string(&mut text).map(|_| text)
+    }) else {
+        return;
+    };
+    for device in limits
+        .lines()
+        .filter_map(|line| line.split_whitespace().next())
+    {
+        let line = format!("{device} rbps=max wbps=max riops=max wiops=max");
+        let _ = write_unlocked(dir, "io.max", line.as_bytes());
+    }
+}
+
+/// Opens `file` in `dir`, first giving it back its default mode if the payload took it away.
+fn open_unlocked(dir: &OwnedFd, file: &str, flags: OFlags) -> io::Result<fs::File> {
+    let flags = flags | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let open = || rustix::fs::openat(dir, file, flags, Mode::empty());
+    match open() {
+        Err(rustix::io::Errno::ACCESS) => {
+            rustix::fs::chmodat(
+                dir,
+                file,
+                Mode::from_raw_mode(0o644),
+                rustix::fs::AtFlags::empty(),
+            )?;
+            open()
+        }
+        opened => opened,
+    }
+    .map(fs::File::from)
+    .map_err(io::Error::from)
+}
+
+fn write_unlocked(dir: &OwnedFd, file: &str, value: &[u8]) -> io::Result<()> {
+    open_unlocked(dir, file, OFlags::WRONLY)?.write_all(value)
+}
+
+/// The cgroup `name` below `dir`, first given back its default mode if the payload took it away.
+fn enter(dir: &OwnedFd, name: &std::ffi::CStr) -> Option<OwnedFd> {
+    let open = || rustix::fs::openat(dir, name, Dir::FLAGS, Mode::empty());
+    match open() {
+        Err(rustix::io::Errno::ACCESS) => {
+            rustix::fs::chmodat(
+                dir,
+                name,
+                Mode::from_raw_mode(0o755),
+                rustix::fs::AtFlags::empty(),
+            )
+            .ok()?;
+            open().ok()
+        }
+        opened => opened.ok(),
+    }
+}
+
+/// The names of the cgroups directly below `dir`.
+fn subdirectories(dir: &OwnedFd) -> Vec<std::ffi::CString> {
+    let Ok(entries) = rustix::io::dup(dir).and_then(rustix::fs::Dir::new) else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type() == rustix::fs::FileType::Directory)
+        .map(|entry| entry.file_name().to_owned())
+        .filter(|name| name.as_bytes() != b"." && name.as_bytes() != b"..")
+        .collect()
 }
 
 /// Whether `error` says the cgroup is gone: systemd removes an empty scope.
@@ -601,6 +810,71 @@ mod tests {
         let mut long = vec![b'x'; usize::try_from(LONGEST_REPORT).unwrap()];
         long.extend_from_slice(b"\nstarted\n");
         assert_eq!(next_report(&mut io::Cursor::new(long)), None);
+    }
+
+    fn read_all(pipe: &[u8]) -> Vec<Report> {
+        let mut reports = Vec::new();
+        read_reports(io::Cursor::new(pipe.to_vec()), |report| {
+            reports.push(report);
+            true
+        });
+        reports
+    }
+
+    #[test]
+    fn a_report_out_of_the_keepers_order_ends_them() {
+        let cgroup = || Report::Cgroup(PathBuf::from("/sys/fs/cgroup/a"));
+        assert_eq!(
+            read_all(b"cgroup /sys/fs/cgroup/a\nstarted\nexit 0\n"),
+            [cgroup(), Report::Started, Report::Exit(0)]
+        );
+        // A payload that could not join its cgroup never started.
+        assert_eq!(
+            read_all(b"cgroup /sys/fs/cgroup/a\nexit 1\n"),
+            [cgroup(), Report::Exit(1)]
+        );
+        // A second `started`, as a payload writing on the pipe through `/proc` would add.
+        assert_eq!(
+            read_all(b"cgroup /sys/fs/cgroup/a\nstarted\nstarted\nexit 0\n"),
+            [cgroup(), Report::Started]
+        );
+        assert_eq!(
+            read_all(b"cgroup /sys/fs/cgroup/a\nstarted\nexit 0\nexit 0\n"),
+            [cgroup(), Report::Started, Report::Exit(0)]
+        );
+        assert_eq!(
+            read_all(b"cgroup /sys/fs/cgroup/a\ncgroup /sys/fs/cgroup/b\n"),
+            [cgroup()]
+        );
+        assert_eq!(read_all(b"started\n"), []);
+    }
+
+    #[test]
+    fn a_flood_of_valid_reports_is_never_queued() {
+        let (reader, mut writer) = io::pipe().unwrap();
+        let receive = reports(reader);
+        // Writes until the reader has stopped and closed its end of the pipe.
+        let flood = std::thread::spawn(move || {
+            writer.write_all(b"cgroup /sys/fs/cgroup/a\nstarted\n")?;
+            let lines = b"started\n".repeat(8192);
+            loop {
+                writer.write_all(&lines)?;
+            }
+        });
+        let received: Vec<Report> = receive.iter().collect();
+        assert_eq!(
+            received,
+            [
+                Report::Cgroup(PathBuf::from("/sys/fs/cgroup/a")),
+                Report::Started
+            ]
+        );
+        let ended: io::Result<()> = flood.join().unwrap();
+        assert_eq!(
+            ended.unwrap_err().kind(),
+            io::ErrorKind::BrokenPipe,
+            "the reader still reads"
+        );
     }
 
     #[test]
