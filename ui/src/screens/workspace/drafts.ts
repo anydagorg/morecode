@@ -1,0 +1,219 @@
+/*
+ * The draft is saved behind the typing, and is never dropped: a save that fails is sent again until
+ * the server takes it, also after the user has left the problem. A copy of what the server does not
+ * have yet is kept in `localStorage`, for a window closed before it could be sent.
+ */
+import { type Api, ApiError, type Schemas, unwrap } from "../../api/client";
+
+type Draft = Schemas["Draft"];
+
+export interface SaveState {
+  /** `failed` stays until a save succeeds, retries included. */
+  readonly status: "saved" | "saving" | "failed";
+  readonly error?: string;
+}
+
+/** Quiet time after a keystroke before the draft is sent. */
+export const SAVE_DELAY = 500;
+export const RETRY_DELAYS = [1000, 2000, 4000, 8000];
+/** A request with no answer is given up, so that the next one can go. */
+const TIMEOUT = 15_000;
+
+/** What the server has to be told: the code, or `null` to go back to the starter code. */
+interface Change {
+  readonly code: string | null;
+}
+
+interface Backup {
+  readonly code: string;
+  /** `saved_at` of the server's draft that the edits were made on. */
+  readonly base: number | null;
+  /** The code last sent: the server may have taken it without us hearing. */
+  readonly sent: string | null;
+}
+
+export class DraftSaver {
+  private change: Change | null = null;
+  private base: number | null = null;
+  private sent: string | null = null;
+  private sending: Promise<void> | null = null;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private failures = 0;
+  private state: SaveState = { status: "saved" };
+  private readonly listeners = new Set<() => void>();
+  private readonly key: string;
+
+  constructor(
+    private readonly api: Api,
+    private readonly slug: string,
+  ) {
+    this.key = `morecode.draft.${slug}`;
+  }
+
+  readonly subscribe = (listener: () => void) => {
+    this.listeners.add(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
+  };
+
+  readonly snapshot = () => this.state;
+
+  /**
+   * The code to open the editor with, given what the server answered: edits it never got win over
+   * its draft, unless that draft has changed since, by another client.
+   */
+  open(draft: Draft, starter: string): string {
+    if (this.change) return this.change.code ?? starter;
+    this.base = draft.saved_at;
+    const backup = this.readBackup();
+    if (
+      backup &&
+      backup.code !== draft.code &&
+      (backup.base === draft.saved_at || backup.sent === draft.code)
+    ) {
+      this.edit(backup.code);
+      return backup.code;
+    }
+    this.removeBackup();
+    return draft.code;
+  }
+
+  /** The user's code is now this. */
+  edit(code: string): void {
+    this.change = { code };
+    this.writeBackup();
+    if (this.state.status === "saved") this.set({ status: "saving" });
+    this.schedule(SAVE_DELAY);
+  }
+
+  /** Back to the starter code. */
+  reset(): void {
+    this.change = { code: null };
+    this.removeBackup();
+    if (this.state.status === "saved") this.set({ status: "saving" });
+    void this.flush();
+  }
+
+  /** Sends what is waiting now. `keepalive` lets the request outlive a closing page. */
+  flush(keepalive = false): Promise<void> {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    if (!this.sending && this.change) {
+      this.sending = this.send(this.change, keepalive);
+    }
+    return this.settled();
+  }
+
+  /** Resolves when no request is in flight, whether or not it succeeded. */
+  settled(): Promise<void> {
+    return this.sending ?? Promise.resolve();
+  }
+
+  private schedule(delay: number): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.flush(), delay);
+  }
+
+  private async send(change: Change, keepalive: boolean): Promise<void> {
+    const params = { path: { slug: this.slug } };
+    const abort = new AbortController();
+    const timeout = setTimeout(() => abort.abort(new Error("The server did not answer")), TIMEOUT);
+    if (change.code !== null) {
+      this.sent = change.code;
+      this.writeBackup();
+    }
+    try {
+      const options = { params, signal: abort.signal, keepalive };
+      const draft = unwrap(
+        change.code === null
+          ? await this.api.client.DELETE("/api/drafts/{slug}", options)
+          : await this.api.client.PUT("/api/drafts/{slug}", {
+              ...options,
+              body: { code: change.code },
+            }),
+      );
+      this.failures = 0;
+      this.base = draft.saved_at;
+      if (this.change === change) {
+        this.change = null;
+        this.removeBackup();
+        clearTimeout(this.timer);
+        this.set({ status: "saved" });
+      } else {
+        // Typed while it was on its way.
+        this.writeBackup();
+        this.set({ status: "saving" });
+        if (this.timer === undefined) this.schedule(SAVE_DELAY);
+      }
+    } catch (error) {
+      this.set({ status: "failed", error: error instanceof Error ? error.message : String(error) });
+      // A refusal of this code would be refused again; the next edit tries anew.
+      if (retriable(error) || this.change !== change) {
+        const delay = RETRY_DELAYS[Math.min(this.failures, RETRY_DELAYS.length - 1)] as number;
+        this.failures += 1;
+        this.schedule(delay);
+      }
+    } finally {
+      clearTimeout(timeout);
+      this.sending = null;
+    }
+  }
+
+  private set(state: SaveState): void {
+    if (state.status === this.state.status && state.error === this.state.error) return;
+    this.state = state;
+    for (const listener of this.listeners) listener();
+  }
+
+  private readBackup(): Backup | null {
+    try {
+      const value = JSON.parse(localStorage.getItem(this.key) ?? "null") as Backup | null;
+      return typeof value?.code === "string" ? value : null;
+    } catch {
+      return null;
+    }
+  }
+
+  private writeBackup(): void {
+    const code = this.change?.code;
+    if (code == null) return;
+    try {
+      const backup: Backup = { code, base: this.base, sent: this.sent };
+      localStorage.setItem(this.key, JSON.stringify(backup));
+    } catch {
+      // Storage blocked or full: the copy in memory is still sent.
+    }
+  }
+
+  private removeBackup(): void {
+    try {
+      localStorage.removeItem(this.key);
+    } catch {
+      // Nothing was kept.
+    }
+  }
+}
+
+function retriable(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return true;
+  // 401: a restarted server has a new token, which the desktop shell picks up.
+  return error.status >= 500 || [401, 408, 429].includes(error.status);
+}
+
+const savers = new WeakMap<Api, Map<string, DraftSaver>>();
+
+/** One saver per problem for as long as the page lives, whether or not it is on screen. */
+export function draftSaver(api: Api, slug: string): DraftSaver {
+  let bySlug = savers.get(api);
+  if (!bySlug) {
+    bySlug = new Map();
+    savers.set(api, bySlug);
+  }
+  let saver = bySlug.get(slug);
+  if (!saver) {
+    saver = new DraftSaver(api, slug);
+    bySlug.set(slug, saver);
+  }
+  return saver;
+}

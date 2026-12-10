@@ -39,6 +39,14 @@ test("follows an event stream", async () => {
   ]);
 });
 
+test("follows the stream of a route that is posted", async () => {
+  const { api, mock } = connect();
+  const seen: string[] = [];
+  await api.events("/api/machine/calibration", (e) => seen.push(e.event), undefined, "POST");
+  expect(seen.at(-1)).toBe("finished");
+  expect(mock.requests).toEqual(["POST /api/machine/calibration"]);
+});
+
 test("rejects a stream the server refuses, but not one the caller gave up on", async () => {
   const { api, mock } = connect();
   await expect(api.events("/api/runs/1/events", () => {})).rejects.toMatchObject({ status: 404 });

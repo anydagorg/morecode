@@ -15,6 +15,16 @@ impl Store {
         Ok(stmt.query_row([key], |row| row.get(0)).optional()?)
     }
 
+    /// The value of `key` and when it was last written, in milliseconds since the Unix epoch.
+    pub fn setting_with_time(&self, key: &str) -> Result<Option<(String, i64)>> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("SELECT value, updated_at FROM settings WHERE key = ?1")?;
+        Ok(stmt
+            .query_row([key], |row| Ok((row.get(0)?, row.get(1)?)))
+            .optional()?)
+    }
+
     /// Every setting, by key.
     pub fn settings(&self) -> Result<Vec<(String, String)>> {
         let mut stmt = self
