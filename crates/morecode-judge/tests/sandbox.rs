@@ -22,6 +22,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use load::Budget;
@@ -209,6 +210,29 @@ fn reachable_folder() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     std::fs::set_permissions(folder.path(), PermissionsExt::from_mode(0o755)).unwrap();
     folder
+}
+
+/// Writes a program that the test then runs.
+///
+/// Other tests of this binary fork at the same time. A child forked while this descriptor is open
+/// holds a copy of it until its own `exec`, so running the program at once can fail with `ETXTBSY`
+/// (`ExecutableFileBusy`); [`run_program`] retries that.
+fn write_program(path: &Path, contents: &str) {
+    std::fs::write(path, contents).unwrap();
+    std::fs::set_permissions(path, PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+/// Runs a program written by [`write_program`], pausing and retrying while it is still busy.
+fn run_program(sandbox: &Sandbox, job: &Job) -> std::io::Result<Outcome> {
+    const PAUSE: Duration = Duration::from_millis(10);
+    const TRIES: u32 = 100;
+    for _ in 1..TRIES {
+        match sandbox.run(job) {
+            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy => thread::sleep(PAUSE),
+            other => return other,
+        }
+    }
+    sandbox.run(job)
 }
 
 fn sh(script: &str) -> Job {
@@ -707,8 +731,7 @@ fn a_cpu_hog_that_ignores_sigxcpu_is_still_reported_as_cpu() {
 fn a_job_that_cannot_start_is_an_error_not_an_ending() {
     let outside = reachable_folder();
     let program = outside.path().join("program");
-    std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    write_program(&program, "#!/bin/sh\nexit 0\n");
     for (mode, sandbox) in every_mode("a_job_that_cannot_start_is_an_error_not_an_ending") {
         for job in [
             Job::new("/usr/bin/no-such-program-here"),
@@ -721,11 +744,12 @@ fn a_job_that_cannot_start_is_an_error_not_an_ending() {
         let outside = Job::new(&program);
         if sandbox.detection().available(Layer::Bubblewrap) {
             assert!(
-                sandbox.run(&outside).is_err(),
+                run_program(&sandbox, &outside).is_err(),
                 "{mode}: outside the sandbox's view"
             );
         } else {
-            assert_eq!(run(&sandbox, &outside).ending, Ending::Exited(0), "{mode}");
+            let outcome = run_program(&sandbox, &outside).expect("the sandbox runs the job");
+            assert_eq!(outcome.ending, Ending::Exited(0), "{mode}");
         }
     }
 }
@@ -1085,15 +1109,14 @@ fn a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper() {
     // child's descriptors must not overwrite.
     let folder = reachable_folder();
     let program = folder.path().join("script");
-    std::fs::write(&program, "#!/no/such/interpreter\n").unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    write_program(&program, "#!/no/such/interpreter\n");
     let name = "a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper";
     for (mode, sandbox) in every_mode(name) {
         let detection = sandbox.detection();
         if detection.available(Layer::Bubblewrap) || detection.available(Layer::Cgroup) {
             continue;
         }
-        let error = sandbox.run(&Job::new(&program)).expect_err(mode);
+        let error = run_program(&sandbox, &Job::new(&program)).expect_err(mode);
         assert_eq!(error.kind(), ErrorKind::NotFound, "{mode}: {error}");
     }
 }
