@@ -1,0 +1,909 @@
+//! The sandbox against real payloads, with the system's `sh` and coreutils, and the bundled Python
+//! where a test needs system calls a shell cannot make.
+//!
+//! A test that cannot run here is skipped with the reason written to stderr, where `cargo test`
+//! shows it. `MORECODE_REQUIRE_SANDBOX` turns skips into failures: `full` (CI sets it) for a
+//! missing layer of the full sandbox, `container` for a missing separate uid, and either for a
+//! missing tool, home folder, runtime or keyring. Any other value is an error.
+//!
+//! The hostile payloads (a fork bomb, a memory hog) run only when the cgroup layer that bounds
+//! them is present: never unconfined. The escape tests use `sleep`, which ends by itself.
+
+use std::io::{ErrorKind, Write};
+use std::net::TcpListener;
+use std::os::fd::AsFd;
+use std::path::Path;
+use std::process::Command;
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
+
+use morecode_judge::runtime::Runtime;
+use morecode_judge::sandbox::{
+    BoxFile, Clock, Ending, Job, Layer, Level, Limits, Outcome, Sandbox,
+};
+
+fn detected() -> &'static Sandbox {
+    static SANDBOX: OnceLock<Sandbox> = OnceLock::new();
+    SANDBOX.get_or_init(|| {
+        let sandbox = Sandbox::detect();
+        say(&sandbox.detection().to_string());
+        sandbox
+    })
+}
+
+/// Writes to the real stderr: `eprintln!` is captured by the test harness and never shown.
+fn say(text: &str) {
+    let _ = writeln!(std::io::stderr(), "{}", text.trim_end());
+}
+
+/// What `MORECODE_REQUIRE_SANDBOX` demands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Required {
+    Nothing,
+    Full,
+    Container,
+}
+
+fn required() -> Required {
+    match std::env::var("MORECODE_REQUIRE_SANDBOX").as_deref() {
+        Err(_) | Ok("") => Required::Nothing,
+        Ok("full") => Required::Full,
+        Ok("container") => Required::Container,
+        Ok(other) => panic!(
+            "MORECODE_REQUIRE_SANDBOX={other:?} is not a level: use `full`, `container` or nothing"
+        ),
+    }
+}
+
+/// Skips a test that cannot run here, or fails it when the reason is one `required()` rules out.
+fn skip(test: &str, why: &str, layer: Option<Layer>) {
+    // `full` does not ask for the separate uid, nor `container` for bubblewrap or the cgroup.
+    let demanded = !matches!(
+        (required(), layer),
+        (Required::Nothing, _)
+            | (Required::Full, Some(Layer::SeparateUid))
+            | (Required::Container, Some(Layer::Bubblewrap | Layer::Cgroup))
+    );
+    assert!(
+        !demanded,
+        "MORECODE_REQUIRE_SANDBOX={:?}, but {test} cannot run: {why}",
+        required()
+    );
+    say(&format!("skipped {test}: {why}"));
+}
+
+/// The detected sandbox if it has every layer in `needed`; otherwise says why the test is skipped.
+fn needs(test: &str, needed: &[Layer]) -> Option<&'static Sandbox> {
+    let sandbox = detected();
+    for &layer in needed {
+        let status = sandbox.detection().layer(layer);
+        if !status.available {
+            let why = format!("{} is unavailable: {}", layer.name(), status.detail);
+            skip(test, &why, Some(layer));
+            return None;
+        }
+    }
+    let tools = [
+        "/bin/sh",
+        "/usr/bin/head",
+        "/usr/bin/tail",
+        "/usr/bin/sleep",
+        "/usr/bin/grep",
+        "/usr/bin/setsid",
+    ];
+    if let Some(missing) = tools.iter().find(|tool| !Path::new(tool).exists()) {
+        skip(test, &format!("{missing} is missing"), None);
+        return None;
+    }
+    Some(sandbox)
+}
+
+/// Every combination of layers this machine can run, named, from the full sandbox down to
+/// rlimits alone.
+fn every_mode(test: &str) -> Vec<(&'static str, Sandbox)> {
+    let Some(full) = needs(test, &[]) else {
+        return Vec::new();
+    };
+    let detection = full.detection();
+    let mut modes = vec![("detected", full.clone())];
+    if detection.available(Layer::Bubblewrap) && detection.available(Layer::Cgroup) {
+        modes.push(("bubblewrap alone", full.without(Layer::Cgroup)));
+        modes.push(("cgroup alone", full.without(Layer::Bubblewrap)));
+    }
+    let more_than_rlimits = detection.available(Layer::Bubblewrap)
+        || detection.available(Layer::Cgroup)
+        || detection.available(Layer::SeparateUid);
+    if more_than_rlimits {
+        modes.push(("rlimits alone", rlimits_alone(full)));
+    }
+    modes
+}
+
+fn rlimits_alone(sandbox: &Sandbox) -> Sandbox {
+    sandbox
+        .without(Layer::Bubblewrap)
+        .without(Layer::Cgroup)
+        .without(Layer::SeparateUid)
+}
+
+/// Whether a mode keeps a process that left the payload's session from outliving the run: every
+/// mode but rlimits alone, where nothing but the session holds the payload together.
+fn contains_escapes(sandbox: &Sandbox) -> bool {
+    let detection = sandbox.detection();
+    detection.available(Layer::Bubblewrap)
+        || detection.available(Layer::Cgroup)
+        || detection.level() == Level::Container
+}
+
+/// The pids of the processes whose command line is exactly `sleep <marker>`.
+fn sleepers(marker: &str) -> Vec<i32> {
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let pid: i32 = entry.file_name().to_str()?.parse().ok()?;
+            let cmdline = std::fs::read(entry.path().join("cmdline")).ok()?;
+            let args: Vec<&[u8]> = cmdline.split(|&b| b == 0).collect();
+            let is_it =
+                args.len() >= 2 && args[0].ends_with(b"sleep") && args[1] == marker.as_bytes();
+            is_it.then_some(pid)
+        })
+        .collect()
+}
+
+/// Waits up to `wait` for no `sleep <marker>` to be left, then kills any that are.
+fn sleepers_after(marker: &str, wait: Duration) -> Vec<i32> {
+    let deadline = Instant::now() + wait;
+    loop {
+        let left = sleepers(marker);
+        if left.is_empty() || Instant::now() >= deadline {
+            for &pid in &left {
+                let _ = Command::new("kill")
+                    .args(["-KILL", &pid.to_string()])
+                    .status();
+            }
+            return left;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// A `sleep` argument no other process has: a number of seconds, so it is also a valid one.
+fn marker(seconds: u32) -> String {
+    use std::sync::atomic::{AtomicU32, Ordering};
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.subsec_nanos());
+    format!(
+        "{seconds}.{}{:09}{}",
+        std::process::id(),
+        nanos,
+        NEXT.fetch_add(1, Ordering::Relaxed)
+    )
+}
+
+/// The bundled runtime, or `None` with the reason, which `required()` may make a failure.
+fn runtime(test: &str) -> Option<Runtime> {
+    match Runtime::resolve() {
+        Ok(runtime) => Some(runtime),
+        Err(error) => {
+            skip(test, &format!("no bundled Python ({error})"), None);
+            None
+        }
+    }
+}
+
+fn sh(script: &str) -> Job {
+    Job::new("/bin/sh").args(["-c", script])
+}
+
+fn run(sandbox: &Sandbox, job: &Job) -> Outcome {
+    sandbox.run(job).expect("the sandbox runs the job")
+}
+
+fn text(bytes: &[u8]) -> String {
+    String::from_utf8_lossy(bytes).into_owned()
+}
+
+#[test]
+fn detection_reports_every_layer_with_a_reason() {
+    let detection = detected().detection();
+    for layer in Layer::ALL {
+        let status = detection.layer(layer);
+        assert!(!status.detail.is_empty(), "{layer:?} has no reason");
+    }
+    assert!(detection.available(Layer::Rlimits));
+    let shown = detection.to_string();
+    for layer in Layer::ALL {
+        assert!(shown.contains(layer.name()), "{shown}");
+    }
+}
+
+#[test]
+fn the_network_is_unreachable() {
+    let Some(sandbox) = needs("the_network_is_unreachable", &[Layer::Bubblewrap]) else {
+        return;
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let script = format!(
+        "cat /proc/net/dev
+         if [ -x /usr/bin/bash ]; then
+           /usr/bin/bash -c 'exec 7<>/dev/tcp/127.0.0.1/{port}' 2>/dev/null && echo CONNECTED
+         fi"
+    );
+    let outcome = run(sandbox, &sh(&script));
+    let stdout = text(&outcome.stdout.bytes);
+    let interfaces: Vec<_> = stdout
+        .lines()
+        .skip(2)
+        .filter_map(|line| line.split_once(':').map(|(name, _)| name.trim()))
+        .collect();
+    assert_eq!(interfaces, ["lo"], "{stdout}");
+    assert!(!stdout.contains("CONNECTED"), "{stdout}");
+    let accepted = listener.accept().map(|_| ()).map_err(|error| error.kind());
+    assert_eq!(accepted, Err(ErrorKind::WouldBlock));
+}
+
+#[test]
+fn the_home_folder_cannot_be_read() {
+    let Some(sandbox) = needs("the_home_folder_cannot_be_read", &[Layer::Bubblewrap]) else {
+        return;
+    };
+    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let Some(home) = home.filter(|home| home.is_dir()) else {
+        skip("the_home_folder_cannot_be_read", "no home folder", None);
+        return;
+    };
+    let Ok(secret) = tempfile::Builder::new()
+        .prefix(".morecode-secret-")
+        .tempfile_in(&home)
+    else {
+        let why = "the home folder is not writable";
+        skip("the_home_folder_cannot_be_read", why, None);
+        return;
+    };
+    std::fs::write(secret.path(), "hunter2").unwrap();
+    // A runtime bound from inside the home folder shows that folder, not its neighbours.
+    let runtime = tempfile::Builder::new()
+        .prefix(".morecode-runtime-")
+        .tempdir_in(&home)
+        .unwrap();
+    std::fs::write(runtime.path().join("lib.txt"), "runtime file").unwrap();
+    let job = sh(r#"cat "$1"; cat "$2/lib.txt"; ls "$3""#)
+        .arg("sh")
+        .arg(secret.path())
+        .arg(runtime.path())
+        .arg(&home)
+        .read_only(runtime.path());
+    let outcome = run(sandbox, &job);
+    let stdout = text(&outcome.stdout.bytes);
+    assert!(!stdout.contains("hunter2"), "{stdout}");
+    assert!(stdout.contains("runtime file"), "{stdout}");
+    assert!(!stdout.contains(".morecode-secret-"), "{stdout}");
+    assert!(text(&outcome.stderr.bytes).contains("No such file"));
+}
+
+#[test]
+fn nothing_outside_the_box_is_writable() {
+    let Some(sandbox) = needs("nothing_outside_the_box_is_writable", &[Layer::Bubblewrap]) else {
+        return;
+    };
+    let runtime = tempfile::tempdir().unwrap();
+    let ro = runtime.path().display().to_string();
+    let script = format!(
+        r#"for path in /x /etc/x /usr/x /tmp/x /dev/x /dev/shm/x /proc/x /proc/sys/kernel/hostname \
+                      {ro}/x input.txt /box/input.txt; do
+             (echo pwned > "$path") 2>/dev/null && echo "WROTE $path"
+           done
+           mkdir -p /box/a/b && echo fine > /box/a/b/c && cat /box/a/b/c
+           echo ignored > /dev/null && echo null-is-writable"#
+    );
+    let job = sh(&script)
+        .read_only(runtime.path())
+        .file(BoxFile::new("input.txt", b"given".to_vec()).unwrap());
+    let outcome = run(sandbox, &job);
+    let stdout = text(&outcome.stdout.bytes);
+    assert!(!stdout.contains("WROTE"), "{stdout}");
+    assert!(stdout.contains("fine"), "{stdout}");
+    assert!(stdout.contains("null-is-writable"), "{stdout}");
+    assert!(!runtime.path().join("x").exists());
+}
+
+#[test]
+fn a_fork_bomb_stays_under_pids_max() {
+    let Some(sandbox) = needs("a_fork_bomb_stays_under_pids_max", &[Layer::Cgroup]) else {
+        return;
+    };
+    let limits = Limits {
+        tasks: 64,
+        memory: 128 << 20,
+        cpu_time: Duration::from_secs(5),
+        wall_time: Duration::from_secs(2),
+        ..Limits::default()
+    };
+    // Keeps forking until the server kills it; one core at most, by `cpu.max`.
+    let job = sh("bomb() { bomb | bomb & }; while :; do bomb 2>/dev/null; done").limits(limits);
+    let outcome = run(sandbox, &job);
+    let peak = outcome.usage.peak_tasks.expect("pids.peak is read");
+    assert!(peak <= 64, "{peak} tasks");
+    assert!(peak > 8, "the bomb did fork: {peak} tasks");
+    // bash keeps forking until the wall clock kills it; dash gives up with status 2 when its own
+    // fork fails at the limit. Either way the bomb ended, under the limit.
+    assert!(
+        matches!(outcome.ending, Ending::TimeLimit(_) | Ending::Exited(2)),
+        "{:?}",
+        outcome.ending
+    );
+    assert!(outcome.usage.wall_time < Duration::from_secs(10));
+}
+
+#[test]
+fn a_memory_hog_is_killed_and_reported_as_memory() {
+    let Some(sandbox) = needs(
+        "a_memory_hog_is_killed_and_reported_as_memory",
+        &[Layer::Cgroup],
+    ) else {
+        return;
+    };
+    let limit: u64 = 32 << 20;
+    let limits = Limits {
+        memory: limit,
+        wall_time: Duration::from_secs(20),
+        cpu_time: Duration::from_secs(10),
+        ..Limits::default()
+    };
+    // `tail -c` keeps the last 128 MiB it reads, four times the limit. Bounded even unconfined.
+    let job = sh("head -c 134217728 /dev/zero | tail -c 134217728 > /dev/null; echo survived")
+        .limits(limits);
+    for (mode, sandbox) in [
+        ("detected", sandbox.clone()),
+        ("cgroup alone", sandbox.without(Layer::Bubblewrap)),
+    ] {
+        let outcome = run(&sandbox, &job);
+        assert_eq!(outcome.ending, Ending::MemoryLimit, "{mode}: {outcome:?}");
+        assert!(!text(&outcome.stdout.bytes).contains("survived"), "{mode}");
+        let peak = outcome.usage.peak_memory.expect("memory.peak is read");
+        assert!(peak > limit / 2 && peak <= limit, "{mode}: peak {peak}");
+    }
+}
+
+#[test]
+fn a_busy_loop_is_killed_and_reported_as_time() {
+    let job = sh("while :; do :; done").limits(Limits {
+        cpu_time: Duration::from_secs(1),
+        wall_time: Duration::from_secs(20),
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("a_busy_loop_is_killed_and_reported_as_time") {
+        let outcome = run(&sandbox, &job);
+        assert_eq!(
+            outcome.ending,
+            Ending::TimeLimit(Clock::Cpu),
+            "{mode}: {outcome:?}"
+        );
+        // The rlimit counts per process and the cgroup in its own steps: close, not equal.
+        if let Some(cpu) = outcome.usage.cpu_time {
+            assert!(cpu >= Duration::from_millis(900), "{mode}: {cpu:?}");
+        }
+        assert!(outcome.usage.wall_time < Duration::from_secs(15), "{mode}");
+    }
+}
+
+#[test]
+fn a_sleeper_is_killed_by_the_wall_clock() {
+    let job = sh("sleep 30").limits(Limits {
+        wall_time: Duration::from_millis(500),
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("a_sleeper_is_killed_by_the_wall_clock") {
+        let outcome = run(&sandbox, &job);
+        assert_eq!(
+            outcome.ending,
+            Ending::TimeLimit(Clock::Wall),
+            "{mode}: {outcome:?}"
+        );
+        let wall = outcome.usage.wall_time;
+        assert!(
+            wall >= Duration::from_millis(500) && wall < Duration::from_secs(5),
+            "{mode}: {wall:?}"
+        );
+    }
+}
+
+#[test]
+fn results_travel_on_fd_3_apart_from_stdout_and_stdin_is_fed() {
+    let job =
+        sh("read -r line; echo out; echo err >&2; echo \"result $line\" >&3").stdin("hello\n");
+    for (mode, sandbox) in every_mode("results_travel_on_fd_3_apart_from_stdout_and_stdin_is_fed") {
+        let outcome = run(&sandbox, &job);
+        assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
+        assert_eq!(text(&outcome.stdout.bytes), "out\n", "{mode}");
+        assert_eq!(text(&outcome.stderr.bytes), "err\n", "{mode}");
+        assert_eq!(text(&outcome.results.bytes), "result hello\n", "{mode}");
+    }
+}
+
+#[test]
+fn arguments_reach_the_payload_literally() {
+    // systemd 254 and later expand `${NAME}` and `$$` in a scope's command line unless told not to.
+    let literal = "${HOME} $HOME $$ %h \\ '\"";
+    let job = sh(r#"printf '%s' "$1""#).arg("sh").arg(literal);
+    for (mode, sandbox) in every_mode("arguments_reach_the_payload_literally") {
+        let outcome = run(&sandbox, &job);
+        assert_eq!(text(&outcome.stdout.bytes), literal, "{mode}");
+    }
+}
+
+#[test]
+fn exit_codes_and_signals_are_reported() {
+    for (mode, sandbox) in every_mode("exit_codes_and_signals_are_reported") {
+        let exited = run(&sandbox, &sh("exit 7"));
+        assert_eq!(exited.ending, Ending::Exited(7), "{mode}");
+        let crashed = run(&sandbox, &sh("kill -SEGV $$"));
+        assert_eq!(crashed.ending, Ending::Signaled(11), "{mode}");
+    }
+}
+
+#[test]
+fn a_file_over_the_size_limit_kills_its_writer() {
+    let job = sh("exec head -c 4194304 /dev/zero > big").limits(Limits {
+        file_size: 1 << 20,
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("a_file_over_the_size_limit_kills_its_writer") {
+        let outcome = run(&sandbox, &job);
+        assert_eq!(outcome.ending, Ending::Signaled(25), "{mode}: {outcome:?}");
+    }
+}
+
+#[test]
+fn no_descriptor_but_the_four_reaches_the_payload_nor_the_servers_environment() {
+    // A descriptor the server opened without close-on-exec, as a careless library might.
+    let leaked = tempfile::tempfile().unwrap();
+    rustix::io::fcntl_setfd(leaked.as_fd(), rustix::io::FdFlags::empty()).unwrap();
+    let script = r#"n=0
+        while [ $n -lt 1100 ]; do [ -e /proc/self/fd/$n ] && echo "open $n"; n=$((n+1)); done
+        echo "cargo=${CARGO_MANIFEST_DIR-unset}""#;
+    for (mode, sandbox) in every_mode("no_descriptor_but_the_four_reaches_the_payload") {
+        let outcome = run(&sandbox, &sh(script));
+        assert_eq!(
+            text(&outcome.stdout.bytes),
+            "open 0\nopen 1\nopen 2\nopen 3\ncargo=unset\n",
+            "{mode}"
+        );
+    }
+    drop(leaked);
+}
+
+#[test]
+fn box_files_are_read_only_and_output_is_capped() {
+    let root = rustix::process::geteuid().is_root();
+    let job = sh(
+        "cat input.txt; (echo x > input.txt) 2>/dev/null && echo WROTE; head -c 100000 /dev/zero",
+    )
+    .file(BoxFile::new("input.txt", b"given\n".to_vec()).unwrap())
+    .limits(Limits {
+        output: 1000,
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("box_files_are_read_only_and_output_is_capped") {
+        let outcome = run(&sandbox, &job);
+        assert!(outcome.stdout.bytes.starts_with(b"given\n"), "{mode}");
+        // Root without a uid of its own can write anything; that is what the uid is for.
+        if !root || sandbox.detection().level() == Level::Container {
+            assert!(!text(&outcome.stdout.bytes).contains("WROTE"), "{mode}");
+        }
+        if sandbox.detection().level() == Level::Container {
+            // The run's folder is writable, but the server's files in it stay the server's.
+            let replace =
+                sh("echo new > mine && rm -f input.txt; mv input.txt x; cat mine input.txt")
+                    .file(BoxFile::new("input.txt", b"given\n".to_vec()).unwrap());
+            let outcome = run(&sandbox, &replace);
+            assert_eq!(
+                text(&outcome.stdout.bytes),
+                "new\ngiven\n",
+                "{mode}: {outcome:?}"
+            );
+        }
+        assert_eq!(outcome.stdout.bytes.len(), 1000, "{mode}");
+        assert!(outcome.stdout.truncated, "{mode}");
+        assert!(!outcome.stderr.truncated, "{mode}");
+    }
+}
+
+#[test]
+fn a_cpu_hog_that_ignores_sigxcpu_is_still_reported_as_cpu() {
+    let job = sh("trap '' XCPU; while :; do :; done").limits(Limits {
+        cpu_time: Duration::from_secs(1),
+        wall_time: Duration::from_secs(20),
+        ..Limits::default()
+    });
+    for (mode, sandbox) in every_mode("a_cpu_hog_that_ignores_sigxcpu_is_still_reported_as_cpu") {
+        let outcome = run(&sandbox, &job);
+        assert_eq!(
+            outcome.ending,
+            Ending::TimeLimit(Clock::Cpu),
+            "{mode}: {outcome:?}"
+        );
+        assert!(outcome.usage.wall_time < Duration::from_secs(10), "{mode}");
+    }
+}
+
+#[test]
+fn a_job_that_cannot_start_is_an_error_not_an_ending() {
+    let outside = tempfile::tempdir().unwrap();
+    let program = outside.path().join("program");
+    std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(
+        &program,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    for (mode, sandbox) in every_mode("a_job_that_cannot_start_is_an_error_not_an_ending") {
+        for job in [
+            Job::new("/usr/bin/no-such-program-here"),
+            Job::new("/etc/hostname"),
+            sh("exit 0").env("A=B", "c"),
+        ] {
+            let error = sandbox.run(&job).expect_err(mode);
+            say(&format!("{mode}: {error}"));
+        }
+        let outside = Job::new(&program);
+        if sandbox.detection().available(Layer::Bubblewrap) {
+            assert!(
+                sandbox.run(&outside).is_err(),
+                "{mode}: outside the sandbox's view"
+            );
+        } else {
+            assert_eq!(run(&sandbox, &outside).ending, Ending::Exited(0), "{mode}");
+        }
+    }
+}
+
+#[test]
+fn a_process_that_escapes_the_session_cannot_hang_the_run() {
+    // 1 MiB of input, far more than a pipe holds, and a process that keeps stdin and never reads.
+    let stdin = vec![b'x'; 1 << 20];
+    for (mode, sandbox) in every_mode("a_process_that_escapes_the_session_cannot_hang_the_run") {
+        let marker = marker(3);
+        let job = sh(r#"setsid sleep "$1" >/dev/null 2>&1 3>&- & exit 0"#)
+            .arg("sh")
+            .arg(&marker)
+            .stdin(stdin.clone())
+            .limits(Limits {
+                wall_time: Duration::from_secs(2),
+                ..Limits::default()
+            });
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
+        assert!(took < Duration::from_millis(1500), "{mode}: {took:?}");
+        let left = sleepers_after(&marker, Duration::from_millis(500));
+        if contains_escapes(&sandbox) {
+            assert_eq!(
+                left,
+                Vec::<i32>::new(),
+                "{mode}: the escaped process survived"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_process_that_escapes_with_the_output_costs_at_most_a_second() {
+    for (mode, sandbox) in
+        every_mode("a_process_that_escapes_with_the_output_costs_at_most_a_second")
+    {
+        let marker = marker(4);
+        let job = sh(r#"echo before; setsid sleep "$1" & exit 0"#)
+            .arg("sh")
+            .arg(&marker);
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        assert_eq!(text(&outcome.stdout.bytes), "before\n", "{mode}");
+        assert!(took < Duration::from_millis(2500), "{mode}: {took:?}");
+        let left = sleepers_after(&marker, Duration::from_millis(500));
+        if contains_escapes(&sandbox) {
+            assert!(took < Duration::from_millis(800), "{mode}: {took:?}");
+            assert_eq!(
+                left,
+                Vec::<i32>::new(),
+                "{mode}: the escaped process survived"
+            );
+        }
+    }
+}
+
+/// Set on a copy of this test binary that plays a server the test kills.
+const DIE_MODE: &str = "MORECODE_TEST_DIE_MODE";
+const DIE_MARKER: &str = "MORECODE_TEST_DIE_MARKER";
+
+#[test]
+fn a_server_that_dies_takes_its_payloads_with_it() {
+    const NAME: &str = "a_server_that_dies_takes_its_payloads_with_it";
+    if let (Ok(mode), Ok(marker)) = (std::env::var(DIE_MODE), std::env::var(DIE_MARKER)) {
+        // The server: runs `sleep` until it is killed.
+        let (_, sandbox) = every_mode(NAME)
+            .into_iter()
+            .find(|(name, _)| *name == mode)
+            .expect("the mode exists");
+        let job = sh(r#"exec sleep "$1""#)
+            .arg("sh")
+            .arg(&marker)
+            .limits(Limits {
+                wall_time: Duration::from_secs(60),
+                cpu_time: Duration::from_secs(60),
+                ..Limits::default()
+            });
+        let _ = sandbox.run(&job);
+        return;
+    }
+    for (mode, _) in every_mode(NAME) {
+        let marker = marker(30);
+        let mut server = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--test-threads=1"])
+            .env(DIE_MODE, mode)
+            .env(DIE_MARKER, &marker)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while sleepers(&marker).is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(
+            !sleepers(&marker).is_empty(),
+            "{mode}: the payload never started"
+        );
+        server.kill().unwrap();
+        server.wait().unwrap();
+        let left = sleepers_after(&marker, Duration::from_secs(3));
+        assert_eq!(
+            left,
+            Vec::<i32>::new(),
+            "{mode}: the payload outlived its server"
+        );
+    }
+}
+
+/// Set on a copy of this test binary whose environment holds a secret.
+const CANARY: &str = "MORECODE_TEST_CANARY";
+
+#[test]
+fn the_servers_environment_never_reaches_the_payload() {
+    const NAME: &str = "the_servers_environment_never_reaches_the_payload";
+    let Ok(canary) = std::env::var(CANARY) else {
+        // Run again with the secret in the server's environment.
+        let canary = marker(0);
+        let output = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--test-threads=1", "--nocapture"])
+            .env(CANARY, &canary)
+            .output()
+            .unwrap();
+        let said = format!("{}{}", text(&output.stdout), text(&output.stderr));
+        say(&said);
+        assert!(output.status.success(), "{said}");
+        assert!(said.contains("1 passed"), "{said}");
+        return;
+    };
+    // Every environment the payload can read, but the server's own: bubblewrap shows only its
+    // PID namespace, but a run without it can read every process of its user.
+    let script = r#"server=$1 canary=$2 read=0
+        for file in /proc/[0-9]*/environ /proc/self/environ; do
+          pid=${file#/proc/}; pid=${pid%/environ}
+          [ "$pid" = "$server" ] && continue
+          [ -r "$file" ] && read=$((read + 1))
+          grep -q -a -F -e "$canary" "$file" 2>/dev/null && echo "LEAK $file"
+        done
+        echo "read $read""#;
+    let server = std::process::id().to_string();
+    for (mode, sandbox) in every_mode(NAME) {
+        let job = sh(script).arg("sh").arg(&server).arg(&canary);
+        let outcome = run(&sandbox, &job);
+        let stdout = text(&outcome.stdout.bytes);
+        assert!(!stdout.contains("LEAK"), "{mode}: {stdout}");
+        let read: u32 = stdout
+            .trim()
+            .strip_prefix("read ")
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(0);
+        assert!(
+            read >= 2,
+            "{mode}: only {read} environments were readable: {stdout}"
+        );
+        if sandbox.detection().available(Layer::Bubblewrap) {
+            // bubblewrap is PID 1 there, and its environment is readable.
+            let pid1 = run(
+                &sandbox,
+                &sh("tr '\\0' '\\n' < /proc/1/environ | head -c 200"),
+            );
+            assert_eq!(
+                text(&pid1.stdout.bytes),
+                "",
+                "{mode}: bubblewrap has variables"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_kernel_keyrings_and_io_uring_are_out_of_reach() {
+    const NAME: &str = "the_kernel_keyrings_and_io_uring_are_out_of_reach";
+    let Some(runtime) = runtime(NAME) else {
+        return;
+    };
+    // A secret in this user's keyring, put there by an ordinary process.
+    let python = runtime.python();
+    let secret = format!("morecode-key-{}", marker(0));
+    let add = format!(
+        "import ctypes, sys\n\
+         libc = ctypes.CDLL(None, use_errno=True)\n\
+         key = libc.syscall({add_key}, b'user', b'morecode-test', b'{secret}', {len}, -4)\n\
+         sys.exit(f'add_key failed: errno {{ctypes.get_errno()}}') if key < 0 else print(key)",
+        add_key = libc::SYS_add_key,
+        len = secret.len(),
+    );
+    let added = Command::new(&python)
+        .args(["-I", "-c", &add])
+        .output()
+        .unwrap();
+    if !added.status.success() {
+        let why = format!(
+            "keyrings are unavailable here: {}",
+            text(&added.stderr).trim()
+        );
+        skip(NAME, &why, None);
+        return;
+    }
+    let key: i64 = text(&added.stdout).trim().parse().unwrap();
+    // Removed however the test ends.
+    struct Unlink<'a>(&'a Path, i64);
+    impl Drop for Unlink<'_> {
+        fn drop(&mut self) {
+            let invalidate = format!(
+                "import ctypes; ctypes.CDLL(None).syscall({}, 21, {})",
+                libc::SYS_keyctl,
+                self.1
+            );
+            let _ = Command::new(self.0)
+                .args(["-I", "-c", &invalidate])
+                .status();
+        }
+    }
+    let _unlink = Unlink(&python, key);
+
+    // KEYCTL_READ (11) of the key itself, then of the session (-3), user (-4) and user-session (-5)
+    // keyrings, and KEYCTL_SEARCH (10) of the session keyring for it; then io_uring_setup.
+    let probe = format!(
+        "import ctypes\n\
+         libc = ctypes.CDLL(None, use_errno=True)\n\
+         buf = ctypes.create_string_buffer(4096)\n\
+         for target in ({key}, -3, -4, -5):\n\
+         \x20   n = libc.syscall({keyctl}, 11, ctypes.c_long(target), buf, 4096)\n\
+         \x20   print('read', target, n, ctypes.get_errno(), buf.raw[:max(n, 0)])\n\
+         n = libc.syscall({keyctl}, 10, ctypes.c_long(-3), b'user', b'morecode-test', 0)\n\
+         print('search', n, ctypes.get_errno())\n\
+         params = ctypes.create_string_buffer(120)\n\
+         n = libc.syscall({uring}, 4, params)\n\
+         print('io_uring', n, ctypes.get_errno())",
+        keyctl = libc::SYS_keyctl,
+        uring = libc::SYS_io_uring_setup,
+    );
+    let enosys = libc::ENOSYS;
+    for (mode, sandbox) in every_mode(NAME) {
+        let job = Job::new(&python)
+            .args(["-I", "-c", &probe])
+            .read_only(runtime.root());
+        let outcome = run(&sandbox, &job);
+        let stdout = text(&outcome.stdout.bytes);
+        assert_eq!(outcome.ending, Ending::Exited(0), "{mode}: {outcome:?}");
+        assert!(!stdout.contains(&secret), "{mode}: {stdout}");
+        let lines: Vec<_> = stdout.lines().collect();
+        assert_eq!(lines.len(), 6, "{mode}: {stdout}");
+        for line in lines {
+            let fields: Vec<_> = line.split(' ').collect();
+            let (result, errno) = match fields[0] {
+                "read" => (fields[2], fields[3]),
+                _ => (fields[1], fields[2]),
+            };
+            assert_eq!(result, "-1", "{mode}: {line}");
+            assert_eq!(errno, enosys.to_string(), "{mode}: {line}");
+        }
+    }
+}
+
+#[test]
+fn concurrent_runs_and_detections_never_fail() {
+    const NAME: &str = "concurrent_runs_and_detections_never_fail";
+    let Some(sandbox) = needs(NAME, &[]) else {
+        return;
+    };
+    let level = sandbox.detection().level();
+    let job = sh("exit 0");
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = (0..8)
+            .map(|_| {
+                scope.spawn(|| {
+                    (0..15)
+                        .map(|_| sandbox.run(&job).map(|outcome| outcome.ending))
+                        .filter(|ending| !matches!(ending, Ok(Ending::Exited(0))))
+                        .map(|ending| format!("{ending:?}"))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        let detections: Vec<_> = (0..3)
+            .map(|_| {
+                scope.spawn(|| {
+                    (0..6)
+                        .map(|_| Sandbox::detect())
+                        .filter(|again| again.detection().level() != level)
+                        .map(|again| again.detection().to_string())
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        for failures in runs
+            .into_iter()
+            .chain(detections)
+            .map(|t| t.join().unwrap())
+        {
+            assert!(failures.is_empty(), "{failures:#?}");
+        }
+    });
+}
+
+/// `cargo test --release -p morecode-judge --test sandbox -- --ignored --nocapture overhead`
+#[test]
+#[ignore = "a measurement, not a check"]
+fn overhead_of_an_empty_run() {
+    for (mode, sandbox) in every_mode("overhead_of_an_empty_run") {
+        let job = Job::new("/usr/bin/true");
+        let mut times: Vec<_> = (0..50)
+            .map(|_| {
+                let start = Instant::now();
+                assert_eq!(run(&sandbox, &job).ending, Ending::Exited(0));
+                start.elapsed()
+            })
+            .collect();
+        times.sort();
+        say(&format!(
+            "{mode}: median {:?}, fastest {:?}, slowest {:?}",
+            times[times.len() / 2],
+            times[0],
+            times[times.len() - 1]
+        ));
+    }
+}
+
+#[test]
+fn a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper() {
+    // Executable, but its interpreter is missing: `execve` fails with ENOENT. Without bubblewrap
+    // or the keeper, the server's own `exec` fails and must say so: `std` reports it on a pipe the
+    // child's descriptors must not overwrite.
+    let folder = tempfile::tempdir().unwrap();
+    let program = folder.path().join("script");
+    std::fs::write(&program, "#!/no/such/interpreter\n").unwrap();
+    std::fs::set_permissions(
+        &program,
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
+    let name = "a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper";
+    for (mode, sandbox) in every_mode(name) {
+        let detection = sandbox.detection();
+        if detection.available(Layer::Bubblewrap) || detection.available(Layer::Cgroup) {
+            continue;
+        }
+        let error = sandbox.run(&Job::new(&program)).expect_err(mode);
+        assert_eq!(error.kind(), ErrorKind::NotFound, "{mode}: {error}");
+    }
+}
