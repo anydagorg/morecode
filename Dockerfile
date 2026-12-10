@@ -43,14 +43,14 @@ RUN apt-get update \
     && chmod 0755 /run/lock \
     && install -d -o morecode -g morecode -m 0700 /data
 
-# The binary, `runtime/` and `packs/starter/` side by side, as in the desktop packages. The server
+# The binary, `runtime/` and `packs/` side by side, as in the desktop packages. The server
 # is not root: these capabilities let it give each run a uid, and only its group may execute it.
 RUN --mount=type=bind,from=build,source=/src/target/release,target=/mnt/build \
     --mount=type=bind,from=runtime,source=/out/runtime,target=/mnt/runtime \
-    --mount=type=bind,source=packs/starter,target=/mnt/starter \
-    mkdir -p /opt/morecode/packs \
+    --mount=type=bind,source=packs,target=/mnt/packs \
+    mkdir -p /opt/morecode \
     && cp -a /mnt/runtime /opt/morecode/runtime \
-    && cp -r /mnt/starter /opt/morecode/packs/starter \
+    && cp -r /mnt/packs /opt/morecode/packs \
     && chmod -R a+rX,go-w /opt/morecode \
     && install -o root -g morecode -m 0750 /mnt/build/morecode /opt/morecode/morecode \
     && setcap cap_setuid,cap_setgid,cap_chown,cap_kill+ep /opt/morecode/morecode \

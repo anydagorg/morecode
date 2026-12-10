@@ -63,7 +63,9 @@ const parts = [
   "morecode",
   "runtime/python/bin/python3",
   "runtime/ruff/ruff",
-  "packs/starter/pack.toml",
+  ...readdirSync(join(root, "packs"), { withFileTypes: true })
+    .filter((pack) => pack.isDirectory())
+    .map((pack) => `packs/${pack.name}/pack.toml`),
   "icon.png",
 ];
 const missing = unpacked.flatMap((dir) =>
