@@ -218,7 +218,10 @@ impl Job {
                 || key.contains(&0)
                 || value.as_encoded_bytes().contains(&0)
             {
-                return Err(invalid(format!("the variable {key:?} is not a valid name")));
+                return Err(invalid(format!(
+                    "the variable {:?} is not a valid name",
+                    String::from_utf8_lossy(key)
+                )));
             }
         }
         for path in &self.read_only {
@@ -942,6 +945,57 @@ mod tests {
         assert_eq!(classify(&killed, &limits), Ending::Signaled(libc::SIGKILL));
         killed.stats.cpu = Some(limits.cpu_time);
         assert_eq!(classify(&killed, &limits), Ending::TimeLimit(Clock::Cpu));
+    }
+
+    #[test]
+    fn a_run_folder_is_the_servers_alone_and_named_after_it() {
+        let file = BoxFile::new("input.txt", b"given".to_vec()).unwrap();
+        let dir = RunDir::create(None, &[file]).unwrap();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode(dir.path()), 0o700);
+        assert_eq!(mode(&dir.path().join("input.txt")), 0o444);
+        assert_eq!(dir.home(), dir.path());
+        let name = dir.path().file_name().unwrap().to_str().unwrap().to_owned();
+        let prefix = format!("{RUN_PREFIX}{}-", std::process::id());
+        assert!(name.starts_with(&prefix), "{name}");
+    }
+
+    #[test]
+    fn only_the_run_folders_of_dead_servers_are_removed() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut ended = std::process::Command::new("/bin/sh")
+            .args(["-c", "exit 0"])
+            .spawn()
+            .unwrap();
+        let dead = ended.id();
+        ended.wait().unwrap();
+        let folder = |name: String| {
+            let path = temp.path().join(name);
+            fs::create_dir(&path).unwrap();
+            fs::write(path.join("solution.py"), "x").unwrap();
+            path
+        };
+        let stale = folder(format!("{RUN_PREFIX}{dead}-abc"));
+        let live = folder(format!("{RUN_PREFIX}{}-abc", std::process::id()));
+        let unrelated = folder(format!("{RUN_PREFIX}abc"));
+        let other = folder(format!("other-{dead}-abc"));
+        clean_stale_runs(temp.path());
+        assert!(!stale.exists());
+        assert!(live.exists() && unrelated.exists() && other.exists());
+    }
+
+    #[test]
+    fn programs_and_variables_that_cannot_run_are_refused() {
+        assert!(Job::new("/usr/bin/true").check(true).is_ok());
+        for program in ["/no/such/program", "/etc/hostname", "/usr/bin/a=b"] {
+            assert!(Job::new(program).check(false).is_err(), "{program}");
+        }
+        let job = Job::new("/usr/bin/true");
+        for key in ["", "A=B", "A\0"] {
+            assert!(job.clone().env(key, "x").check(false).is_err(), "{key:?}");
+        }
+        assert!(job.clone().env("A", "x\0y").check(false).is_err());
+        assert!(job.env("PYTHONHASHSEED", "0").check(false).is_ok());
     }
 
     #[test]
