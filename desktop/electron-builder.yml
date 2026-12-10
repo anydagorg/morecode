@@ -1,4 +1,5 @@
-# The AppImage and the .deb. `npm run package` builds what goes in them, then runs electron-builder.
+# The AppImage and the .deb. `npm run package` builds what goes in them, then runs electron-builder
+# once for each: the AppImage has a launcher of its own (packaging/appimage-launcher.sh).
 appId: org.anydag.morecode
 productName: MoreCode
 copyright: MoreCode contributors, MIT licence
@@ -55,3 +56,7 @@ deb:
   # The judge's sandbox: without it, runs have rlimits only and the app says so.
   recommends:
     - bubblewrap
+  # `morecode` on PATH: packaging/deb-bin holds a link to the binary, which finds its runtime and
+  # packs beside its real path. The link is a file of the package, so removing that removes it.
+  fpm:
+    - packaging/deb-bin/=/usr/bin
