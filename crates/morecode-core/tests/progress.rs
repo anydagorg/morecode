@@ -503,6 +503,31 @@ fn a_case_that_does_not_fit_the_signature_is_refused_at_the_door() {
 }
 
 #[test]
+fn an_expected_node_must_name_one_node_of_its_tree() {
+    let world = World::new();
+    let pack = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../morecode-judge/tests/fixtures/node-identity");
+    let ancestor = morecode_judge::pack::load_problem(&pack, "bst-ancestor").unwrap();
+    let tree = json!([6, 2, 8, 0, 4, 7, 9]);
+    let add = |expected: Json| {
+        progress::add_case(
+            &world.store,
+            &ancestor,
+            &[tree.clone(), json!(2), json!(8)],
+            Some(&expected),
+        )
+    };
+    match add(json!(99)) {
+        Err(CaseError::Invalid(reasons)) => assert_eq!(
+            reasons,
+            ["expected (TreeNode in root): 99 is not the value of a node of `root`"]
+        ),
+        other => panic!("not refused: {other:?}"),
+    }
+    add(json!(6)).unwrap();
+}
+
+#[test]
 fn a_custom_checker_without_expected_refuses_a_case_without_one() {
     let world = World::new();
     let slug = "remove-duplicates-from-sorted-array";

@@ -90,10 +90,11 @@ fn canonical(
     expected: Option<&Json>,
 ) -> Result<(Vec<Json>, Option<Json>), Vec<String>> {
     let meta = &problem.meta;
-    let (args, mut errors) = match meta.signature.decode_args(args) {
-        Ok(values) => (values.iter().map(Value::encode).collect(), Vec::new()),
+    let (values, mut errors) = match meta.signature.decode_args(args) {
+        Ok(values) => (values, Vec::new()),
         Err(errors) => (Vec::new(), errors),
     };
+    let args = values.iter().map(Value::encode).collect();
     let expected = match (expected, meta.expected_type()) {
         (None, _) => {
             if !problem.derives_expected() {
@@ -107,7 +108,15 @@ fn canonical(
         }
         (Some(json), None) => Some(json.clone()),
         (Some(json), Some(ty)) => match Value::decode(ty, json) {
-            Ok(value) => Some(value.encode()),
+            Ok(value) => {
+                // A `TreeNode in <param>` must name exactly one node of that argument's tree.
+                if errors.is_empty()
+                    && let Err(error) = meta.signature.node_in_args(ty, &value, &values)
+                {
+                    errors.push(format!("expected ({ty}): {error}"));
+                }
+                Some(value.encode())
+            }
             Err(error) => {
                 errors.push(format!("expected ({ty}): {error}"));
                 None

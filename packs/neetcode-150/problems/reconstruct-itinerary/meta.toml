@@ -1,0 +1,11 @@
+title = "Reconstruct Itinerary"
+difficulty = "Hard"
+topics = ["Advanced Graphs"]
+video = "https://www.youtube.com/watch?v=ZyB_gQ8vqGA"
+
+[signature]
+method = "findItinerary"
+returns = "list[str]"
+params = [
+  { name = "tickets", type = "list[list[str]]" },
+]
