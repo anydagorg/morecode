@@ -650,7 +650,7 @@ impl Server {
         )
     )]
     async fn calibrate_machine(&self) -> CallToolResult {
-        match blocking(Client::calibrate).await {
+        match blocking(|client| client.calibrate(|_| {})).await {
             Ok(mut end) => {
                 if let Some(fields) = end.as_object_mut() {
                     fields.remove("event");

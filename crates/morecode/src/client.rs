@@ -297,12 +297,13 @@ impl Client {
         events(stream, &format!("run {id}"), each)
     }
 
-    /// Calibrates the machine, or joins the calibration already going, and returns the `finished`
-    /// event that ends it.
-    pub fn calibrate(&self) -> Result<Value, Error> {
+    /// Calibrates the machine, or joins the calibration already going, calling `each` for every
+    /// event, and returns the `finished` event that ends them. The calibration goes on when the
+    /// caller stops reading.
+    pub fn calibrate(&self, each: impl FnMut(&Value)) -> Result<Value, Error> {
         let path = path(&["machine", "calibration"]);
         let stream = self.send(Method::POST, &path, None)?;
-        events(stream, "the calibration", |_| {})
+        events(stream, "the calibration", each)
     }
 
     /// Queues a Run or a Submit of `code` and waits for it to end. `queued` is called with the

@@ -26,10 +26,10 @@ must go nowhere else.
 
 `get`, `post`, `put`, `patch` and `delete` give the route's JSON (`null` for 204) or an `Error`
 with the API's `code` and `message`; `judge` queues a Run or a Submit and waits for its `finished`
-event, and `calibrate` does the same for a calibration; `topic_names` turns topics written in any
-case into the packs' spelling; `path` builds an address from percent-encoded parts. The calls block.
-A client holds one server's address and token, so a long-lived process connects again for each
-piece of work.
+event, and `calibrate` does the same for a calibration, both handing each event to the caller;
+`topic_names` turns topics written in any case into the packs' spelling; `path` builds an address
+from percent-encoded parts. The calls block. A client holds one server's address and token, so a
+long-lived process connects again for each piece of work.
 
 ## The CLI
 
@@ -69,19 +69,27 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 | Exit code | When |
 |---|---|
 | 0 | success; also a `run` that was judged, whatever it found |
-| 1 | a refused or failed request, a wrong command line, a `run` that was cancelled or that MoreCode could not do, a pack that `pack check` finds wrong, a degraded sandbox for `doctor` |
+| 1 | a refused or failed request, a wrong command line, a `run` that was cancelled or that MoreCode could not do, a `calibrate` whose outcome is not `calibrated`, a pack that `pack check` finds wrong, a degraded sandbox for `doctor` |
 | 2 | a `submit` whose verdict is not Accepted |
 
-Until their routes exist, `lint` and `fmt` (#17) and `calibrate` (#87) pass the server's refusal
-on. They expect `lint` to answer a list of diagnostics, alone or under `diagnostics`, each with
-`code`, `message` and `location: {row, column}` (anything else is printed as it is), and `fmt` to
-answer `{code}`.
+### `lint` and `calibrate`
+
+- `lint` prints one `file:line:column: CODE message` for each diagnostic, with `  fix: <what ruff
+  would do>` below when it has a fix; `<stdin>` is the file for `-`, and `no problem found` stands
+  for none. The route's `span` counts UTF-16 code units, so the line and the column (both from 1,
+  the column in characters) are worked out from the code sent (`position.rs`, which the MCP's
+  `lint_code` uses too). Finding something is still exit code 0.
+- `calibrate` follows the calibration's [stream](api.md#calibration), or the one already going:
+  each step on stderr (`timing 3/18: two-sum`, after the benchmark of the machine), then the
+  outcome, the speed factor and any problem left without a reference time on stdout. Ctrl-C ends
+  the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
 
 `crates/morecode/tests/cli.rs` runs the binary against a server that its first command starts on a
 temporary data directory (skipped without the bundled runtime, failing under
-`MORECODE_REQUIRE_SANDBOX`), and against a stand-in server for what the real one cannot do yet.
+`MORECODE_REQUIRE_SANDBOX`), and against a stand-in server for what the real one cannot be made to
+do, such as a calibration that fails.
 `render.rs` holds the plan's terminal examples as unit tests.
 
 ## The MCP server
@@ -176,8 +184,7 @@ run too. Closing stdin ends `morecode mcp`; the `serve` it started goes on.
 
 `crates/morecode/tests/mcp.rs` is an MCP client over the process's stdio against a real server
 (skipped without the bundled runtime, as the CLI's tests), including wave 1's "list the unsolved
-Medium problems and submit one", and against a stand-in for calibration until its route lands
-(#87).
+Medium problems and submit one", and against a stand-in for calibration's stream.
 
 ## Parity
 
