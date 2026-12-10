@@ -107,7 +107,9 @@ What the machine needs:
 - `/bin/bash`, through which the app starts the server.
 - For the full sandbox, bubblewrap and a systemd user session. The .deb recommends `bubblewrap`;
   without it the app works and warns that runs are not fully isolated.
-- The AppImage needs FUSE to mount itself, or `--appimage-extract-and-run`. Where unprivileged user
+- The AppImage mounts itself with the system's `fusermount3` (or `fusermount`), or runs with
+  `--appimage-extract-and-run`. Its runtime is static (`toolsets.appimage` in
+  `electron-builder.yml`), so it needs neither libfuse2 nor zlib. Where unprivileged user
   namespaces are not available (Ubuntu 24.04 restricts them with AppArmor) its launcher starts
   Electron with `--no-sandbox`: the page is the app's own, but Chromium's sandbox is then off. The
   .deb installs an AppArmor profile instead, and keeps it.
