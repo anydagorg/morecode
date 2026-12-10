@@ -1,0 +1,1 @@
+{"args": [[["JFK", "NRT"], ["NRT", "JFK"], ["JFK", "KUL"], ["KUL", "NRT"], ["NRT", "JFK"], ["JFK", "NRT"]]], "expected": ["JFK", "KUL", "NRT", "JFK", "NRT", "JFK", "NRT"]}
