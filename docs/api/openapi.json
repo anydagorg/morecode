@@ -211,7 +211,7 @@
         "tags": [
           "machine"
         ],
-        "summary": "See the machine's resources, limits and sandbox layers",
+        "summary": "See the machine's resources, limits, sandbox layers and speed",
         "operationId": "getMachine",
         "responses": {
           "200": {
@@ -1675,9 +1675,21 @@
           "workers",
           "memory_budget_mb",
           "load",
-          "sandbox"
+          "sandbox",
+          "calibration"
         ],
         "properties": {
+          "calibration": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/MachineCalibration",
+                "description": "The last calibration; `null` when the machine was never calibrated."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cores": {
             "type": "integer",
             "format": "int32",
@@ -1722,6 +1734,31 @@
             "format": "int32",
             "description": "The limits in force.",
             "minimum": 0
+          }
+        }
+      },
+      "MachineCalibration": {
+        "type": "object",
+        "description": "The calibration the machine has, as `GET /api/machine` answers it.",
+        "required": [
+          "speed_factor",
+          "calibrated_at",
+          "current"
+        ],
+        "properties": {
+          "calibrated_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was measured, in milliseconds since the Unix epoch."
+          },
+          "current": {
+            "type": "boolean",
+            "description": "Whether it was measured on this runtime, processor and sandbox. One that was not is\nredone at the next start."
+          },
+          "speed_factor": {
+            "type": "number",
+            "format": "double",
+            "description": "1 is the machine the limits were designed on, 2 one twice as fast."
           }
         }
       },
