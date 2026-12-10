@@ -1,0 +1,259 @@
+//! Which layers work on this machine, found by trying each one, with the reason when one does not.
+
+use std::fmt;
+use std::fs;
+use std::path::Path;
+use std::time::Duration;
+
+use super::bwrap::Bwrap;
+use super::cgroup::Systemd;
+use super::{Ending, Job, Limits, Sandbox};
+
+/// One isolation layer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Layer {
+    /// Namespaces and a read-only filesystem with `/box` the only writable path.
+    Bubblewrap,
+    /// Memory, task and CPU limits, and the counters, from a delegated cgroup v2 scope.
+    Cgroup,
+    /// CPU seconds, file size and no core dumps.
+    Rlimits,
+    /// A uid of its own for each run, when the server is root in a container.
+    SeparateUid,
+}
+
+impl Layer {
+    pub const ALL: [Layer; 4] = [
+        Layer::Bubblewrap,
+        Layer::Cgroup,
+        Layer::Rlimits,
+        Layer::SeparateUid,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Layer::Bubblewrap => "bubblewrap",
+            Layer::Cgroup => "cgroup v2",
+            Layer::Rlimits => "rlimits",
+            Layer::SeparateUid => "separate uid",
+        }
+    }
+}
+
+/// Whether one layer works here, and why or why not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LayerStatus {
+    pub layer: Layer,
+    pub available: bool,
+    pub detail: String,
+}
+
+/// How well the sandbox isolates, from the layers that work.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Level {
+    /// bubblewrap, the cgroup and rlimits.
+    Full,
+    /// The container is the sandbox, and each run gets its own uid and rlimits.
+    Container,
+    /// Missing a layer, possibly rlimits alone: the server must warn that it is degraded.
+    Degraded,
+}
+
+/// What [`Sandbox::detect`] found: every layer, in [`Layer::ALL`] order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Detection {
+    pub layers: Vec<LayerStatus>,
+}
+
+impl Detection {
+    pub fn layer(&self, layer: Layer) -> &LayerStatus {
+        self.layers
+            .iter()
+            .find(|status| status.layer == layer)
+            .expect("every layer is reported")
+    }
+
+    pub fn available(&self, layer: Layer) -> bool {
+        self.layer(layer).available
+    }
+
+    pub fn level(&self) -> Level {
+        if self.available(Layer::Bubblewrap) && self.available(Layer::Cgroup) {
+            Level::Full
+        } else if self.available(Layer::SeparateUid) {
+            Level::Container
+        } else {
+            Level::Degraded
+        }
+    }
+
+    pub(super) fn disable(&mut self, layer: Layer) {
+        for status in &mut self.layers {
+            if status.layer == layer && status.available {
+                status.available = false;
+                status.detail = "turned off for this sandbox".into();
+            }
+        }
+    }
+}
+
+impl fmt::Display for Detection {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let level = match self.level() {
+            Level::Full => "full",
+            Level::Container => "container: each run gets its own uid",
+            Level::Degraded => "DEGRADED: submitted code is not fully isolated",
+        };
+        writeln!(f, "sandbox: {level}")?;
+        for status in &self.layers {
+            let mark = if status.available { "yes" } else { "no " };
+            writeln!(f, "  {:<13} {mark}  {}", status.layer.name(), status.detail)?;
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn detect() -> Sandbox {
+    let mut sandbox = Sandbox {
+        bwrap: None,
+        systemd: None,
+        separate_uid: false,
+        detection: Detection { layers: Vec::new() },
+    };
+    let rlimits_only = sandbox.clone();
+
+    let bubblewrap = match Bwrap::find() {
+        Ok(bwrap) => {
+            let alone = Sandbox {
+                bwrap: Some(bwrap.clone()),
+                ..rlimits_only.clone()
+            };
+            match smoke(&alone) {
+                Ok(()) => {
+                    let detail = format!("{}, user namespaces allowed", bwrap.version);
+                    sandbox.bwrap = Some(bwrap);
+                    status(Layer::Bubblewrap, true, detail)
+                }
+                Err(said) => status(Layer::Bubblewrap, false, userns_reason(&said)),
+            }
+        }
+        Err(reason) => status(Layer::Bubblewrap, false, reason),
+    };
+
+    let cgroup = match systemd() {
+        Ok(systemd) => {
+            let alone = Sandbox {
+                systemd: Some(systemd.clone()),
+                ..rlimits_only.clone()
+            };
+            match smoke(&alone) {
+                Ok(()) => {
+                    sandbox.systemd = Some(systemd);
+                    status(
+                        Layer::Cgroup,
+                        true,
+                        "systemd-run --user scope with cpu, memory and pids delegated".into(),
+                    )
+                }
+                Err(said) => status(Layer::Cgroup, false, format!("the scope failed: {said}")),
+            }
+        }
+        Err(reason) => status(Layer::Cgroup, false, reason),
+    };
+
+    let rlimits = status(
+        Layer::Rlimits,
+        true,
+        "CPU seconds, file size and no core dumps".into(),
+    );
+
+    let root = rustix::process::geteuid().is_root();
+    let container = ["/.dockerenv", "/run/.containerenv"]
+        .iter()
+        .any(|marker| Path::new(marker).exists());
+    let separate_uid = if root && container {
+        sandbox.separate_uid = true;
+        status(
+            Layer::SeparateUid,
+            true,
+            format!(
+                "root in a container: runs take uids {}-{}",
+                super::FIRST_RUN_UID,
+                super::FIRST_RUN_UID + 999
+            ),
+        )
+    } else {
+        let why = if root {
+            "not in a container"
+        } else {
+            "the server is not root"
+        };
+        status(
+            Layer::SeparateUid,
+            false,
+            format!("only for root in a container ({why})"),
+        )
+    };
+
+    sandbox.detection.layers = vec![bubblewrap, cgroup, rlimits, separate_uid];
+    sandbox
+}
+
+fn status(layer: Layer, available: bool, detail: String) -> LayerStatus {
+    LayerStatus {
+        layer,
+        available,
+        detail,
+    }
+}
+
+fn systemd() -> Result<Systemd, String> {
+    if !Path::new("/sys/fs/cgroup/cgroup.controllers").exists() {
+        return Err("cgroup v2 is not mounted at /sys/fs/cgroup".into());
+    }
+    let path = super::which("systemd-run").ok_or("systemd-run is not installed")?;
+    Ok(Systemd { path })
+}
+
+/// Runs a trivial job through `sandbox`; the error is what went wrong, in a line.
+fn smoke(sandbox: &Sandbox) -> Result<(), String> {
+    let limits = Limits {
+        memory: 64 << 20,
+        cpu_time: Duration::from_secs(2),
+        wall_time: Duration::from_secs(10),
+        ..Limits::default()
+    };
+    let job = Job::new("/bin/sh").args(["-c", "exit 0"]).limits(limits);
+    match sandbox.run(&job) {
+        Ok(outcome) if outcome.ending == Ending::Exited(0) => Ok(()),
+        Ok(outcome) => {
+            let said = String::from_utf8_lossy(&outcome.stderr.bytes);
+            Err(format!("{:?}: {}", outcome.ending, first_line(&said)))
+        }
+        Err(error) => Err(first_line(&error.to_string()).to_owned()),
+    }
+}
+
+fn first_line(text: &str) -> &str {
+    text.trim().lines().next().unwrap_or("no output")
+}
+
+/// Why bubblewrap could not make its namespaces, naming the setting that forbids it.
+fn userns_reason(said: &str) -> String {
+    let sysctl = |name: &str| {
+        fs::read_to_string(Path::new("/proc/sys").join(name))
+            .ok()
+            .map(|value| value.trim().to_owned())
+    };
+    let setting = if sysctl("kernel/apparmor_restrict_unprivileged_userns").as_deref() == Some("1")
+    {
+        "AppArmor restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns = 1)"
+    } else if sysctl("kernel/unprivileged_userns_clone").as_deref() == Some("0") {
+        "unprivileged user namespaces are off (kernel.unprivileged_userns_clone = 0)"
+    } else if sysctl("user/max_user_namespaces").as_deref() == Some("0") {
+        "user namespaces are off (user.max_user_namespaces = 0)"
+    } else {
+        "bubblewrap failed"
+    };
+    format!("{setting}: {said}")
+}

@@ -1,11 +1,20 @@
 //! The command line. Every command calls an HTTP route; none reads the store.
 
-use clap::{CommandFactory, Parser};
+use clap::{CommandFactory, Parser, Subcommand};
 
 /// Practise coding interview problems offline.
 #[derive(Parser)]
 #[command(version)]
-pub struct Cli {}
+pub struct Cli {
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Check this machine: which sandbox layers work, and why the others do not.
+    Doctor,
+}
 
 /// Every visible command path, such as `show` or `case add`, read from the clap tree.
 pub fn commands() -> Vec<String> {
