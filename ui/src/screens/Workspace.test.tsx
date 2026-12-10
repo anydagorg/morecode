@@ -116,6 +116,31 @@ test("renders no raw HTML and fetches no image from a statement", async () => {
   expect(within(panel()).queryByRole("link", { name: "anchor" })).toBeNull();
 });
 
+test("shows the pack's images in the statement, the hints and the solution", async () => {
+  const mock = createMockApi();
+  const detail = await (await mock.fetch(new Request("http://mock/api/problems/two-sum"))).json();
+  const png = "data:image/png;base64,iVBORw0KGgo=";
+  const svg = "data:image/svg+xml;base64,PHN2Zy8+";
+  mock.on("GET /api/problems/{slug}", () =>
+    Response.json({
+      ...detail,
+      statement: "![tree](tree.png)\n\n![not shipped](constructor)",
+      hints: ["![in a hint](./tree.png)"],
+      solution: "![drawing][d]\n\n[d]: images/walk.svg",
+      images: { "tree.png": png, "./tree.png": png, "images/walk.svg": svg },
+    }),
+  );
+  await open(mock, "/workspace/two-sum");
+  const source = (alt: string) => screen.getByAltText(alt).getAttribute("src");
+  expect(source("tree")).toBe(png);
+  expect(panel().textContent).toContain("[not shipped]");
+  await click(tab("Hints"));
+  await click(screen.getByText("Hint 1"));
+  expect(source("in a hint")).toBe(png);
+  await click(tab("Solution"));
+  expect(source("drawing")).toBe(svg);
+});
+
 test("stars the problem from every tab, and the list shows it", async () => {
   const mock = createMockApi();
   const { router } = await open(mock);

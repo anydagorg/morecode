@@ -1,11 +1,14 @@
 //! Problems: listing, reading and creating them, the time spent on one, and checking a pack.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::PoisonError;
 
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use morecode_core::catalog::{
     self, CreateError, NewProblem as Template, ProblemDetail as Detail, ProblemSummary as Summary,
     SearchQuery,
@@ -238,6 +241,9 @@ pub(crate) struct ProblemDetail {
     /// What the editor starts with.
     starter: String,
     examples: Vec<Example>,
+    /// The pack images the statement, hints and solution show, each a `data:` URL, by the path as
+    /// the Markdown writes it.
+    images: BTreeMap<String, String>,
 }
 
 impl From<Detail> for ProblemDetail {
@@ -275,6 +281,14 @@ impl From<Detail> for ProblemDetail {
                     number: example.number,
                     args: example.case.args,
                     expected: example.case.expected,
+                })
+                .collect(),
+            images: of
+                .images
+                .into_iter()
+                .map(|(path, image)| {
+                    let data = BASE64.encode(image.bytes);
+                    (path, format!("data:{};base64,{data}", image.media_type))
                 })
                 .collect(),
         }

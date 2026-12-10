@@ -57,13 +57,13 @@ function Question({ problem }: { problem: Problem }) {
           </span>
         ))}
       </p>
-      <Markdown text={problem.statement} />
+      <Markdown text={problem.statement} images={problem.images} />
       {problem.video && <VideoLink url={problem.video} title={problem.title} />}
     </>
   );
 }
 
-function Hints({ hints }: { hints: readonly string[] }) {
+function Hints({ hints, images }: Pick<Problem, "hints" | "images">) {
   if (hints.length === 0) return <p>This problem has no hint.</p>;
   return (
     <>
@@ -71,7 +71,7 @@ function Hints({ hints }: { hints: readonly string[] }) {
         // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
         <details key={i} className="mc-ws-hint">
           <summary>Hint {i + 1}</summary>
-          <Markdown text={hint} />
+          <Markdown text={hint} images={images} />
         </details>
       ))}
     </>
@@ -128,8 +128,8 @@ export function LeftPane({ problem }: { problem: Problem }) {
           hidden={tab !== id}
         >
           {id === "question" && <Question problem={problem} />}
-          {id === "hints" && <Hints hints={problem.hints} />}
-          {id === "solution" && <Markdown text={problem.solution} />}
+          {id === "hints" && <Hints hints={problem.hints} images={problem.images} />}
+          {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
           {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
         </div>
       ))}
