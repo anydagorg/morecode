@@ -7,6 +7,7 @@ import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { keepalives } from "./appimage.ts";
 
 export interface ServerInfo {
   readonly host: string;
@@ -131,23 +132,26 @@ interface Child {
 }
 
 /**
- * Closes every file descriptor but the standard three, then becomes the server, with the same pid.
- * Chromium's sockets are inherited otherwise, and a server left by an app that was killed would
- * hold them open: its helper processes would never see it go.
+ * Closes every file descriptor above `$1`, then becomes the server, with the same pid. Chromium's
+ * sockets are inherited otherwise, and a server left by an app that was killed would hold them
+ * open: its helper processes would never see it go.
  *
  * No redirection on the loop: bash would keep the old descriptor at a number the loop closes.
  */
 const CLOSE_INHERITED = `for fd in /proc/self/fd/*; do
-  fd=\${fd##*/}; [ "$fd" -gt 2 ] && eval "exec $fd>&-"
+  fd=\${fd##*/}; [ "$fd" -gt "$1" ] && eval "exec $fd>&-"
 done
 exec "$0" serve`;
 
 function launch({ binary, log, env }: Options): Child {
   mkdirSync(dirname(log), { recursive: true });
   const stderr = openSync(log, "w", 0o600);
+  // In an AppImage the server's files are in the image, which has to stay mounted when the app is
+  // killed. What keeps it so becomes descriptor 3 onwards, below what bash closes.
+  const keep = keepalives(env ?? process.env);
   // Not stdout: `serve` prints its token there.
-  const started = spawn("/bin/bash", ["-c", CLOSE_INHERITED, binary], {
-    stdio: ["ignore", "ignore", stderr],
+  const started = spawn("/bin/bash", ["-c", CLOSE_INHERITED, binary, String(2 + keep.length)], {
+    stdio: ["ignore", "ignore", stderr, ...keep],
     env: env ?? process.env,
   });
   closeSync(stderr);
