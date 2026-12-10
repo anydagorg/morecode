@@ -1,0 +1,14 @@
+title = "Rotate Image"
+difficulty = "Medium"
+topics = ["Math & Geometry"]
+
+[signature]
+method = "rotate"
+returns = "None"
+params = [
+  { name = "matrix", type = "list[list[int]]" },
+]
+
+[checker]
+kind = "in-place"
+arg = "matrix"

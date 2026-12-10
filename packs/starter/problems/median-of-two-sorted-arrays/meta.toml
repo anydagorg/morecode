@@ -1,0 +1,14 @@
+title = "Median of Two Sorted Arrays"
+difficulty = "Hard"
+topics = ["Binary Search"]
+
+[signature]
+method = "findMedianSortedArrays"
+returns = "float"
+params = [
+  { name = "nums1", type = "list[int]" },
+  { name = "nums2", type = "list[int]" },
+]
+
+[checker]
+kind = "float"

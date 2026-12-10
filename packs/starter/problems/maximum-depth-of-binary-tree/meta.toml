@@ -1,0 +1,10 @@
+title = "Maximum Depth of Binary Tree"
+difficulty = "Easy"
+topics = ["Trees"]
+
+[signature]
+method = "maxDepth"
+returns = "int"
+params = [
+  { name = "root", type = "TreeNode" },
+]

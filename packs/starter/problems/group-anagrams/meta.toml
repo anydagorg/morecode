@@ -1,0 +1,13 @@
+title = "Group Anagrams"
+difficulty = "Medium"
+topics = ["Arrays & Hashing"]
+
+[signature]
+method = "groupAnagrams"
+returns = "list[list[str]]"
+params = [
+  { name = "strs", type = "list[str]" },
+]
+
+[checker]
+kind = "unordered-nested"
