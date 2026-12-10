@@ -104,39 +104,48 @@ fn a_cancel_during_the_repeats_leaves_the_submit_accepted() {
         return;
     };
     let problem = two_sum();
-    // Each execution naps for a second. The first case's event comes as the first execution ends,
-    // so a cancel a little after it lands in the second, however slow the machine is to start one.
-    let code = napping_two_sum(1.0);
+    // Each execution naps for three seconds. The first case's event comes as the first execution
+    // ends, so a cancel a second after it lands in the second, however slow the machine is to end
+    // one and start the next.
+    let code = napping_two_sum(3.0);
     let one_case = &cases()[..1];
-    let reported = OnceLock::new();
-    let cancel = CancelFn(|| {
-        reported
-            .get()
-            .is_some_and(|at: &Instant| at.elapsed() > Duration::from_millis(400))
-    });
-    let control = Control {
-        cancel: &cancel,
-        cores: &[],
-    };
     let request = Request {
         problem: &problem,
         code: &code,
         mode: Mode::Submit,
         cases: one_case,
-        limits: limits(),
+        // Room on the wall clock for a nap on a busy machine.
+        limits: Limits {
+            wall_time: Duration::from_secs(30),
+            ..limits()
+        },
     };
-    let summary = judge
-        .run(&request, &control, &mut |event| {
-            if matches!(event, Event::Case(_)) {
-                reported.set(Instant::now()).unwrap();
-            }
-        })
-        .unwrap();
-    let after = reported.get().expect("the case's event").elapsed();
-    assert_eq!(summary.verdict, Verdict::Accepted, "{summary:?}");
-    assert!(summary.runtime_ns.unwrap() >= 1_000_000_000, "{summary:?}");
-    // Two more naps would take over two seconds.
-    assert!(after < Duration::from_millis(1800), "{after:?}");
+    let delay = Duration::from_secs(1);
+    // From the cancel to the end of the run. A cancel the repeats ignore leaves two naps to sit
+    // out: five seconds at least, past both budgets.
+    Budget::millis(1400, 4000).assert("a cancel during the repeats", || {
+        let reported = OnceLock::new();
+        let cancel = CancelFn(|| {
+            reported
+                .get()
+                .is_some_and(|at: &Instant| at.elapsed() > delay)
+        });
+        let control = Control {
+            cancel: &cancel,
+            cores: &[],
+        };
+        let summary = judge
+            .run(&request, &control, &mut |event| {
+                if matches!(event, Event::Case(_)) {
+                    reported.set(Instant::now()).unwrap();
+                }
+            })
+            .unwrap();
+        let after = reported.get().expect("the case's event").elapsed();
+        assert_eq!(summary.verdict, Verdict::Accepted, "{summary:?}");
+        assert!(summary.runtime_ns.unwrap() >= 3_000_000_000, "{summary:?}");
+        after.saturating_sub(delay)
+    });
 }
 
 #[test]
@@ -480,25 +489,32 @@ fn a_large_result_is_judged_in_bounded_time() {
     };
     // 48 MiB in one line: searching the whole buffer for a newline on every chunk took minutes.
     let (code, cases) = large_answer(48 << 20, 48);
-    let limits = Limits::new(Duration::from_secs(5), 512);
-    let start = Instant::now();
-    let (events, summary) = run_with(
-        judge,
-        &two_sum(),
-        &code,
-        Mode::Submit,
-        &cases,
-        limits,
-        &Control::default(),
-    );
-    let took = start.elapsed();
-    assert_eq!(summary.verdict, Verdict::WrongAnswer, "{summary:?}");
-    let case = cases_of(&events)[0];
-    // Judged whole, reported cut.
-    assert!(case.output_truncated);
-    assert!(case.output.as_ref().unwrap().as_str().unwrap().len() < 100 << 10);
-    assert!(took < Duration::from_secs(20), "the run took {took:?}");
-    say(&format!("a 48 MiB result was judged in {took:?}"));
+    // The solution's wall limit is roomy: what is timed is the judging, and on a busy machine the
+    // solution is slow to write its answer.
+    let limits = Limits {
+        wall_time: Duration::from_secs(60),
+        ..Limits::new(Duration::from_secs(5), 512)
+    };
+    // About 4 s with a CPU to spare; one took 34 s on a machine with none, with nothing wrong.
+    Budget::millis(20_000, 60_000).assert("a 48 MiB result", || {
+        let start = Instant::now();
+        let (events, summary) = run_with(
+            judge,
+            &two_sum(),
+            &code,
+            Mode::Submit,
+            &cases,
+            limits,
+            &Control::default(),
+        );
+        let took = start.elapsed();
+        assert_eq!(summary.verdict, Verdict::WrongAnswer, "{summary:?}");
+        let case = cases_of(&events)[0];
+        // Judged whole, reported cut.
+        assert!(case.output_truncated);
+        assert!(case.output.as_ref().unwrap().as_str().unwrap().len() < 100 << 10);
+        took
+    });
 }
 
 /// How long a cancel may take to end a run: with a CPU to spare, and with none. On a machine with
@@ -821,32 +837,35 @@ fn cancelling_stops_the_expected_values_being_derived() {
             .to_owned(),
     );
     let cases = vec![unexpected(json!([1, 1])); 20];
-    let cancelled = AtomicBool::new(false);
-    let control = Control {
-        cancel: &cancelled,
-        cores: &[],
-    };
-    let (summary, took) = std::thread::scope(|scope| {
-        let at = scope.spawn(|| {
-            std::thread::sleep(Duration::from_millis(500));
-            cancelled.store(true, Ordering::SeqCst);
-            Instant::now()
+    // From the cancel to the end of the run. A `check.py` the cancel does not reach runs to its
+    // 5 s of CPU, past both budgets, and one after another for twenty cases is far past them.
+    Budget::millis(1000, 3000).assert("a cancel while deriving", || {
+        let cancelled = AtomicBool::new(false);
+        let control = Control {
+            cancel: &cancelled,
+            cores: &[],
+        };
+        let (summary, took) = std::thread::scope(|scope| {
+            let at = scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(500));
+                cancelled.store(true, Ordering::SeqCst);
+                Instant::now()
+            });
+            let (_, summary) = run_with(
+                judge,
+                &problem,
+                &problem.reference,
+                Mode::Run,
+                &cases,
+                limits(),
+                &control,
+            );
+            let done = Instant::now();
+            (summary, done - at.join().unwrap())
         });
-        let (_, summary) = run_with(
-            judge,
-            &problem,
-            &problem.reference,
-            Mode::Run,
-            &cases,
-            limits(),
-            &control,
-        );
-        let done = Instant::now();
-        (summary, done - at.join().unwrap())
+        assert_eq!(summary.verdict, Verdict::Cancelled);
+        took
     });
-    assert_eq!(summary.verdict, Verdict::Cancelled);
-    // Twenty loops at 5 s of CPU each would be far past this.
-    assert!(took < Duration::from_secs(1), "{took:?}");
 }
 
 #[test]

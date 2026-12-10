@@ -204,7 +204,9 @@ from `pack::load` or `Case::decode`, already checked and canonical.
      one Python frame that the C version does not have: a top-down DP doing little else per state
      takes 1.4 to 1.7 times the C version's time, with the same memory (1,000,000 states: 0.7 s
      against 0.5 s, 175 MB both), where the standard library's pure-Python one took 4.4 times.
-     `tests/harness_speed.rs` holds it under twice. A bounded or `typed` `lru_cache` is the standard library's
+     `tests/harness_speed.rs` holds it under twice, in CPU time (a wait for a CPU is not the
+     cache's): the bound is 3 times on a machine with no CPU to spare, and stays 2 under
+     `MORECODE_REQUIRE_TIME_BUDGETS`. A bounded or `typed` `lru_cache` is the standard library's
      pure-Python one: deep too, but about four times slower per call than C.
    - **Recursion through a C-level call** stays capped by CPython 3.12's C recursion limit, whatever
      the recursion limit and the stack: through `__init__` or other dunders, `sorted(key=…)` or
@@ -817,6 +819,17 @@ refused, and `Started` sent before a slow reference. `tests/starter_pack.rs` sub
 `reference.py` and expects `accepted`, and a wrong solution per checker and expects
 `wrong_answer`. Both skip with the reason on stderr without the runtime, and fail instead under
 `MORECODE_REQUIRE_SANDBOX` when the sandbox is not at that level.
+
+Besides the cancels above, three of `tests/pipeline.rs`'s time bounds follow
+`tests/load/mod.rs`'s rule: strict with a CPU to spare and under
+`MORECODE_REQUIRE_TIME_BUDGETS`, looser only without one, and still below what the fault they
+guard against takes. One of three tries must be in budget.
+
+| Measured | CPU to spare | None | With the fault |
+|---|---|---|---|
+| a cancel during Submit's repeats, to the end of the run | 1.4 s | 4 s | 5 s: the repeats ignore it |
+| a 48 MiB result, the whole run | 20 s | 60 s | 126 s: the whole buffer searched for a newline at every chunk |
+| a cancel while `expected` values are derived, to the end of the run | 1 s | 3 s | 4.6 s: `check.py` runs to its CPU limit |
 
 The wall time of a whole run, the median of 20 (`MORECODE_RUNTIME=$PWD/runtime cargo test
 --release -p morecode-judge --test pipeline -- --ignored --nocapture overhead`), full sandbox on the
