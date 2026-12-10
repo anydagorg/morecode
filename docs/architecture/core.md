@@ -1,0 +1,108 @@
+# Core
+
+`crates/morecode-core`: the store, progress, drafts, stars, custom cases, settings, the scheduler and
+machine resources. It knows nothing of HTTP, Python or the sandbox.
+
+## Decisions
+
+- **D3.** Progress, history, drafts, stars, custom cases and settings live in SQLite (`morecode.db`,
+  WAL). Index tables rebuild from the packs; user tables get versioned migrations and a daily backup
+  copy.
+- **D8.** Workers and a memory budget are a scheduler admission rule: a run starts only when a worker
+  and its memory are free, and a problem that needs more memory takes several slots. Neither setting
+  can exceed what the machine has (in Docker, the container's limits); the server refuses higher
+  values from every door.
+
+## The store
+
+Module `morecode_core::store`. All SQL in MoreCode lives here; everything else calls the typed
+functions on `Store`. The store has no route, command or tool of its own, so it adds nothing to
+`docs/parity.json`: the features built on it do.
+
+### Where the data lives
+
+`DataDir::from_env()`: `$MORECODE_HOME`, else `$XDG_DATA_HOME/morecode`, else
+`~/.local/share/morecode`. Empty variables count as unset and a relative `XDG_DATA_HOME` is ignored.
+
+```
+<data dir>/
+  morecode.db                              the database (WAL: also -wal and -shm while open)
+  backups/morecode-YYYY-MM-DD.db           daily copies of the user tables, newest 7 kept
+  backups/morecode-before-vN-YYYY-MM-DD.db the copy taken before migrating away from version N
+```
+
+### Tables
+
+Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in the column name.
+
+| Table | Kind | Columns |
+|---|---|---|
+| `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `created_at` |
+| `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr` |
+| `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
+| `drafts` | user | `slug`, `language`, `code`, `updated_at` |
+| `custom_cases` | user | `id`, `slug`, `input`, `expected` (none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
+| `settings` | user | `key`, `value` (JSON), `updated_at` |
+| `problems` | index | `slug`, `pack`, `title`, `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
+| `problem_topics` | index | `slug`, `topic` |
+| `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
+
+**No user table refers to an index table**, so the index can be dropped and rebuilt at any time
+without touching user data. Verdicts are stored as the judge names them; the store does not
+interpret them. Which settings exist, and their limits (D8), belong to the settings feature.
+
+### Opening
+
+`Store::open(dir)` (or `Store::open_with_clock(dir, clock)`), in this order:
+
+1. Refuse a database whose `user_version` is newer than `LATEST_VERSION`, without changing it
+   (`StoreError::SchemaTooNew`). A file that is not SQLite is refused the same way.
+2. `journal_mode = WAL`, `synchronous = FULL`, `foreign_keys = ON`, a 10 s busy timeout.
+3. If an existing database needs migrating, write `backups/morecode-before-vN-<date>.db`, then run
+   every pending migration and the `user_version` bump in **one** write transaction.
+4. If any index table is missing, or `index_meta.version` differs from the build's, drop them all
+   and create them empty. `OpenReport::index_recreated` tells the catalog to refill.
+
+`Store::open_report()` says what happened. A `Store` is one connection: `Send`, not `Sync`. Share it
+behind a mutex, or open one per thread; WAL lets them read while one writes, and writes wait for
+each other up to the busy timeout.
+
+### Migrations
+
+`crates/morecode-core/src/store/migrations/NNNN_*.sql`, listed in `migrations.rs`. Forward-only:
+to change a user table, append a migration; never edit or reorder a released one. A migration must
+not contain `BEGIN`, `COMMIT`, `ROLLBACK`, `VACUUM` or `user_version` (a test checks): the runner
+owns the transaction and the version. Version 1 creates the user tables.
+
+The index tables are not migrated. To change their layout, edit `index.rs` and bump
+`INDEX_VERSION`; every database rebuilds its index on the next open.
+
+### Backups
+
+`Store::daily_backup()` writes `backups/morecode-<today UTC>.db` unless it exists, then deletes all
+but the newest 7 daily copies (`KEEP_DAILY`); files with any other name are left alone. `serve` is
+to call it at start-up and once a day while running (#34).
+
+Each copy is made with SQLite's online backup API (a consistent snapshot, while other connections
+keep writing), into a `.partial` file that is stripped of the index tables, switched to
+`journal_mode = DELETE`, vacuumed, checked with `PRAGMA quick_check`, synced and only then renamed
+into place.
+
+To restore: quit MoreCode, delete `morecode.db`, `morecode.db-wal` and `morecode.db-shm`, copy the
+backup to `morecode.db`, and start MoreCode; the index is rebuilt from the packs.
+
+### Time
+
+Every timestamp the store writes comes from a `Clock`. `SystemClock` is the real one; tests pass a
+`ManualClock` and move it (`advance`, `advance_days`), which is how the daily backup is tested.
+Backup dates are UTC.
+
+### Testing against the store
+
+```rust
+let tmp = tempfile::TempDir::new()?;
+let clock = Arc::new(ManualClock::at(Date::new(2026, 12, 10).unwrap()));
+let store = Store::open_with_clock(DataDir::new(tmp.path()), clock.clone())?;
+```
+
+Never open the real data directory in a test.
