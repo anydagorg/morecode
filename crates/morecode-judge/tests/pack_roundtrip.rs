@@ -1,6 +1,8 @@
 //! Property tests: `meta.toml` and case values survive a write and a read unchanged, and a case
 //! value's other spellings read as its canonical form.
 
+mod deep;
+
 use morecode_judge::pack::{
     Checker, Difficulty, Limits, Manifest, Meta, Param, ReturnType, Signature, Source, Value,
     ValueType,
@@ -195,7 +197,7 @@ fn manifest() -> impl Strategy<Value = Manifest> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(deep::cases(512))]
 
     #[test]
     fn meta_toml_round_trips(meta in meta()) {

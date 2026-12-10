@@ -2,6 +2,7 @@
 //! in its own temporary directory.
 
 mod catalog_common;
+mod deep;
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -815,7 +816,7 @@ fn apply(world: &mut World, models: &mut [Model], op: Op) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(deep::cases(48))]
 
     #[test]
     fn any_sequence_keeps_the_rules_and_survives_reopening(ops in ops()) {

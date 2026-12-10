@@ -1,5 +1,7 @@
 //! The store's acceptance tests. Every test works in its own temporary directory.
 
+mod deep;
+
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -1021,7 +1023,7 @@ fn case_result() -> impl Strategy<Value = CaseResult> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(64))]
+    #![proptest_config(deep::cases(64))]
 
     #[test]
     fn any_sequence_of_submissions_reads_back_in_order_with_the_same_values(

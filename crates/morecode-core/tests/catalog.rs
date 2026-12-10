@@ -1,6 +1,7 @@
 //! The catalog's acceptance tests, over real packs in temporary directories.
 
 mod catalog_common;
+mod deep;
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -387,7 +388,7 @@ fn passes(problem: &Generated, query: &SearchQuery) -> bool {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(deep::cases(48))]
 
     #[test]
     fn a_search_returns_exactly_what_passes_every_filter(

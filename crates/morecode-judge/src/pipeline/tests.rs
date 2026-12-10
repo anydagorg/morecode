@@ -4,6 +4,9 @@
 //! carry the cases in order, and end in exactly one `Finished` once the run has ended or been
 //! cancelled; and feeding the same inputs again gives the same events.
 
+#[path = "../../tests/deep/mod.rs"]
+mod deep;
+
 use proptest::prelude::*;
 use proptest_state_machine::{ReferenceStateMachine, StateMachineTest, prop_state_machine};
 use serde_json::json;
@@ -306,9 +309,8 @@ fn check(run: &Run) {
 
 prop_state_machine! {
     #![proptest_config(ProptestConfig {
-        cases: 512,
         failure_persistence: None,
-        ..ProptestConfig::default()
+        ..deep::cases(512)
     })]
 
     #[test]

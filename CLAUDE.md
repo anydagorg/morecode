@@ -35,6 +35,8 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 | `scripts/install-hooks.sh` | Installs the git pre-push hook that runs `scripts/checks.sh` |
 | `scripts/secrets.sh` | gitleaks over the history of the checked-out commit (needs `gitleaks` on `PATH`) |
 | `cargo build` / `cargo test --workspace` | Build and test the Rust workspace; the toolchain is pinned in `rust-toolchain.toml` |
+| `MORECODE_HOSTILE=all cargo test -p morecode-judge --test hostile -- --nocapture` | The hostile-solution corpus in every sandbox mode; the fast tier runs it in the detected one (`docs/architecture/judge.md`, "Hostile corpus") |
+| `PROPTEST_CASES=10000 PROPTEST_MAX_GLOBAL_REJECTS=10000 cargo test --workspace` | The deep property run, as `nightly.yml` does it (about 12 minutes on 12 cores) |
 | `cargo run -p morecode -- --version` | Run the binary |
 | `cargo run -p morecode -- serve` | Run the server, with the UI if `ui/dist` is built; it prints the address to open |
 | `MORECODE_UPDATE_OPENAPI=1 cargo test -p morecode-api --test openapi` | Regenerate `docs/api/openapi.json` after changing a route or its types, then `npm run gen:api` |
