@@ -59,10 +59,13 @@ settings exist, and their limits (D8), belong to the settings feature.
 
 1. Refuse a database whose `user_version` is newer than `LATEST_VERSION`, without changing it
    (`StoreError::SchemaTooNew`). A file that is not SQLite is refused the same way.
-2. `journal_mode = WAL`, `synchronous = FULL`, `foreign_keys = ON`, a 10 s busy timeout.
+2. `journal_mode = WAL`, `synchronous = FULL`, a 10 s busy timeout.
 3. If an existing database needs migrating, write `backups/morecode-before-vN-<date>.db`, then run
-   every pending migration and the `user_version` bump in **one** write transaction.
-4. If any index table is missing, or `index_meta.version` differs from the build's, drop them all
+   every pending migration and the `user_version` bump in **one** write transaction, with foreign
+   keys off; `PRAGMA foreign_key_check` runs after each migration, inside the transaction, and a
+   row left pointing nowhere rolls everything back (`StoreError::ForeignKeyViolation`).
+4. `foreign_keys = ON`.
+5. If any index table is missing, or `index_meta.version` differs from the build's, drop them all
    and create them empty. `OpenReport::index_recreated` tells the catalog to refill.
 
 `Store::open_report()` says what happened. A `Store` is one connection: `Send`, not `Sync`. Share it
@@ -75,6 +78,12 @@ each other up to the busy timeout.
 to change a user table, append a migration; never edit or reorder a released one. A migration must
 not contain `BEGIN`, `COMMIT`, `ROLLBACK`, `VACUUM` or `user_version` (a test checks): the runner
 owns the transaction and the version. Version 1 creates the user tables.
+
+Foreign keys are off while migrations run because SQLite cannot turn them off inside a
+transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
+drop `t`, rename `t_new` to `t`) would cascade the drop: dropping `submissions` would empty
+`submission_cases` and clear `progress.best_submission`. Use that recipe freely; the check after
+each migration catches a copy that lost rows.
 
 The index tables are not migrated. To change their layout, edit `index.rs` and bump
 `INDEX_VERSION`; every database rebuilds its index on the next open.

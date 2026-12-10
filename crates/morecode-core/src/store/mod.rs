@@ -138,9 +138,11 @@ impl Store {
     /// Open, creating the directory and the database if needed, and bring the schema up to date:
     ///
     /// 1. refuse a database newer than [`LATEST_VERSION`] without changing it;
-    /// 2. switch to WAL, `synchronous = FULL`, foreign keys on;
-    /// 3. back up an existing database that needs migrating, then migrate it in one transaction;
-    /// 4. recreate the index tables if any is missing or stale.
+    /// 2. switch to WAL, `synchronous = FULL`;
+    /// 3. back up an existing database that needs migrating, then migrate it in one transaction,
+    ///    with foreign keys off and checked before commit (see [`migrations`]);
+    /// 4. turn foreign keys on;
+    /// 5. recreate the index tables if any is missing or stale.
     ///
     /// Every timestamp the store writes comes from `clock`.
     pub fn open_with_clock(dir: DataDir, clock: Arc<dyn Clock>) -> Result<Self> {
@@ -155,7 +157,6 @@ impl Store {
         let journal_mode: String =
             conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))?;
         conn.pragma_update(None, "synchronous", "FULL")?;
-        conn.pragma_update(None, "foreign_keys", true)?;
 
         let pre_migration_backup = if found > 0 && found < LATEST_VERSION {
             Some(backup::before_migration(&conn, &dir, found, clock.today())?)
@@ -163,6 +164,7 @@ impl Store {
             None
         };
         let from_version = migrations::migrate(&conn, &path)?;
+        conn.pragma_update(None, "foreign_keys", true)?;
         let index_recreated = index::ensure(&conn)?;
 
         Ok(Self {

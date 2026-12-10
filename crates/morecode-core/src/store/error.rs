@@ -31,6 +31,12 @@ pub enum StoreError {
         supported: i64,
     },
 
+    /// A migration left a row referring to one that does not exist. It was rolled back.
+    #[error(
+        "migration to schema version {version} broke a foreign key ({detail}); nothing was changed"
+    )]
+    ForeignKeyViolation { version: i64, detail: String },
+
     /// A backup copy failed its integrity check, so it was not kept.
     #[error("the backup {} failed its integrity check: {detail}", .path.display())]
     BadBackup { path: PathBuf, detail: String },

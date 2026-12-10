@@ -4,6 +4,11 @@
 //! together with the version bump, so a failure leaves the database exactly as it was. A database
 //! whose version is newer than [`LATEST_VERSION`] is refused before anything touches it.
 //!
+//! Foreign keys are off while migrations run, so that SQLite's recipe for changing a table
+//! (create the new one, copy the rows, drop the old one, rename) does not cascade the drop into
+//! the rows that refer to it. Instead `PRAGMA foreign_key_check` runs after each migration, inside
+//! the transaction: any row left pointing nowhere rolls the whole migration back.
+//!
 //! To change the user tables, append a migration: never edit or reorder a released one.
 
 use std::path::Path;
@@ -55,6 +60,26 @@ pub(crate) fn migrate_with(
     if found == latest {
         return Ok(found);
     }
+    // Only outside a transaction does this pragma take effect.
+    let enforced: bool = conn.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
+    conn.pragma_update(None, "foreign_keys", false)?;
+    let migrated = run_pending(conn, path, migrations, latest);
+    let restored = if enforced {
+        conn.pragma_update(None, "foreign_keys", true)
+    } else {
+        Ok(())
+    };
+    let found = migrated?;
+    restored?;
+    Ok(found)
+}
+
+fn run_pending(
+    conn: &Connection,
+    path: &Path,
+    migrations: &[Migration],
+    latest: i64,
+) -> Result<i64> {
     // Take the write lock, then read the version again: another process may have migrated.
     let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
     let found = user_version(&tx)?;
@@ -67,10 +92,28 @@ pub(crate) fn migrate_with(
     }
     for migration in migrations.iter().filter(|m| m.version > found) {
         tx.execute_batch(migration.sql)?;
+        check_foreign_keys(&tx, migration.version)?;
         tx.pragma_update(None, "user_version", migration.version)?;
     }
     tx.commit()?;
     Ok(found)
+}
+
+/// Fail if any row refers to a row that does not exist.
+fn check_foreign_keys(conn: &Connection, version: i64) -> Result<()> {
+    let mut stmt = conn.prepare("PRAGMA foreign_key_check")?;
+    let broken: Vec<(String, Option<i64>, String)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let Some((table, rowid, parent)) = broken.first() else {
+        return Ok(());
+    };
+    let row = rowid.map_or_else(|| "a row".to_owned(), |id| format!("row {id}"));
+    let mut detail = format!("{row} of {table} refers to a missing {parent} row");
+    if broken.len() > 1 {
+        detail.push_str(&format!(", and {} more", broken.len() - 1));
+    }
+    Err(StoreError::ForeignKeyViolation { version, detail })
 }
 
 #[cfg(test)]
@@ -144,6 +187,125 @@ mod tests {
         ];
         assert_eq!(migrate_with(&conn, Path::new("db"), &both).unwrap(), 1);
         assert_eq!(user_version(&conn).unwrap(), 2);
+    }
+
+    /// The documented SQLite recipe to change a table: create the new one, copy, drop, rename.
+    const REBUILD_SUBMISSIONS: &str = "
+        CREATE TABLE submissions_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL, language TEXT NOT NULL,
+            mode TEXT NOT NULL, code TEXT NOT NULL, verdict TEXT NOT NULL, passed INTEGER NOT NULL,
+            total INTEGER NOT NULL, runtime_ns INTEGER, memory_kb INTEGER, ref_ratio REAL,
+            error TEXT, created_at INTEGER NOT NULL, rebuilt INTEGER NOT NULL DEFAULT 1
+        );
+        INSERT INTO submissions_new (id, slug, language, mode, code, verdict, passed, total,
+            runtime_ns, memory_kb, ref_ratio, error, created_at)
+        SELECT id, slug, language, mode, code, verdict, passed, total,
+            runtime_ns, memory_kb, ref_ratio, error, created_at FROM submissions;
+        DROP TABLE submissions;
+        ALTER TABLE submissions_new RENAME TO submissions;
+        CREATE INDEX submissions_by_slug ON submissions (slug, id);
+    ";
+
+    fn count(conn: &Connection, sql: &str) -> i64 {
+        conn.query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    /// A store at version 1 with one submission, its case, and progress pointing at it.
+    fn store_with_history() -> (tempfile::TempDir, crate::store::Store, i64) {
+        use crate::store::{CaseResult, DataDir, Mode, NewSubmission, Progress, Status, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        let id = store
+            .insert_submission(
+                &NewSubmission {
+                    slug: "a".into(),
+                    language: "python".into(),
+                    mode: Mode::Submit,
+                    code: "pass".into(),
+                    verdict: "accepted".into(),
+                    passed: 1,
+                    total: 1,
+                    runtime_ns: None,
+                    memory_kb: None,
+                    ref_ratio: None,
+                    error: None,
+                },
+                &[CaseResult {
+                    name: "1".into(),
+                    verdict: "accepted".into(),
+                    ..CaseResult::default()
+                }],
+            )
+            .unwrap();
+        store
+            .save_progress(&Progress {
+                status: Status::Solved,
+                best_submission: Some(id),
+                ..Progress::new("a")
+            })
+            .unwrap();
+        (tmp, store, id)
+    }
+
+    #[test]
+    fn a_table_rebuild_keeps_the_rows_that_refer_to_it() {
+        let (_tmp, store, id) = store_with_history();
+        let conn = &store.conn;
+        let rebuild = Migration {
+            version: LATEST_VERSION + 1,
+            sql: REBUILD_SUBMISSIONS,
+        };
+        let all: Vec<Migration> = MIGRATIONS
+            .iter()
+            .map(|m| Migration {
+                version: m.version,
+                sql: m.sql,
+            })
+            .chain([rebuild])
+            .collect();
+        assert_eq!(
+            migrate_with(conn, Path::new("db"), &all).unwrap(),
+            LATEST_VERSION
+        );
+        assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 1);
+        assert_eq!(
+            count(conn, "SELECT best_submission FROM progress WHERE slug = 'a'"),
+            id
+        );
+        assert_eq!(count(conn, "SELECT rebuilt FROM submissions"), 1);
+        assert_eq!(
+            count(conn, "PRAGMA foreign_keys"),
+            1,
+            "foreign keys are on again"
+        );
+        // And they still hold: deleting the submission cascades as before.
+        conn.execute("DELETE FROM submissions", []).unwrap();
+        assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 0);
+    }
+
+    #[test]
+    fn a_migration_that_breaks_a_foreign_key_is_rolled_back() {
+        let (_tmp, store, _id) = store_with_history();
+        let conn = &store.conn;
+        let breaking = [
+            Migration {
+                version: 1,
+                sql: "",
+            },
+            Migration {
+                version: 2,
+                sql: "DELETE FROM submissions;",
+            },
+        ];
+        let err = migrate_with(conn, Path::new("db"), &breaking).unwrap_err();
+        assert!(
+            matches!(err, StoreError::ForeignKeyViolation { version: 2, .. }),
+            "{err}"
+        );
+        assert_eq!(user_version(conn).unwrap(), 1);
+        assert_eq!(count(conn, "SELECT count(*) FROM submissions"), 1);
+        assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 1);
+        assert_eq!(count(conn, "PRAGMA foreign_keys"), 1);
     }
 
     #[test]
