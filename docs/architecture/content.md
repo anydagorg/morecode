@@ -344,11 +344,16 @@ problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected i
 `pack::load(dir)` returns the whole `Pack` (the manifest, and the problems in the pack's order, with
 hints split and cases read in canonical form) or the same list of diagnostics.
 
+`pack::load_partial(dir)` returns the `Pack` with every valid problem, and the diagnostics of what
+it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be read, which leaves no
+pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
+[catalog](catalog.md) uses both.
+
 ### Public API (`morecode_judge::pack`)
 
 | Item | What |
 |---|---|
-| `load`, `validate`, `Pack`, `Problem`, `Diagnostic` | read a pack; list what is wrong |
+| `load`, `validate`, `load_partial`, `load_problem`, `Pack`, `Problem`, `Diagnostic` | read a pack, its valid part or one problem; list what is wrong |
 | `Manifest`, `Source`, `FORMAT` | `pack.toml` |
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |

@@ -364,6 +364,7 @@ version = "0.1.0"
 name = "morecode-core"
 version = "0.1.0"
 dependencies = [
+ "morecode-judge",
  "proptest",
  "rusqlite",
  "serde_json",

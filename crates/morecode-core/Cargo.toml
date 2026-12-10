@@ -9,6 +9,8 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+# Only for the `pack` types and loader: the catalog runs no Python.
+morecode-judge.workspace = true
 rusqlite.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

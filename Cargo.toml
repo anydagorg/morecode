@@ -14,6 +14,7 @@ publish = false
 clap = { version = "4.6", features = ["derive"] }
 libc = "0.2"
 morecode-api = { path = "crates/morecode-api" }
+morecode-judge = { path = "crates/morecode-judge" }
 proptest = "1.12"
 # `bundled`: FTS5 and the backup API with no system SQLite, so the app stays offline and portable.
 # `fallible_uint`: store `u64` values, failing (not wrapping) above `i64::MAX`.
@@ -32,3 +33,8 @@ unsafe_code = "deny"
 dbg_macro = "warn"
 todo = "warn"
 undocumented_unsafe_blocks = "warn"
+
+# SQLite is C: unoptimised it is several times slower, and the catalog's search budget is tested in
+# a debug build.
+[profile.dev.package.libsqlite3-sys]
+opt-level = 3

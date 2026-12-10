@@ -93,36 +93,68 @@ pub fn validate(dir: &Path) -> Vec<Diagnostic> {
 
 /// Reads and validates the pack in `dir`. On failure, returns every [`Diagnostic`], sorted by path.
 pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
+    match load_partial(dir) {
+        Ok((pack, diagnostics)) if diagnostics.is_empty() => Ok(pack),
+        Ok((_, diagnostics)) | Err(diagnostics) => Err(diagnostics),
+    }
+}
+
+/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, and the
+/// [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no diagnostics is
+/// exactly what [`load`] returns.
+///
+/// Fails, with every diagnostic, when there is no usable pack at all: `pack.toml` is missing or
+/// wrong, or `problems/` cannot be read.
+pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnostic>> {
     let mut loader = Loader {
         root: dir,
         diagnostics: Vec::new(),
     };
     let manifest = loader.manifest();
-    let (slugs, problems) = loader.problems();
-    if let Some(manifest) = &manifest {
-        loader.order(manifest, &slugs);
+    // Whatever is wrong with `pack.toml` makes the whole pack unusable.
+    let manifest_is_sound = loader.diagnostics.is_empty();
+    let found = loader.problems();
+    if let (Some(manifest), Some((slugs, _))) = (&manifest, &found) {
+        loader.order(manifest, slugs);
     }
     let mut diagnostics = loader.diagnostics;
-    match (manifest, problems) {
-        (Some(manifest), Some(mut problems)) if diagnostics.is_empty() => {
-            let rank = |slug: &str| manifest.problems.iter().position(|s| s == slug);
-            problems.sort_by(|a, b| {
-                // Listed problems first, in their listed order; then the rest by slug.
-                let (ra, rb) = (rank(&a.slug), rank(&b.slug));
-                match (ra, rb) {
-                    (Some(x), Some(y)) => x.cmp(&y),
-                    (Some(_), None) => std::cmp::Ordering::Less,
-                    (None, Some(_)) => std::cmp::Ordering::Greater,
-                    (None, None) => a.slug.cmp(&b.slug),
-                }
-            });
-            Ok(Pack { manifest, problems })
+    diagnostics.sort();
+    let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
+    else {
+        return Err(diagnostics);
+    };
+    let rank = |slug: &str| manifest.problems.iter().position(|s| s == slug);
+    problems.sort_by(|a, b| {
+        // Listed problems first, in their listed order; then the rest by slug.
+        let (ra, rb) = (rank(&a.slug), rank(&b.slug));
+        match (ra, rb) {
+            (Some(x), Some(y)) => x.cmp(&y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => a.slug.cmp(&b.slug),
         }
-        _ => {
-            diagnostics.sort();
-            Err(diagnostics)
-        }
+    });
+    Ok((Pack { manifest, problems }, diagnostics))
+}
+
+/// Reads and validates one problem of the pack in `dir`, `problems/<slug>/`, without reading the
+/// others or `pack.toml`. On failure, returns every [`Diagnostic`], sorted by path.
+pub fn load_problem(dir: &Path, slug: &str) -> Result<Problem, Vec<Diagnostic>> {
+    let path = Path::new(PROBLEMS_DIR).join(slug);
+    let mut loader = Loader {
+        root: dir,
+        diagnostics: Vec::new(),
+    };
+    // Checked first, so a slug can never name a path outside `problems/`.
+    if !is_slug(slug) {
+        loader.report(Path::new(PROBLEMS_DIR), format!("`{slug}` is not a slug"));
+    } else if !dir.join(&path).is_dir() {
+        loader.report(&path, "missing");
+    } else if let Some(problem) = loader.problem(&path, slug.to_owned()) {
+        return Ok(problem);
     }
+    loader.diagnostics.sort();
+    Err(loader.diagnostics)
 }
 
 struct Loader<'a> {
@@ -235,19 +267,16 @@ impl Loader<'_> {
         }
     }
 
-    /// Reads `problems/`. Returns the names of its problem directories (valid or not), and every
-    /// problem when all of them are valid.
-    fn problems(&mut self) -> (BTreeSet<String>, Option<Vec<Problem>>) {
+    /// Reads `problems/`: the names of its problem directories (valid or not), and every valid
+    /// problem. `None` when it cannot be read.
+    fn problems(&mut self) -> Option<(BTreeSet<String>, Vec<Problem>)> {
         let dir = Path::new(PROBLEMS_DIR);
-        let mut slugs = BTreeSet::new();
-        let Some(names) = self.list(dir) else {
-            return (slugs, None);
-        };
+        let names = self.list(dir)?;
         if names.is_empty() {
             self.report(dir, "has no problems");
         }
+        let mut slugs = BTreeSet::new();
         let mut problems = Vec::new();
-        let mut complete = true;
         for name in names {
             let path = dir.join(&name);
             if !self.root.join(&path).is_dir() {
@@ -255,22 +284,17 @@ impl Loader<'_> {
                     &path,
                     "not a directory; problems/ holds one directory per problem",
                 );
-                complete = false;
             } else if !is_slug(&name) {
                 self.report(
                     &path,
                     "the directory name is not a slug (lowercase letters, digits and single hyphens)",
                 );
-                complete = false;
             } else {
                 slugs.insert(name.clone());
-                match self.problem(&path, name) {
-                    Some(problem) => problems.push(problem),
-                    None => complete = false,
-                }
+                problems.extend(self.problem(&path, name));
             }
         }
-        (slugs, complete.then_some(problems))
+        Some((slugs, problems))
     }
 
     fn problem(&mut self, dir: &Path, slug: String) -> Option<Problem> {
