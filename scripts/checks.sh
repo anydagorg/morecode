@@ -31,4 +31,12 @@ step npm run lint
 step npm run typecheck
 step npm run test
 
+# The shell's tests start the debug binary that `cargo test` built. Installing does not download
+# Electron: that happens the first time the app is run.
+cd ../desktop
+[ -d node_modules ] || step npm ci
+step npm run lint
+step npm run typecheck
+step npm run test
+
 printf '\nAll checks passed.\n'
