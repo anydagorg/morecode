@@ -18,11 +18,23 @@
     },
     {
       "id": "draft",
-      "what": "Read and save the draft code of a problem",
+      "what": "Read and save the draft code of a problem, or reset it to the starter code",
       "status": "planned",
-      "rest": ["GET /api/drafts/{slug}", "PUT /api/drafts/{slug}"],
-      "cli": ["draft get", "draft set"],
-      "mcp": ["get_draft", "save_draft"]
+      "rest": [
+        "GET /api/drafts/{slug}",
+        "PUT /api/drafts/{slug}",
+        "DELETE /api/drafts/{slug}"
+      ],
+      "cli": ["draft get", "draft set", "draft reset"],
+      "mcp": ["get_draft", "save_draft", "reset_draft"]
+    },
+    {
+      "id": "time",
+      "what": "Read and add the time spent on a problem",
+      "status": "planned",
+      "rest": ["GET /api/problems/{slug}/time", "POST /api/problems/{slug}/time"],
+      "cli": ["time show", "time add"],
+      "mcp": ["get_time_spent", "add_time_spent"]
     },
     {
       "id": "lint",
