@@ -700,6 +700,46 @@ fn an_expected_that_cannot_be_derived_is_an_internal_error_naming_the_problem() 
 }
 
 #[test]
+fn cancelling_stops_the_expected_values_being_derived() {
+    let Some(judge) = judge("cancelling_stops_the_expected_values_being_derived") else {
+        return;
+    };
+    let mut problem = remove_duplicates();
+    problem.check = Some(
+        "def check(args, after, returned, expected):\n    return None\n\
+         def expected(args, after, returned):\n    while True:\n        pass\n"
+            .to_owned(),
+    );
+    let cases = vec![unexpected(json!([1, 1])); 20];
+    let cancelled = AtomicBool::new(false);
+    let control = Control {
+        cancel: &cancelled,
+        cores: &[],
+    };
+    let (summary, took) = std::thread::scope(|scope| {
+        let at = scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(500));
+            cancelled.store(true, Ordering::SeqCst);
+            Instant::now()
+        });
+        let (_, summary) = run_with(
+            judge,
+            &problem,
+            &problem.reference,
+            Mode::Run,
+            &cases,
+            limits(),
+            &control,
+        );
+        let done = Instant::now();
+        (summary, done - at.join().unwrap())
+    });
+    assert_eq!(summary.verdict, Verdict::Cancelled);
+    // Twenty loops at 5 s of CPU each would be far past this.
+    assert!(took < Duration::from_secs(1), "{took:?}");
+}
+
+#[test]
 fn cancelling_kills_the_run_within_200_ms() {
     let Some(judge) = judge("cancelling_kills_the_run_within_200_ms") else {
         return;

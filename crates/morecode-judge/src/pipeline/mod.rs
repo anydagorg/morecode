@@ -763,6 +763,8 @@ impl Judge {
         for (k, &i) in wanting.iter().enumerate() {
             let target = &mut prepared[i];
             let answer = match report.cases.get(k).map(|case| &case.outcome) {
+                // Deriving starts a process per case under `custom`: none after a cancel.
+                _ if control.cancel.is_cancelled() => Err("the run was cancelled".to_owned()),
                 Some(harness::Outcome::Ok { output, after }) => {
                     let after = after.as_deref().unwrap_or_default();
                     let observed = Observed { output, after };
