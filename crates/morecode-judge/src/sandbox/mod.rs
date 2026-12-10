@@ -9,10 +9,10 @@
 //! - **rlimits**: CPU seconds, file size and no core dumps, always, with a system call filter
 //!   that denies the kernel keyrings and io_uring.
 //!
-//! When bubblewrap and the cgroup are both missing, a server running as root in a container gives
-//! each run its own uid instead; otherwise the sandbox runs on rlimits alone and says it is
-//! degraded. The payload's results travel on file descriptor 3, never stdout, so its `print`s
-//! cannot forge them.
+//! Without the cgroup, a server running as root in a container gives each run its own uid;
+//! without bubblewrap and the cgroup or that uid, the sandbox says it is degraded. Nothing of the
+//! server's environment reaches the payload. The payload's results travel on file descriptor 3,
+//! never stdout, so its `print`s cannot forge them.
 
 mod bwrap;
 mod cgroup;
