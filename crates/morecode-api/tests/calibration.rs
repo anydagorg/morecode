@@ -207,7 +207,7 @@ async fn a_busy_calibration_is_redone_at_the_next_start_and_never_replaces_an_id
         .last()
         .map(|data| serde_json::from_str(data.trim()).unwrap())
         .unwrap();
-    if end["other_work"].is_null() {
+    if std::fs::read_to_string("/proc/stat").is_err() {
         eprintln!("skipped the busy calibration: the machine cannot say what its CPUs did");
         return;
     }

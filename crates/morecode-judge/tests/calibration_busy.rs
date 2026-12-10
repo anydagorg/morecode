@@ -64,10 +64,13 @@ fn a_calibration_made_while_every_cpu_is_busy_says_so() {
             .unwrap()
     });
     assert!(failed.is_empty(), "{failed:#?}");
-    let Some(other) = calibration.other_work else {
+    if std::fs::read_to_string("/proc/stat").is_err() {
         say("skipped the busy check: /proc/stat cannot say what the CPUs did");
         return;
-    };
+    }
+    let other = calibration
+        .other_work
+        .expect("/proc/stat can be read, so the other work is counted");
     say(&format!(
         "with every CPU busy: speed factor {:.3}, other work kept {:.1} of {} CPUs busy, in \
          {:.1} s",
