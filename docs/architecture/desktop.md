@@ -114,10 +114,100 @@ headless. A failure leaves a screenshot in `MORECODE_E2E_ARTIFACTS` and prints t
 (or run by hand, `workflow_dispatch`): it builds the image, runs it on port 4400 and gives
 `browser.mjs` the address the container printed.
 
-## What a package must hold
+## Packages
 
-Packaged, the app runs `morecode` from Electron's `process.resourcesPath`, so `morecode`, `runtime/`
-and `packs/starter/` go side by side there, where the binary
-[looks for them](judge.md#resolution). The shell is `package.json` and `dist/` (`npm run build`); it has no
-runtime npm dependencies. It needs `/bin/bash`. Build the UI before the release binary, which
-embeds it.
+`npm run package --prefix desktop` builds the UI, the release binary and the shell, then, with
+electron-builder ([`electron-builder.yml`](../../desktop/electron-builder.yml)), an AppImage and a
+.deb of this machine's architecture in `desktop/out/`. x86_64 and aarch64 are built, each on its own
+architecture. The binary needs the glibc it was built against or later, so build on the oldest
+distribution the packages are for: CI uses Ubuntu 22.04. `MORECODE_PACKAGE_BIN` names a binary built
+elsewhere.
+
+```
+resources/                  Electron's process.resourcesPath
+  morecode                  the server, with the UI embedded
+  runtime/python, ruff      as scripts/fetch-runtime.sh left it, `__pycache__` and `.pyc` included
+  packs/starter/
+  app.asar                  the shell: package.json and dist/ (no runtime npm dependencies)
+```
+
+The three sit side by side, where the binary [looks for them](judge.md#resolution). Without the
+`.pyc` files every run compiles the standard library again; `MORECODE_RUNTIME=<resources>/runtime
+cargo test -p morecode-judge --test runtime_precompiled` checks them, and CI does. The script fails
+when one of the parts is missing, which electron-builder only warns about.
+
+What the machine needs:
+
+- `/bin/bash`, through which the app starts the server.
+- For the full sandbox, bubblewrap and a systemd user session. The .deb recommends `bubblewrap`;
+  without it the app works and warns that runs are not fully isolated.
+- The AppImage mounts itself with the system's `fusermount3` (or `fusermount`), or runs with
+  `--appimage-extract-and-run`. Its runtime is static (`toolsets.appimage` in
+  `electron-builder.yml`), so it needs neither libfuse2 nor zlib. Where unprivileged user
+  namespaces are not available (Ubuntu 24.04 restricts them with AppArmor) its launcher starts
+  Electron with `--no-sandbox`: the page is the app's own, but Chromium's sandbox is then off. The
+  .deb installs an AppArmor profile instead, and keeps it.
+
+The .deb installs into `/opt/MoreCode/`, with `morecode-desktop` as the command that opens the app.
+Neither package puts the `morecode` CLI on `PATH`.
+
+`desktop/scripts/package-smoke.sh` tries both on a clean Ubuntu 24.04 container with a virtual
+display and no network: the .deb installs, opens its window on the problems, its own server accepts
+Two Sum, and it goes through the rest of the smoke test; the AppImage opens and judges. The container
+has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's own mount is tried
+there.
+
+## The Docker image
+
+[`Dockerfile`](../../Dockerfile): the UI, the release binary and the pinned runtime are built in
+stages of their own, and the image holds the same three parts side by side in `/opt/morecode/`, on
+Debian slim. It runs `morecode serve --host 0.0.0.0 --allow-remote --port 4400`.
+
+```sh
+docker build -t morecode:dev .      # from the root of the checkout
+docker run -p 127.0.0.1:4400:4400 -v morecode:/data morecode:dev
+```
+
+A release pushes the same image as `ghcr.io/anydagorg/morecode:<version>`. The server listens on port
+**4400** in the container. The log has the address to open, with its token (`docker logs`), which is
+new at each start; a script reads it from `/data/server.json` (`docker exec <container> cat …`). Inside,
+`docker exec <container> morecode …` is the CLI. `-p 4400:4400` also works, and then other machines
+on the network reach the port too: the token is all that stands in the way.
+
+**Data** is in `/data` (`MORECODE_HOME`). A named volume gets the right owner by itself; a bind
+mounted folder must belong to uid 10001.
+
+**Not root, yet one uid per run.** The server is the user `morecode` (10001). The judge's
+[separate uid](judge.md#layers) needs `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN` and `CAP_KILL`, which
+the binary carries as file capabilities; it is executable by the server's group only, and a run
+holds none of them. They come from Docker's default set, so:
+
+| `docker run` with | Then |
+|---|---|
+| nothing special, or `--cap-drop ALL` plus `--cap-add` of the four | container mode |
+| `--cap-drop ALL` alone | the server does not start: `Operation not permitted` |
+| `--security-opt no-new-privileges` | the capabilities are not granted: **degraded**, runs share the server's user and can read its data |
+| `--user` another | it cannot execute the binary |
+
+**What keeps runs apart** from the server and from each other:
+
+- The entrypoint sets `umask 077`, so the database, the backups and `server.json` are the server's
+  alone; `/data` itself is `0700`.
+- `/tmp` and `/var/tmp` are `1771 root:morecode` and `/run/lock` is root's, so a run cannot write
+  there; what it writes in `/dev/shm` or its own folder is removed when it ends.
+- `tini` is the first process and reaps what runs leave behind.
+
+**What does not:** the network is the container's, and open to submitted code by design. Run the
+container on a network that reaches nothing you mind, if that matters.
+
+`docker/smoke.sh <image>` starts an image on an empty volume and checks all of this, a Two Sum
+submission and a restart included; `docker/test-sandbox.sh <image>` runs the judge's tests and its
+hostile corpus inside it. Both also take `CONTAINER_ENGINE=podman`.
+
+## The `package` workflow
+
+[`package.yml`](../../.github/workflows/package.yml) runs on pull requests that touch packaging or
+the sandbox, on `release/*` and `hotfix/*`, and on `v*` tags; it is not a required check. For x86_64
+and aarch64 it builds and tries both packages (kept as artifacts for 14 days) and the image. Only a
+`v*` tag pushes images: `ghcr.io/anydagorg/morecode:<version>` for both architectures, and `latest`
+unless the version is a pre-release.

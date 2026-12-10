@@ -403,7 +403,7 @@ degraded.
 | cgroup v2 | A `systemd-run --user --scope -p Delegate=yes` per run, through a keeper (below). The payload's `run` leaf gets `memory.max`, `memory.swap.max = 0`, `memory.oom.group = 1`, `pids.max` (64) and `cpu.max = 100000 100000` (one core). The scope's own properties (`MemoryMax`, `MemorySwapMax=0`, `TasksMax`, `CPUQuota=100%`) are a backstop a little above them. Needs Linux 5.14 for `cgroup.kill`. |
 | rlimits | Always: `RLIMIT_CPU` (the CPU limit rounded up to whole seconds, `SIGXCPU`, then `SIGKILL` a second later), `RLIMIT_FSIZE` (16 MiB: a bigger file gets `SIGXFSZ`) and `RLIMIT_CORE = 0`. The kernel fires `RLIMIT_CPU` on its tick-sampled process clock, so on a VM with steal time the precise CPU time `wait4` reports can be well short of the limit (about 0.85 s for 1 s); the verdict is still the CPU limit. Without the cgroup, also `RLIMIT_AS` at twice the memory limit, a backstop that makes allocations fail. |
 | system call filter | Always, on x86-64 and AArch64 (`sandbox/seccomp.rs`): `keyctl`, `add_key`, `request_key` and the three `io_uring` calls fail with `ENOSYS`, and a call of another ABI (32-bit, x32) kills the process. bubblewrap loads it just before the payload; without bubblewrap the child loads it in `pre_exec`, after `no_new_privs`. The child also joins a fresh, empty session keyring: the inherited one links the user's own keyring, whose keys a payload could otherwise read. |
-| separate uid | Only when the server is root in a container (`/.dockerenv` or `/run/.containerenv`), a smoke run proves it can switch uid, and there is no cgroup layer (the scope belongs to the server's user manager and keeps its uid). Each run takes a free uid of 60000-60999, held by a lock file in `$TMPDIR/morecode-uids` so two servers never share one, with no supplementary groups, `RLIMIT_NPROC` at the task limit and the death signal set again after the switch (changing uid clears it). Before a uid is used and after every run, every process of that uid is killed (`kill(-1)` from a child holding that uid), so nothing a run started outlives it, `setsid` or not. |
+| separate uid | Only in a container (`/.dockerenv` or `/run/.containerenv`), for a server that is root or holds `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN` and `CAP_KILL` (the [Docker image's](desktop.md#the-docker-image) is the second), when a smoke run proves it can switch uid and there is no cgroup layer (the scope belongs to the server's user manager and keeps its uid). Each run takes a free uid of 60000-60999, held by a lock file in `$TMPDIR/morecode-uids` so two servers never share one, with no supplementary groups, `RLIMIT_NPROC` at the task limit and the death signal set again after the switch (changing uid clears it). Before a uid is used and after every run, every process of that uid is killed (`kill(-1)` from a child holding that uid), so nothing a run started outlives it, `setsid` or not. The run, and the helper that kills, give up every capability after the switch: the kernel keeps them when the server's uid is not 0, and with `CAP_KILL` that `kill(-1)` would reach the server too. After the kill, everything the uid owns in the run folder, `/tmp`, `/var/tmp`, `/dev/shm`, `/dev/mqueue` and `/run/lock` is removed (a `find` run as that uid), so no later run finds it and a folder it locked does not stay. That removal has 30 s, so that a huge or very deep tree does not hold a judge worker: past it the `find` is killed and what remains stays, the run folder included. |
 
 The level follows what `run()` applies: **full** with bubblewrap and the cgroup, **container** with a
 separate uid (which never comes with the cgroup), and **degraded** otherwise, which the server must
@@ -418,8 +418,11 @@ server's too, through `/proc/<pid>/environ`), signals to those processes, the ne
 abstract Unix sockets (a session bus, an X server), and, with the cgroup alone, the payload's own
 `run` leaf, whose limits it may be able to rewrite since the scope is delegated to its user. With
 rlimits alone a process that leaves the session (`setsid`) survives the run. In a container with a
-separate uid, the container is what stands between the payload and the host, and the payload still
-shares its network and `/tmp`.
+separate uid, the container is what stands between the payload and the host, and **the payload
+still shares its network**: it can reach whatever the container can, the server's own port included
+(which asks for the token). The start-up warning says so. While it runs, what it puts in a folder
+anyone may write (`/dev/shm`; `/tmp` too, in an image that leaves it open) can be seen by a run
+beside it, and System V shared memory is not cleared.
 
 `detect()` names the setting that blocks bubblewrap: Ubuntu's
 `kernel.apparmor_restrict_unprivileged_userns = 1` (24.04 and later), `kernel.unprivileged_userns_clone = 0`
@@ -490,6 +493,28 @@ folder is the payload's working directory. With a separate uid the folder stays 
 to the run's group with the sticky bit (`1770`): the payload can add files but can neither replace
 nor remove its inputs, and no other run can enter. `detect()` removes the folders of servers that
 are no longer running (by pid), and only the current user's.
+
+Without bubblewrap the payload can lock its folder: take the permissions off it, or off a folder it
+made in it. Both removals (after each run, and of a dead server's folders) go through
+`sandbox/remove.rs`, which gives the owner `rwx` back on each directory before emptying it. The
+payload may have planted symbolic links, and in the rlimits-only mode a process that left its
+session may still be changing the tree, so every step is relative to a directory descriptor, never a
+path:
+
+- a directory is opened `O_PATH | O_NOFOLLOW | O_DIRECTORY`: a link is unlinked, never entered;
+- its mode is set through that descriptor's `/proc/self/fd` entry (`fchmod` refuses an `O_PATH`
+  descriptor and `fchmodat` follows links), so the change reaches that directory and nothing else;
+- the walk climbs back through `..` and stops if that is not the directory it came down from
+  (device and inode), so a folder moved out of the tree while it is emptied does not take the walk
+  with it. It holds at most three descriptors whatever the depth, and no recursion.
+
+What it removes is in the tree, or something the payload moved out of it, which the payload could
+have removed itself. A tree that keeps changing is retried a few times, then left; a later server
+removes it at start-up. The whole removal also has a 30 s deadline: without the cgroup, a process of
+the payload that outlived it can add full folders under new names as fast as the walk empties them,
+which no retry count catches, so past the deadline the folder is left in the same way and the judge
+worker goes on. The parent is opened `O_PATH`, so a `TMPDIR` that is searchable but not readable
+still has its run folders removed.
 
 ### Descriptors
 
@@ -564,10 +589,13 @@ skipped with the reason on stderr, where `cargo test` shows it. `MORECODE_REQUIR
 skips failures: `full` for a missing bubblewrap, cgroup or rlimits layer, `container` for a missing
 separate uid, and either for a missing tool, home folder, runtime or keyring; any other value is an
 error. CI sets `full` after installing bubblewrap, lifting AppArmor's user-namespace restriction and
-starting a systemd user manager, so CI exercises every layer but the separate uid.
+starting a systemd user manager, so `CI passed` exercises every layer but the separate uid, which the
+`package` workflow covers.
 
-The separate uid runs only as root in a container. To exercise it, build the tests and run the binary
-in a container with a recent glibc, the checkout mounted at the same path:
+The separate uid runs only in a container. `docker/test-sandbox.sh <image>` runs these tests, the hostile
+corpus and the pipeline's inside a built [MoreCode image](desktop.md#the-docker-image), as its user with its
+capabilities and as root; the `package` workflow does. To exercise the root case alone, build the
+tests and run the binary in a container with a recent glibc, the checkout mounted at the same path:
 
 ```sh
 bin=$(cargo test -p morecode-judge --test sandbox --no-run 2>&1 | grep -o 'target/[^ )]*sandbox-[0-9a-f]*')
@@ -745,6 +773,15 @@ run in under 10 ms in every mode here (`tests/pipeline.rs` holds it under 200 ms
 cancelled (a 150 MiB result: 76 s before that and the linear line split, 0.1 s after, in
 release). The reference run and each `check.py` run take the same cancel.
 
+The 200 ms is a promise for a machine with a CPU to spare. On one with none, the run is over only
+once several processes have each been given a CPU (the payload to die, the keeper to say so, the
+threads that drain its pipes), and a cancel takes several times that with nothing wrong. So
+`tests/pipeline.rs` holds a cancel to 200 ms when at least one CPU was idle on average while it was
+measured (`/proc/stat`, which unlike the load average does not lag behind a build that has just
+started), and to 2 s when none was: a cancel that takes seconds fails on any machine. It passes if
+one of three tries is in budget. `MORECODE_REQUIRE_CANCEL_BUDGET` (CI sets it) keeps the 200 ms
+however busy the machine looks.
+
 `Control::cores` pins every process of the run to those CPU ids (`Job::cores`,
 `sched_setaffinity` in the child, inherited through `systemd-run`, the keeper and bubblewrap).
 Empty leaves them unpinned: only the caller knows which ids are free, since under a CPU quota every
@@ -857,9 +894,18 @@ away from.
 `calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint and
 the ratio without running anything. `tests/calibration.rs` runs the real thing, one test at a time:
 two calibrations of the starter pack agree within 15% (speed factor, every time limit, Trapping
-Rain Water's reference time; up to three tries, for a runner that was busy), an O(n²) Trapping Rain
-Water is a `time_limit` on the 100,000 heights while the reference is accepted, every starter
-reference passes under its own limit, a failing reference is named, and a cancel ends it.
+Rain Water's reference time; up to three pairs in a row), an O(n²) Trapping Rain Water is a
+`time_limit` on the 100,000 heights while the reference is accepted, every starter reference passes
+under its own limit, a failing reference is named, and a cancel ends it.
+
+Agreement is a promise about an idle machine, and calibration times wall clock, so a disagreement
+fails the test only when other work left the machine idle during both calibrations: at most one CPU
+busy, as `/proc/stat` counts it in a 50 ms gap before each step and after the last, when the
+calibration has nothing running. Other work is counted by CPUs busy rather than by run-queue delay
+because it moves the timings (a shared core, a lower clock) well before anything has to wait for a
+CPU. When every pair that disagreed ran beside other work, the test says it is inconclusive and
+passes. `MORECODE_REQUIRE_AGREEMENT`, which `ci.yml` sets, takes that way out: every disagreement
+counts, whatever else was running.
 
 ## Hostile corpus
 
@@ -897,13 +943,14 @@ its children's subreaper, so a process that escaped is still found.
 A known failure passes while it still fails with its verdict, and fails the test once the mode
 passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #83
 (without bubblewrap, a payload can break the cgroup keeper, overrun its wall limit and leave
-processes) and #84 (without bubblewrap, a run folder the payload locks stays).
+processes).
 
 `scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
 3 s with the full sandbox). `MORECODE_HOSTILE=all` runs every mode the machine has, one run at a
 time (about 90 s); `MORECODE_HOSTILE_ONLY=<part of a name>` picks entries. The container mode runs
-only as root in a container, as under "Sandbox", "Tests", with the runtime copied to a path the run
-uids can reach:
+only in a container: `docker/test-sandbox.sh <image>` runs the corpus in the MoreCode image, and the
+`package` workflow does. To run it as root elsewhere, as under "Sandbox", "Tests", copy the runtime
+to a path the run uids can reach:
 
 ```sh
 bin=$(cargo test -p morecode-judge --test hostile --no-run 2>&1 | grep -o 'target/[^ )]*hostile-[0-9a-f]*')
