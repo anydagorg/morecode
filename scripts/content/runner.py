@@ -50,6 +50,8 @@ def method_of(cls, name: str):
 def main() -> None:
     job = json.load(sys.stdin)
     provide_node_modules()
+    # Solutions may print; their output goes to stderr so stdout holds only the results.
+    results, sys.stdout = sys.stdout, sys.stderr
     namespace = {"__name__": "solution", "ListNode": ListNode, "TreeNode": TreeNode}
     exec(compile(PRELUDE + job["source"], "solution.py", "exec"), namespace)
     cls = namespace[job.get("class", "Solution")]
@@ -65,7 +67,7 @@ def main() -> None:
             lines.append({"output": output, "after": after})
         except BaseException as error:  # noqa: BLE001 - every failure is reported, not raised
             lines.append({"error": f"{type(error).__name__}: {error}"[:300]})
-    sys.stdout.write("".join(json.dumps(line) + "\n" for line in lines))
+    results.write("".join(json.dumps(line) + "\n" for line in lines))
 
 
 if __name__ == "__main__":

@@ -132,6 +132,25 @@ class CrossCheck(unittest.TestCase):
         self.assertIsNone(build_cases.agrees(unordered, None, [[]], [1, 2], {"output": [2, 1]}))
 
 
+class Runner(unittest.TestCase):
+    meta = {"signature": {"method": "f", "returns": "int", "params": [{"name": "x", "type": "int"}]}}
+
+    def test_prints_do_not_reach_the_results(self):
+        source = (
+            "print('at import')\n"
+            "class Solution:\n"
+            "    def f(self, x):\n"
+            "        print('debug', x)\n"
+            "        return x * 2\n"
+        )
+        got = build_cases.run(source, self.meta, [[1], [2]], sandbox=False)
+        self.assertEqual(got, [{"output": 2, "after": None}, {"output": 4, "after": None}])
+
+    def test_openleetcode_node_modules_import(self):
+        source = "from treenode import TreeNode\nclass Solution:\n    def f(self, x):\n        return x\n"
+        self.assertEqual(build_cases.run(source, self.meta, [[3]], sandbox=False)[0]["output"], 3)
+
+
 class Statements(unittest.TestCase):
     def test_the_longest_shared_run_of_words(self):
         ours = "Return true if a value appears twice; otherwise false."
