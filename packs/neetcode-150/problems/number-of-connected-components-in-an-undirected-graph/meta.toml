@@ -1,0 +1,12 @@
+title = "Number of Connected Components in an Undirected Graph"
+difficulty = "Medium"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=8f1XPm4WOUc"
+
+[signature]
+method = "countComponents"
+returns = "int"
+params = [
+  { name = "n", type = "int" },
+  { name = "edges", type = "list[list[int]]" },
+]

@@ -1,0 +1,12 @@
+title = "Insert Interval"
+difficulty = "Medium"
+topics = ["Intervals"]
+video = "https://www.youtube.com/watch?v=A8NUOmlwOlM"
+
+[signature]
+method = "insert"
+returns = "list[list[int]]"
+params = [
+  { name = "intervals", type = "list[list[int]]" },
+  { name = "newInterval", type = "list[int]" },
+]
