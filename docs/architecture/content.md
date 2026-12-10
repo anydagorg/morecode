@@ -243,6 +243,10 @@ types above carry that, each inside its own argument, so a case is still `args` 
 - **`GraphNode`** is a graph given by its node 1. Every neighbour is a value from 1 to the number of
   nodes, and every node must be reachable from node 1 (the method gets nothing else). Edges may be
   one-way, repeated or self-loops; Clone Graph's cases are undirected, simple and connected.
+  A returned graph must start at the copy of node 1, and its neighbour lists are compared in
+  order under `exact`. A clone of an undirected graph need not keep that order, so Clone Graph
+  itself uses a `custom` checker that compares each node's neighbours as a set (the fixture keeps
+  `exact`, as its reference keeps the order).
 - **`TreeNode in <param>`** is a node of another argument: `<param>` names a parameter of type
   `TreeNode`, and the value written must be that of exactly one node of the tree given in the same
   case. As the return type, the method returns a node of that tree, and `expected` is its value.
