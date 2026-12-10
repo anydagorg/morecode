@@ -1,11 +1,16 @@
 //! What this machine has, what runs may take of it, and how well the sandbox isolates them.
 
+use std::convert::Infallible;
+
 use axum::Json;
 use axum::extract::State;
+use axum::response::sse::{Event, KeepAlive, Sse};
+use futures_util::stream::{self, Stream};
 use morecode_judge::sandbox::Level;
 use serde::Serialize;
 use utoipa::ToSchema;
 
+use crate::calibration::{self, CalibrationEvent};
 use crate::error::{ApiError, Failures};
 use crate::state::AppState;
 
@@ -103,4 +108,34 @@ pub(crate) async fn get_machine(State(state): State<AppState>) -> Result<Json<Ma
                 .collect(),
         },
     }))
+}
+
+#[utoipa::path(
+    post, path = "/api/machine/calibration", operation_id = "calibrateMachine", tag = "machine",
+    summary = "Measure the machine's speed again: server-sent events, ending with `finished`",
+    responses(
+        (status = 200, description = "Each event's data is a `CalibrationEvent`",
+         body = CalibrationEvent, content_type = "text/event-stream"),
+        Failures,
+    ),
+)]
+pub(crate) async fn calibrate(
+    State(state): State<AppState>,
+) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
+    let events = state.blocking(calibration::start).await?;
+    // The state now, then each change. A reader slower than the steps skips to the newest.
+    let stream = stream::unfold(Some((events, true)), |following| async move {
+        let (mut events, first) = following?;
+        if !first && events.changed().await.is_err() {
+            return None;
+        }
+        let now = events.borrow_and_update().clone();
+        let event = Event::default()
+            .event(now.name())
+            .json_data(&now)
+            .expect("an event is plain JSON");
+        let more = (!now.is_finished()).then_some((events, false));
+        Some((Ok(event), more))
+    });
+    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }

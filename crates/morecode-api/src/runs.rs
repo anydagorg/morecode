@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 use std::thread;
-use std::time::Duration;
 
 use morecode_core::progress;
 use morecode_core::scheduler::{
@@ -17,18 +16,17 @@ use morecode_core::scheduler::{
 };
 use morecode_core::store::{CaseResult, Mode as Recorded, NewSubmission};
 use morecode_judge::Judge;
+use morecode_judge::calibration::time_limits;
 use morecode_judge::pack::Problem;
 use morecode_judge::pipeline::{
-    CancelFn, Control, Event, Limits, Mode, Request, Summary, TestCase, Verdict as Judged,
+    CancelFn, Control, Event, Mode, Request, Summary, TestCase, Verdict as Judged,
 };
 use serde_json::Value as Json;
 use tokio::sync::watch;
 
+use crate::calibration;
 use crate::events::{CaseEvent, FinishedEvent, RunEvent, Verdict};
 use crate::state::Stores;
-
-/// The CPU time of one run, until calibration sets limits from the reference solution (#15).
-const CPU_TIME: Duration = Duration::from_secs(10);
 
 /// Finished runs kept for late readers: at most this many, and while their events fit in
 /// [`KEPT_BYTES`], but never fewer than [`ALWAYS_KEPT`].
@@ -272,12 +270,25 @@ impl Work {
             cancel: &cancel,
             cores: if self.pin { context.cores() } else { &[] },
         };
+        // Times the reference first when there is no time for it; the limits follow from it.
+        let calibration = calibration::for_run(
+            &self.judge,
+            &self.stores,
+            &self.problem,
+            context.reserved_mb(),
+            &control,
+        );
+        let cases = self.cases.len();
+        let limits = calibration.as_ref().map_or_else(
+            || time_limits(&self.problem, None, cases),
+            |calibration| calibration.limits(&self.problem, cases),
+        );
         let request = Request {
             problem: &self.problem,
             code: &self.code,
             mode: self.mode,
             cases: &self.cases,
-            limits: Limits::new(CPU_TIME, self.problem.meta.limits.memory_mb),
+            limits,
         };
         let mut rows = Vec::new();
         let judged = self
@@ -293,7 +304,12 @@ impl Work {
                 Event::Finished(_) => {}
             });
         let finished = match judged {
-            Ok(summary) => self.record(summary, &rows),
+            Ok(summary) => {
+                let ratio = calibration
+                    .as_ref()
+                    .and_then(|calibration| calibration.ref_ratio(&request, &summary));
+                self.record(summary, ratio, &rows)
+            }
             // The request is checked before it is queued.
             Err(refused) => FinishedEvent::without_judging(
                 Verdict::InternalError,
@@ -305,7 +321,12 @@ impl Work {
     }
 
     /// Writes the result to the history, unless the run was cancelled.
-    fn record(&self, summary: Summary, rows: &[CaseResult]) -> FinishedEvent {
+    fn record(
+        &self,
+        summary: Summary,
+        ref_ratio: Option<f64>,
+        rows: &[CaseResult],
+    ) -> FinishedEvent {
         if summary.verdict == Judged::Cancelled {
             return FinishedEvent::new(summary);
         }
@@ -322,7 +343,7 @@ impl Work {
             total: summary.total,
             runtime_ns: summary.runtime_ns,
             memory_kb: summary.memory_bytes.map(|bytes| bytes / 1024),
-            ref_ratio: None,
+            ref_ratio,
             error: summary.error.clone(),
         };
         let recorded = self

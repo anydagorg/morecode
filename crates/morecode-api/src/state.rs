@@ -14,6 +14,7 @@ use morecode_core::scheduler::Scheduler;
 use morecode_core::store::{DataDir, Store, StoreError};
 use morecode_judge::Judge;
 
+use crate::calibration;
 use crate::error::ApiError;
 use crate::runs::Runs;
 
@@ -73,6 +74,7 @@ pub struct App {
     pub(crate) scheduler: Scheduler,
     pub(crate) judge: Arc<Judge>,
     pub(crate) runs: Arc<Runs>,
+    pub(crate) calibration: calibration::Current,
 }
 
 impl App {
@@ -133,6 +135,7 @@ impl AppState {
             scheduler,
             judge,
             runs,
+            calibration: calibration::Current::default(),
         })))
     }
 
@@ -143,6 +146,19 @@ impl AppState {
             .iter()
             .map(ToString::to_string)
             .collect()
+    }
+
+    /// Queues a calibration, as the server does at start-up, when the stored one is missing or
+    /// was measured on another machine, runtime or sandbox. Says whether it did; a failure is
+    /// logged, and runs then time each reference as they need it. Blocks.
+    pub fn calibrate_if_needed(&self) -> bool {
+        calibration::start_if_needed(self).unwrap_or_else(|error| {
+            eprintln!(
+                "morecode: this machine was not calibrated: {}",
+                error.message
+            );
+            false
+        })
     }
 
     /// Cancels every run, queued or running, and refuses new ones.

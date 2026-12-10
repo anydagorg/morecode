@@ -210,6 +210,30 @@
         }
       }
     },
+    "/api/machine/calibration": {
+      "post": {
+        "tags": [
+          "machine"
+        ],
+        "summary": "Measure the machine's speed again: server-sent events, ending with `finished`",
+        "operationId": "calibrateMachine",
+        "responses": {
+          "200": {
+            "description": "Each event's data is a `CalibrationEvent`",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationEvent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/openapi.json": {
       "get": {
         "tags": [
@@ -1007,6 +1031,132 @@
           }
         },
         "additionalProperties": false
+      },
+      "CalibrationEnd": {
+        "type": "object",
+        "description": "The end of a calibration: the last event of its stream.",
+        "required": [
+          "outcome",
+          "speed_factor",
+          "timed",
+          "failed",
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it was not calibrated."
+          },
+          "failed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/UntimedProblem"
+            },
+            "description": "The problems that have none."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/CalibrationOutcome"
+          },
+          "speed_factor": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "1 is the machine the limits were designed on, 2 one twice as fast."
+          },
+          "timed": {
+            "type": "integer",
+            "description": "How many problems have a new reference time.",
+            "minimum": 0
+          }
+        }
+      },
+      "CalibrationEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Waiting for the runs before it to end.",
+            "required": [
+              "event"
+            ],
+            "properties": {
+              "event": {
+                "type": "string",
+                "enum": [
+                  "queued"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Step `done + 1` of `total` has begun.",
+            "required": [
+              "done",
+              "total",
+              "slug",
+              "event"
+            ],
+            "properties": {
+              "done": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "event": {
+                "type": "string",
+                "enum": [
+                  "progress"
+                ]
+              },
+              "slug": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "The problem being timed; `null` for the benchmark of the machine."
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CalibrationEnd"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "event"
+                ],
+                "properties": {
+                  "event": {
+                    "type": "string",
+                    "enum": [
+                      "finished"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "Where a calibration is. The SSE event's name is the value of `event`."
+      },
+      "CalibrationOutcome": {
+        "type": "string",
+        "description": "How a calibration ended.",
+        "enum": [
+          "calibrated",
+          "cancelled",
+          "failed"
+        ]
       },
       "CaseEvent": {
         "type": "object",
@@ -2142,6 +2292,7 @@
           "total",
           "runtime_ns",
           "memory_kb",
+          "ref_ratio",
           "error",
           "created_at"
         ],
@@ -2180,6 +2331,14 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "ref_ratio": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The runtime over the reference solution's on this machine (1.2 is \"1.2× the reference\");\nonly an accepted Submit has one."
           },
           "runtime_ns": {
             "type": [
@@ -2366,6 +2525,22 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          }
+        }
+      },
+      "UntimedProblem": {
+        "type": "object",
+        "description": "A problem whose reference solution could not be timed.",
+        "required": [
+          "slug",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
           }
         }
       },

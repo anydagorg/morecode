@@ -298,6 +298,11 @@ impl Catalog {
         self.slugs.contains_key(slug)
     }
 
+    /// Every slug the last load listed, in order.
+    pub fn slugs(&self) -> impl Iterator<Item = &str> {
+        self.slugs.keys().map(String::as_str)
+    }
+
     /// How many problems the last load listed.
     pub fn len(&self) -> usize {
         self.slugs.len()

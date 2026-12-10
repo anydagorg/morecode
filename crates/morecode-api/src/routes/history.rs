@@ -36,6 +36,10 @@ pub(crate) struct Submission {
     runtime_ns: Option<u64>,
     #[schema(required = true)]
     memory_kb: Option<u64>,
+    /// The runtime over the reference solution's on this machine (1.2 is "1.2× the reference");
+    /// only an accepted Submit has one.
+    #[schema(required = true)]
+    ref_ratio: Option<f64>,
     /// Why no case ran.
     #[schema(required = true)]
     error: Option<String>,
@@ -58,6 +62,7 @@ impl From<store::Submission> for Submission {
             total: of.total,
             runtime_ns: of.runtime_ns,
             memory_kb: of.memory_kb,
+            ref_ratio: of.ref_ratio,
             error: of.error,
             created_at: of.created_at,
         }

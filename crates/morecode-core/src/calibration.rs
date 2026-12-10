@@ -39,6 +39,13 @@ pub fn load(store: &Store) -> Result<Option<Calibration>> {
     Ok(Some(calibration))
 }
 
+/// The stored reference time of `slug`, with or without a calibration of the machine. Whether it
+/// still applies is [`ReferenceTime::is_for`]'s to say.
+pub fn reference(store: &Store, slug: &str) -> Result<Option<ReferenceTime>> {
+    let value = store.setting(&format!("{REFERENCE_KEY_PREFIX}{slug}"))?;
+    Ok(value.and_then(|value| serde_json::from_str(&value).ok()))
+}
+
 /// Keep a calibration, in one transaction. Reference times of problems it does not have stay:
 /// each says what it was measured on, so a stale one is never used.
 pub fn save(store: &Store, calibration: &Calibration) -> Result<()> {

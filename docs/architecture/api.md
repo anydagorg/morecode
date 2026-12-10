@@ -84,7 +84,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
 - `POST /api/lint` and `POST /api/format` answer 501 until #17, and are not marked `landed` in
-  `parity.json`. `POST /api/machine/calibration` comes with calibration (#15).
+  `parity.json`.
+- `POST /api/machine/calibration` takes no body and answers with a [stream](#calibration).
 
 ### One declaration
 
@@ -105,9 +106,9 @@ MORECODE_UPDATE_OPENAPI=1 cargo test -p morecode-api --test openapi
 `POST /api/runs` (Run: the examples, then the user's cases) and `POST /api/submissions` (Submit:
 every case of the pack) answer 202 with `{id, total, skipped}`. The run is a
 [scheduler](core.md#the-scheduler) job needing the problem's `memory_mb` (at least the judge's 64 MiB
-floor); more than the whole budget is 422 `run_too_big`. Until calibration (#15), each run gets 10 s
-of CPU. It is pinned to the scheduler's cores only where a cpuset set them aside
-(`Machine::pins_runs`).
+floor); more than the whole budget is 422 `run_too_big`. Its time limit is the
+[calibrated](#calibration) one. It is pinned to the scheduler's cores only where a cpuset set them
+aside (`Machine::pins_runs`).
 
 ### Events
 
@@ -135,6 +136,33 @@ may follow one run. The server keeps finished runs' events for the last 64 runs 
 A finished run is written with `progress::record_submission` before `finished` is sent, so a client
 that reads `submission` can use it at once. A **cancelled** run is not recorded, nor is one that
 never reached the judge. Input and expected value are kept whole, so a failing case can be kept.
+An accepted Submit also records `ref_ratio`, its runtime over the reference solution's, which
+`GET /api/submissions` and `GET /api/submissions/{id}` give.
+
+## Calibration
+
+The [judge measures](judge.md#calibration), [core keeps](core.md#calibration), and
+`src/calibration.rs` says when. A calibration is one scheduler job that reserves the whole memory
+budget, so it takes every worker and runs alone. It times the reference of every problem the catalog
+lists and saves the result; a cancelled or failed one saves nothing. There is **at most one** queued
+or running: asking again follows it.
+
+- **At start-up**, when there is no stored calibration or it is from another machine, runtime or
+  sandbox (`AppState::calibrate_if_needed`). It is queued before the first request is taken, so a
+  run sent meanwhile waits for it (`queued`, then `started`). It is a job like a run, so it takes a
+  job id, and shows in `/api/machine`'s `load`.
+- **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
+  `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
+  benchmark) and one `finished` (`outcome` `calibrated`, `cancelled` or `failed`, `speed_factor`,
+  `timed`, `failed` with each untimed problem's `slug` and `reason`, `error`). Each reader gets the
+  state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
+  the calibration.
+
+**A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
+time (a user's pack, a changed problem, a calibration that did not finish) is timed first, inside
+the run's own job, and the time is kept. Such a timing may share the machine with other runs, which
+only makes its limit more generous until the next calibration. A reference that cannot be timed
+leaves the 10 s ceiling and no ratio, and is tried again by the next run.
 
 ## The store, and not blocking
 
