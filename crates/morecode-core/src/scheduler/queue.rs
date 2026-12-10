@@ -83,6 +83,10 @@ impl<T> Queue<T> {
         });
     }
 
+    pub(crate) fn waiting_len(&self) -> usize {
+        self.waiting.len()
+    }
+
     pub(crate) fn waiting_ids(&self) -> Vec<JobId> {
         self.waiting.iter().map(|w| w.id).collect()
     }

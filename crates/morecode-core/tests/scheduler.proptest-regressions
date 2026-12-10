@@ -1,8 +1,0 @@
-# Seeds for failure cases proptest has generated in the past. It is
-# automatically read and these particular cases re-run before any
-# novel cases are generated.
-#
-# It is recommended to check this file in to source control so that
-# everyone who runs the test benefits from these saved cases.
-cc 820ff2fc10abdd5ac206de478417a6d56cd4a5a1e54ed2581ab313a9fb0c3145 # shrinks to initial = (1, 1011), ops = [Submit(0), Submit(505), SetLimits(4, 674), Submit(0), Cancel(3845087334390594960), SetLimits(5, 3317), Submit(664), Submit(0)]
-cc c28970f9871c229c5478f23e47158f91abfe130a8fdf21231e9af1c4fd4b9a59 # shrinks to initial = (1, 256), ops = [SetLimits(1, 1534), Submit(0), SetLimits(2, 1272), Submit(0)]

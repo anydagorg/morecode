@@ -1,7 +1,7 @@
 //! What the machine has, and the run limits the user sets within it (D8).
 //!
 //! [`Machine::detect`] reads the cores and memory this process may use: the CPU affinity mask
-//! and `/proc/meminfo`, each further limited by cgroup quotas (`cpu.max` and `memory.max` in
+//! (only the CPUs that are online) and `/proc/meminfo`, each further limited by cgroup quotas (`cpu.max` and `memory.max` in
 //! cgroup v2, `cpu.cfs_quota_us` and `memory.limit_in_bytes` in cgroup v1), so that inside a
 //! container the container's limits count, not the host's. [`Machine::detect_at`] reads the same
 //! files under another root, which is how the tests use fake `/proc` and `/sys/fs/cgroup` trees.
@@ -58,22 +58,44 @@ impl Machine {
     }
 
     /// Detect the resources described by the files under `root` (`root/proc/self/status`,
-    /// `root/proc/self/cgroup`, `root/proc/meminfo`, `root/sys/fs/cgroup/…`). Missing or
-    /// unreadable files are skipped: no affinity list falls back to
-    /// [`std::thread::available_parallelism`], no `MemTotal` to [`FALLBACK_MEMORY_MB`], no cgroup
+    /// `root/sys/devices/system/cpu/online`, `root/proc/self/cgroup`, `root/proc/meminfo`,
+    /// `root/sys/fs/cgroup/…`). Missing or unreadable files are skipped: no affinity list falls
+    /// back to [`std::thread::available_parallelism`] (that many CPUs, the lowest online ids), no
+    /// online list to every CPU in the mask, no `MemTotal` to [`FALLBACK_MEMORY_MB`], no cgroup
     /// file to no limit.
     pub fn detect_at(root: &Path) -> Self {
-        let mut cpus = read(root, "proc/self/status")
-            .and_then(|status| {
-                status.lines().find_map(|line| {
-                    line.strip_prefix("Cpus_allowed_list:")
-                        .and_then(|list| parse_cpu_list(list.trim()))
-                })
+        // `Cpus_allowed_list` is the raw mask: unlike `sched_getaffinity` it keeps CPUs that are
+        // offline or only possible (a VM's hotplug slots), so it is narrowed to the online ones.
+        let online = read(root, "sys/devices/system/cpu/online")
+            .and_then(|list| parse_cpu_list(list.trim()));
+        let mask = read(root, "proc/self/status").and_then(|status| {
+            status.lines().find_map(|line| {
+                line.strip_prefix("Cpus_allowed_list:")
+                    .and_then(|list| parse_cpu_list(list.trim()))
             })
-            .unwrap_or_else(|| {
+        });
+        let mut cpus = match (mask, online) {
+            (Some(mask), Some(online)) => {
+                let both: Vec<usize> = mask
+                    .iter()
+                    .copied()
+                    .filter(|cpu| online.binary_search(cpu).is_ok())
+                    .collect();
+                // No overlap means one of the files is wrong; the mask is the safer guess.
+                if both.is_empty() { mask } else { both }
+            }
+            (Some(mask), None) => mask,
+            (None, online) => {
                 let n = thread::available_parallelism().map_or(1, |n| n.get());
-                (0..n).collect()
-            });
+                match online {
+                    Some(mut online) if online.len() >= n => {
+                        online.truncate(n);
+                        online
+                    }
+                    _ => (0..n).collect(),
+                }
+            }
+        };
 
         let cgroups = cgroup_dirs(root);
         let cpu_quota = cgroups
@@ -327,8 +349,10 @@ pub fn load_limits(store: &Store, machine: &Machine) -> Result<Limits, StoreErro
 }
 
 /// Validate `update` against `machine` and the stored limits, then store the fields it sets,
-/// both or neither. Returns the limits now in force; hand them to
-/// [`crate::scheduler::Scheduler::set_limits`].
+/// both or neither. Returns the limits now in force. To store and apply them as one step, which
+/// is safe when two updates come at once, use [`crate::scheduler::Scheduler::save_limits`]:
+/// calling this and then [`crate::scheduler::Scheduler::set_limits`] from two threads at once
+/// can leave the scheduler on the limits that were stored first.
 pub fn save_limits(
     store: &Store,
     machine: &Machine,

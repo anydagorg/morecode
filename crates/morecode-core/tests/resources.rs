@@ -132,6 +132,47 @@ fn the_affinity_mask_names_the_cpus() {
     assert_eq!(machine.default_limits().workers, 1);
 }
 
+fn online(cpus: &str) -> (&'static str, String) {
+    ("sys/devices/system/cpu/online", format!("{cpus}\n"))
+}
+
+#[test]
+fn offline_and_hotplug_cpus_in_the_mask_do_not_count() {
+    // A VM with 128 hotplug slots and 4 CPUs: the raw mask lists all 128.
+    let root = tree(&[status("0-127"), online("0-3"), meminfo(16)]);
+    let machine = detect(&root);
+    assert_eq!(machine.cpus(), &[0, 1, 2, 3]);
+    assert_eq!(machine.max_workers(), 4);
+
+    // CPU 2 taken offline, and a cpuset of 1-5.
+    let root = tree(&[status("1-5"), online("0-1,3-7"), meminfo(16)]);
+    assert_eq!(detect(&root).cpus(), &[1, 3, 4, 5]);
+
+    // Then a CPU quota keeps the lowest online ones.
+    let root = tree(&[
+        status("0-127"),
+        online("0-3"),
+        meminfo(16),
+        ("sys/fs/cgroup/cpu.max", "200000 100000\n".into()),
+    ]);
+    assert_eq!(detect(&root).cpus(), &[0, 1]);
+}
+
+#[test]
+fn an_online_list_that_misses_the_mask_entirely_is_ignored() {
+    let root = tree(&[status("4-5"), online("0-1"), meminfo(16)]);
+    assert_eq!(detect(&root).cpus(), &[4, 5]);
+}
+
+#[test]
+fn without_a_mask_the_lowest_online_cpus_are_used() {
+    let parallelism = std::thread::available_parallelism().map_or(1, |n| n.get());
+    let root = tree(&[online("0-1,4-1023"), meminfo(16)]);
+    let mut expected: Vec<usize> = (0..2).chain(4..1024).collect();
+    expected.truncate(parallelism);
+    assert_eq!(detect(&root).cpus(), &expected[..]);
+}
+
 #[test]
 fn the_lowest_limit_on_the_way_up_the_cgroup_tree_counts() {
     let root = tree(&[
