@@ -11,6 +11,8 @@ def expected(args, after, returned):
 
 
 def check(args, after, returned, expected):
+    if not isinstance(returned, str):
+        return f"expected a string, got {returned!r}"
     words = args[0]
     if expected == "":
         if returned == "":

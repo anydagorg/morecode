@@ -24,7 +24,7 @@ Output: "bac"
 
 ```
 Input: words = ["za", "zb", "ya"]
-Output: "azby"
+Output: "zayb"
 ```
 
 All that is known is that `a` precedes `b` and `z` precedes `y`, so orders such as `"zyab"` are
