@@ -847,17 +847,40 @@ fn a_backup_finishes_while_another_connection_keeps_writing() {
     assert_eq!(drafts, 64);
 }
 
+#[test]
+fn control_characters_round_trip() {
+    let (_tmp, _clock, store) = fresh();
+    let odd = "a\0b\nc\r\n\td\u{1b}[31m\u{7f}\u{85}\u{2028}\u{10ffff}";
+    let id = store
+        .insert_submission(
+            &NewSubmission {
+                code: odd.into(),
+                ..submission(odd, odd)
+            },
+            &[CaseResult {
+                name: odd.into(),
+                stderr: Some(odd.into()),
+                ..CaseResult::default()
+            }],
+        )
+        .unwrap();
+    let got = store.submission(id).unwrap().unwrap();
+    assert_eq!((got.slug.as_str(), got.code.as_str()), (odd, odd));
+    let cases = store.submission_cases(id).unwrap();
+    assert_eq!(cases[0].stderr.as_deref(), Some(odd));
+}
+
+/// Any text: every `char`, newlines, NUL and other control characters included. (`any::<String>()`
+/// never yields a control character.)
+fn text() -> impl Strategy<Value = String> {
+    proptest::collection::vec(any::<char>(), 0..64).prop_map(String::from_iter)
+}
+
 fn new_submission() -> impl Strategy<Value = NewSubmission> {
     let mode = prop_oneof![Just(Mode::Run), Just(Mode::Submit)];
     let small = 0u64..=i64::MAX as u64;
     (
-        (
-            any::<String>(),
-            "[a-z]{1,8}",
-            mode,
-            any::<String>(),
-            any::<String>(),
-        ),
+        (text(), "[a-z]{1,8}", mode, text(), text()),
         (
             any::<u32>(),
             any::<u32>(),
@@ -869,7 +892,7 @@ fn new_submission() -> impl Strategy<Value = NewSubmission> {
                     | proptest::num::f64::SUBNORMAL
                     | proptest::num::f64::ZERO,
             ),
-            proptest::option::of(any::<String>()),
+            proptest::option::of(text()),
         ),
     )
         .prop_map(
@@ -896,13 +919,13 @@ fn new_submission() -> impl Strategy<Value = NewSubmission> {
 
 fn case_result() -> impl Strategy<Value = CaseResult> {
     let small = 0u64..=i64::MAX as u64;
-    let text = || proptest::option::of(any::<String>());
+    let maybe_text = || proptest::option::of(text());
     (
-        any::<String>(),
-        any::<String>(),
+        text(),
+        text(),
         proptest::option::of(small.clone()),
         proptest::option::of(small),
-        (text(), text(), text(), text()),
+        (maybe_text(), maybe_text(), maybe_text(), maybe_text()),
     )
         .prop_map(
             |(name, verdict, time_ns, memory_kb, (input, expected, output, stderr))| CaseResult {
@@ -961,10 +984,10 @@ proptest! {
     }
 
     #[test]
-    fn any_title_search_text_is_safe(text in any::<String>()) {
+    fn any_title_search_text_is_safe(query in text()) {
         let (_tmp, _clock, store) = fresh();
         store.replace_index(&[problem("two-sum", "Two Sum", Difficulty::Easy, &[])]).unwrap();
-        store.search_titles(&text).unwrap();
+        store.search_titles(&query).unwrap();
     }
 }
 
