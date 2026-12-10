@@ -1,14 +1,15 @@
-# The judge's sandbox and pipeline tests on top of a built MoreCode image, run as its server runs:
-# not root, with the same capabilities and umask. docker/test-sandbox.sh builds and runs it.
+# The judge's sandbox and pipeline tests and its hostile corpus on top of a built MoreCode image,
+# run as its server runs: not root, with the same capabilities and umask. docker/test-sandbox.sh
+# builds and runs it.
 ARG IMAGE=morecode:dev
 
 FROM rust:1.100.1-trixie AS build
 WORKDIR /src
 COPY rust-toolchain.toml Cargo.toml Cargo.lock ./
 COPY crates crates
-RUN cargo test --release --locked -p morecode-judge --test sandbox --test pipeline --no-run \
+RUN cargo test --release --locked -p morecode-judge --test sandbox --test pipeline --test hostile --no-run \
     && mkdir /tests \
-    && for test in sandbox pipeline; do \
+    && for test in sandbox pipeline hostile; do \
         cp "$(find target/release -name "$test-*" -type f -executable)" "/tests/$test"; \
     done
 
@@ -22,10 +23,11 @@ RUN --mount=type=bind,from=build,source=/tests,target=/mnt/tests \
     && install -d -m 1777 /src/target/tmp \
     && cp -r /mnt/tests /tests \
     && setcap cap_setuid,cap_setgid,cap_chown,cap_kill+ep /tests/sandbox \
-    && setcap cap_setuid,cap_setgid,cap_chown,cap_kill+ep /tests/pipeline
+    && setcap cap_setuid,cap_setgid,cap_chown,cap_kill+ep /tests/pipeline \
+    && setcap cap_setuid,cap_setgid,cap_chown,cap_kill+ep /tests/hostile
 USER 10001:10001
 ENV MORECODE_RUNTIME=/opt/morecode/runtime
-# The sandbox tests prove the mode, so a missing separate uid fails them. The pipeline tests that
-# need a cgroup skip: a container has none. They damage copies of the runtime that a run must read,
+# The sandbox tests and the corpus fail without the separate uid. The pipeline tests that need a
+# cgroup skip instead: a container has none. They damage copies of the runtime that a run must read,
 # hence their umask.
-CMD ["sh", "-c", "MORECODE_REQUIRE_SANDBOX=container /tests/sandbox && umask 022 && /tests/pipeline"]
+CMD ["sh", "-c", "export MORECODE_REQUIRE_SANDBOX=container && /tests/sandbox && MORECODE_HOSTILE=all /tests/hostile && unset MORECODE_REQUIRE_SANDBOX && umask 022 && /tests/pipeline"]

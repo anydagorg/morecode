@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Runs the judge's tests in container mode inside a built image, with the separate uid required:
-# as the image's own user, and as root.
+# Runs the judge's tests and its hostile corpus in container mode inside a built image, with the
+# separate uid required: as the image's own user, and as root.
 #
 #   docker/test-sandbox.sh IMAGE
 set -euo pipefail

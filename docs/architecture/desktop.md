@@ -160,8 +160,8 @@ holds none of them. They come from Docker's default set, so:
 container on a network that reaches nothing you mind, if that matters.
 
 `docker/smoke.sh <image>` starts an image on an empty volume and checks all of this, a Two Sum
-submission and a restart included; `docker/test-sandbox.sh <image>` runs the judge's tests inside
-it. Both also take `CONTAINER_ENGINE=podman`.
+submission and a restart included; `docker/test-sandbox.sh <image>` runs the judge's tests and its
+hostile corpus inside it. Both also take `CONTAINER_ENGINE=podman`.
 
 ## The `package` workflow
 

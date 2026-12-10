@@ -1,8 +1,7 @@
 //! What the child does between `fork` and `exec`: place its inherited descriptors, set its
 //! rlimits, leave the server's keyrings, and, in a container, drop to the run's uid and give up
-//! every capability. Also the
-//! other raw system calls of the sandbox: reaping with resource usage and killing a run's uid.
-//! The only unsafe code of the sandbox.
+//! every capability. Also the other raw system calls of the sandbox: reaping with resource usage
+//! and killing a run's uid. The only unsafe code of the sandbox.
 
 #![allow(unsafe_code)]
 

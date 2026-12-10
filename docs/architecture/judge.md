@@ -553,8 +553,8 @@ error. CI sets `full` after installing bubblewrap, lifting AppArmor's user-names
 starting a systemd user manager, so `CI passed` exercises every layer but the separate uid, which the
 `package` workflow covers.
 
-The separate uid runs only in a container. `docker/test-sandbox.sh <image>` runs these tests and the
-pipeline's inside a built [MoreCode image](desktop.md#the-docker-image), as its user with its
+The separate uid runs only in a container. `docker/test-sandbox.sh <image>` runs these tests, the hostile
+corpus and the pipeline's inside a built [MoreCode image](desktop.md#the-docker-image), as its user with its
 capabilities and as root; the `package` workflow does. To exercise the root case alone, build the
 tests and run the binary in a container with a recent glibc, the checkout mounted at the same path:
 
@@ -892,8 +892,9 @@ forks is `internal_error`).
 `scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
 3 s with the full sandbox). `MORECODE_HOSTILE=all` runs every mode the machine has, one run at a
 time (about 90 s); `MORECODE_HOSTILE_ONLY=<part of a name>` picks entries. The container mode runs
-only as root in a container, as under "Sandbox", "Tests", with the runtime copied to a path the run
-uids can reach:
+only in a container: `docker/test-sandbox.sh <image>` runs the corpus in the MoreCode image, and the
+`package` workflow does. To run it as root elsewhere, as under "Sandbox", "Tests", copy the runtime
+to a path the run uids can reach:
 
 ```sh
 bin=$(cargo test -p morecode-judge --test hostile --no-run 2>&1 | grep -o 'target/[^ )]*hostile-[0-9a-f]*')
