@@ -47,7 +47,13 @@ describe.skipIf(!present && !process.env.MORECODE_REQUIRE_SANDBOX)("a real serve
       data,
       log: join(root, "serve.log"),
       record: join(root, "record"),
-      env: { ...process.env, MORECODE_HOME: data },
+      // The starter pack alone, as in the Rust tests: a debug server reading every bundled pack
+      // takes seconds to start, and some tests start two.
+      env: {
+        ...process.env,
+        MORECODE_HOME: data,
+        MORECODE_PACKS: join(repository, "testdata/starter-only"),
+      },
     };
   });
 
