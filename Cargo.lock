@@ -294,6 +294,9 @@ name = "morecode"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "morecode-api",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
