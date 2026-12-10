@@ -18,7 +18,7 @@ and a test keeps it valid.
 
 ```
 <pack>/
-  pack.toml                    format, name, version, licence, sources
+  pack.toml                    format, name, version, licence, problem order, sources
   problems/<slug>/
     meta.toml                  title, difficulty, topics, signature, checker, limits, video
     problem.md                 the statement
@@ -31,7 +31,9 @@ and a test keeps it valid.
 ```
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
-pack's directory name equals its `name`; each problem's directory name is its slug.
+pack's directory name equals its `name`; each problem's directory name is its slug. Hidden entries
+(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/` and `tests/` are not part of
+the pack and are ignored.
 
 ### `pack.toml`
 
@@ -40,6 +42,7 @@ format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
 licence = "MIT"                # SPDX, for the pack's own content
+problems = ["two-sum"]         # optional: the display order, by slug
 
 [[sources]]                    # optional, one per upstream source; feeds NOTICE
 name = "Example tests"
@@ -47,6 +50,10 @@ url = "https://example.org/tests"
 licence = "MIT"
 provides = "tests"             # optional: what the pack took from it
 ```
+
+`problems` gives the order the pack's problems are shown in. Each entry is a problem of the pack
+(a directory under `problems/`), listed once. Problems it does not list come after the listed ones,
+sorted by slug; without it, every problem is sorted by slug.
 
 ### `meta.toml`
 
@@ -74,7 +81,8 @@ time_factor = 3.0                          # time limit = factor × the referenc
 memory_mb = 256
 ```
 
-Unknown keys are errors, so a typo cannot pass silently.
+Unknown keys are errors, so a typo cannot pass silently. That includes a key that belongs to another
+checker kind: `kind = "exact"` with `tolerance = 0.5` is an error.
 
 #### Types
 
@@ -85,21 +93,28 @@ return := value | None
 
 | Type | JSON in a case | Notes |
 |---|---|---|
-| `int` | `3` | 64-bit signed; a float is refused |
+| `int` | `3` | 64-bit signed, −9223372036854775808 to 9223372036854775807; a float is refused, and an integer outside that range is an error that names the range |
 | `float` | `2.5` | finite; an integer reads as a float; written back as `2.0`, never `2` |
 | `bool` | `true` | |
 | `str` | `"abc"` | |
 | `list[T]` | `[…]` | nests: `list[list[int]]`, `list[ListNode]` |
 | `ListNode` | `[1, 2, 3]` | the values from head to tail; `[]` is `None` |
-| `TreeNode` | `[1, null, 2, 3]` | level order, `null` for a missing child; `[]` is `None` |
+| `TreeNode` | `[1, null, 2, 3]` | level order, `null` for a missing child; `[]` is `None`; trailing `null`s are dropped |
 | `None` | | return type only, for in-place methods |
 
 A tree's root cannot be `null`, and a missing node has no children written: every present node opens
 two child slots, every entry fills one, and an entry with no open slot is an error. Trailing `null`s
-are allowed and kept as written.
+are allowed and dropped on reading, before that check: `[1, null, null, null]` is the tree `[1]`.
 
-Writing a value and reading it back gives the same value, and the same JSON (a property test covers
-every type; floats keep every bit).
+**Canonical form.** A value may be written more than one way; it has one canonical form, which is
+what `Value::encode` writes and what `pack::load` stores:
+
+- a `float` has a fractional part or an exponent: `[1, 2]` as `list[float]` is `[1.0, 2.0]`;
+- a `TreeNode` has no trailing `null`s: `[1, 2, null]` is `[1, 2]`.
+
+So a harness's output can be compared with a stored `expected` as JSON. Reading any spelling and
+writing it gives the canonical form, and writing a value and reading it back gives the same value
+and the same canonical JSON (property tests cover both, for every type; floats keep every bit).
 
 #### Checkers
 
@@ -110,9 +125,10 @@ every type; floats keep every bit).
 | `unordered-nested` | | each inner list sorted, then the same multiset | a `list[list[T]]` return |
 | `float` | `tolerance` (default `1e-5`), `relative` (default `false`) | floats within `tolerance` (absolute), or within `tolerance × abs(expected)` when `relative`; the rest exactly | a return containing `float` |
 | `in-place` | `arg` | the named argument after the call, exactly | `returns = "None"` |
-| `custom` | | `check.py` decides | a `check.py` |
+| `custom` | | `check.py` decides | a `check.py`; any return type, `None` included |
 
-A `None` return needs `in-place` or `custom`. `check.py` exists exactly when the checker is `custom`.
+Each kind takes only the keys in its row. A `None` return needs `in-place` or `custom`. `check.py`
+exists exactly when the checker is `custom`.
 How each checker compares is the judge's (`docs/architecture/judge.md`); the format only names it.
 
 ### `tests/NNN.json`
@@ -121,10 +137,14 @@ How each checker compares is the judge's (`docs/architecture/judge.md`); the for
 {"args": [[3, 8, 11, 4], 7], "expected": [0, 3]}
 ```
 
-- Named `001.json`, `002.json`, … numbered from 1 without gaps (`1000.json` after `999.json`).
+- Named `001.json`, `002.json`, … numbered from 1 without gaps (`1000.json` after `999.json`); the
+  numbers are compared as numbers, and `000.json` is an error. A file that is named right but does
+  not parse is reported as such, not also as a gap.
 - `args` has one value per parameter, in order, each of its parameter's type.
 - `expected` is of the return type; with `in-place`, of the named argument's type (its value after
   the call); with `custom`, any JSON, given to `check.py` as is.
+- `pack::load` stores each case in canonical form (`Case::canonical`): `args` and `expected` are
+  re-encoded, except `expected` under `custom`, which stays exactly as written.
 
 ### Markdown and Python files
 
@@ -133,11 +153,29 @@ How each checker compares is the judge's (`docs/architecture/judge.md`); the for
   block with `Input:` and `Output:`, an optional explanation), then `## Constraints` as a list.
 - **`hints.md`**: `## Hint 1`, `## Hint 2`, … numbered from 1 without gaps, each with a non-empty
   Markdown body. Nothing but blank lines before the first; no other level-2 heading (use `###`
-  inside a hint). Headings inside fenced code are ignored.
+  inside a hint).
+- In both, headings inside fenced code are ignored. Fences follow CommonMark: a run of three or more
+  backticks or tildes, closed only by a run of the same character at least as long, so a
+  ```` ```` ```` block can show a ```` ``` ```` fence. A UTF-8 byte order mark at the start of a file
+  is ignored.
 - **`solution.md`**: the solution article, non-empty; level-2 headings per approach.
-- **`reference.py`** and **`starter.py`**: each defines `class <class>` with `def <method>(`. The
-  check is textual; nothing is run.
-- **`check.py`**: the custom checker (its protocol belongs to the checkers issue).
+- **`reference.py`** and **`starter.py`**: each defines `class <class>` with `def <method>(`
+  (whitespace is allowed before `:`, `(` and the method's `(`). The check is textual; nothing is run.
+- **`check.py`**: the custom checker, for problems no fixed comparison fits (Remove Duplicates
+  returns `k` and changes `nums` in place; both matter). For each case, it receives:
+
+  | Input | What |
+  |---|---|
+  | the original arguments | the case's `args`, before the call |
+  | the arguments after the call | the same arguments after the method ran, so in-place changes show |
+  | the return value | what the method returned, of any return type; `None` when it returns nothing |
+  | `expected` | the case's `expected`, as written (any JSON) |
+
+  and returns pass or fail, with an optional message shown on failure. Arguments and the return
+  value are Python values of the signature's types (`ListNode` and `TreeNode` as linked nodes);
+  `expected` is its JSON as plain Python (lists, dicts, numbers, strings, `None`). How `check.py` is
+  called, sandboxed and timed belongs to the judge's checkers issue; the format fixes only these
+  inputs and this result.
 
 ### Example: the whole `two-sum` problem
 
@@ -222,7 +260,9 @@ class Solution:
 ### Validation
 
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
-path; each `Diagnostic` has a `path` relative to the pack and a one-line `reason`:
+path; each `Diagnostic` has a `path` relative to the pack and a one-line `reason`. Within a case
+file, each argument and `expected` that does not match its type is a finding of its own, at the
+first place in that value where it goes wrong:
 
 ```
 pack.toml: name `example` differs from the pack's directory name `other`
@@ -232,8 +272,8 @@ problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums,
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
 ```
 
-`pack::load(dir)` returns the whole `Pack` (manifest and problems sorted by slug, with hints split
-and cases read) or the same list of diagnostics.
+`pack::load(dir)` returns the whole `Pack` (the manifest, and the problems in the pack's order, with
+hints split and cases read in canonical form) or the same list of diagnostics.
 
 ### Public API (`morecode_judge::pack`)
 
@@ -244,6 +284,6 @@ and cases read) or the same list of diagnostics.
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
-| `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature |
+| `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
 | `parse_hints`, `statement_errors`, `defines_method` | the Markdown and Python conventions |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |
