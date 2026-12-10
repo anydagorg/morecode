@@ -5,8 +5,8 @@ import { type Image, image } from "./image.ts";
 
 describe("the AppImage's keepalive descriptors", () => {
   const images: Image[] = [];
-  const mount = async (writing?: string) => {
-    const mounted = await image(writing);
+  const mount = async () => {
+    const mounted = await image();
     images.push(mounted);
     return mounted;
   };
@@ -17,7 +17,7 @@ describe("the AppImage's keepalive descriptors", () => {
 
   it("are the reading ends of the pipes its runtime writes to, and no other's", async () => {
     const ours = await mount();
-    const other = await mount("cat /dev/zero");
+    const other = await mount();
     expect(keepalives({ APPIMAGE: ours.exe })).toEqual([ours.fd]);
     expect(keepalives({ APPIMAGE: other.exe })).toEqual([other.fd]);
   });

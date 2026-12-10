@@ -2,8 +2,18 @@
  * An AppImage's keepalive without FUSE: a program that writes to a pipe for as long as somebody can
  * read it, as the runtime does, and the reading end of that pipe in this process.
  */
-import { spawn } from "node:child_process";
-import { closeSync, openSync, readlinkSync } from "node:fs";
+import { execFileSync, spawn } from "node:child_process";
+import {
+  closeSync,
+  copyFileSync,
+  mkdtempSync,
+  openSync,
+  readlinkSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { expect } from "vitest";
 
 export interface Image {
@@ -30,20 +40,24 @@ const link = (path: string) => {
   }
 };
 
-export async function image(writing = "yes"): Promise<Image> {
-  // `sleep` holds the reading end until this process has opened its own.
-  const holder = spawn(
-    "/bin/bash",
-    ["-c", `exec sleep 60 < <(echo $BASHPID >&2; exec ${writing} 2>/dev/null)`],
-    { stdio: ["ignore", "ignore", "pipe"] },
+export async function image(): Promise<Image> {
+  // A copy of its own, so that no two images are the same file, even where `yes` is one name of a
+  // program with many.
+  const folder = realpathSync(mkdtempSync(join(tmpdir(), "morecode-image-")));
+  const file = join(folder, "yes");
+  copyFileSync(
+    execFileSync("/bin/sh", ["-c", "command -v yes"], { encoding: "utf8" }).trim(),
+    file,
   );
+  // `sleep` holds the reading end until this process has opened its own.
+  const script = 'exec sleep 60 < <(echo $BASHPID >&2; exec "$0" 2>/dev/null)';
+  const holder = spawn("/bin/bash", ["-c", script, file], { stdio: ["ignore", "ignore", "pipe"] });
   const writer = await new Promise<number>((done) =>
     holder.stderr.once("data", (said) => done(Number(said))),
   );
   const exe = () => link(`/proc/${writer}/exe`);
   await expect.poll(() => link(`/proc/${holder.pid}/fd/0`)).toMatch(/^pipe:/);
-  await expect.poll(exe).not.toMatch(/\/bash$/);
-  const running = exe();
+  await expect.poll(exe).toBe(file);
   const fd = openSync(`/proc/${holder.pid}/fd/0`, "r");
   let open = true;
   const release = () => {
@@ -53,11 +67,11 @@ export async function image(writing = "yes"): Promise<Image> {
     holder.kill("SIGKILL");
   };
   return {
-    exe: running,
+    exe: file,
     pipe: link(`/proc/self/fd/${fd}`),
     fd,
     writer,
-    mounted: () => exe() === running,
+    mounted: () => exe() === file,
     release,
     remove() {
       release();
@@ -66,6 +80,7 @@ export async function image(writing = "yes"): Promise<Image> {
       } catch {
         // It ended when its last reader did.
       }
+      rmSync(folder, { recursive: true, force: true });
     },
   };
 }
