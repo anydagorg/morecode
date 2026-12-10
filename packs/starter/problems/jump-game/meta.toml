@@ -1,0 +1,10 @@
+title = "Jump Game"
+difficulty = "Medium"
+topics = ["Greedy"]
+
+[signature]
+method = "canJump"
+returns = "bool"
+params = [
+  { name = "nums", type = "list[int]" },
+]

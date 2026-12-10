@@ -1,0 +1,10 @@
+title = "Climbing Stairs"
+difficulty = "Easy"
+topics = ["1-D Dynamic Programming"]
+
+[signature]
+method = "climbStairs"
+returns = "int"
+params = [
+  { name = "n", type = "int" },
+]

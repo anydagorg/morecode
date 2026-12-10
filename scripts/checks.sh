@@ -17,6 +17,15 @@ step cargo clippy --workspace --all-targets --locked -- -D warnings
 step cargo test --workspace --locked
 step scripts/test-fetch-runtime.sh
 
+# The starter pack's Python runs under the bundled Python, never the host's.
+python=runtime/python/bin/python3
+[ -x "$python" ] || {
+  echo 'checks: no bundled Python; run scripts/fetch-runtime.sh' >&2
+  exit 1
+}
+step "$python" -I -B scripts/test_starter_tools.py
+step "$python" -I -B scripts/check-starter.py # temporary, until the judge runs packs (#9)
+
 cd ui
 [ -d node_modules ] || step npm ci
 step npm run lint

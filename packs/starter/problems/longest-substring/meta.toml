@@ -1,0 +1,10 @@
+title = "Longest Substring Without Repeating Characters"
+difficulty = "Medium"
+topics = ["Sliding Window"]
+
+[signature]
+method = "lengthOfLongestSubstring"
+returns = "int"
+params = [
+  { name = "s", type = "str" },
+]

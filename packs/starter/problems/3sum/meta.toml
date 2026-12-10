@@ -1,0 +1,13 @@
+title = "3Sum"
+difficulty = "Medium"
+topics = ["Two Pointers"]
+
+[signature]
+method = "threeSum"
+returns = "list[list[int]]"
+params = [
+  { name = "nums", type = "list[int]" },
+]
+
+[checker]
+kind = "unordered-nested"

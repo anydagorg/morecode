@@ -1,0 +1,14 @@
+title = "Sort Colors"
+difficulty = "Medium"
+topics = ["Arrays & Hashing"]
+
+[signature]
+method = "sortColors"
+returns = "None"
+params = [
+  { name = "nums", type = "list[int]" },
+]
+
+[checker]
+kind = "in-place"
+arg = "nums"
