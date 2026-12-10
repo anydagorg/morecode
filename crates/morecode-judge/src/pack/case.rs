@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
-use super::meta::Meta;
+use super::meta::{Meta, Signature};
 use super::value::Value;
 
 /// One case file as JSON, before it is checked against a signature.
@@ -15,6 +15,39 @@ pub struct Case {
     /// The expected return value; for `in-place`, the argument's value after the call; for
     /// `custom`, any JSON that `check.py` understands.
     pub expected: Json,
+}
+
+impl Signature {
+    /// Checks `args` against the parameters and reads them: one value per parameter, in order.
+    ///
+    /// On failure, returns every finding: a wrong number of arguments, or each argument (by index
+    /// and name) that does not match its type, at the first place in it where it goes wrong.
+    pub fn decode_args(&self, args: &[Json]) -> Result<Vec<Value>, Vec<String>> {
+        let params = &self.params;
+        if args.len() != params.len() {
+            let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
+            return Err(vec![format!(
+                "has {} argument{} but the signature takes {} ({})",
+                args.len(),
+                if args.len() == 1 { "" } else { "s" },
+                params.len(),
+                names.join(", ")
+            )]);
+        }
+        let mut values = Vec::with_capacity(params.len());
+        let mut errors = Vec::new();
+        for (i, (param, json)) in params.iter().zip(args).enumerate() {
+            match Value::decode(&param.ty, json) {
+                Ok(value) => values.push(value),
+                Err(e) => errors.push(format!("args[{i}] (`{}`, {}): {e}", param.name, param.ty)),
+            }
+        }
+        if errors.is_empty() {
+            Ok(values)
+        } else {
+            Err(errors)
+        }
+    }
 }
 
 /// A case whose values have been checked against the signature.
@@ -39,28 +72,10 @@ impl Case {
     /// index and name) and the `expected` value that does not match its type, each at the first
     /// place in that value where it goes wrong.
     pub fn decode(&self, meta: &Meta) -> Result<TypedCase, Vec<String>> {
-        let mut errors = Vec::new();
-        let params = &meta.signature.params;
-        let mut args = Vec::with_capacity(params.len());
-        if self.args.len() != params.len() {
-            let names: Vec<&str> = params.iter().map(|p| p.name.as_str()).collect();
-            errors.push(format!(
-                "has {} argument{} but the signature takes {} ({})",
-                self.args.len(),
-                if self.args.len() == 1 { "" } else { "s" },
-                params.len(),
-                names.join(", ")
-            ));
-        } else {
-            for (i, (param, json)) in params.iter().zip(&self.args).enumerate() {
-                match Value::decode(&param.ty, json) {
-                    Ok(value) => args.push(value),
-                    Err(e) => {
-                        errors.push(format!("args[{i}] (`{}`, {}): {e}", param.name, param.ty))
-                    }
-                }
-            }
-        }
+        let (args, mut errors) = match meta.signature.decode_args(&self.args) {
+            Ok(args) => (args, Vec::new()),
+            Err(errors) => (Vec::new(), errors),
+        };
         let expected = match meta.expected_type() {
             None => None,
             Some(ty) => match Value::decode(ty, &self.expected) {
