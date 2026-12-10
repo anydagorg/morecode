@@ -1,5 +1,5 @@
 import { List, Search, Star } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -176,6 +176,9 @@ function ProblemList({ loaded }: { loaded: readonly Problem[] }) {
 /**
  * `/` goes to the search field. Up and down move through the rows, and Enter opens the focused one
  * (it is a link) or, from the search field, the first one.
+ *
+ * The listener is attached in a layout effect, not a passive one: a passive effect can run after
+ * the rows are already drawn, and a key pressed in that gap was dropped.
  */
 function useListKeys(
   searchBox: React.RefObject<HTMLInputElement | null>,
@@ -183,7 +186,7 @@ function useListKeys(
   found: readonly Problem[],
 ) {
   const navigate = useNavigate();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
