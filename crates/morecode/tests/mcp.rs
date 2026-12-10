@@ -326,6 +326,7 @@ fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
     assert!(problem["starter"].as_str().unwrap().contains("def merge"));
     assert_eq!(problem.get("hints"), None);
     assert_eq!(problem.get("solution"), None);
+    assert_eq!(problem.get("images"), None);
 
     let judged = mcp.ok(
         "submit_solution",

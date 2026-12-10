@@ -180,6 +180,35 @@ async fn a_new_problem_comes_from_a_template_and_is_listed_at_once() {
 }
 
 #[tokio::test]
+async fn a_problem_comes_with_the_images_of_its_pack() {
+    let Some(server) = server() else { return };
+    assert_eq!(
+        server.read("/api/problems/two-sum").await["images"],
+        json!({})
+    );
+    server.post("/api/problems", json!({"slug": "drawn"})).await;
+    let problem = server.data.path().join("packs/local/problems/drawn");
+    fs::write(problem.join("tree.png"), b"png").unwrap();
+    fs::write(problem.join("walk.svg"), b"<svg/>").unwrap();
+    fs::write(problem.join("problem.md"), "A tree: ![tree](tree.png)\n").unwrap();
+    fs::write(problem.join("solution.md"), "![walk](./walk.svg)\n").unwrap();
+
+    let read = server.read("/api/problems/drawn").await;
+    assert_eq!(read["statement"], "A tree: ![tree](tree.png)\n");
+    assert_eq!(
+        read["images"],
+        json!({
+            "tree.png": "data:image/png;base64,cG5n",
+            "./walk.svg": "data:image/svg+xml;base64,PHN2Zy8+",
+        })
+    );
+
+    fs::remove_file(problem.join("tree.png")).unwrap();
+    let answer = server.get("/api/problems/drawn").await;
+    assert_eq!(answer.code(), "problem_unloadable", "{}", answer.text);
+}
+
+#[tokio::test]
 async fn a_pack_is_checked() {
     let Some(server) = server() else { return };
     let check = |path: String| server.post("/api/packs/check", json!({"path": path}));

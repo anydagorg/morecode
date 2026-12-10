@@ -1,0 +1,13 @@
+title = "Word Ladder"
+difficulty = "Hard"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=h9iTnkgv05E"
+
+[signature]
+method = "ladderLength"
+returns = "int"
+params = [
+  { name = "beginWord", type = "str" },
+  { name = "endWord", type = "str" },
+  { name = "wordList", type = "list[str]" },
+]

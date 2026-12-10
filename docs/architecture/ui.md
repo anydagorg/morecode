@@ -66,7 +66,8 @@ problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/draf
 - **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
   [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
-  an image online is a link, any other shows its alternative text. Web links open outside the app;
+  whether written in the text or one of the [pack's](content.md#images), found by its path in the
+  problem's `images`. An image online is a link, any other shows its alternative text. Web links open outside the app;
   links within the text do nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
 - **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state, the

@@ -38,9 +38,10 @@ scripts/                checks.sh, fetch-runtime, release helpers
 
 ## Waves
 
-1. **Solve** (this milestone): the whole solve loop over the starter pack, from the app, the CLI and
-   MCP; AppImage, .deb and Docker. Ends with a local test and the `v0.1.0` release.
-2. **Learn**: the roadmap graph, problem sets, wiki, design-problem format, bulk import.
+1. **Solve** (done): the whole solve loop over the starter pack, from the app, the CLI and MCP;
+   AppImage, .deb and Docker. Ended with a local test of the script below; no release.
+2. **Learn** (this milestone): the roadmap graph, problem sets, wiki, design-problem format, bulk
+   import. Ends with a local test of the wave 1 and wave 2 features and the first release, `v0.1.0`.
 3. **Author**: the problem editor, generators, pack import and export, the theme editor.
 4. **Share**: more languages, self-hosting with accounts, multiplayer, the AnyDag module.
 

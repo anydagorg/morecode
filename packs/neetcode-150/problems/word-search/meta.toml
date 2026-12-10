@@ -1,0 +1,12 @@
+title = "Word Search"
+difficulty = "Medium"
+topics = ["Backtracking"]
+video = "https://www.youtube.com/watch?v=pfiQ_PS1g8E"
+
+[signature]
+method = "exist"
+returns = "bool"
+params = [
+  { name = "board", type = "list[list[str]]" },
+  { name = "word", type = "str" },
+]

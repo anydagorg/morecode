@@ -1,0 +1,1 @@
+{"args": ["levelrefer"], "expected": [["l", "e", "v", "e", "l", "r", "e", "f", "e", "r"], ["l", "e", "v", "e", "l", "r", "efe", "r"], ["l", "e", "v", "e", "l", "refer"], ["l", "eve", "l", "r", "e", "f", "e", "r"], ["l", "eve", "l", "r", "efe", "r"], ["l", "eve", "l", "refer"], ["level", "r", "e", "f", "e", "r"], ["level", "r", "efe", "r"], ["level", "refer"]]}

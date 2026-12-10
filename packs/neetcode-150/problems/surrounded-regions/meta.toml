@@ -1,0 +1,15 @@
+title = "Surrounded Regions"
+difficulty = "Medium"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=9z2BunfoZ5Y"
+
+[signature]
+method = "solve"
+returns = "None"
+params = [
+  { name = "board", type = "list[list[str]]" },
+]
+
+[checker]
+kind = "in-place"
+arg = "board"

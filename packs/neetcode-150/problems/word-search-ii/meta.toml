@@ -1,0 +1,15 @@
+title = "Word Search II"
+difficulty = "Hard"
+topics = ["Tries"]
+video = "https://www.youtube.com/watch?v=asbcE9mZz_U"
+
+[signature]
+method = "findWords"
+returns = "list[str]"
+params = [
+  { name = "board", type = "list[list[str]]" },
+  { name = "words", type = "list[str]" },
+]
+
+[checker]
+kind = "unordered"

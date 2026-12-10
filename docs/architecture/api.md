@@ -78,6 +78,10 @@ at `/api/openapi.json`. What is worth saying beyond it:
 
 - `GET /api/problems`: repeat `difficulty`, `topic` or `status` to allow any of several. Status is
   `todo` (not started), `attempted` or `solved`.
+- `GET /api/problems/{slug}`: `statement`, `hints` and `solution` are the pack's Markdown unchanged,
+  and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
+  `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
+  `morecode://` alike, behind the token, with nothing more to fetch.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.

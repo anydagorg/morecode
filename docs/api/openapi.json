@@ -1976,7 +1976,8 @@
               "hints",
               "solution",
               "starter",
-              "examples"
+              "examples",
+              "images"
             ],
             "properties": {
               "checker": {
@@ -1994,6 +1995,16 @@
                   "type": "string"
                 },
                 "description": "Markdown, in order."
+              },
+              "images": {
+                "type": "object",
+                "description": "The pack images the statement, hints and solution show, each a `data:` URL, by the path as\nthe Markdown writes it.",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
               },
               "limits": {
                 "$ref": "#/components/schemas/ProblemLimits"

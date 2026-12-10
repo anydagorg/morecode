@@ -7,6 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::case::Case;
+use super::image::{image_references, locate_image};
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
@@ -351,6 +352,10 @@ impl Loader<'_> {
             self.report(&solution_path, "is empty");
         }
 
+        self.images(dir, &statement_path, statement.as_deref());
+        self.images(dir, &hints_path, hints.iter().flatten().map(String::as_str));
+        self.images(dir, &solution_path, solution.as_deref());
+
         let python = |loader: &mut Self, file: &str| {
             let path = dir.join(file);
             let source = loader.read(&path)?;
@@ -412,6 +417,17 @@ impl Loader<'_> {
             check,
             cases: cases?,
         })
+    }
+
+    /// Reports every image of `file`'s Markdown that the problem in `dir` cannot show. `texts` are
+    /// the pieces of the file that are rendered each on its own.
+    fn images<'t>(&mut self, dir: &Path, file: &Path, texts: impl IntoIterator<Item = &'t str>) {
+        let references: BTreeSet<String> = texts.into_iter().flat_map(image_references).collect();
+        for reference in references {
+            if let Err(reason) = locate_image(&self.root.join(dir), &reference) {
+                self.report(file, format!("image `{reference}`: {reason}"));
+            }
+        }
     }
 
     /// Reads `tests/`: `001.json`, `002.json`, … numbered from 1 without gaps.

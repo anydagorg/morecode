@@ -1,0 +1,12 @@
+title = "Permutation in String"
+difficulty = "Medium"
+topics = ["Sliding Window"]
+video = "https://www.youtube.com/watch?v=UbyhOgBN834"
+
+[signature]
+method = "checkInclusion"
+returns = "bool"
+params = [
+  { name = "s1", type = "str" },
+  { name = "s2", type = "str" },
+]

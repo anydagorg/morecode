@@ -177,7 +177,8 @@ another.
   `output`, `message`, `stdout` and `stderr` over 2000 bytes keep their start and end, with the whole
   length in between; so do `finished`'s `error`, `stdout` and `stderr`. Code is never cut.
 - `get_problem` leaves out the hints and the solution article unless asked, so an agent can coach
-  without spoiling.
+  without spoiling. It always leaves out `images`: base64 an agent cannot look at, whose
+  alternative text is in the Markdown.
 - `get_progress` lists only the problems started, starred or timed; the counts cover all.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
