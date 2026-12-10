@@ -1,5 +1,6 @@
 //! Reading a whole pack from disk, and validating it on the way.
 
+use std::collections::BTreeSet;
 use std::fmt;
 use std::fs;
 use std::io;
@@ -59,7 +60,9 @@ pub struct Problem {
     /// `check.py`, present exactly when the checker is `custom`.
     pub check: Option<String>,
     /// The cases in order: `cases[i]` is `tests/` [`case_file_name`]`(i + 1)`. Every case has
-    /// been checked against the signature.
+    /// been checked against the signature and is in canonical form ([`Case::canonical`]): floats
+    /// have a fractional part and trees have no trailing `null`s, whatever the file wrote; under
+    /// the `custom` checker, `expected` is as written.
     pub cases: Vec<Case>,
 }
 
@@ -144,7 +147,8 @@ impl Loader<'_> {
         }
     }
 
-    /// The sorted entry names of a required directory.
+    /// The sorted entry names of a required directory, leaving out hidden entries (a name that
+    /// starts with `.`, such as `.DS_Store`), which are not part of the pack.
     fn list(&mut self, path: &Path) -> Option<Vec<String>> {
         let entries = match fs::read_dir(self.root.join(path)) {
             Ok(entries) => entries,
@@ -161,6 +165,7 @@ impl Loader<'_> {
         for entry in entries {
             match entry {
                 Ok(entry) => match entry.file_name().into_string() {
+                    Ok(name) if name.starts_with('.') => {}
                     Ok(name) => names.push(name),
                     Err(name) => self.report(&path.join(&name), "the file name is not valid UTF-8"),
                 },
@@ -345,9 +350,15 @@ impl Loader<'_> {
     }
 
     /// Reads `tests/`: `001.json`, `002.json`, … numbered from 1 without gaps.
+    ///
+    /// The numbers come from the file names, before any file is read, so a case that fails to
+    /// parse is reported for what it is and does not also leave a gap.
     fn cases(&mut self, dir: &Path, meta: Option<&Meta>) -> Option<Vec<Case>> {
         let names = self.list(dir)?;
-        let mut numbered = Vec::new();
+        let mut complete = true;
+        // Every number a case file claims, even when its name is not the canonical one.
+        let mut numbers = BTreeSet::new();
+        let mut files = Vec::new();
         for name in names {
             let path = dir.join(&name);
             let number = name
@@ -359,16 +370,46 @@ impl Loader<'_> {
                     &path,
                     "not a case file; cases are named NNN.json (001.json, …)",
                 );
+                complete = false;
                 continue;
             };
+            if number == 0 {
+                self.report(&path, "case numbers start at 001");
+                complete = false;
+                continue;
+            }
+            numbers.insert(number);
             if name != case_file_name(number) {
                 self.report(
                     &path,
                     format!("case {number} should be named {}", case_file_name(number)),
                 );
+                complete = false;
                 continue;
             }
+            files.push((number, path));
+        }
+        if numbers.is_empty() {
+            self.report(dir, "has no cases");
+            return None;
+        }
+        // `numbers` is sorted numerically (`101` before `1000`): the first gap is the first number
+        // that is not its position.
+        if let Some(wanted) = (1..)
+            .zip(&numbers)
+            .find_map(|(i, &n)| (n != i).then_some(i))
+        {
+            self.report(
+                &dir.join(case_file_name(wanted)),
+                "missing; cases are numbered from 001 without gaps",
+            );
+            complete = false;
+        }
+        files.sort();
+        let mut cases = Vec::with_capacity(files.len());
+        for (_, path) in files {
             let Some(text) = self.read(&path) else {
+                complete = false;
                 continue;
             };
             let case = match Case::parse(&text) {
@@ -378,33 +419,25 @@ impl Loader<'_> {
                         &path,
                         format!("not a case ({{\"args\": [...], \"expected\": ...}}): {e}"),
                     );
+                    complete = false;
                     continue;
                 }
             };
-            if let Some(meta) = meta
-                && let Err(reason) = case.decode(meta)
-            {
-                self.report(&path, reason);
+            let Some(meta) = meta else {
+                complete = false;
+                continue;
+            };
+            match case.canonical(meta) {
+                Ok(case) => cases.push(case),
+                Err(reasons) => {
+                    for reason in reasons {
+                        self.report(&path, reason);
+                    }
+                    complete = false;
+                }
             }
-            numbered.push((number, case));
         }
-        if numbered.is_empty() {
-            self.report(dir, "has no cases");
-            return None;
-        }
-        let mut cases = Vec::with_capacity(numbered.len());
-        for (number, case) in numbered {
-            let wanted = cases.len() as u32 + 1;
-            if number != wanted {
-                self.report(
-                    &dir.join(case_file_name(wanted)),
-                    "missing; cases are numbered from 001 without gaps",
-                );
-                return None;
-            }
-            cases.push(case);
-        }
-        Some(cases)
+        complete.then_some(cases)
     }
 }
 

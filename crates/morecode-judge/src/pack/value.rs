@@ -1,8 +1,10 @@
 //! Typed case values: the JSON in a case file, checked against a [`ValueType`].
 //!
-//! [`Value::decode`] reads JSON as a given type and [`Value::encode`] writes it back. For every
-//! value, `decode(ty, encode(v)) == v` and `encode(decode(ty, json)) == json` when `json` came from
-//! `encode`.
+//! [`Value::decode`] reads JSON as a given type and [`Value::encode`] writes it back in canonical
+//! form. For every value, `decode(ty, encode(v)) == v`, and `encode(decode(ty, json)) == json` when
+//! `json` is canonical (it came from `encode`). Two spellings of one value have one canonical form:
+//! a `float` is written with a fractional part (`[1, 2]` as `list[float]` is `[1.0, 2.0]`), and a
+//! `TreeNode` has no trailing `null`s (`[1, 2, null]` is `[1, 2]`).
 
 use std::fmt;
 
@@ -28,7 +30,7 @@ pub enum Value {
     /// A `TreeNode` in level order, `None` for a missing child. Empty is `None`.
     ///
     /// Valid when the root is present and every entry has a parent slot: missing nodes have no
-    /// children written. Trailing `None`s are allowed and kept.
+    /// children written. A decoded tree has no trailing `None`s: they are dropped on reading.
     TreeNode(Vec<Option<i64>>),
 }
 
@@ -83,11 +85,23 @@ fn mismatch(ty: &ValueType, json: &Json) -> DecodeError {
     DecodeError::new(format!("expected {ty}, found {}", kind(json)))
 }
 
+/// `2^63`: the first integer past `i64::MAX`, exactly representable as an `f64`.
+const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
+
 fn decode_int(json: &Json) -> Result<i64, DecodeError> {
     match json {
         Json::Number(n) => n.as_i64().ok_or_else(|| {
-            if n.is_u64() {
-                DecodeError::new(format!("{n} does not fit in a 64-bit int"))
+            // An integer literal past `u64` reaches us as an `f64`; one with no fractional part
+            // and outside the `i64` range was meant as an integer, so name the range.
+            let too_big = n.is_u64()
+                || n.as_f64()
+                    .is_some_and(|x| x.fract() == 0.0 && x.abs() >= TWO_POW_63);
+            if too_big {
+                DecodeError::new(format!(
+                    "{n} is outside the 64-bit int range ({} to {})",
+                    i64::MIN,
+                    i64::MAX
+                ))
             } else {
                 mismatch(&ValueType::Int, json)
             }
@@ -105,7 +119,8 @@ fn array<'a>(ty: &ValueType, json: &'a Json) -> Result<&'a [Json], DecodeError> 
 impl Value {
     /// Reads `json` as a value of type `ty`.
     ///
-    /// A `float` accepts a JSON integer (`2` reads as `2.0`); an `int` does not accept a float.
+    /// A `float` accepts a JSON integer (`2` reads as `2.0`); an `int` does not accept a float, nor
+    /// an integer outside the 64-bit range. A `TreeNode`'s trailing `null`s are dropped.
     pub fn decode(ty: &ValueType, json: &Json) -> Result<Value, DecodeError> {
         match ty {
             ValueType::Int => decode_int(json).map(Value::Int),
@@ -135,7 +150,7 @@ impl Value {
                 .collect::<Result<_, _>>()
                 .map(Value::ListNode),
             ValueType::TreeNode => {
-                let nodes = array(ty, json)?
+                let mut nodes = array(ty, json)?
                     .iter()
                     .enumerate()
                     .map(|(i, j)| match j {
@@ -143,13 +158,21 @@ impl Value {
                         _ => decode_int(j).map(Some).map_err(|e| e.inside(i)),
                     })
                     .collect::<Result<Vec<_>, _>>()?;
+                if let Some(None) = nodes.first() {
+                    return Err(DecodeError::new(
+                        "a tree's root cannot be null; write [] for an empty tree",
+                    ));
+                }
+                while let Some(None) = nodes.last() {
+                    nodes.pop();
+                }
                 check_level_order(&nodes)?;
                 Ok(Value::TreeNode(nodes))
             }
         }
     }
 
-    /// Writes this value as JSON.
+    /// Writes this value as canonical JSON.
     ///
     /// A `float` is written with a fractional part or exponent (`2.0`, never `2`), so it reads back
     /// as a float.
@@ -171,16 +194,11 @@ impl Value {
     }
 }
 
-/// Checks a level-order tree: a present root, and no entry without a parent slot.
+/// Checks a level-order tree with a present root: no entry without a parent slot.
 ///
 /// Every present node opens two child slots; every entry fills one. An entry with no open slot
 /// would be the child of a missing node.
 fn check_level_order(nodes: &[Option<i64>]) -> Result<(), DecodeError> {
-    if let Some(None) = nodes.first() {
-        return Err(DecodeError::new(
-            "a tree's root cannot be null; write [] for an empty tree",
-        ));
-    }
     let mut open_slots: usize = 1;
     for (i, node) in nodes.iter().enumerate() {
         if open_slots == 0 {
@@ -233,8 +251,38 @@ mod tests {
 
     #[test]
     fn int_out_of_range_is_named() {
+        let range = "outside the 64-bit int range (-9223372036854775808 to 9223372036854775807)";
         let err = decode("int", json!(u64::MAX)).unwrap_err();
-        assert!(err.reason.contains("does not fit"), "{err}");
+        assert!(err.reason.contains(range), "{err}");
+        // Past u64, serde_json reads an integer literal as a float: still name the range.
+        for text in [
+            "100000000000000000000",
+            "-9223372036854775809",
+            "[100000000000000000000]",
+        ] {
+            let json: Json = serde_json::from_str(text).unwrap();
+            let ty = if text.starts_with('[') {
+                "ListNode"
+            } else {
+                "int"
+            };
+            let err = decode(ty, json).unwrap_err();
+            assert!(err.reason.contains(range), "{text}: {err}");
+        }
+        assert_eq!(
+            decode("int", json!(2.5)).unwrap_err().reason,
+            "expected int, found a float"
+        );
+        assert_eq!(decode("int", json!(i64::MIN)), Ok(Value::Int(i64::MIN)));
+    }
+
+    #[test]
+    fn values_read_into_their_canonical_form() {
+        let floats = decode("list[float]", json!([1, 2])).unwrap();
+        assert_eq!(floats.encode().to_string(), "[1.0,2.0]");
+        let tree = decode("TreeNode", json!([1, 2, null])).unwrap();
+        assert_eq!(tree, Value::TreeNode(vec![Some(1), Some(2)]));
+        assert_eq!(tree.encode(), json!([1, 2]));
     }
 
     #[test]
@@ -244,12 +292,21 @@ mod tests {
             Ok(Value::TreeNode(vec![Some(1), None, Some(2), Some(3)]))
         );
         assert_eq!(decode("TreeNode", json!([])), Ok(Value::TreeNode(vec![])));
-        assert!(decode("TreeNode", json!([1, null, 2, null, null])).is_ok());
+        assert_eq!(
+            decode("TreeNode", json!([1, null, 2, null, null])),
+            Ok(Value::TreeNode(vec![Some(1), None, Some(2)]))
+        );
+        // Trailing nulls past the last open slot are dropped, not orphans.
+        assert_eq!(
+            decode("TreeNode", json!([1, null, null, null])),
+            Ok(Value::TreeNode(vec![Some(1)]))
+        );
     }
 
     #[test]
     fn trees_reject_a_null_root_and_orphans() {
         assert!(decode("TreeNode", json!([null])).is_err());
+        assert!(decode("TreeNode", json!([null, null])).is_err());
         let err = decode("TreeNode", json!([1, null, null, 2])).unwrap_err();
         assert_eq!(err.at, "[3]");
     }

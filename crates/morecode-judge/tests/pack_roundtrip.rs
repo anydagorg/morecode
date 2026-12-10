@@ -1,4 +1,5 @@
-//! Property tests: `meta.toml` and case values survive a write and a read unchanged.
+//! Property tests: `meta.toml` and case values survive a write and a read unchanged, and a case
+//! value's other spellings read as its canonical form.
 
 use morecode_judge::pack::{
     Checker, Difficulty, Limits, Meta, Param, ReturnType, Signature, Value, ValueType,
@@ -6,6 +7,7 @@ use morecode_judge::pack::{
 use proptest::collection::vec;
 use proptest::option;
 use proptest::prelude::*;
+use serde_json::Value as Json;
 
 fn finite_f64() -> impl Strategy<Value = f64> {
     any::<f64>().prop_filter("JSON and TOML values here are finite", |x| x.is_finite())
@@ -24,8 +26,8 @@ fn value_type() -> impl Strategy<Value = ValueType> {
     .prop_recursive(3, 16, 1, |inner| inner.prop_map(ValueType::list))
 }
 
-/// Turns any sequence into a valid level-order tree: a present root, and nothing past the last
-/// open child slot.
+/// Turns any sequence into a valid, canonical level-order tree: a present root, nothing past the
+/// last open child slot, and no trailing `None`.
 fn level_order(mut nodes: Vec<Option<i64>>) -> Vec<Option<i64>> {
     if let Some(root) = nodes.first_mut() {
         root.get_or_insert(0);
@@ -43,6 +45,9 @@ fn level_order(mut nodes: Vec<Option<i64>>) -> Vec<Option<i64>> {
         len += 1;
     }
     nodes.truncate(len);
+    while let Some(None) = nodes.last() {
+        nodes.pop();
+    }
     nodes
 }
 
@@ -65,6 +70,26 @@ fn typed_value() -> impl Strategy<Value = (ValueType, Value)> {
         let values = value_of(&ty);
         (Just(ty), values)
     })
+}
+
+/// Writes `json`, a canonical value of type `ty`, the other ways a pack author may: integral
+/// floats as integers, and trees with `extra` trailing `null`s.
+fn loosen(ty: &ValueType, json: &Json, extra: usize) -> Json {
+    match (ty, json) {
+        (ValueType::Float, Json::Number(n)) => match n.as_f64() {
+            Some(x) if x.fract() == 0.0 && x.abs() < 9e15 => Json::from(x as i64),
+            _ => json.clone(),
+        },
+        (ValueType::List(item), Json::Array(items)) => {
+            Json::Array(items.iter().map(|j| loosen(item, j, extra)).collect())
+        }
+        (ValueType::TreeNode, Json::Array(nodes)) if !nodes.is_empty() => {
+            let mut nodes = nodes.clone();
+            nodes.extend(std::iter::repeat_n(Json::Null, extra));
+            Json::Array(nodes)
+        }
+        _ => json.clone(),
+    }
 }
 
 fn identifier() -> impl Strategy<Value = String> {
@@ -144,6 +169,15 @@ proptest! {
         let parsed = Meta::parse(&text);
         prop_assert!(parsed.is_ok(), "{text}\n{parsed:?}");
         prop_assert_eq!(parsed.unwrap(), meta);
+    }
+
+    #[test]
+    fn other_spellings_read_as_the_canonical_value((ty, value) in typed_value(), extra in 1..4usize) {
+        let canonical = value.encode();
+        let loose = loosen(&ty, &canonical, extra);
+        let decoded = Value::decode(&ty, &loose);
+        prop_assert_eq!(decoded.as_ref(), Ok(&value), "{} as {}", loose, ty);
+        prop_assert_eq!(decoded.unwrap().encode(), canonical);
     }
 
     #[test]

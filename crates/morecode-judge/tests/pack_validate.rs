@@ -267,3 +267,121 @@ fn statements_hints_and_sources_are_checked() {
         ["examples lists case 9, but there are 3 cases"]
     );
 }
+
+#[test]
+fn case_numbers_sort_as_numbers() {
+    let (_tmp, dir) = copy_of_example();
+    let tests = dir.join("problems/two-sum/tests");
+    let case = fs::read_to_string(tests.join("001.json")).unwrap();
+    for n in 4..=1001 {
+        fs::write(tests.join(pack::case_file_name(n)), &case).unwrap();
+    }
+    let pack = pack::load(&dir).unwrap_or_else(|d| panic!("{d:#?}"));
+    assert_eq!(pack.problems[0].cases.len(), 1001);
+}
+
+#[test]
+fn a_broken_case_is_not_also_missing() {
+    let (_tmp, dir) = copy_of_example();
+    let tests = dir.join("problems/two-sum/tests");
+    fs::write(tests.join("001.json"), "{oops").unwrap();
+    fs::write(
+        tests.join("000.json"),
+        r#"{"args": [[1, 2], 3], "expected": [0, 1]}"#,
+    )
+    .unwrap();
+    // Misnamed, but it still claims number 4: no false gap after it either.
+    fs::write(tests.join("0004.json"), "{}").unwrap();
+    fs::write(
+        tests.join("005.json"),
+        r#"{"args": [[1, 2], 3], "expected": [0, 1]}"#,
+    )
+    .unwrap();
+
+    let diagnostics = pack::validate(&dir);
+    let broken = reasons_for(&diagnostics, "problems/two-sum/tests/001.json");
+    assert!(
+        broken.len() == 1 && broken[0].starts_with("not a case"),
+        "{diagnostics:#?}"
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/two-sum/tests/000.json"),
+        ["case numbers start at 001"]
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/two-sum/tests/0004.json"),
+        ["case 4 should be named 004.json"]
+    );
+    assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
+}
+
+#[test]
+fn every_bad_value_in_a_case_is_reported() {
+    let (_tmp, dir) = copy_of_example();
+    fs::write(
+        dir.join("problems/two-sum/tests/001.json"),
+        r#"{"args": [[1, "2"], "3"], "expected": 1.5}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems/two-sum/tests/001.json"),
+        [
+            "args[0] (`nums`, list[int]): at [1]: expected int, found a string",
+            "args[1] (`target`, int): expected int, found a string",
+            "expected (list[int]): expected list[int], found a float",
+        ]
+    );
+}
+
+#[test]
+fn hidden_files_are_not_part_of_the_pack() {
+    let (_tmp, dir) = copy_of_example();
+    fs::write(dir.join("problems/.DS_Store"), "x").unwrap();
+    fs::create_dir(dir.join("problems/.git")).unwrap();
+    fs::write(dir.join("problems/two-sum/tests/.DS_Store"), "x").unwrap();
+    fs::write(dir.join("problems/two-sum/tests/.001.json.swp"), "x").unwrap();
+    let diagnostics = pack::validate(&dir);
+    assert!(diagnostics.is_empty(), "{diagnostics:#?}");
+}
+
+#[test]
+fn loaded_cases_are_canonical() {
+    let (_tmp, dir) = copy_of_example();
+    let problem = dir.join("problems/two-sum");
+    edit(
+        &problem.join("meta.toml"),
+        r#"returns = "list[int]""#,
+        r#"returns = "list[float]""#,
+    );
+    edit(
+        &problem.join("meta.toml"),
+        r#"kind = "unordered""#,
+        r#"kind = "float""#,
+    );
+    edit(
+        &problem.join("meta.toml"),
+        r#"type = "list[int]""#,
+        r#"type = "TreeNode""#,
+    );
+    fs::write(
+        problem.join("tests/001.json"),
+        r#"{"args": [[3, 8, null, null, null], 7], "expected": [0, 3]}"#,
+    )
+    .unwrap();
+    let pack = pack::load(&dir).unwrap_or_else(|d| panic!("{d:#?}"));
+    let case = &pack.problems[0].cases[0];
+    assert_eq!(serde_json::to_string(&case.args).unwrap(), "[[3,8],7]");
+    assert_eq!(serde_json::to_string(&case.expected).unwrap(), "[0.0,3.0]");
+
+    // Under `custom`, `expected` stays exactly as written; `args` are still canonical.
+    edit(
+        &problem.join("meta.toml"),
+        r#"kind = "float""#,
+        r#"kind = "custom""#,
+    );
+    fs::write(problem.join("check.py"), "def check(): pass\n").unwrap();
+    let pack = pack::load(&dir).unwrap_or_else(|d| panic!("{d:#?}"));
+    let case = &pack.problems[0].cases[0];
+    assert_eq!(serde_json::to_string(&case.args).unwrap(), "[[3,8],7]");
+    assert_eq!(serde_json::to_string(&case.expected).unwrap(), "[0,3]");
+}
