@@ -1,4 +1,4 @@
-import { Cpu, Palette, RotateCw, ShieldCheck, SlidersHorizontal } from "lucide-react";
+import { Cpu, Palette, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -6,6 +6,7 @@ import { EmptyState, ErrorState } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { useTheme } from "../theme/ThemeProvider";
 import { SYSTEM, themes } from "../theme/themes";
+import { Speed } from "./settings/Speed";
 import "./Settings.css";
 
 type Settings = Schemas["Settings"];
@@ -78,19 +79,23 @@ function Loaded({ initial }: { initial: Data }) {
   const [machine, setMachine] = useState(initial.machine);
   const [themeError, setThemeError] = useState<string | null>(null);
 
+  const readMachine = useCallback(async () => {
+    setMachine(unwrap(await api.client.GET("/api/machine")));
+  }, [api]);
+
   /** Saves the fields given. Resolves to the server's message when it refuses, or `null`. */
   const save = useCallback(
     async (update: Update): Promise<string | null> => {
       try {
         const saved = unwrap(await api.client.PATCH("/api/settings", { body: update }));
         setSettings(saved);
-        setMachine(unwrap(await api.client.GET("/api/machine")));
+        await readMachine();
         return null;
       } catch (error) {
         return error instanceof Error ? error.message : String(error);
       }
     },
-    [api],
+    [api, readMachine],
   );
 
   const pickTheme = async (name: string) => {
@@ -150,7 +155,7 @@ function Loaded({ initial }: { initial: Data }) {
         save={save}
       />
 
-      <ThisMachine machine={machine} />
+      <ThisMachine machine={machine} onCalibrated={readMachine} />
     </div>
   );
 }
@@ -242,7 +247,13 @@ function Limits({
   );
 }
 
-function ThisMachine({ machine }: { machine: Machine }) {
+function ThisMachine({
+  machine,
+  onCalibrated,
+}: {
+  machine: Machine;
+  onCalibrated: () => Promise<void>;
+}) {
   const { sandbox, load } = machine;
   return (
     <section className="mc-settings-section" aria-labelledby="settings-machine">
@@ -265,19 +276,7 @@ function ThisMachine({ machine }: { machine: Machine }) {
         <dd>
           {load.running} running, {load.queued} waiting, {formatMb(load.reserved_mb)} reserved
         </dd>
-        <dt>Speed</dt>
-        <dd>
-          <span className="mc-settings-muted">Not reported by the server yet.</span>{" "}
-          <button
-            type="button"
-            className="mc-button"
-            disabled
-            title="Recalibrating from the app is not available yet."
-          >
-            <RotateCw className="lucide" aria-hidden="true" />
-            Recalibrate
-          </button>
-        </dd>
+        <Speed calibration={machine.calibration} onCalibrated={onCalibrated} />
       </dl>
 
       <h3 className="mc-settings-subhead">

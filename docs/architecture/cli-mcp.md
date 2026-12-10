@@ -61,6 +61,10 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
   terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
   id, for `cancel`.
+- An accepted `submit` says how its runtime stands to the reference solution's and how long the user
+  took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
+- `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
+  2 h ago`), says when that calibration is not current, and `not calibrated yet` before the first.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
@@ -231,5 +235,16 @@ what is missing:
 feature `stars` is missing cli `unstar`, mcp `unstar_problem`
 ```
 
-It does not fail on a route, command or tool that no feature lists, so add the entry yourself when
-you build something new. `serve`, `mcp`, health and the like are not features.
+The test also works the other way. Every name a registry offers must be listed by some feature, in
+any status, or be one of the explicit exceptions in `not_features` (in `tests/parity.rs`):
+
+```
+rest `PUT /api/stars/{slug}` is offered but no feature in docs/parity.json lists it
+cli `star` is offered but no feature in docs/parity.json lists it
+```
+
+So a new route, command or tool fails until you add the feature (or the `landed` door) that lists it.
+The exceptions are what is not a feature: the health and OpenAPI routes (`GET /api/health`,
+`GET /api/openapi.json`), the CLI's `serve`, `doctor` and `mcp`, and the parent commands `draft`,
+`time`, `case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
+exception the code no longer offers fails too, so the list cannot hide a name that comes back.

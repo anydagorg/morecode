@@ -42,7 +42,7 @@ test("navigates, and keeps Roadmap disabled until wave 2", () => {
 
 test("takes a problem's slug into the workspace, and says so for an unknown screen", async () => {
   const { router } = open("/workspace/two-sum");
-  expect(screen.getByText("two-sum")).toBeTruthy();
+  expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
   await act(() => router.navigate("/nowhere"));
   expect(heading()).toBe("No such screen");
 });

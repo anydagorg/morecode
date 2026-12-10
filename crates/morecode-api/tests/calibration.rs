@@ -4,7 +4,7 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::http::{Method, StatusCode};
 use common::{ASLEEP, Server, TWO_SUM, parse_events, server, starter_pack};
@@ -57,6 +57,19 @@ async fn start_up(server: &Server) -> bool {
     queued
 }
 
+/// The calibration `GET /api/machine` answers.
+async fn reported(server: &Server) -> Value {
+    let machine = server.read("/api/machine").await;
+    let fields = machine.as_object().unwrap();
+    assert!(fields.contains_key("calibration"), "{machine}");
+    machine["calibration"].clone()
+}
+
+fn now_ms() -> i64 {
+    let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
+    i64::try_from(since.as_millis()).unwrap()
+}
+
 fn starter_problems() -> usize {
     std::fs::read_dir(starter_pack().join("problems"))
         .unwrap()
@@ -68,24 +81,36 @@ async fn the_first_start_calibrates_and_the_next_does_not_until_the_runtime_chan
     let _alone = alone().await;
     let Some(server) = server() else { return };
     assert_eq!(stored(&server), None);
+    assert_eq!(reported(&server).await, Value::Null);
+    let before = now_ms();
     assert!(start_up(&server).await, "an empty data directory");
     let first = stored(&server).expect("kept");
     assert_eq!(first.problems.len(), starter_problems());
+    let calibration = reported(&server).await;
+    assert_eq!(calibration["speed_factor"], first.speed_factor);
+    assert_eq!(calibration["current"], true);
+    let at = calibration["calibrated_at"].as_i64().unwrap();
+    assert!((before..=now_ms()).contains(&at), "{before} {at}");
 
     let server = server.restart();
     assert!(!start_up(&server).await, "it is current");
     assert_eq!(stored(&server), Some(first.clone()));
+    assert_eq!(reported(&server).await, calibration, "kept as it was");
 
     // As left by another version of the bundled Python.
     let mut old = first.clone();
     old.environment.runtime = "3.11.0 (another build)".to_owned();
     old.problems = BTreeMap::new();
     calibration::save(&store(&server), &old).unwrap();
+    let calibration = reported(&server).await;
+    assert_eq!(calibration["speed_factor"], old.speed_factor);
+    assert_eq!(calibration["current"], false, "another runtime");
     let server = server.restart();
     assert!(start_up(&server).await, "another runtime");
     let redone = stored(&server).unwrap();
     assert_eq!(redone.environment, first.environment);
     assert_eq!(redone.problems.len(), starter_problems());
+    assert_eq!(reported(&server).await["current"], true);
 }
 
 #[tokio::test]
@@ -155,6 +180,7 @@ async fn calibrating_on_demand_reports_progress_and_takes_every_worker() {
     assert_eq!(end["error"], Value::Null);
     assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
     assert!(stored(&server).is_some());
+    assert_eq!(reported(&server).await["speed_factor"], end["speed_factor"]);
 
     // The settings neither show it nor take it.
     let settings = server.read("/api/settings").await;
@@ -196,11 +222,15 @@ async fn a_submitted_reference_has_a_ratio_and_a_quadratic_trap_is_a_time_limit(
     let detail = server.read(&format!("/api/submissions/{id}")).await;
     let ratio = detail["ref_ratio"].as_f64().expect("compared");
     assert!(ratio > 0.2 && ratio < 5.0, "{ratio}");
+    assert_eq!(finished["ref_ratio"], detail["ref_ratio"], "{finished}");
+    let listed = server.read(&format!("/api/submissions?slug={slug}")).await;
+    assert_eq!(listed[0]["ref_ratio"], detail["ref_ratio"], "{listed}");
 
     let finished = server
         .finish("/api/submissions", slug, QUADRATIC_TRAP)
         .await;
     assert_eq!(finished["verdict"], "time_limit", "{finished}");
+    assert_eq!(finished["ref_ratio"], Value::Null);
     // Far below the ten seconds of an untimed problem.
     assert!(finished["cpu_time_ns"].as_u64().unwrap_or(0) < 5_000_000_000);
     assert_eq!(reference_time(&server, slug), Some(kept), "timed once");
@@ -210,6 +240,7 @@ async fn a_submitted_reference_has_a_ratio_and_a_quadratic_trap_is_a_time_limit(
 
     // A Run is compared with nothing.
     let finished = server.finish("/api/runs", "two-sum", TWO_SUM).await;
+    assert_eq!(finished["ref_ratio"], Value::Null);
     let id = finished["submission"].as_i64().unwrap();
     let detail = server.read(&format!("/api/submissions/{id}")).await;
     assert_eq!(detail["ref_ratio"], Value::Null);

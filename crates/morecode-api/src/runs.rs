@@ -351,6 +351,7 @@ impl Work {
             .with(|store| progress::record_submission(store, &new, rows))
             .and_then(|recorded| recorded);
         let mut finished = FinishedEvent::new(summary);
+        finished.ref_ratio = ref_ratio;
         match recorded {
             Ok(recorded) => finished.submission = Some(recorded.id),
             Err(error) => {
