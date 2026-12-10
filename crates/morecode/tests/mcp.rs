@@ -239,6 +239,19 @@ impl Mcp {
     }
 }
 
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&from, &to);
+        } else {
+            std::fs::copy(from, to).unwrap();
+        }
+    }
+}
+
 fn slugs(problems: &Value) -> Vec<&str> {
     problems
         .as_array()
@@ -664,6 +677,35 @@ fn calibrate_reads_the_stream_to_its_end() {
     assert_eq!(
         mcp.ok("calibrate_machine", json!({})),
         json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 2, "failed": [], "error": null})
+    );
+    mcp.close();
+}
+
+#[test]
+fn an_agent_reads_the_wiki() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The judge's example pack, as a user pack: two pages that link to each other.
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let all = mcp.ok("list_wiki_pages", json!({}));
+    assert_eq!(slugs(&all), ["hash-map-lookup", "two-pointers"]);
+    let found = mcp.ok("list_wiki_pages", json!({"text": "hash map"}));
+    assert_eq!(slugs(&found), ["hash-map-lookup"]);
+
+    let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
+    assert_eq!(slugs(&problem["wiki"]), ["hash-map-lookup", "two-pointers"]);
+    let page = mcp.ok("get_wiki_page", json!({"slug": "hash-map-lookup"}));
+    assert!(page["markdown"].as_str().unwrap().contains("## Template"));
+    assert_eq!(slugs(&page["backlinks"]), ["two-pointers"]);
+    assert_eq!(
+        mcp.refused("get_wiki_page", json!({"slug": "nope"}))["code"],
+        "unknown_page"
     );
     mcp.close();
 }

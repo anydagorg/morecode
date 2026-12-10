@@ -353,6 +353,12 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     if solution {
         let _ = write!(shown, "\n\n{}", text(&problem["solution"]).trim_end());
     }
+    let pages: Vec<&str> = items(&problem["wiki"])
+        .map(|page| text(&page["slug"]))
+        .collect();
+    if !pages.is_empty() {
+        let _ = write!(shown, "\n\nWiki: {}", pages.join(", "));
+    }
     let mut more = Vec::new();
     if !hints && count > 0 {
         more.push(format!("--hints shows {count}"));
@@ -362,6 +368,45 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     }
     if !more.is_empty() {
         let _ = write!(shown, "\n\n({})", more.join(", "));
+    }
+    shown
+}
+
+/// One line a page: its slug, title and topics.
+fn pages(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|page| {
+            let topics: Vec<&str> = items(&page["topics"]).map(text).collect();
+            vec![
+                text(&page["slug"]).to_owned(),
+                text(&page["title"]).to_owned(),
+                topics.join(", "),
+            ]
+        })
+        .collect();
+    table(&rows)
+}
+
+pub fn wiki(found: &Value) -> String {
+    if items(found).next().is_none() {
+        "  no wiki page matches".to_owned()
+    } else {
+        pages(found)
+    }
+}
+
+pub fn wiki_page(page: &Value) -> String {
+    let mut shown = format!("{} ({})", text(&page["title"]), text(&page["slug"]));
+    let topics: Vec<&str> = items(&page["topics"]).map(text).collect();
+    if !topics.is_empty() {
+        let _ = write!(shown, "\n{}", topics.join(", "));
+    }
+    let _ = write!(shown, "\n\n{}", text(&page["markdown"]).trim_end());
+    if items(&page["problems"]).next().is_some() {
+        let _ = write!(shown, "\n\nProblems\n{}", problems(&page["problems"]));
+    }
+    if items(&page["backlinks"]).next().is_some() {
+        let _ = write!(shown, "\n\nLinked from\n{}", pages(&page["backlinks"]));
     }
     shown
 }

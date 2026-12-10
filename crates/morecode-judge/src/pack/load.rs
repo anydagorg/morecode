@@ -10,6 +10,7 @@ use super::case::Case;
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
+use super::wiki::{WikiPage, load_wiki};
 use super::{
     CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SOLUTION_FILE,
     STARTER_FILE, STATEMENT_FILE, TESTS_DIR,
@@ -39,6 +40,8 @@ pub struct Pack {
     /// Every problem, in the pack's display order: those listed in `pack.toml`'s `problems`, in
     /// that order, then the rest sorted by slug.
     pub problems: Vec<Problem>,
+    /// Every valid page of `wiki/`, by slug; empty without the directory.
+    pub wiki: Vec<WikiPage>,
 }
 
 /// A valid problem, read in full.
@@ -107,7 +110,8 @@ pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
     }
 }
 
-/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, and the
+/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem and wiki
+/// page, and the
 /// [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no diagnostics is
 /// exactly what [`load`] returns.
 ///
@@ -125,7 +129,9 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     if let (Some(manifest), Some((slugs, _))) = (&manifest, &found) {
         loader.order(manifest, slugs);
     }
+    let (wiki, wrong_pages) = load_wiki(dir);
     let mut diagnostics = loader.diagnostics;
+    diagnostics.extend(wrong_pages);
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
     else {
@@ -142,7 +148,14 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
             (None, None) => a.slug.cmp(&b.slug),
         }
     });
-    Ok((Pack { manifest, problems }, diagnostics))
+    Ok((
+        Pack {
+            manifest,
+            problems,
+            wiki,
+        },
+        diagnostics,
+    ))
 }
 
 /// Reads and validates one problem of the pack in `dir`, `problems/<slug>/`, without reading the
@@ -237,7 +250,7 @@ impl Loader<'_> {
         let manifest = match Manifest::parse(&text) {
             Ok(manifest) => manifest,
             Err(e) => {
-                self.report(path, toml_reason(&text, &e));
+                self.report(path, toml_reason(&text, &e, 0));
                 return None;
             }
         };
@@ -314,7 +327,7 @@ impl Loader<'_> {
             .and_then(|text| match Meta::parse(&text) {
                 Ok(meta) => Some(meta),
                 Err(e) => {
-                    self.report(&meta_path, toml_reason(&text, &e));
+                    self.report(&meta_path, toml_reason(&text, &e, 0));
                     None
                 }
             });
@@ -506,13 +519,14 @@ impl Loader<'_> {
     }
 }
 
-/// A TOML error as one line: `line L, column C: message`.
-fn toml_reason(text: &str, error: &toml::de::Error) -> String {
+/// A TOML error as one line: `line L, column C: message`. `skipped` is how many lines of the file
+/// come before `text`.
+pub(super) fn toml_reason(text: &str, error: &toml::de::Error, skipped: usize) -> String {
     let message = error.message().trim();
     match error.span() {
         Some(span) => {
             let before = &text[..span.start.min(text.len())];
-            let line = before.matches('\n').count() + 1;
+            let line = before.matches('\n').count() + 1 + skipped;
             let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
             format!("line {line}, column {column}: {message}")
         }

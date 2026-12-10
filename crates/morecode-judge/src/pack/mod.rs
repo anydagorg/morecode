@@ -14,6 +14,7 @@
 //!     starter.py               what the editor starts with
 //!     check.py                 only with the `custom` checker
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
+//!   wiki/<slug>.md             optional: WikiPage, notes linked from problems and topics
 //! ```
 //!
 //! [`load`] reads a pack and [`validate`] lists everything wrong with one; [`load_partial`] reads
@@ -27,6 +28,7 @@ mod meta;
 mod statement;
 mod types;
 mod value;
+mod wiki;
 
 pub use case::{Case, TypedCase};
 pub use load::{
@@ -37,6 +39,7 @@ pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Sign
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};
 pub use value::{DecodeError, Value};
+pub use wiki::{WIKI_DIR, WIKI_SCHEME, WikiPage, load_wiki, load_wiki_page, wiki_links};
 
 /// `pack.toml`.
 pub const PACK_FILE: &str = "pack.toml";

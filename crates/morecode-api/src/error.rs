@@ -111,6 +111,9 @@ impl From<CatalogError> for ApiError {
             unloadable @ CatalogError::Unloadable { .. } => {
                 Self::refused("problem_unloadable", unloadable.to_string())
             }
+            unloadable @ CatalogError::UnloadablePage { .. } => {
+                Self::refused("page_unloadable", unloadable.to_string())
+            }
         }
     }
 }

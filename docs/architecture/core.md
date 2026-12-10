@@ -51,6 +51,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics again, as a JSON array, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic` |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
+| `wiki_pages` | index | FTS5 over the wiki pages' `title`, with `slug`, `pack`, `title_folded` and `topic_list` kept unindexed beside it ([the wiki](catalog.md#the-wiki)) |
 
 **No user table refers to an index table**, so the index can be dropped and rebuilt at any time
 without touching user data. Verdicts are stored as the judge names them; the store does not

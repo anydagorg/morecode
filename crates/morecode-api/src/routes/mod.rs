@@ -11,6 +11,7 @@ mod progress;
 mod runs;
 mod settings;
 mod solving;
+mod wiki;
 
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme};
 use utoipa::openapi::{ContentBuilder, Info, OpenApi, OpenApiBuilder, Ref, ResponseBuilder};
@@ -39,6 +40,8 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(problems::get_one))
         .routes(routes!(problems::time, problems::add_time))
         .routes(routes!(problems::check_pack))
+        .routes(routes!(wiki::list))
+        .routes(routes!(wiki::get_one))
         .routes(routes!(
             solving::get_draft,
             solving::save_draft,

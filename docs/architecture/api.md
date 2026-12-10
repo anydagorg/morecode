@@ -59,11 +59,11 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 400 | `invalid_body` (not JSON), `invalid_query` |
 | 401 | `unauthorized` |
 | 403 | `cross_origin` |
-| 404 | `unknown_problem`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_route`, `not_found` |
+| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished` |
 | 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `syntax_error` (format of code that does not parse) |
+| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `syntax_error` (format of code that does not parse) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -79,6 +79,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/problems`: repeat `difficulty`, `topic` or `status` to allow any of several. Status is
   `todo` (not started), `attempted` or `solved`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
+- `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
+  those that name it.
+- `GET /api/wiki` (with `text`, a title filter) and `GET /api/wiki/{slug}`: the index, and one page
+  with its `markdown`, `problems` (each as the list gives it, status included) and `backlinks`. A
+  link to another page is `wiki:<slug>` in the Markdown, which the client resolves.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.
 - `PATCH /api/settings`: only the fields given; nothing is written if any is refused.

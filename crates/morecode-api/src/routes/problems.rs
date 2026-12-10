@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 
+use super::wiki::WikiPageSummary;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
 
@@ -238,6 +239,8 @@ pub(crate) struct ProblemDetail {
     /// What the editor starts with.
     starter: String,
     examples: Vec<Example>,
+    /// The wiki pages that explain one of its topics or walk through it.
+    wiki: Vec<WikiPageSummary>,
 }
 
 impl From<Detail> for ProblemDetail {
@@ -277,6 +280,7 @@ impl From<Detail> for ProblemDetail {
                     expected: example.case.expected,
                 })
                 .collect(),
+            wiki: of.wiki.into_iter().map(Into::into).collect(),
         }
     }
 }

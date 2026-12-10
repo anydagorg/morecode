@@ -1,6 +1,7 @@
 # Catalog
 
-`morecode-core::catalog`: loads the packs, indexes them, and answers search and filter queries.
+`morecode-core::catalog`: loads the packs, indexes them, and answers search and filter queries. It
+also lists the packs' [wiki pages](#the-wiki).
 
 ## Decisions
 
@@ -35,16 +36,40 @@ real process and tests build their own.
   so the bundled pack always does; the other problem is skipped.
 - The name `starter` is reserved: a user pack that takes it is skipped whole.
 - Everything left out is in `Catalog::diagnostics()`: the pack's directory, the path inside it and
-  the reason. None of it is an error; only the store can make `load` or `reload` fail.
+  the reason; so is every [wiki reference](#the-wiki) to what no pack has. None of it is an error;
+  only the store can make `load` or `reload` fail.
 
 ### Reload and the index
 
-`Catalog::reload` hashes each pack's `pack.toml` and `problems/` tree (hidden entries apart), reads
+`Catalog::reload` hashes each pack's `pack.toml` and `problems/` and `wiki/` trees (hidden entries
+apart), reads
 again only the packs that are new or whose hash changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
 database whose index was dropped is filled again too. Each row's `hash` is of that problem's files.
 Nothing watches the disk: whoever changes a pack calls `reload`. Progress, history and stars are
 kept for a problem that disappears.
+
+### The wiki
+
+A pack may have [wiki pages](content.md#wiki-pages), `wiki/<slug>.md`: notes on a topic or a
+pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
+
+- **A page slug is unique across packs**, like a problem slug (the two are separate names): the
+  first pack to have it wins, and the other page is skipped with a diagnostic.
+- **References are resolved after every pack has loaded**, so a page may name a problem or link to a
+  page of another pack. A name in a page's `problems` that no pack has is left out of the page, and
+  a `wiki:<slug>` link to no page (in a page, or in a problem's `problem.md`, `hints.md` or
+  `solution.md`) stays in the Markdown as written. Both are diagnostics, and nothing else: the page
+  and the problem are listed all the same.
+- **`Catalog::wiki(&store, text)`** is the index: each page's slug, pack, title and topics, ordered
+  by title ignoring case, then slug. `text` filters by the same rules as the problem search's `text`
+  ([below](#search)); a property test holds the two to the same answers.
+- **`Catalog::wiki_page(&store, slug)`** is one page: those, its Markdown, the problems it names
+  with the user's progress (in the order written) and its backlinks, the other pages that link to
+  it. It reads the page's file at the time of the call, as `get` does a problem's; a page that no
+  longer loads is `CatalogError::UnloadablePage`. The problems and backlinks follow the last load.
+- **A problem's `wiki`** (in `ProblemDetail`) is the pages whose `topics` include one of the
+  problem's, named exactly, or whose `problems` name it.
 
 ### Search
 

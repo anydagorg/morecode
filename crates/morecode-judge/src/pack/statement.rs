@@ -3,7 +3,7 @@
 
 /// The text without a leading UTF-8 byte order mark, which some editors write and which would
 /// otherwise hide a heading or a `class` on the first line.
-fn strip_bom(text: &str) -> &str {
+pub(super) fn strip_bom(text: &str) -> &str {
     text.strip_prefix('\u{feff}').unwrap_or(text)
 }
 
@@ -103,17 +103,22 @@ pub fn statement_errors(text: &str) -> Vec<String> {
     if text.trim().is_empty() {
         errors.push("is empty".to_owned());
     }
-    let mut fences = Fences::default();
-    for (index, line) in strip_bom(text).lines().enumerate() {
-        let code = fences.is_code(line);
-        if !code && is_level_one_heading(line) {
-            errors.push(format!(
-                "line {}: a level-1 heading; the title comes from meta.toml",
-                index + 1
-            ));
-        }
+    for line in level_one_headings(text) {
+        errors.push(format!(
+            "line {line}: a level-1 heading; the title comes from meta.toml"
+        ));
     }
     errors
+}
+
+/// The numbers, from 1, of the lines of `text` that are level-1 headings outside fenced code.
+pub(super) fn level_one_headings(text: &str) -> Vec<usize> {
+    let mut fences = Fences::default();
+    (1..)
+        .zip(strip_bom(text).lines())
+        .filter(|&(_, line)| !fences.is_code(line) && is_level_one_heading(line))
+        .map(|(number, _)| number)
+        .collect()
 }
 
 /// Whether `line` is an ATX level-1 heading: up to three spaces, `#`, then a space, a tab or the

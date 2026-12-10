@@ -144,12 +144,13 @@ and a test keeps it valid.
     starter.py                 what the editor starts with
     check.py                   only with the `custom` checker
     tests/001.json, 002.json…  one case per file
+  wiki/<slug>.md               optional: notes linked from problems and topics
 ```
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
 pack's directory name equals its `name`; each problem's directory name is its slug. Hidden entries
-(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/` and `tests/` are not part of
-the pack and are ignored.
+(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/`, `tests/` and `wiki/` are
+not part of the pack and are ignored.
 
 ### `pack.toml`
 
@@ -427,6 +428,34 @@ class Solution:
 
 `meta.toml` and `pack.toml` are the two shown above; `solution.md` is in the fixture.
 
+### Wiki pages
+
+`wiki/<slug>.md` is a page of notes: what a pattern is, when to reach for it, a template, the traps.
+The directory is optional and holds only such files; the file's name is the page's slug. A page is
+TOML front matter between two `+++` lines, then Markdown:
+
+```markdown
++++
+title = "Two pointers"
+topics = ["Two Pointers"]    # the topics it explains, named exactly as problems name them
+problems = ["two-sum"]       # optional: problems it walks through, by slug
++++
+
+Walk a sorted list from both ends. On an unsorted one, a [hash map](wiki:hash-map-lookup) does the
+same work without sorting.
+```
+
+- `title` and `topics` are required; `topics` may be empty. Unknown keys are errors.
+- The Markdown is not empty and has no level-1 heading (the title is shown above it).
+- **A link to another page is `[text](wiki:<slug>)`**, with an optional `#section` after the slug.
+  The same form works in a problem's `problem.md`, `hints.md` and `solution.md`. A link shown inside
+  code is not a link.
+- Pages have no images yet.
+- Whether the problems and pages named exist is not checked by `pack::validate`, because they may be
+  in another pack: the [catalog](catalog.md#the-wiki) reports those once every pack has loaded.
+
+The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/).
+
 ### Validation
 
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
@@ -443,9 +472,9 @@ problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected i
 ```
 
 `pack::load(dir)` returns the whole `Pack` (the manifest, and the problems in the pack's order, with
-hints split and cases read in canonical form) or the same list of diagnostics.
+hints split, cases read in canonical form and the wiki pages) or the same list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem, and the diagnostics of what
+`pack::load_partial(dir)` returns the `Pack` with every valid problem and page, and the diagnostics of what
 it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be read, which leaves no
 pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 [catalog](catalog.md) uses both.
@@ -461,4 +490,5 @@ pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
+| `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

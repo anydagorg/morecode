@@ -1033,6 +1033,78 @@
           }
         }
       }
+    },
+    "/api/wiki": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "List and search the wiki pages",
+        "operationId": "listWikiPages",
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Words of the title, or part of the slug.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The pages, by title",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WikiPageSummary"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/wiki/{slug}": {
+      "get": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Read a wiki page with its problems and the pages that link to it",
+        "operationId": "getWikiPage",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The page",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WikiPage"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1950,7 +2022,8 @@
               "hints",
               "solution",
               "starter",
-              "examples"
+              "examples",
+              "wiki"
             ],
             "properties": {
               "checker": {
@@ -1993,6 +2066,13 @@
                   "null"
                 ],
                 "description": "A link, to show with the title."
+              },
+              "wiki": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WikiPageSummary"
+                },
+                "description": "The wiki pages that explain one of its topics or walk through it."
               }
             }
           }
@@ -2750,6 +2830,70 @@
           "cancelled",
           "internal_error"
         ]
+      },
+      "WikiPage": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/WikiPageSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "markdown",
+              "problems",
+              "backlinks"
+            ],
+            "properties": {
+              "backlinks": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/WikiPageSummary"
+                },
+                "description": "The other pages that link to this one."
+              },
+              "markdown": {
+                "type": "string",
+                "description": "Markdown. A link to another page is `wiki:<slug>`."
+              },
+              "problems": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ProblemSummary"
+                },
+                "description": "The problems the page walks through, in the order it names them, with where the user\nstands on each."
+              }
+            }
+          }
+        ],
+        "description": "A wiki page as its screen shows it."
+      },
+      "WikiPageSummary": {
+        "type": "object",
+        "description": "A wiki page as a list names it.",
+        "required": [
+          "slug",
+          "pack",
+          "title",
+          "topics"
+        ],
+        "properties": {
+          "pack": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The topics the page explains."
+          }
+        }
       }
     },
     "responses": {
