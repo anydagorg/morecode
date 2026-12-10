@@ -12,6 +12,7 @@ import { Split } from "./workspace/Split";
 import { stopwatch } from "./workspace/Timer";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
+import "./workspace/console.css";
 
 export function Workspace() {
   const { slug } = useParams();

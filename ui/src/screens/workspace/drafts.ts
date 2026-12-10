@@ -40,6 +40,7 @@ export class DraftSaver {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private failures = 0;
   private state: SaveState = { status: "saved" };
+  private latest = "";
   private readonly listeners = new Set<() => void>();
   private readonly key: string;
 
@@ -59,12 +60,15 @@ export class DraftSaver {
 
   readonly snapshot = () => this.state;
 
+  /** The draft as the user has it now, saved or not. */
+  readonly code = () => this.latest;
+
   /**
    * The code to open the editor with, given what the server answered: edits it never got win over
    * its draft, unless that draft has changed since, by another client.
    */
   open(draft: Draft, starter: string): string {
-    if (this.change) return this.change.code ?? starter;
+    if (this.change) return this.show(this.change.code ?? starter);
     this.base = draft.saved_at;
     const backup = this.readBackup();
     if (
@@ -76,7 +80,7 @@ export class DraftSaver {
       return backup.code;
     }
     this.removeBackup();
-    return draft.code;
+    return this.show(draft.code);
   }
 
   /** The user's code is now this. */
@@ -85,10 +89,12 @@ export class DraftSaver {
     this.writeBackup();
     if (this.state.status === "saved") this.set({ status: "saving" });
     this.schedule(SAVE_DELAY);
+    this.show(code);
   }
 
-  /** Back to the starter code. */
-  reset(): void {
+  /** Back to the starter code, `starter`. */
+  reset(starter = ""): void {
+    this.show(starter);
     this.change = { code: null };
     this.removeBackup();
     if (this.state.status === "saved") this.set({ status: "saving" });
@@ -163,6 +169,18 @@ export class DraftSaver {
   private set(state: SaveState): void {
     if (state.status === this.state.status && state.error === this.state.error) return;
     this.state = state;
+    this.notify();
+  }
+
+  private show(code: string): string {
+    if (code !== this.latest) {
+      this.latest = code;
+      this.notify();
+    }
+    return code;
+  }
+
+  private notify(): void {
     for (const listener of this.listeners) listener();
   }
 
