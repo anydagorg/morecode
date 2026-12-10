@@ -101,6 +101,62 @@ fn every_reference_solution_is_accepted_on_submit() {
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
 
+/// A custom case on a `custom` problem needs no expected value: every such problem has an
+/// `expected`, and what it derives from the reference's call on each case passes `check` against
+/// that call and is the case's own.
+#[test]
+fn every_custom_checker_derives_its_expected_values() {
+    let pack = load();
+    let custom: Vec<_> = pack
+        .problems
+        .iter()
+        .filter(|p| p.meta.checker.kind() == "custom")
+        .collect();
+    assert!(!custom.is_empty());
+    for problem in &custom {
+        assert!(
+            problem.derives_expected(),
+            "{}: check.py has no `def expected(`",
+            problem.slug
+        );
+    }
+    let Some(judge) = judge("every_custom_checker_derives_its_expected_values") else {
+        return;
+    };
+    for problem in custom {
+        let without: Vec<TestCase> = TestCase::all_of(problem)
+            .into_iter()
+            .map(|case| TestCase {
+                expected: None,
+                ..case
+            })
+            .collect();
+        let limits = Limits::new(Duration::from_secs(10), problem.meta.limits.memory_mb);
+        let (events, summary) = run_with(
+            judge,
+            problem,
+            &problem.reference,
+            Mode::Submit,
+            &without,
+            limits,
+            &Control::default(),
+        );
+        assert_eq!(summary.verdict, Verdict::Accepted, "{events:#?}");
+        // Equal here, which is stricter than passing under `check`; a future problem whose
+        // checker accepts several values may need to compare them through it instead.
+        let derived: Vec<_> = cases_of(&events)
+            .iter()
+            .map(|c| c.expected.clone())
+            .collect();
+        let stored: Vec<_> = problem
+            .cases
+            .iter()
+            .map(|c| Some(c.expected.clone()))
+            .collect();
+        assert_eq!(derived, stored, "{}", problem.slug);
+    }
+}
+
 #[test]
 fn wrong_solutions_are_not_accepted() {
     let Some(judge) = judge("wrong_solutions_are_not_accepted") else {
