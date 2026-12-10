@@ -1,0 +1,27 @@
+format = 1
+name = "neetcode-150"
+version = "0.1.0"
+licence = "MIT"
+# The Blind 75 first, then the rest of the NeetCode 150, each in the NeetCode roadmap's order of
+# topics. Problems already in the starter pack are not repeated here.
+problems = [
+  "contains-duplicate",
+]
+
+[[sources]]
+name = "openleetcode"
+url = "https://github.com/mbucko/openleetcode"
+licence = "MIT"
+provides = "statements, adapted; test cases; reference solutions for cross-checking"
+
+[[sources]]
+name = "NeetCode"
+url = "https://github.com/neetcode-gh/leetcode"
+licence = "MIT"
+provides = "hints, solution articles and reference solutions, adapted; topics and video links"
+
+[[sources]]
+name = "LeetCodeDataset"
+url = "https://huggingface.co/datasets/newfacade/LeetCodeDataset"
+licence = "Apache-2.0"
+provides = "test inputs; reference solutions for cross-checking"
