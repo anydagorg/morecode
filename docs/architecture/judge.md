@@ -75,6 +75,33 @@ won. If none does, the error names each place and what was wrong with it. `root(
 symlinks resolved, so it can be bind-mounted as it is. `Locations` holds what resolution reads
 (variable, binary path, checkout), so tests pass their own instead of changing the process's.
 
+## Lint and format
+
+`morecode_judge::ruff`: `check(runtime, code)` returns ruff's diagnostics and their fixes, and
+`format(runtime, code)` returns the code as `ruff format` leaves it. Both run `runtime.ruff()` on
+the code in an empty scratch directory, with `--isolated --no-cache`, so no configuration file on
+the machine or above the directory is read. The rules are the constant `OPTIONS`, passed as
+`--config` overrides, because `--isolated` forbids a file. They are pyflakes (F), the pycodestyle
+errors (E4, E9 and the statement rules of E7), a few bugbear rules, and `ListNode` and `TreeNode`
+as builtins, which are the harness's globals. The style nags E731 and E741 are left out. Listing the
+rules is needed: this ruff ignores an `ignore` of E741, so `select` is explicit.
+
+ruff never runs the code, so it needs no sandbox, only the 10 s limit (`TIMEOUT`) and the bundled
+binary, offline. It runs outside the scheduler: a check is one small process, so the worker limit
+does not count it.
+
+- A diagnostic's `range` and each fix edit's `range` are **UTF-16 code units**, `to` exclusive,
+  which is what CodeMirror counts. ruff's positions are 1-based rows and character columns;
+  `Index` converts them, so a character outside the Basic Multilingual Plane is two units.
+- Code that does not parse is a diagnostic with the code `invalid-syntax` from `check`, and
+  `Error::Syntax` from `format`, which the API answers as 422 `syntax_error`.
+- A fix's edits all refer to the code as it was: apply them last first, from the same text.
+- ruff's `applicability` is kept as a string (`safe`, `unsafe`, `display_only`). The editor should
+  offer only `safe` ones as quick fixes.
+
+Tests: `tests/ruff.rs` (the positions, the fix of an unused import, the builtins, the rules,
+idempotence over a fixed corpus and over generated programs) and the offset unit tests in `ruff.rs`.
+
 ## Harness
 
 `morecode_judge::harness` calls the user's method once per case with typed arguments, times only

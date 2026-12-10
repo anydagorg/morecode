@@ -48,3 +48,8 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 
 A new crate under `crates/` and a new `*.test.ts(x)` under `ui/src` are picked up with no change to
 the scripts. Others are added by the issues that create them and listed here as they land.
+
+- `npm run desktop:dev`: build the debug binary, the UI and the shell, and open the desktop app on
+  them, with its data in `.dev-home/`.
+- `npm run smoke --prefix desktop`: drive the built app headless against the real server (start-up
+  time, reconnecting, who stops the server). Run it after changing `desktop/`.

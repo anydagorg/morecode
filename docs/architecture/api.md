@@ -63,9 +63,8 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished` |
 | 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value` |
+| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `syntax_error` (format of code that does not parse) |
 | 500 | `internal_error` |
-| 501 | `not_implemented` (lint and format until #17) |
 | 503 | `shutting_down` |
 
 A route that takes a slug answers 404 for a problem no pack has, even if the store still holds a
@@ -88,8 +87,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `GET /api/submissions/{id}` has.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
-- `POST /api/lint` and `POST /api/format` answer 501 until #17, and are not marked `landed` in
-  `parity.json`.
+- `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
+  ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
+  what the editor counts; format answers the formatted code, or 422 `syntax_error`.
 - `POST /api/machine/calibration` takes no body and answers with a [stream](#calibration).
 
 ### One declaration

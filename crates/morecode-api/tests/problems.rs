@@ -331,16 +331,6 @@ async fn the_machine_says_what_it_has_and_how_runs_are_isolated() {
 }
 
 #[tokio::test]
-async fn lint_and_format_are_not_available_yet() {
-    let Some(server) = server() else { return };
-    for path in ["/api/lint", "/api/format"] {
-        let answer = server.post(path, json!({"code": "x=1"})).await;
-        assert_eq!(answer.status, StatusCode::NOT_IMPLEMENTED, "{path}");
-        assert_eq!(answer.code(), "not_implemented");
-    }
-}
-
-#[tokio::test]
 async fn bodies_that_cannot_be_read_are_refused_as_json() {
     let Some(server) = server() else { return };
     let send = |kind: &str, body: String| {
