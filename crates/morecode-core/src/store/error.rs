@@ -2,6 +2,7 @@
 
 use std::io;
 use std::path::PathBuf;
+use std::time::Duration;
 
 /// What can go wrong in the store.
 #[derive(Debug, thiserror::Error)]
@@ -36,6 +37,14 @@ pub enum StoreError {
         "migration to schema version {version} broke a foreign key ({detail}); nothing was changed"
     )]
     ForeignKeyViolation { version: i64, detail: String },
+
+    /// The database stayed locked for the whole wait, so no backup was written.
+    #[error(
+        "the database stayed busy for {} s, so the backup {} was not written; try again",
+        .waited.as_secs(),
+        .path.display()
+    )]
+    BackupBusy { path: PathBuf, waited: Duration },
 
     /// A backup copy failed its integrity check, so it was not kept.
     #[error("the backup {} failed its integrity check: {detail}", .path.display())]

@@ -2,7 +2,10 @@
 
 use std::fs;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::Duration;
 
 use morecode_core::store::{
     CaseOrigin, CaseResult, DataDir, Date, Difficulty, IndexProblem, LATEST_VERSION, ManualClock,
@@ -702,6 +705,47 @@ fn a_submission_can_record_why_no_case_ran() {
         Some("SyntaxError: invalid syntax (line 2)")
     );
     assert_eq!(store.submission_cases(id).unwrap(), vec![]);
+}
+
+#[test]
+fn a_backup_finishes_while_another_connection_keeps_writing() {
+    let (tmp, clock, store) = fresh();
+    // About 4 MB: far more pages than one small backup step copies.
+    let big = "x".repeat(64 * 1024);
+    for i in 0..64 {
+        store.save_draft(&format!("p{i}"), "python", &big).unwrap();
+    }
+    let stop = Arc::new(AtomicBool::new(false));
+    let writer = {
+        let (stop, root, clock) = (stop.clone(), tmp.path().to_owned(), clock.clone());
+        thread::spawn(move || {
+            let other = open_at(&root, &clock);
+            let mut writes = 0u64;
+            while !stop.load(Ordering::Relaxed) {
+                other.set_setting("tick", &writes.to_string()).unwrap();
+                writes += 1;
+                thread::sleep(Duration::from_millis(2));
+            }
+            writes
+        })
+    };
+    let (done, finished) = mpsc::channel();
+    thread::spawn(move || {
+        thread::sleep(Duration::from_millis(20));
+        let _ = done.send(store.daily_backup());
+    });
+    let result = finished.recv_timeout(Duration::from_secs(15));
+    stop.store(true, Ordering::Relaxed);
+    assert!(writer.join().unwrap() > 0);
+    let backup = result
+        .expect("the backup finished while the other connection wrote")
+        .unwrap()
+        .unwrap();
+    let copy = Connection::open(&backup).unwrap();
+    let drafts: i64 = copy
+        .query_row("SELECT count(*) FROM drafts", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(drafts, 64);
 }
 
 fn new_submission() -> impl Strategy<Value = NewSubmission> {

@@ -12,13 +12,14 @@
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use rusqlite::Connection;
-use rusqlite::backup::Backup;
+use rusqlite::backup::{Backup, StepResult};
 
-use super::Store;
 use super::clock::Date;
+use super::{BUSY_TIMEOUT, Store};
 use super::error::{Result, StoreError};
 use super::index;
 use super::paths::DataDir;
@@ -122,10 +123,12 @@ fn write_copy(conn: &Connection, dir: &DataDir, dest: &Path) -> Result<()> {
     result
 }
 
+/// The pause before trying a busy or locked backup again.
+const RETRY_PAUSE: Duration = Duration::from_millis(25);
+
 fn copy_user_data(conn: &Connection, path: &Path) -> Result<()> {
     let mut copy = Connection::open(path)?;
-    // Busy or locked steps are retried after the pause; writers on other connections proceed.
-    Backup::new(conn, &mut copy)?.run_to_completion(256, Duration::from_millis(25), None)?;
+    copy_pages(conn, &mut copy, path)?;
     // A standalone file: no -wal or -shm beside it.
     let mode: String =
         copy.pragma_update_and_check(None, "journal_mode", "DELETE", |row| row.get(0))?;
@@ -146,6 +149,27 @@ fn copy_user_data(conn: &Connection, path: &Path) -> Result<()> {
     }
     copy.close().map_err(|(_, e)| e)?;
     Ok(())
+}
+
+/// Copy every page in one step. One step reads in one transaction, so the copy is a consistent
+/// snapshot and writers on other connections carry on (WAL). Copying a few pages at a time instead
+/// would restart from the first page after every write from another connection, and under steady
+/// writes never finish. A busy or locked step is retried for up to [`BUSY_TIMEOUT`].
+fn copy_pages(conn: &Connection, copy: &mut Connection, path: &Path) -> Result<()> {
+    let backup = Backup::new(conn, copy)?;
+    let deadline = Instant::now() + BUSY_TIMEOUT;
+    loop {
+        match backup.step(-1)? {
+            StepResult::Done => return Ok(()),
+            _ if Instant::now() < deadline => thread::sleep(RETRY_PAUSE),
+            _ => {
+                return Err(StoreError::BackupBusy {
+                    path: path.to_owned(),
+                    waited: BUSY_TIMEOUT,
+                });
+            }
+        }
+    }
 }
 
 fn remove_if_present(path: &Path) -> Result<()> {

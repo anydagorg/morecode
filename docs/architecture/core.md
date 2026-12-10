@@ -94,8 +94,11 @@ The index tables are not migrated. To change their layout, edit `index.rs` and b
 but the newest 7 daily copies (`KEEP_DAILY`); files with any other name are left alone. `serve` is
 to call it at start-up and once a day while running (#34).
 
-Each copy is made with SQLite's online backup API (a consistent snapshot, while other connections
-keep writing), into a `.partial` file that is stripped of the index tables, switched to
+Each copy is made with SQLite's online backup API in **one step**: one read transaction, so the
+copy is a consistent snapshot while other connections keep writing (WAL). Copying a few pages per
+step would restart after every write from another connection and, under steady writes, never
+finish. A busy or locked step is retried for up to the busy timeout, then the backup fails with
+`StoreError::BackupBusy` rather than hang. The copy goes into a `.partial` file that is stripped of the index tables, switched to
 `journal_mode = DELETE`, vacuumed, checked with `PRAGMA quick_check`, synced and only then renamed
 into place.
 
