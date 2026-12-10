@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use morecode_core::calibration::{self, CALIBRATION_KEY, REFERENCE_KEY_PREFIX};
 use morecode_core::store::{Clock, DataDir, Date, ManualClock, Store};
-use morecode_judge::calibration::{Calibration, Environment, ReferenceTime};
+use morecode_judge::calibration::{Calibration, Environment, OtherWork, ReferenceTime};
 
 fn store() -> (tempfile::TempDir, Store) {
     let tmp = tempfile::TempDir::new().unwrap();
@@ -35,6 +35,7 @@ fn measured(speed_factor: f64, problems: &[(&str, u64)]) -> Calibration {
             .iter()
             .map(|&(slug, ns)| (slug.to_owned(), time(ns)))
             .collect::<BTreeMap<_, _>>(),
+        other_work: None,
     }
 }
 
@@ -54,6 +55,24 @@ fn a_calibration_is_stored_and_replaced() {
     assert_eq!(loaded.speed_factor, 1.25);
     assert_eq!(loaded.problems["two-sum"], time(11));
     assert_eq!(loaded.problems["3sum"], time(20));
+}
+
+#[test]
+fn what_other_work_did_is_kept_with_the_calibration() {
+    let (_tmp, store) = store();
+    let busy = Calibration {
+        other_work: Some(OtherWork {
+            busy_cpus: 11.5,
+            cpus: 12,
+        }),
+        ..measured(0.7, &[("two-sum", 10)])
+    };
+    calibration::save(&store, &busy).unwrap();
+    let loaded = calibration::load(&store).unwrap().unwrap();
+    assert!(loaded.busy());
+    assert_eq!(loaded, busy);
+    let (latest, _) = calibration::latest(&store).unwrap().unwrap();
+    assert!(latest.busy());
 }
 
 #[test]

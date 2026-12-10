@@ -183,6 +183,7 @@ function machine(): Schemas["Machine"] {
       speed_factor: 1.25,
       calibrated_at: Date.UTC(2026, 11, 1, 9, 30),
       current: true,
+      other_work: { busy_cpus: 0.3, cpus: 8, busy: false },
     },
     sandbox: {
       level: "full",
@@ -199,7 +200,8 @@ function machine(): Schemas["Machine"] {
 /** `POST /api/machine/calibration`: a calibration that has already run when the stream is read. */
 function calibrate(data: { machine: Schemas["Machine"] }): Response {
   const speed_factor = 1.5;
-  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true };
+  const other_work = { busy_cpus: 0.2, cpus: 8, busy: false };
+  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true, other_work };
   const events: Schemas["CalibrationEvent"][] = [
     { event: "queued" },
     { event: "progress", done: 0, total: 4, slug: null },
@@ -210,6 +212,7 @@ function calibrate(data: { machine: Schemas["Machine"] }): Response {
       speed_factor,
       timed: 3,
       failed: [],
+      other_work,
       error: null,
     },
   ];

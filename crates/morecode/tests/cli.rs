@@ -671,9 +671,22 @@ fn calibrate_shows_its_progress_and_its_end() {
         &["  calibrated   speed factor ", "18 problems timed"],
     );
 
-    let end = home.json(&["calibrate"]);
-    assert_eq!(end["outcome"], "calibrated", "{end}");
+    let output = home.output(&["calibrate", "--json"]);
+    let end: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    // Made while other work kept the machine busy, it is not kept in place of the first one when
+    // that one was made on an idle machine (#107).
+    let expected = if end["other_work"]["busy"] == true {
+        ["calibrated", "busy"].as_slice()
+    } else {
+        ["calibrated"].as_slice()
+    };
+    assert!(
+        expected.contains(&end["outcome"].as_str().unwrap()),
+        "{end}"
+    );
     assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
+    let code = if end["outcome"] == "calibrated" { 0 } else { 1 };
+    assert_eq!(output.status.code(), Some(code), "{output:?}");
 }
 
 #[test]

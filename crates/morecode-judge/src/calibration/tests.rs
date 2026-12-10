@@ -36,6 +36,10 @@ fn calibration(time: ReferenceTime) -> Calibration {
         benchmark_ns: NOMINAL_NS,
         speed_factor: 1.0,
         problems: BTreeMap::from([("two-sum".to_owned(), time)]),
+        other_work: Some(OtherWork {
+            busy_cpus: 0.25,
+            cpus: 12,
+        }),
     }
 }
 
@@ -151,6 +155,84 @@ fn a_calibration_reads_back_from_json() {
 }
 
 #[test]
+fn a_calibration_of_the_first_format_reads_back_without_other_work() {
+    let mut calibration = calibration(reference(10, 30));
+    let mut text = serde_json::to_value(&calibration).unwrap();
+    text.as_object_mut().unwrap().remove("other_work");
+    calibration.other_work = None;
+    assert_eq!(
+        serde_json::from_value::<Calibration>(text).unwrap(),
+        calibration
+    );
+    assert!(!calibration.busy(), "nothing says it was");
+}
+
+#[test]
+fn a_machine_is_busy_when_other_work_kept_half_its_cpus_busy() {
+    let other = |busy_cpus: f64, cpus: u32| OtherWork { busy_cpus, cpus };
+    // Twelve CPUs: six is the line.
+    assert!(!other(0.0, 12).busy());
+    assert!(!other(6.0, 12).busy());
+    assert!(other(6.1, 12).busy());
+    assert!(other(11.5, 12).busy());
+    // Few CPUs: at least half of one.
+    assert!(!other(0.5, 1).busy());
+    assert!(other(0.6, 1).busy());
+    assert!(!other(1.0, 2).busy());
+    assert!(other(2.1, 4).busy());
+    let mut calibration = calibration(reference(10, 30));
+    assert!(!calibration.busy());
+    calibration.other_work = Some(other(11.5, 12));
+    assert!(calibration.busy());
+}
+
+/// `/proc/stat`'s first lines with `busy` and `idle` ticks over four CPUs.
+fn stat(busy: u64, idle: u64) -> load::CpuTime {
+    let text = format!("cpu  {busy} 0 0 {idle} 0 0 0 0 0 0\ncpu0 1\ncpu1 1\ncpu2 1\ncpu3 1\n");
+    load::CpuTime::parse(&text).unwrap()
+}
+
+#[test]
+fn other_work_is_what_kept_the_cpus_busy_beside_the_run() {
+    let second = Duration::from_secs(1);
+    let mut watch = load::Watch::default();
+    assert_eq!(watch.other_work(), None, "nothing watched");
+    // 400 ticks over four CPUs, 300 busy: three CPUs, of which the run itself kept one. Half the
+    // CPUs is not busy yet.
+    watch.add(stat(0, 0), stat(300, 100), second, Some(second));
+    assert_eq!(
+        watch.other_work(),
+        Some(OtherWork {
+            busy_cpus: 2.0,
+            cpus: 4
+        })
+    );
+    assert!(!watch.other_work().unwrap().busy());
+    // A run that had only half of its CPU, three seconds long, beside work that kept all four
+    // busy: three and a half CPUs of other work. Averaged over the four seconds watched.
+    watch.add(stat(0, 0), stat(400, 0), second * 3, Some(second * 3 / 2));
+    let other = watch.other_work().unwrap();
+    assert!(
+        (other.busy_cpus - (2.0 + 3.5 * 3.0) / 4.0).abs() < 1e-9,
+        "{other:?}"
+    );
+    assert!(other.busy());
+}
+
+#[test]
+fn a_run_whose_cpu_time_is_unknown_counts_as_one_cpu() {
+    let second = Duration::from_secs(1);
+    let mut watch = load::Watch::default();
+    watch.add(stat(0, 0), stat(100, 300), second, None);
+    assert_eq!(watch.other_work().unwrap().busy_cpus, 0.0);
+    // Too short a while to count anything says nothing.
+    let mut watch = load::Watch::default();
+    watch.add(stat(5, 5), stat(5, 5), second, None);
+    assert_eq!(watch.other_work(), None);
+    assert!(load::CpuTime::parse("cpu  1 2 3\n").is_none());
+}
+
+#[test]
 fn the_cpu_is_named_on_x86_and_arm() {
     let x86 = "processor\t: 0\nmodel name\t: Intel(R) Core(TM) i5-8300H CPU @ 2.30GHz\n";
     assert_eq!(cpu_model(x86), "Intel(R) Core(TM) i5-8300H CPU @ 2.30GHz");
@@ -160,12 +242,12 @@ fn the_cpu_is_named_on_x86_and_arm() {
 }
 
 #[test]
-fn the_median_is_the_middle_value() {
-    assert_eq!(median(vec![5, 1, 9]), 5);
-    assert_eq!(median(vec![9, 5, 1, 7, 3]), 5);
-    assert_eq!(median(vec![4, 2]), 2);
-    assert_eq!(median(vec![7]), 7);
-    assert_eq!(median(Vec::new()), 0);
+fn the_fastest_run_is_kept() {
+    // Two of five runs slowed down by something beside them, as a burst does: the median would be
+    // the slower 160, the fastest is what the machine does.
+    assert_eq!(fastest(vec![80, 160, 81, 170, 160]), 80);
+    assert_eq!(fastest(vec![7]), 7);
+    assert_eq!(fastest(Vec::new()), 0);
 }
 
 proptest! {

@@ -1015,13 +1015,6 @@ pub(crate) enum Untimed {
     Failed(String),
 }
 
-/// The middle value (the lower of the two for an even count); 0 of nothing.
-pub(crate) fn median(mut values: Vec<u64>) -> u64 {
-    values.sort_unstable();
-    let middle = values.len().saturating_sub(1) / 2;
-    values.get(middle).copied().unwrap_or(0)
-}
-
 /// The sandbox's limits for a run of `cases` cases.
 fn sandbox_limits(limits: &Limits, cases: usize) -> sandbox::Limits {
     sandbox::Limits {

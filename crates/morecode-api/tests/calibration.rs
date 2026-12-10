@@ -4,13 +4,15 @@
 mod common;
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::http::{Method, StatusCode};
 use common::{ASLEEP, Server, TWO_SUM, parse_events, server, starter_pack};
 use morecode_core::calibration;
 use morecode_core::store::{DataDir, Store};
-use morecode_judge::calibration::{Calibration, ReferenceTime};
+use morecode_judge::calibration::{Calibration, OtherWork, ReferenceTime};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, MutexGuard};
 
@@ -27,7 +29,7 @@ async fn alone() -> MutexGuard<'static, ()> {
     LOCK.lock().await
 }
 
-async fn idle(server: &Server) {
+async fn wait_idle(server: &Server) {
     let deadline = Instant::now() + Duration::from_secs(120);
     while server.state.is_busy() {
         assert!(Instant::now() < deadline, "still busy");
@@ -53,8 +55,57 @@ async fn start_up(server: &Server) -> bool {
     let queued = tokio::task::spawn_blocking(move || state.calibrate_if_needed())
         .await
         .unwrap();
-    idle(server).await;
+    wait_idle(server).await;
     queued
+}
+
+/// `calibration` as if other work had kept `busy_cpus` of 12 CPUs busy while it measured.
+fn with_other_work(calibration: Calibration, busy_cpus: f64) -> Calibration {
+    Calibration {
+        other_work: Some(OtherWork {
+            busy_cpus,
+            cpus: 12,
+        }),
+        ..calibration
+    }
+}
+
+fn idle(calibration: Calibration) -> Calibration {
+    with_other_work(calibration, 0.2)
+}
+
+/// Keeps one thread spinning per CPU until dropped.
+struct EveryCpuBusy {
+    stop: Arc<AtomicBool>,
+    spinners: Vec<std::thread::JoinHandle<()>>,
+}
+
+impl EveryCpuBusy {
+    fn start() -> Self {
+        let stop = Arc::new(AtomicBool::new(false));
+        let cpus = std::thread::available_parallelism().map_or(1, usize::from);
+        let spinners = (0..cpus)
+            .map(|_| {
+                let stop = Arc::clone(&stop);
+                std::thread::spawn(move || {
+                    let mut spins = 0_u64;
+                    while !stop.load(Ordering::Relaxed) {
+                        spins = std::hint::black_box(spins.wrapping_add(1));
+                    }
+                })
+            })
+            .collect();
+        Self { stop, spinners }
+    }
+}
+
+impl Drop for EveryCpuBusy {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        for spinner in self.spinners.drain(..) {
+            let _ = spinner.join();
+        }
+    }
 }
 
 /// The calibration `GET /api/machine` answers.
@@ -84,11 +135,21 @@ async fn the_first_start_calibrates_and_the_next_does_not_until_the_runtime_chan
     assert_eq!(reported(&server).await, Value::Null);
     let before = now_ms();
     assert!(start_up(&server).await, "an empty data directory");
-    let first = stored(&server).expect("kept");
-    assert_eq!(first.problems.len(), starter_problems());
+    let measured = stored(&server).expect("kept");
+    assert_eq!(measured.problems.len(), starter_problems());
+    let calibration = reported(&server).await;
+    assert_eq!(
+        calibration["other_work"]["busy"],
+        json!(measured.busy()),
+        "{calibration}"
+    );
+    // As if the machine had been idle: a busy one is redone (the next test).
+    let first = idle(measured);
+    calibration::save(&store(&server), &first).unwrap();
     let calibration = reported(&server).await;
     assert_eq!(calibration["speed_factor"], first.speed_factor);
     assert_eq!(calibration["current"], true);
+    assert_eq!(calibration["other_work"]["busy"], false);
     let at = calibration["calibrated_at"].as_i64().unwrap();
     assert!((before..=now_ms()).contains(&at), "{before} {at}");
 
@@ -111,6 +172,57 @@ async fn the_first_start_calibrates_and_the_next_does_not_until_the_runtime_chan
     assert_eq!(redone.environment, first.environment);
     assert_eq!(redone.problems.len(), starter_problems());
     assert_eq!(reported(&server).await["current"], true);
+}
+
+#[tokio::test]
+async fn a_busy_calibration_is_redone_at_the_next_start_and_never_replaces_an_idle_one() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    assert!(start_up(&server).await, "an empty data directory");
+    let busy = with_other_work(stored(&server).unwrap(), 11.5);
+    calibration::save(&store(&server), &busy).unwrap();
+    let calibration = reported(&server).await;
+    assert_eq!(calibration["current"], true);
+    assert_eq!(
+        calibration["other_work"],
+        json!({"busy_cpus": 11.5, "cpus": 12, "busy": true})
+    );
+    let server = server.restart();
+    assert!(start_up(&server).await, "made while the machine was busy");
+    assert_ne!(stored(&server).unwrap().other_work, busy.other_work);
+
+    // One made on an idle machine stays when the machine is busy for the next.
+    let earlier = idle(stored(&server).unwrap());
+    calibration::save(&store(&server), &earlier).unwrap();
+    let answer = {
+        let _busy = EveryCpuBusy::start();
+        server
+            .request(Method::POST, "/api/machine/calibration", None)
+            .await
+    };
+    let end: Value = answer
+        .text
+        .lines()
+        .filter_map(|line| line.strip_prefix("data:"))
+        .last()
+        .map(|data| serde_json::from_str(data.trim()).unwrap())
+        .unwrap();
+    if end["other_work"].is_null() {
+        eprintln!("skipped the busy calibration: the machine cannot say what its CPUs did");
+        return;
+    }
+    assert_eq!(end["event"], "finished", "{end}");
+    assert_eq!(end["outcome"], "busy", "{end}");
+    assert_eq!(end["other_work"]["busy"], true, "{end}");
+    assert_eq!(end["timed"], 0);
+    assert!(end["speed_factor"].as_f64().unwrap() > 0.0, "{end}");
+    let error = end["error"].as_str().unwrap();
+    assert!(error.contains("was not kept"), "{error}");
+    assert_eq!(stored(&server), Some(earlier.clone()), "kept as it was");
+    assert_eq!(
+        reported(&server).await["speed_factor"],
+        earlier.speed_factor
+    );
 }
 
 #[tokio::test]
@@ -179,6 +291,8 @@ async fn calibrating_on_demand_reports_progress_and_takes_every_worker() {
     assert_eq!(end["failed"], json!([]));
     assert_eq!(end["error"], Value::Null);
     assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
+    // Nothing was kept before it, so it is kept however busy the machine was.
+    assert!(end.as_object().unwrap().contains_key("other_work"), "{end}");
     assert!(stored(&server).is_some());
     assert_eq!(reported(&server).await["speed_factor"], end["speed_factor"]);
 

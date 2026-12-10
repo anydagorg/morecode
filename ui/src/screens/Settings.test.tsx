@@ -101,6 +101,7 @@ test("the machine's sandbox and load are shown", async () => {
 
 const recalibrate = () => screen.getByRole<HTMLButtonElement>("button", { name: "Recalibrate" });
 const STALE = /measured with another runtime/;
+const BUSY = /CPUs busy while it measured/;
 const when = (ms: number) => new Date(ms).toLocaleString();
 
 /** The calibration route held open, so the test sends each event when it likes. */
@@ -148,10 +149,58 @@ test("says when the machine was never calibrated", async () => {
 
 test("says when the calibration is from another runtime", async () => {
   const mock = createMockApi();
-  mock.data.machine.calibration = { speed_factor: 1, calibrated_at: 0, current: false };
+  mock.data.machine.calibration = {
+    speed_factor: 1,
+    calibrated_at: 0,
+    current: false,
+    other_work: null,
+  };
   open(mock);
   await loaded();
   expect(screen.getByText(STALE)).toBeTruthy();
+  expect(screen.queryByText(BUSY)).toBeNull();
+});
+
+test("says when the calibration was made while the machine was busy", async () => {
+  const mock = createMockApi();
+  mock.data.machine.calibration = {
+    speed_factor: 0.7,
+    calibrated_at: 0,
+    current: true,
+    other_work: { busy_cpus: 11.46, cpus: 12, busy: true },
+  };
+  open(mock);
+  await loaded();
+  expect(screen.getByText(BUSY).textContent).toBe(
+    "Other work kept 11.5 of 12 CPUs busy while it measured, so it is likely slower than this machine. " +
+      "It is measured again at the next start; or Recalibrate when the machine is idle.",
+  );
+  expect(screen.queryByText(STALE)).toBeNull();
+});
+
+test("a calibration on a busy machine that was not kept says why", async () => {
+  const mock = createMockApi();
+  const calibration = heldCalibration(mock);
+  open(mock);
+  await loaded();
+  fireEvent.click(recalibrate());
+  await waitFor(() => expect(mock.requests).toContain("POST /api/machine/calibration"));
+  calibration.send({
+    event: "finished",
+    outcome: "busy",
+    speed_factor: 0.7,
+    timed: 0,
+    failed: [],
+    other_work: { busy_cpus: 11.46, cpus: 12, busy: true },
+    error: "this calibration was not kept: the one made earlier on an idle machine stays",
+  });
+  calibration.close();
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "The machine was not calibrated: this calibration was not kept: the one made earlier on an " +
+      "idle machine stays. Other work kept 11.5 of 12 CPUs busy while it measured.",
+  );
+  // The earlier one is still the machine's speed.
+  expect(screen.getByText(/1\.25×/)).toBeTruthy();
 });
 
 test("Recalibrate calls the calibration route and shows the new speed", async () => {
@@ -189,10 +238,15 @@ test("a calibration's progress is shown while it runs, then what could not be ti
     speed_factor: 2,
     timed: 1,
     failed: [{ slug: "3sum", reason: "the reference crashed" }],
+    other_work: { busy_cpus: 9, cpus: 12, busy: true },
     error: null,
   });
   calibration.close();
   expect(await screen.findByText("Calibrated: 1 problem timed.")).toBeTruthy();
+  // Kept, as there was nothing better, and said to be slower than the machine.
+  expect(
+    screen.getByText(/Other work kept 9\.0 of 12 CPUs busy while it measured, so/),
+  ).toBeTruthy();
   expect(screen.getByText("3sum").parentElement?.textContent).toBe("3sum: the reference crashed");
   expect(recalibrate().disabled).toBe(false);
 });
@@ -210,6 +264,7 @@ test.each(["cancelled", "failed"] as const)("a %s calibration says why", async (
     speed_factor: null,
     timed: 0,
     failed: [],
+    other_work: null,
     error: "the benchmark did not run",
   });
   calibration.close();

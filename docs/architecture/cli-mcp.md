@@ -64,7 +64,9 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 - An accepted `submit` says how its runtime stands to the reference solution's and how long the user
   took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
 - `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
-  2 h ago`), says when that calibration is not current, and `not calibrated yet` before the first.
+  2 h ago`), says when that calibration is not current or was made while other work kept the
+  machine busy (`other work kept 11.3 of 12 CPUs busy while it measured, so it is likely slower than
+  this machine: …`), and `not calibrated yet` before the first.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
@@ -86,7 +88,9 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
   leading byte order mark is not a column. Finding something is still exit code 0.
 - `calibrate` follows the calibration's [stream](api.md#calibration), or the one already going:
   each step on stderr (`timing 3/18: two-sum`, after the benchmark of the machine), then the
-  outcome, the speed factor and any problem left without a reference time on stdout. Ctrl-C ends
+  outcome, the speed factor, what other work kept busy when that made the machine busy, and any
+  problem left without a reference time on stdout. A calibration on a busy machine that was not
+  kept (`busy`) is exit code 1, like any outcome but `calibrated`. Ctrl-C ends
   the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
@@ -178,8 +182,9 @@ another.
 - `get_progress` lists only the problems started, starred or timed; the counts cover all.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
-- `calibrate_machine` waits for the `finished` event and answers it; any outcome but `calibrated`
-  is an error `not_calibrated`.
+- `calibrate_machine` waits for the `finished` event and answers it; `busy` (made on a busy machine
+  and not kept) is an error `machine_busy`, and any other outcome but `calibrated` an error
+  `not_calibrated`, each with the event as its message.
 - `check_pack` takes a relative `path` from the MCP server's working directory.
 
 A client that cancels a `run_code` or `submit_solution` call (`notifications/cancelled`) cancels the

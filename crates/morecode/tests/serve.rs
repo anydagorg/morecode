@@ -84,6 +84,14 @@ fn queue(info: &ServerInfo, path: &str, body: &str) -> u64 {
     queued["id"].as_u64().unwrap()
 }
 
+/// What `GET /api/machine` answers.
+fn machine(info: &ServerInfo) -> serde_json::Value {
+    let reply = answer(info, "GET /api/machine", "", Some(&info.token));
+    assert!(reply.starts_with("HTTP/1.1 200"), "{reply}");
+    let json = &reply[reply.find("\r\n\r\n").unwrap() + 4..];
+    serde_json::from_str(json.trim()).unwrap()
+}
+
 /// Waits until nothing is queued or running.
 fn wait_until_idle(info: &ServerInfo) {
     let deadline = Instant::now() + Duration::from_secs(120);
@@ -181,12 +189,16 @@ fn only_the_first_start_on_a_data_directory_calibrates() {
     }
     let tmp = TempDir::new().unwrap();
     let body = r#"{"slug":"two-sum","code":""}"#;
-    // The calibration is a job like a run, so it takes the first id.
-    for first_run in [2, 1] {
+    // The calibration is a job like a run, so it takes the first id. One made while other work
+    // kept the machine busy is made again at the next start (#107).
+    let mut calibrates = true;
+    for _ in 0..2 {
         let mut server = start(tmp.path());
         wait_until_idle(&server.info);
+        let first_run = if calibrates { 2 } else { 1 };
         assert_eq!(queue(&server.info, "/api/runs", body), first_run);
         wait_until_idle(&server.info);
+        calibrates = machine(&server.info)["calibration"]["other_work"]["busy"] == true;
         let kill = Command::new("kill")
             .args(["-TERM", &server.info.pid.to_string()])
             .status()

@@ -478,7 +478,25 @@ fn speed(calibration: &Value, now: i64) -> String {
             "\n  not current: it was measured with another runtime, processor or sandbox",
         );
     }
+    if let Some(busy) = busy(&calibration["other_work"]) {
+        let _ = write!(
+            shown,
+            "\n  {busy}, so it is likely slower than this machine: it is measured again at the next \
+             start, or run `morecode calibrate` when the machine is idle"
+        );
+    }
     shown
+}
+
+/// What kept the machine busy during a calibration, when it did; `None` when it did not.
+fn busy(other_work: &Value) -> Option<String> {
+    (other_work["busy"] == true).then(|| {
+        format!(
+            "other work kept {:.1} of {} CPUs busy while it measured",
+            other_work["busy_cpus"].as_f64().unwrap_or(0.0),
+            other_work["cpus"],
+        )
+    })
 }
 
 pub fn machine(machine: &Value, now: i64) -> String {
@@ -531,6 +549,15 @@ pub fn calibration(finished: &Value) -> String {
     }
     if let Some(error) = finished["error"].as_str() {
         let _ = write!(shown, "\n  {}", error.trim_end());
+    }
+    if let Some(busy) = busy(&finished["other_work"]) {
+        let _ = write!(shown, "\n  {busy}");
+        if finished["outcome"] == "calibrated" {
+            shown.push_str(
+                ", so it is likely slower than this machine: it is measured again at the next start, \
+                 or run `morecode calibrate` when the machine is idle",
+            );
+        }
     }
     for problem in items(&finished["failed"]) {
         let _ = write!(
@@ -704,6 +731,21 @@ mod tests {
              processor or sandbox\n"
         ));
         assert!(shown(Value::Null).contains("\n  not calibrated yet\n"));
+
+        let mut busy = stored(true);
+        busy["other_work"] = json!({"busy_cpus": 11.46, "cpus": 12, "busy": true});
+        assert!(
+            shown(busy.clone()).contains(
+                "calibrated 2 h ago\n  other work kept 11.5 of 12 CPUs busy while it measured, \
+                 so it is likely slower than this machine: it is measured again at the next start, or \
+                 run `morecode calibrate` when the machine is idle\nsandbox: full"
+            ),
+            "{}",
+            shown(busy)
+        );
+        let mut idle = stored(true);
+        idle["other_work"] = json!({"busy_cpus": 0.3, "cpus": 12, "busy": false});
+        assert!(shown(idle).contains("calibrated 2 h ago\nsandbox: full"));
     }
 
     #[test]
@@ -796,6 +838,24 @@ mod tests {
                                 "failed": [], "error": "the benchmark failed"})
             ),
             "  failed\n  the benchmark failed"
+        );
+
+        let busy = json!({"busy_cpus": 11.46, "cpus": 12, "busy": true});
+        assert_eq!(
+            calibration(
+                &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
+                                "failed": [], "other_work": busy, "error": null})
+            ),
+            "  calibrated   speed factor 0.70   18 problems timed\n  \
+             other work kept 11.5 of 12 CPUs busy while it measured, so it is likely slower than this \
+             machine: it is measured again at the next start, or run `morecode calibrate` when \
+             the machine is idle"
+        );
+        assert_eq!(
+            calibration(&json!({"outcome": "busy", "speed_factor": 0.7, "timed": 0,
+                                "failed": [], "other_work": busy, "error": "not kept"})),
+            "  busy   speed factor 0.70   0 problems timed\n  not kept\n  \
+             other work kept 11.5 of 12 CPUs busy while it measured"
         );
     }
 }

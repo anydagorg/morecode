@@ -639,7 +639,10 @@ impl Server {
                        which sandbox layers protect it, and its speed in `calibration` \
                        (`speed_factor`, 2 being twice the speed the time limits were designed \
                        on; `calibrated_at` in milliseconds since the Unix epoch; `current`, \
-                       false when measured on another setup; null before the first one).",
+                       false when measured on another setup; `other_work.busy`, true when other \
+                       work kept the machine busy meanwhile, so the speed reads slower than the \
+                       machine is and it is measured again at the next start; null before the \
+                       first one).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_machine(&self) -> CallToolResult {
@@ -649,7 +652,10 @@ impl Server {
     #[tool(
         description = "Measure the machine's speed again, which sets the time limits, and wait \
                        for it: it runs alone, after the runs before it, and takes a while. Only \
-                       needed when verdicts of time limit look wrong.",
+                       needed when verdicts of time limit look wrong. Calibrate while the \
+                       machine is otherwise idle: one made while other work kept it busy is the \
+                       error `machine_busy` and is not kept when an idle one exists, or is kept \
+                       with `other_work.busy` true when none does.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,
@@ -662,10 +668,10 @@ impl Server {
                 if let Some(fields) = end.as_object_mut() {
                     fields.remove("event");
                 }
-                if end["outcome"] == "calibrated" {
-                    answer(&end)
-                } else {
-                    refusal("not_calibrated", &end)
+                match end["outcome"].as_str() {
+                    Some("calibrated") => answer(&end),
+                    Some("busy") => refusal("machine_busy", &end),
+                    _ => refusal("not_calibrated", &end),
                 }
             }
             Err(error) => reply(Err(error)),

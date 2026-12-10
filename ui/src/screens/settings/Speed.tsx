@@ -4,6 +4,7 @@ import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
 
 type Calibration = Schemas["MachineCalibration"];
+type OtherWork = Schemas["OtherWork"];
 type Event = Schemas["CalibrationEvent"];
 type End = Extract<Event, { event: "finished" }>;
 type Step = Exclude<Event, End>;
@@ -16,6 +17,13 @@ type Run =
   | { readonly status: "broken"; readonly message: string };
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** What kept the machine busy while a calibration measured, as a sentence's start. */
+const busyText = (other: OtherWork) =>
+  `Other work kept ${other.busy_cpus.toFixed(1)} of ${other.cpus} CPUs busy while it measured`;
+
+const SLOWER =
+  "so it is likely slower than this machine. It is measured again at the next start; or Recalibrate when the machine is idle.";
 
 function stepText(step: Step | null): string {
   if (!step) return "Starting the calibration…";
@@ -106,6 +114,11 @@ export function Speed({
             It was measured with another runtime, processor or sandbox. Recalibrate.
           </p>
         )}
+        {calibration?.other_work?.busy && (
+          <p className="mc-settings-stale">
+            {busyText(calibration.other_work)}, {SLOWER}
+          </p>
+        )}
         <button
           type="button"
           className="mc-button"
@@ -135,10 +148,12 @@ export function Speed({
 }
 
 function Result({ end }: { end: End }) {
+  const busy = end.other_work?.busy ? end.other_work : null;
   if (end.outcome !== "calibrated") {
     return (
       <p className="mc-settings-refusal" role="alert">
         The machine was not calibrated: {end.error ?? end.outcome}
+        {busy && `. ${busyText(busy)}.`}
       </p>
     );
   }
@@ -147,6 +162,11 @@ function Result({ end }: { end: End }) {
       <p role="status">
         Calibrated: {end.timed} {end.timed === 1 ? "problem" : "problems"} timed.
       </p>
+      {busy && (
+        <p className="mc-settings-stale">
+          {busyText(busy)}, {SLOWER}
+        </p>
+      )}
       {end.failed.length > 0 && (
         <>
           <p>Not timed:</p>

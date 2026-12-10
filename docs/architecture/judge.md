@@ -845,20 +845,27 @@ blocks while it runs, one process at a time, in the sandbox:
 
 1. **The benchmark** (`calibration/benchmark.py`): fixed interpreter work of the kinds solutions do
    (arithmetic, list, dict and set access, calls, recursion, sorting), about 150 ms, run once to
-   warm up and then five times. `benchmark_ns` is the median call time and `speed_factor` is
+   warm up and then five times. `benchmark_ns` is the fastest call time and `speed_factor` is
    `155 ms / benchmark_ns`: 1 on the development machine, 2 on one twice as fast. A wrong answer
    from it fails the calibration.
 2. **Each problem's reference solution**, on all its cases, three times. A `ReferenceTime` is the
-   median `runtime_ns` (the calls alone, as a submission's is counted) and the median
+   fastest `runtime_ns` (the calls alone, as a submission's is counted) and the fastest
    `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
    the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
    (bubblewrap alone).
+
+**The fastest, not the median.** Work beside a run only ever slows it, so the fastest of several
+runs is the one least disturbed. A burst that lands in one run, or in two of five, is left out,
+where the median moves as soon as it lands in half of them. `FORMAT` 1 kept the medians; 2 keeps
+the fastest, so calibrations stored by 1 are redone. `NOMINAL_NS` was measured with the median of
+the benchmark, which is within a few per cent of its fastest, so a speed factor now reads that much
+higher.
 
 A reference that fails is listed in `Calibrated::failed` and the others go on; a cancel, or a
 failing benchmark, ends the whole with an error and nothing to store.
 `Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem, for
 one added or changed since (a user's pack). On the development machine the benchmark and the 18
-starter problems take 4.5 s.
+starter problems take 4.5 s; on a 12-thread i5-11400H, 3.4 s idle and 6 s with every CPU busy.
 
 **Pinned runs.** Each timed run is pinned to one CPU, going through `control.cores` (or, with none,
 the calling thread's own CPUs) in the same order every time. Cores differ in speed: on the
@@ -870,6 +877,37 @@ Pinned, they agree within 2%.
 scheduler as one job that reserves the whole memory budget, which takes every worker, so it runs
 alone and within the limits (D8), and passes that budget as `memory_mb`. No run of a calibration
 gets more memory than that, or than its problem's `memory_mb`.
+
+### On a busy machine
+
+The scheduler keeps MoreCode's own runs away from a calibration, not a user's build or another
+program. Work like that slows every run a calibration times, and keeping the fastest does not help
+when it lasts the whole calibration: on a 12-thread i5-11400H whose idle speed factor is 1.98, a
+shell loop on every CPU brought it to 0.75 and made Trapping Rain Water's reference nearly three
+times slower, and so its limit looser.
+
+So a calibration counts the work beside it. Each timed run is watched from just before it starts
+to just after it ends, in `/proc/stat` (`calibration/load.rs`): what the CPUs did meanwhile, less
+the run's own CPU time (one CPU where the sandbox cannot count it), is other work, and a burst
+inside a run is counted too. `Calibration::other_work` is the average over every timed run:
+`busy_cpus` of `cpus`, `None` where `/proc/stat` cannot be read. `Calibration::busy()` is true when
+other work kept more than half the CPUs busy (`BUSY_SHARE`, and at least half of one CPU,
+`BUSY_FLOOR`). On the i5-11400H, an idle machine counts 0.7 of 12 CPUs (the sandbox's own
+processes are some of it), three CPUs of other work moved the speed factor by 4% and counted 3.8,
+six moved it by 25% and counted 7.1, and twelve counted 11.3.
+
+What a busy calibration measured is kept as measured, as a time limit that is too loose is
+better than none, but it is never silently the machine's speed ([`api.md`](api.md#calibration)):
+
+- it does not replace a current calibration made on an idle machine: that one stays, and the end
+  of the calibration's stream says so (`outcome` `busy`);
+- kept because there was nothing better, it is measured again at the next start, and
+  `GET /api/machine`, `morecode machine`, the MCP's `get_machine` and the Settings screen say that
+  it was made on a busy machine and is likely slower than it.
+
+Slow readings also happen on a machine that looks idle (#107: 0.51 and 0.70 against a usual 1.25 to
+1.30, with 0.1 to 0.3 CPUs of other work between steps). Keeping the fastest run is for those; the
+count is for load that lasts.
 
 ### Time limits
 
@@ -899,15 +937,18 @@ takes microseconds, the ratio is coarse.
 A `Calibration` records its `Environment`: the format of this module (`FORMAT`), the bundled
 Python's `sys.version` (version and build), the CPU's architecture and model, and the sandbox
 layers in use. `judge.environment()` gives the current one; `calibration.is_current(&environment)`
-false means calibrate again, which is how a new runtime does. Each `ReferenceTime` also carries a
-fingerprint of the environment, the signature, the checker, `reference.py` and the cases'
-arguments, so `calibration.reference(problem)` ignores a time the problem or the machine has moved
-away from.
+false means calibrate again, which is how a new runtime does. So does `calibration.busy()`: the
+server redoes a calibration made on a busy machine at its next start. Each `ReferenceTime` also
+carries a fingerprint of the environment, the signature, the checker, `reference.py` and the
+cases' arguments, so `calibration.reference(problem)` ignores a time the problem or the machine has
+moved away from.
 
 ### Tests
 
-`calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint and
-the ratio without running anything. `tests/calibration.rs` runs the real thing, one test at a time:
+`calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint,
+the ratio, keeping the fastest, and how other work is counted and when it makes a machine busy,
+without running anything. `tests/calibration_busy.rs`, a binary of its own, calibrates with a
+thread spinning on every CPU and checks that the calibration says the machine was busy. `tests/calibration.rs` runs the real thing, one test at a time:
 two calibrations of the starter pack agree within 15% (speed factor, every time limit, Trapping
 Rain Water's reference time; up to three pairs in a row), an O(n²) Trapping Rain Water is a
 `time_limit` on the 100,000 heights while the reference is accepted, every starter reference passes
