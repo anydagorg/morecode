@@ -59,7 +59,9 @@ settings exist, and their limits (D8), belong to the settings feature.
 
 1. Refuse a database whose `user_version` is newer than `LATEST_VERSION`, without changing it
    (`StoreError::SchemaTooNew`). A file that is not SQLite is refused the same way.
-2. `journal_mode = WAL`, `synchronous = FULL`, a 10 s busy timeout.
+2. `journal_mode = WAL`, `synchronous = FULL`, a 10 s busy timeout. SQLite's busy handler does
+   not cover the switch to WAL, so when several connections open a new database at once it is
+   retried on `SQLITE_BUSY` for up to the same 10 s.
 3. If an existing database needs migrating, write `backups/morecode-before-vN-<date>.db`, then run
    every pending migration and the `user_version` bump in **one** write transaction, with foreign
    keys off; `PRAGMA foreign_key_check` runs after each migration, inside the transaction, and a

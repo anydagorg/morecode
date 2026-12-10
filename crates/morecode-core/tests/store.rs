@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Barrier, mpsc};
 use std::thread;
 use std::time::Duration;
 
@@ -284,6 +284,28 @@ fn user_data_survives_reopening() {
         1,
         "the index stays filled too"
     );
+}
+
+#[test]
+fn many_stores_can_open_a_new_database_at_once() {
+    for _ in 0..5 {
+        let tmp = TempDir::new().unwrap();
+        let clock = Arc::new(ManualClock::at(start()));
+        let ready = Arc::new(Barrier::new(8));
+        let opens: Vec<_> = (0..8)
+            .map(|_| {
+                let (root, clock, ready) = (tmp.path().to_owned(), clock.clone(), ready.clone());
+                thread::spawn(move || {
+                    ready.wait();
+                    Store::open_with_clock(DataDir::new(root), clock)
+                        .map(|store| store.open_report().journal_mode.clone())
+                })
+            })
+            .collect();
+        for open in opens {
+            assert_eq!(open.join().unwrap().unwrap(), "wal");
+        }
+    }
 }
 
 #[test]

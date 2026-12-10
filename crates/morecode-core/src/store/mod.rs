@@ -17,9 +17,10 @@
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
-use rusqlite::{Connection, Transaction, TransactionBehavior};
+use rusqlite::{Connection, ErrorCode, Transaction, TransactionBehavior};
 
 /// A Rust enum stored as one of a fixed set of `TEXT` values.
 macro_rules! text_enum {
@@ -96,6 +97,24 @@ pub use submissions::{CaseResult, Mode, NewSubmission, Submission};
 /// How long a write waits for another connection's write lock before failing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(10);
 
+/// Run `op` again while SQLite says the database is busy or locked, for up to [`BUSY_TIMEOUT`].
+/// For the statements SQLite's busy handler does not cover, such as switching to WAL: when
+/// several connections open a new database at once, all but one get `SQLITE_BUSY` at once.
+fn retry_while_busy<T>(mut op: impl FnMut() -> rusqlite::Result<T>) -> rusqlite::Result<T> {
+    let deadline = Instant::now() + BUSY_TIMEOUT;
+    loop {
+        match op() {
+            Err(rusqlite::Error::SqliteFailure(e, _))
+                if matches!(e.code, ErrorCode::DatabaseBusy | ErrorCode::DatabaseLocked)
+                    && Instant::now() < deadline =>
+            {
+                thread::sleep(Duration::from_millis(10));
+            }
+            other => return other,
+        }
+    }
+}
+
 /// What opening the store did.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenReport {
@@ -154,8 +173,9 @@ impl Store {
         let found = migrations::user_version(&conn)?;
         migrations::refuse_newer(found, &path)?;
 
-        let journal_mode: String =
-            conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))?;
+        let journal_mode: String = retry_while_busy(|| {
+            conn.pragma_update_and_check(None, "journal_mode", "WAL", |row| row.get(0))
+        })?;
         conn.pragma_update(None, "synchronous", "FULL")?;
 
         let pre_migration_backup = if found > 0 && found < LATEST_VERSION {
