@@ -141,6 +141,11 @@ async fn pages_are_the_ui_and_unknown_api_addresses_are_json() {
     }
     let answer = server.get("/assets/nothing.js").await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND);
+    // A debug build reads `ui/dist` from disk: nothing outside it is served.
+    for path in ["/../package.json", "/assets/../../package.json"] {
+        let answer = server.get(path).await;
+        assert!(!answer.text.contains("morecode-ui"), "{path}");
+    }
 
     let answer = server.get("/api/nothing").await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND);

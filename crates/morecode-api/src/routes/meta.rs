@@ -7,7 +7,7 @@ use axum::response::IntoResponse;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use crate::error::Failures;
+use crate::error::{ApiError, Failures};
 use crate::state::AppState;
 
 #[derive(Serialize, ToSchema)]
@@ -24,13 +24,14 @@ pub(crate) struct Health {
     summary = "Whether the server is up",
     responses((status = 200, description = "It is", body = Health), Failures),
 )]
-pub(crate) async fn health(State(state): State<AppState>) -> Json<Health> {
-    let problems = state.catalog().len();
-    Json(Health {
+pub(crate) async fn health(State(state): State<AppState>) -> Result<Json<Health>, ApiError> {
+    // On the blocking pool: the catalog's lock is held while a new problem is read in.
+    let problems = state.blocking(|app| Ok(app.catalog().len())).await?;
+    Ok(Json(Health {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
         problems,
-    })
+    }))
 }
 
 #[utoipa::path(

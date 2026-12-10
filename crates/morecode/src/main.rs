@@ -1,5 +1,6 @@
 //! The `morecode` binary: `serve`, the CLI and the MCP server.
 
+use std::io::Write;
 use std::net::IpAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -49,7 +50,13 @@ fn start(port: u16, host: IpAddr, allow_remote: bool) -> Result<(), Box<dyn std:
     let judge = Judge::new(sandbox, Runtime::resolve()?);
     server::serve(config, Arc::new(judge), |info| {
         // The page takes the token once and keeps it as a cookie.
-        println!("MoreCode is serving {}/?token={}", info.url(), info.token);
+        // Whoever started the server may not be reading: that stops nothing.
+        let _ = writeln!(
+            std::io::stdout(),
+            "MoreCode is serving {}/?token={}",
+            info.url(),
+            info.token
+        );
     })?;
     Ok(())
 }

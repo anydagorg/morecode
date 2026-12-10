@@ -18,8 +18,9 @@ use axum::Router;
 use axum::http::{Method, StatusCode, Uri};
 use axum::middleware;
 
+use error::ApiError;
+
 pub use auth::Token;
-pub use error::ApiError;
 pub use state::{AppState, StartError};
 
 /// The server's router: the routes and the UI, all behind the token.
