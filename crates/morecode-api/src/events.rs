@@ -143,6 +143,10 @@ pub struct FinishedEvent {
     /// Why a run that should be in the history is not.
     #[schema(required = true)]
     pub record_error: Option<String>,
+    /// The runtime over the reference solution's on this machine (1.2 is "1.2× the reference");
+    /// only an accepted Submit has one.
+    #[schema(required = true)]
+    pub ref_ratio: Option<f64>,
 }
 
 impl FinishedEvent {
@@ -182,6 +186,7 @@ impl FinishedEvent {
             stderr,
             submission: None,
             record_error: None,
+            ref_ratio: None,
         }
     }
 
@@ -202,6 +207,7 @@ impl FinishedEvent {
             stderr: String::new(),
             submission: None,
             record_error: None,
+            ref_ratio: None,
         }
     }
 }
