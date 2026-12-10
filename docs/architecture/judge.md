@@ -308,7 +308,7 @@ caller's `CheckRunner`, which owns the isolation and the limits: the judge runs 
 | `CheckJob` | What the runner does |
 |---|---|
 | `files` | writes `check_driver.py` and `check.py`, by name, into a directory of their own |
-| `args` | runs the bundled Python there with `-I -B check_driver.py` |
+| `args` | runs the bundled Python there with `-I -B check_driver.py` (`… check_driver.py expected` to derive an expected value) |
 | `stdin` | writes the request to standard input |
 
 It returns a `CheckRun`: `results`, everything written on file descriptor 3, and `exit`, which is
@@ -326,6 +326,13 @@ on **file descriptor 3**, so nothing printed can pass for a verdict:
 
 `fail` is a wrong answer. `error` is a `CheckError::Script`, and so is a process that did not exit
 with code 0, or a file descriptor 3 holding anything but exactly one such line.
+
+`check::derive_expected(problem, args, observed, runner)` is the driver's other mode, for the
+problem's optional `expected(args, after, returned)` (`content.md`): `args` are the case's, and
+`observed` what the **reference solution** did with them. The request is
+`{"args": [...], "after": [...], "returned": ...}` and the line is
+`{"verdict": "expected", "value": ...}`, or `error` when `expected` raised or returned something
+strict JSON cannot hold. Non-finite floats arrive as floats, as for `check`.
 
 ## Sandbox
 
@@ -548,13 +555,20 @@ request with no case is refused (`Err(Refused::NoCases)`: nothing runs, no event
    reference solution's answer: `reference.py` runs once, in the sandbox with the same limits, on
    all such cases (under `in-place`, the answer is the named argument after the call). A case the
    reference cannot answer (it raised, did not finish, did not load) runs anyway and is reported
-   `internal_error` with the reason. Under the `custom` checker no answer can be derived (its
-   `expected` means whatever `check.py` reads), so such a case is `internal_error` without running
-   the reference.
+   `internal_error` with the reason.
+   Under the `custom` checker the reference's answer is not `expected`, which means whatever
+   `check.py` reads: right after the reference run, `check.py`'s `expected(args, after, returned)`
+   is run on the reference's call of each such case, one sandboxed process per case
+   (`check_limits`), and what it returns is the case's `expected`; the case is then judged with
+   `check` as usual, and reported with that value. If `expected` raises, returns a value JSON
+   cannot hold or does not finish, the case is `internal_error` and the message names the problem:
+   the pack's fault, not the user's. A `check.py` without `expected` cannot judge such a case:
+   `progress` never lets one be added ([`core.md`](core.md#test-cases)), and a caller that passes
+   one anyway gets `internal_error` without the reference being run.
 3. **Runs** `harness.py`, `solution.py` and `cases.json` in a fresh box.
 4. **Judges each case as its line arrives** on fd 3 (`Hooks::results` streams it; `Line::parse`
    reads one line), with the problem's checker, and sends a `Case` event at once. `check.py` runs
-   in the sandbox too (`check_limits`: 5 s of CPU, 256 MiB), so under the `custom` checker the
+   in the sandbox too (`check_limits`: 5 s of CPU, 256 MiB, 16 MiB of output), so under the `custom` checker the
    cases are judged after the solution's process ends, so as not to take CPU from it and skew its
    times.
    The reader searches only each chunk's new bytes for a newline, so a 100 MiB result line costs

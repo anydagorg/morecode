@@ -65,8 +65,8 @@ pub struct RunCase {
     pub expected: Option<Json>,
 }
 
-/// A custom case left out of a run because it no longer fits the problem, whose signature changed
-/// after the case was added.
+/// A custom case left out of a run because it no longer fits the problem, which changed after the
+/// case was added.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SkippedCase {
     pub id: i64,
@@ -82,7 +82,8 @@ pub struct RunCases {
 }
 
 /// Arguments and expected value in canonical form, or every reason they do not fit `problem`.
-/// Under the `custom` checker, `expected` is any JSON and stays as given.
+/// Under the `custom` checker, `expected` is any JSON and stays as given; it may be left out only
+/// when the problem's `check.py` can derive it ([`Problem::derives_expected`]).
 fn canonical(
     problem: &Problem,
     args: &[Json],
@@ -94,7 +95,16 @@ fn canonical(
         Err(errors) => (Vec::new(), errors),
     };
     let expected = match (expected, meta.expected_type()) {
-        (None, _) => None,
+        (None, _) => {
+            if !problem.derives_expected() {
+                errors.push(format!(
+                    "expected: the custom checker of `{}` needs one, as its check.py has no \
+                     `expected` to derive it",
+                    problem.slug
+                ));
+            }
+            None
+        }
         (Some(json), None) => Some(json.clone()),
         (Some(json), Some(ty)) => match Value::decode(ty, json) {
             Ok(value) => Some(value.encode()),
@@ -133,7 +143,8 @@ fn store_case(
 }
 
 /// Add a case the user typed; returns its id. Refused, storing nothing, when the values do not
-/// fit the problem's signature.
+/// fit the problem's signature, or when `expected` is left out and the problem's custom checker
+/// cannot derive it.
 pub fn add_case(
     store: &Store,
     problem: &Problem,
