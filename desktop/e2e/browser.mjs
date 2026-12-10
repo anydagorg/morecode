@@ -29,31 +29,40 @@ async function serve() {
     env: { ...process.env, MORECODE_HOME: home },
     stdio: ["ignore", "pipe", "inherit"],
   });
+  const stop = async () => {
+    if (server.exitCode === null && server.signalCode === null) {
+      const ended = new Promise((done) => server.once("exit", done));
+      server.kill("SIGTERM");
+      await ended;
+    }
+    rmSync(home, { recursive: true, force: true });
+  };
   let address = null;
   createInterface({ input: server.stdout }).on("line", (line) => {
     address ??= line.match(/^MoreCode is serving (\S+)/)?.[1] ?? null;
   });
-  await until("the server's address", () => address || server.exitCode !== null);
-  assert(address, `morecode serve ended with ${server.exitCode}`);
-  const stop = async () => {
-    const ended = new Promise((done) => server.once("exit", done));
-    server.kill("SIGTERM");
-    await ended;
-    rmSync(home, { recursive: true, force: true });
-  };
+  try {
+    await until("the server's address", () => address || server.exitCode !== null);
+    assert(address, `morecode serve ended with ${server.exitCode}`);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
   return { address, stop };
 }
-
-const own = process.env.MORECODE_E2E_URL ? null : await serve();
-const address = own?.address ?? process.env.MORECODE_E2E_URL;
 
 const TITLE = "Two Sum";
 const code = readFileSync(resolve(repo, "packs/starter/problems/two-sum/reference.py"), "utf8");
 
-const browser = await chromium.launch({
-  ...(executablePath ? { executablePath } : { channel: "chrome" }),
-});
+const own = process.env.MORECODE_E2E_URL ? null : await serve();
+const address = own?.address ?? process.env.MORECODE_E2E_URL;
+
+// Everything after the server starts is inside the `try`, so that none of it leaves one running.
+let browser = null;
 try {
+  browser = await chromium.launch({
+    ...(executablePath ? { executablePath } : { channel: "chrome" }),
+  });
   const page = await browser.newPage();
   const offsite = [];
   const origin = new URL(address).origin;
@@ -84,6 +93,6 @@ try {
   });
   console.log("\nStep 10 passed.");
 } finally {
-  await browser.close();
+  await browser?.close();
   await own?.stop();
 }

@@ -38,6 +38,13 @@ export async function until(what, check, timeout = 30_000) {
   }
 }
 
+/** `promise`, or what `late` gives after `ms`. The timer ends with the race, so Node can exit. */
+function within(promise, ms, late) {
+  const timer = new AbortController();
+  const timedOut = sleep(ms, undefined, { signal: timer.signal }).then(late);
+  return Promise.race([promise, timedOut]).finally(() => timer.abort());
+}
+
 /** Runs one step of the script, saying which it is and how long it took. */
 export async function step(name, body) {
   const started = performance.now();
@@ -88,10 +95,9 @@ export class Mcp {
     const id = ++this.#next;
     const answered = new Promise((resolve) => this.#waiting.set(id, resolve));
     this.#send({ id, method, params });
-    const message = await Promise.race([
-      answered,
-      sleep(timeout).then(() => assert.fail(`no answer to ${method}; stderr: ${this.#stderr}`)),
-    ]);
+    const message = await within(answered, timeout, () =>
+      assert.fail(`no answer to ${method}; stderr: ${this.#stderr}`),
+    );
     assert(!message.error, `${method}: ${JSON.stringify(message.error)}`);
     return message.result;
   }
@@ -117,6 +123,6 @@ export class Mcp {
   async close() {
     const ended = new Promise((resolve) => this.#child.once("exit", resolve));
     this.#child.stdin.end();
-    await Promise.race([ended, sleep(5000).then(() => this.#child.kill())]);
+    await within(ended, 5000, () => this.#child.kill());
   }
 }

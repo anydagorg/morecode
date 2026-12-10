@@ -52,6 +52,14 @@ if [[ "${MORECODE_E2E_DISPLAY:-}" == xvfb ]]; then
   display=(xvfb-run --auto-servernum --server-args="-screen 0 1280x800x24")
 fi
 
-offline "$MORECODE_BIN" doctor || true # what the sandbox has, for the log
+# What the sandbox has, for the log. CI's runner has every layer, so there anything less fails.
+report="$(offline "$MORECODE_BIN" --json doctor || true)" # doctor fails on a degraded sandbox
+level="$(node -e 'const {level, report} = JSON.parse(process.argv[1]);
+  console.error(report.trimEnd()); console.log(level)' "$report")"
+echo "sandbox level: $level"
+if [[ -n "${CI:-}" && "$level" != full ]]; then
+  echo "e2e: the sandbox is '$level' in CI, not 'full'" >&2
+  exit 1
+fi
 offline "${display[@]}" node desktop/e2e/wave1.mjs
 offline node desktop/e2e/browser.mjs

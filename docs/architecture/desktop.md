@@ -88,7 +88,8 @@ binary out with `runtime/` and `packs/` beside it as a package does, and runs th
 network**, in new user and network namespaces where only loopback is up (a second user namespace
 gives back the same uid, so the sandbox has every layer it has outside). `--no-build` tests what is
 built. CI's `e2e` job (`.github/workflows/e2e.yml`) runs it under xvfb on every pull request and in
-the merge queue.
+the merge queue. It prints `morecode doctor`'s sandbox level, and in CI anything but `full` fails.
+A machine without the cgroup layer fails step 5, which checks the memory figure.
 
 | Script | Steps |
 |---|---|
@@ -97,9 +98,12 @@ the merge queue.
 
 Step 4 departs from the script's words: no example of Longest Substring expects 2, so a case of the
 user's (`"abba"`, expected 2) makes a second buggy version fail with 3 against 2, and the case kept
-is the failing example of the first (4 against 3); the next Run has to include it and pass it. Step 9
-sets one worker on the Settings screen and holds it with a Submit of another problem through the API,
-as Run and Submit are off while the problem's own run goes on.
+is the failing example of the first (4 against 3); the next Run has to include it and pass it, and
+step 6 finds both cases after the restart. Step 2 counts the Medium problems before it picks the
+topic, as the pack's only Sliding Window problem would be the one row either way. Step 9 sets one
+worker on the Settings screen, opens the problem, and only then holds the worker with a Submit of
+another problem through the API (Run and Submit are off while the problem's own run goes on): the
+held job ends at its time limit after a few seconds.
 
 **Budgets**, printed with what was measured: the cold start (a new data directory and no server,
 after a first launch elsewhere has read the files into the page cache) to the problem list under
@@ -108,7 +112,8 @@ verdict, under 300 ms (the median of five, after the calibration). Each is multi
 `MORECODE_E2E_FACTOR`: 4 in CI and 2 elsewhere by default, as a shared runner's timings are noisy.
 
 `MORECODE_E2E_DISPLAY=xvfb` draws in an `xvfb-run` display (CI), `x11` on `$DISPLAY`; the default is
-headless. A failure leaves a screenshot in `MORECODE_E2E_ARTIFACTS` and prints the server's log.
+headless. A failure from the first window on leaves a screenshot in `MORECODE_E2E_ARTIFACTS`, and
+the servers' logs are printed.
 
 **Step 10 against the Docker image** is the `e2e (Docker)` job, on release and hotfix branches only
 (or run by hand, `workflow_dispatch`): it builds the image, runs it on port 4400 and gives

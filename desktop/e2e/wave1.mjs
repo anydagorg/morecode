@@ -27,6 +27,8 @@ assert(binary, "set MORECODE_BIN, or run scripts/e2e.sh");
 const root = mkdtempSync(join(tmpdir(), "morecode-e2e-"));
 const home = join(root, "data");
 const profile = join(root, "profile");
+// The throwaway first launch of step 1.
+const spare = { home: join(root, "spare", "data"), profile: join(root, "spare", "profile") };
 const artifacts = process.env.MORECODE_E2E_ARTIFACTS || join(root, "artifacts");
 const env = { ...process.env, MORECODE_HOME: home, MORECODE_BIN: binary };
 const windowed = ["x11", "xvfb"].includes(process.env.MORECODE_E2E_DISPLAY ?? "");
@@ -35,7 +37,12 @@ const args = [desktop, `--user-data-dir=${profile}`, display];
 
 const SLUG = "longest-substring";
 const TITLE = "Longest Substring Without Repeating Characters";
-const PACK_CASES = readdirSync(join(repo, "packs/starter/problems", SLUG, "tests")).length;
+const PACK = join(repo, "packs/starter/problems");
+const PACK_CASES = readdirSync(join(PACK, SLUG, "tests")).length;
+const PROBLEMS = readdirSync(PACK);
+const MEDIUM = PROBLEMS.filter((slug) =>
+  /^difficulty\s*=\s*"medium"/im.test(readFileSync(join(PACK, slug, "meta.toml"), "utf8")),
+).length;
 
 // Step 3: wrong, and with an import ruff flags as unused. It fails the third example, 4 against 3.
 const BUGGY = `import os
@@ -80,18 +87,23 @@ class Solution:
 
 /** Requests the page made to anything but the app itself. */
 const offsite = [];
+/* The running app, its window and its data directory, each set as soon as it is there. */
+let app = null;
 let page = null;
+let data = home;
 
+/** Starts the app and says how long it took to show the problem list. */
 async function launch(on = { args, env }) {
   const started = performance.now();
-  const app = await _electron.launch({ executablePath: electron, ...on });
-  const opened = await app.firstWindow();
-  opened.on("request", (request) => {
+  data = on.env.MORECODE_HOME;
+  app = await _electron.launch({ executablePath: electron, ...on });
+  // Before anything is waited for, so that a failure from here on is on the screenshot.
+  page = await app.firstWindow();
+  page.on("request", (request) => {
     if (!/^(morecode|data|blob):/.test(request.url())) offsite.push(request.url());
   });
-  await problemsShown(opened);
-  page = opened;
-  return { app, took: performance.now() - started };
+  await problemsShown(page);
+  return performance.now() - started;
 }
 
 /** The Problems screen has its rows, and nothing is loading. */
@@ -101,7 +113,7 @@ async function problemsShown(on) {
   await on.locator(".mc-spin").first().waitFor({ state: "detached" });
 }
 
-const serverInfo = (data = home) => {
+const serverInfo = () => {
   try {
     return JSON.parse(readFileSync(join(data, "server.json"), "utf8"));
   } catch {
@@ -119,11 +131,13 @@ const alive = (pid) => {
 };
 
 /** Closes the window, which quits the app and stops the server it started. */
-async function quit(app, data = home) {
-  const server = serverInfo(data);
+async function quit() {
+  const server = serverInfo();
   const closed = app.waitForEvent("close");
   await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
   await closed;
+  app = null;
+  page = null;
   if (server) await until("the app's server to stop", () => !alive(server.pid));
 }
 
@@ -202,7 +216,6 @@ async function openProblem(title) {
   return row;
 }
 
-let app = null;
 let failed = true;
 try {
   assert(!(await online()), "this machine reaches the network: run it through scripts/e2e.sh");
@@ -213,15 +226,12 @@ try {
      * elsewhere reads Electron and the binary into the page cache, so that a runner's disk is not
      * what is measured.
      */
-    const spare = join(root, "spare");
-    const warm = await launch({
-      args: [desktop, `--user-data-dir=${join(spare, "profile")}`, display],
-      env: { ...env, MORECODE_HOME: join(spare, "data") },
+    await launch({
+      args: [desktop, `--user-data-dir=${spare.profile}`, display],
+      env: { ...env, MORECODE_HOME: spare.home },
     });
-    await quit(warm.app, join(spare, "data"));
-    const opened = await launch();
-    app = opened.app;
-    budget("cold start to the problem list", opened.took, 1500);
+    await quit();
+    budget("cold start to the problem list", await launch(), 1500);
     assert.equal(await page.evaluate(() => location.origin), "morecode://app");
     assert.equal(await page.getByText(/sign in|log in|account/i).count(), 0);
     const reached = await app.evaluate(async () => {
@@ -286,7 +296,16 @@ try {
     assert(times.length >= 20, `only ${times.length} keystrokes changed the list`);
     budget("search keystroke (median)", median(times), 16);
 
+    await search.fill("");
     await page.getByRole("button", { name: "Medium", exact: true }).click();
+    // Checked before the topic: the pack has one Sliding Window problem, so the topic alone would
+    // give the same single row with the difficulty ignored.
+    assert(MEDIUM > 0 && MEDIUM < PROBLEMS.length, `${MEDIUM} of the pack's problems are Medium`);
+    const mediums = `${MEDIUM} of ${PROBLEMS.length} problems`;
+    await until(
+      `the count to say "${mediums}"`,
+      async () => (await page.locator(".mc-count").textContent()) === mediums,
+    );
     await page.getByRole("combobox", { name: "Topic" }).selectOption("Sliding Window");
     assert.equal(
       await page.getByRole("button", { name: "Medium", exact: true }).getAttribute("aria-pressed"),
@@ -384,11 +403,9 @@ try {
   await step(
     "6. Quit and reopen: the draft, the star, the history and the solved status",
     async () => {
-      await quit(app);
-      app = null;
-      const opened = await launch();
-      app = opened.app;
-      console.log(`  warm start to the problem list: ${opened.took.toFixed(0)} ms`);
+      await quit();
+      const took = await launch();
+      console.log(`  warm start to the problem list: ${took.toFixed(0)} ms`);
 
       const row = await openProblem(TITLE);
       assert.equal(await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).count(), 1);
@@ -403,6 +420,11 @@ try {
         await page.getByRole("button", { name: `Star ${TITLE}` }).getAttribute("aria-pressed"),
         "true",
       );
+      // The case kept from step 4's failing example, and the one added by hand.
+      await page.getByRole("button", { name: /^Test cases/ }).click();
+      const cases = page.getByRole("list", { name: "Your test cases" }).locator("code");
+      await until("both test cases", async () => (await cases.count()) === 2);
+      assert.deepEqual(await cases.allTextContents(), ['s = "pwwkew" → 3', 's = "abba" → 2']);
       await page.getByRole("tab", { name: "Submissions" }).click();
       const panel = page.getByRole("tabpanel", { name: "Submissions" });
       const opens = panel.getByRole("button", { name: /^Open (Run|Submit) \d+: / });
@@ -522,6 +544,12 @@ try {
     }
     await until("one worker", async () => (await api("/api/settings")).body.workers === 1);
 
+    // The problem is opened first: the sleeper ends at its time limit, a few seconds after it
+    // starts, so only the click on Submit comes between its start and the queued job.
+    const row = await openProblem(TITLE);
+    await row.getByRole("link", { name: TITLE, exact: true }).click();
+    await until("the draft", async () => (await editorCode()) === FIXED.trim());
+
     // The first job, from another problem: Run and Submit are off while this problem's runs.
     await page.evaluate(async (code) => {
       const queued = await fetch("/api/submissions", {
@@ -545,8 +573,6 @@ try {
       page.evaluate(() => window.e2eFirst.events.includes("event: started")),
     );
 
-    const row = await openProblem(TITLE);
-    await row.getByRole("link", { name: TITLE, exact: true }).click();
     await page.getByRole("button", { name: "Submit", exact: true }).click();
     await showResult();
     await consoleRegion().getByText("Waiting in the queue, position 1").waitFor();
@@ -562,8 +588,7 @@ try {
 
   await step("Nothing left the machine, and closing the app stops its server", async () => {
     assert.deepEqual(offsite, []);
-    await quit(app);
-    app = null;
+    await quit();
     assert(!existsSync(join(home, "server.json")), "server.json is still there");
   });
 
@@ -572,11 +597,18 @@ try {
 } finally {
   if (failed) {
     mkdirSync(artifacts, { recursive: true });
-    await page?.screenshot({ path: join(artifacts, "failure.png") }).catch(() => {});
-    for (const log of [join(profile, "serve.log"), join(home, "server.log")]) {
-      if (existsSync(log)) console.error(`\n--- ${log}\n${readFileSync(log, "utf8").slice(-4000)}`);
+    const shot = join(artifacts, "failure.png");
+    const written = await page?.screenshot({ path: shot }).then(
+      () => true,
+      () => false,
+    );
+    for (const run of [spare, { home, profile }]) {
+      for (const log of [join(run.profile, "serve.log"), join(run.home, "server.log")]) {
+        if (!existsSync(log)) continue;
+        console.error(`\n--- ${log}\n${readFileSync(log, "utf8").slice(-4000)}`);
+      }
     }
-    console.error(`\nThe screenshot is in ${artifacts}.`);
+    console.error(written ? `\nThe screenshot is ${shot}.` : "\nNo screenshot could be taken.");
   }
   if (app) await app.close().catch(() => {});
   const left = serverInfo();
