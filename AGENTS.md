@@ -8,8 +8,9 @@ Instructions for every agent working on MoreCode, and the short version of
 - Plan artifact (mock, architecture, judge, data layout): https://claude.ai/artifact/UtG466Y5PtM44UnxbuDA7k
 - Wave 2 tracker (the issue DAG, kept up to date by the orchestrator): https://claude.ai/artifact/31uZbHAhiSLnjjVFXyiXg4
 - Milestone: **Wave 2 · Learn**: the roadmap graph, problem sets, the wiki, the design-problem format and
-  the bulk import of the Blind 75 and NeetCode 150. Wave 1 (**Wave 1 · Solve**) is done and its tracker
-  is https://claude.ai/artifact/3JgyNU3k2BHN8k4E7K6AQv.
+  the bulk import of the Blind 75 and NeetCode 150. We stop after wave 2, test locally, and release
+  `v0.1.0`, the first release. Wave 1 (**Wave 1 · Solve**) is done, with no release of its own; its
+  tracker is https://claude.ai/artifact/3JgyNU3k2BHN8k4E7K6AQv.
 - Hardening that only matters with several machines or users waits in the **Hardening** milestone:
   file such findings there instead of fixing them.
 
