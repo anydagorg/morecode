@@ -1,0 +1,11 @@
+title = "Swim in Rising Water"
+difficulty = "Hard"
+topics = ["Advanced Graphs"]
+video = "https://www.youtube.com/watch?v=amvrKlMLuGY"
+
+[signature]
+method = "swimInWater"
+returns = "int"
+params = [
+  { name = "grid", type = "list[list[int]]" },
+]

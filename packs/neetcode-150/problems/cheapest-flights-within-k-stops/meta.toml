@@ -1,0 +1,15 @@
+title = "Cheapest Flights Within K Stops"
+difficulty = "Medium"
+topics = ["Advanced Graphs"]
+video = "https://www.youtube.com/watch?v=5eIK3zUdYmE"
+
+[signature]
+method = "findCheapestPrice"
+returns = "int"
+params = [
+  { name = "n", type = "int" },
+  { name = "flights", type = "list[list[int]]" },
+  { name = "src", type = "int" },
+  { name = "dst", type = "int" },
+  { name = "k", type = "int" },
+]
