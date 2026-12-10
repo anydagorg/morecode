@@ -44,9 +44,11 @@ To move to a new release, change the version, checksum and URL of all the compon
 
 1. `$MORECODE_RUNTIME`
 2. `runtime/` next to the binary, which is how an installed app ships it
-3. `runtime/` of the checkout the binary was built from
+3. `runtime/` of the checkout the binary was built from, in debug builds only, so a release binary
+   never looks in or names the build machine's paths
 
-A place that lacks either program is passed over, `$MORECODE_RUNTIME` too. `source()` says which one
+A place that lacks either program is passed over, except `$MORECODE_RUNTIME`: when it is set and
+names no runtime, resolution fails there rather than quietly using another Python. `source()` says which one
 won. If none does, the error names each place and what was wrong with it. `root()` is absolute with
 symlinks resolved, so it can be bind-mounted as it is. `Locations` holds what resolution reads
 (variable, binary path, checkout), so tests pass their own instead of changing the process's.

@@ -23,8 +23,9 @@ pub struct Runtime {
 }
 
 impl Runtime {
-    /// Resolves the runtime for this process: `$MORECODE_RUNTIME`, then `runtime/` next to the
-    /// binary, then the `runtime/` of the checkout this crate was built from.
+    /// Resolves the runtime for this process: `$MORECODE_RUNTIME` if it is set, else `runtime/` next
+    /// to the binary, then, in a debug build, the `runtime/` of the checkout this crate was built
+    /// from.
     pub fn resolve() -> Result<Self, NotFound> {
         Locations::of_this_process().resolve()
     }
@@ -57,7 +58,7 @@ pub enum Source {
     Env,
     /// `runtime/` next to the binary: how an installed app ships it.
     BesideBinary,
-    /// `runtime/` of the checkout the binary was built from.
+    /// `runtime/` of the checkout the binary was built from; debug builds only.
     Checkout,
 }
 
@@ -68,7 +69,8 @@ pub struct Locations {
     pub env: Option<OsString>,
     /// The path of the running binary.
     pub exe: Option<PathBuf>,
-    /// The root of the source checkout.
+    /// The root of the source checkout; `None` in a release build, so that an installed binary
+    /// never looks in, or names, the build machine's paths.
     pub checkout: Option<PathBuf>,
 }
 
@@ -79,15 +81,16 @@ impl Locations {
             env: std::env::var_os(ENV_VAR),
             exe: std::env::current_exe().ok(),
             // This crate is at <checkout>/crates/morecode-judge.
-            checkout: Path::new(env!("CARGO_MANIFEST_DIR"))
-                .ancestors()
-                .nth(2)
+            checkout: cfg!(debug_assertions)
+                .then(|| Path::new(env!("CARGO_MANIFEST_DIR")).ancestors().nth(2))
+                .flatten()
                 .map(Path::to_path_buf),
         }
     }
 
-    /// The first place that holds both programs. A place that does not, including the one
-    /// `$MORECODE_RUNTIME` names, is passed over.
+    /// The first place that holds both programs. A place that does not is passed over, except the
+    /// one `$MORECODE_RUNTIME` names: setting it is a choice, so a wrong value is an error rather
+    /// than a silent switch to another Python.
     pub fn resolve(&self) -> Result<Runtime, NotFound> {
         let candidates = [
             (
@@ -119,6 +122,7 @@ impl Locations {
                     Source::BesideBinary | Source::Checkout => "unknown".to_owned(),
                 }),
             };
+            let chosen = source == Source::Env && dir.is_some();
             match outcome {
                 Ok(root) => return Ok(Runtime { root, source }),
                 Err(problem) => tried.push(Tried {
@@ -126,6 +130,9 @@ impl Locations {
                     dir,
                     problem,
                 }),
+            }
+            if chosen {
+                break;
             }
         }
         Err(NotFound { tried })
@@ -269,20 +276,23 @@ mod tests {
     }
 
     #[test]
-    fn an_environment_variable_without_a_runtime_is_passed_over() {
+    fn an_environment_variable_without_a_runtime_is_an_error_not_a_fallback() {
         let world = world();
         install(&world.beside);
 
-        assert_eq!(
-            found(&world.locations),
-            (Source::BesideBinary, world.beside)
+        let message = world.locations.resolve().unwrap_err().to_string();
+
+        assert!(message.contains(world.env.to_str().unwrap()), "{message}");
+        assert!(
+            !message.contains(world.beside.to_str().unwrap()),
+            "{message}"
         );
     }
 
     #[test]
     fn a_runtime_needs_both_programs_and_they_must_be_executable() {
-        let world = world();
-        program(&world.env.join(PYTHON), 0o755);
+        let mut world = world();
+        world.locations.env = None;
         program(&world.beside.join(PYTHON), 0o755);
         program(&world.beside.join(RUFF), 0o644);
         install(&world.checkout);
@@ -303,15 +313,16 @@ mod tests {
 
     #[test]
     fn the_error_names_every_place_it_looked() {
-        let world = world();
+        let mut world = world();
+        world.locations.env = None;
         program(&world.beside.join(PYTHON), 0o755);
 
         let message = world.locations.resolve().unwrap_err().to_string();
 
-        for dir in [&world.env, &world.beside, &world.checkout] {
+        for dir in [&world.beside, &world.checkout] {
             assert!(message.contains(dir.to_str().unwrap()), "{message}");
         }
-        assert!(message.contains("$MORECODE_RUNTIME"), "{message}");
+        assert!(message.contains("$MORECODE_RUNTIME: not set"), "{message}");
         assert!(message.contains("no executable ruff/ruff\n"), "{message}");
         assert!(message.contains("scripts/fetch-runtime.sh"), "{message}");
     }
@@ -324,6 +335,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(debug_assertions)]
     fn this_process_looks_in_the_checkout_of_this_crate() {
         let checkout = Locations::of_this_process().checkout.unwrap();
 
