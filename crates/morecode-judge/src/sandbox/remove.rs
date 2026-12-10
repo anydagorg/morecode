@@ -13,11 +13,16 @@
 //! out of the tree while it is being emptied does not take the walk with it. What it removes is
 //! either in the tree or something the payload moved out of it, which the payload could have
 //! removed itself.
+//!
+//! A process of the payload that outlived it can keep adding folders as fast as the walk removes
+//! them, so the whole removal has a deadline, [`DEADLINE`]: past it, the folder is left, as one
+//! that cannot be removed is.
 
 use std::ffi::{CStr, OsStr, OsString};
 use std::io;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt;
+use std::time::{Duration, Instant};
 
 use rustix::fs::{AtFlags, Dir, Mode, OFlags};
 use rustix::io::Errno;
@@ -29,24 +34,43 @@ const ATTEMPTS: usize = 3;
 /// directory replaced by a link) before it gives up. A tree nothing else touches needs none.
 const RETRIES: u32 = 64;
 
+/// How long [`remove_tree`] may take in all. Far more than a large tree takes (400,000 levels went
+/// in about 15 s on tmpfs), and short enough that a judge worker is not held for long.
+const DEADLINE: Duration = Duration::from_secs(30);
+
 /// What the owner needs on a directory to list and remove what is in it.
 const OWNER_RWX: u32 = 0o700;
 
 /// Removes `name`, an entry of the directory `parent`, and everything under it, without following
 /// a symbolic link anywhere. A link is removed, not its target. An entry that is already gone is
-/// not an error.
+/// not an error. It gives up with `TimedOut` after [`DEADLINE`].
 pub(super) fn remove_tree(parent: BorrowedFd<'_>, name: &OsStr) -> io::Result<()> {
+    remove_tree_until(parent, name, Instant::now() + DEADLINE)
+}
+
+fn remove_tree_until(parent: BorrowedFd<'_>, name: &OsStr, deadline: Instant) -> io::Result<()> {
     let mut attempts = 1;
     loop {
-        match remove_once(parent, name) {
+        match remove_once(parent, name, deadline) {
             Ok(()) | Err(Errno::NOENT) => return Ok(()),
-            Err(error) if attempts == ATTEMPTS => return Err(error.into()),
+            Err(error) if attempts == ATTEMPTS || error == Errno::TIMEDOUT => {
+                return Err(error.into());
+            }
             Err(_) => attempts += 1,
         }
     }
 }
 
-fn remove_once(parent: BorrowedFd<'_>, name: &OsStr) -> Result<(), Errno> {
+/// `TIMEDOUT` once `deadline` has passed.
+fn in_time(deadline: Instant) -> Result<(), Errno> {
+    if Instant::now() >= deadline {
+        Err(Errno::TIMEDOUT)
+    } else {
+        Ok(())
+    }
+}
+
+fn remove_once(parent: BorrowedFd<'_>, name: &OsStr, deadline: Instant) -> Result<(), Errno> {
     // Anything but a directory, a link to one included, goes as it is.
     match rustix::fs::unlinkat(parent, name, AtFlags::empty()) {
         Err(Errno::ISDIR) => {}
@@ -69,8 +93,9 @@ fn remove_once(parent: BorrowedFd<'_>, name: &OsStr) -> Result<(), Errno> {
         }
     };
     loop {
+        in_time(deadline)?;
         let fd = current.as_fd();
-        match first_full_subdir(fd) {
+        match first_full_subdir(fd, deadline) {
             Ok(Some(child)) => match open_dir(fd, &child, |_| true) {
                 Ok(child) => {
                     if emptied.take() == Some(id(&rustix::fs::fstat(&child)?)) {
@@ -104,10 +129,11 @@ fn remove_once(parent: BorrowedFd<'_>, name: &OsStr) -> Result<(), Errno> {
 
 /// Removes every entry of `dir` that is not a directory, and every empty directory, and returns
 /// the name of the first directory that is not empty, if there is one.
-fn first_full_subdir(fd: BorrowedFd<'_>) -> Result<Option<OsString>, Errno> {
+fn first_full_subdir(fd: BorrowedFd<'_>, deadline: Instant) -> Result<Option<OsString>, Errno> {
     // A stream of its own, read from the start.
     let mut dir = Dir::read_from(fd)?;
     while let Some(entry) = dir.read() {
+        in_time(deadline)?;
         let entry = entry?;
         let name = entry.file_name();
         if name == c"." || name == c".." {
@@ -260,7 +286,8 @@ mod tests {
         fs::create_dir(&run).unwrap();
         // Deeper than any path may be long, made a level at a time from a descriptor.
         let mut dir = fs::File::open(&run).unwrap();
-        for _ in 0..3000 {
+        // 20,000: a recursive removal on a 2 MiB stack overflows well before that.
+        for _ in 0..20_000 {
             rustix::fs::mkdirat(&dir, "d", Mode::from_raw_mode(0o700)).unwrap();
             rustix::fs::openat(&dir, "f", OFlags::CREATE | OFlags::WRONLY, Mode::RUSR).unwrap();
             let next = rustix::fs::openat(&dir, "d", OFlags::RDONLY, Mode::empty()).unwrap();
@@ -270,6 +297,48 @@ mod tests {
         drop(dir);
         remove(&run).unwrap();
         assert!(!run.exists());
+    }
+
+    #[test]
+    fn a_tree_that_keeps_growing_is_given_up_at_the_deadline() {
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let temp = tempfile::tempdir().unwrap();
+        let run = temp.path().join("run");
+        fs::create_dir(&run).unwrap();
+        // A leftover process of the payload: it adds a full folder under a new name as fast as it
+        // can, so the walk always finds another one to empty. It gives up after 10 s itself, so
+        // that a removal without a deadline fails this test instead of filling the disk.
+        let stop = Arc::new(AtomicBool::new(false));
+        let grower = {
+            let (run, stop) = (run.clone(), Arc::clone(&stop));
+            std::thread::spawn(move || {
+                let began = Instant::now();
+                let mut n = 0_u64;
+                while !stop.load(Ordering::Relaxed) && began.elapsed() < Duration::from_secs(10) {
+                    let dir = run.join(format!("z{n}"));
+                    n += 1;
+                    if fs::create_dir(&dir).is_ok() {
+                        let _ = fs::write(dir.join("f"), "x");
+                    }
+                }
+            })
+        };
+        let parent = fs::File::open(temp.path()).unwrap();
+        let started = Instant::now();
+        let result = remove_tree_until(
+            parent.as_fd(),
+            OsStr::new("run"),
+            started + Duration::from_secs(1),
+        );
+        let took = started.elapsed();
+        stop.store(true, Ordering::Relaxed);
+        grower.join().unwrap();
+        assert!(took < Duration::from_secs(5), "took {took:?}: {result:?}");
+        if let Err(error) = result {
+            assert_eq!(error.kind(), io::ErrorKind::TimedOut);
+        }
     }
 
     #[test]

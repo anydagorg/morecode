@@ -482,7 +482,11 @@ path:
 
 What it removes is in the tree, or something the payload moved out of it, which the payload could
 have removed itself. A tree that keeps changing is retried a few times, then left; a later server
-removes it at start-up.
+removes it at start-up. The whole removal also has a 30 s deadline: without the cgroup, a process of
+the payload that outlived it can add full folders under new names as fast as the walk empties them,
+which no retry count catches, so past the deadline the folder is left in the same way and the judge
+worker goes on. The parent is opened `O_PATH`, so a `TMPDIR` that is searchable but not readable
+still has its run folders removed.
 
 ### Descriptors
 

@@ -575,8 +575,15 @@ impl Drop for RunDir {
     fn drop(&mut self) {
         // Like `TempDir`, a folder that cannot be removed is left; it goes when a later server
         // starts up, as a dead server's.
+        // `O_PATH`: the parent need not be readable, only searchable, as for `TempDir`.
         if let (Some(parent), Some(name)) = (self.path.parent(), self.path.file_name())
-            && let Ok(parent) = fs::File::open(parent)
+            && let Ok(parent) = rustix::fs::open(
+                parent,
+                rustix::fs::OFlags::PATH
+                    | rustix::fs::OFlags::DIRECTORY
+                    | rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            )
         {
             let _ = remove::remove_tree(parent.as_fd(), name);
         }
