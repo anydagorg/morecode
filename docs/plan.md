@@ -1,0 +1,58 @@
+# The plan
+
+The agreed design, wave by wave. The visual version, with the mock of every screen, the architecture
+and judge diagrams and the data layout, is the plan artifact linked from `AGENTS.md`.
+
+## Decisions (agreed 2026-12-10)
+
+| ID | Decision |
+|---|---|
+| D1 | One Rust binary, `morecode`, with three modes: `serve`, `cli`, `mcp`. The CLI and MCP are thin clients of the same HTTP routes as the UI, so parity holds by construction and one queue owns the worker limit. They start `serve` in the background when it is not running. |
+| D2 | Electron spawns `morecode serve`, waits for it to be healthy, and loads the UI through a `morecode://` protocol. The same server serves the same UI to a browser: that is the Docker build. |
+| D3 | Problems are plain files in packs (`packs/<pack>/problems/<slug>/`). Progress, history, drafts, stars, custom cases and settings live in SQLite (`morecode.db`, WAL). The index tables rebuild from the packs; the user tables get versioned migrations and a daily backup copy. |
+| D4 | Bundle CPython 3.12 (python-build-standalone) and ruff, pinned with checksums. Never depend on the host's Python. |
+| D5 | CodeMirror 6 for the editor. ruff gives diagnostics, formatting and quick fixes. |
+| D6 | Sandbox: bubblewrap (new user, PID and network namespaces; read-only system; only `/box` writable), cgroup v2 limits delegated with `systemd-run --user --scope`, and rlimits. Detected at start-up; falls back to rlimits with a visible warning. In Docker the container is the sandbox and each run gets its own uid. |
+| D7 | A time limit is a multiple of the reference solution's time on this machine. A calibration run measures the machine. Submit reports the median of three timed runs. |
+| D8 | Workers and a memory budget are a scheduler admission rule: a run starts only when a worker and its memory are free; a problem that needs more memory takes several slots. Neither setting can exceed what the machine has (in Docker, the container's limits); the server refuses higher values from every door. |
+| D9 | Wave 1 uses an 18-problem starter pack chosen to exercise every case format and checker. Tests from openleetcode, hints, articles and reference solutions from NeetCode, statements rewritten in our own words. The bulk import waits for wave 2. |
+| D10 | UI in React, TypeScript and Vite, with AnyDag's theme format (`themes/<name>/theme.json`) and its Paper and Paper dark themes. Inter and Fira Code. Icons are Lucide at 1.8 stroke. |
+| D11 | Wave 1 includes hints, the solution article, the timer, stars, and the submissions history as a tab in the workspace. |
+| D12 | The Docker image runs `morecode serve` and serves the app to a browser on port 4400. |
+
+## Repository layout (target)
+
+```
+crates/morecode-core    catalog, progress, scheduler, settings, store (SQLite); no HTTP
+crates/morecode-judge   harness, codecs, checkers, sandbox, runtime resolution, calibration
+crates/morecode-api     axum routes, SSE, token gate, OpenAPI, embedded UI
+crates/morecode         the binary: serve | clap CLI | MCP (stdio)
+ui/                     React + TypeScript + Vite
+desktop/                Electron shell
+packs/starter/          the starter pack
+themes/                 paper, paper-dark
+docs/architecture/      one file per area
+docs/parity.json        every feature's route, command and tool
+scripts/                checks.sh, fetch-runtime, release helpers
+```
+
+## Waves
+
+1. **Solve** (this milestone): the whole solve loop over the starter pack, from the app, the CLI and
+   MCP; AppImage, .deb and Docker. Ends with a local test and the `v0.1.0` release.
+2. **Learn**: the roadmap graph, problem sets, wiki, design-problem format, bulk import.
+3. **Author**: the problem editor, generators, pack import and export, the theme editor.
+4. **Share**: more languages, self-hosting with accounts, multiplayer, the AnyDag module.
+
+## Wave 1 is done when this passes (it is the end-to-end test)
+
+1. Install the AppImage and open it; no sign-in, no network.
+2. Filter Medium and Sliding Window, open Longest Substring, and star it.
+3. Write a buggy version; ruff flags the unused import.
+4. Run: a case fails with output 3 and expected 2. Keep it as a test case.
+5. Fix it and Submit: Accepted, every case, with runtime and memory.
+6. Quit and reopen: the draft, the star, the history and the solved status are still there.
+7. `morecode history longest-substring` shows the same submissions.
+8. An agent, through MCP, lists the unsolved Medium problems and submits one.
+9. With workers set to 1, a second submission waits in the queue.
+10. `docker run` serves the same app in a browser.

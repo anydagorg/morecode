@@ -1,0 +1,31 @@
+# MoreCode
+
+An offline Linux desktop app for practising coding interview problems in Python: a problem list, a
+workspace with an editor, a sandboxed judge, history and progress, plus a CLI and an MCP server with
+the same features. The design is in [`docs/plan.md`](docs/plan.md); the workflow every agent follows
+is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
+
+## The layers, and what each may not know
+
+| Layer | Owns | Must not know |
+|---|---|---|
+| `crates/morecode-core` | the store (SQLite, migrations), catalog and search, progress, drafts, stars, custom cases, settings, the scheduler, machine resources | HTTP, Python, the sandbox |
+| `crates/morecode-judge` | pack-format types, case codecs, the harness, checkers, the sandbox, runtime resolution, calibration | HTTP, SQLite |
+| `crates/morecode-api` | axum routes, SSE, the token gate, OpenAPI, the embedded UI | how a run is sandboxed |
+| `crates/morecode` | the binary: `serve`, the clap CLI, the MCP server; CLI and MCP only call HTTP routes | the store (every read and write is a route) |
+| `ui/` | React screens, themes, the API client | the disk, Python |
+| `desktop/` | Electron: spawn `serve`, the `morecode://` protocol, the window | anything about problems |
+
+## Rules that matter most
+
+- **Parity:** every feature has a route, a CLI command and an MCP tool, listed in `docs/parity.json`;
+  a test fails when one is missing.
+- **Resources:** workers and memory never exceed what the machine has; the server enforces it.
+- **No colour literal in `ui/src`** outside the theme files: use the `--mc-*` variables.
+- **Offline:** nothing at run time may need the network. Videos are links shown with their title.
+- **The judge's results travel on file descriptor 3**, never stdout, so user `print`s cannot forge them.
+
+## Commands
+
+`scripts/checks.sh` is the fast tier and the pre-push check (it lands with #1). Others are added by
+the issues that create them and listed here as they land.

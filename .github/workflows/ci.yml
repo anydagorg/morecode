@@ -1,0 +1,32 @@
+# The required "CI passed" check. Until #1 lands the real pipeline, it runs scripts/checks.sh when it
+# exists and passes otherwise, so the merge queue works from the first pull request.
+name: ci
+
+on:
+  pull_request:
+    branches: [develop, main, "release/**", "hotfix/**"]
+  merge_group:
+  push:
+    branches: [develop]
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  passed:
+    name: CI passed
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run the fast tier
+        run: |
+          if [ -x scripts/checks.sh ]; then
+            scripts/checks.sh
+          else
+            echo "scripts/checks.sh does not exist yet (#1); nothing to run."
+          fi
