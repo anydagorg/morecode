@@ -42,6 +42,33 @@ impl Store {
         Ok(())
     }
 
+    /// Set several keys at once, in one transaction: either every value is written or none is.
+    /// A value that is not one whole JSON value is refused ([`StoreError::Invalid`]) before
+    /// anything is written.
+    pub fn set_settings(&self, values: &[(&str, &str)]) -> Result<()> {
+        if values
+            .iter()
+            .any(|(_, value)| serde_json::from_str::<serde_json::Value>(value).is_err())
+        {
+            return Err(StoreError::Invalid {
+                field: "value",
+                reason: "must be one JSON value",
+            });
+        }
+        let now = self.now_ms();
+        let tx = self.write()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)",
+            )?;
+            for (key, value) in values {
+                stmt.execute(params![key, value, now])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Remove `key`; returns whether it was set.
     pub fn delete_setting(&self, key: &str) -> Result<bool> {
         let mut stmt = self
