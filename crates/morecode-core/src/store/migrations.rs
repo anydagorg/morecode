@@ -22,10 +22,16 @@ pub(crate) struct Migration {
     pub(crate) sql: &'static str,
 }
 
-pub(crate) const MIGRATIONS: &[Migration] = &[Migration {
-    version: 1,
-    sql: include_str!("migrations/0001_user_tables.sql"),
-}];
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: include_str!("migrations/0001_user_tables.sql"),
+    },
+    Migration {
+        version: 2,
+        sql: include_str!("migrations/0002_case_message.sql"),
+    },
+];
 
 /// The schema version this build writes.
 pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
@@ -317,7 +323,7 @@ mod tests {
         conn.query_row(sql, [], |row| row.get(0)).unwrap()
     }
 
-    /// A store at version 1 with one submission, its case, and progress pointing at it.
+    /// A store at the latest version with one submission, its case, and progress pointing at it.
     fn store_with_history() -> (tempfile::TempDir, crate::store::Store, i64) {
         use crate::store::{CaseResult, DataDir, Mode, NewSubmission, Progress, Status, Store};
         let tmp = tempfile::TempDir::new().unwrap();
@@ -397,25 +403,48 @@ mod tests {
     fn a_migration_that_breaks_a_foreign_key_is_rolled_back() {
         let (_tmp, store, _id) = store_with_history();
         let conn = &store.conn;
-        let breaking = [
-            Migration {
-                version: 1,
-                sql: "",
-            },
-            Migration {
-                version: 2,
-                sql: "DELETE FROM submissions;",
-            },
-        ];
+        // The store has run every real migration, so only the one added here is pending.
+        let next = LATEST_VERSION + 1;
+        let breaking = [Migration {
+            version: next,
+            sql: "DELETE FROM submissions;",
+        }];
         let err = migrate_with(conn, Path::new("db"), &breaking).unwrap_err();
         assert!(
-            matches!(err, StoreError::ForeignKeyViolation { version: 2, .. }),
+            matches!(err, StoreError::ForeignKeyViolation { version, .. } if version == next),
             "{err}"
         );
-        assert_eq!(user_version(conn).unwrap(), 1);
+        assert_eq!(user_version(conn).unwrap(), LATEST_VERSION);
         assert_eq!(count(conn, "SELECT count(*) FROM submissions"), 1);
         assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 1);
         assert_eq!(count(conn, "PRAGMA foreign_keys"), 1);
+    }
+
+    #[test]
+    fn a_database_from_before_case_messages_opens_and_its_cases_have_none() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..1]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO submissions (id, slug, language, mode, code, verdict, passed, total, \
+                 created_at) \
+             VALUES (1, 'a', 'python', 'submit', 'pass', 'runtime_error', 0, 1, 0);
+             INSERT INTO submission_cases (submission, case_index, name, verdict, stderr) \
+             VALUES (1, 0, 'pack:1', 'runtime_error', 'printed');",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Store::open(dir).unwrap();
+        assert_eq!(store.open_report().from_version, 1);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert!(store.open_report().pre_migration_backup.is_some());
+        let cases = store.submission_cases(1).unwrap();
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0].stderr.as_deref(), Some("printed"));
+        assert_eq!(cases[0].message, None);
     }
 
     #[test]
