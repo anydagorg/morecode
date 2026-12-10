@@ -386,9 +386,12 @@ fn a_busy_loop_is_killed_and_reported_as_time() {
             Ending::TimeLimit(Clock::Cpu),
             "{mode}: {outcome:?}"
         );
-        // The rlimit counts per process and the cgroup in its own steps: close, not equal.
+        // Close to the limit, not equal: the cgroup counts in its own steps, and the kernel fires
+        // `RLIMIT_CPU` on the tick-sampled process clock while `wait4` reports the precise
+        // runtime, which on a VM with steal time can be well short of the limit (856 ms seen on
+        // GitHub's runners for a 1 s limit).
         if let Some(cpu) = outcome.usage.cpu_time {
-            assert!(cpu >= Duration::from_millis(900), "{mode}: {cpu:?}");
+            assert!(cpu >= Duration::from_millis(500), "{mode}: {cpu:?}");
         }
         assert!(outcome.usage.wall_time < Duration::from_secs(15), "{mode}");
     }
