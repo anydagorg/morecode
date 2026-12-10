@@ -4,6 +4,11 @@
 """
 
 
+def expected(args, after, returned):
+    """The `expected` a case without one gets: the reference's own answer."""
+    return returned
+
+
 def check(args, after, returned, expected):
     s = args[0]
     if not isinstance(returned, str):
