@@ -31,7 +31,8 @@ use crate::pack::{Checker, Meta, ReturnType, Signature, ValueType};
 use crate::runtime::Runtime;
 
 pub use protocol::{
-    CaseResult, Outcome, ProtocolError, Report, RunError, SyntaxError, UserException, read_float,
+    CaseResult, Line, Outcome, ProtocolError, Report, RunError, SyntaxError, UserException,
+    read_float,
 };
 pub use run::{CAPTURE_LIMIT, Captured, RESULTS_LIMIT, RunOptions, RunOutput, run};
 
