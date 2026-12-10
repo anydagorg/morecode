@@ -63,8 +63,10 @@ filter; an empty set or `None` filters nothing.
 `sort` is `Pack` (the default: by pack name, then the pack's order), `Title` (ignoring case, by code
 point) or `Difficulty` (Easy, Medium, Hard); ties keep pack order. It is one SQL statement
 (`Store::search_problems`), and in pack order it reads an index and sorts nothing. A test holds
-the median search over 1,000 problems under 5 ms in a debug build (0.4 to 3 ms on a desktop); for
-that, the workspace compiles SQLite optimised in the dev profile too.
+the median search over 1,000 problems under 5 ms in a release build (0.2 to 1.1 ms on a laptop),
+which CI runs. In a debug build, decoding the rows is several times slower (listing all 1,000
+takes about 6 ms), so the same test only guards against a query that stops using its indexes, with
+a 25 ms budget; the workspace compiles SQLite optimised in the dev profile too.
 
 ### Reading a problem
 

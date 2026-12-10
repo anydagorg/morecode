@@ -64,3 +64,6 @@ jobs:
 
       - name: Run the fast tier
         run: scripts/checks.sh
+
+      - name: Check the search budget in a release build # the 5 ms budget applies to release builds
+        run: cargo test --release --locked -p morecode-core --test catalog_performance
