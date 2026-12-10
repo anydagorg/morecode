@@ -1,9 +1,10 @@
 //! What a calibration measured survives the store (no Python runs here).
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use morecode_core::calibration::{self, CALIBRATION_KEY, REFERENCE_KEY_PREFIX};
-use morecode_core::store::{DataDir, Store};
+use morecode_core::store::{Clock, DataDir, Date, ManualClock, Store};
 use morecode_judge::calibration::{Calibration, Environment, ReferenceTime};
 
 fn store() -> (tempfile::TempDir, Store) {
@@ -63,6 +64,35 @@ fn one_reference_time_is_added_on_its_own() {
     let loaded = calibration::load(&store).unwrap().unwrap();
     assert_eq!(loaded.problems.len(), 2);
     assert_eq!(loaded.problems["my-problem"], time(99));
+}
+
+#[test]
+fn the_latest_calibration_says_when_it_was_kept() {
+    let tmp = tempfile::TempDir::new().unwrap();
+    let clock = Arc::new(ManualClock::at(Date::new(2026, 12, 10).unwrap()));
+    let store = Store::open_with_clock(DataDir::new(tmp.path()), clock.clone()).unwrap();
+    assert_eq!(calibration::latest(&store).unwrap(), None);
+
+    calibration::save(&store, &measured(1.0, &[("two-sum", 10)])).unwrap();
+    let kept = clock.now_ms();
+    assert_eq!(
+        calibration::latest(&store).unwrap(),
+        Some((measured(1.0, &[]), kept)),
+        "the machine's part only"
+    );
+
+    // A problem timed later is not a calibration of the machine.
+    clock.advance_days(1);
+    calibration::save_reference(&store, "my-problem", &time(99)).unwrap();
+    assert_eq!(calibration::latest(&store).unwrap().unwrap().1, kept);
+
+    calibration::save(&store, &measured(1.5, &[])).unwrap();
+    let (latest, at) = calibration::latest(&store).unwrap().unwrap();
+    assert_eq!((latest.speed_factor, at), (1.5, clock.now_ms()));
+    assert!(at > kept);
+
+    store.set_setting(CALIBRATION_KEY, "1.5").unwrap();
+    assert_eq!(calibration::latest(&store).unwrap(), None);
 }
 
 #[test]

@@ -20,6 +20,35 @@ use utoipa::ToSchema;
 use crate::error::ApiError;
 use crate::state::{App, Stores};
 
+/// The calibration the machine has, as `GET /api/machine` answers it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct MachineCalibration {
+    /// 1 is the machine the limits were designed on, 2 one twice as fast.
+    pub speed_factor: f64,
+    /// When it was measured, in milliseconds since the Unix epoch.
+    pub calibrated_at: i64,
+    /// Whether it was measured on this runtime, processor and sandbox. One that was not is
+    /// redone at the next start.
+    pub current: bool,
+}
+
+/// The stored calibration, `None` when the machine was never calibrated. A runtime that cannot
+/// say what it is makes it not current. Only reads. Blocks.
+pub(crate) fn stored(app: &App) -> Result<Option<MachineCalibration>, ApiError> {
+    let Some((stored, calibrated_at)) = app.store(calibration::latest)? else {
+        return Ok(None);
+    };
+    let current = app
+        .judge
+        .environment()
+        .is_ok_and(|environment| stored.is_current(&environment));
+    Ok(Some(MachineCalibration {
+        speed_factor: stored.speed_factor,
+        calibrated_at,
+        current,
+    }))
+}
+
 /// How a calibration ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
