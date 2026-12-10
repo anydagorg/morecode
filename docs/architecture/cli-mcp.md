@@ -82,7 +82,8 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
   would do>` below when it has a fix; `<stdin>` is the file for `-`, and `no problem found` stands
   for none. The route's `span` counts UTF-16 code units, so the line and the column (both from 1,
   the column in characters) are worked out from the code sent (`position.rs`, which the MCP's
-  `lint_code` uses too). Finding something is still exit code 0.
+  `lint_code` uses too), with lines and columns as ruff counts them: a lone `\r` ends a line, and a
+  leading byte order mark is not a column. Finding something is still exit code 0.
 - `calibrate` follows the calibration's [stream](api.md#calibration), or the one already going:
   each step on stderr (`timing 3/18: two-sum`, after the benchmark of the machine), then the
   outcome, the speed factor and any problem left without a reference time on stdout. Ctrl-C ends

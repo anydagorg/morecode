@@ -389,7 +389,8 @@ struct RawEdit {
     end_location: Position,
 }
 
-/// Turns ruff's positions into UTF-16 offsets into the code.
+/// Turns ruff's positions into UTF-16 offsets into the code. A row ends at `\n`, `\r\n` or a lone
+/// `\r`, and a leading byte order mark is before column 1 of the first: both as ruff counts.
 struct Index<'a> {
     lines: Vec<&'a str>,
     /// Where each line starts, in UTF-16 code units.
@@ -402,12 +403,24 @@ impl<'a> Index<'a> {
     fn new(source: &'a str) -> Self {
         let mut lines = Vec::new();
         let mut starts = Vec::new();
-        let mut at = 0;
-        for line in source.split('\n') {
+        let unmarked = source.strip_prefix('\u{feff}');
+        let mut at = usize::from(unmarked.is_some());
+        let text = unmarked.unwrap_or(source);
+        let bytes = text.as_bytes();
+        let mut begin = 0;
+        // The `\r` of a `\r\n` ends nothing: it stays the last character of its line.
+        let ends = bytes.iter().enumerate().filter(|&(i, &byte)| {
+            byte == b'\n' || (byte == b'\r' && bytes.get(i + 1) != Some(&b'\n'))
+        });
+        for (end, _) in ends {
+            let line = &text[begin..end];
             starts.push(at);
             at += line.encode_utf16().count() + 1;
             lines.push(line);
+            begin = end + 1;
         }
+        starts.push(at);
+        lines.push(&text[begin..]);
         Self {
             lines,
             starts,
@@ -483,6 +496,21 @@ mod tests {
         let source = "ab\ncd\n";
         assert_eq!(at(source, 2, 1), 3);
         assert_eq!(at(source, 2, 3), 5);
+    }
+
+    #[test]
+    fn a_lone_carriage_return_starts_a_line_and_a_crlf_starts_only_one() {
+        assert_eq!(at("ab\rcd\r", 2, 1), 3);
+        assert_eq!(at("ab\r\ncd", 2, 1), 4);
+        assert_eq!(at("ab\r\rcd", 3, 1), 4);
+    }
+
+    #[test]
+    fn a_leading_byte_order_mark_is_before_the_first_column() {
+        assert_eq!(at("\u{feff}ab\ncd", 1, 1), 1);
+        assert_eq!(at("\u{feff}ab\ncd", 2, 1), 4);
+        // Anywhere else it is a character like any other.
+        assert_eq!(at("a\n\u{feff}b", 2, 2), 3);
     }
 
     #[test]
