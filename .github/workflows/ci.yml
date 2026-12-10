@@ -53,5 +53,30 @@ jobs:
           cache: npm
           cache-dependency-path: ui/package-lock.json
 
+      # Every sandbox layer but the separate uid, so its tests run rather than skip:
+      # MORECODE_REQUIRE_SANDBOX=full turns a missing layer into a failure.
+      - name: Make the sandbox's layers available
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          # Ubuntu 24.04 and later forbid unprivileged user namespaces through AppArmor.
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          # A systemd user manager for `systemd-run --user`, with cpu, memory and pids delegated.
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu memory pids\n' |
+            sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
+          sudo systemctl daemon-reload
+          sudo loginctl enable-linger "$USER"
+          runtime="/run/user/$(id -u)"
+          for _ in $(seq 1 100); do [ -S "$runtime/systemd/private" ] && break; sleep 0.1; done
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+          echo "MORECODE_REQUIRE_SANDBOX=full" >> "$GITHUB_ENV"
+
       - name: Run the fast tier
         run: scripts/checks.sh
+
+      - name: Show the sandbox's layers
+        if: always()
+        run: cargo run --quiet --locked -p morecode -- doctor
