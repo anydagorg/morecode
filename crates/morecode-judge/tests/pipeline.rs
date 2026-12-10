@@ -501,11 +501,80 @@ fn a_large_result_is_judged_in_bounded_time() {
     say(&format!("a 48 MiB result was judged in {took:?}"));
 }
 
+/// How long a cancel may take to end a run on a machine with a CPU to spare.
+const CANCEL_BUDGET: Duration = Duration::from_millis(200);
+
+/// How long it may take on a machine with none (several builds at once). The run is over only once
+/// several processes have each been given a CPU: the payload to die, the keeper to say so, the
+/// threads that drain its pipes. With three busy loops a CPU a cancel took 0.4 s with nothing
+/// wrong, with five 0.8 s. A cancel that takes seconds still fails.
+const BUSY_CANCEL_BUDGET: Duration = Duration::from_secs(2);
+
+/// Whether a cancel that `took` this long passes. `required` is `MORECODE_REQUIRE_CANCEL_BUDGET`,
+/// which CI sets: its runner is held to [`CANCEL_BUDGET`] however busy it looks.
+fn in_budget(took: Duration, cpu_to_spare: bool, required: bool) -> bool {
+    took < if cpu_to_spare || required {
+        CANCEL_BUDGET
+    } else {
+        BUSY_CANCEL_BUDGET
+    }
+}
+
+/// Whether at least one CPU was idle, on average, from `start` to `end`.
+fn had_a_cpu_to_spare(start: CpuTime, end: CpuTime) -> bool {
+    let mut during = CpuTime::default();
+    during.add(start, end);
+    // Nothing counted in so short a while is no sign of a busy machine.
+    during.total == 0 || during.cpus as f64 - during.busy_cpus() >= 1.0
+}
+
+/// Fails unless one of three cancels is [`in_budget`] for the machine it was measured on. The
+/// tries are for load that comes and goes; a cancel that is always slow fails all of them.
+fn assert_cancels_in_budget(what: &str, mut cancel: impl FnMut() -> Duration) {
+    let required =
+        std::env::var_os("MORECODE_REQUIRE_CANCEL_BUDGET").is_some_and(|v| !v.is_empty());
+    for attempt in 1..=3 {
+        let start = CpuTime::now();
+        let took = cancel();
+        // A machine that cannot say is taken to have one: the strict budget.
+        let spare = start
+            .zip(CpuTime::now())
+            .is_none_or(|(start, end)| had_a_cpu_to_spare(start, end));
+        say(&format!(
+            "{what}: a cancel ended the run in {took:?} (try {attempt}, CPU to spare: {spare})"
+        ));
+        if in_budget(took, spare, required) {
+            return;
+        }
+    }
+    panic!("{what}: cancelling took too long three times");
+}
+
 #[test]
-fn a_cancel_during_a_large_output_ends_the_run_within_200_ms() {
-    let Some(judge) = judge("a_cancel_during_a_large_output_ends_the_run_within_200_ms") else {
-        return;
+fn only_a_machine_without_a_cpu_to_spare_gets_longer_and_never_seconds() {
+    let slow = Duration::from_millis(400);
+    assert!(!in_budget(slow, true, false));
+    assert!(!in_budget(slow, false, true));
+    assert!(in_budget(slow, false, false));
+    assert!(!in_budget(BUSY_CANCEL_BUDGET, false, false));
+}
+
+#[test]
+fn a_cpu_is_to_spare_while_one_is_idle_on_average() {
+    // Four CPUs. The guest column (70) is not counted, and waiting for I/O is idle.
+    let at = |idle: u64, iowait: u64, user: u64| {
+        let stat = format!(
+            "cpu  {user} 0 0 {idle} {iowait} 0 0 0 70 0\ncpu0 1\ncpu1 1\ncpu2 1\ncpu3 1\nintr 1\n"
+        );
+        CpuTime::parse(&stat).unwrap()
     };
+    let start = at(0, 0, 0);
+    assert!(had_a_cpu_to_spare(start, at(60, 40, 300)));
+    assert!(!had_a_cpu_to_spare(start, at(59, 40, 301)));
+}
+
+/// Cancels a run whose results are a backlog of 1 MiB lines, as its first case is reported.
+fn cancel_a_large_output(judge: &Judge) -> Duration {
     // 1 MiB a case, 100 cases: the results come faster than they are judged. The cancel comes
     // as the first case is reported, with the rest of the backlog unjudged.
     let (code, cases) = large_answer(1 << 20, 100);
@@ -539,13 +608,15 @@ fn a_cancel_during_a_large_output_ends_the_run_within_200_ms() {
     let took = cancelled_at.expect("a case was reported").elapsed();
     assert_eq!(summary.verdict, Verdict::Cancelled, "{summary:?}");
     assert_eq!(reported, 1);
-    assert!(
-        took < Duration::from_millis(200),
-        "cancelling took {took:?}"
-    );
-    say(&format!(
-        "a cancel during a large output ended the run in {took:?}"
-    ));
+    took
+}
+
+#[test]
+fn a_cancel_during_a_large_output_ends_the_run_within_200_ms() {
+    let Some(judge) = judge("a_cancel_during_a_large_output_ends_the_run_within_200_ms") else {
+        return;
+    };
+    assert_cancels_in_budget("a large output", || cancel_a_large_output(judge));
 }
 
 /// The judge in each sandbox mode this machine has, cgroup or not.
@@ -826,12 +897,7 @@ fn cancelling_kills_the_run_within_200_ms() {
     let Some(judge) = judge("cancelling_kills_the_run_within_200_ms") else {
         return;
     };
-    let (verdict, took) = cancel_a_loop(judge);
-    assert_eq!(verdict, Verdict::Cancelled);
-    assert!(
-        took < Duration::from_millis(200),
-        "cancelling took {took:?}"
-    );
+    assert_cancels_in_budget("a loop", || cancel_a_loop(judge, Duration::ZERO));
 
     // Cancelled before it starts: nothing runs.
     let cancel = AtomicBool::new(true);
@@ -969,9 +1035,9 @@ fn overhead() {
     ));
 }
 
-/// Cancels a run of an endless loop once it is under way; returns the verdict and how long the
-/// cancel took to end the run.
-fn cancel_a_loop(judge: &morecode_judge::Judge) -> (Verdict, Duration) {
+/// Cancels a run of an endless loop once it is under way; returns how long the cancel took to end
+/// the run. The judge sees the cancel only `late` after it is made.
+fn cancel_a_loop(judge: &Judge, late: Duration) -> Duration {
     let code = "class Solution:\n    def twoSum(self, nums, target):\n        while True:\n            pass\n";
     let problem = two_sum();
     let cases = cases();
@@ -980,31 +1046,38 @@ fn cancel_a_loop(judge: &morecode_judge::Judge) -> (Verdict, Duration) {
         wall_time: Duration::from_secs(60),
         memory: 256 << 20,
     };
-    let cancel = AtomicBool::new(false);
-    let (summary, finished_at, cancelled_at) = std::thread::scope(|scope| {
-        let worker = scope.spawn(|| {
-            let control = Control {
-                cancel: &cancel,
-                cores: &[],
-            };
-            let (_, summary) = run_with(
-                judge,
-                &problem,
-                code,
-                Mode::Submit,
-                &cases,
-                limits,
-                &control,
-            );
-            (summary, Instant::now())
+    let cancelled_at = OnceLock::<Instant>::new();
+    let cancel = CancelFn(|| cancelled_at.get().is_some_and(|at| at.elapsed() >= late));
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            std::thread::sleep(Duration::from_millis(700));
+            cancelled_at.set(Instant::now()).unwrap();
         });
-        std::thread::sleep(Duration::from_millis(700));
-        let cancelled_at = Instant::now();
-        cancel.store(true, Ordering::SeqCst);
-        let (summary, finished_at) = worker.join().unwrap();
-        (summary, finished_at, cancelled_at)
-    });
-    (summary.verdict, finished_at - cancelled_at)
+        let control = Control {
+            cancel: &cancel,
+            cores: &[],
+        };
+        let (_, summary) = run_with(
+            judge,
+            &problem,
+            code,
+            Mode::Submit,
+            &cases,
+            limits,
+            &control,
+        );
+        assert_eq!(summary.verdict, Verdict::Cancelled, "{summary:?}");
+        cancelled_at.get().expect("it was cancelled").elapsed()
+    })
+}
+
+#[test]
+fn a_cancel_that_comes_seconds_late_fails_however_loaded() {
+    let Some(judge) = judge("a_cancel_that_comes_seconds_late_fails_however_loaded") else {
+        return;
+    };
+    let took = cancel_a_loop(judge, BUSY_CANCEL_BUDGET);
+    assert!(!in_budget(took, false, false), "{took:?}");
 }
 
 #[test]
@@ -1045,13 +1118,7 @@ fn every_sandbox_mode_judges_alike() {
             &Control::default(),
         );
         assert_eq!(summary.verdict, Verdict::TimeLimit, "{mode}: {events:#?}");
-        let (verdict, took) = cancel_a_loop(&judge);
-        assert_eq!(verdict, Verdict::Cancelled, "{mode}");
-        assert!(
-            took < Duration::from_millis(200),
-            "{mode}: cancelling took {took:?}"
-        );
-        say(&format!("{mode}: a cancel ended the run in {took:?}"));
+        assert_cancels_in_budget(mode, || cancel_a_loop(&judge, Duration::ZERO));
     }
 }
 

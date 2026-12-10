@@ -5,6 +5,8 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
+use rustix::thread::CapabilitySet;
+
 use super::bwrap::Bwrap;
 use super::cgroup::Systemd;
 use super::{Ending, Job, Limits, Sandbox};
@@ -18,7 +20,7 @@ pub enum Layer {
     Cgroup,
     /// CPU seconds, file size and no core dumps.
     Rlimits,
-    /// A uid of its own for each run, when the server is root in a container.
+    /// A uid of its own for each run, when the server is in a container and may switch uid.
     SeparateUid,
 }
 
@@ -102,7 +104,10 @@ impl fmt::Display for Detection {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let level = match self.level() {
             Level::Full => "full",
-            Level::Container => "container: each run gets its own uid",
+            Level::Container => {
+                "container: each run gets its own uid; submitted code shares the container's \
+                 network and can reach whatever the container can"
+            }
             Level::Degraded => {
                 "DEGRADED: submitted code is not fully isolated; it may read what this user can \
                  (files, other processes' environments) and reach local sockets"
@@ -172,11 +177,11 @@ pub(super) fn detect() -> Sandbox {
         "CPU seconds, file size and no core dumps".into(),
     );
 
-    let root = rustix::process::geteuid().is_root();
+    let may_switch = may_switch_uid();
     let container = ["/.dockerenv", "/run/.containerenv"]
         .iter()
         .any(|marker| Path::new(marker).exists());
-    let separate_uid = if root && container {
+    let separate_uid = if may_switch && container {
         let alone = Sandbox {
             separate_uid: true,
             bwrap: sandbox.bwrap.clone(),
@@ -186,7 +191,7 @@ pub(super) fn detect() -> Sandbox {
             Ok(()) => {
                 sandbox.separate_uid = true;
                 let mut detail = format!(
-                    "root in a container: runs take uids {}-{}",
+                    "in a container: runs take uids {}-{}",
                     super::FIRST_RUN_UID,
                     super::FIRST_RUN_UID + super::RUN_UIDS - 1
                 );
@@ -199,19 +204,22 @@ pub(super) fn detect() -> Sandbox {
             Err(said) => status(
                 Layer::SeparateUid,
                 false,
-                format!("root in a container, but a run could not take its uid: {said}"),
+                format!("in a container, but a run could not take its uid: {said}"),
             ),
         }
     } else {
-        let why = if root {
+        let why = if may_switch {
             "not in a container"
         } else {
-            "the server is not root"
+            "the server is not root and lacks those capabilities"
         };
         status(
             Layer::SeparateUid,
             false,
-            format!("only for root in a container ({why})"),
+            format!(
+                "only in a container, for root or CAP_SETUID, CAP_SETGID, CAP_CHOWN and CAP_KILL \
+                 ({why})"
+            ),
         )
     };
 
@@ -225,6 +233,16 @@ fn status(layer: Layer, available: bool, detail: String) -> LayerStatus {
         available,
         detail,
     }
+}
+
+/// Whether the server may give a run a uid of its own: it is root, or it holds the capabilities
+/// to switch to the uid, give it the run's folder and kill what it started. The smoke run then
+/// proves it.
+fn may_switch_uid() -> bool {
+    let needed =
+        CapabilitySet::SETUID | CapabilitySet::SETGID | CapabilitySet::CHOWN | CapabilitySet::KILL;
+    rustix::process::geteuid().is_root()
+        || rustix::thread::capabilities(None).is_ok_and(|held| held.effective.contains(needed))
 }
 
 fn systemd() -> Result<Systemd, String> {
