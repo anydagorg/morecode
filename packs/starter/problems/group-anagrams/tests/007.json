@@ -1,0 +1,1 @@
+{"args": [["listen", "silent", "enlist", "google", "gogole"]], "expected": [["enlist", "listen", "silent"], ["gogole", "google"]]}

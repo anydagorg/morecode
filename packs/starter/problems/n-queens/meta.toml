@@ -1,0 +1,13 @@
+title = "N-Queens"
+difficulty = "Hard"
+topics = ["Backtracking"]
+
+[signature]
+method = "solveNQueens"
+returns = "list[list[str]]"
+params = [
+  { name = "n", type = "int" },
+]
+
+[checker]
+kind = "unordered"

@@ -29,8 +29,9 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 
 | Command | What it does |
 |---|---|
-| `scripts/checks.sh` | The fast tier, the pre-push check and CI's `CI passed`: rustfmt, clippy, Rust tests, the fetch script's tests, Biome, the colour check, `tsc`, Vitest |
+| `scripts/checks.sh` | The fast tier, the pre-push check and CI's `CI passed`: rustfmt, clippy, Rust tests, the fetch script's tests, the starter pack's references against their cases, Biome, the colour check, `tsc`, Vitest |
 | `scripts/fetch-runtime.sh` | Downloads the pinned Python 3.12 and ruff (`runtime.lock`) into `runtime/`; run it once in a new clone or worktree |
+| `runtime/python/bin/python3 scripts/import-openleetcode.py --all` | Re-imports the starter pack's cases from the pinned openleetcode commit (needs the network; development only) |
 | `scripts/install-hooks.sh` | Installs the git pre-push hook that runs `scripts/checks.sh` |
 | `scripts/secrets.sh` | gitleaks over the history of the checked-out commit (needs `gitleaks` on `PATH`) |
 | `cargo build` / `cargo test --workspace` | Build and test the Rust workspace; the toolchain is pinned in `rust-toolchain.toml` |

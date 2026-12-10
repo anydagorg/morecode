@@ -1,0 +1,14 @@
+title = "Two Sum"
+difficulty = "Easy"
+topics = ["Arrays & Hashing"]
+
+[signature]
+method = "twoSum"
+returns = "list[int]"
+params = [
+  { name = "nums", type = "list[int]" },
+  { name = "target", type = "int" },
+]
+
+[checker]
+kind = "unordered"
