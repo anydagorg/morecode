@@ -1,0 +1,1 @@
+{"args": ["detartrated"], "expected": [["d", "e", "t", "a", "r", "t", "r", "a", "t", "e", "d"], ["d", "e", "t", "a", "rtr", "a", "t", "e", "d"], ["d", "e", "t", "artra", "t", "e", "d"], ["d", "e", "tartrat", "e", "d"], ["d", "etartrate", "d"], ["detartrated"]]}

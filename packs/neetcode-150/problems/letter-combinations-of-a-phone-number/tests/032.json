@@ -1,0 +1,1 @@
+{"args": ["555"], "expected": ["jjj", "jjk", "jjl", "jkj", "jkk", "jkl", "jlj", "jlk", "jll", "kjj", "kjk", "kjl", "kkj", "kkk", "kkl", "klj", "klk", "kll", "ljj", "ljk", "ljl", "lkj", "lkk", "lkl", "llj", "llk", "lll"]}

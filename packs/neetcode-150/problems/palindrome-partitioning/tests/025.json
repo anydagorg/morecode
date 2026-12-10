@@ -1,0 +1,1 @@
+{"args": ["wowzowwow"], "expected": [["w", "o", "w", "z", "o", "w", "w", "o", "w"], ["w", "o", "w", "z", "o", "w", "wow"], ["w", "o", "w", "z", "o", "ww", "o", "w"], ["w", "o", "w", "z", "owwo", "w"], ["wow", "z", "o", "w", "w", "o", "w"], ["wow", "z", "o", "w", "wow"], ["wow", "z", "o", "ww", "o", "w"], ["wow", "z", "owwo", "w"]]}
