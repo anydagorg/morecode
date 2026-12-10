@@ -120,12 +120,13 @@ def meta_toml(record: dict, site: dict, sig: dict) -> str:
     lines += [f'method = "{sig["method"]}"', f'returns = "{sig["returns"]}"', "params = ["]
     lines += [f'  {{ name = "{p["name"]}", type = "{p["type"]}" }},' for p in sig["params"]]
     lines.append("]")
-    # A guess for the author to check.
+    # A guess for the author to check. Never `unordered-nested`: whether order inside each inner
+    # list matters (a subset's does not; a permutation's or a point's does) is not in the text, and
+    # a checker too strict fails the cross-check loudly where one too loose passes wrong answers.
     if sig["returns"] == "None":
         lines += ["", "[checker]", 'kind = "in-place"', f'arg = "{sig["params"][0]["name"]}"']
     elif "any order" in record["problem_description"] and sig["returns"].startswith("list["):
-        nested = sig["returns"].startswith("list[list[")
-        lines += ["", "[checker]", f'kind = "{"unordered-nested" if nested else "unordered"}"']
+        lines += ["", "[checker]", 'kind = "unordered"']
     return "\n".join(lines) + "\n"
 
 
