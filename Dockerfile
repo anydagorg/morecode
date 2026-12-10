@@ -28,11 +28,12 @@ COPY scripts/fetch-runtime.sh scripts/
 RUN scripts/fetch-runtime.sh --dest /out/runtime
 
 FROM debian:trixie-slim
-# tini reaps what runs leave behind; libcap2-bin is for `setcap`.
+# tini reaps what runs leave behind; libcap2-bin is for `setcap`; util-linux is for the judge's
+# `/usr/bin/setsid` (the base has it; named so that no leaner base drops it).
 # Runs take uids of their own and must not share a folder, so only the server's group may write
 # where anyone could before.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends libcap2-bin tini \
+    && apt-get install -y --no-install-recommends libcap2-bin tini util-linux \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --system --gid 10001 morecode \
     && useradd --system --uid 10001 --gid morecode --home-dir /data --no-create-home \

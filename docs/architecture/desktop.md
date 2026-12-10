@@ -116,8 +116,10 @@ The .deb installs into `/opt/MoreCode/`, with `morecode-desktop` as the command 
 Neither package puts the `morecode` CLI on `PATH`.
 
 `desktop/scripts/package-smoke.sh` tries both on a clean Ubuntu 24.04 container with a virtual
-display: the AppImage opens its window on the problems and its own server accepts Two Sum; the .deb
-installs, does the same, and goes through the rest of the smoke test.
+display and no network: the .deb installs, opens its window on the problems, its own server accepts
+Two Sum, and it goes through the rest of the smoke test; the AppImage opens and judges. The container
+has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's own mount is tried
+there.
 
 ## The Docker image
 
@@ -126,10 +128,13 @@ stages of their own, and the image holds the same three parts side by side in `/
 Debian slim. It runs `morecode serve --host 0.0.0.0 --allow-remote --port 4400`.
 
 ```sh
-docker run -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:latest
+docker build -t morecode:dev .      # from the root of the checkout
+docker run -p 127.0.0.1:4400:4400 -v morecode:/data morecode:dev
 ```
 
-The log has the address to open, with its token (`docker logs`), which is new at each start. Inside,
+A release pushes the same image as `ghcr.io/anydagorg/morecode:<version>`. The server listens on port
+**4400** in the container. The log has the address to open, with its token (`docker logs`), which is
+new at each start; a script reads it from `/data/server.json` (`docker exec <container> cat …`). Inside,
 `docker exec <container> morecode …` is the CLI. `-p 4400:4400` also works, and then other machines
 on the network reach the port too: the token is all that stands in the way.
 

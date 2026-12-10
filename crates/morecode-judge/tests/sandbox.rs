@@ -361,7 +361,8 @@ fn nothing_a_run_with_its_own_uid_writes_outlives_it() {
         );
     }
     let name = format!("morecode-left-{}", std::process::id());
-    // Everywhere it can write, with folders it locks against its owner; `echo`es what it managed.
+    // Everywhere it can write, with folders it locks against its owner, one of them deeper than a
+    // path may be long; `echo`es what it managed.
     let script = format!(
         r#"echo "$HOME"
            for dir in /tmp /var/tmp /dev/shm /run/lock "$HOME"; do
@@ -369,13 +370,20 @@ fn nothing_a_run_with_its_own_uid_writes_outlives_it() {
              echo secret > "$dir/{name}/locked/inner/file"
              chmod 000 "$dir/{name}/locked/inner" "$dir/{name}/locked" "$dir/{name}"
              echo "wrote $dir"
-           done"#
+           done
+           step=$(printf 'a%.0s' $(seq 250))
+           mkdir /dev/shm/{name}-deep && cd /dev/shm/{name}-deep || exit
+           for level in $(seq 20); do mkdir "$step" && cd -P "$step" || exit; done
+           mkdir locked && echo secret > locked/file && chmod 000 locked && echo "wrote deep""#
     );
     let outcome = run(sandbox, &sh(&script));
     let said = text(&outcome.stdout.bytes);
     let folder = said.lines().next().expect("the run folder");
     assert!(said.contains(&format!("wrote {folder}")), "{said}");
     assert!(said.contains("wrote /dev/shm"), "{said}");
+    assert!(said.contains("wrote deep"), "{said}");
+    let deep = Path::new("/dev/shm").join(format!("{name}-deep"));
+    assert!(!deep.exists(), "{} is still there", deep.display());
     assert!(!Path::new(folder).exists(), "{folder} is still there");
     for dir in ["/tmp", "/var/tmp", "/dev/shm", "/run/lock"] {
         let left = Path::new(dir).join(&name);

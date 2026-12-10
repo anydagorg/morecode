@@ -4,7 +4,8 @@ An offline desktop app for practising coding interview problems, for Linux. Pick
 Python, run it against test cases in a sandbox, submit, and keep your history and progress. No
 account, no network, no AI inside the app.
 
-> **Status:** wave 1 in progress — nothing to install yet. The plan is in [`docs/plan.md`](docs/plan.md).
+> **Status:** wave 1 in progress — no release yet, so build it yourself ([below](#run-it)). The plan
+> is in [`docs/plan.md`](docs/plan.md).
 
 ## What it will do (wave 1)
 
@@ -16,6 +17,27 @@ account, no network, no AI inside the app.
 - Workers and a memory budget you set, never above what your machine has.
 - A CLI and an MCP server that do everything the app does.
 - Runs as a desktop app (AppImage, .deb) or in a browser from Docker.
+
+## Run it
+
+In a browser, from Docker:
+
+```sh
+docker build -t morecode:dev .
+docker run -p 127.0.0.1:4400:4400 -v morecode:/data morecode:dev
+```
+
+Open the address it prints, token included.
+
+As a desktop app (needs Rust through rustup and the Node of `.nvmrc`):
+
+```sh
+npm run package --prefix desktop
+./desktop/out/MoreCode-*.AppImage
+```
+
+[`docs/architecture/desktop.md`](docs/architecture/desktop.md) has what each needs and how the image
+keeps submitted code apart.
 
 ## How it is built
 

@@ -117,6 +117,7 @@ grep -q "shares the container's network" <<<"$logs" ||
 [ "$(api GET /api/machine | jq -r .sandbox.level)" = container ] ||
   die "the sandbox is not in container mode: $(api GET /api/machine | jq .sandbox)"
 echo 'ok: the sandbox is in container mode, and says the network is open'
+"$engine" exec "$name" test -x /usr/bin/setsid || die '/usr/bin/setsid, which the judge runs, is missing'
 
 # A browser opens the printed address, which gives it the cookie.
 page="$(curl -sSfL -c /dev/null "$url/?token=$token")"

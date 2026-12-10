@@ -66,11 +66,12 @@ const RUN_PREFIX: &str = "morecode-run-";
 const SHARED_FOLDERS: [&str; 5] = ["/tmp", "/var/tmp", "/dev/shm", "/dev/mqueue", "/run/lock"];
 
 /// Removes what the uid `$1` owns inside the other arguments, run as that uid. Folders are made
-/// writable first, each before `find` reads it. What cannot be entered (another run's folder) holds
-/// nothing of this uid's, so `find`'s complaints are expected and only a missing tool fails.
+/// writable first, each before `find` reads it, by name from the folder it is in: a full path can be
+/// longer than the kernel takes. What cannot be entered (another run's folder) holds nothing of this
+/// uid's, so `find`'s complaints are expected and only a missing tool fails.
 const SWEEP: &str = r#"me=$1; shift
 command -v find >/dev/null && command -v chmod >/dev/null || exit 127
-find "$@" -mindepth 1 -user "$me" -type d -exec chmod u+rwx {} ';'
+find "$@" -mindepth 1 -user "$me" -type d -execdir chmod u+rwx {} ';'
 find "$@" -mindepth 1 -user "$me" -delete
 exit 0"#;
 
