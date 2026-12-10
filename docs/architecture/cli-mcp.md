@@ -24,11 +24,12 @@
 The client never uses a proxy from the environment: the server is on this machine, and the token
 must go nowhere else.
 
-For MCP: `get`, `post`, `put`, `patch` and `delete` give the route's JSON (`null` for 204) or an
-`Error` with the API's `code` and `message`; `judge` queues a Run or a Submit and waits for its
-`finished` event; `topic_names` turns topics written in any case into the packs' spelling; `path`
-builds an address from percent-encoded parts. The calls block. A client holds one server's address
-and token, so a long-lived process connects again after `Error::Connection`.
+`get`, `post`, `put`, `patch` and `delete` give the route's JSON (`null` for 204) or an `Error`
+with the API's `code` and `message`; `judge` queues a Run or a Submit and waits for its `finished`
+event, and `calibrate` does the same for a calibration; `topic_names` turns topics written in any
+case into the packs' spelling; `path` builds an address from percent-encoded parts. The calls block.
+A client holds one server's address and token, so a long-lived process connects again for each
+piece of work.
 
 ## The CLI
 
@@ -51,7 +52,8 @@ their answers into text. `--help` on any command lists its arguments.
 | `machine`, `calibrate` | `GET /api/machine`, `POST /api/machine/calibration` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 
-`serve` and `doctor` are not features: `doctor` reads the sandbox itself, with no server.
+`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `config`
+and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
@@ -81,6 +83,101 @@ answer `{code}`.
 temporary data directory (skipped without the bundled runtime, failing under
 `MORECODE_REQUIRE_SANDBOX`), and against a stand-in server for what the real one cannot do yet.
 `render.rs` holds the plan's terminal examples as unit tests.
+
+## The MCP server
+
+`morecode mcp` serves [MCP](https://modelcontextprotocol.io) over stdio, with
+[`rmcp`](https://crates.io/crates/rmcp): tools only, no resources or prompts.
+`crates/morecode/src/mcp.rs` declares each tool with its description and argument types (the JSON
+schema is made from them, and an unknown argument is refused); `mcp/shape.rs` cuts answers down to
+size.
+
+### Adding it to an agent
+
+With `morecode` on the `PATH` (from a checkout, give the binary's full path, such as
+`$PWD/target/debug/morecode`):
+
+Claude Code, for every project of yours (leave out `--scope user` for this one only):
+
+```sh
+claude mcp add --scope user morecode -- morecode mcp
+```
+
+OpenCode (2.x), for every project (leave out `--global` for this one only):
+
+```sh
+opencode mcp add --global morecode -- morecode mcp
+```
+
+or by hand in its `opencode.json`:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "morecode": { "type": "local", "command": ["morecode", "mcp"] }
+    }
+  }
+}
+```
+
+`claude mcp list` and `opencode mcp list` then show it as connected. It uses the same data directory
+as the app, so what an agent solves shows there. `MORECODE_HOME` in the server's environment picks
+another.
+
+### Tools
+
+| Tool | Arguments (optional in brackets) | Route |
+|---|---|---|
+| `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `sort`] | `GET /api/problems` |
+| `get_problem` | `slug`, [`hints`, `solution`] | `GET /api/problems/{slug}` |
+| `get_draft`, `save_draft`, `reset_draft` | `slug`, `code` to save | `/api/drafts/{slug}` |
+| `get_time_spent`, `add_time_spent` | `slug`, `seconds` to add | `/api/problems/{slug}/time` |
+| `lint_code`, `format_code` | `code` | `POST /api/lint`, `POST /api/format` |
+| `run_code`, `submit_solution` | `slug`, `code` | `POST /api/runs`, `POST /api/submissions`, then the events |
+| `cancel_run` | `id` | `DELETE /api/runs/{id}` |
+| `list_submissions`, `get_submission` | [`slug`, `limit`]; `id` | `/api/submissions` |
+| `list_test_cases` | `slug` | `GET /api/problems/{slug}/cases` |
+| `add_test_case` | `slug`, and `input` [`expected`] or `submission` and `index` | `POST /api/problems/{slug}/cases` |
+| `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
+| `get_progress` | | `GET /api/progress` |
+| `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
+| `get_settings`, `update_settings` | [`theme`, `workers`, `memory_budget_mb`] to update | `/api/settings` |
+| `get_machine`, `calibrate_machine` | | `GET /api/machine`, `POST /api/machine/calibration` |
+| `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
+| `check_pack` | `path` | `POST /api/packs/check` |
+
+### What a tool answers
+
+- The route's JSON, as text. A refusal is a result marked `isError` with the API's
+  `{code, message}`. A route that answers nothing gives `{"cancelled": id}` or `{"deleted": id}`.
+- **Cases are counted from 0**, as the API counts them (the CLI shows them from 1): the `index` of
+  `run_code`, `submit_solution` and `get_submission`, `finished.failed_case`, the server's messages,
+  and the `index` that `add_test_case` takes.
+- `run_code` and `submit_solution` wait for the verdict and answer `{id, total, skipped, cases,
+  finished}`. A Run lists every case; a Submit only those that did not pass. A case that passed
+  keeps `index`, `name`, `verdict`, `time_ns` and what it printed, there and in `get_submission`.
+- A model's context is small beside a large test case, so a case's `input` (each argument), `expected`,
+  `output`, `message`, `stdout` and `stderr` over 2000 bytes keep their start and end, with the whole
+  length in between; so do `finished`'s `error`, `stdout` and `stderr`. Code is never cut.
+- `get_problem` leaves out the hints and the solution article unless asked, so an agent can coach
+  without spoiling.
+- `get_progress` lists only the problems started, starred or timed; the counts cover all.
+- `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
+  in UTF-16 code units.
+- `calibrate_machine` waits for the `finished` event and answers it; any outcome but `calibrated`
+  is an error `not_calibrated`.
+- `check_pack` takes a relative `path` from the MCP server's working directory.
+
+A client that cancels a `run_code` or `submit_solution` call (`notifications/cancelled`) cancels the
+run too. Closing stdin ends `morecode mcp`; the `serve` it started goes on.
+
+### Tests
+
+`crates/morecode/tests/mcp.rs` is an MCP client over the process's stdio against a real server
+(skipped without the bundled runtime, as the CLI's tests), including wave 1's "list the unsolved
+Medium problems and submit one", and against a stand-in for calibration until its route lands
+(#87).
 
 ## Parity
 
@@ -119,7 +216,7 @@ changes the entry in the same pull request.
 |---|---|---|
 | `rest` | `morecode_api::routes()` in `crates/morecode-api/src/lib.rs` | nothing to list by hand: add the handler with its `#[utoipa::path]` to `routes::router()`, which builds the server and the list from it ([`api.md`](api.md#one-declaration)). |
 | `cli` | `morecode::cli::commands()` in `crates/morecode/src/cli.rs` | nothing to do: it is read from the clap tree, so add the subcommand to `Cli`. Hidden commands do not count. |
-| `mcp` | `morecode::mcp::tools()` in `crates/morecode/src/mcp.rs` | return the tool's name, taken from the same list the server serves. |
+| `mcp` | `morecode::mcp::tools()` in `crates/morecode/src/mcp.rs` | nothing to do: it is read from the router the server serves, so add a `#[tool]` method to `Server`. |
 
 ### Marking a door built
 

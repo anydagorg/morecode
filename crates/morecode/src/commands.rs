@@ -97,7 +97,7 @@ fn argument(name: &str, text: &str) -> Result<Value, Failure> {
         .map_err(|error| Failure::Local(format!("{name} is not valid JSON: {error}")))
 }
 
-/// Does what a command other than `serve` and `doctor` asks.
+/// Does what a command other than `serve`, `doctor` and `mcp` asks.
 pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
     // Read before connecting, so a wrong argument starts nothing.
     let prepared = Prepared::of(&command)?;
@@ -107,7 +107,9 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
     };
     let client = &session.client;
     match command {
-        Command::Serve { .. } | Command::Doctor => unreachable!("main handles these"),
+        Command::Serve { .. } | Command::Doctor | Command::Mcp => {
+            unreachable!("main handles these")
+        }
         Command::Problems(filters) => problems(&session, filters)?,
         Command::Show {
             slug,
