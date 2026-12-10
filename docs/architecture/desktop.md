@@ -43,7 +43,7 @@ app alive.
 leaves one the CLI, MCP or a person started. The profile keeps a hash of the token of the last server
 the app started (`server-record`), so a server left by a killed or crashed app is still the app's:
 the next launch uses it and stops it. A server the app started stops with the app even if a CLI or
-MCP client is using it by then; those start one again.
+MCP client is using it by then; the CLI starts one again at its next command.
 
 ### `morecode://`
 

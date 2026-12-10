@@ -3,7 +3,7 @@
  * scripts/checks.sh: it needs the Electron binary.
  */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
@@ -194,16 +194,15 @@ try {
   await until("the left server to stop", () => !alive(orphan.pid));
   console.log("a server left by a killed app is stopped by the next one");
 
-  // A server somebody else started is used and left alone.
-  const other = spawn(real, ["serve"], { env, stdio: "ignore" });
-  await until("the other server", () => serverInfo()?.pid === other.pid);
+  // A server the CLI started is used and left running.
+  assert.equal(spawnSync(real, ["problems"], { env, stdio: "ignore" }).status, 0);
+  const other = serverInfo();
   const guest = await launch();
   assert.equal(serverInfo().pid, other.pid);
   await quit(guest.app);
   await sleep(500);
-  assert(alive(other.pid) && other.exitCode === null, "the other server was stopped");
-  other.kill("SIGTERM");
-  console.log("another client's server is used and left running");
+  assert(alive(other.pid), "the CLI's server was stopped");
+  console.log("the CLI's server is used and left running");
 
   console.log("\nSmoke test passed.");
 } finally {
