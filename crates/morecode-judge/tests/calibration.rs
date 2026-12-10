@@ -19,7 +19,7 @@ use morecode_judge::calibration::{
 };
 use morecode_judge::pack::{self, Problem};
 use morecode_judge::pipeline::{Control, Mode, Request, TestCase, Verdict};
-use pipeline_common::{judge, run_with, say};
+use pipeline_common::{CpuTime, judge, run_with, say};
 
 /// How far apart two calibrations of the same idle machine may be.
 const AGREEMENT: f64 = 0.15;
@@ -133,56 +133,13 @@ fn disagreements(first: &Calibration, second: &Calibration) -> Vec<String> {
     found
 }
 
-/// The time of all CPUs so far, in `/proc/stat`'s ticks.
-#[derive(Debug, Clone, Copy, Default)]
-struct CpuTime {
-    busy: u64,
-    total: u64,
-    cpus: u64,
-}
-
-impl CpuTime {
-    fn parse(stat: &str) -> Option<Self> {
-        // user, nice, system, idle, iowait, irq, softirq, steal; the guest times that follow are
-        // already in user and nice.
-        let fields: Vec<u64> = stat
-            .lines()
-            .next()?
-            .strip_prefix("cpu ")?
-            .split_whitespace()
-            .take(8)
-            .map(str::parse)
-            .collect::<Result<_, _>>()
-            .ok()?;
-        let [_, _, _, idle, iowait, _, _, _] = fields[..] else {
-            return None;
-        };
-        let total: u64 = fields.iter().sum();
-        let cpus = stat.lines().skip(1).filter(|l| l.starts_with("cpu"));
-        Some(CpuTime {
-            busy: total - idle - iowait,
-            total,
-            cpus: cpus.count() as u64,
-        })
-    }
-
-    /// Adds what the CPUs did over the next [`GAP`], during which this process does nothing. Adds
-    /// nothing where `/proc/stat` cannot say.
-    fn watch(&mut self) {
-        let now = || CpuTime::parse(&std::fs::read_to_string("/proc/stat").ok()?);
-        let Some(start) = now() else { return };
-        std::thread::sleep(GAP);
-        let Some(end) = now() else { return };
-        self.busy += end.busy.saturating_sub(start.busy);
-        self.total += end.total.saturating_sub(start.total);
-        self.cpus = end.cpus;
-    }
-
-    /// How many CPUs were busy, on average, over what was watched; 0 when nothing was, so that the
-    /// comparison stays strict.
-    fn busy_cpus(self) -> f64 {
-        self.busy as f64 / self.total.max(1) as f64 * self.cpus as f64
-    }
+/// Adds what the CPUs did over the next [`GAP`], during which this process does nothing. Adds
+/// nothing where `/proc/stat` cannot say.
+fn watch(others: &mut CpuTime) {
+    let Some(start) = CpuTime::now() else { return };
+    std::thread::sleep(GAP);
+    let Some(end) = CpuTime::now() else { return };
+    others.add(start, end);
 }
 
 /// A calibration, and how many CPUs other work kept busy while it ran. It is watched between the
@@ -191,10 +148,10 @@ fn calibrate_watched(judge: &Judge) -> (Calibration, f64) {
     let mut others = CpuTime::default();
     let calibrated = judge
         .calibrate(starter(), 1024, &Control::default(), &mut |_| {
-            others.watch()
+            watch(&mut others)
         })
         .unwrap();
-    others.watch();
+    watch(&mut others);
     assert!(calibrated.failed.is_empty(), "{:#?}", calibrated.failed);
     (calibrated.calibration, others.busy_cpus())
 }

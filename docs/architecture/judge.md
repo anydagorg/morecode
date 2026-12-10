@@ -767,6 +767,15 @@ run in under 10 ms in every mode here (`tests/pipeline.rs` holds it under 200 ms
 cancelled (a 150 MiB result: 76 s before that and the linear line split, 0.1 s after, in
 release). The reference run and each `check.py` run take the same cancel.
 
+The 200 ms is a promise for a machine with a CPU to spare. On one with none, the run is over only
+once several processes have each been given a CPU (the payload to die, the keeper to say so, the
+threads that drain its pipes), and a cancel takes several times that with nothing wrong. So
+`tests/pipeline.rs` holds a cancel to 200 ms when at least one CPU was idle on average while it was
+measured (`/proc/stat`, which unlike the load average does not lag behind a build that has just
+started), and to 2 s when none was: a cancel that takes seconds fails on any machine. It passes if
+one of three tries is in budget. `MORECODE_REQUIRE_CANCEL_BUDGET` (CI sets it) keeps the 200 ms
+however busy the machine looks.
+
 `Control::cores` pins every process of the run to those CPU ids (`Job::cores`,
 `sched_setaffinity` in the child, inherited through `systemd-run`, the keeper and bubblewrap).
 Empty leaves them unpinned: only the caller knows which ids are free, since under a CPU quota every
