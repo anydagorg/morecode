@@ -1,0 +1,618 @@
+/*
+ * Wave 1 is done when this passes: steps 1 to 9 of the script in docs/plan.md, on the built app,
+ * with no network. `scripts/e2e.sh` builds it and runs this in a network namespace that has only
+ * loopback; run alone, it needs `MORECODE_BIN` (a release binary with `runtime/` and `packs/` beside
+ * it, as a package has them) and a machine that is offline.
+ *
+ * - Electron is headless unless `MORECODE_E2E_DISPLAY` is `x11` (it draws on `$DISPLAY`) or `xvfb`
+ *   (`scripts/e2e.sh` starts one, as CI does).
+ * - Budgets are the plan's times the factor in `support.mjs`; each measurement is printed.
+ * - `MORECODE_E2E_ARTIFACTS` names a folder for a screenshot and the server's log on failure.
+ */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { _electron } from "playwright-core";
+import { budget, Mcp, measured, median, online, step, until } from "./support.mjs";
+
+const desktop = resolve(import.meta.dirname, "..");
+const repo = resolve(desktop, "..");
+const electron = createRequire(import.meta.url)("electron");
+const binary = process.env.MORECODE_BIN;
+assert(binary, "set MORECODE_BIN, or run scripts/e2e.sh");
+
+const root = mkdtempSync(join(tmpdir(), "morecode-e2e-"));
+const home = join(root, "data");
+const profile = join(root, "profile");
+// The throwaway first launch of step 1.
+const spare = { home: join(root, "spare", "data"), profile: join(root, "spare", "profile") };
+const artifacts = process.env.MORECODE_E2E_ARTIFACTS || join(root, "artifacts");
+const env = { ...process.env, MORECODE_HOME: home, MORECODE_BIN: binary };
+const windowed = ["x11", "xvfb"].includes(process.env.MORECODE_E2E_DISPLAY ?? "");
+const display = windowed ? "--ozone-platform=x11" : "--ozone-platform=headless";
+const args = [desktop, `--user-data-dir=${profile}`, display];
+
+const SLUG = "longest-substring";
+const TITLE = "Longest Substring Without Repeating Characters";
+const PACK = join(repo, "packs/starter/problems");
+const PACK_CASES = readdirSync(join(PACK, SLUG, "tests")).length;
+const PROBLEMS = readdirSync(PACK);
+const MEDIUM = PROBLEMS.filter((slug) =>
+  /^difficulty\s*=\s*"medium"/im.test(readFileSync(join(PACK, slug, "meta.toml"), "utf8")),
+).length;
+
+// Step 3: wrong, and with an import ruff flags as unused. It fails the third example, 4 against 3.
+const BUGGY = `import os
+
+
+class Solution:
+    def lengthOfLongestSubstring(self, s: str) -> int:
+        return len(set(s))
+`;
+// Passes every example, but moves the window's start back on "abba": 3 where 2 is expected.
+const WINDOW_GOES_BACK = `class Solution:
+    def lengthOfLongestSubstring(self, s: str) -> int:
+        seen = {}
+        start = best = 0
+        for i, c in enumerate(s):
+            if c in seen:
+                start = seen[c] + 1
+            seen[c] = i
+            best = max(best, i - start + 1)
+        return best
+`;
+const FIXED = `class Solution:
+    def lengthOfLongestSubstring(self, s: str) -> int:
+        seen = {}
+        start = best = 0
+        for i, c in enumerate(s):
+            if seen.get(c, -1) >= start:
+                start = seen[c] + 1
+            seen[c] = i
+            best = max(best, i - start + 1)
+        return best
+`;
+const TWO_SUM = readFileSync(join(repo, "packs/starter/problems/two-sum/reference.py"), "utf8");
+// Holds the only worker until its time limit, or until it is cancelled.
+const ASLEEP = `import time
+
+
+class Solution:
+    def twoSum(self, nums, target):
+        time.sleep(60)
+`;
+
+/** Requests the page made to anything but the app itself. */
+const offsite = [];
+/* The running app, its window and its data directory, each set as soon as it is there. */
+let app = null;
+let page = null;
+let data = home;
+
+/** Starts the app and says how long it took to show the problem list. */
+async function launch(on = { args, env }) {
+  const started = performance.now();
+  data = on.env.MORECODE_HOME;
+  app = await _electron.launch({ executablePath: electron, ...on });
+  // Before anything is waited for, so that a failure from here on is on the screenshot.
+  page = await app.firstWindow();
+  page.on("request", (request) => {
+    if (!/^(morecode|data|blob):/.test(request.url())) offsite.push(request.url());
+  });
+  await problemsShown(page);
+  return performance.now() - started;
+}
+
+/** The Problems screen has its rows, and nothing is loading. */
+async function problemsShown(on) {
+  await on.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await on.locator(".mc-row").first().waitFor();
+  await on.locator(".mc-spin").first().waitFor({ state: "detached" });
+}
+
+const serverInfo = () => {
+  try {
+    return JSON.parse(readFileSync(join(data, "server.json"), "utf8"));
+  } catch {
+    return null;
+  }
+};
+
+const alive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** Closes the window, which quits the app and stops the server it started. */
+async function quit() {
+  const server = serverInfo();
+  const closed = app.waitForEvent("close");
+  await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+  await closed;
+  app = null;
+  page = null;
+  if (server) await until("the app's server to stop", () => !alive(server.pid));
+}
+
+/** A route's JSON, through the app's own `morecode://` door. */
+const api = (path, method = "GET", body = undefined) =>
+  page.evaluate(
+    async ({ path, method, body }) => {
+      const response = await fetch(path, {
+        method,
+        headers: body === undefined ? {} : { "content-type": "application/json" },
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      const text = await response.text();
+      return { status: response.status, body: text ? JSON.parse(text) : null };
+    },
+    { path, method, body },
+  );
+
+const editor = () => page.getByRole("textbox", { name: "Code" });
+
+/** Replaces the editor's code as a paste would, so nothing is indented again. */
+async function write(code) {
+  await editor().click();
+  await page.keyboard.press("Control+A");
+  await page.keyboard.insertText(code);
+  await until("the editor to hold the code", async () => (await editorCode()) === code.trim());
+}
+
+/** The editor's text, line by line as CodeMirror draws it (all of it, for code this short). */
+const editorCode = () =>
+  editor().evaluate((content) =>
+    [...content.querySelectorAll(".cm-line")]
+      .map((line) => line.textContent)
+      .join("\n")
+      .trim(),
+  );
+
+const consoleRegion = () => page.getByRole("region", { name: "Console" });
+const caseTab = (name) => page.getByRole("tab", { name });
+/** The value under a heading (`Input`, `Your output`, `Expected`) of the case shown. */
+const caseValue = async (label) =>
+  (
+    await page
+      .locator("#mc-case-panel dt", { hasText: new RegExp(`^${label}$`) })
+      .locator("xpath=following-sibling::dd[1]")
+      .textContent()
+  ).trim();
+
+async function showResult() {
+  const result = page.getByRole("button", { name: "Result", exact: true });
+  if ((await result.getAttribute("aria-pressed")) !== "true") await result.click();
+}
+
+/** The summary of a finished run: kind, cases, runtime, memory and the rest. */
+async function finished(verdict) {
+  const shown = consoleRegion().locator("strong", { hasText: new RegExp(`^${verdict}$`) });
+  // The first Run waits for the calibration of a first start.
+  await shown.waitFor({ timeout: 180_000 });
+  await until(
+    "the run to end",
+    async () => (await consoleRegion().getAttribute("aria-busy")) === "false",
+  );
+  const summary = await shown.locator("xpath=following-sibling::span[1]").textContent();
+  assert.match(summary, / of \d+ cases? passed/);
+  return summary.split(" · ");
+}
+
+async function openProblem(title) {
+  await page.getByRole("link", { name: "Problems" }).first().click();
+  await problemsShown(page);
+  await page.getByRole("searchbox", { name: "Search problems" }).fill(title);
+  const row = page.locator(".mc-row", {
+    has: page.getByRole("link", { name: title, exact: true }),
+  });
+  await row.waitFor();
+  return row;
+}
+
+let failed = true;
+try {
+  assert(!(await online()), "this machine reaches the network: run it through scripts/e2e.sh");
+
+  await step("1. Open the app: no sign-in, no network", async () => {
+    /*
+     * The cold start is the app's own: no server, a new data directory and profile. A first launch
+     * elsewhere reads Electron and the binary into the page cache, so that a runner's disk is not
+     * what is measured.
+     */
+    await launch({
+      args: [desktop, `--user-data-dir=${spare.profile}`, display],
+      env: { ...env, MORECODE_HOME: spare.home },
+    });
+    await quit();
+    budget("cold start to the problem list", await launch(), 1500);
+    assert.equal(await page.evaluate(() => location.origin), "morecode://app");
+    assert.equal(await page.getByText(/sign in|log in|account/i).count(), 0);
+    const reached = await app.evaluate(async () => {
+      try {
+        await fetch("http://1.1.1.1/", { signal: AbortSignal.timeout(3000) });
+        return true;
+      } catch {
+        return false;
+      }
+    });
+    assert(!reached, "the app reached the network");
+  });
+
+  await step("2. Filter Medium and Sliding Window, open Longest Substring, star it", async () => {
+    // A keystroke in the search, over the whole list: typing and erasing.
+    const search = page.getByRole("searchbox", { name: "Search problems" });
+    const times = await search.evaluate(async (box) => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
+      const count = document.querySelector(".mc-count");
+      const type = (value) => {
+        set.call(box, value);
+        box.dispatchEvent(new Event("input", { bubbles: true }));
+      };
+      /** Until the count says `expected`: the list was filtered and drawn, however it was scheduled. */
+      const shown = (expected) =>
+        new Promise((done) => {
+          if (count.textContent === expected) return done();
+          const watch = new MutationObserver(() => {
+            if (count.textContent !== expected) return;
+            watch.disconnect();
+            done();
+          });
+          watch.observe(count, { childList: true, characterData: true, subtree: true });
+        });
+      const words = ["subs", "tree", "merge", "valid", "two"];
+      const typed = words.flatMap((word) => {
+        const prefixes = [...word].map((_, i) => word.slice(0, i + 1));
+        return [...prefixes, ...prefixes.reverse().slice(1), ""];
+      });
+      // What each value shows, untimed; a keystroke that changes nothing is left out.
+      const keys = [];
+      const atStart = count.textContent;
+      for (const value of typed) {
+        type(value);
+        await new Promise((done) => setTimeout(done, 30));
+        if (count.textContent !== (keys.at(-1)?.expected ?? atStart))
+          keys.push({ value, expected: count.textContent });
+      }
+      const taken = [];
+      // The first round only warms the code up.
+      for (const round of [0, 1, 2]) {
+        for (const { value, expected } of keys) {
+          const before = performance.now();
+          type(value);
+          await shown(expected);
+          void document.body.offsetHeight; // and the layout it causes
+          if (round > 0) taken.push(performance.now() - before);
+        }
+      }
+      return taken;
+    });
+    assert(times.length >= 20, `only ${times.length} keystrokes changed the list`);
+    budget("search keystroke (median)", median(times), 16);
+
+    await search.fill("");
+    await page.getByRole("button", { name: "Medium", exact: true }).click();
+    // Checked before the topic: the pack has one Sliding Window problem, so the topic alone would
+    // give the same single row with the difficulty ignored.
+    assert(MEDIUM > 0 && MEDIUM < PROBLEMS.length, `${MEDIUM} of the pack's problems are Medium`);
+    const mediums = `${MEDIUM} of ${PROBLEMS.length} problems`;
+    await until(
+      `the count to say "${mediums}"`,
+      async () => (await page.locator(".mc-count").textContent()) === mediums,
+    );
+    await page.getByRole("combobox", { name: "Topic" }).selectOption("Sliding Window");
+    assert.equal(
+      await page.getByRole("button", { name: "Medium", exact: true }).getAttribute("aria-pressed"),
+      "true",
+    );
+    const hash = decodeURIComponent(await page.evaluate(() => location.hash));
+    assert.match(hash, /difficulty=medium/);
+    assert.match(hash, /topic=Sliding[ +]Window/);
+    await until("one row", async () => (await page.locator(".mc-row").count()) === 1);
+    await page.getByRole("link", { name: TITLE, exact: true }).click();
+    await until("the workspace", async () =>
+      (await page.evaluate(() => location.hash)).startsWith(`#/workspace/${SLUG}`),
+    );
+
+    const star = page.getByRole("button", { name: `Star ${TITLE}` });
+    await star.click();
+    await until("the star", async () => (await star.getAttribute("aria-pressed")) === "true");
+    await until(
+      "the server to have the star",
+      async () => (await api(`/api/problems/${SLUG}`)).body.starred,
+    );
+  });
+
+  await step("3. Write a buggy version: ruff flags the unused import", async () => {
+    await write(BUGGY);
+    await page.locator(".cm-lintRange-warning").first().waitFor({ timeout: 15_000 });
+    await editor().press("Control+Shift+M");
+    const panel = page.locator(".cm-panel-lint");
+    await panel.waitFor();
+    const found = await panel.textContent();
+    assert.match(found, /F401/);
+    assert.match(found, /`os` imported but unused/);
+    await page.keyboard.press("Escape"); // closes the panel
+  });
+
+  await step("4. Run: a case fails, 3 against 2; keep a failing case as a test case", async () => {
+    await page.getByRole("button", { name: "Run", exact: true }).click();
+    // A Run is the examples, then the user's cases; there are none yet.
+    const examples = Number((await finished("Wrong answer"))[1].match(/of (\d+) cases/)[1]);
+    // len(set("pwwkew")) is 4: the third example.
+    await caseTab("Case 3: Wrong answer").waitFor();
+    assert.equal(await caseTab("Case 3: Wrong answer").getAttribute("aria-selected"), "true");
+    assert.equal(await caseValue("Input"), 's = "pwwkew"');
+    assert.equal(await caseValue("Your output"), "4");
+    assert.equal(await caseValue("Expected"), "3");
+    await page.getByRole("button", { name: "Keep as test case" }).click();
+    await page.getByText("Kept in your test cases. Run includes it.").waitFor();
+    await page.getByRole("button", { name: "Test cases (1)" }).click();
+
+    // A case of one's own, for the bug the examples miss.
+    await page.locator('textarea[name="s"]').fill('"abba"');
+    await page.locator('textarea[name="expected"]').fill("2");
+    await page.getByRole("button", { name: "Add case" }).click();
+    await page.getByRole("button", { name: "Test cases (2)" }).waitFor();
+
+    await write(WINDOW_GOES_BACK);
+    await editor().press("Control+Enter");
+    await showResult();
+    const summary = await finished("Wrong answer");
+    assert.equal(summary[1], `${examples + 1} of ${examples + 2} cases passed`);
+    // The kept case is in this Run, and passes.
+    const kept = caseTab(`Case ${examples + 1} (yours): Accepted`);
+    await kept.click();
+    assert.equal(await caseValue("Input"), 's = "pwwkew"');
+    // The one added by hand fails: output 3 and expected 2.
+    await caseTab(`Case ${examples + 2} (yours): Wrong answer`).click();
+    assert.equal(await caseValue("Input"), 's = "abba"');
+    assert.equal(await caseValue("Your output"), "3");
+    assert.equal(await caseValue("Expected"), "2");
+  });
+
+  await step("5. Fix it and Submit: Accepted, every case, with runtime and memory", async () => {
+    await write(FIXED);
+    await page.getByRole("button", { name: "Submit", exact: true }).click();
+    await showResult();
+    const summary = await finished("Accepted");
+    console.log(`  ${summary.join(" · ")}`);
+    const [kind, cases, runtime, memory] = summary;
+    assert.equal(kind, "Submit");
+    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases passed`);
+    assert.match(runtime, /^\d+(\.\d+)? (µs|ms|s)$/);
+    assert.match(memory, /^(< 0\.1|\d+(\.\d+)?) MB$/);
+    // The draft reaches the server before the app is closed.
+    await page
+      .getByRole("status")
+      .filter({ hasText: /^Saved$/ })
+      .waitFor();
+    await until("the server to have the draft", async () => {
+      const draft = (await api(`/api/drafts/${SLUG}`)).body;
+      return draft?.code?.trim() === FIXED.trim();
+    });
+  });
+
+  let history = [];
+  await step(
+    "6. Quit and reopen: the draft, the star, the history and the solved status",
+    async () => {
+      await quit();
+      const took = await launch();
+      console.log(`  warm start to the problem list: ${took.toFixed(0)} ms`);
+
+      const row = await openProblem(TITLE);
+      assert.equal(await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).count(), 1);
+      assert.equal(
+        await row.getByRole("button", { name: `Star ${TITLE}` }).getAttribute("aria-pressed"),
+        "true",
+      );
+      await row.getByRole("link", { name: TITLE, exact: true }).click();
+      await editor().waitFor();
+      assert.equal(await editorCode(), FIXED.trim());
+      assert.equal(
+        await page.getByRole("button", { name: `Star ${TITLE}` }).getAttribute("aria-pressed"),
+        "true",
+      );
+      // The case kept from step 4's failing example, and the one added by hand.
+      await page.getByRole("button", { name: /^Test cases/ }).click();
+      const cases = page.getByRole("list", { name: "Your test cases" }).locator("code");
+      await until("both test cases", async () => (await cases.count()) === 2);
+      assert.deepEqual(await cases.allTextContents(), ['s = "pwwkew" → 3', 's = "abba" → 2']);
+      await page.getByRole("tab", { name: "Submissions" }).click();
+      const panel = page.getByRole("tabpanel", { name: "Submissions" });
+      const opens = panel.getByRole("button", { name: /^Open (Run|Submit) \d+: / });
+      await until("the history", async () => (await opens.count()) === 3);
+      history = (await opens.evaluateAll((all) => all.map((one) => one.getAttribute("aria-label"))))
+        .map((label) => label.match(/^Open (Run|Submit) (\d+): (.+)$/))
+        .map(([, mode, id, verdict]) => ({ mode, id: Number(id), verdict }));
+      assert.deepEqual(history.map(({ mode, verdict }) => `${mode}: ${verdict}`).sort(), [
+        "Run: Wrong answer",
+        "Run: Wrong answer",
+        "Submit: Accepted",
+      ]);
+    },
+  );
+
+  await step("Budget: a Two Sum run", async () => {
+    // The first start calibrates the machine, and a run waits for it.
+    await until(
+      "the calibration",
+      async () => {
+        const { calibration, load } = (await api("/api/machine")).body;
+        return calibration?.current && load.queued === 0 && load.running === 0;
+      },
+      120_000,
+    );
+    const times = await page.evaluate(async (code) => {
+      const taken = [];
+      for (let i = 0; i < 6; i++) {
+        const before = performance.now();
+        const queued = await fetch("/api/runs", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ slug: "two-sum", code }),
+        });
+        const { id } = await queued.json();
+        const events = await (await fetch(`/api/runs/${id}/events`)).text();
+        if (!events.includes('"verdict":"accepted"')) throw new Error(events);
+        // The first warms the server and Python's files up.
+        if (i > 0) taken.push(performance.now() - before);
+      }
+      return taken;
+    }, TWO_SUM);
+    budget("a Two Sum run, queued to verdict (median of 5)", median(times), 300);
+  });
+
+  await step("7. `morecode history longest-substring` shows the same submissions", async () => {
+    const cli = (...rest) => {
+      const done = spawnSync(binary, rest, { env, encoding: "utf8" });
+      assert.equal(done.status, 0, `morecode ${rest.join(" ")}: ${done.stderr}`);
+      return done.stdout;
+    };
+    const server = serverInfo();
+    const listed = JSON.parse(cli("--json", "history", SLUG));
+    const modes = { run: "Run", submit: "Submit" };
+    assert.deepEqual(
+      listed.map(({ id, mode }) => `${modes[mode]} ${id}`).sort(),
+      history.map(({ id, mode }) => `${mode} ${id}`).sort(),
+    );
+    const shown = cli("history", SLUG);
+    console.log(shown.replace(/^/gm, "  ").trimEnd());
+    for (const { id, verdict } of history) {
+      const line = shown.split("\n").find((one) => one.includes(`#${id} `));
+      assert(line, `#${id} is not in:\n${shown}`);
+      assert(line.toLowerCase().includes(verdict.toLowerCase()), line);
+    }
+    // It asked the app's server rather than starting one of its own.
+    assert.equal(serverInfo()?.pid, server.pid);
+  });
+
+  await step(
+    "8. An agent, through MCP, lists the unsolved Medium problems and submits one",
+    async () => {
+      const server = serverInfo();
+      const mcp = new Mcp(binary, env);
+      try {
+        await mcp.start();
+        const unsolved = { difficulty: ["medium"], status: ["todo", "attempted"] };
+        const before = await mcp.call("list_problems", unsolved);
+        assert(before.length > 0);
+        assert(before.every((one) => one.difficulty === "medium" && one.status !== "solved"));
+        assert(!before.some((one) => one.slug === SLUG), "the solved problem is listed");
+        const chosen = before[0];
+        const problem = await mcp.call("get_problem", { slug: chosen.slug });
+        assert.equal(problem.hints, undefined);
+        // The agent's answer: the pack's reference solution.
+        const code = readFileSync(
+          join(repo, "packs/starter/problems", chosen.slug, "reference.py"),
+          "utf8",
+        );
+        const judged = await mcp.call("submit_solution", { slug: chosen.slug, code });
+        assert.equal(judged.finished.verdict, "accepted", JSON.stringify(judged.finished));
+        const after = await mcp.call("list_problems", unsolved);
+        assert.deepEqual(
+          after.map((one) => one.slug),
+          before.map((one) => one.slug).filter((slug) => slug !== chosen.slug),
+        );
+        console.log(`  submitted ${chosen.slug}: accepted`);
+        // The same server as the app's, so the app shows it solved.
+        assert.equal(serverInfo()?.pid, server.pid);
+        const row = await openProblem(chosen.title);
+        await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).waitFor();
+      } finally {
+        await mcp.close();
+      }
+    },
+  );
+
+  await step("9. With workers set to 1, a second submission waits in the queue", async () => {
+    await page.getByRole("link", { name: "Settings" }).first().click();
+    const workers = page.getByRole("slider", { name: "Workers" });
+    await workers.focus();
+    await page.keyboard.press("Home");
+    const save = page.getByRole("button", { name: "Save limits" });
+    if (await save.isEnabled()) {
+      await save.click();
+      await until("the limits to be saved", async () => !(await save.isEnabled()));
+    }
+    await until("one worker", async () => (await api("/api/settings")).body.workers === 1);
+
+    // The problem is opened first: the sleeper ends at its time limit, a few seconds after it
+    // starts, so only the click on Submit comes between its start and the queued job.
+    const row = await openProblem(TITLE);
+    await row.getByRole("link", { name: TITLE, exact: true }).click();
+    await until("the draft", async () => (await editorCode()) === FIXED.trim());
+
+    // The first job, from another problem: Run and Submit are off while this problem's runs.
+    await page.evaluate(async (code) => {
+      const queued = await fetch("/api/submissions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ slug: "two-sum", code }),
+      });
+      const { id } = await queued.json();
+      window.e2eFirst = { id, events: "" };
+      window.e2eFirst.done = (async () => {
+        const reader = (await fetch(`/api/runs/${id}/events`)).body.getReader();
+        const text = new TextDecoder();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) return;
+          window.e2eFirst.events += text.decode(value, { stream: true });
+        }
+      })();
+    }, ASLEEP);
+    await until("the first job to start", () =>
+      page.evaluate(() => window.e2eFirst.events.includes("event: started")),
+    );
+
+    await page.getByRole("button", { name: "Submit", exact: true }).click();
+    await showResult();
+    await consoleRegion().getByText("Waiting in the queue, position 1").waitFor();
+    assert.equal(await consoleRegion().getAttribute("aria-busy"), "true");
+
+    const first = await page.evaluate(() => window.e2eFirst.id);
+    const cancelled = await api(`/api/runs/${first}`, "DELETE");
+    // 409 if its time limit ended it first.
+    assert([204, 409].includes(cancelled.status), JSON.stringify(cancelled));
+    const [kind, cases] = await finished("Accepted");
+    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases passed`);
+  });
+
+  await step("Nothing left the machine, and closing the app stops its server", async () => {
+    assert.deepEqual(offsite, []);
+    await quit();
+    assert(!existsSync(join(home, "server.json")), "server.json is still there");
+  });
+
+  console.log(`\nWave 1 script passed (steps 1 to 9).\n${measured.join("\n")}`);
+  failed = false;
+} finally {
+  if (failed) {
+    mkdirSync(artifacts, { recursive: true });
+    const shot = join(artifacts, "failure.png");
+    const written = await page?.screenshot({ path: shot }).then(
+      () => true,
+      () => false,
+    );
+    for (const run of [spare, { home, profile }]) {
+      for (const log of [join(run.profile, "serve.log"), join(run.home, "server.log")]) {
+        if (!existsSync(log)) continue;
+        console.error(`\n--- ${log}\n${readFileSync(log, "utf8").slice(-4000)}`);
+      }
+    }
+    console.error(written ? `\nThe screenshot is ${shot}.` : "\nNo screenshot could be taken.");
+  }
+  if (app) await app.close().catch(() => {});
+  const left = serverInfo();
+  if (left && alive(left.pid)) process.kill(left.pid, "SIGTERM");
+  if (failed) console.error(`The data and the Electron profile are in ${root}.`);
+  else rmSync(root, { recursive: true, force: true });
+}

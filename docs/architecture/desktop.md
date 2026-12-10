@@ -78,7 +78,46 @@ npm run smoke --prefix desktop      # the built app, headless, against the real 
 
 The first run downloads Electron. `MORECODE_BIN` names another binary and `MORECODE_HOME` another
 data directory. The unit tests are part of `scripts/checks.sh`; the smoke test is not, as it needs
-Electron itself.
+Electron itself, nor is [the end-to-end test](#the-end-to-end-test).
+
+## The end-to-end test
+
+Wave 1 is done when [the plan's script](../plan.md#wave-1-is-done-when-this-passes-it-is-the-end-to-end-test)
+passes, and `scripts/e2e.sh` runs it: it builds the UI, a release binary and the shell, lays the
+binary out with `runtime/` and `packs/` beside it as a package does, and runs the test with **no
+network**, in new user and network namespaces where only loopback is up (a second user namespace
+gives back the same uid, so the sandbox has every layer it has outside). `--no-build` tests what is
+built. CI's `e2e` job (`.github/workflows/e2e.yml`) runs it under xvfb on every pull request and in
+the merge queue. It prints `morecode doctor`'s sandbox level, and in CI anything but `full` fails.
+A machine without the cgroup layer fails step 5, which checks the memory figure.
+
+| Script | Steps |
+|---|---|
+| `desktop/e2e/wave1.mjs` | 1 to 9 in the Electron app with Playwright, step 7 with the CLI and step 8 with an MCP client over `morecode mcp`'s stdio, all on one data directory |
+| `desktop/e2e/browser.mjs` | 10: the app in Chrome, from a `morecode serve` it starts, or from `MORECODE_E2E_URL` |
+
+Step 4 departs from the script's words: no example of Longest Substring expects 2, so a case of the
+user's (`"abba"`, expected 2) makes a second buggy version fail with 3 against 2, and the case kept
+is the failing example of the first (4 against 3); the next Run has to include it and pass it, and
+step 6 finds both cases after the restart. Step 2 counts the Medium problems before it picks the
+topic, as the pack's only Sliding Window problem would be the one row either way. Step 9 sets one
+worker on the Settings screen, opens the problem, and only then holds the worker with a Submit of
+another problem through the API (Run and Submit are off while the problem's own run goes on): the
+held job ends at its time limit after a few seconds.
+
+**Budgets**, printed with what was measured: the cold start (a new data directory and no server,
+after a first launch elsewhere has read the files into the page cache) to the problem list under
+1.5 s, a search keystroke under 16 ms (the median, in the page) and a Two Sum Run, queued to
+verdict, under 300 ms (the median of five, after the calibration). Each is multiplied by
+`MORECODE_E2E_FACTOR`: 4 in CI and 2 elsewhere by default, as a shared runner's timings are noisy.
+
+`MORECODE_E2E_DISPLAY=xvfb` draws in an `xvfb-run` display (CI), `x11` on `$DISPLAY`; the default is
+headless. A failure from the first window on leaves a screenshot in `MORECODE_E2E_ARTIFACTS`, and
+the servers' logs are printed.
+
+**Step 10 against the Docker image** is the `e2e (Docker)` job, on release and hotfix branches only
+(or run by hand, `workflow_dispatch`): it builds the image, runs it on port 4400 and gives
+`browser.mjs` the address the container printed.
 
 ## Packages
 
