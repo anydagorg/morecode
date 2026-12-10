@@ -169,6 +169,23 @@ from `pack::load` or `Case::decode`, already checked and canonical.
    line to it and calling `os._exit`, or patching the harness's own objects through `__main__`.
    That takes deliberate code, and for an offline practice app it only cheats the person who wrote
    it, so it is accepted; the sandbox keeps such code from reaching anything else.
+   - **Only the process the judge started writes results.** The harness records its pid, and a
+     process the solution forks (`os.fork`, at the top level or in the method) carries on in the
+     harness's code after the fork. It ends with `os._exit(0)` before writing anything: as the
+     method returns or raises, once the solution has loaded, and in the writer itself, so it runs
+     no further case and none of the parent's buffered output or `atexit` hooks run twice. An
+     at-fork hook also closes the moved descriptor in the child, so a child does not inherit it; a
+     fork through libc skips that hook but meets the pid check. The hook closes only the inherited
+     descriptor: a child that goes looking can reopen it through `/proc/<parent>/fd` and forge a
+     line, the same deliberate cheat as above, which the parent could do itself. A child's exit
+     status is what a plain Python process's would be (0 when it returns, 1 when it raises, the
+     code of a `SystemExit`), and the harness binds `os.getpid` and `os._exit` before the solution
+     loads, so replacing them changes nothing. Forking is not
+     prevented, and a solution that forks is
+     judged on the first process's answer: Two Sum that forks, waits for its child and returns the
+     right pair is `accepted`. A child that forges a line anyway (forked through libc, it finds the
+     descriptor still open and writes to it) gives a case a second line, which is
+     `internal_error`, as when the process forges a line and then returns: lines are never merged.
 2. Raises the recursion limit to 250,000 and runs everything in a thread with a **64 MiB stack**.
    The stack is virtual memory, which an address-space rlimit counts, and the sandbox without a
    cgroup sets `RLIMIT_AS` to twice the memory limit: 64 MiB leaves room under the smallest one
@@ -886,8 +903,7 @@ its children's subreaper, so a process that escaped is still found.
 A known failure passes while it still fails with its verdict, and fails the test once the mode
 passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #83
 (without bubblewrap, a payload can break the cgroup keeper, overrun its wall limit and leave
-processes), #84 (without bubblewrap, a run folder the payload locks stays) and #85 (a solution that
-forks is `internal_error`).
+processes) and #84 (without bubblewrap, a run folder the payload locks stays).
 
 `scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
 3 s with the full sandbox). `MORECODE_HOSTILE=all` runs every mode the machine has, one run at a

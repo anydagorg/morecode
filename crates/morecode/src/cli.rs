@@ -112,7 +112,9 @@ pub enum Command {
     Config(Config),
     /// See the machine's resources, limits and sandbox layers.
     Machine,
-    /// Measure the machine's speed again.
+    /// Measure the machine's speed again, and wait for it.
+    ///
+    /// Ctrl-C stops following the calibration, which goes on in the server.
     Calibrate,
     /// Create a problem from a template, in your `local` pack.
     New {

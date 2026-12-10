@@ -809,6 +809,7 @@ dependencies = [
  "clap",
  "morecode-api",
  "morecode-judge",
+ "proptest",
  "rmcp",
  "serde",
  "serde_json",
