@@ -720,13 +720,13 @@ run in under 10 ms in every mode here (`tests/pipeline.rs` holds it under 200 ms
 cancelled (a 150 MiB result: 76 s before that and the linear line split, 0.1 s after, in
 release). The reference run and each `check.py` run take the same cancel.
 
-The 200 ms is a promise for a machine with a CPU to spare: on an oversubscribed one the threads
-that end the run can wait longer than that for their turn. So `tests/pipeline.rs` takes off the
-measured latency what those threads spent runnable but not running (the second number of each
-one's `/proc/<pid>/task/<tid>/schedstat`) and holds the rest under 200 ms. A sleep, a block or the
-judge's own work is not such a wait, so a late kill still fails
-(`a_late_cancel_is_over_the_budget`), and an idle machine has next to nothing to take off. The
-waits of the pipe readers and of the dying payload are not counted and fit in the budget.
+The 200 ms is a promise for a machine with a CPU to spare; on an oversubscribed one a cancel can
+take several times that with nothing wrong. `tests/pipeline.rs` allows for it in two ways. It takes
+off the latency what the thread watching the payload spent runnable but not running (the second
+number of its `/proc/thread-self/schedstat`); a sleep, a block or the judge's own work is not such
+a wait, so a late kill still fails (`a_late_cancel_is_over_the_budget`). The killed payload also
+waits for a CPU to die, which cannot be read once it is gone, so a cancel still over 200 ms is
+measured again, twice at most, and only while the load average is over the number of CPUs.
 
 `Control::cores` pins every process of the run to those CPU ids (`Job::cores`,
 `sched_setaffinity` in the child, inherited through `systemd-run`, the keeper and bubblewrap).
