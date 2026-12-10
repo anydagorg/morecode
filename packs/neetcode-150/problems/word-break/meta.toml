@@ -1,0 +1,12 @@
+title = "Word Break"
+difficulty = "Medium"
+topics = ["1-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=Sx9NNgInc3A"
+
+[signature]
+method = "wordBreak"
+returns = "bool"
+params = [
+  { name = "s", type = "str" },
+  { name = "wordDict", type = "list[str]" },
+]

@@ -1,0 +1,1 @@
+{"args": ["thisisatest", ["this", "is", "a", "test", "thisis", "isatest"]], "expected": true}
