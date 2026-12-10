@@ -2,6 +2,9 @@
 //!
 //! These measure time, so they take a lock and run one at a time (cargo runs test binaries one at
 //! a time too). The O(n²) payload runs only through the sandbox, under its CPU limit.
+//!
+//! `MORECODE_REQUIRE_AGREEMENT` (CI sets it) makes two calibrations agree however busy the machine
+//! looks; without it, a disagreement beside other work does not count.
 
 mod pipeline_common;
 
@@ -20,6 +23,12 @@ use pipeline_common::{judge, run_with, say};
 
 /// How far apart two calibrations of the same idle machine may be.
 const AGREEMENT: f64 = 0.15;
+
+/// The machine was idle during a calibration when other work kept at most this many CPUs busy.
+const IDLE: f64 = 1.0;
+
+/// How long other work is watched before each step of a calibration, and after the last.
+const GAP: Duration = Duration::from_millis(50);
 
 fn alone() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::new(());
@@ -124,31 +133,161 @@ fn disagreements(first: &Calibration, second: &Calibration) -> Vec<String> {
     found
 }
 
+/// The time of all CPUs so far, in `/proc/stat`'s ticks.
+#[derive(Debug, Clone, Copy, Default)]
+struct CpuTime {
+    busy: u64,
+    total: u64,
+    cpus: u64,
+}
+
+impl CpuTime {
+    fn parse(stat: &str) -> Option<Self> {
+        // user, nice, system, idle, iowait, irq, softirq, steal; the guest times that follow are
+        // already in user and nice.
+        let fields: Vec<u64> = stat
+            .lines()
+            .next()?
+            .strip_prefix("cpu ")?
+            .split_whitespace()
+            .take(8)
+            .map(str::parse)
+            .collect::<Result<_, _>>()
+            .ok()?;
+        let [_, _, _, idle, iowait, _, _, _] = fields[..] else {
+            return None;
+        };
+        let total: u64 = fields.iter().sum();
+        let cpus = stat.lines().skip(1).filter(|l| l.starts_with("cpu"));
+        Some(CpuTime {
+            busy: total - idle - iowait,
+            total,
+            cpus: cpus.count() as u64,
+        })
+    }
+
+    /// Adds what the CPUs did over the next [`GAP`], during which this process does nothing. Adds
+    /// nothing where `/proc/stat` cannot say.
+    fn watch(&mut self) {
+        let now = || CpuTime::parse(&std::fs::read_to_string("/proc/stat").ok()?);
+        let Some(start) = now() else { return };
+        std::thread::sleep(GAP);
+        let Some(end) = now() else { return };
+        self.busy += end.busy.saturating_sub(start.busy);
+        self.total += end.total.saturating_sub(start.total);
+        self.cpus = end.cpus;
+    }
+
+    /// How many CPUs were busy, on average, over what was watched; 0 when nothing was, so that the
+    /// comparison stays strict.
+    fn busy_cpus(self) -> f64 {
+        self.busy as f64 / self.total.max(1) as f64 * self.cpus as f64
+    }
+}
+
+/// A calibration, and how many CPUs other work kept busy while it ran. It is watched between the
+/// steps, when the calibration has no process running, so that none of its own work is counted.
+fn calibrate_watched(judge: &Judge) -> (Calibration, f64) {
+    let mut others = CpuTime::default();
+    let calibrated = judge
+        .calibrate(starter(), 1024, &Control::default(), &mut |_| {
+            others.watch()
+        })
+        .unwrap();
+    others.watch();
+    assert!(calibrated.failed.is_empty(), "{:#?}", calibrated.failed);
+    (calibrated.calibration, others.busy_cpus())
+}
+
+/// Whether `MORECODE_REQUIRE_AGREEMENT` is set: every disagreement counts, so the test cannot end
+/// as inconclusive.
+fn agreement_required() -> bool {
+    std::env::var_os("MORECODE_REQUIRE_AGREEMENT").is_some_and(|value| !value.is_empty())
+}
+
+/// What one pair of calibrations in a row says.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Pair {
+    Agrees,
+    /// They disagree, and that counts against calibration: agreement is required, or nothing but
+    /// calibration itself can explain it.
+    Disagrees,
+    /// They disagree, but other work was running during one of them.
+    Excused,
+}
+
+impl Pair {
+    fn new(agrees: bool, others_before: f64, others_after: f64, required: bool) -> Self {
+        if agrees {
+            Pair::Agrees
+        } else if required || others_before.max(others_after) <= IDLE {
+            Pair::Disagrees
+        } else {
+            Pair::Excused
+        }
+    }
+}
+
 #[test]
 fn two_calibrations_of_the_same_machine_agree() {
     let Some(judge) = judge("two_calibrations_of_the_same_machine_agree") else {
         return;
     };
     let _alone = alone();
-    // "On an idle machine": a runner that was busy during one calibration gets two more tries.
-    let mut previous = calibrate(judge, starter());
-    let mut apart = Vec::new();
+    // Calibration is repeatable "on an idle machine": it times wall clock, so work beside it moves
+    // what it measures, by more than 100% between two runs on a machine that is compiling. Neither
+    // a wider bound nor more tries holds against that without also passing a calibration that is
+    // unstable by itself. So a pair counts against calibration only when other work, which is
+    // measured, left the machine idle during both. A pair that agrees passes however busy the
+    // machine was; if every pair that disagreed was measured beside other work, the test can say
+    // nothing and passes. CI's runner runs nothing beside the tests and sets
+    // `MORECODE_REQUIRE_AGREEMENT`, so that the check cannot quietly stop running there.
+    let required = agreement_required();
+    let (mut previous, mut others_before) = calibrate_watched(judge);
+    let mut failure = None;
     for _ in 0..3 {
-        let next = calibrate(judge, starter());
-        apart = disagreements(&previous, &next);
+        let (next, others_after) = calibrate_watched(judge);
+        let apart = disagreements(&previous, &next);
         say(&format!(
-            "speed factors {:.3} and {:.3}; {} things over {:.0}% apart",
+            "speed factors {:.3} and {:.3}; {} things over {:.0}% apart; other work kept \
+             {others_before:.1} and {others_after:.1} CPUs busy",
             previous.speed_factor,
             next.speed_factor,
             apart.len(),
             AGREEMENT * 100.0
         ));
-        if apart.is_empty() {
-            return;
+        match Pair::new(apart.is_empty(), others_before, others_after, required) {
+            Pair::Agrees => return,
+            Pair::Disagrees => failure = Some(apart),
+            Pair::Excused => {}
         }
-        previous = next;
+        (previous, others_before) = (next, others_after);
     }
-    panic!("no two calibrations in a row agreed: {apart:#?}");
+    if let Some(apart) = failure {
+        panic!("calibrations of the same machine disagreed: {apart:#?}");
+    }
+    say("inconclusive: the machine was never idle for two calibrations in a row");
+}
+
+#[test]
+fn a_disagreement_counts_when_the_machine_was_idle_or_agreement_is_required() {
+    assert_eq!(Pair::new(false, 0.0, IDLE, false), Pair::Disagrees);
+    assert_eq!(Pair::new(false, IDLE + 0.1, 0.0, false), Pair::Excused);
+    assert_eq!(Pair::new(false, 0.0, IDLE + 0.1, false), Pair::Excused);
+    assert_eq!(Pair::new(false, 9.0, 9.0, true), Pair::Disagrees);
+    assert_eq!(Pair::new(true, 9.0, 9.0, true), Pair::Agrees);
+}
+
+#[test]
+fn busy_cpus_are_the_share_of_the_time_that_was_not_idle() {
+    // Four CPUs. Of 400 ticks, 150 are idle and 50 wait for I/O; the guest column is not counted
+    // again.
+    let stat = "cpu  100 20 50 150 50 10 10 10 70 0\ncpu0 1\ncpu1 1\ncpu2 1\ncpu3 1\nintr 1\n";
+    let time = CpuTime::parse(stat).unwrap();
+    assert_eq!((time.busy, time.total, time.cpus), (200, 400, 4));
+    assert!((time.busy_cpus() - 2.0).abs() < 1e-9);
+    assert_eq!(CpuTime::default().busy_cpus(), 0.0);
+    assert!(CpuTime::parse("cpu  1 2 3\n").is_none());
 }
 
 const QUADRATIC_TRAP: &str = "\

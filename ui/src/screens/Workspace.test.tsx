@@ -17,8 +17,14 @@ async function open(mock = createMockApi(), path = "/workspace/longest-substring
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
-  await screen.findByRole("tablist");
+  await opened();
   return { mock, router, api };
+}
+
+/** The tabs are drawn before the effect that makes the editor has run. */
+async function opened() {
+  await screen.findByRole("tablist");
+  await waitFor(() => view());
 }
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
@@ -65,7 +71,7 @@ test("shows the question, the hints one fold each, the solution and the submissi
   expect(within(panel()).getByRole("heading", { name: "Sliding window" })).toBeTruthy();
 
   await click(tab("Submissions"));
-  expect(panel().textContent).toContain("submissions of this problem");
+  await waitFor(() => expect(panel().textContent).toContain("Nothing run or submitted yet."));
 
   // The arrows move between the tabs, and a fold stays as it was left.
   await act(async () => fireEvent.keyDown(tab("Submissions"), { key: "ArrowRight" }));
@@ -168,7 +174,7 @@ test("sends what is waiting when the problem is left", async () => {
   await act(async () => void router.navigate("/problems"));
   await settle(() => expect(saved(mock)).toBe("left = True\n"));
   await act(async () => void router.navigate("/workspace/longest-substring"));
-  await screen.findByRole("tablist");
+  await opened();
   expect(code()).toBe("left = True\n");
 });
 
@@ -191,7 +197,7 @@ test("keeps the draft through an outage, retries, and lets the user retry", asyn
   await act(async () => void router.navigate("/problems"));
   await screen.findByRole("table");
   await act(async () => void router.navigate("/workspace/longest-substring"));
-  await screen.findByRole("tablist");
+  await opened();
   expect(code()).toBe("kept = 1\n");
 
   const before = put.mock.calls.length;
@@ -407,7 +413,7 @@ test("says why a problem cannot be opened, and tries again", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("There is no server");
   down = false;
   await click(button("Try again"));
-  await screen.findByRole("tablist");
+  await opened();
   expect(code()).toBe("back = 1\n");
 });
 

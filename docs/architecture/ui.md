@@ -63,21 +63,68 @@ problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/draf
 - **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
   move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
   scrolls.
-- **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and Submissions
-  (`Submissions.tsx`, empty until #21). A hidden panel stays mounted, so its folds are kept.
+- **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
+  [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   an image online is a link, any other shows its alternative text. Web links open outside the app;
   links within the text do nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
 - **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state, the
-  timer, Reset (asks first) and Format. #21 adds Run and Submit there, and its console under the
-  editor; the editor's handle gives the code (`code()`).
+  timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
+  [console](#the-console) is under the editor.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
   300 lines under 16 ms.
 - **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
   (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
   from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
+
+### Run and Submit
+
+**Run** (Ctrl/Cmd+Enter) is `POST /api/runs`, **Submit** (Ctrl/Cmd+Shift+Enter) is
+`POST /api/submissions`, both with the editor's code. The shortcuts are caught on the window before
+the editor sees them, as CodeMirror would add a line. The run is followed with
+`GET /api/runs/{id}/events` ([api.md](api.md#events)).
+
+`runs.ts` keeps one `RunSession` for each problem for as long as the page lives, so leaving the
+problem neither stops the run nor loses its answer. Its `apply` is the whole state machine: `starting`,
+`queued` (with the place in the queue, from 1), `running`, `finished`. Two ways out of it:
+
+- `refused`: the run was never queued, or the server no longer has it. **Try again** runs the code
+  as it is then.
+- `lost`: the stream broke or ended before `finished` (an outage; the desktop app answers
+  `server_unreachable`). **Reconnect** reads it again from the first event, which `apply` takes
+  without repeating a case.
+
+While a run is under way Run and Submit are off, and **Cancel run** (`DELETE /api/runs/{id}`) is
+beside its progress. Pressed before the server has answered with an id, it is sent when it does.
+
+### The console
+
+`Console.tsx` is folded away until a run, with two views:
+
+- **Result:** the verdict, the cases passed, runtime and memory ("< 0.1 MB" for what the judge
+  counts as next to nothing), an accepted Submit's `ref_ratio` ("1.2× the reference"), a syntax or load error, anything printed outside the cases, and a tab
+  for each case (the first failing one is open). A case (`CaseView.tsx`) shows its input, output,
+  expected value, stdout, stderr and traceback; a wrong answer's message only where the two values
+  do not explain it (a custom checker, or no expected value), as the CLI does. **Diff** compares the
+  expected value with the output, one element to a line (`diff.ts`).
+- **Test cases** (`CasesEditor.tsx`): add, edit and delete the user's cases, one JSON value for each
+  parameter. There is no route to change a case, so an edit adds the new one and deletes the old one:
+  it moves to the end of the list.
+
+**Keep as test case** on a failing case that is not already one of the user's is
+`POST /api/problems/{slug}/cases` with `{submission, index}`, or with the values for a run that is
+not in the history. The next Run includes it. `customCases.ts` holds the list for the console and the
+Submissions tab.
+
+### The Submissions tab
+
+`Submissions.tsx` reads `GET /api/submissions?slug=` each time the tab is shown and when a run ends:
+the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when. Opening one
+(`GET /api/submissions/{id}`) shows a read-only line diff from its code to the draft as it is now,
+its error where no case ran, and its failing cases, which can be kept. Under the list, two bars
+compare the fastest accepted Submit with the reference solution on this machine (`ref_ratio`).
 
 ### The draft is never dropped
 

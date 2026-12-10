@@ -131,7 +131,7 @@ document):
 | `queued` | `position` (0 is next). Sent while it waits, and may be sent once even for a run that starts at once. |
 | `started` | `total` |
 | `case` | the judge's [case report](judge.md#events), with `name` (`pack:3`, `custom:7`) |
-| `finished` | the judge's summary, with `submission` (its id in the history, or `null`) and `record_error` |
+| `finished` | the judge's summary, with `submission` (its id in the history, or `null`), `record_error` and `ref_ratio` ([below](#what-is-recorded), or `null`) |
 
 **The stream ends after exactly one `finished`**, whatever happened: a run cancelled while queued
 has verdict `cancelled`, and one MoreCode failed to run has `internal_error`. Reading a stream gives
@@ -147,7 +147,7 @@ A finished run is written with `progress::record_submission` before `finished` i
 that reads `submission` can use it at once. A **cancelled** run is not recorded, nor is one that
 never reached the judge. Input and expected value are kept whole, so a failing case can be kept.
 An accepted Submit also records `ref_ratio`, its runtime over the reference solution's, which
-`GET /api/submissions` and `GET /api/submissions/{id}` give.
+its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give.
 
 ## Calibration
 

@@ -454,7 +454,9 @@ impl Server {
                        verdict; this is what marks it solved. It stops at the first case that \
                        fails. Answers the run's `id`, the failing cases in `cases` (`index` from \
                        0; empty when accepted) and the summary in `finished` (`verdict`, \
-                       `passed`, `total`, `runtime_ns`, `submission`). Long values are cut.",
+                       `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: an \
+                       accepted one's runtime over the reference solution's, 1.2 being 1.2 \
+                       times as long). Long values are cut.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     async fn submit_solution(
@@ -480,8 +482,9 @@ impl Server {
     }
 
     #[tool(
-        description = "List past Runs and Submits, newest first, with their verdicts. \
-                       `get_submission` has the code and cases of one.",
+        description = "List past Runs and Submits, newest first, with their verdicts and, for \
+                       an accepted Submit, `ref_ratio`: its runtime over the reference \
+                       solution's. `get_submission` has the code and cases of one.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_submissions(
@@ -499,8 +502,9 @@ impl Server {
     }
 
     #[tool(
-        description = "Read one past Run or Submit: its code, verdict and cases (`index` from 0). \
-                       Long values are cut.",
+        description = "Read one past Run or Submit: its code, verdict, `ref_ratio` (an accepted \
+                       Submit's runtime over the reference solution's) and cases (`index` from \
+                       0). Long values are cut.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_submission(
@@ -631,8 +635,11 @@ impl Server {
     }
 
     #[tool(
-        description = "See the machine: cores, memory, the limits in force, what is running now \
-                       and which sandbox layers protect it.",
+        description = "See the machine: cores, memory, the limits in force, what is running now, \
+                       which sandbox layers protect it, and its speed in `calibration` \
+                       (`speed_factor`, 2 being twice the speed the time limits were designed \
+                       on; `calibrated_at` in milliseconds since the Unix epoch; `current`, \
+                       false when measured on another setup; null before the first one).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_machine(&self) -> CallToolResult {
@@ -650,7 +657,7 @@ impl Server {
         )
     )]
     async fn calibrate_machine(&self) -> CallToolResult {
-        match blocking(Client::calibrate).await {
+        match blocking(|client| client.calibrate(|_| {})).await {
             Ok(mut end) => {
                 if let Some(fields) = end.as_object_mut() {
                     fields.remove("event");

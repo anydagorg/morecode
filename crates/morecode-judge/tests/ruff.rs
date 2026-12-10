@@ -81,6 +81,74 @@ fn the_harness_globals_are_defined_and_other_names_are_not() {
 }
 
 #[test]
+fn a_name_the_prelude_provides_is_not_undefined() {
+    let Some(runtime) = runtime() else { return };
+    // The issue's case: `List` and `heapq` are used without an import, as the harness runs them.
+    let source = "import heapq\ndef f(nums: List[int]) -> int:\n    heapq.heappush(nums, 1)\n    return len(nums)\n";
+    let diagnostics = ruff::check(&runtime, source).unwrap();
+    assert!(!codes(&diagnostics).contains(&"F821"), "{diagnostics:#?}");
+}
+
+#[test]
+fn every_name_the_prelude_provides_is_defined_for_ruff() {
+    let Some(runtime) = runtime() else { return };
+    let names = ruff::PRELUDE_NAMES.join(", ");
+    let diagnostics = ruff::check(&runtime, &format!("_ = [{names}]\n")).unwrap();
+    let undefined: Vec<&str> = diagnostics
+        .iter()
+        .filter(|d| d.code == "F821")
+        .map(|d| d.message.as_str())
+        .collect();
+    assert!(undefined.is_empty(), "{undefined:#?}");
+}
+
+/// The names `harness.py`'s `PRELUDE` defines when the bundled Python runs it, which is what a
+/// solution gets. The prelude is read from the harness's source, so the test cannot see a copy.
+#[test]
+fn the_prelude_names_are_the_ones_the_harness_defines() {
+    let Some(runtime) = runtime() else { return };
+    let script = r#"
+import ast, json, sys
+tree = ast.parse(sys.stdin.read())
+prelude = next(
+    ast.literal_eval(node.value)
+    for node in tree.body
+    if isinstance(node, ast.Assign)
+    and any(isinstance(t, ast.Name) and t.id == "PRELUDE" for t in node.targets)
+)
+namespace = {}
+exec(compile(prelude, "<prelude>", "exec"), namespace)
+print(json.dumps(sorted(name for name in namespace if name != "__builtins__")))
+"#;
+    let mut child = std::process::Command::new(runtime.python())
+        .args(["-I", "-c", script])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    {
+        use std::io::Write;
+        let source = include_str!("../src/harness/harness.py");
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(source.as_bytes())
+            .unwrap();
+    }
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let defined: Vec<String> = serde_json::from_slice(&output.stdout).unwrap();
+
+    let mut listed: Vec<String> = ruff::PRELUDE_NAMES.iter().map(|s| s.to_string()).collect();
+    listed.sort();
+    assert_eq!(
+        listed, defined,
+        "ruff.rs PRELUDE_NAMES and harness.py PRELUDE differ"
+    );
+}
+
+#[test]
 fn the_rules_are_the_configured_ones() {
     let Some(runtime) = runtime() else { return };
     // E702 (a semicolon) is an error; E741 (`l`) is a style nag and off; B006 is a bugbear rule.

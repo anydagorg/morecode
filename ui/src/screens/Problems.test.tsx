@@ -224,3 +224,20 @@ test("the arrows reach rows that are not drawn yet", async () => {
   for (let i = 0; i < 60; i += 1) await press("ArrowDown");
   expect(document.activeElement?.getAttribute("href")).toBe("/workspace/problem-59");
 });
+
+test("an arrow pressed the moment the table is drawn already moves the focus", async () => {
+  const mock = createMockApi();
+  const router = createMemoryRouter(routes, { initialEntries: ["/problems"] });
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  // Runs in the same task as the commit that draws the table, before any passive effect has run.
+  const focusedHref = await new Promise<string | null | undefined>((resolve) => {
+    const watch = new MutationObserver(() => {
+      if (!document.querySelector("table")) return;
+      watch.disconnect();
+      fireEvent.keyDown(document.body, { key: "ArrowDown" });
+      resolve(document.activeElement?.getAttribute("href"));
+    });
+    watch.observe(document.body, { childList: true, subtree: true });
+  });
+  expect(focusedHref).toBe("/workspace/two-sum");
+});
