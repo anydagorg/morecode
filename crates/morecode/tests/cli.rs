@@ -488,6 +488,7 @@ fn a_run_is_cancelled_from_another_terminal() {
     for (command, exit) in [("submit", 2), ("run", 1)] {
         let mut going = Command::new(env!("CARGO_BIN_EXE_morecode"))
             .env("MORECODE_HOME", home.path())
+            .env("MORECODE_PACKS", &home.packs)
             .args([command, "two-sum", &asleep])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -688,6 +689,7 @@ fn interrupting_calibrate_leaves_the_calibration_going() {
     let home = Home::new();
     let mut following = Command::new(env!("CARGO_BIN_EXE_morecode"))
         .env("MORECODE_HOME", home.path())
+        .env("MORECODE_PACKS", &home.packs)
         // Long enough to be interrupted; it queues behind the start-up calibration.
         .args(["calibrate", "--all"])
         .stdout(Stdio::piped())
