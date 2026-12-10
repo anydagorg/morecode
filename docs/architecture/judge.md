@@ -52,3 +52,117 @@ names no runtime, resolution fails there rather than quietly using another Pytho
 won. If none does, the error names each place and what was wrong with it. `root()` is absolute with
 symlinks resolved, so it can be bind-mounted as it is. `Locations` holds what resolution reads
 (variable, binary path, checkout), so tests pass their own instead of changing the process's.
+
+## Harness
+
+`morecode_judge::harness` calls the user's method once per case with typed arguments, times only
+that call, and reports on **file descriptor 3**, never stdout, so a `print` cannot forge a result.
+It runs fine without the sandbox; a sandbox wraps its command and passes fd 3 through.
+
+### A run's working directory
+
+```
+<dir>/
+  harness.py     generated per run from the signature (Harness::script)
+  solution.py    the user's code
+  cases.json     [[arg, arg, …], …]: each case's arguments, canonical JSON, one per parameter
+```
+
+```rust
+let harness = Harness::for_problem(&problem.meta);       // or Harness::new(signature, report_after)
+harness.prepare(dir, &solution, cases.iter().map(|c| c.args.as_slice()))?;
+let output = harness::run(Harness::command(&runtime, dir), RunOptions { timeout, ..Default::default() })?;
+let report = output.report()?;                           // Report { error, cases }
+```
+
+`Harness::command` is `python3 -I -B -X utf8=1 <dir>/harness.py` with the bundled Python, an empty
+environment, stdin from `/dev/null` and `dir` as the working directory. `harness::run(cmd, options)`
+takes any `Command` (the sandbox's, wrapping that one), makes a pipe the child's fd 3, captures the
+process's stdout and stderr apart (64 KiB each, `Captured { text, truncated }`), keeps up to 256 MiB
+of fd 3, kills the process past `timeout`, and returns `RunOutput { status, timed_out, wall,
+results, results_truncated, stdout, stderr }`. The arguments are trusted: they come from
+`pack::load` or `Case::decode`, already checked and canonical.
+
+### What the harness does
+
+1. Moves the result pipe from fd 3 to a close-on-exec descriptor at 512 or above and closes 3, so
+   `os.write(3, …)` fails and child processes do not inherit it. Code in the process that goes
+   looking for the descriptor can still find it; containing that is the sandbox's job, and forging
+   your own result only cheats yourself.
+2. Raises the recursion limit to 250,000 and runs everything in a thread with a 256 MiB stack
+   (virtual: an address-space rlimit must allow for it). CPython 3.12 caps *C-level* recursion at
+   about 3,300 levels whatever the limit, and `functools.cache`/`lru_cache` recurse through C, so the
+   harness swaps in the standard library's pure-Python `lru_cache` (same behaviour, slower per call):
+   a `@cache` recursion 100,000 deep works. Recursion through `__init__` or other dunders stays
+   capped at about 3,300.
+3. Compiles `solution.py` (what `py_compile` does). A syntax error is one `syntax_error` line and the
+   run ends.
+4. Runs `solution.py` as the module `solution`, after a prelude: `ListNode`, `TreeNode`,
+   `from typing import *`, the modules `bisect collections functools heapq itertools math operator
+   random re string`, and `bisect_left bisect_right insort Counter OrderedDict defaultdict deque
+   cache cmp_to_key lru_cache reduce heapify heappop heappush heappushpop heapreplace nlargest
+   nsmallest accumulate combinations permutations product ceil floor gcd inf isqrt sqrt`. If its top
+   level raises, or it lacks the class or the method, that is one `load_error` line and the run ends.
+5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order),
+   creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
+   reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
+   While the case runs, `sys.stdout` and `sys.stderr` are per-case buffers.
+6. Exits with `os._exit(0)`, so threads and `atexit` hooks of the user's do not outlive the cases.
+
+### The fd 3 protocol
+
+UTF-8, one JSON object per line, each ending in `\n`; strict JSON (no `NaN`), no lone surrogates.
+`harness::Report::parse` reads it; serializing a `CaseResult` gives back its line.
+
+**A case line** (`case` is the index in `cases.json`, from 0; lines come in order):
+
+```json
+{"case":0,"status":"ok","output":[0,3],"after":[[3,8,11,4],7],"time_ns":2140,"stdout":"","stdout_truncated":false,"stderr":"","stderr_truncated":false}
+{"case":1,"status":"exception","type":"ZeroDivisionError","message":"division by zero","traceback":"Traceback (most recent call last):\n  File \"solution.py\", line 5, in f\n    return 1 / 0\nZeroDivisionError: division by zero\n","time_ns":3051,"stdout":"","stdout_truncated":false,"stderr":"","stderr_truncated":false}
+```
+
+| Field | When | What |
+|---|---|---|
+| `case` | always | the case's index |
+| `status` | always | `ok` or `exception` |
+| `output` | `ok` | the return value, canonical JSON for the return type; `null` for `None` |
+| `after` | `ok`, when asked | the arguments after the call, one per parameter, encoded like `output`; asked for by `Harness::for_problem` when the checker is `in-place` or `custom` |
+| `type`, `message`, `traceback` | `exception` | the class name, `str(exc)`, and the traceback trimmed to frames in `solution.py` (the innermost 50, with a count of the rest) and the exception line, cut at 64 KiB |
+| `time_ns` | always | the call alone, in ns; for an exception, until it raised |
+| `stdout`, `stderr` | always | what the case wrote to `sys.stdout` / `sys.stderr` (including `.buffer`), the first 64 KiB of UTF-8 each |
+| `stdout_truncated`, `stderr_truncated` | always | whether that was cut |
+
+Anything written outside a case (at import) or straight to fds 1 and 2 is in the process's own
+stdout and stderr (`RunOutput::stdout`, `stderr`). `SystemExit` and `KeyboardInterrupt` raised by
+the method are exceptions of the case like any other.
+
+**Encoding.** `output` and `after` are canonical, so they compare with a stored `expected` as JSON
+values (`Value::decode(ty, output)` succeeds and `encode()` gives `output` back; a test checks it
+for every type). The text may differ from `Value::encode`'s (`1e-05` against `1e-5`); compare parsed
+values. An `int` where a `float` is due becomes a float. A value of the wrong type (a `str` for an
+`int`, a `tuple` for a list) is written as plain JSON as it is, so the checker reports a wrong
+answer showing it. What JSON cannot hold is `"status":"exception"` with `"type":"OutputError"` and an
+empty traceback: a `set` or another object, a linked list with a cycle, a tree with a cycle or a
+shared node, a node without `.val`, an `int` too long to print. A `str` with lone surrogates has
+them replaced by U+FFFD.
+
+**Non-finite floats** are written as a tagged object, which no case value can be:
+`{"float":"NaN"}`, `{"float":"Infinity"}`, `{"float":"-Infinity"}`, wherever a float appears
+(`output`, `after`, nested in lists). `harness::read_float(&json)` reads a number or the tagged form.
+Such an output never equals a stored `expected` (which is finite), and `Value::decode` refuses it.
+
+**A run line** (`case` is `null`; nothing follows it):
+
+```json
+{"case":null,"status":"syntax_error","type":"SyntaxError","line":3,"column":16,"message":"'(' was never closed","text":"        return (1 +"}
+{"case":null,"status":"load_error","type":"NameError","message":"solution.py does not define class Solution","traceback":"NameError: solution.py does not define class Solution\n"}
+```
+
+`syntax_error` carries `type` (`SyntaxError`, `IndentationError`, `TabError`), `line` and `column`
+(from 1, Python's count; `null` when Python gives none), `message` and the offending `text`.
+`load_error` carries `type`, `message` and `traceback` like an exception.
+
+**Fewer case lines than cases** means the process stopped: it called `os._exit`, crashed, was
+killed or timed out; `RunOutput::status` and `timed_out` say which. A harness bug exits with code
+70 and a traceback on stderr. A line that is not this format (or a last line without its newline)
+is a `ProtocolError`.

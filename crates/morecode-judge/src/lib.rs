@@ -2,5 +2,6 @@
 //!
 //! Knows nothing about HTTP or SQLite.
 
+pub mod harness;
 pub mod pack;
 pub mod runtime;
