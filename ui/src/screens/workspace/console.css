@@ -1,0 +1,335 @@
+/* The console under the editor and the Submissions tab. Colours come from the theme. */
+
+.mc-ws-submit {
+  border-color: var(--mc-color-successText);
+  background: var(--mc-color-successText);
+  color: var(--mc-color-card);
+}
+
+.mc-ws-submit:hover {
+  background: color-mix(in srgb, var(--mc-color-successText) 85%, var(--mc-color-ink));
+}
+
+:where(.mc-ws-bar) .mc-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mc-ws-console {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  background: var(--mc-color-paper100);
+}
+
+.mc-ws-console-open {
+  flex: 0 1 50%;
+  min-height: 160px;
+}
+
+.mc-console-head {
+  display: flex;
+  gap: var(--mc-ui-space-1);
+  padding: var(--mc-ui-space-1) 10px;
+}
+
+.mc-console-head .mc-button[aria-pressed="false"] {
+  border-color: transparent;
+  background: none;
+  color: var(--mc-color-slate);
+}
+
+.mc-console-head .lucide,
+.mc-case-actions .lucide,
+.mc-case-kept .lucide,
+.mc-case-keep .lucide,
+.mc-cases .lucide,
+.mc-case-tabs .lucide,
+.mc-run-summary .lucide,
+.mc-submissions .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-console-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 var(--mc-ui-space-3) var(--mc-ui-space-3);
+}
+
+.mc-run-summary,
+.mc-run-summary > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  margin: var(--mc-ui-space-1) 0 var(--mc-ui-space-2);
+}
+
+.mc-run-summary > div,
+.mc-run-summary > .mc-button {
+  margin: 0;
+}
+
+.mc-run-summary span {
+  color: var(--mc-color-slate);
+}
+
+.mc-verdict-pass {
+  color: var(--mc-color-successText);
+}
+
+.mc-verdict-fail {
+  color: var(--mc-color-dangerText);
+}
+
+.mc-verdict-stopped {
+  color: var(--mc-color-warningText);
+}
+
+.mc-console-body pre,
+.mc-case pre,
+.mc-submissions pre {
+  margin: 0;
+  overflow: auto;
+  max-height: 12em;
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mc-console-body .mc-run-error {
+  margin-bottom: var(--mc-ui-space-2);
+  color: var(--mc-color-dangerText);
+}
+
+.mc-case-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mc-ui-space-1);
+  margin-bottom: var(--mc-ui-space-2);
+}
+
+.mc-case-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--mc-ui-control-md);
+  padding: 2px 8px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
+  font-size: var(--mc-ui-text-sm);
+  cursor: pointer;
+}
+
+.mc-case-tabs button[aria-selected="true"] {
+  border-color: currentColor;
+  font-weight: 500;
+}
+
+.mc-case dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--mc-ui-space-1) var(--mc-ui-space-3);
+  align-items: start;
+  margin: 0;
+}
+
+.mc-case dt {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-case dd {
+  margin: 0;
+}
+
+.mc-case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  margin-top: var(--mc-ui-space-2);
+}
+
+.mc-case-actions .mc-button,
+.mc-run-summary > .mc-button,
+.mc-submissions > .mc-button,
+.mc-cases .mc-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-case-actions [aria-pressed="true"] {
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+}
+
+.mc-case-actions p {
+  margin: 0;
+}
+
+.mc-case-kept {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mc-color-slate);
+}
+
+.mc-diff {
+  margin: var(--mc-ui-space-2) 0 0;
+}
+
+.mc-diff pre {
+  max-height: 20em;
+}
+
+.mc-diff pre > * {
+  display: block;
+  text-decoration: none;
+}
+
+.mc-diff-mark {
+  display: inline-block;
+  width: 2ch;
+  color: var(--mc-color-slate);
+  user-select: none;
+}
+
+.mc-diff-removed {
+  background: var(--mc-color-dangerSoft);
+}
+
+.mc-diff-added {
+  background: var(--mc-color-successSoft);
+}
+
+.mc-cases ol {
+  margin: 0 0 var(--mc-ui-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.mc-cases li {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  padding: var(--mc-ui-space-1) 0;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-cases li code {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-ui-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.mc-cases label {
+  display: grid;
+  grid-template-columns: minmax(7em, auto) minmax(0, 1fr);
+  gap: var(--mc-ui-space-2);
+  align-items: start;
+  margin-bottom: var(--mc-ui-space-1);
+}
+
+.mc-cases small {
+  color: var(--mc-color-muted);
+}
+
+.mc-cases textarea {
+  resize: vertical;
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-submissions table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--mc-ui-text-md);
+}
+
+.mc-submissions th,
+.mc-submissions td {
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  text-align: left;
+  overflow-wrap: normal;
+}
+
+.mc-submissions th {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: 500;
+}
+
+.mc-submissions tbody tr {
+  cursor: pointer;
+}
+
+.mc-submissions tbody tr:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-submissions td button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mc-submissions h2,
+.mc-submissions h3 {
+  margin: var(--mc-ui-space-3) 0 var(--mc-ui-space-1);
+  font-size: var(--mc-ui-text-lg);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-bars {
+  margin: var(--mc-ui-space-4) 0 0;
+}
+
+.mc-bars > div {
+  display: grid;
+  grid-template-columns: 6em minmax(0, 1fr) 5em;
+  gap: var(--mc-ui-space-2);
+  align-items: center;
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-bar-track {
+  display: block;
+}
+
+.mc-bar {
+  display: block;
+  height: 10px;
+  border-radius: var(--mc-metric-radius-small);
+  background: var(--mc-color-accent);
+}
+
+.mc-bars > div + div .mc-bar {
+  background: var(--mc-color-muted);
+}
+
+.mc-bars figcaption {
+  margin-top: var(--mc-ui-space-1);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+}

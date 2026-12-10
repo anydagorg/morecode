@@ -1,12 +1,15 @@
 import type { Text } from "@codemirror/state";
-import { RotateCcw, Star, WandSparkles } from "lucide-react";
+import { CloudUpload, Play, RotateCcw, Star, WandSparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { useStars } from "../problems/useStars";
 import { CodeEditor, type EditorHandle } from "./CodeEditor";
+import { Console, type ConsoleView } from "./Console";
+import { customCases } from "./customCases";
 import { toDiagnostics } from "./diagnostics";
 import { draftSaver } from "./drafts";
+import { busy, type RunKind, runSession } from "./runs";
 import { Timer } from "./Timer";
 
 type Problem = Schemas["ProblemDetail"];
@@ -33,7 +36,7 @@ function useLint() {
   return { lint, error };
 }
 
-/** The workspace's header and the editor under it. */
+/** The workspace's header, the editor under it and the console under that. */
 export function CodePane({ problem, code }: { problem: Problem; code: string }) {
   const api = useApi();
   const editor = useRef<EditorHandle>(null);
@@ -44,6 +47,11 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
   const { lint, error: lintError } = useLint();
   const [formatError, setFormatError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  const session = runSession(api, problem.slug);
+  const run = useSyncExternalStore(session.subscribe, session.snapshot);
+  const running = busy(run);
+  // A run that is under way, or has answered, is shown when the problem is opened again.
+  const [view, setView] = useState<ConsoleView | null>(() => (run ? "result" : null));
 
   const onChange = useCallback(
     (next: string) => {
@@ -71,8 +79,32 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
     setConfirming(false);
     setFormatError(undefined);
     editor.current?.replace(problem.starter, true);
-    saver.reset();
+    saver.reset(problem.starter);
   };
+
+  const start = useCallback(
+    (kind: RunKind) => {
+      const code = editor.current?.code();
+      if (code === undefined) return;
+      setView("result");
+      void session.start(kind, code);
+    },
+    [session],
+  );
+
+  // Ctrl/Cmd+Enter runs, with Shift it submits. Caught before the editor, which would add a line.
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key !== "Enter") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) start(event.shiftKey ? "submit" : "run");
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [start]);
+
+  useEffect(() => void customCases(api, problem.slug).load(), [api, problem.slug]);
 
   // The save shortcut formats, wherever the focus is.
   useEffect(() => {
@@ -112,7 +144,6 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
 
   return (
     <section className="mc-ws-right" aria-label="Solution">
-      {/* #21 adds Run and Submit at the end of this bar, and its console under the editor. */}
       <div className="mc-ws-bar">
         <button
           type="button"
@@ -162,6 +193,28 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
           <WandSparkles aria-hidden="true" />
           Format
         </button>
+        <button
+          type="button"
+          className="mc-button"
+          disabled={running}
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          title="Run the examples and your test cases (Ctrl+Enter)"
+          onClick={() => start("run")}
+        >
+          <Play aria-hidden="true" />
+          Run
+        </button>
+        <button
+          type="button"
+          className="mc-button mc-ws-submit"
+          disabled={running}
+          aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
+          title="Submit against every case (Ctrl+Shift+Enter)"
+          onClick={() => start("submit")}
+        >
+          <CloudUpload aria-hidden="true" />
+          Submit
+        </button>
       </div>
       {error && (
         <p className="mc-ws-error" role="alert">
@@ -169,6 +222,13 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
         </p>
       )}
       <CodeEditor ref={editor} initialCode={code} onChange={onChange} lint={lint} />
+      <Console
+        problem={problem}
+        session={session}
+        view={view}
+        onView={setView}
+        onRetry={() => start(run?.kind ?? "run")}
+      />
     </section>
   );
 }
