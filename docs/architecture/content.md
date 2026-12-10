@@ -211,10 +211,11 @@ How each checker compares is the judge's (`docs/architecture/judge.md`); the for
   | the return value | what the method returned, of any return type; `None` when it returns nothing |
   | `expected` | the case's `expected`, as written (any JSON) |
 
-  It defines `check(args, after, returned, expected)`, which returns `None` to pass or a string
-  saying why it failed. Every value is plain Python decoded from canonical JSON (`ListNode` and
-  `TreeNode` as their list encodings). How `check.py` is called, sandboxed and timed belongs to the
-  judge's checkers issue; the format fixes only these inputs and this result.
+  and returns pass or fail, with an optional message shown on failure. Arguments and the return
+  value are Python values of the signature's types (`ListNode` and `TreeNode` as linked nodes);
+  `expected` is its JSON as plain Python (lists, dicts, numbers, strings, `None`). How `check.py` is
+  called, sandboxed and timed belongs to the judge's checkers issue; the format fixes only these
+  inputs and this result.
 
 ### Example: the whole `two-sum` problem
 
