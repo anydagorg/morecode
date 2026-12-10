@@ -775,13 +775,14 @@ fn a_process_that_escapes_with_the_output_costs_at_most_a_second() {
         };
         budget.assert(&format!("{mode}: an escape with the output"), || {
             let marker = marker(30);
-            let job = sh(r#"echo before; setsid sleep "$1" & exit 0"#)
-                .arg("sh")
-                .arg(&marker)
-                .limits(Limits {
-                    wall_time: Duration::from_secs(20),
-                    ..Limits::default()
-                });
+            // The shell leaves only once `setsid` has become `sleep`, in a session of its own:
+            // sooner, the end of the run can catch it before it has escaped.
+            let script = r#"echo before; setsid sleep "$1" &
+                while read -r name < /proc/$!/comm && [ "$name" != sleep ]; do :; done"#;
+            let job = sh(script).arg("sh").arg(&marker).limits(Limits {
+                wall_time: Duration::from_secs(20),
+                ..Limits::default()
+            });
             let start = Instant::now();
             let outcome = run(&sandbox, &job);
             let took = start.elapsed();
