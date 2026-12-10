@@ -1,6 +1,8 @@
 //! The run scheduler: admission, FIFO order, core assignment, cancellation and settings changes,
 //! with a state-machine property test over the real (threaded) scheduler.
 
+mod deep;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Sender};
@@ -584,7 +586,7 @@ fn ended_events(log: &Mutex<Vec<Event>>) -> BTreeMap<JobId, Vec<Outcome>> {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig { cases: 256, ..ProptestConfig::default() })]
+    #![proptest_config(deep::cases(256))]
 
     #[test]
     fn the_admission_rule_holds_under_any_sequence(

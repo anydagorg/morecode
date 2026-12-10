@@ -1,6 +1,8 @@
 //! The harness, run with the bundled Python (`scripts/fetch-runtime.sh`): codecs, the fd 3
 //! protocol, captured output, deep recursion and syntax errors.
 
+mod deep;
+
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
@@ -610,7 +612,7 @@ fn assert_identity(ty: &ValueType, values: &[Value]) {
 
 proptest! {
     // Each case starts Python once; the values inside it are many.
-    #![proptest_config(ProptestConfig::with_cases(24))]
+    #![proptest_config(deep::cases(24))]
 
     #[test]
     fn linked_lists_survive_the_harness(values in vec(linked_list(), 1..24)) {
@@ -1073,7 +1075,7 @@ fn walks(level_order: &[Option<i64>]) -> (Vec<i64>, Vec<i64>) {
 }
 
 proptest! {
-    #![proptest_config(ProptestConfig::with_cases(16))]
+    #![proptest_config(deep::cases(16))]
 
     /// A codec that mirrored left and right on both sides would survive the round trip; reading
     /// the tree in Python and comparing the walks with Rust's does not let it.

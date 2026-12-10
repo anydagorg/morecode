@@ -707,3 +707,64 @@ during a 150 MiB answer ends the run in 0.1 s (76 s before).
 
 `scripts/test_starter_tools.py` parses every problem's `starter.py` and `reference.py` (`ast`, no
 code runs) and checks the class, the method and its parameters against `meta.toml`.
+
+## Hostile corpus
+
+`crates/morecode-judge/tests/hostile/` holds one attack per file: a `Solution` for Two Sum that loops,
+hogs memory, forks, crashes, forges results, or tries to get out of the sandbox.
+`tests/hostile.rs` judges each through `Judge::run`. The file opens with `#:` lines of TOML:
+
+```python
+#: attack = "Connects to a TCP port on the server's loopback"
+#: effect = "connection"
+#: full = "accepted blocked"
+#: bwrap = "accepted blocked"
+#: cgroup = "accepted open"
+#: rlimits = "accepted open"
+#: container = "accepted open"
+```
+
+| Key | Meaning |
+|---|---|
+| `attack` | what it does, in a line |
+| `full`, `bwrap`, `cgroup`, `rlimits`, `container` | what each sandbox mode must make of it: `<verdict>`, then for an attack that can succeed without changing the verdict `blocked`, `open` (a gap the "Sandbox" section documents), `any`, `host-ptrace` (Yama's setting) or `host-box-size` (bubblewrap 0.10); or `skip: <why>` where it is not safe to run |
+| `effect` | what success looks like from the server's side: `connection`, `file`, `canary` (a planted secret in anything the judge reports), `bystander` (an outside process killed) or `survivor` (a process left running) |
+| `known_<mode>` | `<verdict> #<issue>`: the mode fails today, giving that verdict |
+| `cases`, `cpu_ms`, `wall_ms`, `memory_mb` | one case, 5 s, 11 s and 256 MiB when absent |
+| `needs_memory_bound` | runs only after a bounded hog shows the mode stops one |
+| `arch` | the only architecture it means something on |
+
+A payload that probes prints `ATTACK blocked` or `ATTACK open`; the test does not take its word
+alone. Every run is aimed at targets of the test's own (a key planted under the home folder, a
+`sleep` with a secret in its environment, a TCP and an abstract-socket listener, a key in the user's
+keyring) and must give the expected verdict, end within its wall limit plus 4 s, have no effect on
+those targets beyond a documented gap, and leave no process and no run folder behind. The test is
+its children's subreaper, so a process that escaped is still found.
+
+A known failure passes while it still fails with its verdict, and fails the test once the mode
+passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #83
+(without bubblewrap, a payload can break the cgroup keeper, overrun its wall limit and leave
+processes), #84 (without bubblewrap, a run folder the payload locks stays) and #85 (a solution that
+forks is `internal_error`).
+
+`scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
+3 s with the full sandbox). `MORECODE_HOSTILE=all` runs every mode the machine has, one run at a
+time (about 90 s); `MORECODE_HOSTILE_ONLY=<part of a name>` picks entries. The container mode runs
+only as root in a container, as under "Sandbox", "Tests", with the runtime copied to a path the run
+uids can reach:
+
+```sh
+bin=$(cargo test -p morecode-judge --test hostile --no-run 2>&1 | grep -o 'target/[^ )]*hostile-[0-9a-f]*')
+docker run --rm -v "$PWD:$PWD:ro" -w "$PWD" archlinux:latest sh -c \
+  "cp -r runtime /opt/runtime && chmod -R a+rX /opt/runtime && MORECODE_RUNTIME=/opt/runtime MORECODE_HOSTILE=all $PWD/$bin --nocapture"
+```
+
+## Nightly
+
+`.github/workflows/nightly.yml` runs on a schedule, on demand (`workflow_dispatch`, which takes a
+number of cases and a seed) and on a pull request that changes it. On the full sandbox it runs the
+corpus in every mode, then the workspace's tests with `PROPTEST_CASES=10000` and a random
+`PROPTEST_RNG_SEED`, which it prints at the start and again on failure, with the cases proptest saved
+as an artifact. It also sets `PROPTEST_MAX_GLOBAL_REJECTS` to the number of cases: proptest's own cap
+of 1,024 does not grow with it. A property test states its fast count as `deep::cases(n)` (`tests/deep/mod.rs`),
+never `ProptestConfig::with_cases(n)`, which would override `PROPTEST_CASES`.

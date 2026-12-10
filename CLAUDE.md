@@ -46,3 +46,9 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 
 A new crate under `crates/` and a new `*.test.ts(x)` under `ui/src` are picked up with no change to
 the scripts. Others are added by the issues that create them and listed here as they land.
+
+- `MORECODE_HOSTILE=all cargo test -p morecode-judge --test hostile -- --nocapture`: the hostile-solution
+  corpus in every sandbox mode (the fast tier runs it in the detected one). `docs/architecture/judge.md`,
+  "Hostile corpus".
+- `PROPTEST_CASES=10000 PROPTEST_MAX_GLOBAL_REJECTS=10000 cargo test --workspace`: the deep property
+  run, as `nightly.yml` does it (about 12 minutes on 12 cores).
