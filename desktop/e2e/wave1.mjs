@@ -6,7 +6,7 @@
  * - `MORECODE_BIN`, a release binary with `runtime/` and `packs/` beside it, as a package has them:
  *   the shell of this checkout runs on it.
  * - `MORECODE_APP`, the `AppRun` of an extracted AppImage: the packaged app runs on its own server,
- *   and steps 7 and 8 use the `morecode` inside it (`scripts/e2e.sh --appimage`).
+ *   and steps 7 and 8 run the same `AppRun` by the name `morecode` (`scripts/e2e.sh --appimage`).
  *
  * - Electron is headless unless `MORECODE_E2E_DISPLAY` is `x11` (it draws on `$DISPLAY`) or `xvfb`
  *   (`scripts/e2e.sh` starts one, as CI does).
@@ -48,6 +48,13 @@ const env = { ...process.env, MORECODE_HOME: home };
 // The packaged app has to find its server by itself.
 if (packaged) delete env.MORECODE_BIN;
 else env.MORECODE_BIN = binary;
+/*
+ * An AppImage is the app, or the `morecode` of steps 7 and 8, by the name it was run by, which its
+ * runtime leaves in `ARGV0`. Extracted, there is no runtime, so the test says the name.
+ */
+if (packaged) env.ARGV0 = "MoreCode.AppImage";
+const command = packaged || binary;
+const commandEnv = packaged ? { ...env, ARGV0: "morecode" } : env;
 const windowed = ["x11", "xvfb"].includes(process.env.MORECODE_E2E_DISPLAY ?? "");
 const display = windowed ? "--ozone-platform=x11" : "--ozone-platform=headless";
 const argsFor = (userData) => [
@@ -495,7 +502,9 @@ try {
 
   await step("7. `morecode history longest-substring` shows the same submissions", async () => {
     const cli = (...rest) => {
-      const done = spawnSync(binary, rest, { env, encoding: "utf8" });
+      // The timeout is for an app that opens instead of the command, and never ends.
+      const done = spawnSync(command, rest, { env: commandEnv, encoding: "utf8", timeout: 60_000 });
+      assert.ifError(done.error);
       assert.equal(done.status, 0, `morecode ${rest.join(" ")}: ${done.stderr}`);
       return done.stdout;
     };
@@ -521,7 +530,7 @@ try {
     "8. An agent, through MCP, lists the unsolved Medium problems and submits one",
     async () => {
       const server = serverInfo();
-      const mcp = new Mcp(binary, env);
+      const mcp = new Mcp(command, commandEnv);
       try {
         await mcp.start();
         const unsolved = { difficulty: ["medium"], status: ["todo", "attempted"] };

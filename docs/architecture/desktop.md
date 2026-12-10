@@ -112,8 +112,11 @@ The jobs of `.github/workflows/e2e.yml`:
 
 `scripts/e2e.sh --appimage <file>` extracts the AppImage (`--appimage-extract`, as FUSE cannot mount
 inside the test's namespaces) and starts its `AppRun`, as the AppImage itself would, with
-`MORECODE_BIN` unset: the app has to find its own server. Steps 7 and 8 run the
-`resources/morecode` inside the extracted folder. The AppImage's own mount is not tried.
+`MORECODE_BIN` unset: the app has to find its own server. Steps 7 and 8 run
+[the AppImage's `morecode`](#from-a-terminal-and-an-mcp-client): the same `AppRun`, with
+`ARGV0=morecode`, which is what the runtime leaves there when the AppImage is run through a link of
+that name (a link to the extracted `AppRun` would not set it, and would open the app). The
+AppImage's own runtime and mount are not tried.
 
 | Script | Steps |
 |---|---|
