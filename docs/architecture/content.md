@@ -49,6 +49,73 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 - **Checks.** A Rust test validates the pack. `scripts/check-starter.py` runs every `reference.py`
   against every case; it is temporary, until the judge runs packs.
 
+## Building packs
+
+Wave 2's packs are built by `scripts/content/`, from three sources: openleetcode (MIT), NeetCode
+(MIT) and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
+(Apache-2.0). Each is pinned in `scripts/content/common.py` at a commit or revision, with
+checksums, and downloaded into `.cache/content/` (git-ignored). Building is a development step that
+needs the network once; the packs it writes are plain files, and nothing at run time reads the
+sources.
+
+### `packs/neetcode-150/`
+
+The Blind 75 first, then the rest of the NeetCode 150, each in the roadmap's order of topics
+(`pack.toml`'s `problems`). A problem already in the starter pack is not repeated, since a slug is
+unique across packs and the starter pack wins. `NOTICE` credits the three sources. Design and
+node-identity problems (Min Stack, Linked List Cycle, …) wait for the format to support them.
+
+### A problem, step by step
+
+1. **Scaffold.** `scaffold.py <pack> <slug>…` writes what can be derived without judgement:
+   `meta.toml` (title, difficulty, NeetCode's topic, the video link, the signature parsed from
+   LeetCodeDataset's starter code, and a checker guess), `starter.py`, and drafts of
+   `reference.py`, `hints.md` (NeetCode's hints) and `solution.md` (NeetCode's article, Python
+   only). It also writes a recipe skeleton, and stages what the author works from in
+   `.cache/content/staging/<slug>/`, never committed: LeetCode's statement (for the constraints,
+   never to copy), openleetcode's statement and cases, NeetCode's article and hints, and every
+   upstream solution. NeetCode names its articles by slugs of its own;
+   `content/neetcode-names.toml` maps the NeetCode 150's LeetCode slugs to them. A file that
+   exists is never overwritten.
+2. **Write.** The author writes `problem.md` in our own words with examples of their own (adapting
+   openleetcode's statement where there is one), checks the checker (`custom` with a `check.py`
+   where several answers are right), and shortens the hints and the article. They make the
+   reference typed, in `list[int]` style, and fill in the recipe.
+3. **Recipe.** `content/<pack>/<slug>.py` describes the inputs:
+
+   | Name | Required | What |
+   |---|---|---|
+   | `EXAMPLES` | yes | the statement's examples, as JSON argument lists: cases 1 to n, and `meta.toml`'s `examples` must say so when n is not 3 |
+   | `valid(*args)` | yes | the constraints of `problem.md`; arguments are JSON (a `ListNode` or `TreeNode` is its list) |
+   | `large(rng)` | yes | inputs at the top of the constraints from a seeded `random.Random`, each case under 128 KiB (about 10,000 numbers, enough to tell O(n²) from O(n log n)) |
+   | `CASES` | no | inputs of our own, for edges no source covers |
+   | `LIMIT` | no | how many openleetcode and LeetCodeDataset inputs to keep (default 40) |
+   | `SOURCES` | no | `lcd`, `openleetcode` or `neetcode` names when they differ from the slug's |
+   | `SKIP` | no | `{name: reason}`: an upstream solution that is wrong or answers something else |
+   | `ALTERNATIVE` | no | a second solution of our own, as source text, for problems no upstream solves |
+   | `expected(args, returned, after)` | no | `custom` only: the `expected` that `check.py` reads; by default what the reference returned |
+
+4. **Build the cases.** `build_cases.py <pack> [slug…]` takes, in order, the examples, `CASES`,
+   openleetcode's cases, LeetCodeDataset's inputs (parsed from the `candidate(...)` calls of its
+   tests) and `large(rng)`. It makes each argument canonical and drops inputs that fail `valid`
+   (LeetCodeDataset's generated inputs often break the constraints) or repeat an earlier one.
+   openleetcode's and LeetCodeDataset's inputs together are capped at `LIMIT`, spread evenly over
+   their sizes. LeetCodeDataset's outputs are never used: `expected` is computed by `reference.py`
+   (the return value, the argument after the call for `in-place`, or `expected()`).
+5. **Cross-check.** Every case is run again through each independent solution (LeetCodeDataset's,
+   NeetCode's, openleetcode's and `ALTERNATIVE`) and judged with the problem's checker, or its
+   `check.py`. A solution that disagrees on any case fails the build unless `SKIP` names it, and at
+   least one must agree on every case. Upstream code runs under bubblewrap with no network
+   (`--no-sandbox` runs it directly). The build also fails when `problem.md` shares a run of 10
+   words with LeetCode's statement. Re-running writes byte-identical files.
+6. **Verify through the judge.** `crates/morecode-judge/tests/content_packs.rs` validates every
+   pack of `packs/` except `starter`, then runs each reference on all of its cases through the
+   `Harness` and `check`. It is part of `cargo test`; the build script needs the sources, the test
+   does not.
+
+`scripts/content/test_content_tools.py`, run by `scripts/checks.sh`, tests the tools without the
+network.
+
 ## Pack format v1
 
 A pack is a directory of plain files. `morecode-judge::pack` holds the types, reads a pack with

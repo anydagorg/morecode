@@ -1,0 +1,66 @@
+"""Runs one solution on many inputs; build_cases.py starts it, inside bubblewrap for upstream code.
+
+Reads a job as JSON on stdin and writes one JSON line per input on stdout:
+`{"output": …, "after": […]}`, or `{"error": "…"}` when the method raised or returned a value
+that is not of the return type.
+"""
+
+import json
+import sys
+import threading
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from common import ListNode, TreeNode, decode, encode
+
+# What LeetCodeDataset's and NeetCode's solutions assume is already imported.
+PRELUDE = """
+import bisect, collections, functools, heapq, itertools, math, operator, random, re, string
+from typing import *
+from bisect import *
+from collections import *
+from functools import *
+from heapq import *
+from itertools import *
+from math import *
+from operator import *
+inf = float("inf")
+"""
+
+
+def method_of(cls, name: str):
+    if hasattr(cls, name):
+        return name
+    public = [n for n, v in vars(cls).items() if callable(v) and not n.startswith("_")]
+    if len(public) == 1:
+        return public[0]
+    raise AttributeError(f"{cls.__name__} has no method {name}")
+
+
+def main() -> None:
+    job = json.load(sys.stdin)
+    namespace = {"__name__": "solution", "ListNode": ListNode, "TreeNode": TreeNode}
+    exec(compile(PRELUDE + job["source"], "solution.py", "exec"), namespace)
+    cls = namespace[job.get("class", "Solution")]
+    method = method_of(cls, job["method"])
+    types, returns = job["types"], job["returns"]
+    lines = []
+    for args in job["inputs"]:
+        values = [decode(t, a) for t, a in zip(types, args, strict=True)]
+        try:
+            returned = getattr(cls(), method)(*values)
+            output = None if returns is None else encode(returns, returned)
+            after = [encode(t, v) for t, v in zip(types, values)] if job["after"] else None
+            lines.append({"output": output, "after": after})
+        except BaseException as error:  # noqa: BLE001 - every failure is reported, not raised
+            lines.append({"error": f"{type(error).__name__}: {error}"[:300]})
+    sys.stdout.write("".join(json.dumps(line) + "\n" for line in lines))
+
+
+if __name__ == "__main__":
+    sys.setrecursionlimit(1_000_000)
+    threading.stack_size(512 * 1024 * 1024)
+    worker = threading.Thread(target=main)
+    worker.start()
+    worker.join()
