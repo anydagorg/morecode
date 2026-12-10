@@ -87,8 +87,9 @@ jobs:
 
       - name: Run the fast tier
         env:
-          # Nothing else runs on this runner, so a cancel must take under 200 ms: without this the
-          # tests give it longer on a machine that looks busy.
+          # Nothing else runs on this runner, so two calibrations must agree and a cancel must take
+          # under 200 ms: without these the tests excuse a machine that looks busy.
+          MORECODE_REQUIRE_AGREEMENT: "1"
           MORECODE_REQUIRE_CANCEL_BUDGET: "1"
         run: scripts/checks.sh
 

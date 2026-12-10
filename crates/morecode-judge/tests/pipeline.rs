@@ -520,46 +520,12 @@ fn in_budget(took: Duration, cpu_to_spare: bool, required: bool) -> bool {
     }
 }
 
-/// The time all CPUs have spent so far, in `/proc/stat`'s ticks.
-#[derive(Clone, Copy)]
-struct CpuTime {
-    idle: u64,
-    total: u64,
-    cpus: u64,
-}
-
-impl CpuTime {
-    fn parse(stat: &str) -> Option<Self> {
-        // user, nice, system, idle, iowait, irq, softirq, steal; the guest times that follow are
-        // already in user and nice.
-        let fields: Vec<u64> = stat
-            .lines()
-            .next()?
-            .split_whitespace()
-            .skip(1)
-            .take(8)
-            .map(|field| field.parse().ok())
-            .collect::<Option<_>>()?;
-        let [_, _, _, idle, iowait, _, _, _] = fields[..] else {
-            return None;
-        };
-        let cpus = stat.lines().skip(1).filter(|l| l.starts_with("cpu"));
-        Some(Self {
-            idle: idle + iowait,
-            total: fields.iter().sum(),
-            cpus: cpus.count() as u64,
-        })
-    }
-
-    fn now() -> Option<Self> {
-        Self::parse(&std::fs::read_to_string("/proc/stat").ok()?)
-    }
-
-    /// Whether at least one CPU was idle, on average, from `start` to here.
-    fn had_a_cpu_to_spare_since(self, start: Self) -> bool {
-        let idle = self.idle.saturating_sub(start.idle);
-        idle * self.cpus >= self.total.saturating_sub(start.total)
-    }
+/// Whether at least one CPU was idle, on average, from `start` to `end`.
+fn had_a_cpu_to_spare(start: CpuTime, end: CpuTime) -> bool {
+    let mut during = CpuTime::default();
+    during.add(start, end);
+    // Nothing counted in so short a while is no sign of a busy machine.
+    during.total == 0 || during.cpus as f64 - during.busy_cpus() >= 1.0
 }
 
 /// Fails unless one of three cancels is [`in_budget`] for the machine it was measured on. The
@@ -573,7 +539,7 @@ fn assert_cancels_in_budget(what: &str, mut cancel: impl FnMut() -> Duration) {
         // A machine that cannot say is taken to have one: the strict budget.
         let spare = start
             .zip(CpuTime::now())
-            .is_none_or(|(start, end)| end.had_a_cpu_to_spare_since(start));
+            .is_none_or(|(start, end)| had_a_cpu_to_spare(start, end));
         say(&format!(
             "{what}: a cancel ended the run in {took:?} (try {attempt}, CPU to spare: {spare})"
         ));
@@ -603,8 +569,8 @@ fn a_cpu_is_to_spare_while_one_is_idle_on_average() {
         CpuTime::parse(&stat).unwrap()
     };
     let start = at(0, 0, 0);
-    assert!(at(60, 40, 300).had_a_cpu_to_spare_since(start));
-    assert!(!at(59, 40, 301).had_a_cpu_to_spare_since(start));
+    assert!(had_a_cpu_to_spare(start, at(60, 40, 300)));
+    assert!(!had_a_cpu_to_spare(start, at(59, 40, 301)));
 }
 
 /// Cancels a run whose results are a backlog of 1 MiB lines, as its first case is reported.
