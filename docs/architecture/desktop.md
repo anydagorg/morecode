@@ -132,8 +132,8 @@ the servers' logs are printed.
 ## Packages
 
 `npm run package --prefix desktop` builds the UI, the release binary and the shell, then, with
-electron-builder ([`electron-builder.yml`](../../desktop/electron-builder.yml)), an AppImage and a
-.deb of this machine's architecture in `desktop/out/`. x86_64 and aarch64 are built, each on its own
+electron-builder ([`electron-builder.yml`](../../desktop/electron-builder.yml)), a .deb and an
+AppImage of this machine's architecture in `desktop/out/`. x86_64 and aarch64 are built, each on its own
 architecture. The binary needs the glibc it was built against or later, so build on the oldest
 distribution the packages are for: CI uses Ubuntu 22.04. `MORECODE_PACKAGE_BIN` names a binary built
 elsewhere.
@@ -164,13 +164,65 @@ What the machine needs:
   .deb installs an AppArmor profile instead, and keeps it.
 
 The .deb installs into `/opt/MoreCode/`, with `morecode-desktop` as the command that opens the app.
-Neither package puts the `morecode` CLI on `PATH`.
+
+### From a terminal and an MCP client
+
+Both packages give a `morecode` command: the [CLI and the MCP server](cli-mcp.md), on the same data
+as the app.
+
+**The .deb** has it on `PATH` as soon as it is installed. `/usr/bin/morecode` is a link to
+`/opt/MoreCode/resources/morecode`, and a file of the package:
+
+```sh
+sudo apt install ./MoreCode-*.deb
+morecode --version
+sudo apt remove morecode-desktop    # the app and the command; your data stays
+```
+
+**The AppImage** is the command when it is run by the name `morecode`, and the app by any other name.
+Link it once, from the folder it was downloaded to:
+
+```sh
+chmod +x MoreCode-*.AppImage
+mkdir -p ~/.local/bin
+ln -sf "$PWD"/MoreCode-*.AppImage ~/.local/bin/morecode
+morecode --version
+```
+
+If `morecode` is not found, log out and in once: Ubuntu puts `~/.local/bin` on `PATH` at login, and
+only if the folder exists then. After moving or updating the AppImage, run the `ln` again.
+
+**An MCP client** runs `morecode mcp`
+([adding it to an agent](cli-mcp.md#adding-it-to-an-agent)), with either package:
+
+```sh
+claude mcp add --scope user morecode -- morecode mcp
+```
+
+A client that does not have your `PATH` takes the full path, `/usr/bin/morecode` or
+`/home/<you>/.local/bin/morecode`.
+
+**How the AppImage does it.** Its runtime leaves the name it was run by in `$ARGV0`.
+[`appimage-launcher.sh`](../../desktop/packaging/appimage-launcher.sh) stands where AppRun expects the
+Electron binary, and becomes either `resources/morecode` or that binary. No Electron starts for a
+command, so it needs no display, and standard input, output and the exit code are the binary's own.
+The server that a command starts goes on after it, as with any install, and keeps the image mounted
+until it stops. A server left by a killed app loses the image instead
+([#150](https://github.com/anydagorg/morecode/issues/150)).
+
+**Without FUSE** (no `fusermount3`), set `APPIMAGE_EXTRACT_AND_RUN=1` and `NO_CLEANUP=1`, in the MCP
+client's environment too. The image is then unpacked into `$TMPDIR` and left there (about 550 MB),
+as the server runs from those files. The .deb is the better choice on such a machine.
+
+### Trying them
 
 `desktop/scripts/package-smoke.sh` tries both on a clean Ubuntu 24.04 container with a virtual
 display and no network: the .deb installs, opens its window on the problems, its own server accepts
-Two Sum, and it goes through the rest of the smoke test; the AppImage opens and judges. The container
-has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's own mount is tried
-there.
+Two Sum, and it goes through the rest of the smoke test; the AppImage opens and judges. Then each
+`morecode` (the .deb's, and the link to the AppImage) submits, shows its history and serves MCP
+([`cli-smoke.mjs`](../../desktop/scripts/cli-smoke.mjs)), and `apt remove` must leave no file of the
+.deb's. The container has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's
+own mount is tried there.
 
 ## The Docker image
 

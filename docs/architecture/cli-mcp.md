@@ -108,8 +108,8 @@ size.
 
 ### Adding it to an agent
 
-With `morecode` on the `PATH` (from a checkout, give the binary's full path, such as
-`$PWD/target/debug/morecode`):
+With `morecode` on the `PATH`, as [the packages give it](desktop.md#from-a-terminal-and-an-mcp-client)
+(from a checkout, give the binary's full path, such as `$PWD/target/debug/morecode`):
 
 Claude Code, for every project of yours (leave out `--scope user` for this one only):
 
