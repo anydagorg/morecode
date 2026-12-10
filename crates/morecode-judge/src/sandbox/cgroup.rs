@@ -10,17 +10,23 @@
 //! Protocol, one line each, keeper to server on fd 4: `cgroup <path>`, `started`, `exit <status>`.
 //! Server to keeper on fd 5: `go`. End of file before `go` aborts the run; end of file at any time
 //! kills the whole scope, so the payload dies with the server.
+//!
+//! Without bubblewrap the payload can reach the scope, which belongs to its user, and `chmod` its
+//! files. Both sides therefore open the `cgroup.kill` files they need before the payload starts
+//! and write them through those descriptors (the keeper on fds 7 and 8, closed for the payload),
+//! and both put back the modes systemd needs before the scope can go.
 
 use std::ffi::OsString;
 use std::fs;
 use std::io::{self, BufRead, BufReader, PipeReader, PipeWriter, Read, Write};
 use std::os::fd::OwnedFd;
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::time::{Duration, Instant};
 
-use rustix::fs::{Mode, OFlags};
+use rustix::fs::{Mode, OFlags, RawMode};
 
 use super::Limits;
 
@@ -32,15 +38,22 @@ done < /proc/self/cgroup
 [ -n "$cg" ]
 mkdir "$cg/keeper" "$cg/run"
 echo 0 > "$cg/keeper/cgroup.procs"
+exec 7>"$cg/run/cgroup.kill" 8>"$cg/cgroup.kill"
 echo "cgroup $cg" >&4
 IFS= read -r go <&5
 [ "$go" = go ]
-{ read -r _ <&5 || :; echo 1 > "$cg/cgroup.kill" || :; } </dev/null >/dev/null 2>&1 3>&- 4>&- &
+{
+  read -r _ <&5 || :
+  echo 1 >&7 || :
+  chmod u+rwx "$cg" "$cg/keeper" "$cg/run" || :
+  chmod u+r "$cg/cgroup.events" || :
+  echo 1 >&8 || :
+} </dev/null >/dev/null 2>&1 3>&- 4>&- &
 set +e
 (
   echo 0 > "$cg/run/cgroup.procs" || exit 1
   echo started >&4
-  exec /usr/bin/setsid -w /usr/bin/env -i "$@" 4>&- 5<&-
+  exec /usr/bin/setsid -w /usr/bin/env -i "$@" 4>&- 5<&- 7>&- 8>&-
 )
 status=$?
 exec 3>&-
@@ -141,19 +154,35 @@ impl Systemd {
     }
 }
 
+/// The longest line the keeper writes: `cgroup ` and a path, which is shorter than `PATH_MAX`.
+const LONGEST_REPORT: u64 = 8 << 10;
+
 /// Reads the keeper's reports on a thread, so the server can wait for them with a timeout.
 pub(super) fn reports(pipe: PipeReader) -> Receiver<Report> {
     let (send, receive) = mpsc::channel();
     std::thread::spawn(move || {
-        for line in BufReader::new(pipe).lines() {
-            let Ok(line) = line else { break };
-            let Some(report) = parse(&line) else { break };
+        let mut pipe = BufReader::new(pipe);
+        while let Some(report) = next_report(&mut pipe) {
             if send.send(report).is_err() {
                 break;
             }
         }
     });
     receive
+}
+
+/// The next report, or `None` at the end of the pipe or for anything else: without bubblewrap the
+/// payload can write on the pipe through `/proc`, and a line it never ends must not grow the
+/// server's memory, which no cgroup bounds.
+fn next_report(pipe: &mut impl BufRead) -> Option<Report> {
+    let mut line = Vec::new();
+    pipe.take(LONGEST_REPORT)
+        .read_until(b'\n', &mut line)
+        .ok()?;
+    if line.pop() != Some(b'\n') {
+        return None;
+    }
+    parse(std::str::from_utf8(&line).ok()?)
 }
 
 fn parse(line: &str) -> Option<Report> {
@@ -177,17 +206,36 @@ pub(super) struct Stats {
 
 /// One run's scope and its `run` leaf, limits written, and the line that lets the keeper go.
 ///
+/// The scope belongs to the payload's user, so without bubblewrap the payload may `chmod` any of
+/// its files or directories, which refuses every later open, the server's included. Every file the
+/// server needs once the payload runs is therefore opened here, before it starts, and reached only
+/// through that descriptor: a mode is checked when a file is opened, never when an open one is
+/// read or written. (Renaming is no threat: cgroup v2 refuses it.)
+///
 /// Dropping it kills the whole scope.
 pub(super) struct Run {
-    scope: Dir,
-    leaf: Dir,
+    /// The scope's `cgroup.kill`.
+    kill: Held,
+    /// The scope's `cgroup.events`, which says whether a process is left.
+    events: Held,
+    /// The scope's `cgroup.freeze`, only to make systemd read `cgroup.events` again.
+    freeze: Held,
+    /// The `run` leaf's counters.
+    cpu: Held,
+    tasks: Held,
+    peak_tasks: Option<Held>,
+    peak_memory: Option<Held>,
+    memory_events: Held,
+    /// The scope and its two leaves, whose modes systemd needs back to remove them.
+    dirs: [Held; 3],
     go: PipeWriter,
     /// The most tasks seen by [`sample`](Self::sample), for kernels without `pids.peak`.
     most_tasks: u64,
 }
 
 impl Run {
-    /// Checks the scope the keeper reported, enables the controllers and writes the limits.
+    /// Checks the scope the keeper reported, enables the controllers, writes the limits and opens
+    /// every file the run needs.
     pub(super) fn prepare(scope: &Path, limits: &Limits, go: PipeWriter) -> io::Result<Self> {
         if !scope.starts_with("/sys/fs/cgroup/") || scope.components().count() < 5 {
             return Err(io::Error::other(format!(
@@ -195,8 +243,6 @@ impl Run {
                 scope.display()
             )));
         }
-        // Opened before the payload starts, so a payload that renames them (the scope is its
-        // user's) cannot turn the server's writes to another cgroup.
         let scope = Dir::open(scope)?;
         let delegated = scope.read("cgroup.controllers")?;
         let missing: Vec<_> = CONTROLLERS
@@ -210,7 +256,7 @@ impl Run {
                 delegated.trim()
             )));
         }
-        for needed in ["cgroup.kill", "cgroup.events"] {
+        for needed in ["cgroup.kill", "cgroup.events", "cgroup.freeze"] {
             if !scope.has(needed) {
                 return Err(io::Error::other(format!(
                     "the cgroup has no {needed} (cgroup.kill needs Linux 5.14)"
@@ -236,9 +282,17 @@ impl Run {
         leaf.write("pids.max", &limits.tasks.to_string())?;
         // One core: 100 ms of CPU in every 100 ms period.
         leaf.write("cpu.max", "100000 100000")?;
+        let optional = |file: &str| leaf.has(file).then(|| leaf.hold(file, OFlags::RDONLY));
         Ok(Self {
-            scope,
-            leaf,
+            kill: scope.hold("cgroup.kill", OFlags::WRONLY)?,
+            events: scope.hold("cgroup.events", OFlags::RDONLY)?,
+            freeze: scope.hold("cgroup.freeze", OFlags::WRONLY)?,
+            cpu: leaf.hold("cpu.stat", OFlags::RDONLY)?,
+            tasks: leaf.hold("pids.current", OFlags::RDONLY)?,
+            peak_tasks: optional("pids.peak").transpose()?,
+            peak_memory: optional("memory.peak").transpose()?,
+            memory_events: leaf.hold("memory.events", OFlags::RDONLY)?,
+            dirs: [scope.child("keeper")?.held()?, leaf.held()?, scope.held()?],
             go,
             most_tasks: 0,
         })
@@ -252,10 +306,45 @@ impl Run {
     /// Kills every process in the scope: the keeper, the payload, and whatever either started,
     /// in whichever of the scope's cgroups it went. A scope systemd has already removed, being
     /// empty, has nothing left to kill.
+    ///
+    /// Then puts back the modes systemd needs to see the scope empty and remove it, which nothing
+    /// in the scope can change again: `cgroup.kill` has sent every one of its processes a
+    /// `SIGKILL` by the time it returns.
     pub(super) fn kill(&self) -> io::Result<()> {
-        match self.scope.write_raw("cgroup.kill", "1") {
-            Err(error) if gone(&error) => Ok(()),
-            result => result.map_err(|error| self.scope.annotate("cgroup.kill", error)),
+        let killed = match self.kill.write("1") {
+            Err(error) if !gone(&error) => Err(io::Error::new(
+                error.kind(),
+                format!("{}: {error}", self.kill.path.display()),
+            )),
+            _ => Ok(()),
+        };
+        self.restore();
+        killed
+    }
+
+    /// Puts back every mode the payload changed. If it changed any, systemd may have missed the
+    /// scope's last change of `cgroup.events` (it could not read it then): freezing and thawing
+    /// the scope changes it again.
+    fn restore(&self) {
+        let held = [
+            &self.kill,
+            &self.events,
+            &self.freeze,
+            &self.cpu,
+            &self.tasks,
+        ]
+        .into_iter()
+        .chain(&self.peak_tasks)
+        .chain(&self.peak_memory)
+        .chain([&self.memory_events])
+        .chain(&self.dirs);
+        let mut changed = false;
+        for held in held {
+            changed |= held.restore();
+        }
+        if changed {
+            let _ = self.freeze.write("1");
+            let _ = self.freeze.write("0");
         }
     }
 
@@ -275,7 +364,7 @@ impl Run {
 
     /// Whether any process is left anywhere in the scope. A scope systemd removed is empty.
     fn populated(&self) -> bool {
-        match self.scope.read_raw("cgroup.events") {
+        match self.events.read() {
             Ok(events) => key(&events, "populated") != Some(0),
             Err(error) => !gone(&error),
         }
@@ -283,27 +372,31 @@ impl Run {
 
     /// The CPU time the payload has used so far, all its processes together.
     pub(super) fn cpu(&self) -> Option<Duration> {
-        let stat = self.leaf.read("cpu.stat").ok()?;
+        let stat = self.cpu.read().ok()?;
         key(&stat, "usage_usec").map(Duration::from_micros)
     }
 
     /// Notes the current number of tasks, and returns the CPU time used so far.
     pub(super) fn sample(&mut self) -> Option<Duration> {
-        let current = self.leaf.read("pids.current").ok();
-        if let Some(current) = current.and_then(|text| text.trim().parse().ok()) {
+        if let Some(current) = number(&self.tasks) {
             self.most_tasks = self.most_tasks.max(current);
         }
         self.cpu()
     }
 
     pub(super) fn stats(&self) -> Stats {
-        let read = |file: &str| self.leaf.read(file).ok();
-        let number = |file: &str| read(file).and_then(|text| text.trim().parse().ok());
         Stats {
-            peak_memory: number("memory.peak"),
+            peak_memory: self.peak_memory.as_ref().and_then(number),
             cpu: self.cpu(),
-            peak_tasks: number("pids.peak").or(Some(self.most_tasks)),
-            oom_kills: read("memory.events")
+            peak_tasks: self
+                .peak_tasks
+                .as_ref()
+                .and_then(number)
+                .or(Some(self.most_tasks)),
+            oom_kills: self
+                .memory_events
+                .read()
+                .ok()
                 .and_then(|events| key(&events, "oom_kill"))
                 .unwrap_or(0),
         }
@@ -319,6 +412,61 @@ impl Drop for Run {
 /// Whether `error` says the cgroup is gone: systemd removes an empty scope.
 fn gone(error: &io::Error) -> bool {
     matches!(error.raw_os_error(), Some(libc::ENOENT | libc::ENODEV))
+}
+
+/// The number a single-value cgroup file such as `pids.current` holds.
+fn number(held: &Held) -> Option<u64> {
+    held.read().ok()?.trim().parse().ok()
+}
+
+/// A cgroup file or directory opened before the payload starts, with the mode it had then.
+struct Held {
+    file: fs::File,
+    mode: RawMode,
+    path: PathBuf,
+}
+
+impl Held {
+    fn new(fd: OwnedFd, path: PathBuf) -> io::Result<Self> {
+        let mode = rustix::fs::fstat(&fd).map_err(io::Error::from)?.st_mode & 0o7777;
+        Ok(Self {
+            file: fd.into(),
+            mode,
+            path,
+        })
+    }
+
+    /// Reads the whole file, from its start, with the OS error code kept for [`gone`].
+    fn read(&self) -> io::Result<String> {
+        let mut bytes = Vec::new();
+        let mut buffer = [0; 4096];
+        loop {
+            let read = self.file.read_at(&mut buffer, bytes.len() as u64)?;
+            if read == 0 {
+                break;
+            }
+            bytes.extend_from_slice(&buffer[..read]);
+        }
+        String::from_utf8(bytes)
+            .map_err(|_| io::Error::other(format!("{} is not text", self.path.display())))
+    }
+
+    /// Writes `value`, with the OS error code kept for [`gone`].
+    fn write(&self, value: &str) -> io::Result<()> {
+        self.file.write_all_at(value.as_bytes(), 0)
+    }
+
+    /// Puts back the mode it had when it was opened. Returns whether it had changed.
+    fn restore(&self) -> bool {
+        let Ok(stat) = rustix::fs::fstat(&self.file) else {
+            return false;
+        };
+        if stat.st_mode & 0o7777 == self.mode {
+            return false;
+        }
+        let _ = rustix::fs::fchmod(&self.file, Mode::from_raw_mode(self.mode));
+        true
+    }
 }
 
 /// A cgroup directory, held open: its files are reached through the descriptor, never by path.
@@ -364,25 +512,28 @@ impl Dir {
             .map_err(io::Error::from)
     }
 
+    /// Opens `file` to be reached through its descriptor from now on.
+    fn hold(&self, file: &str, flags: OFlags) -> io::Result<Held> {
+        let opened = self
+            .file(file, flags)
+            .map_err(|error| self.annotate(file, error))?;
+        Held::new(opened.into(), self.path.join(file))
+    }
+
+    /// This directory, to be reached through its descriptor from now on.
+    fn held(self) -> io::Result<Held> {
+        Held::new(self.fd, self.path)
+    }
+
     fn read(&self, file: &str) -> io::Result<String> {
-        self.read_raw(file)
-            .map_err(|error| self.annotate(file, error))
-    }
-
-    fn write(&self, file: &str, value: &str) -> io::Result<()> {
-        self.write_raw(file, value)
-            .map_err(|error| self.annotate(file, error))
-    }
-
-    /// Reads `file`, with the OS error code kept for [`gone`].
-    fn read_raw(&self, file: &str) -> io::Result<String> {
         let mut text = String::new();
-        self.file(file, OFlags::RDONLY)?.read_to_string(&mut text)?;
+        self.file(file, OFlags::RDONLY)
+            .and_then(|mut handle| handle.read_to_string(&mut text))
+            .map_err(|error| self.annotate(file, error))?;
         Ok(text)
     }
 
-    /// Writes `value` to `file`, with the OS error code kept for [`gone`].
-    fn write_raw(&self, file: &str, value: &str) -> io::Result<()> {
+    fn write(&self, file: &str, value: &str) -> io::Result<()> {
         let mut pause = Duration::from_micros(500);
         let mut waited = Duration::ZERO;
         loop {
@@ -397,7 +548,7 @@ impl Dir {
                     waited += pause;
                     pause = (pause * 2).min(Duration::from_millis(16));
                 }
-                result => return result,
+                result => return result.map_err(|error| self.annotate(file, error)),
             }
         }
     }
@@ -430,6 +581,26 @@ mod tests {
         assert_eq!(parse("exit 137"), Some(Report::Exit(137)));
         assert_eq!(parse("exit x"), None);
         assert_eq!(parse("hello"), None);
+    }
+
+    #[test]
+    fn reports_are_read_line_by_line_and_an_endless_line_ends_them() {
+        let mut pipe = io::Cursor::new(b"cgroup /sys/fs/cgroup/a\nstarted\nexit 0\n".to_vec());
+        assert_eq!(
+            next_report(&mut pipe),
+            Some(Report::Cgroup(PathBuf::from("/sys/fs/cgroup/a")))
+        );
+        assert_eq!(next_report(&mut pipe), Some(Report::Started));
+        assert_eq!(next_report(&mut pipe), Some(Report::Exit(0)));
+        assert_eq!(next_report(&mut pipe), None);
+        // A line with no end: read up to the longest report, then given up.
+        let mut endless = BufReader::new(io::repeat(b'x'));
+        assert_eq!(next_report(&mut endless), None);
+        let mut unended = io::Cursor::new(b"started".to_vec());
+        assert_eq!(next_report(&mut unended), None);
+        let mut long = vec![b'x'; usize::try_from(LONGEST_REPORT).unwrap()];
+        long.extend_from_slice(b"\nstarted\n");
+        assert_eq!(next_report(&mut io::Cursor::new(long)), None);
     }
 
     #[test]

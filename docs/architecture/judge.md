@@ -413,7 +413,16 @@ that can and cannot do:
   through `/proc`). That ends the run as the payload's own doing, never as `internal_error`: a
   keeper that ends or garbles its reports ends the run as `SIGKILL` would (`runtime_error`), one
   that stops reporting meets the wall-clock limit (`time_limit`). A forged `exit` line ends the run
-  with that code, which the payload could have exited with anyway.
+  with that code, which the payload could have exited with anyway. A line with no end is given up
+  after 8 KiB, read as garbled, so it cannot grow the server's memory, which no cgroup bounds.
+- It can `chmod` any file or directory of its scope, which belongs to its user (cgroup v2 refuses
+  to rename them). That would refuse every later open, the server's included, so the server opens
+  every file it needs once the payload runs (`cgroup.kill`, `cgroup.events` and `cgroup.freeze` on
+  the scope, the counters of `run`) before `go`, and reaches them only through those descriptors:
+  a mode is checked when a file is opened, not when an open one is read or written. The keeper
+  holds the `cgroup.kill` files its cleanup needs the same way. Once the scope is killed, the
+  server puts back the modes it saw at `go`, and if it changed any it freezes and thaws the scope,
+  so systemd reads `cgroup.events` again and removes the empty scope.
 - What remains: a process it moves into the scope's `keeper` leaf (or a cgroup of its own below the
   scope) leaves the `run` leaf's memory, task and CPU-time limits, though the scope's backstop and
   the wall-clock limit still hold. A process it moves out of the scope altogether (the user owns the
@@ -449,30 +458,34 @@ systemd removes an empty scope at once, which would lose `memory.peak` before th
 So the scope's first process is a small `sh` script, the keeper, that stays until the server lets
 it go:
 
-1. The keeper makes `keeper` and `run` leaves in its scope, moves itself into `keeper` and reports
-   `cgroup <path>` on fd 4.
+1. The keeper makes `keeper` and `run` leaves in its scope, moves itself into `keeper`, opens the
+   `cgroup.kill` of `run` and of the scope on fds 7 and 8, and reports `cgroup <path>` on fd 4.
 2. The server checks that `cpu`, `memory` and `pids` are delegated, enables them for the leaves,
    writes the limits into `run`, and writes `go` on fd 5. A cgroup file that answers `EBUSY` is
    retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a few milliseconds
    after it exits, and the kernel will not enable controllers until it is gone.
 3. The keeper moves a subshell into `run`, reports `started`, and `exec`s `setsid -w`, `env -i` and
-   the payload (bubblewrap) with fds 4 and 5 closed: the payload has a session and a process group
+   the payload (bubblewrap) with fds 4, 5, 7 and 8 closed: the payload has a session and a process group
    of its own, so a signal it sends to its group never reaches the keeper. When it ends, the keeper
    reports `exit <status>`.
 4. The server reads `memory.peak`, `memory.events` (`oom_kill`), `cpu.stat` (`usage_usec`) and
    `pids.peak`, writes `cgroup.kill` on the whole scope (the keeper, the payload, and whatever either
    left in any of the scope's cgroups), `SIGKILL`s the keeper (its own child, not yet reaped, in case
    the payload moved it out of the scope), reaps it, and waits for the scope's `cgroup.events` to say
-   `populated 0` (or for systemd to have removed it). A scope that does not empty within 10 s is a
-   sandbox failure.
+   `populated 0` (or for systemd to have removed it). A scope that does not empty within 10 s, or a
+   keeper that outlives its `SIGKILL` as long, is a sandbox failure.
 
 While the payload runs, the server checks the wall clock and `cpu.stat` every 5 ms; at either limit,
 or when the caller stops the run, it goes straight to step 4. A keeper that ends or garbles its
-reports before `exit` also goes to step 4, and the run ends as `SIGKILL` would. End of file on fd 5
-(the server died) makes the keeper write `cgroup.kill` on the scope.
+reports before `exit` also goes to step 4, and the run ends as `SIGKILL` would; under bubblewrap,
+where the payload cannot reach its keeper, it is a sandbox failure instead. End of file on fd 5
+(the server died) makes the keeper's helper write `cgroup.kill` on `run` (fd 7), put back the modes
+systemd needs (`u+rwx` on the scope and its leaves, `u+r` on `cgroup.events`), then write
+`cgroup.kill` on the scope (fd 8), which ends the helper too.
 
-The server opens the scope and the `run` leaf once, before `go`, and reaches their files through those
-descriptors (`openat`), so a payload that renames them cannot turn the server's writes elsewhere.
+Every file the server reads or writes once the payload runs is opened before `go` and reached only
+through its descriptor, so a payload that `chmod`s its scope cannot refuse the server (see
+"Sandbox" above).
 `setsid` is util-linux's, at `/usr/bin/setsid`; the cgroup layer's smoke run at start-up fails
 without it.
 
@@ -540,8 +553,10 @@ runs the empty harness afresh and calls the installation broken only when that f
 `Hooks::stop` had it killed; `TimeLimit(Cpu)` for `SIGXCPU`, or
 `SIGKILL` with the CPU limit used; otherwise `Signaled(n)` or `Exited(code)`. A keeper that ended or
 garbled its reports once the payload had started reads as `SIGKILL` (so `Signaled(9)`, or
-`TimeLimit(Cpu)` with the CPU limit used): only the payload can have done that. Through bubblewrap or
-the keeper, which report a fatal signal n as exit code 128 + n, such codes read as signals. The CPU
+`TimeLimit(Cpu)` with the CPU limit used): without bubblewrap only the payload can have done that.
+Under bubblewrap the payload cannot reach its keeper, so there it is the sandbox's failure (`Err`,
+then `internal_error`). Through bubblewrap or the keeper, which report a fatal signal n as exit
+code 128 + n, such codes read as signals. The CPU
 used comes from `cpu.stat` with the cgroup and from `wait4` without it (the payload and every
 descendant that was waited for). bubblewrap alone reports the payload's end before reaping it, so
 no CPU count reaches the server; there a `SIGKILL` reads as the CPU limit once the rlimit's hard

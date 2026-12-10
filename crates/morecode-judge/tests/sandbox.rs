@@ -824,6 +824,120 @@ exec sleep "$1"
     }
 }
 
+/// The pids of the processes this one started whose command line holds every one of `words`.
+fn children_with(words: &[&str]) -> Vec<i32> {
+    let me = std::process::id().to_string();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let pid: i32 = entry.file_name().to_str()?.parse().ok()?;
+            let stat = std::fs::read_to_string(entry.path().join("stat")).ok()?;
+            let parent = stat[stat.rfind(')')? + 1..].split_whitespace().nth(1)?;
+            let cmdline = std::fs::read(entry.path().join("cmdline")).ok()?;
+            let cmdline = String::from_utf8_lossy(&cmdline);
+            (parent == me && words.iter().all(|word| cmdline.contains(word))).then_some(pid)
+        })
+        .collect()
+}
+
+#[test]
+fn under_bubblewrap_a_keeper_killed_from_outside_is_the_sandboxs_failure() {
+    const NAME: &str = "under_bubblewrap_a_keeper_killed_from_outside_is_the_sandboxs_failure";
+    // Under bubblewrap the payload cannot reach its keeper, so nothing it did ended it.
+    let Some(sandbox) = needs(NAME, &[Layer::Bubblewrap, Layer::Cgroup]) else {
+        return;
+    };
+    let marker = marker(30);
+    let job = sh(r#"exec sleep "$1""#).arg("sh").arg(&marker);
+    let (outcome, left) = std::thread::scope(|scope| {
+        let killer = scope.spawn(|| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while sleepers(&marker).is_empty() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let keepers = children_with(&["morecode-keeper", &marker]);
+            assert_eq!(keepers.len(), 1, "the keeper: {keepers:?}");
+            Command::new("kill")
+                .args(["-KILL", &keepers[0].to_string()])
+                .status()
+                .unwrap();
+        });
+        let outcome = sandbox.run(&job);
+        killer.join().unwrap();
+        (outcome, sleepers_after(&marker, Duration::from_millis(500)))
+    });
+    let error = outcome.expect_err("a keeper killed from outside is not the payload's ending");
+    assert!(error.to_string().contains("keeper"), "{error}");
+    assert_eq!(left, Vec::<i32>::new(), "a process survived");
+}
+
+/// A shell line that sets `$scope` to the run's scope, or exits 9 when the payload is not in the
+/// keeper's `run` leaf.
+const FIND_THE_SCOPE: &str = r#"while IFS= read -r line; do
+  case $line in 0::*) group=/sys/fs/cgroup${line#0::} ;; esac
+done < /proc/self/cgroup
+case $group in */run) scope=${group%/run} ;; *) exit 9 ;; esac
+"#;
+
+#[test]
+fn a_payload_that_locks_its_scopes_files_still_meets_its_limits_and_leaves_nothing() {
+    const NAME: &str =
+        "a_payload_that_locks_its_scopes_files_still_meets_its_limits_and_leaves_nothing";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    // Only without bubblewrap does the payload see its cgroup, which belongs to its user.
+    let sandbox = sandbox.without(Layer::Bubblewrap);
+    let sleep = r#"exec sleep "$1""#;
+    let hog = "head -c 134217728 /dev/zero | tail -c 134217728 > /dev/null; echo survived";
+    let busy = "while :; do :; done";
+    // What the payload makes unreadable and unwritable, then what it does.
+    let cases = [
+        ("cgroup.kill", sleep, Ending::TimeLimit(Clock::Wall)),
+        (".", sleep, Ending::TimeLimit(Clock::Wall)),
+        ("cgroup.events", "exit 0", Ending::Exited(0)),
+        ("cgroup.events", sleep, Ending::TimeLimit(Clock::Wall)),
+        ("cgroup.freeze", sleep, Ending::TimeLimit(Clock::Wall)),
+        ("run", sleep, Ending::TimeLimit(Clock::Wall)),
+        ("run/memory.events", hog, Ending::MemoryLimit),
+        ("run/memory.peak", hog, Ending::MemoryLimit),
+        ("run/cpu.stat", busy, Ending::TimeLimit(Clock::Cpu)),
+    ];
+    for (file, then, ending) in cases {
+        let marker = marker(30);
+        let job = sh(&format!(
+            "{FIND_THE_SCOPE}echo \"$scope\"\n{LEAVE_A_SLEEPER}chmod 0 \"$scope/{file}\" || exit 8\n{then}\n"
+        ))
+        .arg("sh")
+        .arg(&marker)
+        .limits(Limits {
+            memory: 32 << 20,
+            wall_time: Duration::from_millis(1500),
+            cpu_time: Duration::from_secs(1),
+            ..Limits::default()
+        });
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        let left = sleepers(&marker);
+        sleepers_after(&marker, Duration::ZERO);
+        assert_eq!(outcome.ending, ending, "{file}: {outcome:?}");
+        assert!(took < Duration::from_secs(4), "{file}: {took:?}");
+        assert_eq!(left, Vec::<i32>::new(), "{file}: a process survived");
+        // systemd removes the empty scope, which it can only do once it may read it again.
+        let stdout = text(&outcome.stdout.bytes);
+        let scope = Path::new(stdout.lines().next().expect("the payload names its scope"));
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while scope.exists() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert!(!scope.exists(), "{file}: {} is left", scope.display());
+    }
+}
+
 /// Set on a copy of this test binary that plays a server the test kills.
 const DIE_MODE: &str = "MORECODE_TEST_DIE_MODE";
 const DIE_MARKER: &str = "MORECODE_TEST_DIE_MARKER";
@@ -832,12 +946,20 @@ const DIE_MARKER: &str = "MORECODE_TEST_DIE_MARKER";
 fn a_server_that_dies_takes_its_payloads_with_it() {
     const NAME: &str = "a_server_that_dies_takes_its_payloads_with_it";
     if let (Ok(mode), Ok(marker)) = (std::env::var(DIE_MODE), std::env::var(DIE_MARKER)) {
-        // The server: runs `sleep` until it is killed.
+        // The server: runs `sleep` until it is killed. Where the payload can reach its scope (the
+        // cgroup without bubblewrap), it first locks the files the keeper's cleanup needs.
         let (_, sandbox) = every_mode(NAME)
             .into_iter()
             .find(|(name, _)| *name == mode)
             .expect("the mode exists");
-        let job = sh(r#"exec sleep "$1""#)
+        let lock = r#"while IFS= read -r line; do
+  case $line in 0::*) group=/sys/fs/cgroup${line#0::} ;; esac
+done < /proc/self/cgroup
+case $group in
+  */run) scope=${group%/run}; chmod 0 "$scope/cgroup.kill" "$scope/cgroup.events" "$scope" ;;
+esac
+"#;
+        let job = sh(&format!(r#"{lock}exec sleep "$1""#))
             .arg("sh")
             .arg(&marker)
             .limits(Limits {
@@ -866,6 +988,7 @@ fn a_server_that_dies_takes_its_payloads_with_it() {
             !sleepers(&marker).is_empty(),
             "{mode}: the payload never started"
         );
+        let units = format!("morecode-run-{}-*", server.id());
         server.kill().unwrap();
         server.wait().unwrap();
         let left = sleepers_after(&marker, Duration::from_secs(3));
@@ -874,7 +997,31 @@ fn a_server_that_dies_takes_its_payloads_with_it() {
             Vec::<i32>::new(),
             "{mode}: the payload outlived its server"
         );
+        // And systemd can remove the scope: its unit ends.
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut active = active_units(&units);
+        while !active.is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+            active = active_units(&units);
+        }
+        assert_eq!(active, "", "{mode}: the scope is left");
     }
+}
+
+/// The user manager's units matching `pattern` that are still loaded, one per line.
+fn active_units(pattern: &str) -> String {
+    Command::new("systemctl")
+        .args([
+            "--user",
+            "list-units",
+            "--all",
+            "--plain",
+            "--no-legend",
+            pattern,
+        ])
+        .output()
+        .map(|out| text(&out.stdout).trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// Set on a copy of this test binary whose environment holds a secret.

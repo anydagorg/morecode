@@ -488,7 +488,14 @@ impl Sandbox {
         ];
 
         let watched = match keeper {
-            Some((reports, go)) => watch_keeper(&mut child, &reports, go, &job.limits, hooks.stop),
+            Some((reports, go)) => watch_keeper(
+                &mut child,
+                &reports,
+                go,
+                &job.limits,
+                self.bwrap.is_some(),
+                hooks.stop,
+            ),
             None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start, hooks.stop),
         };
         // Whatever the payload left running under its uid, wherever it went.
@@ -683,15 +690,17 @@ impl Default for Status {
 /// whole scope before it returns: the keeper, the payload and whatever they left, wherever in the
 /// scope it went.
 ///
-/// Once the payload runs, whatever goes wrong with the keeper is the payload's doing: without
-/// bubblewrap it may signal its keeper, or write on the keeper's descriptors through `/proc`. A
-/// keeper that ends or garbles its reports then ends the run as if `SIGKILL` had, and one that
-/// stops reporting meets the wall-clock limit.
+/// Without bubblewrap, once the payload runs, whatever goes wrong with the keeper is the payload's
+/// doing: it may signal its keeper, or write on the keeper's descriptors through `/proc`. A keeper
+/// that ends or garbles its reports then ends the run as if `SIGKILL` had, and one that stops
+/// reporting meets the wall-clock limit. Under bubblewrap (`bwrap`) the payload cannot reach its
+/// keeper, so a keeper that ends or garbles its reports is the sandbox's failure, an `Err`.
 fn watch_keeper(
     child: &mut Child,
     reports: &std::sync::mpsc::Receiver<cgroup::Report>,
     go: io::PipeWriter,
     limits: &Limits,
+    bwrap: bool,
     stop: Option<&dyn Fn() -> bool>,
 ) -> io::Result<Watched> {
     let scope = match reports.recv_timeout(GRACE) {
@@ -705,6 +714,7 @@ fn watch_keeper(
     let start = Instant::now();
     let mut started = false;
     let mut killed_for = None;
+    let mut keeper_failed = false;
     // The payload's status, when the keeper reported it.
     let code = loop {
         match reports.recv_timeout(TICK) {
@@ -714,7 +724,10 @@ fn watch_keeper(
                 return Err(io::Error::other(format!("the keeper said {other:?} late")));
             }
             // The keeper ended, or its reports stopped making sense, before the payload's end.
-            Ok(_) | Err(RecvTimeoutError::Disconnected) => break None,
+            Ok(_) | Err(RecvTimeoutError::Disconnected) => {
+                keeper_failed = true;
+                break None;
+            }
             Err(RecvTimeoutError::Timeout) => {}
         }
         let cpu = run.sample();
@@ -734,9 +747,11 @@ fn watch_keeper(
     };
     let wall = start.elapsed();
     // A `started` that came in while the clocks were checked.
-    started |= reports
-        .try_iter()
-        .any(|report| report == cgroup::Report::Started);
+    if !started {
+        started = reports
+            .try_iter()
+            .any(|report| report == cgroup::Report::Started);
+    }
     if !started && killed_for != Some(Kill::Stopped) {
         // Nothing of the payload ran, so nothing of this is its doing.
         return Err(io::Error::other(match (code, killed_for) {
@@ -747,12 +762,15 @@ fn watch_keeper(
             (None, None) => "the keeper ended before the payload started".to_owned(),
         }));
     }
+    if keeper_failed && bwrap {
+        return Err(io::Error::other("the keeper ended before the payload did"));
+    }
     let stats = run.stats();
     run.kill()?;
     // In case the payload moved the keeper out of the scope: it is this server's child and not
     // reaped yet, so its pid is still its own.
     let _ = child.kill();
-    child.wait()?;
+    reap(child, GRACE)?;
     run.wait_until_empty(GRACE)?;
     let status = match code {
         Some(code) => Status::Code {
@@ -769,6 +787,18 @@ fn watch_keeper(
         wall,
         stats,
     })
+}
+
+/// Waits up to `wait` for `child`, already killed, to end, and reaps it.
+fn reap(child: &mut Child, wait: Duration) -> io::Result<()> {
+    let deadline = Instant::now() + wait;
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= deadline {
+            return Err(io::Error::other("the keeper outlived its SIGKILL"));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
 }
 
 /// Waits for a payload started without the keeper, killing it at its wall-clock limit. The CPU
