@@ -5,6 +5,7 @@ use std::fmt::Write;
 use std::path::Path;
 
 use morecode::client::Judged;
+use morecode::position::line_column;
 use serde_json::Value;
 
 /// A value longer than this is cut where it is shown in a line.
@@ -500,45 +501,70 @@ pub fn machine(machine: &Value, now: i64) -> String {
     )
 }
 
-/// Whatever the server reports of a calibration.
-pub fn calibration(answer: &Value) -> String {
-    match answer {
-        Value::Null => "calibrating".to_owned(),
-        answer => format!("{answer:#}"),
+/// A step of a calibration as it begins; `None` for the event that ends it.
+pub fn calibration_step(event: &Value) -> Option<String> {
+    match event["event"].as_str()? {
+        "queued" => Some("  waiting to start".to_owned()),
+        "progress" => Some(match event["slug"].as_str() {
+            // The first step is the benchmark of the machine, so the problems count from 1.
+            Some(slug) => format!(
+                "  timing {}/{}: {slug}",
+                event["done"],
+                event["total"].as_u64().unwrap_or(1).saturating_sub(1),
+            ),
+            None => "  measuring the machine".to_owned(),
+        }),
+        _ => None,
     }
 }
 
-/// ruff's findings, one a line: `3:8  F401  `os` imported but unused`.
-pub fn diagnostics(answer: &Value) -> String {
-    let list = answer.get("diagnostics").unwrap_or(answer);
-    let Some(found) = list.as_array() else {
-        return format!("{answer:#}");
-    };
-    if found.is_empty() {
-        return "  no problem found".to_owned();
+/// How a calibration ended, and the problems it could not time.
+pub fn calibration(finished: &Value) -> String {
+    let mut shown = format!("  {}", text(&finished["outcome"]));
+    if let Some(speed) = finished["speed_factor"].as_f64() {
+        let timed = finished["timed"].as_u64().unwrap_or(0);
+        let _ = write!(
+            shown,
+            "   speed factor {speed:.2}   {timed} problem{} timed",
+            if timed == 1 { "" } else { "s" },
+        );
     }
-    found
-        .iter()
-        .map(|one| {
-            // Where ruff's own output, or a flatter form of it, puts the start.
-            let start = ["location", "start", "range"]
-                .iter()
-                .filter_map(|key| one.get(key))
-                .map(|at| at.get("start").unwrap_or(at))
-                .next()
-                .unwrap_or(one);
-            let number = |keys: [&str; 2]| keys.iter().find_map(|key| start[key].as_u64());
-            match (number(["row", "line"]), one["message"].as_str()) {
-                (Some(row), Some(message)) => format!(
-                    "  {row}:{}  {}  {message}",
-                    number(["column", "col"]).unwrap_or(1),
-                    text(&one["code"]),
-                ),
-                _ => format!("  {one}"),
-            }
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
+    if let Some(error) = finished["error"].as_str() {
+        let _ = write!(shown, "\n  {}", error.trim_end());
+    }
+    for problem in items(&finished["failed"]) {
+        let _ = write!(
+            shown,
+            "\n  {} has no reference time: {}",
+            text(&problem["slug"]),
+            text(&problem["reason"]).trim_end(),
+        );
+    }
+    shown
+}
+
+/// ruff's findings in `code`, read from `file`: `sol.py:3:8: F401 `os` imported but unused`, and
+/// the fix below when ruff has one.
+pub fn diagnostics(answer: &Value, file: &str, code: &str) -> String {
+    let mut found = Vec::new();
+    for one in items(&answer["diagnostics"]) {
+        let (line, column) = line_column(code, one["span"]["from"].as_u64().unwrap_or(0));
+        let mut shown = format!(
+            "{file}:{line}:{column}: {} {}",
+            text(&one["code"]),
+            text(&one["message"]),
+        );
+        let fix = text(&one["fix"]["message"]);
+        if !fix.is_empty() {
+            let _ = write!(shown, "\n  fix: {fix}");
+        }
+        found.push(shown);
+    }
+    if found.is_empty() {
+        "  no problem found".to_owned()
+    } else {
+        found.join("\n")
+    }
 }
 
 pub fn created(created: &Value) -> String {
@@ -720,15 +746,56 @@ mod tests {
         assert_eq!(ago(0, 3 * 86_400_000), "3 days ago");
     }
 
-    /// The lint route is not built yet (#17): the shapes ruff itself gives are read, and any
-    /// other is shown as it is.
     #[test]
-    fn diagnostics_are_one_a_line_or_shown_as_they_are() {
-        let ruff = json!({"diagnostics": [{"code": "F401", "message": "unused import",
-                                           "location": {"row": 1, "column": 8}}]});
+    fn diagnostics_give_their_line_and_column_and_their_fix() {
+        // `𝑥` is two of the units a span counts in, and one column.
+        let code = "x = 1\ny = '𝑥'; import os\n";
+        let answer = json!({"diagnostics": [
+            {"code": "F401", "message": "unused import", "span": {"from": 23, "to": 25},
+             "fix": {"message": "Remove it", "applicability": "safe", "edits": []}},
+            {"code": "F821", "message": "undefined", "span": {"from": 0, "to": 1}, "fix": null},
+        ]});
 
-        assert_eq!(diagnostics(&ruff), "  1:8  F401  unused import");
-        assert_eq!(diagnostics(&json!([])), "  no problem found");
-        assert!(diagnostics(&json!({"odd": 1})).contains("\"odd\": 1"));
+        assert_eq!(
+            diagnostics(&answer, "sol.py", code),
+            "sol.py:2:17: F401 unused import\n  fix: Remove it\nsol.py:1:1: F821 undefined"
+        );
+        assert_eq!(
+            diagnostics(&json!({"diagnostics": []}), "sol.py", code),
+            "  no problem found"
+        );
+    }
+
+    #[test]
+    fn a_calibration_says_its_steps_and_how_it_ended() {
+        let progress = |done: u64, slug: Value| {
+            calibration_step(&json!({"event": "progress", "done": done, "total": 19, "slug": slug}))
+        };
+        assert_eq!(
+            progress(0, Value::Null).as_deref(),
+            Some("  measuring the machine")
+        );
+        assert_eq!(
+            progress(3, json!("two-sum")).as_deref(),
+            Some("  timing 3/18: two-sum")
+        );
+        assert_eq!(calibration_step(&json!({"event": "finished"})), None);
+
+        assert_eq!(
+            calibration(
+                &json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 1,
+                                "failed": [{"slug": "mine", "reason": "no reference"}],
+                                "error": null})
+            ),
+            "  calibrated   speed factor 1.50   1 problem timed\n  \
+             mine has no reference time: no reference"
+        );
+        assert_eq!(
+            calibration(
+                &json!({"outcome": "failed", "speed_factor": null, "timed": 0,
+                                "failed": [], "error": "the benchmark failed"})
+            ),
+            "  failed\n  the benchmark failed"
+        );
     }
 }
