@@ -60,6 +60,9 @@ filter; an empty set or `None` filters nothing.
 | `statuses` | its status is any of them; `Todo` is "not started", including problems with no progress row |
 | `starred` | `Some(true)`: starred; `Some(false)`: not starred |
 
+The app's [Problems screen](ui.md#problems) filters in the page by these same rules
+(`ui/src/screens/problems/filters.ts`), so a change here is made there too.
+
 `sort` is `Pack` (the default: by pack name, then the pack's order), `Title` (ignoring case, by code
 point) or `Difficulty` (Easy, Medium, Hard); ties keep pack order. It is one SQL statement
 (`Store::search_problems`), and in pack order it reads an index and sorts nothing. A test holds

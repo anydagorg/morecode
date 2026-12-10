@@ -82,8 +82,18 @@ export function createMockApi() {
     problems: problems(),
     settings: { theme: "system", workers: 4, memory_budget_mb: 2048 } as Schemas["Settings"],
   };
+  const star =
+    (starred: boolean): MockHandler =>
+    (_request, { slug = "" }) => {
+      const problem = data.problems.find((p) => p.slug === slug);
+      if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
+      problem.starred = starred;
+      return json({ slug, starred } satisfies Schemas["Star"]);
+    };
   const routes = new Map<string, MockHandler>([
     ["GET /api/problems", () => json(data.problems)],
+    ["PUT /api/stars/{slug}", star(true)],
+    ["DELETE /api/stars/{slug}", star(false)],
     ["GET /api/settings", () => json(data.settings)],
   ]);
   const requests: string[] = [];

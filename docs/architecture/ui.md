@@ -19,7 +19,7 @@
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
 | `src/shell/` | The top bar, the error boundary, the loading, empty and error states, `useLoad` |
-| `src/screens/` | One file per screen |
+| `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
 | `src/theme/` | The theme loader and `ThemeProvider` |
 | `codegen/` | The type generator, a package of its own |
@@ -35,6 +35,24 @@ A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It 
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
 `useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
 what it returns (`Loading`, `ErrorState`, `EmptyState`).
+
+## Problems
+
+`screens/Problems.tsx` with its parts in `screens/problems/`. It asks `GET /api/problems` once, with
+no filter, and filters in the page, so a keystroke needs no request. `problems/filters.ts` repeats the
+[server's search](catalog.md#search) rules, text included: change them together.
+
+- **Filters** are in the hash, named like the route's parameters
+  (`#/problems?text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`), and
+  written with `replace`, so typing adds no history entry and Back from the workspace restores them.
+  The Problems link in the top bar clears them.
+- **The table draws only the rows in view**, each the theme's `ui.row.list` high; a test holds a
+  keystroke over 1,000 problems under 16 ms. A row must therefore never wrap.
+- **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
+  problem; a refused one goes back to what the server last confirmed, with a message.
+- **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
+  first goes back to the search); Enter opens the focused row, or the first one from the search.
+- A click anywhere else on a row opens `#/workspace/<slug>`.
 
 ## Themes
 
