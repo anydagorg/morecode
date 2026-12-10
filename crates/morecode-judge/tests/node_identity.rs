@@ -149,6 +149,45 @@ fn a_clone_graph_answer_that_returns_its_input_fails() {
 }
 
 #[test]
+fn a_clone_graph_answer_that_returns_another_node_of_the_clone_fails() {
+    // A whole, correct clone, but the copy of node 2 comes back instead of the copy of node 1.
+    let code = "\
+class Solution:
+    def cloneGraph(self, node):
+        if node is None:
+            return None
+        copies = {}
+
+        def copy(n):
+            if n not in copies:
+                copies[n] = Node(n.val)
+                copies[n].neighbors = [copy(m) for m in n.neighbors]
+            return copies[n]
+
+        copy(node)
+        return copies[node.neighbors[0]] if node.neighbors else copies[node]
+";
+    let Some(results) = submit(
+        "a_clone_graph_answer_that_returns_another_node_of_the_clone_fails",
+        "clone-graph",
+        code,
+    ) else {
+        return;
+    };
+    let not_start = "the returned node is not the clone of the given node: return the copy of \
+                     node 1, the node you were given";
+    assert_eq!(
+        results,
+        [
+            (Verdict::WrongAnswer, Some(not_start.to_owned())),
+            // One node with no neighbours: its own copy is the right answer.
+            (Verdict::Accepted, None),
+            (Verdict::Accepted, None),
+        ]
+    );
+}
+
+#[test]
 fn a_random_list_copy_that_returns_its_input_fails() {
     let code = "class Solution:\n    def copyRandomList(self, head):\n        return head\n";
     let Some(results) = submit(

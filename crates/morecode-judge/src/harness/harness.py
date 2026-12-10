@@ -282,6 +282,10 @@ SHARED_RANDOM = (
 SHARED_GRAPH = (
     "the returned graph shares nodes with the input graph: a clone must be made of new nodes"
 )
+NOT_START = (
+    "the returned node is not the clone of the given node: return the copy of node 1, the node "
+    "you were given"
+)
 NOT_IN_TREE = (
     "the returned node is not a node of the tree argument: return one of its nodes, not a new one"
 )
@@ -657,6 +661,9 @@ def encode_graph(start, where, depth=0):
             )
         value_of[id(node)] = val
         taken.add(val)
+    # The clone of the given node is node 1, whose value every input graph starts from.
+    if value_of[id(start)] != 1:
+        _case.reject(NOT_START)
     out = [None] * n
     for node, neighbors in zip(order, adjacent):
         out[value_of[id(node)] - 1] = [value_of[id(neighbor)] for neighbor in neighbors]
