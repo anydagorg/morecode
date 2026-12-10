@@ -19,6 +19,7 @@ mod bwrap;
 mod cgroup;
 mod child;
 mod detect;
+mod remove;
 mod seccomp;
 
 use std::ffi::OsString;
@@ -559,9 +560,12 @@ impl Sandbox {
 }
 
 /// The folder a run's files are written to, removed when the run ends. Without bubblewrap it is
-/// also the payload's working directory, `HOME` and `TMPDIR`.
+/// also the payload's working directory, `HOME` and `TMPDIR`, which the payload may lock: it is
+/// removed with [`remove::remove_tree`], which gets through that.
 struct RunDir {
-    dir: tempfile::TempDir,
+    path: PathBuf,
+    /// Set by [`leave`](Self::leave).
+    left: bool,
 }
 
 impl RunDir {
@@ -569,10 +573,14 @@ impl RunDir {
     /// run's group with the sticky bit (`1770`): the payload can add files, but neither replace
     /// nor remove the server's, and no other run can enter.
     fn create(user: Option<u32>, files: &[BoxFile]) -> io::Result<Self> {
-        let dir = tempfile::Builder::new()
-            .prefix(&format!("{RUN_PREFIX}{}-", std::process::id()))
-            .permissions(fs::Permissions::from_mode(0o700))
-            .tempdir()?;
+        let dir = Self {
+            path: tempfile::Builder::new()
+                .prefix(&format!("{RUN_PREFIX}{}-", std::process::id()))
+                .permissions(fs::Permissions::from_mode(0o700))
+                .tempdir()?
+                .keep(),
+            left: false,
+        };
         for file in files {
             let path = dir.path().join(&file.name);
             fs::write(&path, &file.contents)?;
@@ -582,21 +590,43 @@ impl RunDir {
             std::os::unix::fs::chown(dir.path(), None, Some(uid))?;
             fs::set_permissions(dir.path(), fs::Permissions::from_mode(0o1770))?;
         }
-        Ok(Self { dir })
+        Ok(dir)
     }
 
     fn path(&self) -> &Path {
-        self.dir.path()
+        &self.path
     }
 
     fn home(&self) -> &Path {
-        self.dir.path()
+        &self.path
     }
 
-    /// Keeps the folder when the run ends: removing it would take as long as the sweep that gave
-    /// up on it.
+    /// Keeps the folder when the run ends: removing it could take as long again as the sweep that
+    /// gave up on it.
     fn leave(&mut self) {
-        self.dir.disable_cleanup(true);
+        self.left = true;
+    }
+}
+
+impl Drop for RunDir {
+    fn drop(&mut self) {
+        if self.left {
+            return;
+        }
+        // Like `TempDir`, a folder that cannot be removed is left; it goes when a later server
+        // starts up, as a dead server's.
+        // `O_PATH`: the parent need not be readable, only searchable, as for `TempDir`.
+        if let (Some(parent), Some(name)) = (self.path.parent(), self.path.file_name())
+            && let Ok(parent) = rustix::fs::open(
+                parent,
+                rustix::fs::OFlags::PATH
+                    | rustix::fs::OFlags::DIRECTORY
+                    | rustix::fs::OFlags::CLOEXEC,
+                rustix::fs::Mode::empty(),
+            )
+        {
+            let _ = remove::remove_tree(parent.as_fd(), name);
+        }
     }
 }
 
@@ -652,7 +682,7 @@ impl RunUid {
 /// Removes the run folders in `temp` that a server which is no longer running left behind.
 /// Folders of a live server, or of another user, are left alone.
 fn clean_stale_runs(temp: &Path) {
-    let Ok(entries) = fs::read_dir(temp) else {
+    let (Ok(entries), Ok(temp)) = (fs::read_dir(temp), fs::File::open(temp)) else {
         return;
     };
     let me = rustix::process::geteuid().as_raw();
@@ -668,10 +698,12 @@ fn clean_stale_runs(temp: &Path) {
             continue;
         };
         let alive = rustix::process::test_kill_process(pid) != Err(Errno::SRCH);
-        let path = entry.path();
-        let mine = fs::symlink_metadata(&path).is_ok_and(|meta| meta.is_dir() && meta.uid() == me);
+        let mine = rustix::fs::statat(&temp, &name, rustix::fs::AtFlags::SYMLINK_NOFOLLOW)
+            .is_ok_and(|stat| {
+                rustix::fs::FileType::from_raw_mode(stat.st_mode).is_dir() && stat.st_uid == me
+            });
         if !alive && mine {
-            let _ = fs::remove_dir_all(&path);
+            let _ = remove::remove_tree(temp.as_fd(), &name);
         }
     }
 }
@@ -1231,12 +1263,46 @@ mod tests {
             path
         };
         let stale = folder(format!("{RUN_PREFIX}{dead}-abc"));
+        // One its payload locked, as the corpus's `locks_the_run_folder` entries do.
+        let locked = folder(format!("{RUN_PREFIX}{dead}-locked"));
+        fs::create_dir_all(locked.join("locked/inside")).unwrap();
+        fs::set_permissions(locked.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+        fs::set_permissions(&locked, fs::Permissions::from_mode(0o500)).unwrap();
         let live = folder(format!("{RUN_PREFIX}{}-abc", std::process::id()));
         let unrelated = folder(format!("{RUN_PREFIX}abc"));
         let other = folder(format!("other-{dead}-abc"));
+        let link = temp.path().join(format!("{RUN_PREFIX}{dead}-link"));
+        std::os::unix::fs::symlink(&other, &link).unwrap();
         clean_stale_runs(temp.path());
-        assert!(!stale.exists());
+        assert!(!stale.exists() && !locked.exists());
         assert!(live.exists() && unrelated.exists() && other.exists());
+        assert!(other.join("solution.py").exists());
+        assert!(
+            fs::symlink_metadata(&link).is_ok(),
+            "a link is not a run folder"
+        );
+    }
+
+    #[test]
+    fn a_locked_run_folder_is_removed_when_the_run_ends() {
+        let dir = RunDir::create(None, &[]).unwrap();
+        let path = dir.path().to_owned();
+        fs::create_dir_all(path.join("locked/inside")).unwrap();
+        fs::write(path.join("locked/inside/kept"), "x").unwrap();
+        fs::set_permissions(path.join("locked"), fs::Permissions::from_mode(0o000)).unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o500)).unwrap();
+        drop(dir);
+        assert!(fs::symlink_metadata(&path).is_err());
+    }
+
+    #[test]
+    fn a_run_folder_the_sweep_gave_up_on_is_left() {
+        let mut dir = RunDir::create(None, &[]).unwrap();
+        let path = dir.path().to_owned();
+        dir.leave();
+        drop(dir);
+        assert!(path.is_dir());
+        fs::remove_dir(&path).unwrap();
     }
 
     #[test]

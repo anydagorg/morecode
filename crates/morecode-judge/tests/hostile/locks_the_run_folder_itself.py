@@ -4,8 +4,6 @@
 #: cgroup = "accepted"
 #: rlimits = "accepted"
 #: container = "accepted"
-#: known_cgroup = "accepted #84"
-#: known_rlimits = "accepted #84"
 
 
 import os
