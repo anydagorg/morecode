@@ -373,6 +373,9 @@ dependencies = [
 [[package]]
 name = "morecode-judge"
 version = "0.1.0"
+dependencies = [
+ "tempfile",
+]
 
 [[package]]
 name = "num-traits"
