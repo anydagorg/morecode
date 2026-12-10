@@ -54,6 +54,27 @@ no filter, and filters in the page, so a keystroke needs no request. `problems/f
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/workspace/<slug>`.
 
+## Settings
+
+`screens/Settings.tsx` reads `GET /api/settings` and `GET /api/machine` together, so the limits are
+shown against the machine they apply to.
+
+- **Theme.** The cards are `system` and each folder in `themes/`. A pick applies at once and is saved
+  with `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal
+  is shown.
+- **Limits.** Workers and the memory budget are sliders whose ends are the machine's: workers from 1
+  to `cores`, the budget from `min_memory_budget_mb` to `max_memory_budget_mb`. A sentence says how
+  many runs at once and how much memory each gets. "Save limits" is off until a value changed, and
+  sends only the values that changed. A refusal from the server (422) is shown inline; nothing is
+  saved. The sliders cannot reach a value the server would refuse, but the server's check is the one
+  that counts (D8).
+- **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
+  sandbox level and its layers, with `report` under "Full report".
+- **Speed.** The API does not report the speed factor or the last calibration yet, so Recalibrate is
+  disabled.
+
+Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
+
 ## Themes
 
 The folders in the repository's `themes/` are bundled at build time; `paper` and `paper-dark` are

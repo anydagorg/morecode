@@ -43,7 +43,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | Table | Kind | Columns |
 |---|---|---|
 | `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `error` (why no case ran: a syntax error, a sandbox failure), `created_at` |
-| `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr` |
+| `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr`, `message` (why it did not pass: the traceback, the checker's reason or the limit) |
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
@@ -98,7 +98,8 @@ to change a user table, append a migration; never edit or reorder a released one
 a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `VACUUM`,
 `PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
 the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
-user tables.
+user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
+it.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,

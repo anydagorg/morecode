@@ -100,6 +100,7 @@ fn fill(store: &Store) -> i64 {
                 input: Some("[2,7,11,15]\n9".into()),
                 expected: Some("[0,1]".into()),
                 output: Some("[1,0]".into()),
+                message: Some("the order is wrong".into()),
                 ..CaseResult::default()
             }],
         )
@@ -994,18 +995,27 @@ fn case_result() -> impl Strategy<Value = CaseResult> {
         text(),
         proptest::option::of(small.clone()),
         proptest::option::of(small),
-        (maybe_text(), maybe_text(), maybe_text(), maybe_text()),
+        (
+            maybe_text(),
+            maybe_text(),
+            maybe_text(),
+            maybe_text(),
+            maybe_text(),
+        ),
     )
         .prop_map(
-            |(name, verdict, time_ns, memory_kb, (input, expected, output, stderr))| CaseResult {
-                name,
-                verdict,
-                time_ns,
-                memory_kb,
-                input,
-                expected,
-                output,
-                stderr,
+            |(name, verdict, time_ns, memory_kb, (input, expected, output, stderr, message))| {
+                CaseResult {
+                    name,
+                    verdict,
+                    time_ns,
+                    memory_kb,
+                    input,
+                    expected,
+                    output,
+                    stderr,
+                    message,
+                }
             },
         )
 }

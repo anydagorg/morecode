@@ -2212,7 +2212,8 @@
           "input",
           "expected",
           "output",
-          "stderr"
+          "stderr",
+          "message"
         ],
         "properties": {
           "expected": {},
@@ -2223,6 +2224,13 @@
           },
           "input": {
             "description": "One value per parameter."
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Why it did not pass; `null` for a case that passed, or one recorded before messages were\nkept."
           },
           "name": {
             "type": "string",
