@@ -779,7 +779,7 @@ threads that drain its pipes), and a cancel takes several times that with nothin
 `tests/pipeline.rs` holds a cancel to 200 ms when at least one CPU was idle on average while it was
 measured (`/proc/stat`, which unlike the load average does not lag behind a build that has just
 started), and to 2 s when none was: a cancel that takes seconds fails on any machine. It passes if
-one of three tries is in budget. `MORECODE_REQUIRE_CANCEL_BUDGET` (CI sets it) keeps the 200 ms
+one of three tries is in budget. `MORECODE_REQUIRE_TIME_BUDGETS` (CI sets it) keeps the 200 ms
 however busy the machine looks.
 
 `Control::cores` pins every process of the run to those CPU ids (`Job::cores`,

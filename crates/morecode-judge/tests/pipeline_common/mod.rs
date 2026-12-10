@@ -6,6 +6,13 @@
 
 #![allow(dead_code)]
 
+#[path = "../load/mod.rs"]
+mod load;
+
+// Not every test binary uses all of them.
+#[allow(unused_imports)]
+pub use load::{Budget, CpuTime, had_a_cpu_to_spare};
+
 use std::io::Write;
 use std::path::Path;
 use std::sync::OnceLock;
@@ -21,58 +28,6 @@ use morecode_judge::sandbox::{Layer, Level, Sandbox};
 /// Writes to the real stderr: `eprintln!` is captured by the test harness and never shown.
 pub fn say(text: &str) {
     let _ = writeln!(std::io::stderr(), "{}", text.trim_end());
-}
-
-/// The time of all CPUs, in `/proc/stat`'s ticks: so far, or [`CpuTime::add`]ed over a while.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct CpuTime {
-    pub busy: u64,
-    pub total: u64,
-    pub cpus: u64,
-}
-
-impl CpuTime {
-    pub fn parse(stat: &str) -> Option<Self> {
-        // user, nice, system, idle, iowait, irq, softirq, steal; the guest times that follow are
-        // already in user and nice.
-        let fields: Vec<u64> = stat
-            .lines()
-            .next()?
-            .strip_prefix("cpu ")?
-            .split_whitespace()
-            .take(8)
-            .map(str::parse)
-            .collect::<Result<_, _>>()
-            .ok()?;
-        let [_, _, _, idle, iowait, _, _, _] = fields[..] else {
-            return None;
-        };
-        let total: u64 = fields.iter().sum();
-        let cpus = stat.lines().skip(1).filter(|l| l.starts_with("cpu"));
-        Some(CpuTime {
-            busy: total - idle - iowait,
-            total,
-            cpus: cpus.count() as u64,
-        })
-    }
-
-    /// The ticks so far; `None` where `/proc/stat` cannot say.
-    pub fn now() -> Option<Self> {
-        Self::parse(&std::fs::read_to_string("/proc/stat").ok()?)
-    }
-
-    /// Adds what the CPUs did from `start` to `end`.
-    pub fn add(&mut self, start: Self, end: Self) {
-        self.busy += end.busy.saturating_sub(start.busy);
-        self.total += end.total.saturating_sub(start.total);
-        self.cpus = end.cpus;
-    }
-
-    /// How many CPUs were busy, on average, over what was added; 0 when nothing was, so that a
-    /// test stays strict.
-    pub fn busy_cpus(self) -> f64 {
-        self.busy as f64 / self.total.max(1) as f64 * self.cpus as f64
-    }
 }
 
 /// What `MORECODE_REQUIRE_SANDBOX` asks for, if anything.
