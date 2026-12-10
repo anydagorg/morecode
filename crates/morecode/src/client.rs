@@ -224,7 +224,13 @@ impl Client {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Response<Body>, Error> {
-        let request = self.request(method, path);
+        let mut request = self.request(method.clone(), path);
+        // With no length, ureq sends these chunked even when there is no body, and writes the end
+        // of it apart from the headers. A server that has answered by then closes over it, which
+        // resets the connection and can lose the answer.
+        if body.is_none() && [Method::POST, Method::PUT, Method::PATCH].contains(&method) {
+            request = request.header(header::CONTENT_LENGTH, 0);
+        }
         let answer = match body {
             Some(body) => {
                 let request = request
