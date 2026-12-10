@@ -56,7 +56,9 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 without touching user data. Verdicts are stored as the judge names them; the store does not
 interpret them. `Store::problems()` lists problems in display order: by pack, then `position`
 (the order of the pack's optional `problems = [...]` list in `pack.toml`, #3), then slug. Which
-settings exist, and their limits (D8), belong to the settings feature.
+settings exist, and their limits (D8), belong to the settings feature; `workers` and
+`memory_budget_mb` are described under [Resources and the scheduler](#resources-and-the-scheduler).
+`Store::set_settings` writes several keys in one transaction.
 
 `Store::submissions(slug, limit)` lists history **newest first**, of one problem or of all, at most
 `limit` rows (the newest). One problem's history reads `submissions_by_slug` and all of it reads
@@ -202,3 +204,158 @@ function takes only a slug.
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 | none yet | `add_time_spent`, `time_spent`, in whole seconds, saturating |
+
+## Resources and the scheduler
+
+Modules `morecode_core::resources` (what the machine has, the user's limits within it) and
+`morecode_core::scheduler` (the queue in front of them). Neither has a route, command or tool of
+its own: the `settings`, `machine`, `run` and `cancel` features in `docs/parity.json` are built on
+them (#16, #22, #27). Memory is in MB of 1024 × 1024 bytes throughout.
+
+### The machine
+
+`Machine::detect()` reads, from `/` (`Machine::detect_at(root)` from any other root, which is how
+the tests fake a container):
+
+| What | From | Limited by |
+|---|---|---|
+| CPU ids | `proc/self/status` `Cpus_allowed_list` (the affinity mask, so cpusets count), narrowed to `sys/devices/system/cpu/online` (the raw mask also lists offline CPUs and a VM's hotplug slots: `0-127` on a 4-CPU guest); if the two do not overlap at all, the mask alone. Without a mask, `available_parallelism` CPUs, the lowest online ids (else `0..n`) | cgroup v2 `cpu.max` (`quota period`, whole cores rounded down, at least 1); cgroup v1 `cpu/cpu.cfs_quota_us` ÷ `cpu.cfs_period_us`. The lowest ids are kept. |
+| Memory | `proc/meminfo` `MemTotal`; without it 1024 MB | cgroup v2 `memory.max`; cgroup v1 `memory/memory.limit_in_bytes` |
+
+cgroup v2 limits are read from the process's own cgroup (`proc/self/cgroup`, line `0::<path>`)
+and every parent up to `sys/fs/cgroup`, and the lowest wins; in a container with a cgroup
+namespace the path is `/`, so that is the container's limit. `max` means no limit; missing,
+unreadable or malformed files are skipped, so a host on cgroup v1, or none, simply has no cgroup
+limit beyond the v1 files above. cgroup v1 is read only at the controller's mount root
+(`sys/fs/cgroup/cpu/…`, `sys/fs/cgroup/memory/…`), which is the container's own cgroup inside a
+v1 container; a process in a nested v1 cgroup on a host is not limited by it. `cpu_limited_by_cgroup()`
+and `memory_limited_by_cgroup()` say whether a cgroup lowered the value, for the machine page.
+
+**For the runner (#9):** a CPU quota is a share of time, not a set of CPUs, so a quota-limited
+container keeps the lowest ids of its mask. Two containers on one host, each with `--cpus 2` and
+no cpuset, both assign runs to CPUs 0 and 1: pinning to the assigned cores would make them
+compete for the same two CPUs while the others idle. Pin only when the mask itself was narrowed
+(a cpuset), or not at all under a quota.
+
+- `max_workers` = cores.
+- `max_memory_mb` = memory − 2048 (`SYSTEM_RESERVE_MB`), at least 1024 (`MIN_MAX_MEMORY_MB`),
+  but never more than the memory itself. A container limited to 2 GB gets 1024; to 4 GB, 2048.
+- `min_memory_mb` = 256 (`MIN_MEMORY_BUDGET_MB`), or `max_memory_mb` if lower.
+
+### Limits: `workers` and `memory_budget_mb`
+
+`Limits { workers, memory_budget_mb }`, stored as JSON numbers under the settings keys `workers`
+and `memory_budget_mb`. Defaults (`Machine::default_limits`): half the cores, at least 1; a
+quarter of the memory, within `min_memory_mb..=max_memory_mb`.
+
+`Machine::validate(current, LimitsUpdate)` is the one check every door uses. It refuses, with
+nothing changed, `workers` outside `1..=max_workers` (`LimitsError::Workers { value, min, max }`)
+and `memory_budget_mb` outside `min_memory_mb..=max_memory_mb`
+(`LimitsError::MemoryBudget { value, min, max }`); `LimitsError::field()` names the settings key.
+The API answers it with 422, the CLI and MCP print its message.
+
+`resources::load_limits(store, machine)` reads the stored values: unset or not a whole number means
+the default, and a value above (or below) what this machine allows is clamped, so a database moved
+from a bigger machine, or a container given less, still works. `resources::save_limits(store,
+machine, update)` validates against the stored limits and writes the fields the update sets, both
+or neither. The settings door uses `Scheduler::save_limits(store, update)` instead: it does the
+same and applies the result (`set_limits`) as one step, under a lock of its own, so two updates at
+once cannot store one and apply the other. It writes to the store, so it blocks: from async code,
+call it on a blocking thread. (`resources::save_limits` followed by `set_limits` is not safe to
+run twice at once.)
+
+### Slots
+
+Each worker brings `memory_budget_mb / workers` of memory. A run needing `memory_mb` takes
+`Limits::slots_for(memory_mb)` = `ceil(memory_mb × workers / memory_budget_mb)` slots, at least 1,
+and reserves `Limits::memory_of_slots(slots)` = `slots × memory_budget_mb / workers` (rounded
+down; never less than `memory_mb`). A run needs more slots than there are workers exactly when it
+needs more than the whole budget: `Scheduler::submit` refuses it (`SubmitError::TooBig`) instead
+of queueing it forever.
+
+### The scheduler
+
+`Scheduler::new(machine, limits)` (or `with_listener`). A job is a closure and the memory it needs:
+`submit(memory_mb, |ctx: &RunContext| …) -> Result<JobHandle, SubmitError>`. The scheduler knows
+nothing of what the job does; the runner (#9) passes the judge's work in.
+
+- **Ids.** `JobId` numbers jobs from 1, growing, never reused while the scheduler lives. It
+  travels as a plain number (`DELETE /api/runs/{id}`): `JobId::from(u64)`, `"7".parse::<JobId>()`
+  (decimal), `JobId::get()`, `u64::from(id)` and `Display`. A number the scheduler never gave,
+  or a job that has ended, is simply not found: `Scheduler::cancel` returns false,
+  `Scheduler::status` and `Scheduler::handle` return `None`.
+- **Outcomes.** Every job ends exactly once, as one of `Outcome::Finished` (its closure
+  returned), `Outcome::Cancelled(CancelReason::{Requested, TooBig { .. }, ShutDown})` (left the
+  queue, or was asked to stop and then returned) or `Outcome::Failed(Failure::{Panicked,
+  NoThread})` (its closure panicked, or no thread could be started for it and it never ran).
+  `Failed` wins over `Cancelled`: a cancelled job that panics failed. `Failed` is a MoreCode
+  bug or a machine out of resources, never the user's verdict; the runner reports it as an
+  internal error, not as a result.
+
+- **Admission, FIFO.** Only the head of the queue may start, and it starts when its slots fit:
+  used slots + its slots ≤ `workers`, reserved memory + its reservation ≤ `memory_budget_mb`, and
+  a free core for each slot. Nothing overtakes it, so a big job is never starved by small ones.
+- **Cores.** A starting job is assigned the lowest free CPU ids, one per slot
+  (`RunContext::cores`, `JobHandle::cores`, `JobStatus::Running { cores, .. }`); no two running
+  jobs share one. The scheduler pins nothing: the runner applies the assignment through the
+  sandbox, where the platform allows.
+- **Threads.** A started job runs on a `std` thread of its own (`morecode-run-<id>`), since a run
+  blocks on a child process. Its slots are freed when the closure returns or panics (the panic
+  hook prints the message; the outcome is `Failed(Panicked)`). If the thread cannot be spawned,
+  the job ends `Failed(NoThread)` at once and frees its slots, which may start the next job; a
+  long queue on a machine out of threads is failed in a loop, not by recursion. The state is
+  behind one `std` mutex held only for bookkeeping, never while a job runs, so every method
+  except `JobHandle::wait`/`wait_timeout` and `Scheduler::save_limits` returns at once and is
+  safe to call from tokio (`cancel` runs the job's cancel callbacks on the calling thread, which
+  must be quick).
+- **Events.** A `Listener` (`Arc<dyn Fn(&Event) + Send + Sync>`) hears every
+  `Event::Queued { id, position }` (on submit and whenever a job moves up),
+  `Event::Started { id, cores, reserved_mb }` and `Event::Ended { id, outcome }` (exactly one per
+  job, before its waiters wake), in order. It is called under the lock: it must not block (a
+  non-blocking channel send) or call the scheduler. A panic in it is caught and printed, and the
+  scheduler carries on as if it had returned. The job delivers its own results.
+- **Cancel.** Only through the scheduler: `Scheduler::cancel(id)` / `JobHandle::cancel()` (and
+  `shutdown`). The job's `CancelToken` (`RunContext::cancel_token`) can be observed but not
+  cancelled from outside the crate, and `JobHandle` has none, so there is no way to cancel a job
+  behind the scheduler's back. A waiting job leaves the queue and ends `Cancelled(Requested)` at
+  once (its closure is dropped, never run); a running job's token is cancelled
+  (`is_cancelled`, `wait_timeout`, or an `on_cancel` callback that, say, kills the process
+  group), it shows `Running { cancelling: true, .. }`, keeps its slots, and ends
+  `Cancelled(Requested)` when its closure returns.
+- **Cancel callbacks and the end of a job.** `on_cancel` callbacks run on the thread that
+  cancels, or at once if the token already is cancelled. When the closure returns, the job's
+  thread **closes** the token before the job ends: it waits for any callback already running,
+  drops every callback not run (so a result sender a callback captured is closed when the job
+  ends, not when the last handle goes) and runs none afterwards. So once a job has ended, none of
+  its callbacks is running or will run, and its slots are not reused while one is. A callback
+  must still tolerate running **while the closure finishes**: the cancel may come just after the
+  closure's child exited. For #9: the closure reaps the child, so a callback that kills by pid or
+  process group must not signal a pid that has been reaped (and may have been reused); share a
+  "reaped" flag under a lock with the closure, or signal through a pidfd. A callback must not
+  block for long (the job cannot end while it runs) and must not call the scheduler; a panic in
+  it is caught.
+- **Settings.** `Scheduler::save_limits(store, update)` stores and applies (see
+  [Limits](#limits-workers-and-memory_budget_mb)); `Scheduler::set_limits(limits)` only applies.
+  Either validates against the machine and applies to jobs that start afterwards, at once
+  (raising the limits starts the waiting jobs that now fit). Running jobs keep their slots, cores and memory even above the new
+  limits; new jobs wait until the running ones fit under them. Waiting jobs that now need more
+  than the budget end `Cancelled(TooBig { memory_mb, budget_mb })`.
+- **Shutdown.** `Scheduler::shutdown()` refuses new jobs (`SubmitError::ShutDown`), cancels the
+  waiting ones and asks the running ones to stop (`Cancelled(ShutDown)`); it does not wait.
+- **Looking.** `JobHandle::status()` (`Queued { position }`, `Running { .. }`, `Ended(outcome)`),
+  `Scheduler::status(id)` while the job is live, `Scheduler::snapshot()` (limits, used workers,
+  reserved memory, the queue, the running jobs with the limits each started under).
+
+`tests/scheduler.rs` holds a proptest state machine over the real scheduler: random submits,
+cancels, finishes, limit changes (often a raise to the most, while jobs wait) and a shutdown.
+Its jobs return only when the test lets them, even once cancelled, so it sees jobs while they
+are cancelling. A model says where each job is; after every step the test checks that each job
+is where the model says (a cancelled running job still holds its slots and shows `cancelling`),
+that jobs started in submission order, that whatever started did so within the limits of the
+moment (workers and memory), that cores are distinct, that the head waits only when it does not
+fit, and that every job that ended has exactly one `Ended` event, with the outcome the model
+expects, and the others none. These deliberate bugs each fail it on every run: freeing a running
+job's slots when it is cancelled, `shutdown` not cancelling running jobs, emitting `Ended` twice,
+and `set_limits` not starting the jobs that now fit. Spawn failure is injected through a
+`cfg(test)` hook in the module's unit tests, as is a stall between `save_limits`' store write and
+its apply.

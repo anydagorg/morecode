@@ -42,11 +42,85 @@ impl Store {
         Ok(())
     }
 
+    /// Set several keys at once, in one transaction: either every value is written or none is.
+    /// A value that is not one whole JSON value is refused ([`StoreError::Invalid`]) before
+    /// anything is written.
+    pub fn set_settings(&self, values: &[(&str, &str)]) -> Result<()> {
+        if values
+            .iter()
+            .any(|(_, value)| serde_json::from_str::<serde_json::Value>(value).is_err())
+        {
+            return Err(StoreError::Invalid {
+                field: "value",
+                reason: "must be one JSON value",
+            });
+        }
+        let now = self.now_ms();
+        let tx = self.write()?;
+        {
+            let mut stmt = tx.prepare_cached(
+                "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)",
+            )?;
+            for (key, value) in values {
+                stmt.execute(params![key, value, now])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     /// Remove `key`; returns whether it was set.
     pub fn delete_setting(&self, key: &str) -> Result<bool> {
         let mut stmt = self
             .conn
             .prepare_cached("DELETE FROM settings WHERE key = ?1")?;
         Ok(stmt.execute([key])? > 0)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::store::{DataDir, Store, StoreError};
+
+    #[test]
+    fn set_settings_writes_every_value_or_none() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        store.set_setting("workers", "1").unwrap();
+
+        // A value that is not JSON: refused before anything is written.
+        let refused = store.set_settings(&[("workers", "2"), ("memory_budget_mb", "lots")]);
+        assert!(matches!(refused, Err(StoreError::Invalid { .. })));
+        assert_eq!(store.setting("workers").unwrap().as_deref(), Some("1"));
+        assert_eq!(store.setting("memory_budget_mb").unwrap(), None);
+
+        // The second write fails inside the transaction: the first is rolled back.
+        store
+            .conn
+            .execute_batch(
+                "CREATE TEMP TRIGGER refuse_budget BEFORE INSERT ON main.settings \
+                 WHEN NEW.key = 'memory_budget_mb' BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+            )
+            .unwrap();
+        assert!(
+            store
+                .set_settings(&[("workers", "2"), ("memory_budget_mb", "512")])
+                .is_err()
+        );
+        assert_eq!(store.setting("workers").unwrap().as_deref(), Some("1"));
+        assert_eq!(store.setting("memory_budget_mb").unwrap(), None);
+
+        store
+            .conn
+            .execute_batch("DROP TRIGGER refuse_budget;")
+            .unwrap();
+        store
+            .set_settings(&[("workers", "2"), ("memory_budget_mb", "512")])
+            .unwrap();
+        assert_eq!(store.setting("workers").unwrap().as_deref(), Some("2"));
+        assert_eq!(
+            store.setting("memory_budget_mb").unwrap().as_deref(),
+            Some("512")
+        );
     }
 }
