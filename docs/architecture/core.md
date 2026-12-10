@@ -43,7 +43,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | Table | Kind | Columns |
 |---|---|---|
 | `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `error` (why no case ran: a syntax error, a sandbox failure), `created_at` |
-| `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr` |
+| `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr`, `message` (why it did not pass: the traceback, the checker's reason or the limit) |
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
@@ -98,7 +98,8 @@ to change a user table, append a migration; never edit or reorder a released one
 a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `VACUUM`,
 `PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
 the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
-user tables.
+user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
+it.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -114,7 +115,7 @@ The index tables are not migrated. To change their layout, edit `index.rs` and b
 `Store::daily_backup()` writes `backups/morecode-<today UTC>.db` unless it exists, then deletes
 every daily copy but today's and the newest 6 others (`KEEP_DAILY` is 7); today's is kept even if
 a wrong clock once left copies dated in the future. Files with any other name are left alone.
-`serve` is to call it at start-up and once a day while running (#34).
+[`serve` calls it](#when-serve-backs-up).
 
 Each copy is made with SQLite's online backup API in **one step**: one read transaction, so the
 copy is a consistent snapshot while other connections keep writing (WAL). Copying a few pages per
@@ -127,6 +128,24 @@ backups never share one), is stripped of the index tables, switched to `journal_
 vacuumed, checked with `PRAGMA quick_check` and synced, and only then hard-linked to its final name
 (renamed on a file system without hard links). Linking never replaces a file: when two
 `daily_backup()` calls race, one publishes today's copy and the other returns `None`.
+
+#### When `serve` backs up
+
+`morecode serve` calls `daily_backup()` once the store is open and the server listens, then checks
+again every hour, so a server left running writes the next day's copy within an hour of UTC
+midnight (of time awake: the timer does not count a suspended machine's). The copy is made beside
+the server, on tokio's blocking pool, and delays neither start-up nor requests. A failure is logged
+as a warning and the next check tries again.
+
+Before the first copy it calls `Store::remove_stale_partials()`, which deletes the partial files
+(and their `-journal`, `-wal` and `-shm`) that a crashed backup left: those whose process no longer
+runs, and those not written to for five minutes. Files with any other name are left alone.
+
+At start-up `serve` also logs the `OpenReport` on stderr: the schema version, a migration's two
+versions and the copy taken before it, whether the index was recreated, and the journal mode.
+
+`server::serve_with` takes a `Timing` (the store's clock and the check interval); `tests/backup.rs`
+in `morecode-api` moves a `ManualClock` over midnight under a running server.
 
 To restore: quit MoreCode; move `morecode.db`, `morecode.db-wal` and `morecode.db-shm` aside (to a
 folder of their own, not deleted: they are the newest data you have if the restore goes wrong);

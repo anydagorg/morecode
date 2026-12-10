@@ -88,6 +88,10 @@ pub(crate) struct SubmissionCase {
     output: Option<Value>,
     #[schema(required = true)]
     stderr: Option<String>,
+    /// Why it did not pass; `null` for a case that passed, or one recorded before messages were
+    /// kept.
+    #[schema(required = true)]
+    message: Option<String>,
 }
 
 /// A stored value as JSON; text that is not JSON stays text.
@@ -179,6 +183,7 @@ pub(crate) async fn get_one(
                 expected: case.expected.map(json),
                 output: case.output.map(json),
                 stderr: case.stderr,
+                message: case.message,
             })
             .collect(),
     }))

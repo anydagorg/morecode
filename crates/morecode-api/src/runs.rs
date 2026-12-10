@@ -377,6 +377,7 @@ fn row(report: &morecode_judge::pipeline::CaseReport, name: String) -> CaseResul
         expected: report.expected.as_ref().map(text),
         output: report.output.as_ref().map(text),
         stderr: (!report.stderr.is_empty()).then(|| report.stderr.clone()),
+        message: report.message.clone(),
     }
 }
 

@@ -1,25 +1,50 @@
 //! The `morecode` binary: `serve`, the CLI and the MCP server.
 
+mod commands;
+mod render;
+
 use std::io::Write;
 use std::net::IpAddr;
 use std::process::ExitCode;
 use std::sync::Arc;
 
 use clap::Parser;
+use clap::error::ErrorKind;
 use morecode::cli::{Cli, Command};
 use morecode_api::server::{self, Config};
 use morecode_judge::Judge;
 use morecode_judge::runtime::Runtime;
 use morecode_judge::sandbox::{Level, Sandbox};
+use serde_json::json;
 
 fn main() -> ExitCode {
-    match Cli::parse().command {
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) => {
+            let _ = error.print();
+            // clap's own code for a wrong argument, 2, here means a solution was rejected.
+            return match error.kind() {
+                ErrorKind::DisplayHelp | ErrorKind::DisplayVersion => ExitCode::SUCCESS,
+                _ => ExitCode::from(commands::FAILED),
+            };
+        }
+    };
+    let json = cli.json;
+    match cli.command {
         Some(Command::Serve {
             port,
             host,
             allow_remote,
         }) => serve(port, host, allow_remote),
-        Some(Command::Doctor) => doctor(),
+        Some(Command::Doctor) => doctor(json),
+        Some(command) => commands::execute(command, json).unwrap_or_else(|failure| {
+            if json {
+                eprintln!("{}", failure.to_json());
+            } else {
+                eprintln!("morecode: {failure}");
+            }
+            ExitCode::from(commands::FAILED)
+        }),
         None => ExitCode::SUCCESS,
     }
 }
@@ -62,10 +87,24 @@ fn start(port: u16, host: IpAddr, allow_remote: bool) -> Result<(), Box<dyn std:
 }
 
 /// A diagnostic rather than a feature, so it reads the sandbox directly instead of a route.
-fn doctor() -> ExitCode {
+fn doctor(json: bool) -> ExitCode {
     let sandbox = Sandbox::detect();
-    print!("{}", sandbox.detection());
-    if sandbox.detection().level() == Level::Degraded {
+    let detection = sandbox.detection();
+    let level = detection.level();
+    if json {
+        let level = match level {
+            Level::Full => "full",
+            Level::Container => "container",
+            Level::Degraded => "degraded",
+        };
+        commands::out(format_args!(
+            "{:#}\n",
+            json!({"level": level, "report": detection.to_string()})
+        ));
+    } else {
+        commands::out(detection);
+    }
+    if level == Level::Degraded {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS

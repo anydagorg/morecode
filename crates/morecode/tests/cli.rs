@@ -1,0 +1,704 @@
+//! Every command, as a process, against a server on a temporary data directory, which the first
+//! command starts.
+//!
+//! The server needs the bundled runtime. Without it those tests are skipped with the reason on
+//! stderr; `MORECODE_REQUIRE_SANDBOX` turns the skip into a failure, as in the judge's tests.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Output, Stdio};
+use std::sync::{Arc, Mutex};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use morecode_api::server::ServerInfo;
+use morecode_judge::runtime::Runtime;
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+const TWO_SUM: &str = "class Solution:
+    def twoSum(self, nums, target):
+        seen = {}
+        for i, x in enumerate(nums):
+            if target - x in seen:
+                return [seen[target - x], i]
+            seen[x] = i
+";
+
+/// Right only when the answer is the first two positions: not for the second example.
+const FIRST_TWO: &str = "class Solution:
+    def twoSum(self, nums, target):
+        return [0, 1]
+";
+
+const ASLEEP: &str = "import time
+class Solution:
+    def twoSum(self, nums, target):
+        time.sleep(15)
+";
+
+fn has_runtime() -> bool {
+    let found = Runtime::resolve();
+    if let Err(error) = &found {
+        assert!(
+            std::env::var_os("MORECODE_REQUIRE_SANDBOX").is_none_or(|v| v.is_empty()),
+            "{error}"
+        );
+        eprintln!("skipped: {error}");
+    }
+    found.is_ok()
+}
+
+/// A data directory, and whatever server a command started on it, stopped at the end.
+struct Home {
+    dir: TempDir,
+}
+
+impl Drop for Home {
+    fn drop(&mut self) {
+        let Some(info) = self.server() else { return };
+        // A stand-in server of a test is this very process.
+        if info.pid == std::process::id() {
+            return;
+        }
+        let _ = Command::new("kill")
+            .args(["-TERM", &info.pid.to_string()])
+            .status();
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.server().is_some() && Instant::now() < deadline {
+            thread::sleep(Duration::from_millis(20));
+        }
+    }
+}
+
+fn stdout(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+fn stderr(output: &Output) -> String {
+    String::from_utf8_lossy(&output.stderr).into_owned()
+}
+
+impl Home {
+    fn new() -> Self {
+        Self {
+            dir: TempDir::new().unwrap(),
+        }
+    }
+
+    fn path(&self) -> &Path {
+        self.dir.path()
+    }
+
+    fn server(&self) -> Option<ServerInfo> {
+        ServerInfo::read(self.path()).ok().flatten()
+    }
+
+    /// Writes `text` to a file of this home, for a command to read.
+    fn file(&self, name: &str, text: &str) -> String {
+        let path: PathBuf = self.path().join(name);
+        std::fs::write(&path, text).unwrap();
+        path.to_str().unwrap().to_owned()
+    }
+
+    fn command(&self, args: &[&str]) -> assert_cmd::Command {
+        let mut command = assert_cmd::Command::new(env!("CARGO_BIN_EXE_morecode"));
+        command
+            .env("MORECODE_HOME", self.path())
+            .args(args)
+            .timeout(Duration::from_secs(120));
+        command
+    }
+
+    fn output(&self, args: &[&str]) -> Output {
+        self.command(args).output().unwrap()
+    }
+
+    /// The stdout of a command that must exit with `code`.
+    fn exits(&self, code: i32, args: &[&str]) -> String {
+        let output = self.output(args);
+        assert_eq!(
+            output.status.code(),
+            Some(code),
+            "{args:?}\nstdout: {}\nstderr: {}",
+            stdout(&output),
+            stderr(&output)
+        );
+        stdout(&output)
+    }
+
+    fn ok(&self, args: &[&str]) -> String {
+        self.exits(0, args)
+    }
+
+    fn json(&self, args: &[&str]) -> Value {
+        let text = self.ok(&[args, &["--json"]].concat());
+        serde_json::from_str(&text).unwrap_or_else(|error| panic!("{error}: {text:?}"))
+    }
+
+    /// What a command that must fail says.
+    fn refused(&self, args: &[&str]) -> String {
+        let output = self.output(args);
+        assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
+        stderr(&output)
+    }
+}
+
+fn contains(text: &str, parts: &[&str]) {
+    for part in parts {
+        assert!(text.contains(part), "`{part}` is not in:\n{text}");
+    }
+}
+
+#[test]
+fn a_command_starts_the_server_and_the_next_one_finds_it() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    assert_eq!(home.server(), None);
+
+    let all = home.json(&["problems"]);
+    assert_eq!(all.as_array().unwrap().len(), 18);
+    let first = home.server().expect("a server was started");
+    home.ok(&["problems"]);
+    assert_eq!(home.server(), Some(first.clone()));
+
+    // A server that was killed leaves its server.json behind.
+    let killed = Command::new("kill")
+        .args(["-KILL", &first.pid.to_string()])
+        .status()
+        .unwrap();
+    assert!(killed.success());
+    while TcpStream::connect((first.host, first.port)).is_ok() {
+        thread::sleep(Duration::from_millis(10));
+    }
+    home.ok(&["problems"]);
+    let second = home.server().unwrap();
+    assert_ne!(second.pid, first.pid);
+}
+
+#[test]
+fn a_server_that_cannot_start_says_why() {
+    let home = Home::new();
+
+    let output = home
+        .command(&["problems"])
+        .env("MORECODE_PACKS", home.path().join("nowhere"))
+        .output()
+        .unwrap();
+
+    assert_eq!(output.status.code(), Some(1));
+    contains(
+        &stderr(&output),
+        &["cannot start the MoreCode server", "morecode:"],
+    );
+}
+
+#[test]
+fn problems_are_filtered_listed_and_shown() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+
+    // The plan's own words: the topic is written in any case.
+    let listed = home.ok(&[
+        "problems",
+        "--difficulty",
+        "medium",
+        "--topic",
+        "sliding window",
+    ]);
+    assert_eq!(listed, "  ·  longest-substring  Medium\n");
+    let found = home.json(&["problems", "two sum", "--difficulty", "EASY"]);
+    assert_eq!(found[0]["slug"], "two-sum");
+    assert_eq!(home.json(&["problems", "--status", "solved"]), json!([]));
+    assert_eq!(home.json(&["problems", "--topic", "no such"]), json!([]));
+    let by_title = home.json(&["problems", "--sort", "title"]);
+    assert_eq!(by_title.as_array().unwrap().len(), 18);
+
+    contains(&home.ok(&["star", "two-sum"]), &["starred two-sum"]);
+    assert_eq!(
+        home.ok(&["problems", "--starred"]),
+        "  ·  two-sum  Easy  ★\n"
+    );
+    assert_eq!(home.json(&["unstar", "two-sum"])["starred"], false);
+    contains(
+        &home.ok(&["problems", "--starred"]),
+        &["no problem matches"],
+    );
+
+    let shown = home.ok(&["show", "two-sum"]);
+    contains(
+        &shown,
+        &[
+            "Two Sum (two-sum)",
+            "Solution.twoSum(nums: list[int], target: int) -> list[int]",
+            "--hints",
+        ],
+    );
+    assert!(!shown.contains("Hint 1"), "{shown}");
+    contains(
+        &home.ok(&["show", "two-sum", "--hints", "--solution"]),
+        &["Hint 1"],
+    );
+    assert!(home.json(&["show", "two-sum"])["statement"].is_string());
+
+    contains(
+        &home.refused(&["show", "nope"]),
+        &["morecode: there is no problem `nope`"],
+    );
+    let refused: Value = serde_json::from_str(&home.refused(&["star", "nope", "--json"])).unwrap();
+    assert_eq!(refused["code"], "unknown_problem");
+}
+
+#[test]
+fn drafts_and_time_are_kept() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let starter = home.ok(&["draft", "get", "two-sum"]);
+    contains(&starter, &["class Solution"]);
+
+    // No newline is added to what `draft get` prints.
+    let file = home.file("draft.py", "x = 1");
+    contains(&home.ok(&["draft", "set", "two-sum", &file]), &["saved"]);
+    assert_eq!(home.ok(&["draft", "get", "two-sum"]), "x = 1");
+    home.command(&["draft", "set", "two-sum", "-"])
+        .write_stdin("y = 2\n")
+        .assert()
+        .success();
+    assert_eq!(home.json(&["draft", "get", "two-sum"])["code"], "y = 2\n");
+    home.ok(&["draft", "reset", "two-sum"]);
+    assert_eq!(home.ok(&["draft", "get", "two-sum"]), starter);
+    contains(
+        &home.refused(&["draft", "set", "two-sum", "/no/such/file"]),
+        &["cannot read /no/such/file"],
+    );
+
+    assert_eq!(home.ok(&["time", "show", "two-sum"]), "00:00\n");
+    assert_eq!(home.ok(&["time", "add", "two-sum", "75"]), "01:15\n");
+    assert_eq!(home.json(&["time", "show", "two-sum"])["seconds"], 75);
+    contains(&home.refused(&["time", "show", "nope"]), &["nope"]);
+}
+
+#[test]
+fn run_submit_history_and_cases_are_one_loop() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let wrong = home.file("wrong.py", FIRST_TWO);
+    let right = home.file("right.py", TWO_SUM);
+    contains(&home.ok(&["history"]), &["nothing run yet"]);
+    contains(
+        &home.refused(&["case", "keep", "two-sum", "1"]),
+        &["there is no run of `two-sum`"],
+    );
+
+    // A Run reports every case, and a failing one is still a success of the command.
+    let ran = home.output(&["run", "two-sum", &wrong]);
+    assert_eq!(ran.status.code(), Some(0), "{ran:?}");
+    contains(
+        &stdout(&ran),
+        &[
+            "  Wrong answer  2/3 cases",
+            "  case 2  nums = [1,3,4], target = 7   got [0,1]   expected [1,2]",
+            "  keep it: morecode case keep two-sum 2",
+        ],
+    );
+    // Each case as it ends, apart from the answer.
+    contains(
+        &stderr(&ran),
+        &["morecode cancel ", "✓ case 1", "✗ case 2", "✓ case 3"],
+    );
+
+    contains(
+        &home.refused(&["case", "keep", "two-sum", "1"]),
+        &["case 1 of run #1 passed"],
+    );
+    contains(
+        &home.refused(&["case", "keep", "two-sum", "9"]),
+        &["run #1 has no case 9"],
+    );
+    assert_eq!(
+        home.ok(&["case", "keep", "two-sum", "2"]),
+        "kept as case #1\n"
+    );
+    let added = home.json(&[
+        "case",
+        "add",
+        "two-sum",
+        "--input",
+        "[[5, 5], 10]",
+        "--expected",
+        "[0, 1]",
+    ]);
+    assert_eq!(added["origin"], "typed");
+    contains(
+        &home.ok(&["case", "list", "two-sum"]),
+        &[
+            "#1  nums = [1,3,4], target = 7  expects [1,2]  kept",
+            "#2  nums = [5,5], target = 10",
+        ],
+    );
+    contains(
+        &home.refused(&["case", "add", "two-sum", "--input", "7"]),
+        &["JSON array"],
+    );
+    contains(
+        &home.refused(&["case", "add", "two-sum", "--input", "["]),
+        &["--input is not valid JSON"],
+    );
+    contains(
+        &home.refused(&["case", "add", "two-sum", "--input", "[1]"]),
+        &["morecode:"],
+    );
+    contains(&home.ok(&["case", "rm", "two-sum", "2"]), &["deleted"]);
+    contains(&home.refused(&["case", "rm", "two-sum", "2"]), &["2"]);
+    assert_eq!(
+        home.json(&["case", "list", "two-sum"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Run now includes the user's case; a submission that fails is exit code 2.
+    contains(
+        &home.ok(&["run", "two-sum", &wrong]),
+        &["2/4 cases", "case 4 (yours)"],
+    );
+    let rejected = home.exits(2, &["submit", "two-sum", &wrong]);
+    contains(&rejected, &["Wrong answer", "keep it:"]);
+
+    home.ok(&["time", "add", "two-sum", "1122"]);
+    let accepted = home.output(&["submit", "two-sum", &right]);
+    assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
+    contains(&stdout(&accepted), &["  Accepted  ", "solved in 18:42"]);
+    contains(&stderr(&accepted), &["✓ case 1"]);
+
+    let judged = home.json(&["submit", "two-sum", &right]);
+    assert_eq!(judged["finished"]["verdict"], "accepted");
+    let total = judged["total"].as_u64().unwrap() as usize;
+    assert_eq!(judged["cases"].as_array().unwrap().len(), total);
+    let quiet = home.output(&["run", "two-sum", &right, "--json"]);
+    assert_eq!(
+        stderr(&quiet),
+        "",
+        "--json prints nothing beside the answer"
+    );
+
+    let history = home.ok(&["history", "two-sum"]);
+    contains(
+        &history,
+        &[
+            "#6  two-sum  run     Accepted",
+            "#1  two-sum  run",
+            "just now",
+        ],
+    );
+    let newest = home.json(&["history", "--limit", "2"]);
+    assert_eq!(newest.as_array().unwrap().len(), 2);
+    assert_eq!(newest[1]["mode"], "submit");
+    contains(
+        &home.ok(&["history", "--id", "1"]),
+        &["#1  two-sum", "case 2  nums = [1,3,4]", "return [0, 1]"],
+    );
+    assert_eq!(home.json(&["history", "--id", "1"])["code"], FIRST_TWO);
+    contains(&home.refused(&["history", "--id", "99"]), &["99"]);
+    contains(&home.refused(&["history", "nope"]), &["nope"]);
+
+    contains(
+        &home.ok(&["progress"]),
+        &["1 solved · 0 attempted · 17 not started", "✓  two-sum"],
+    );
+    assert_eq!(home.json(&["progress"])["solved"], 1);
+
+    let broken = home.file("broken.py", "def f(:\n");
+    contains(
+        &home.exits(2, &["submit", "two-sum", &broken]),
+        &["Syntax error", "on line 1"],
+    );
+    contains(
+        &home.refused(&["submit", "nope", &right]),
+        &["there is no problem `nope`"],
+    );
+}
+
+#[test]
+fn a_run_is_cancelled_from_another_terminal() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let asleep = home.file("asleep.py", ASLEEP);
+
+    let mut finished = String::new();
+    for (command, exit) in [("submit", 2), ("run", 1)] {
+        let mut going = Command::new(env!("CARGO_BIN_EXE_morecode"))
+            .env("MORECODE_HOME", home.path())
+            .args([command, "two-sum", &asleep])
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let mut said = BufReader::new(going.stderr.take().unwrap());
+        let mut first = String::new();
+        said.read_line(&mut first).unwrap();
+        // The server numbers its jobs; take the id as the command gives it.
+        let id = first.split_whitespace().nth(1).unwrap().to_owned();
+        assert_eq!(first, format!("run {id} (morecode cancel {id} stops it)\n"));
+
+        let started = Instant::now();
+        assert_eq!(home.ok(&["cancel", &id]), format!("cancelled run {id}\n"));
+        // Read to the end first, so the command never waits for a full pipe.
+        said.read_to_string(&mut String::new()).unwrap();
+        let output = going.wait_with_output().unwrap();
+        assert!(started.elapsed() < Duration::from_secs(10));
+        assert_eq!(output.status.code(), Some(exit), "{command}");
+        contains(&stdout(&output), &["Cancelled"]);
+        finished = id;
+    }
+
+    contains(&home.refused(&["cancel", &finished]), &["already finished"]);
+    contains(
+        &home.refused(&["cancel", "999"]),
+        &["there is no run `999`"],
+    );
+}
+
+#[test]
+fn settings_and_the_machine() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+
+    contains(
+        &home.ok(&["config", "get"]),
+        &["theme", "system", "workers", "memory_budget_mb"],
+    );
+    assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
+    assert_eq!(home.ok(&["config", "set", "workers", "1"]), "workers = 1\n");
+    assert_eq!(home.json(&["config", "get", "workers"]), 1);
+    assert_eq!(
+        home.json(&["config", "set", "theme", "paper"])["theme"],
+        "paper"
+    );
+    // The server holds the limits, and its message says what they are.
+    contains(
+        &home.refused(&["config", "set", "workers", "100000"]),
+        &["workers must be from 1 to"],
+    );
+    contains(
+        &home.refused(&["config", "set", "nonsense", "1"]),
+        &["nonsense"],
+    );
+    contains(
+        &home.refused(&["config", "get", "nonsense"]),
+        &["there is no setting `nonsense`"],
+    );
+
+    contains(&home.ok(&["machine"]), &["cores", "workers 1", "sandbox: "]);
+    assert!(home.json(&["machine"])["cores"].as_u64().unwrap() >= 1);
+}
+
+#[test]
+fn a_new_problem_and_checking_a_pack() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+
+    let created = home.ok(&[
+        "new",
+        "my-sum",
+        "--title",
+        "My Sum",
+        "--difficulty",
+        "hard",
+        "--topic",
+        "Math",
+    ]);
+    contains(
+        &created,
+        &["created my-sum in ", "packs/local/problems/my-sum"],
+    );
+    contains(
+        &home.ok(&["show", "my-sum"]),
+        &["My Sum (my-sum)", "Hard · Math"],
+    );
+    contains(
+        &home.refused(&["new", "two-sum"]),
+        &["there already is a problem `two-sum`"],
+    );
+
+    // Relative to where the command is typed, not to where the server runs.
+    home.command(&["pack", "check", "packs/local"])
+        .current_dir(home.path())
+        .assert()
+        .success();
+    let report = home.json(&[
+        "pack",
+        "check",
+        home.path().join("packs/local").to_str().unwrap(),
+    ]);
+    assert_eq!(report["valid"], true);
+
+    std::fs::create_dir(home.path().join("empty")).unwrap();
+    let empty = home.path().join("empty");
+    let bad = home.exits(1, &["pack", "check", empty.to_str().unwrap()]);
+    contains(&bad, &["is not a valid pack", "pack.toml"]);
+    contains(
+        &home.refused(&["pack", "check", "/no/such/pack"]),
+        &["is not a directory"],
+    );
+}
+
+/// `lint`, `fmt` and `calibrate` against the real server: whether or not it can do them yet, the
+/// command either succeeds or passes its refusal on.
+#[test]
+fn lint_fmt_and_calibrate_reach_the_server() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let file = home.file("code.py", "x = 1\n");
+
+    for args in [&["lint", &file][..], &["fmt", &file], &["calibrate"]] {
+        let output = home.output(args);
+        let said = stderr(&output);
+        match output.status.code() {
+            Some(0) => {}
+            Some(1) => assert!(said.starts_with("morecode: "), "{args:?}: {said}"),
+            other => panic!("{args:?} exited {other:?}: {said}"),
+        }
+    }
+}
+
+/// A server that answers each route with what a test gives, and remembers what it was sent.
+struct StandIn {
+    home: Home,
+    requests: Arc<Mutex<Vec<String>>>,
+}
+
+fn stand_in(answers: fn(&str) -> Value) -> StandIn {
+    let home = Home::new();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let info = ServerInfo {
+        host: "127.0.0.1".parse().unwrap(),
+        port: listener.local_addr().unwrap().port(),
+        pid: std::process::id(),
+        token: "stand-in-token".to_owned(),
+    };
+    home.file("server.json", &serde_json::to_string(&info).unwrap());
+    let requests = Arc::new(Mutex::new(Vec::new()));
+    let seen = Arc::clone(&requests);
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let mut reader = BufReader::new(stream.unwrap());
+            let mut head = String::new();
+            while !head.ends_with("\r\n\r\n") {
+                if reader.read_line(&mut head).unwrap() == 0 {
+                    break;
+                }
+            }
+            let length = head
+                .to_lowercase()
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:").map(str::to_owned))
+                .map_or(0, |value| value.trim().parse().unwrap());
+            let mut body = vec![0; length];
+            reader.read_exact(&mut body).unwrap();
+            let route = head.split(" HTTP/").next().unwrap().to_owned();
+            let answer = answers(&route).to_string();
+            seen.lock()
+                .unwrap()
+                .push(format!("{head}{}", String::from_utf8(body).unwrap()));
+            let _ = write!(
+                reader.get_mut(),
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+                 Connection: close\r\n\r\n{answer}",
+                answer.len()
+            );
+        }
+    });
+    StandIn { home, requests }
+}
+
+#[test]
+fn lint_fmt_and_calibrate_send_the_code_and_show_the_answer() {
+    let stand = stand_in(|route| match route {
+        "POST /api/lint" => json!({"diagnostics": [
+            {"code": "F401", "message": "`os` imported but unused", "location": {"row": 1, "column": 8}},
+        ]}),
+        "POST /api/format" => json!({"code": "x = 1\n"}),
+        _ => Value::Null,
+    });
+    let home = &stand.home;
+    let file = home.file("code.py", "x=1\n");
+
+    assert_eq!(
+        home.ok(&["lint", &file]),
+        "  1:8  F401  `os` imported but unused\n"
+    );
+    // Printed, and the file is left alone until `--write`.
+    assert_eq!(home.ok(&["fmt", &file]), "x = 1\n");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "x=1\n");
+    contains(&home.ok(&["fmt", &file, "--write"]), &["formatted "]);
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), "x = 1\n");
+    contains(&home.ok(&["calibrate"]), &["calibrating"]);
+
+    let requests = stand.requests.lock().unwrap();
+    let lint = requests
+        .iter()
+        .find(|request| request.starts_with("POST /api/lint "))
+        .unwrap();
+    contains(
+        &lint.to_lowercase(),
+        &["authorization: bearer stand-in-token"],
+    );
+    contains(lint, &[r#"{"code":"x=1\n"}"#]);
+    assert!(
+        requests
+            .iter()
+            .any(|request| request.starts_with("POST /api/machine/calibration "))
+    );
+}
+
+#[test]
+fn a_proxy_in_the_environment_never_sees_the_token() {
+    let stand = stand_in(|_| json!([]));
+
+    stand
+        .home
+        .command(&["history"])
+        .env("http_proxy", "http://127.0.0.1:1")
+        .env("HTTP_PROXY", "http://127.0.0.1:1")
+        .env("ALL_PROXY", "http://127.0.0.1:1")
+        .assert()
+        .success();
+}
+
+#[test]
+fn a_wrong_command_line_is_exit_code_1_and_help_is_0() {
+    let home = Home::new();
+
+    for args in [
+        &["bogus"][..],
+        &["submit"],
+        &["case", "keep", "two-sum", "0"],
+        &["problems", "--difficulty", "trivial"],
+        &["history", "two-sum", "--id", "1"],
+    ] {
+        home.exits(1, args);
+    }
+    contains(&home.ok(&["--help"]), &["problems", "submit", "Exit codes"]);
+    home.ok(&["case", "--help"]);
+    // None of these started a server.
+    assert_eq!(home.server(), None);
+}

@@ -11,13 +11,13 @@ use std::time::{Duration, Instant};
 
 use morecode_core::catalog::PackDirs;
 use morecode_core::resources::Machine;
-use morecode_core::store::DataDir;
+use morecode_core::store::{Clock, DataDir, SystemClock};
 use morecode_judge::Judge;
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 use tokio::signal::unix::{SignalKind, signal};
 
-use crate::{AppState, Token, router};
+use crate::{AppState, Token, backups, router};
 
 /// The file in the data directory that says how to reach the running server.
 pub const SERVER_FILE: &str = "server.json";
@@ -174,12 +174,41 @@ fn claim(data: &Path) -> Result<File, ServeError> {
     }
 }
 
+/// The time the server goes by. Tests give it a clock they move.
+#[derive(Clone)]
+pub struct Timing {
+    /// The store's clock.
+    pub clock: Arc<dyn Clock>,
+    /// How often the server checks that today's backup exists.
+    pub backup_check: Duration,
+}
+
+impl Default for Timing {
+    /// The system's clock, checked hourly.
+    fn default() -> Self {
+        Self {
+            clock: Arc::new(SystemClock),
+            backup_check: Duration::from_secs(60 * 60),
+        }
+    }
+}
+
 /// Serves until `SIGINT` or `SIGTERM`. `ready` is called once, when requests can be made.
 ///
 /// Blocks, running its own async runtime.
 pub fn serve(
     config: Config,
     judge: Arc<Judge>,
+    ready: impl FnOnce(&ServerInfo),
+) -> Result<(), ServeError> {
+    serve_with(config, judge, Timing::default(), ready)
+}
+
+/// [`serve`] by the given [`Timing`].
+pub fn serve_with(
+    config: Config,
+    judge: Arc<Judge>,
+    timing: Timing,
     ready: impl FnOnce(&ServerInfo),
 ) -> Result<(), ServeError> {
     if !config.host.is_loopback() && !config.allow_remote {
@@ -194,7 +223,8 @@ pub fn serve(
     // Taken before the store is opened: a second server touches nothing.
     let _lock = claim(&config.data)?;
     let packs = PackDirs::resolve(&data)?;
-    let state = AppState::new(data, packs, Machine::detect(), judge)?;
+    let state = AppState::with_clock(data, packs, Machine::detect(), judge, timing.clock)?;
+    backups::log_opened(state.open_report());
     for left_out in state.diagnostics() {
         eprintln!("morecode: left out of the catalog: {left_out}");
     }
@@ -202,7 +232,7 @@ pub fn serve(
     // Queued before any request is taken, so that no run starts ahead of it.
     state.calibrate_if_needed();
 
-    let done = runtime.block_on(run(&config, state, token, ready));
+    let done = runtime.block_on(run(&config, state, token, timing.backup_check, ready));
     // Whatever still runs on the blocking pool must not hold the process open.
     runtime.shutdown_timeout(GRACE);
     done
@@ -212,6 +242,7 @@ async fn run(
     config: &Config,
     state: AppState,
     token: Token,
+    backup_check: Duration,
     ready: impl FnOnce(&ServerInfo),
 ) -> Result<(), ServeError> {
     let mut interrupt = signal(SignalKind::interrupt()).map_err(io_error("listen for Ctrl-C"))?;
@@ -244,12 +275,16 @@ async fn run(
         let _ = stopping.wait_for(|stop| *stop).await;
     });
     let server = tokio::spawn(server.into_future());
+    // Beside the server, so a large database does not delay it. A copy being written when the
+    // server stops has until `GRACE` to finish.
+    let backups = tokio::spawn(backups::keep(state.clone(), backup_check));
     ready(&info);
 
     tokio::select! {
         _ = interrupt.recv() => {}
         _ = terminate.recv() => {}
     }
+    backups.abort();
     // Removed first, so no client is sent to a server that is on its way out.
     let _ = fs::remove_file(ServerInfo::path(&config.data));
     // Cancelling the runs ends their event streams, which would otherwise hold connections open.

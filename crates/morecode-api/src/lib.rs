@@ -4,6 +4,7 @@
 //! See `docs/architecture/api.md`.
 
 mod auth;
+mod backups;
 mod calibration;
 mod error;
 mod events;
