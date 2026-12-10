@@ -213,8 +213,11 @@ pub struct Param {
 
 /// How an output is compared with the expected value. Written as a `[checker]` table whose `kind`
 /// is one of `exact`, `unordered`, `unordered-nested`, `float`, `in-place` or `custom`.
+///
+/// Each kind takes only its own keys: `tolerance` and `relative` belong to `float`, `arg` to
+/// `in-place`, and any other key is an error.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "kebab-case", try_from = "RawChecker")]
 pub enum Checker {
     /// Equal as JSON values.
     #[default]
@@ -226,11 +229,9 @@ pub enum Checker {
     /// Floats equal within a tolerance, everything else exact.
     Float {
         /// The allowed difference. Defaults to `1e-5`.
-        #[serde(default = "default_tolerance")]
         tolerance: f64,
         /// `false` (default): `|output - expected| <= tolerance`.
         /// `true`: `|output - expected| <= tolerance * |expected|`.
-        #[serde(default)]
         relative: bool,
     },
     /// The method returns `None`; the named argument, after the call, is compared exactly with
@@ -257,12 +258,67 @@ impl Checker {
     }
 }
 
+/// A `[checker]` table as written, before its keys are matched to its kind. Serde's
+/// `deny_unknown_fields` does not reach the unit variants of an internally tagged enum, so
+/// [`Checker`] is read through this flat struct instead.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawChecker {
+    kind: String,
+    tolerance: Option<f64>,
+    relative: Option<bool>,
+    arg: Option<String>,
+}
+
+impl TryFrom<RawChecker> for Checker {
+    type Error = String;
+
+    fn try_from(raw: RawChecker) -> Result<Self, Self::Error> {
+        let RawChecker {
+            kind,
+            tolerance,
+            relative,
+            arg,
+        } = raw;
+        let checker = match kind.as_str() {
+            "exact" => Checker::Exact,
+            "unordered" => Checker::Unordered,
+            "unordered-nested" => Checker::UnorderedNested,
+            "float" => Checker::Float {
+                tolerance: tolerance.unwrap_or(DEFAULT_TOLERANCE),
+                relative: relative.unwrap_or(false),
+            },
+            "in-place" => Checker::InPlace {
+                arg: arg
+                    .clone()
+                    .ok_or("checker `in-place` needs `arg`, the parameter it changes")?,
+            },
+            "custom" => Checker::Custom,
+            other => {
+                return Err(format!(
+                    "unknown checker kind `{other}` (expected exact, unordered, \
+                     unordered-nested, float, in-place or custom)"
+                ));
+            }
+        };
+        let stray = [
+            ("tolerance", tolerance.is_some(), "float"),
+            ("relative", relative.is_some(), "float"),
+            ("arg", arg.is_some(), "in-place"),
+        ]
+        .into_iter()
+        .find(|&(_, present, owner)| present && owner != kind);
+        match stray {
+            Some((key, _, owner)) => Err(format!(
+                "checker `{kind}` takes no `{key}` (only `{owner}` does)"
+            )),
+            None => Ok(checker),
+        }
+    }
+}
+
 /// The tolerance of the `float` checker when `meta.toml` gives none.
 pub const DEFAULT_TOLERANCE: f64 = 1e-5;
-
-fn default_tolerance() -> f64 {
-    DEFAULT_TOLERANCE
-}
 
 /// Time and memory limits for one run.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -368,6 +424,66 @@ kind = "unordered"
         );
         let err = Meta::parse(&format!("{TWO_SUM}\n[limits]\ntime = 2\n")).unwrap_err();
         assert!(err.message().contains("unknown field `time`"), "{err}");
+    }
+
+    #[test]
+    fn every_checker_kind_refuses_a_key_it_does_not_take() {
+        for (checker, wanted) in [
+            (
+                "kind = \"exact\"\ntolerance = 0.5",
+                "checker `exact` takes no `tolerance`",
+            ),
+            ("kind = \"unordered\"\nbogus = 1", "unknown field `bogus`"),
+            (
+                "kind = \"unordered-nested\"\nrelative = true",
+                "checker `unordered-nested` takes no `relative`",
+            ),
+            (
+                "kind = \"float\"\narg = \"nums\"",
+                "checker `float` takes no `arg`",
+            ),
+            (
+                "kind = \"in-place\"\narg = \"nums\"\ntolerance = 1.0",
+                "checker `in-place` takes no `tolerance`",
+            ),
+            (
+                "kind = \"custom\"\narg = \"nums\"",
+                "checker `custom` takes no `arg`",
+            ),
+            ("kind = \"in-place\"", "checker `in-place` needs `arg`"),
+            ("kind = \"fuzzy\"", "unknown checker kind `fuzzy`"),
+        ] {
+            let text = TWO_SUM.replace("kind = \"unordered\"", checker);
+            let err = Meta::parse(&text).unwrap_err();
+            assert!(err.message().contains(wanted), "{checker:?}: {err}");
+        }
+        // Each kind still reads with its own keys.
+        let text = TWO_SUM.replace(
+            "kind = \"unordered\"",
+            "kind = \"float\"\ntolerance = 0.5\nrelative = true",
+        );
+        assert_eq!(
+            Meta::parse(&text).unwrap().checker,
+            Checker::Float {
+                tolerance: 0.5,
+                relative: true
+            }
+        );
+    }
+
+    #[test]
+    fn custom_allows_any_return_including_none() {
+        for returns in ["None", "int", "list[list[str]]", "TreeNode"] {
+            let text = TWO_SUM
+                .replace("kind = \"unordered\"", "kind = \"custom\"")
+                .replace(
+                    "returns = \"list[int]\"",
+                    &format!("returns = \"{returns}\""),
+                );
+            let meta = Meta::parse(&text).unwrap();
+            assert!(meta.errors().is_empty(), "{returns}: {:?}", meta.errors());
+            assert_eq!(meta.expected_type(), None);
+        }
     }
 
     #[test]
