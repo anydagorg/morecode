@@ -1,0 +1,12 @@
+title = "Kth Smallest Element in a BST"
+difficulty = "Medium"
+topics = ["Trees"]
+video = "https://www.youtube.com/watch?v=5LUXSvjmGCw"
+
+[signature]
+method = "kthSmallest"
+returns = "int"
+params = [
+  { name = "root", type = "TreeNode" },
+  { name = "k", type = "int" },
+]

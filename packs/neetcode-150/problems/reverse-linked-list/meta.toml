@@ -1,0 +1,11 @@
+title = "Reverse Linked List"
+difficulty = "Easy"
+topics = ["Linked List"]
+video = "https://www.youtube.com/watch?v=G0_I-ZF0S38"
+
+[signature]
+method = "reverseList"
+returns = "ListNode"
+params = [
+  { name = "head", type = "ListNode" },
+]
