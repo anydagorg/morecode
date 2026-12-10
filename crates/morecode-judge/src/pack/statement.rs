@@ -151,9 +151,42 @@ pub fn defines_method(source: &str, class: &str, method: &str) -> Result<(), Str
     Ok(())
 }
 
+/// Whether `check.py` defines `expected(args, after, returned)`, which derives a case's expected
+/// value from the reference solution's call. A text check only: a line starting, unindented, with
+/// `def expected(`. A function bound any other way (assigned, imported, indented) is not seen.
+pub fn defines_expected(script: &str) -> bool {
+    strip_bom(script).lines().any(|line| {
+        line.strip_prefix("def")
+            .filter(|rest| rest.starts_with([' ', '\t']))
+            .and_then(|rest| rest.trim_start().strip_prefix("expected"))
+            .is_some_and(|rest| rest.trim_start().starts_with('('))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn expected_is_found_by_text_at_the_top_level_only() {
+        for script in [
+            "def expected(args, after, returned):\n    return 1\n",
+            "x = 1\ndef  expected (a, b, c): return 1\n",
+            "\u{feff}def expected(a, b, c): return 1\r\n",
+        ] {
+            assert!(defines_expected(script), "{script:?}");
+        }
+        for script in [
+            "def check(args, after, returned, expected):\n    return None\n",
+            "    def expected(a, b, c): return 1\n",
+            "def expected_value(a, b, c): return 1\n",
+            "defexpected(a, b, c)\n",
+            "# def expected(a, b, c)\n",
+            "expected = len\n",
+        ] {
+            assert!(!defines_expected(script), "{script:?}");
+        }
+    }
 
     #[test]
     fn hints_split_on_numbered_headings() {

@@ -502,6 +502,47 @@ fn a_case_that_does_not_fit_the_signature_is_refused_at_the_door() {
 }
 
 #[test]
+fn a_custom_checker_without_expected_refuses_a_case_without_one() {
+    let world = World::new();
+    let slug = "remove-duplicates-from-sorted-array";
+    let args = [json!([1, 1])];
+
+    // The starter's check.py derives it, so the case is taken and run without one.
+    let derives = starter(slug);
+    let id = progress::add_case(&world.store, &derives, &args, None).unwrap();
+
+    let mut cannot = derives.clone();
+    cannot.check = Some("def check(args, after, returned, expected):\n    return None\n".into());
+    let reason = format!(
+        "expected: the custom checker of `{slug}` needs one, as its check.py has no `expected` \
+         to derive it"
+    );
+    let refused = |result: Result<i64, CaseError>| match result {
+        Err(CaseError::Invalid(reasons)) => assert_eq!(reasons, [reason.as_str()]),
+        other => panic!("not refused: {other:?}"),
+    };
+    refused(progress::add_case(&world.store, &cannot, &args, None));
+
+    // A failing case recorded without an expected value cannot be kept either.
+    let recorded = progress::record_submission(
+        &world.store,
+        &submission(slug, Mode::Run, "internal_error", None),
+        &[case("internal_error", Some("[[1,1]]"), None)],
+    )
+    .unwrap();
+    refused(progress::keep_case(&world.store, &cannot, recorded.id, 0));
+
+    // The case added while the pack could derive one is not run once it cannot.
+    let run = progress::run_cases(&world.store, &cannot).unwrap();
+    assert_eq!(run.skipped.len(), 1);
+    assert_eq!((run.skipped[0].id, &run.skipped[0].reason), (id, &reason));
+    assert_eq!(progress::custom_cases(&world.store, slug).unwrap().len(), 1);
+
+    // With a value of its own, it is taken.
+    progress::add_case(&world.store, &cannot, &args, Some(&json!([1]))).unwrap();
+}
+
+#[test]
 fn cases_are_stored_in_canonical_form() {
     let world = World::new();
     let stored = |slug: &str, args: &[Json], expected: Json| -> (String, Option<String>) {

@@ -13,7 +13,8 @@
 //!   and that case, with its input, output and expected value, is the last one reported.
 //!
 //! A case without an expected value (a custom case the user gave none) gets one from the
-//! problem's reference solution, run first in the sandbox with the same limits. Time limits are
+//! problem's reference solution, run first in the sandbox with the same limits; under the `custom`
+//! checker, `check.py`'s `expected` makes it from the reference's call. Time limits are
 //! taken as given; calibrating them is not this module's job. The rules, the verdicts and the
 //! state machine are in `docs/architecture/judge.md`, "Pipeline".
 
@@ -50,13 +51,14 @@ const PROCESS_OUTPUT_KEPT: usize = 64 << 10;
 /// uses the whole value; only what is sent on is cut.
 pub const REPORTED_KEPT: usize = 64 << 10;
 
-/// The limits a `check.py` run gets. It judges one case and should be quick.
+/// The limits a `check.py` run gets. It judges one case, or derives its expected value, and should
+/// be quick. `output` bounds what an `expected` can return.
 fn check_limits() -> sandbox::Limits {
     sandbox::Limits {
         memory: 256 << 20,
         cpu_time: Duration::from_secs(5),
         wall_time: Duration::from_secs(10),
-        output: 1 << 20,
+        output: 16 << 20,
         ..sandbox::Limits::default()
     }
 }
@@ -694,10 +696,15 @@ impl Judge {
                 prepared[i].missing = Some(format!("this case has no expected value: {why}"));
             }
         };
-        if matches!(problem.meta.checker, Checker::Custom) {
+        // `progress` refuses such a case when it is added; a caller that did not is told here.
+        if !problem.derives_expected() {
             fill(
                 &mut prepared,
-                "this problem's own checker needs one, and the reference solution cannot give it",
+                &format!(
+                    "the custom checker of `{}` needs one: its check.py has no `expected` to \
+                     derive it",
+                    problem.slug
+                ),
             );
             return prepared;
         }
@@ -748,49 +755,37 @@ impl Judge {
             );
             return prepared;
         }
-        let in_place = match &problem.meta.checker {
-            Checker::InPlace { arg } => problem
-                .meta
-                .signature
-                .params
-                .iter()
-                .position(|p| &p.name == arg),
-            _ => None,
+        let runner = SandboxRunner {
+            judge: self,
+            cores: control.cores,
+            cancel: control.cancel,
         };
         for (k, &i) in wanting.iter().enumerate() {
             let target = &mut prepared[i];
-            match report.cases.get(k).map(|case| &case.outcome) {
+            let answer = match report.cases.get(k).map(|case| &case.outcome) {
+                // Deriving starts a process per case under `custom`: none after a cancel.
+                _ if control.cancel.is_cancelled() => Err("the run was cancelled".to_owned()),
                 Some(harness::Outcome::Ok { output, after }) => {
-                    let expected = match in_place {
-                        Some(arg) => after.as_ref().and_then(|after| after.get(arg)),
-                        None => Some(output),
-                    };
-                    match expected {
-                        Some(expected) => {
-                            target.case.expected = expected.clone();
-                            target.missing = None;
-                        }
-                        None => {
-                            target.missing = Some(
-                                "this case has no expected value: the reference solution's \
-                                 argument after the call was not reported"
-                                    .to_owned(),
-                            );
-                        }
-                    }
+                    let after = after.as_deref().unwrap_or_default();
+                    let observed = Observed { output, after };
+                    expected_of(problem, &target.case.args, observed, &runner)
                 }
-                Some(harness::Outcome::Exception(error)) => {
-                    target.missing = Some(format!(
-                        "this case has no expected value: the reference solution raised {}: {}",
-                        error.type_name, error.message
-                    ));
+                Some(harness::Outcome::Exception(error)) => Err(format!(
+                    "the reference solution raised {}: {}",
+                    error.type_name, error.message
+                )),
+                None => Err(format!(
+                    "the reference solution did not finish it ({})",
+                    describe(outcome.ending)
+                )),
+            };
+            match answer {
+                Ok(expected) => {
+                    target.case.expected = expected;
+                    target.missing = None;
                 }
-                None => {
-                    target.missing = Some(format!(
-                        "this case has no expected value: the reference solution did not finish \
-                         it ({})",
-                        describe(outcome.ending)
-                    ));
+                Err(why) => {
+                    target.missing = Some(format!("this case has no expected value: {why}"));
                 }
             }
         }
@@ -815,6 +810,32 @@ impl Judge {
             job = job.file(BoxFile::new(name, contents).expect("the harness's names are plain"));
         }
         job
+    }
+}
+
+/// The expected value of a case, from the reference solution's call on its `args`: what it
+/// returned, under `in-place` the named argument after the call, under `custom` what `check.py`'s
+/// `expected` makes of the call.
+fn expected_of(
+    problem: &Problem,
+    args: &[Json],
+    observed: Observed<'_>,
+    runner: &dyn CheckRunner,
+) -> Result<Json, String> {
+    match &problem.meta.checker {
+        Checker::Custom => check::derive_expected(problem, args, observed, runner)
+            .map_err(|error| format!("`expected` of `{}`'s checker: {error}", problem.slug)),
+        Checker::InPlace { arg } => problem
+            .meta
+            .signature
+            .params
+            .iter()
+            .position(|p| &p.name == arg)
+            .and_then(|i| observed.after.get(i).cloned())
+            .ok_or_else(|| {
+                "the reference solution's argument after the call was not reported".to_owned()
+            }),
+        _ => Ok(observed.output.clone()),
     }
 }
 

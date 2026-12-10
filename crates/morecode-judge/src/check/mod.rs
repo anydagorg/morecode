@@ -46,7 +46,7 @@ pub enum CheckError {
     /// The problem or the report does not fit the checker, such as an `in-place` argument the
     /// harness did not report.
     Unjudgeable(String),
-    /// `check.py` raised, returned something other than `None` or a `str`, or did not finish.
+    /// `check.py` raised, returned something its function may not, or did not finish.
     Script(String),
     /// The runner could not run `check.py`.
     Runner(io::Error),
@@ -117,4 +117,23 @@ pub fn check(
         }
     };
     Ok(reason.map_or(Verdict::Pass, Verdict::Fail))
+}
+
+/// The expected value a `custom` problem's `check.py` derives, with its `expected` function, from
+/// a call of the reference solution: `args` before the call, `observed` what the call did.
+///
+/// [`Problem::derives_expected`] says whether the problem has one; the other checkers compare with
+/// the reference's answer itself and need none, so this is [`CheckError::Unjudgeable`] for them.
+pub fn derive_expected(
+    problem: &Problem,
+    args: &[Json],
+    observed: Observed<'_>,
+    runner: &dyn CheckRunner,
+) -> Result<Json, CheckError> {
+    match (&problem.meta.checker, problem.check.as_deref()) {
+        (Checker::Custom, Some(script)) => custom::derive(script, args, observed, runner),
+        _ => Err(CheckError::Unjudgeable(
+            "the problem has no check.py to derive it".to_owned(),
+        )),
+    }
 }
