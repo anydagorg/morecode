@@ -57,6 +57,10 @@ interpret them. `Store::problems()` lists problems in display order: by pack, th
 (the order of the pack's optional `problems = [...]` list in `pack.toml`, #3), then slug. Which
 settings exist, and their limits (D8), belong to the settings feature.
 
+`Store::submissions(slug, limit)` lists history **newest first**, of one problem or of all, at most
+`limit` rows (the newest). One problem's history reads `submissions_by_slug` and all of it reads
+the id, so neither scans nor sorts; a test checks both query plans.
+
 ### Opening
 
 `Store::open(dir)` (or `Store::open_with_clock(dir, clock)`), in this order:

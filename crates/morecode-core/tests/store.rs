@@ -148,7 +148,7 @@ struct UserData {
 }
 
 fn user_data(store: &Store) -> UserData {
-    let submissions = store.submissions(None).unwrap();
+    let submissions = store.submissions(None, None).unwrap();
     let cases = submissions
         .iter()
         .map(|s| store.submission_cases(s.id).unwrap())
@@ -363,12 +363,40 @@ fn submissions_record_the_clock_and_their_cases_in_order() {
     assert_eq!(store.submission(second + 1).unwrap(), None);
 
     let only_b: Vec<i64> = store
-        .submissions(Some("b"))
+        .submissions(Some("b"), None)
         .unwrap()
         .iter()
         .map(|s| s.id)
         .collect();
     assert_eq!(only_b, vec![second]);
+}
+
+#[test]
+fn history_is_newest_first_and_can_be_limited() {
+    let (_tmp, _clock, store) = fresh();
+    let ids: Vec<i64> = ["a", "b", "a", "a", "b"]
+        .iter()
+        .map(|slug| {
+            store
+                .insert_submission(&submission(slug, "accepted"), &[])
+                .unwrap()
+        })
+        .collect();
+    let read = |slug, limit| -> Vec<i64> {
+        store
+            .submissions(slug, limit)
+            .unwrap()
+            .iter()
+            .map(|s| s.id)
+            .collect()
+    };
+    assert_eq!(read(None, None), [ids[4], ids[3], ids[2], ids[1], ids[0]]);
+    assert_eq!(read(None, Some(2)), [ids[4], ids[3]]);
+    assert_eq!(read(Some("a"), None), [ids[3], ids[2], ids[0]]);
+    assert_eq!(read(Some("a"), Some(2)), [ids[3], ids[2]]);
+    assert_eq!(read(Some("b"), Some(10)), [ids[4], ids[1]]);
+    assert_eq!(read(Some("a"), Some(0)), Vec::<i64>::new());
+    assert_eq!(read(Some("c"), None), Vec::<i64>::new());
 }
 
 #[test]
@@ -393,7 +421,7 @@ fn a_non_finite_or_negative_ref_ratio_is_refused() {
             })
         ));
     }
-    assert_eq!(store.submissions(None).unwrap(), vec![]);
+    assert_eq!(store.submissions(None, None).unwrap(), vec![]);
 }
 
 #[test]
@@ -408,7 +436,7 @@ fn a_failing_case_insert_rolls_back_the_submission() {
             .insert_submission(&submission("a", "accepted"), &[too_big])
             .is_err()
     );
-    assert_eq!(store.submissions(None).unwrap(), vec![]);
+    assert_eq!(store.submissions(None, None).unwrap(), vec![]);
 }
 
 #[test]
@@ -976,7 +1004,8 @@ proptest! {
         // Read back through a new connection: what is on disk, not what is cached.
         drop(store);
         let store = open_at(tmp.path(), &clock);
-        let got = store.submissions(None).unwrap();
+        let mut got = store.submissions(None, None).unwrap();
+        got.reverse();
         prop_assert_eq!(got.len(), expected.len());
         for (row, (id, at, new, cases)) in got.iter().zip(&expected) {
             prop_assert_eq!(row.id, *id);
@@ -1029,9 +1058,10 @@ fn ratios_keep_every_bit_across_a_reopen() {
     drop(store);
     let store = open_at(tmp.path(), &clock);
     let got: Vec<u64> = store
-        .submissions(None)
+        .submissions(None, None)
         .unwrap()
         .iter()
+        .rev()
         .map(|s| s.ref_ratio.unwrap().to_bits())
         .collect();
     assert_eq!(got, ratios.map(f64::to_bits));

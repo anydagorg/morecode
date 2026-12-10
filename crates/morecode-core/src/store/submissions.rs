@@ -88,6 +88,16 @@ fn submission_from_row(row: &Row<'_>) -> rusqlite::Result<Submission> {
     })
 }
 
+fn history_of_one_sql() -> String {
+    format!(
+        "SELECT {SUBMISSION_COLUMNS} FROM submissions WHERE slug = ?1 ORDER BY id DESC LIMIT ?2"
+    )
+}
+
+fn history_of_all_sql() -> String {
+    format!("SELECT {SUBMISSION_COLUMNS} FROM submissions ORDER BY id DESC LIMIT ?1")
+}
+
 impl Store {
     /// Record a submission and its cases in one transaction; returns its id.
     /// Ids only grow, so id order is the order submissions were recorded in.
@@ -157,15 +167,24 @@ impl Store {
         Ok(stmt.query_row([id], submission_from_row).optional()?)
     }
 
-    /// Submissions, oldest first: those of `slug`, or all of them.
-    pub fn submissions(&self, slug: Option<&str>) -> Result<Vec<Submission>> {
-        let mut stmt = self.conn.prepare_cached(&format!(
-            "SELECT {SUBMISSION_COLUMNS} FROM submissions \
-             WHERE ?1 IS NULL OR slug = ?1 ORDER BY id"
-        ))?;
-        let rows = stmt
-            .query_map([slug], submission_from_row)?
-            .collect::<rusqlite::Result<_>>()?;
+    /// Submissions, **newest first**: those of `slug`, or of every problem; at most `limit` of
+    /// them (the newest), or all. Both read an index: `submissions_by_slug` for one problem, the
+    /// id for all.
+    pub fn submissions(&self, slug: Option<&str>, limit: Option<u32>) -> Result<Vec<Submission>> {
+        // SQLite reads a negative limit as none.
+        let limit = limit.map_or(-1, i64::from);
+        let rows = match slug {
+            Some(slug) => self
+                .conn
+                .prepare_cached(&history_of_one_sql())?
+                .query_map(params![slug, limit], submission_from_row)?
+                .collect::<rusqlite::Result<_>>()?,
+            None => self
+                .conn
+                .prepare_cached(&history_of_all_sql())?
+                .query_map([limit], submission_from_row)?
+                .collect::<rusqlite::Result<_>>()?,
+        };
         Ok(rows)
     }
 
@@ -190,5 +209,42 @@ impl Store {
             })?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::DataDir;
+
+    /// The plan SQLite picks for `sql`, one line per step.
+    fn plan(store: &Store, sql: &str) -> String {
+        let mut stmt = store
+            .conn
+            .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+            .unwrap();
+        let nulls = std::iter::repeat_n(rusqlite::types::Null, stmt.parameter_count());
+        let steps: Vec<String> = stmt
+            .query_map(rusqlite::params_from_iter(nulls), |row| row.get(3))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        steps.join("\n")
+    }
+
+    #[test]
+    fn history_reads_use_an_index_and_sort_nothing() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        let one = plan(&store, &history_of_one_sql());
+        assert!(
+            one.contains("USING INDEX submissions_by_slug (slug=?)"),
+            "{one}"
+        );
+        let all = plan(&store, &history_of_all_sql());
+        assert!(all.starts_with("SCAN submissions"), "{all}");
+        for plan in [one, all] {
+            assert!(!plan.contains("TEMP B-TREE"), "{plan}");
+        }
     }
 }
