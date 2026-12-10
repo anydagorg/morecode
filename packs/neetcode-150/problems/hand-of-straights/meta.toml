@@ -1,0 +1,12 @@
+title = "Hand of Straights"
+difficulty = "Medium"
+topics = ["Greedy"]
+video = "https://www.youtube.com/watch?v=amnrMCVd2YI"
+
+[signature]
+method = "isNStraightHand"
+returns = "bool"
+params = [
+  { name = "hand", type = "list[int]" },
+  { name = "groupSize", type = "int" },
+]
