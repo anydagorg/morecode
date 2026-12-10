@@ -64,7 +64,8 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 - An accepted `submit` says how its runtime stands to the reference solution's and how long the user
   took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
 - `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
-  2 h ago`), says when that calibration is not current, and `not calibrated yet` before the first.
+  2 h ago`), says when that calibration is not current (and that `morecode calibrate` measures it
+  again), and `not calibrated yet` before the first.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
@@ -82,7 +83,8 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
   would do>` below when it has a fix; `<stdin>` is the file for `-`, and `no problem found` stands
   for none. The route's `span` counts UTF-16 code units, so the line and the column (both from 1,
   the column in characters) are worked out from the code sent (`position.rs`, which the MCP's
-  `lint_code` uses too). Finding something is still exit code 0.
+  `lint_code` uses too), with lines and columns as ruff counts them: a lone `\r` ends a line, and a
+  leading byte order mark is not a column. Finding something is still exit code 0.
 - `calibrate` follows the calibration's [stream](api.md#calibration), or the one already going:
   each step on stderr (`timing 3/18: two-sum`, after the benchmark of the machine), then the
   outcome, the speed factor and any problem left without a reference time on stdout. Ctrl-C ends
@@ -106,8 +108,8 @@ size.
 
 ### Adding it to an agent
 
-With `morecode` on the `PATH` (from a checkout, give the binary's full path, such as
-`$PWD/target/debug/morecode`):
+With `morecode` on the `PATH`, as [the packages give it](desktop.md#from-a-terminal-and-an-mcp-client)
+(from a checkout, give the binary's full path, such as `$PWD/target/debug/morecode`):
 
 Claude Code, for every project of yours (leave out `--scope user` for this one only):
 

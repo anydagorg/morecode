@@ -54,6 +54,8 @@ fn has_runtime() -> bool {
 /// A data directory, and whatever server a command started on it, stopped at the end.
 struct Home {
     dir: TempDir,
+    /// The packs the server reads instead of the checkout's.
+    packs: Option<PathBuf>,
 }
 
 impl Drop for Home {
@@ -85,7 +87,23 @@ impl Home {
     fn new() -> Self {
         Self {
             dir: TempDir::new().unwrap(),
+            packs: None,
         }
+    }
+
+    /// A copy of the starter pack in which `slug` has the longest time limit there is, whatever
+    /// its reference takes. For a test of something else: a limit calibrated on a busy machine
+    /// can end a correct run as `Time limit exceeded`.
+    fn with_roomy_time_limits(mut self, slug: &str) -> Self {
+        let packs = self.path().join("packs");
+        let starter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/starter");
+        copy_dir(&starter, &packs.join("starter"));
+        let meta = packs.join("starter/problems").join(slug).join("meta.toml");
+        let mut text = std::fs::read_to_string(&meta).unwrap();
+        text.push_str("\n[limits]\ntime_factor = 1e9\n");
+        std::fs::write(meta, text).unwrap();
+        self.packs = Some(packs);
+        self
     }
 
     fn path(&self) -> &Path {
@@ -109,6 +127,9 @@ impl Home {
             .env("MORECODE_HOME", self.path())
             .args(args)
             .timeout(Duration::from_secs(120));
+        if let Some(packs) = &self.packs {
+            command.env("MORECODE_PACKS", packs);
+        }
         command
     }
 
@@ -143,6 +164,19 @@ impl Home {
         let output = self.output(args);
         assert_eq!(output.status.code(), Some(1), "{args:?}: {output:?}");
         stderr(&output)
+    }
+}
+
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&from, &to);
+        } else {
+            std::fs::copy(from, to).unwrap();
+        }
     }
 }
 
@@ -291,7 +325,7 @@ fn run_submit_history_and_cases_are_one_loop() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new();
+    let home = Home::new().with_roomy_time_limits("two-sum");
     let wrong = home.file("wrong.py", FIRST_TWO);
     let right = home.file("right.py", TWO_SUM);
     contains(&home.ok(&["history"]), &["nothing run yet"]);
@@ -714,8 +748,10 @@ fn stand_in(answers: fn(&str) -> String) -> StandIn {
                     break;
                 }
             }
-            let length = head
-                .to_lowercase()
+            let lower = head.to_lowercase();
+            // Closing over bytes not read resets the connection, so a body must say its length.
+            assert!(!lower.contains("transfer-encoding:"), "chunked: {head}");
+            let length = lower
                 .lines()
                 .find_map(|line| line.strip_prefix("content-length:").map(str::to_owned))
                 .map_or(0, |value| value.trim().parse().unwrap());
@@ -762,8 +798,23 @@ fn a_calibration_that_did_not_calibrate_is_exit_code_1() {
         .unwrap();
     contains(
         &asked.to_lowercase(),
-        &["authorization: bearer stand-in-token"],
+        &["authorization: bearer stand-in-token", "content-length: 0"],
     );
+}
+
+/// The other request with no body: a `PUT`.
+#[test]
+fn a_request_with_nothing_to_send_says_its_length_is_0() {
+    let stand = stand_in(|_| "{\"slug\":\"two-sum\",\"starred\":true}".to_owned());
+
+    stand.home.ok(&["star", "two-sum"]);
+
+    let requests = stand.requests.lock().unwrap();
+    let asked = requests
+        .iter()
+        .find(|request| request.starts_with("PUT /api/stars/two-sum "))
+        .unwrap();
+    contains(&asked.to_lowercase(), &["content-length: 0"]);
 }
 
 #[test]

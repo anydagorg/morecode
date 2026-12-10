@@ -36,6 +36,14 @@ npm run package --prefix desktop
 ./desktop/out/MoreCode-*.AppImage
 ```
 
+The .deb puts the `morecode` CLI and MCP server on `PATH`. With the AppImage, link it as `morecode`
+once:
+
+```sh
+mkdir -p ~/.local/bin
+ln -sf "$PWD"/desktop/out/MoreCode-*.AppImage ~/.local/bin/morecode
+```
+
 [`docs/architecture/desktop.md`](docs/architecture/desktop.md) has what each needs and how the image
 keeps submitted code apart.
 

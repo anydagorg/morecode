@@ -72,6 +72,38 @@ fn positions_count_utf16_units_after_an_emoji() {
     assert_eq!(found.range.from, 17);
 }
 
+/// The one `F401` of `source`: its span covers `os`, and its fix leaves `fixed`.
+fn assert_unused_os(runtime: &Runtime, source: &str, fixed: &str) {
+    let diagnostics = ruff::check(runtime, source).unwrap();
+    let found = diagnostics
+        .iter()
+        .find(|d| d.code == "F401")
+        .unwrap_or_else(|| panic!("no F401 for {source:?}: {diagnostics:#?}"));
+    assert_eq!(
+        slice(source, found.range.from, found.range.to),
+        "os",
+        "{source:?}"
+    );
+    let fix = found.fix.as_ref().expect("F401 has a fix");
+    assert_eq!(apply(source, &fix.edits), fixed, "{source:?}");
+}
+
+#[test]
+fn positions_are_right_after_a_byte_order_mark() {
+    let Some(runtime) = runtime() else { return };
+    assert_unused_os(&runtime, "\u{feff}import os\n", "\u{feff}");
+    assert_unused_os(&runtime, "\u{feff}x = 1\nimport os\n", "\u{feff}x = 1\n");
+}
+
+#[test]
+fn positions_are_right_with_every_line_ending() {
+    let Some(runtime) = runtime() else { return };
+    assert_unused_os(&runtime, "x = 1\rimport os\r", "x = 1\r");
+    assert_unused_os(&runtime, "x = 1\r\nimport os\r\n", "x = 1\r\n");
+    assert_unused_os(&runtime, "x = 1\r\n\rimport os\n", "x = 1\r\n\r");
+    assert_unused_os(&runtime, "\u{feff}\rimport os\r", "\u{feff}\r");
+}
+
 #[test]
 fn the_harness_globals_are_defined_and_other_names_are_not() {
     let Some(runtime) = runtime() else { return };

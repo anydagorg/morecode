@@ -98,7 +98,9 @@ does not count it.
 
 - A diagnostic's `range` and each fix edit's `range` are **UTF-16 code units**, `to` exclusive,
   which is what CodeMirror counts. ruff's positions are 1-based rows and character columns;
-  `Index` converts them, so a character outside the Basic Multilingual Plane is two units.
+  `Index` converts them, so a character outside the Basic Multilingual Plane is two units. As ruff
+  does, it ends a row at `\n`, `\r\n` or a lone `\r`, and starts column 1 of the first row after a
+  leading byte order mark (still one unit of the offset).
 - Code that does not parse is a diagnostic with the code `invalid-syntax` from `check`, and
   `Error::Syntax` from `format`, which the API answers as 422 `syntax_error`.
 - A fix's edits all refer to the code as it was: apply them last first, from the same text.
@@ -202,7 +204,9 @@ from `pack::load` or `Case::decode`, already checked and canonical.
      one Python frame that the C version does not have: a top-down DP doing little else per state
      takes 1.4 to 1.7 times the C version's time, with the same memory (1,000,000 states: 0.7 s
      against 0.5 s, 175 MB both), where the standard library's pure-Python one took 4.4 times.
-     `tests/harness_speed.rs` holds it under twice. A bounded or `typed` `lru_cache` is the standard library's
+     `tests/harness_speed.rs` holds it under twice, in CPU time (a wait for a CPU is not the
+     cache's): the bound is 3 times on a machine with no CPU to spare, and stays 2 under
+     `MORECODE_REQUIRE_TIME_BUDGETS`. A bounded or `typed` `lru_cache` is the standard library's
      pure-Python one: deep too, but about four times slower per call than C.
    - **Recursion through a C-level call** stays capped by CPython 3.12's C recursion limit, whatever
      the recursion limit and the stack: through `__init__` or other dunders, `sorted(key=…)` or
@@ -688,6 +692,20 @@ error. CI sets `full` after installing bubblewrap, lifting AppArmor's user-names
 starting a systemd user manager, so `CI passed` exercises every layer but the separate uid, which the
 `package` workflow covers.
 
+A test of the sandbox or the pipeline that bounds a time holds it to `tests/load/mod.rs`'s rule:
+the strict bound when at least one CPU was idle on average while it was measured (`/proc/stat`),
+and always under `MORECODE_REQUIRE_TIME_BUDGETS`, which CI sets; a looser one, still far below what
+a regression takes, only when none was. It passes if one of three tries is in budget. In
+`sandbox.rs` these are:
+
+| Measured | CPU to spare | None |
+|---|---|---|
+| a stop from the caller, from the stop to the end of the run | 1 s | 5 s |
+| a run that leaves an escaped process holding its input | 1.5 s | 8 s |
+| an escaped process holding the output, where it is killed | 800 ms | 5 s |
+| the same in rlimits alone, which gives up on the pipes after 1 s | 2.5 s | 8 s |
+| the wall time of a CPU hog that ignores `SIGXCPU` (1 s limit) | 10 s | 40 s |
+
 The separate uid runs only in a container. `docker/test-sandbox.sh <image>` runs these tests, the hostile
 corpus and the pipeline's inside a built [MoreCode image](desktop.md#the-docker-image), as its user with its
 capabilities and as root; the `package` workflow does. To exercise the root case alone, build the
@@ -875,7 +893,7 @@ threads that drain its pipes), and a cancel takes several times that with nothin
 `tests/pipeline.rs` holds a cancel to 200 ms when at least one CPU was idle on average while it was
 measured (`/proc/stat`, which unlike the load average does not lag behind a build that has just
 started), and to 2 s when none was: a cancel that takes seconds fails on any machine. It passes if
-one of three tries is in budget. `MORECODE_REQUIRE_CANCEL_BUDGET` (CI sets it) keeps the 200 ms
+one of three tries is in budget. `MORECODE_REQUIRE_TIME_BUDGETS` (CI sets it) keeps the 200 ms
 however busy the machine looks.
 
 `Control::cores` pins every process of the run to those CPU ids (`Job::cores`,
@@ -898,6 +916,17 @@ refused, and `Started` sent before a slow reference. `tests/starter_pack.rs` sub
 `reference.py` and expects `accepted`, and a wrong solution per checker and expects
 `wrong_answer`. Both skip with the reason on stderr without the runtime, and fail instead under
 `MORECODE_REQUIRE_SANDBOX` when the sandbox is not at that level.
+
+Besides the cancels above, three of `tests/pipeline.rs`'s time bounds follow
+`tests/load/mod.rs`'s rule: strict with a CPU to spare and under
+`MORECODE_REQUIRE_TIME_BUDGETS`, looser only without one, and still below what the fault they
+guard against takes. One of three tries must be in budget.
+
+| Measured | CPU to spare | None | With the fault |
+|---|---|---|---|
+| a cancel during Submit's repeats, to the end of the run | 1.4 s | 4 s | 5 s: the repeats ignore it |
+| a 48 MiB result, the whole run | 20 s | 60 s | 126 s: the whole buffer searched for a newline at every chunk |
+| a cancel while `expected` values are derived, to the end of the run | 1 s | 3 s | 4.6 s: `check.py` runs to its CPU limit |
 
 The wall time of a whole run, the median of 20 (`MORECODE_RUNTIME=$PWD/runtime cargo test
 --release -p morecode-judge --test pipeline -- --ignored --nocapture overhead`), full sandbox on the

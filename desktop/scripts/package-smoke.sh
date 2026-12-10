@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Tries the packages in desktop/out on a clean Ubuntu 24.04 container, on a virtual display and
 # with no network: the .deb installs with what it declares and goes through the whole of
-# scripts/smoke.mjs, then the AppImage opens and judges.
+# scripts/smoke.mjs, then the AppImage opens and judges. Each is then used from a terminal and as an
+# MCP server (scripts/cli-smoke.mjs), and removing the .deb must leave none of its files.
 #
 #   desktop/scripts/package-smoke.sh      CONTAINER_ENGINE=podman to use podman
 #
@@ -43,11 +44,37 @@ case "${1:-}" in
 
     echo '== .deb'
     as_tester /opt/MoreCode/morecode-desktop
+    [ "$(su tester -c 'command -v morecode')" = /usr/bin/morecode ]
+    su tester -c 'node /desktop/scripts/cli-smoke.mjs'
 
     echo '== AppImage'
     appimage="$(echo /desktop/out/*.AppImage)"
     # A container has no FUSE to mount it with, so it unpacks itself.
     as_tester "$appimage" APPIMAGE_EXTRACT_AND_RUN=1
+    # The documented command: a link to the file, named `morecode`. Without FUSE, the files it
+    # unpacks must stay for the server that the command leaves running.
+    su tester -c "mkdir -p ~/.local/bin && ln -s '$appimage' ~/.local/bin/morecode"
+    su tester -c 'PATH="$HOME/.local/bin:$PATH" APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1 \
+      node /desktop/scripts/cli-smoke.mjs'
+
+    echo '== apt remove'
+    # Everything the package put there, but the directories that others share.
+    files="$(dpkg -L morecode-desktop | while read -r path; do
+      { [ -d "$path" ] && [ ! -L "$path" ]; } || echo "$path"
+    done)"
+    grep -qx /usr/bin/morecode <<<"$files"
+    apt-get remove -y -qq morecode-desktop >/dev/null
+    left="$(while read -r path; do
+      { [ -e "$path" ] || [ -L "$path" ]; } && echo "$path"
+    done <<<"$files"
+    # And what its install script made.
+    ls -d /opt/MoreCode /usr/bin/morecode* /etc/alternatives/morecode* \
+      /etc/apparmor.d/morecode* 2>/dev/null)" || true
+    if [ -n "$left" ]; then
+      printf 'apt remove left:\n%s\n' "$left" >&2
+      exit 1
+    fi
+    echo "apt remove took all $(wc -l <<<"$files") files"
     ;;
   *)
     echo "usage: desktop/scripts/package-smoke.sh" >&2

@@ -622,8 +622,10 @@ fn stand_in(answers: fn(&str) -> (&'static str, String)) -> Home {
                     break;
                 }
             }
-            let length = head
-                .to_lowercase()
+            let lower = head.to_lowercase();
+            // Closing over bytes not read resets the connection, so a body must say its length.
+            assert!(!lower.contains("transfer-encoding:"), "chunked: {head}");
+            let length = lower
                 .lines()
                 .find_map(|line| line.strip_prefix("content-length:").map(str::to_owned))
                 .map_or(0, |value| value.trim().parse().unwrap());
