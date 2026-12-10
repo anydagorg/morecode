@@ -150,6 +150,22 @@ class Runner(unittest.TestCase):
         source = "from treenode import TreeNode\nclass Solution:\n    def f(self, x):\n        return x\n"
         self.assertEqual(build_cases.run(source, self.meta, [[3]], sandbox=False)[0]["output"], 3)
 
+    def test_cached_recursion_goes_as_deep_as_in_the_judge(self):
+        # The C `functools.cache` fails near 3,300 levels; the judge's harness replaces it.
+        source = (
+            "class Solution:\n"
+            "    def f(self, x):\n"
+            "        @cache\n"
+            "        def down(i):\n"
+            "            return 0 if i == 0 else down(i - 1) + 1\n"
+            "        @functools.lru_cache(maxsize=None)\n"
+            "        def also(i):\n"
+            "            return 0 if i == 0 else also(i - 1) + 1\n"
+            "        return down(x) + also(x)\n"
+        )
+        got = build_cases.run(source, self.meta, [[20_000]], sandbox=False)
+        self.assertEqual(got, [{"output": 40_000, "after": None}])
+
 
 class Statements(unittest.TestCase):
     def test_the_longest_shared_run_of_words(self):

@@ -38,6 +38,34 @@ def provide_node_modules() -> None:
         sys.modules[name] = module
 
 
+HARNESS = Path(__file__).resolve().parents[2] / "crates/morecode-judge/src/harness/harness.py"
+RECURSION_LIMIT = 1_000_000
+
+
+def deepen() -> None:
+    """Replaces `functools.cache` and `lru_cache` as the judge's harness does.
+
+    The C cache fails at about 3,300 levels of recursion, which the judge's pure-Python one does
+    not; without the same replacement, the build would reject a solution the judge accepts. The
+    harness is a template and cannot be imported, so its "Deep recursion" section runs here.
+    """
+    import functools
+    import importlib.util
+
+    source = HARNESS.read_text(encoding="utf-8")
+    start = source.index("# --- Deep recursion")
+    end = source.index("# --- ", start + 1)
+    namespace = {
+        "functools": functools,
+        "importlib": importlib,
+        "sys": sys,
+        "types": types,
+        "RECURSION_LIMIT": RECURSION_LIMIT,
+    }
+    exec(compile(source[start:end], str(HARNESS), "exec"), namespace)  # noqa: S102 - our harness
+    namespace["deepen"]()
+
+
 def method_of(cls, name: str):
     if hasattr(cls, name):
         return name
@@ -71,7 +99,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    sys.setrecursionlimit(1_000_000)
+    deepen()
     threading.stack_size(512 * 1024 * 1024)
     worker = threading.Thread(target=main)
     worker.start()
