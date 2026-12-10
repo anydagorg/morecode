@@ -1,0 +1,807 @@
+//! The store's acceptance tests. Every test works in its own temporary directory.
+
+use std::fs;
+use std::path::Path;
+use std::sync::Arc;
+
+use morecode_core::store::{
+    CaseOrigin, CaseResult, DataDir, Date, Difficulty, IndexProblem, LATEST_VERSION, ManualClock,
+    Mode, NewCustomCase, NewSubmission, Progress, Status, Store, StoreError, backup::KEEP_DAILY,
+};
+use proptest::prelude::*;
+use rusqlite::Connection;
+use tempfile::TempDir;
+
+const DAY_MS: i64 = 86_400_000;
+
+fn start() -> Date {
+    Date::new(2026, 12, 10).unwrap()
+}
+
+fn open_at(root: &Path, clock: &Arc<ManualClock>) -> Store {
+    Store::open_with_clock(DataDir::new(root), clock.clone()).unwrap()
+}
+
+fn fresh() -> (TempDir, Arc<ManualClock>, Store) {
+    let tmp = TempDir::new().unwrap();
+    let clock = Arc::new(ManualClock::at(start()));
+    let store = open_at(tmp.path(), &clock);
+    (tmp, clock, store)
+}
+
+fn submission(slug: &str, verdict: &str) -> NewSubmission {
+    NewSubmission {
+        slug: slug.into(),
+        language: "python".into(),
+        mode: Mode::Submit,
+        code: "def f():\n    return 1\n".into(),
+        verdict: verdict.into(),
+        passed: 3,
+        total: 4,
+        runtime_ns: Some(1_250_000),
+        memory_kb: Some(9_216),
+        ref_ratio: Some(1.5),
+    }
+}
+
+fn problem(slug: &str, title: &str, difficulty: Difficulty, topics: &[&str]) -> IndexProblem {
+    IndexProblem {
+        slug: slug.into(),
+        pack: "starter".into(),
+        title: title.into(),
+        difficulty,
+        limits: r#"{"time_multiplier":3,"memory_mb":256}"#.into(),
+        hash: format!("hash-of-{slug}"),
+        topics: topics.iter().map(|t| (*t).to_owned()).collect(),
+    }
+}
+
+/// The schema as SQL text, plus `user_version`: two equal dumps mean nothing changed.
+fn schema(path: &Path) -> (i64, Vec<String>) {
+    let conn = Connection::open(path).unwrap();
+    let version = conn
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    let mut stmt = conn
+        .prepare("SELECT type || ' ' || name || ' ' || coalesce(sql, '') FROM sqlite_schema ORDER BY type, name")
+        .unwrap();
+    let objects = stmt
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    (version, objects)
+}
+
+fn table_names(path: &Path) -> Vec<String> {
+    let conn = Connection::open(path).unwrap();
+    let mut stmt = conn
+        .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
+        .unwrap();
+    stmt.query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+/// Write one row in every user table, and fill the index.
+fn fill(store: &Store) -> i64 {
+    let id = store
+        .insert_submission(
+            &submission("two-sum", "wrong_answer"),
+            &[CaseResult {
+                name: "1".into(),
+                verdict: "wrong_answer".into(),
+                input: Some("[2,7,11,15]\n9".into()),
+                expected: Some("[0,1]".into()),
+                output: Some("[1,0]".into()),
+                ..CaseResult::default()
+            }],
+        )
+        .unwrap();
+    store
+        .save_progress(&Progress {
+            status: Status::Solved,
+            starred: true,
+            best_submission: Some(id),
+            solved_at: Some(42),
+            time_spent_ms: 90_000,
+            ..Progress::new("two-sum")
+        })
+        .unwrap();
+    store.save_draft("two-sum", "python", "print(1)").unwrap();
+    store
+        .add_custom_case(&NewCustomCase {
+            slug: "two-sum".into(),
+            input: "[3,3]\n6".into(),
+            expected: Some("[0,1]".into()),
+            origin: CaseOrigin::Kept,
+            source_submission: Some(id),
+        })
+        .unwrap();
+    store.set_setting("theme", "\"paper-dark\"").unwrap();
+    store
+        .replace_index(&[problem(
+            "two-sum",
+            "Two Sum",
+            Difficulty::Easy,
+            &["array", "hash-map"],
+        )])
+        .unwrap();
+    id
+}
+
+/// Everything in the user tables, as values.
+#[derive(Debug, PartialEq)]
+struct UserData {
+    submissions: Vec<morecode_core::store::Submission>,
+    cases: Vec<Vec<CaseResult>>,
+    progress: Vec<Progress>,
+    draft: Option<morecode_core::store::Draft>,
+    custom: Vec<morecode_core::store::CustomCase>,
+    settings: Vec<(String, String)>,
+}
+
+fn user_data(store: &Store) -> UserData {
+    let submissions = store.submissions(None).unwrap();
+    let cases = submissions
+        .iter()
+        .map(|s| store.submission_cases(s.id).unwrap())
+        .collect();
+    UserData {
+        submissions,
+        cases,
+        progress: store.all_progress().unwrap(),
+        draft: store.draft("two-sum", "python").unwrap(),
+        custom: store.custom_cases("two-sum").unwrap(),
+        settings: store.settings().unwrap(),
+    }
+}
+
+#[test]
+fn an_empty_file_migrates_to_the_latest_version_and_reopening_is_a_no_op() {
+    let tmp = TempDir::new().unwrap();
+    let dir = DataDir::new(tmp.path());
+    fs::write(dir.db_path(), b"").unwrap();
+    let clock = Arc::new(ManualClock::at(start()));
+
+    let store = open_at(tmp.path(), &clock);
+    let report = store.open_report().clone();
+    assert_eq!(report.from_version, 0);
+    assert_eq!(report.to_version, LATEST_VERSION);
+    assert!(report.index_recreated);
+    assert_eq!(report.pre_migration_backup, None);
+    assert_eq!(report.journal_mode, "wal");
+    drop(store);
+
+    let before = schema(&dir.db_path());
+    assert_eq!(before.0, LATEST_VERSION);
+    let store = open_at(tmp.path(), &clock);
+    let report = store.open_report();
+    assert_eq!(report.from_version, LATEST_VERSION);
+    assert!(!report.index_recreated);
+    assert_eq!(report.pre_migration_backup, None);
+    drop(store);
+    assert_eq!(schema(&dir.db_path()), before);
+    assert!(!dir.backups_dir().exists(), "a no-op open writes no backup");
+}
+
+#[test]
+fn the_data_directory_is_created() {
+    let tmp = TempDir::new().unwrap();
+    let root = tmp.path().join("a/b/morecode");
+    let clock = Arc::new(ManualClock::at(start()));
+    let store = open_at(&root, &clock);
+    assert!(root.join("morecode.db").is_file());
+    assert_eq!(store.data_dir().root(), root);
+}
+
+#[test]
+fn deleting_the_index_tables_and_reopening_loses_no_user_data() {
+    let (tmp, clock, store) = fresh();
+    fill(&store);
+    let before = user_data(&store);
+    drop(store);
+
+    let conn = Connection::open(tmp.path().join("morecode.db")).unwrap();
+    conn.execute_batch(
+        "DROP TABLE problem_topics; DROP TABLE problems_fts; DROP TABLE problems; DROP TABLE index_meta;",
+    )
+    .unwrap();
+    drop(conn);
+
+    let store = open_at(tmp.path(), &clock);
+    assert!(store.open_report().index_recreated);
+    assert_eq!(user_data(&store), before);
+    assert_eq!(store.problems().unwrap(), vec![]);
+    assert_eq!(store.search_titles("two").unwrap(), Vec::<String>::new());
+}
+
+#[test]
+fn losing_one_index_table_rebuilds_them_all() {
+    let (tmp, clock, store) = fresh();
+    fill(&store);
+    let before = user_data(&store);
+    drop(store);
+
+    let conn = Connection::open(tmp.path().join("morecode.db")).unwrap();
+    conn.execute_batch("DROP TABLE problems_fts;").unwrap();
+    drop(conn);
+
+    let store = open_at(tmp.path(), &clock);
+    assert!(store.open_report().index_recreated);
+    assert_eq!(store.problems().unwrap(), vec![]);
+    assert_eq!(user_data(&store), before);
+}
+
+#[test]
+fn a_newer_database_is_refused_and_left_untouched() {
+    let (tmp, clock, store) = fresh();
+    fill(&store);
+    drop(store);
+    let path = tmp.path().join("morecode.db");
+    let conn = Connection::open(&path).unwrap();
+    conn.pragma_update(None, "user_version", LATEST_VERSION + 1)
+        .unwrap();
+    drop(conn);
+    let bytes = fs::read(&path).unwrap();
+
+    let err = Store::open_with_clock(DataDir::new(tmp.path()), clock.clone()).unwrap_err();
+    assert!(
+        matches!(err, StoreError::SchemaTooNew { found, supported, .. }
+            if found == LATEST_VERSION + 1 && supported == LATEST_VERSION),
+        "{err}"
+    );
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+}
+
+#[test]
+fn a_file_that_is_not_a_database_is_refused_and_left_untouched() {
+    let tmp = TempDir::new().unwrap();
+    let path = tmp.path().join("morecode.db");
+    let junk = vec![0x5a_u8; 8192];
+    fs::write(&path, &junk).unwrap();
+    let clock = Arc::new(ManualClock::at(start()));
+    assert!(Store::open_with_clock(DataDir::new(tmp.path()), clock).is_err());
+    assert_eq!(fs::read(&path).unwrap(), junk);
+}
+
+#[test]
+fn user_data_survives_reopening() {
+    let (tmp, clock, store) = fresh();
+    fill(&store);
+    let before = user_data(&store);
+    drop(store);
+    let store = open_at(tmp.path(), &clock);
+    assert_eq!(user_data(&store), before);
+    assert_eq!(
+        store.problems().unwrap().len(),
+        1,
+        "the index stays filled too"
+    );
+}
+
+#[test]
+fn two_stores_on_one_directory_see_each_others_writes() {
+    let (tmp, clock, a) = fresh();
+    let b = open_at(tmp.path(), &clock);
+    a.save_draft("two-sum", "python", "x = 1").unwrap();
+    assert_eq!(b.draft("two-sum", "python").unwrap().unwrap().code, "x = 1");
+    b.set_starred("two-sum", true).unwrap();
+    assert!(a.progress("two-sum").unwrap().unwrap().starred);
+}
+
+#[test]
+fn submissions_record_the_clock_and_their_cases_in_order() {
+    let (_tmp, clock, store) = fresh();
+    let cases: Vec<CaseResult> = (0..5)
+        .map(|i| CaseResult {
+            name: format!("case-{i}"),
+            verdict: "accepted".into(),
+            time_ns: Some(i * 10),
+            ..CaseResult::default()
+        })
+        .collect();
+    let first = store
+        .insert_submission(&submission("a", "accepted"), &cases)
+        .unwrap();
+    clock.advance(1_000);
+    let second = store
+        .insert_submission(&submission("b", "accepted"), &[])
+        .unwrap();
+    assert!(second > first);
+
+    let got = store.submission(first).unwrap().unwrap();
+    assert_eq!(got.created_at, start().unix_ms());
+    assert_eq!(store.submission_cases(first).unwrap(), cases);
+    assert_eq!(
+        store.submission(second).unwrap().unwrap().created_at,
+        start().unix_ms() + 1_000
+    );
+    assert_eq!(store.submission(second + 1).unwrap(), None);
+
+    let only_b: Vec<i64> = store
+        .submissions(Some("b"))
+        .unwrap()
+        .iter()
+        .map(|s| s.id)
+        .collect();
+    assert_eq!(only_b, vec![second]);
+}
+
+#[test]
+fn a_non_finite_or_negative_ref_ratio_is_refused() {
+    let (_tmp, _clock, store) = fresh();
+    for ratio in [
+        f64::NAN,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        -1.0,
+        -f64::MIN_POSITIVE,
+    ] {
+        let bad = NewSubmission {
+            ref_ratio: Some(ratio),
+            ..submission("a", "accepted")
+        };
+        assert!(matches!(
+            store.insert_submission(&bad, &[]),
+            Err(StoreError::Invalid {
+                field: "ref_ratio",
+                ..
+            })
+        ));
+    }
+    assert_eq!(store.submissions(None).unwrap(), vec![]);
+}
+
+#[test]
+fn a_failing_case_insert_rolls_back_the_submission() {
+    let (_tmp, _clock, store) = fresh();
+    let too_big = CaseResult {
+        time_ns: Some(u64::MAX),
+        ..CaseResult::default()
+    };
+    assert!(
+        store
+            .insert_submission(&submission("a", "accepted"), &[too_big])
+            .is_err()
+    );
+    assert_eq!(store.submissions(None).unwrap(), vec![]);
+}
+
+#[test]
+fn progress_rows_round_trip_and_starring_keeps_the_rest() {
+    let (_tmp, _clock, store) = fresh();
+    assert_eq!(store.progress("a").unwrap(), None);
+    store.set_starred("a", true).unwrap();
+    assert_eq!(
+        store.progress("a").unwrap(),
+        Some(Progress {
+            starred: true,
+            ..Progress::new("a")
+        })
+    );
+
+    let id = store
+        .insert_submission(&submission("a", "accepted"), &[])
+        .unwrap();
+    let solved = Progress {
+        status: Status::Solved,
+        starred: true,
+        best_submission: Some(id),
+        solved_at: Some(7),
+        time_spent_ms: 1_000,
+        ..Progress::new("a")
+    };
+    store.save_progress(&solved).unwrap();
+    store.set_starred("a", false).unwrap();
+    assert_eq!(
+        store.progress("a").unwrap(),
+        Some(Progress {
+            starred: false,
+            ..solved.clone()
+        })
+    );
+    store.save_progress(&Progress::new("b")).unwrap();
+    let slugs: Vec<_> = store
+        .all_progress()
+        .unwrap()
+        .into_iter()
+        .map(|p| p.slug)
+        .collect();
+    assert_eq!(slugs, ["a", "b"]);
+}
+
+#[test]
+fn progress_cannot_point_at_a_missing_submission() {
+    let (_tmp, _clock, store) = fresh();
+    let dangling = Progress {
+        best_submission: Some(999),
+        ..Progress::new("a")
+    };
+    assert!(store.save_progress(&dangling).is_err());
+}
+
+#[test]
+fn drafts_are_per_problem_and_language() {
+    let (_tmp, clock, store) = fresh();
+    store.save_draft("a", "python", "one").unwrap();
+    clock.advance(5);
+    store.save_draft("a", "python", "two").unwrap();
+    store.save_draft("a", "rust", "three").unwrap();
+    let draft = store.draft("a", "python").unwrap().unwrap();
+    assert_eq!(
+        (draft.code.as_str(), draft.updated_at),
+        ("two", start().unix_ms() + 5)
+    );
+    assert_eq!(store.draft("a", "rust").unwrap().unwrap().code, "three");
+    assert_eq!(store.draft("b", "python").unwrap(), None);
+    assert!(store.delete_draft("a", "python").unwrap());
+    assert!(!store.delete_draft("a", "python").unwrap());
+    assert_eq!(store.draft("a", "python").unwrap(), None);
+}
+
+#[test]
+fn custom_cases_are_listed_oldest_first_and_deleted_by_id() {
+    let (_tmp, _clock, store) = fresh();
+    let typed = NewCustomCase {
+        slug: "a".into(),
+        input: "1".into(),
+        expected: None,
+        origin: CaseOrigin::Typed,
+        source_submission: None,
+    };
+    let first = store.add_custom_case(&typed).unwrap();
+    let second = store
+        .add_custom_case(&NewCustomCase {
+            input: "2".into(),
+            ..typed.clone()
+        })
+        .unwrap();
+    store
+        .add_custom_case(&NewCustomCase {
+            slug: "b".into(),
+            ..typed.clone()
+        })
+        .unwrap();
+    let inputs: Vec<_> = store
+        .custom_cases("a")
+        .unwrap()
+        .into_iter()
+        .map(|c| (c.id, c.input))
+        .collect();
+    assert_eq!(inputs, [(first, "1".to_owned()), (second, "2".to_owned())]);
+    assert!(store.delete_custom_case(first).unwrap());
+    assert!(!store.delete_custom_case(first).unwrap());
+    assert_eq!(store.custom_cases("a").unwrap().len(), 1);
+}
+
+#[test]
+fn settings_hold_one_value_per_key() {
+    let (_tmp, _clock, store) = fresh();
+    store.set_setting("workers", "2").unwrap();
+    store.set_setting("theme", "\"paper\"").unwrap();
+    store.set_setting("workers", "4").unwrap();
+    assert_eq!(store.setting("workers").unwrap().as_deref(), Some("4"));
+    assert_eq!(store.setting("missing").unwrap(), None);
+    assert_eq!(
+        store.settings().unwrap(),
+        [
+            ("theme".to_owned(), "\"paper\"".to_owned()),
+            ("workers".to_owned(), "4".to_owned())
+        ]
+    );
+    assert!(store.delete_setting("theme").unwrap());
+    assert!(!store.delete_setting("theme").unwrap());
+}
+
+#[test]
+fn the_index_is_replaced_whole_and_searched_by_title() {
+    let (_tmp, _clock, store) = fresh();
+    store
+        .replace_index(&[
+            problem(
+                "two-sum",
+                "Two Sum",
+                Difficulty::Easy,
+                &["hash-map", "array", "array"],
+            ),
+            problem(
+                "longest-substring",
+                "Longest Substring Without Repeating Characters",
+                Difficulty::Medium,
+                &["sliding-window"],
+            ),
+            problem("three-sum", "3Sum", Difficulty::Medium, &[]),
+        ])
+        .unwrap();
+    let two = store.problem("two-sum").unwrap().unwrap();
+    assert_eq!(two.topics, ["array", "hash-map"]);
+    assert_eq!(two.difficulty, Difficulty::Easy);
+    let slugs: Vec<_> = store
+        .problems()
+        .unwrap()
+        .into_iter()
+        .map(|p| p.slug)
+        .collect();
+    assert_eq!(slugs, ["longest-substring", "three-sum", "two-sum"]);
+    assert_eq!(store.problems().unwrap()[0].topics, ["sliding-window"]);
+
+    assert_eq!(
+        store.search_titles("long sub").unwrap(),
+        ["longest-substring"]
+    );
+    assert_eq!(store.search_titles("SUM").unwrap(), ["two-sum"]);
+    assert_eq!(store.search_titles("3sum").unwrap(), ["three-sum"]);
+    assert_eq!(
+        store.search_titles("repeat").unwrap(),
+        ["longest-substring"]
+    );
+    assert_eq!(store.search_titles("").unwrap(), Vec::<String>::new());
+
+    store
+        .replace_index(&[problem("two-sum", "Two Sum II", Difficulty::Medium, &[])])
+        .unwrap();
+    assert_eq!(store.problems().unwrap().len(), 1);
+    assert_eq!(store.problem("longest-substring").unwrap(), None);
+    assert_eq!(
+        store.problem("two-sum").unwrap().unwrap().topics,
+        Vec::<String>::new()
+    );
+    assert_eq!(store.search_titles("long").unwrap(), Vec::<String>::new());
+    assert_eq!(store.search_titles("two ii").unwrap(), ["two-sum"]);
+}
+
+#[test]
+fn one_daily_backup_a_day_and_seven_are_kept() {
+    let (tmp, clock, store) = fresh();
+    fill(&store);
+    let backups = tmp.path().join("backups");
+
+    let first = store.daily_backup().unwrap().unwrap();
+    assert_eq!(first, backups.join("morecode-2026-12-10.db"));
+    assert_eq!(
+        store.daily_backup().unwrap(),
+        None,
+        "a second call the same day is a no-op"
+    );
+
+    // An unrelated file and a pre-migration copy are never pruned.
+    fs::write(backups.join("notes.txt"), "mine").unwrap();
+    fs::write(backups.join("morecode-before-v1-2020-01-01.db"), "old").unwrap();
+
+    for _ in 0..10 {
+        clock.advance(DAY_MS);
+        store.daily_backup().unwrap().unwrap();
+    }
+    let kept: Vec<String> = store
+        .daily_backups()
+        .unwrap()
+        .into_iter()
+        .map(|(date, _)| date.to_string())
+        .collect();
+    assert_eq!(kept.len(), KEEP_DAILY);
+    assert_eq!(kept.first().unwrap(), "2026-12-14");
+    assert_eq!(kept.last().unwrap(), "2026-12-20");
+    assert!(backups.join("notes.txt").exists());
+    assert!(backups.join("morecode-before-v1-2020-01-01.db").exists());
+    let leftovers: Vec<_> = fs::read_dir(&backups)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|name| {
+            name.contains("partial") || name.ends_with("-wal") || name.ends_with("-journal")
+        })
+        .collect();
+    assert_eq!(leftovers, Vec::<String>::new());
+}
+
+#[test]
+fn a_backup_restores_every_user_row_and_no_index_rows() {
+    let (tmp, clock, store) = fresh();
+    fill(&store);
+    let before = user_data(&store);
+    let backup = store.daily_backup().unwrap().unwrap();
+
+    assert!(
+        !table_names(&backup)
+            .iter()
+            .any(|t| t.starts_with("problem"))
+    );
+    let conn = Connection::open(&backup).unwrap();
+    let mode: String = conn
+        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(mode, "delete");
+    drop(conn);
+
+    // The restore drill: the backup becomes the database of a new data directory.
+    let restored = TempDir::new().unwrap();
+    fs::copy(&backup, restored.path().join("morecode.db")).unwrap();
+    let store = open_at(restored.path(), &clock);
+    assert!(store.open_report().index_recreated);
+    assert_eq!(store.open_report().from_version, LATEST_VERSION);
+    assert_eq!(user_data(&store), before);
+    drop(tmp);
+}
+
+#[test]
+fn a_backup_sees_writes_from_another_connection() {
+    let (tmp, clock, store) = fresh();
+    let other = open_at(tmp.path(), &clock);
+    other
+        .save_draft("x", "python", "from the other connection")
+        .unwrap();
+    let backup = store.daily_backup().unwrap().unwrap();
+    let restored = TempDir::new().unwrap();
+    fs::copy(&backup, restored.path().join("morecode.db")).unwrap();
+    let store = open_at(restored.path(), &clock);
+    assert_eq!(
+        store.draft("x", "python").unwrap().unwrap().code,
+        "from the other connection"
+    );
+}
+
+fn new_submission() -> impl Strategy<Value = NewSubmission> {
+    let mode = prop_oneof![Just(Mode::Run), Just(Mode::Submit)];
+    let small = 0u64..=i64::MAX as u64;
+    (
+        (
+            any::<String>(),
+            "[a-z]{1,8}",
+            mode,
+            any::<String>(),
+            any::<String>(),
+        ),
+        (
+            any::<u32>(),
+            any::<u32>(),
+            proptest::option::of(small.clone()),
+            proptest::option::of(small),
+            proptest::option::of(
+                proptest::num::f64::POSITIVE
+                    | proptest::num::f64::NORMAL
+                    | proptest::num::f64::SUBNORMAL
+                    | proptest::num::f64::ZERO,
+            ),
+        ),
+    )
+        .prop_map(
+            |(
+                (slug, language, mode, code, verdict),
+                (passed, total, runtime_ns, memory_kb, ref_ratio),
+            )| {
+                NewSubmission {
+                    slug,
+                    language,
+                    mode,
+                    code,
+                    verdict,
+                    passed,
+                    total,
+                    runtime_ns,
+                    memory_kb,
+                    ref_ratio,
+                }
+            },
+        )
+}
+
+fn case_result() -> impl Strategy<Value = CaseResult> {
+    let small = 0u64..=i64::MAX as u64;
+    let text = || proptest::option::of(any::<String>());
+    (
+        any::<String>(),
+        any::<String>(),
+        proptest::option::of(small.clone()),
+        proptest::option::of(small),
+        (text(), text(), text(), text()),
+    )
+        .prop_map(
+            |(name, verdict, time_ns, memory_kb, (input, expected, output, stderr))| CaseResult {
+                name,
+                verdict,
+                time_ns,
+                memory_kb,
+                input,
+                expected,
+                output,
+                stderr,
+            },
+        )
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(64))]
+
+    #[test]
+    fn any_sequence_of_submissions_reads_back_in_order_with_the_same_values(
+        inserts in proptest::collection::vec(
+            (new_submission(), proptest::collection::vec(case_result(), 0..4), 0i64..DAY_MS),
+            0..12,
+        )
+    ) {
+        let (tmp, clock, store) = fresh();
+        let mut expected = Vec::new();
+        for (new, cases, step) in &inserts {
+            clock.advance(*step);
+            let id = store.insert_submission(new, cases).unwrap();
+            expected.push((id, clock_now(&clock), new.clone(), cases.clone()));
+        }
+        // Read back through a new connection: what is on disk, not what is cached.
+        drop(store);
+        let store = open_at(tmp.path(), &clock);
+        let got = store.submissions(None).unwrap();
+        prop_assert_eq!(got.len(), expected.len());
+        for (row, (id, at, new, cases)) in got.iter().zip(&expected) {
+            prop_assert_eq!(row.id, *id);
+            prop_assert_eq!(row.created_at, *at);
+            prop_assert_eq!(&row.slug, &new.slug);
+            prop_assert_eq!(&row.language, &new.language);
+            prop_assert_eq!(row.mode, new.mode);
+            prop_assert_eq!(&row.code, &new.code);
+            prop_assert_eq!(&row.verdict, &new.verdict);
+            prop_assert_eq!(row.passed, new.passed);
+            prop_assert_eq!(row.total, new.total);
+            prop_assert_eq!(row.runtime_ns, new.runtime_ns);
+            prop_assert_eq!(row.memory_kb, new.memory_kb);
+            prop_assert_eq!(row.ref_ratio.map(f64::to_bits), new.ref_ratio.map(f64::to_bits));
+            prop_assert_eq!(&store.submission_cases(*id).unwrap(), cases);
+            prop_assert_eq!(store.submission(*id).unwrap(), Some(row.clone()));
+        }
+        prop_assert!(got.windows(2).all(|w| w[0].id < w[1].id));
+    }
+
+    #[test]
+    fn any_title_search_text_is_safe(text in any::<String>()) {
+        let (_tmp, _clock, store) = fresh();
+        store.replace_index(&[problem("two-sum", "Two Sum", Difficulty::Easy, &[])]).unwrap();
+        store.search_titles(&text).unwrap();
+    }
+}
+
+fn clock_now(clock: &ManualClock) -> i64 {
+    use morecode_core::store::Clock;
+    clock.now_ms()
+}
+
+#[test]
+fn ratios_keep_every_bit_across_a_reopen() {
+    let (tmp, clock, store) = fresh();
+    let ratios = [0.0, f64::MIN_POSITIVE, 5e-324, 1e308, 1.5, 3.0];
+    for ratio in ratios {
+        store
+            .insert_submission(
+                &NewSubmission {
+                    ref_ratio: Some(ratio),
+                    ..submission("a", "accepted")
+                },
+                &[],
+            )
+            .unwrap();
+    }
+    drop(store);
+    let store = open_at(tmp.path(), &clock);
+    let got: Vec<u64> = store
+        .submissions(None)
+        .unwrap()
+        .iter()
+        .map(|s| s.ref_ratio.unwrap().to_bits())
+        .collect();
+    assert_eq!(got, ratios.map(f64::to_bits));
+}
+
+#[test]
+fn negative_zero_reads_back_as_zero() {
+    let (_tmp, _clock, store) = fresh();
+    let id = store
+        .insert_submission(
+            &NewSubmission {
+                ref_ratio: Some(-0.0),
+                ..submission("a", "accepted")
+            },
+            &[],
+        )
+        .unwrap();
+    let ratio = store.submission(id).unwrap().unwrap().ref_ratio.unwrap();
+    assert_eq!(ratio.to_bits(), 0.0f64.to_bits());
+}

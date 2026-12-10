@@ -1,0 +1,215 @@
+//! Backups of the user data, written with SQLite's online backup API.
+//!
+//! - Daily: `backups/morecode-YYYY-MM-DD.db` (UTC date), at most one a day; the newest
+//!   [`KEEP_DAILY`] are kept and older ones deleted.
+//! - Before a migration: `backups/morecode-before-vN-YYYY-MM-DD.db`, where `N` is the version
+//!   being left. These are never deleted automatically.
+//!
+//! A copy is written to a `.partial` file, stripped of the index tables (the packs rebuild them),
+//! vacuumed, checked with `PRAGMA quick_check`, synced, and only then renamed into place, so a
+//! file with a final name is always a whole, valid database.
+
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use rusqlite::Connection;
+use rusqlite::backup::Backup;
+
+use super::Store;
+use super::clock::Date;
+use super::error::{Result, StoreError};
+use super::index;
+use super::paths::DataDir;
+
+/// How many daily backups are kept.
+pub const KEEP_DAILY: usize = 7;
+
+const PREFIX: &str = "morecode-";
+const SUFFIX: &str = ".db";
+
+fn daily_name(date: Date) -> String {
+    format!("{PREFIX}{date}{SUFFIX}")
+}
+
+fn daily_date(file_name: &str) -> Option<Date> {
+    Date::parse(file_name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?)
+}
+
+impl Store {
+    /// Write today's backup if there is none yet, then delete all but the newest
+    /// [`KEEP_DAILY`]. Returns the path written, or `None` when today's already existed.
+    pub fn daily_backup(&self) -> Result<Option<PathBuf>> {
+        self.daily_backup_on(self.clock.today())
+    }
+
+    /// [`Store::daily_backup`] for a given date.
+    pub fn daily_backup_on(&self, date: Date) -> Result<Option<PathBuf>> {
+        let dest = self.dir.backups_dir().join(daily_name(date));
+        let written = if dest.exists() {
+            None
+        } else {
+            write_copy(&self.conn, &self.dir, &dest)?;
+            Some(dest)
+        };
+        let daily = self.daily_backups()?;
+        let excess = daily.len().saturating_sub(KEEP_DAILY);
+        for (_, path) in &daily[..excess] {
+            fs::remove_file(path).map_err(|e| StoreError::io("delete", path, e))?;
+        }
+        Ok(written)
+    }
+
+    /// The daily backups on disk, oldest first.
+    pub fn daily_backups(&self) -> Result<Vec<(Date, PathBuf)>> {
+        let dir = self.dir.backups_dir();
+        let entries = match fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(StoreError::io("read", dir, e)),
+        };
+        let mut found = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|e| StoreError::io("read", &dir, e))?;
+            let date = entry.file_name().to_str().and_then(daily_date);
+            if let Some(date) = date {
+                found.push((date, entry.path()));
+            }
+        }
+        found.sort();
+        Ok(found)
+    }
+}
+
+/// Copy the database before migrating away from `version`. Keeps an existing copy of that day.
+pub(crate) fn before_migration(
+    conn: &Connection,
+    dir: &DataDir,
+    version: i64,
+    date: Date,
+) -> Result<PathBuf> {
+    let dest = dir
+        .backups_dir()
+        .join(format!("{PREFIX}before-v{version}-{date}{SUFFIX}"));
+    if !dest.exists() {
+        write_copy(conn, dir, &dest)?;
+    }
+    Ok(dest)
+}
+
+fn write_copy(conn: &Connection, dir: &DataDir, dest: &Path) -> Result<()> {
+    let backups = dir.backups_dir();
+    fs::create_dir_all(&backups).map_err(|e| StoreError::io("create", &backups, e))?;
+    let mut partial = dest.as_os_str().to_owned();
+    partial.push(".partial");
+    let partial = PathBuf::from(partial);
+    remove_if_present(&partial)?;
+
+    let result = copy_user_data(conn, &partial).and_then(|()| {
+        File::open(&partial)
+            .and_then(|file| file.sync_all())
+            .map_err(|e| StoreError::io("sync", &partial, e))?;
+        fs::rename(&partial, dest).map_err(|e| StoreError::io("rename", &partial, e))?;
+        // Make the rename itself durable.
+        File::open(&backups)
+            .and_then(|d| d.sync_all())
+            .map_err(|e| StoreError::io("sync", &backups, e))
+    });
+    if result.is_err() {
+        let _ = fs::remove_file(&partial);
+    }
+    result
+}
+
+fn copy_user_data(conn: &Connection, path: &Path) -> Result<()> {
+    let mut copy = Connection::open(path)?;
+    // Busy or locked steps are retried after the pause; writers on other connections proceed.
+    Backup::new(conn, &mut copy)?.run_to_completion(256, Duration::from_millis(25), None)?;
+    // A standalone file: no -wal or -shm beside it.
+    let mode: String =
+        copy.pragma_update_and_check(None, "journal_mode", "DELETE", |row| row.get(0))?;
+    if !mode.eq_ignore_ascii_case("delete") {
+        return Err(StoreError::BadBackup {
+            path: path.to_owned(),
+            detail: format!("journal mode stayed {mode}"),
+        });
+    }
+    index::drop_all(&copy)?;
+    copy.execute_batch("VACUUM")?;
+    let check: String = copy.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+    if check != "ok" {
+        return Err(StoreError::BadBackup {
+            path: path.to_owned(),
+            detail: check,
+        });
+    }
+    copy.close().map_err(|(_, e)| e)?;
+    Ok(())
+}
+
+fn remove_if_present(path: &Path) -> Result<()> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(StoreError::io("delete", path, e)),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::ManualClock;
+    use std::sync::Arc;
+
+    #[test]
+    fn a_pre_migration_copy_is_written_once_and_never_counted_as_daily() {
+        let tmp = tempfile::TempDir::new().unwrap();
+        let date = Date::new(2026, 12, 10).unwrap();
+        let store =
+            Store::open_with_clock(DataDir::new(tmp.path()), Arc::new(ManualClock::at(date)))
+                .unwrap();
+        store.save_draft("a", "python", "first").unwrap();
+
+        let path = before_migration(&store.conn, &store.dir, 1, date).unwrap();
+        assert_eq!(
+            path,
+            tmp.path().join("backups/morecode-before-v1-2026-12-10.db")
+        );
+        store.save_draft("a", "python", "second").unwrap();
+        let bytes = fs::read(&path).unwrap();
+        assert_eq!(
+            before_migration(&store.conn, &store.dir, 1, date).unwrap(),
+            path
+        );
+        assert_eq!(
+            fs::read(&path).unwrap(),
+            bytes,
+            "an existing copy is kept as it was"
+        );
+        assert_eq!(store.daily_backups().unwrap(), vec![]);
+
+        let copy = Connection::open(&path).unwrap();
+        let code: String = copy
+            .query_row("SELECT code FROM drafts", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(code, "first");
+    }
+
+    #[test]
+    fn only_exact_daily_names_are_daily_backups() {
+        assert_eq!(
+            daily_date("morecode-2026-12-10.db"),
+            Date::new(2026, 12, 10)
+        );
+        for other in [
+            "morecode-before-v1-2026-12-10.db",
+            "morecode-2026-12-10.db.partial",
+            "morecode-2026-12-10.db-wal",
+            "morecode-2026-02-30.db",
+            "notes-2026-12-10.db",
+            "morecode.db",
+        ] {
+            assert_eq!(daily_date(other), None, "{other}");
+        }
+    }
+}
