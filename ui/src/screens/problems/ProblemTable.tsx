@@ -20,10 +20,11 @@ type Problem = Schemas["ProblemSummary"];
 const OVERSCAN = 5;
 const COLUMNS = 6;
 
-const STATUS_ICONS = { solved: CircleCheck, attempted: CircleDot, todo: Circle } satisfies Record<
-  Status,
-  unknown
->;
+export const STATUS_ICONS = {
+  solved: CircleCheck,
+  attempted: CircleDot,
+  todo: Circle,
+} satisfies Record<Status, unknown>;
 
 export const workspacePath = (slug: string) => `/workspace/${encodeURIComponent(slug)}`;
 

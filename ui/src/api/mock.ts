@@ -87,6 +87,59 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
   };
 }
 
+/** A wiki page as the mock keeps it; its problems and backlinks are worked out on request. */
+type MockPage = Schemas["WikiPageSummary"] & {
+  /** The slugs of the problems it walks through. */
+  problems: string[];
+  markdown: string;
+  images: Record<string, string>;
+};
+
+const ARROWS =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16'%3E%3Cpath d='M0 8l12-6v12zM120 8l-12-6v12z'/%3E%3C/svg%3E";
+
+function wikiPages(): MockPage[] {
+  return [
+    {
+      slug: "hash-map-lookup",
+      pack: "starter",
+      title: "Hash map lookup",
+      topics: ["Arrays & Hashing"],
+      problems: [],
+      markdown:
+        "Remember what you have seen in a `dict`.\n\nWhen the input is sorted, [two pointers](wiki:two-pointers#traps) need no extra memory.",
+      images: {},
+    },
+    {
+      slug: "sliding-window",
+      pack: "starter",
+      title: "Sliding window",
+      topics: ["Sliding Window"],
+      problems: ["longest-substring"],
+      markdown:
+        "Keep a window over the input and slide it.\n\n## When to reach for it\n\nThe answer is a run of neighbours. It is [two pointers](wiki:two-pointers) going the same way.\n\n## Traps\n\nShrink the window until it is valid again, not just once.",
+      images: {},
+    },
+    {
+      slug: "two-pointers",
+      pack: "starter",
+      title: "Two pointers",
+      topics: ["Two Pointers"],
+      problems: ["two-sum"],
+      markdown:
+        "Walk a sorted list from both ends.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
+      images: { "arrows.svg": ARROWS },
+    },
+  ];
+}
+
+const pageSummary = ({ slug, pack, title, topics }: MockPage): Schemas["WikiPageSummary"] => ({
+  slug,
+  pack,
+  title,
+  topics,
+});
+
 /** A pack case that is no example, so only a Submit tries it. */
 const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
 
@@ -264,6 +317,7 @@ export function createMockApi() {
   /* Fresh on every call, and mutable: handlers that write change it. */
   const data = {
     problems: problems(),
+    wiki: wikiPages(),
     settings: { theme: "system", workers: 4, memory_budget_mb: 2048 } as Schemas["Settings"],
     machine: machine(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
@@ -291,11 +345,24 @@ export function createMockApi() {
       if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
       return answer(problem, request);
     };
-  const detail = (problem: Schemas["ProblemSummary"]) =>
-    details(
+  /** A problem's `wiki`: the pages of its topics and those that name it. */
+  const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) =>
+    data.wiki
+      .filter(
+        (page) => page.problems.includes(slug) || page.topics.some((one) => topics.includes(one)),
+      )
+      .map(pageSummary);
+  const detail = (problem: Schemas["ProblemSummary"]): Schemas["ProblemDetail"] => {
+    const base = details(
       problem,
       problem.slug.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()),
     );
+    const wiki = pagesAbout(problem);
+    const [first] = wiki;
+    if (!first) return base;
+    const link = `[${first.title}](wiki:${first.slug})`;
+    return { ...base, wiki, statement: `${base.statement}\n\nNew to the pattern? Read ${link}.` };
+  };
   const draftOf = (problem: Schemas["ProblemSummary"]): Schemas["Draft"] =>
     data.drafts.get(problem.slug) ?? { code: detail(problem).starter, saved_at: null };
   let saves = 0;
@@ -508,6 +575,36 @@ export function createMockApi() {
         const found = data.submissions.find((one) => String(one.id) === id);
         if (!found) return refuse(404, "unknown_submission", `there is no submission \`${id}\``);
         return json(found);
+      },
+    ],
+    [
+      "GET /api/wiki",
+      (request) => {
+        const text = (new URL(request.url).searchParams.get("text") ?? "").trim().toLowerCase();
+        return json(
+          data.wiki
+            .filter(({ slug, title }) => slug.includes(text) || title.toLowerCase().includes(text))
+            .map(pageSummary),
+        );
+      },
+    ],
+    [
+      "GET /api/wiki/{slug}",
+      (_request, { slug = "" }) => {
+        const page = data.wiki.find((one) => one.slug === slug);
+        if (!page) return refuse(404, "unknown_page", `there is no wiki page \`${slug}\``);
+        const linksHere = new RegExp(`\\]\\(wiki:${page.slug}[)#]`);
+        return json({
+          ...pageSummary(page),
+          markdown: page.markdown,
+          images: page.images,
+          problems: page.problems.flatMap(
+            (named) => data.problems.find((one) => one.slug === named) ?? [],
+          ),
+          backlinks: data.wiki
+            .filter((other) => other !== page && linksHere.test(other.markdown))
+            .map(pageSummary),
+        } satisfies Schemas["WikiPage"]);
       },
     ],
     ["GET /api/settings", () => json(data.settings)],

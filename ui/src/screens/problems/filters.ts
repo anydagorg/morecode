@@ -83,29 +83,35 @@ const words = (text: string) =>
     .split(/[^\p{Alphabetic}\p{N}]+/u)
     .filter(Boolean);
 
-/** A problem with its title already folded: done once per list, not once per keystroke. */
-export interface Indexed {
-  readonly problem: Problem;
+/** A title already folded: done once per list, not once per keystroke. */
+export interface Name {
   readonly title: string;
   readonly words: readonly string[];
 }
 
-export const index = (problem: Problem): Indexed => ({
-  problem,
-  title: fold(problem.title),
-  words: words(problem.title),
-});
+export const nameOf = (title: string): Name => ({ title: fold(title), words: words(title) });
+
+/** The server's text rule, for what has a title and a slug: problems and wiki pages. */
+export function nameMatcher(wanted: string): (slug: string, name: Name) => boolean {
+  const text = fold(wanted.trim());
+  const prefixes = words(text);
+  return (slug, name) =>
+    !text ||
+    name.title.includes(text) ||
+    slug.includes(text) ||
+    (prefixes.length > 0 &&
+      prefixes.every((prefix) => name.words.some((word) => word.startsWith(prefix))));
+}
+
+export interface Indexed extends Name {
+  readonly problem: Problem;
+}
+
+export const index = (problem: Problem): Indexed => ({ problem, ...nameOf(problem.title) });
 
 /** The problems that pass every filter, in the list's order. */
 export function search(list: readonly Indexed[], filters: Filters): Problem[] {
-  const text = fold(filters.text.trim());
-  const prefixes = words(text);
-  const matches = (entry: Indexed) =>
-    !text ||
-    entry.title.includes(text) ||
-    entry.problem.slug.includes(text) ||
-    (prefixes.length > 0 &&
-      prefixes.every((prefix) => entry.words.some((word) => word.startsWith(prefix))));
+  const matches = nameMatcher(filters.text);
 
   const found: Problem[] = [];
   for (const entry of list) {
@@ -116,7 +122,7 @@ export function search(list: readonly Indexed[], filters: Filters): Problem[] {
     if (filters.topic && !problem.topics.includes(filters.topic)) continue;
     if (filters.status && problem.status !== filters.status) continue;
     if (filters.starred && !problem.starred) continue;
-    if (matches(entry)) found.push(problem);
+    if (matches(problem.slug, entry)) found.push(problem);
   }
   return found;
 }

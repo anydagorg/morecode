@@ -27,7 +27,7 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/problems`, `#/workspace/<slug>`, `#/settings`), so one build works
+The routes are in the URL hash (`#/problems`, `#/wiki/<slug>`, `#/workspace/<slug>`, `#/settings`), so one build works
 from `morecode serve` and from Electron's `morecode://` without the server knowing any of them, and
 asset paths are relative. Roadmap is a disabled button until wave 2.
 
@@ -65,11 +65,14 @@ problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/draf
   scrolls.
 - **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
   [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept.
+  Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its `wiki`),
+  where there are any.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
-  problem's `images`. An image online is a link, any other shows its alternative text. Web links open outside the app;
-  links within the text do nothing, as the hash holds the app's route. The video is a link with the
-  problem's title, and plain text while the browser says it is offline.
+  problem's `images`. An image online is a link, any other shows its alternative text. A
+  [`wiki:` link](#wiki) opens that page in the app, and web links open outside it; any other link
+  does nothing, as the hash holds the app's route. The video is a link with the problem's title, and
+  plain text while the browser says it is offline.
 - **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state, the
   timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor.
@@ -149,6 +152,25 @@ compare the fastest accepted Submit with the reference solution on this machine 
 adds the seconds with `POST /api/problems/{slug}/time` every 10 s, when the window is hidden and when
 the problem is left. Seconds the server did not take go with the next send. A gap of more than 5 s
 between two ticks (the machine slept) is not counted.
+
+## Wiki
+
+`#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
+left and the open page on the right; below 760 px they take turns, and a page links back to **All
+pages**. The pages are read only.
+
+- **The list** (`WikiIndex.tsx`) is `GET /api/wiki`, asked once. A page is under each of its topics,
+  the topics by name, pages without one under "Other". The search filters in the page by the
+  [Problems](#problems) screen's rule (`nameMatcher` in `problems/filters.ts`), which is the
+  server's. Its keys are that screen's, but Up and Down are taken only from the search and the list,
+  as in a page they scroll it. The search text is kept while pages are read, not in the URL.
+- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#workspace) with its
+  `images`, the problems it walks through with their status (each opens the workspace), and the
+  pages that link to it. **Back** is there for the desktop app, which has no other button for it.
+- **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
+  `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
+  as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for
+  it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
 
 ## Settings
 
