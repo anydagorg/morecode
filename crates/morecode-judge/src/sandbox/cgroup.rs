@@ -60,6 +60,24 @@ pub(super) enum Report {
 #[derive(Debug, Clone)]
 pub(super) struct Systemd {
     pub(super) path: PathBuf,
+    /// `--expand-environment` (systemd 254). Newer releases expand `${NAME}` and `$$` in a
+    /// scope's command line by default, which would put the server's environment into the
+    /// payload's arguments; it must be turned off. Older ones never expand for a scope.
+    pub(super) expand_environment: bool,
+}
+
+impl Systemd {
+    pub(super) fn new(path: PathBuf) -> Self {
+        let help = std::process::Command::new(&path)
+            .arg("--help")
+            .output()
+            .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
+            .unwrap_or_default();
+        Self {
+            expand_environment: help.contains("--expand-environment"),
+            path,
+        }
+    }
 }
 
 impl Systemd {
@@ -82,6 +100,11 @@ impl Systemd {
             "--quiet".into(),
             "--collect".into(),
             format!("--unit={unit}").into(),
+        ];
+        if self.expand_environment {
+            argv.push("--expand-environment=no".into());
+        }
+        argv.extend([
             "--property=Delegate=yes".into(),
             format!("--property=MemoryMax={memory}").into(),
             "--property=MemorySwapMax=0".into(),
@@ -92,7 +115,7 @@ impl Systemd {
             "-c".into(),
             KEEPER.into(),
             "morecode-keeper".into(),
-        ];
+        ]);
         argv.extend(payload);
         argv
     }
@@ -271,6 +294,7 @@ mod tests {
     fn the_scope_backstop_sits_above_the_run_limits() {
         let systemd = Systemd {
             path: PathBuf::from("/usr/bin/systemd-run"),
+            expand_environment: true,
         };
         let limits = Limits::default();
         let argv: Vec<String> = systemd
@@ -284,5 +308,21 @@ mod tests {
         assert!(argv.contains(&format!("--property=TasksMax={}", limits.tasks + 8)));
         assert!(argv.contains(&"--property=Delegate=yes".to_owned()));
         assert_eq!(argv.last().map(String::as_str), Some("/usr/bin/true"));
+    }
+
+    #[test]
+    fn systemd_never_expands_variables_in_the_payloads_arguments() {
+        let systemd = |expand_environment| Systemd {
+            path: PathBuf::from("/usr/bin/systemd-run"),
+            expand_environment,
+        };
+        let has_flag = |systemd: Systemd| {
+            let argv = systemd.argv(&Limits::default(), vec!["${HOME}".into()]);
+            let end = argv.iter().position(|arg| arg == "--").unwrap();
+            argv[..end].contains(&"--expand-environment=no".into())
+        };
+        assert!(has_flag(systemd(true)));
+        // A systemd without the option never expands a scope's command line.
+        assert!(!has_flag(systemd(false)));
     }
 }

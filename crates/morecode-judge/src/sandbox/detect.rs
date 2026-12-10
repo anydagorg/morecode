@@ -212,7 +212,7 @@ fn systemd() -> Result<Systemd, String> {
         return Err("cgroup v2 is not mounted at /sys/fs/cgroup".into());
     }
     let path = super::which("systemd-run").ok_or("systemd-run is not installed")?;
-    Ok(Systemd { path })
+    Ok(Systemd::new(path))
 }
 
 /// Runs a trivial job through `sandbox`; the error is what went wrong, in a line.
