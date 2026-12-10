@@ -1,7 +1,8 @@
 //! Backups of the user data, written with SQLite's online backup API.
 //!
-//! - Daily: `backups/morecode-YYYY-MM-DD.db` (UTC date), at most one a day; the newest
-//!   [`KEEP_DAILY`] are kept and older ones deleted.
+//! - Daily: `backups/morecode-YYYY-MM-DD.db` (UTC date), at most one a day. Today's and the
+//!   newest [`KEEP_DAILY`] − 1 others are kept, older ones deleted: today's is kept even when a
+//!   wrong clock left copies dated in the future.
 //! - Before a migration: `backups/morecode-before-vN-YYYY-MM-DD.db`, where `N` is the version
 //!   being left. These are never deleted automatically.
 //!
@@ -39,8 +40,9 @@ fn daily_date(file_name: &str) -> Option<Date> {
 }
 
 impl Store {
-    /// Write today's backup if there is none yet, then delete all but the newest
-    /// [`KEEP_DAILY`]. Returns the path written, or `None` when today's already existed.
+    /// Write today's backup if there is none yet, then delete all daily backups but today's and
+    /// the newest [`KEEP_DAILY`] − 1 others. Returns the path written, or `None` when today's
+    /// already existed.
     pub fn daily_backup(&self) -> Result<Option<PathBuf>> {
         self.daily_backup_on(self.clock.today())
     }
@@ -54,9 +56,13 @@ impl Store {
             write_copy(&self.conn, &self.dir, &dest)?;
             Some(dest)
         };
-        let daily = self.daily_backups()?;
-        let excess = daily.len().saturating_sub(KEEP_DAILY);
-        for (_, path) in &daily[..excess] {
+        let others: Vec<_> = self
+            .daily_backups()?
+            .into_iter()
+            .filter(|(day, _)| *day != date)
+            .collect();
+        let excess = others.len().saturating_sub(KEEP_DAILY - 1);
+        for (_, path) in &others[..excess] {
             fs::remove_file(path).map_err(|e| StoreError::io("delete", path, e))?;
         }
         Ok(written)

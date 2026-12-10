@@ -90,8 +90,9 @@ The index tables are not migrated. To change their layout, edit `index.rs` and b
 
 ### Backups
 
-`Store::daily_backup()` writes `backups/morecode-<today UTC>.db` unless it exists, then deletes all
-but the newest 7 daily copies (`KEEP_DAILY`); files with any other name are left alone. `serve` is
+`Store::daily_backup()` writes `backups/morecode-<today UTC>.db` unless it exists, then deletes
+every daily copy but today's and the newest 6 others (`KEEP_DAILY` is 7); today's is kept even if
+a wrong clock once left copies dated in the future. Files with any other name are left alone. `serve` is
 to call it at start-up and once a day while running (#34).
 
 Each copy is made with SQLite's online backup API in **one step**: one read transaction, so the

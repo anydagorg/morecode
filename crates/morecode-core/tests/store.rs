@@ -605,6 +605,37 @@ fn one_daily_backup_a_day_and_seven_are_kept() {
 }
 
 #[test]
+fn future_dated_backups_never_make_todays_delete_itself() {
+    let (tmp, _clock, store) = fresh();
+    fill(&store);
+    let backups = tmp.path().join("backups");
+    fs::create_dir_all(&backups).unwrap();
+    for day in 1..=7 {
+        fs::write(backups.join(format!("morecode-2030-01-0{day}.db")), "later").unwrap();
+    }
+    let today = store.daily_backup().unwrap().unwrap();
+    assert!(today.is_file(), "the backup just written is kept");
+    let kept: Vec<String> = store
+        .daily_backups()
+        .unwrap()
+        .into_iter()
+        .map(|(date, _)| date.to_string())
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            "2026-12-10",
+            "2030-01-02",
+            "2030-01-03",
+            "2030-01-04",
+            "2030-01-05",
+            "2030-01-06",
+            "2030-01-07"
+        ]
+    );
+}
+
+#[test]
 fn a_backup_restores_every_user_row_and_no_index_rows() {
     let (tmp, clock, store) = fresh();
     fill(&store);
