@@ -101,9 +101,13 @@ Each copy is made with SQLite's online backup API in **one step**: one read tran
 copy is a consistent snapshot while other connections keep writing (WAL). Copying a few pages per
 step would restart after every write from another connection and, under steady writes, never
 finish. A busy or locked step is retried for up to the busy timeout, then the backup fails with
-`StoreError::BackupBusy` rather than hang. The copy goes into a `.partial` file that is stripped of the index tables, switched to
-`journal_mode = DELETE`, vacuumed, checked with `PRAGMA quick_check`, synced and only then renamed
-into place.
+`StoreError::BackupBusy` rather than hang.
+
+The copy goes into a `.partial` file of its own (`morecode-<pid>-<n>.partial`, so simultaneous
+backups never share one), is stripped of the index tables, switched to `journal_mode = DELETE`,
+vacuumed, checked with `PRAGMA quick_check` and synced, and only then hard-linked to its final name
+(renamed on a file system without hard links). Linking never replaces a file: when two
+`daily_backup()` calls race, one publishes today's copy and the other returns `None`.
 
 To restore: quit MoreCode, delete `morecode.db`, `morecode.db-wal` and `morecode.db-shm`, copy the
 backup to `morecode.db`, and start MoreCode; the index is rebuilt from the packs.

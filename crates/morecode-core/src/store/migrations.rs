@@ -269,7 +269,10 @@ mod tests {
         );
         assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 1);
         assert_eq!(
-            count(conn, "SELECT best_submission FROM progress WHERE slug = 'a'"),
+            count(
+                conn,
+                "SELECT best_submission FROM progress WHERE slug = 'a'"
+            ),
             id
         );
         assert_eq!(count(conn, "SELECT rebuilt FROM submissions"), 1);

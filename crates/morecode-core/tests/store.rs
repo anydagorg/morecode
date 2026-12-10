@@ -627,6 +627,52 @@ fn one_daily_backup_a_day_and_seven_are_kept() {
 }
 
 #[test]
+fn simultaneous_daily_backups_write_one_whole_copy() {
+    let (tmp, clock, store) = fresh();
+    fill(&store);
+    let big = "x".repeat(64 * 1024);
+    for i in 0..16 {
+        store.save_draft(&format!("p{i}"), "python", &big).unwrap();
+    }
+    drop(store);
+    let backups = tmp.path().join("backups");
+    for round in 0..5 {
+        clock.advance(DAY_MS);
+        let ready = Arc::new(Barrier::new(2));
+        let calls: Vec<_> = (0..2)
+            .map(|_| {
+                let (root, clock, ready) = (tmp.path().to_owned(), clock.clone(), ready.clone());
+                thread::spawn(move || {
+                    let store = open_at(&root, &clock);
+                    ready.wait();
+                    store.daily_backup()
+                })
+            })
+            .collect();
+        let written: Vec<_> = calls
+            .into_iter()
+            .filter_map(|call| call.join().unwrap().unwrap())
+            .collect();
+        assert_eq!(
+            written.len(),
+            1,
+            "round {round}: one call writes, the other finds it"
+        );
+        let copy = Connection::open(&written[0]).unwrap();
+        let drafts: i64 = copy
+            .query_row("SELECT count(*) FROM drafts", [], |row| row.get(0))
+            .unwrap();
+        assert_eq!(drafts, 17);
+        let partials: Vec<_> = fs::read_dir(&backups)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .filter(|name| name.contains("partial"))
+            .collect();
+        assert_eq!(partials, Vec::<String>::new());
+    }
+}
+
+#[test]
 fn future_dated_backups_never_make_todays_delete_itself() {
     let (tmp, _clock, store) = fresh();
     fill(&store);

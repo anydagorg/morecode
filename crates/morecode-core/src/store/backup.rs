@@ -6,13 +6,16 @@
 //! - Before a migration: `backups/morecode-before-vN-YYYY-MM-DD.db`, where `N` is the version
 //!   being left. These are never deleted automatically.
 //!
-//! A copy is written to a `.partial` file, stripped of the index tables (the packs rebuild them),
-//! vacuumed, checked with `PRAGMA quick_check`, synced, and only then renamed into place, so a
-//! file with a final name is always a whole, valid database.
+//! A copy is written to a `.partial` file of its own (named by process id and a counter, so
+//! simultaneous backups never share one), stripped of the index tables (the packs rebuild them),
+//! vacuumed, checked with `PRAGMA quick_check`, synced, and only then linked to its final name,
+//! which never replaces an existing file. So a file with a final name is always a whole, valid
+//! database, and nothing a backup wrote is ever overwritten.
 
 use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -20,16 +23,19 @@ use rusqlite::Connection;
 use rusqlite::backup::{Backup, StepResult};
 
 use super::clock::Date;
-use super::{BUSY_TIMEOUT, Store};
 use super::error::{Result, StoreError};
 use super::index;
 use super::paths::DataDir;
+use super::{BUSY_TIMEOUT, Store};
 
 /// How many daily backups are kept.
 pub const KEEP_DAILY: usize = 7;
 
 const PREFIX: &str = "morecode-";
 const SUFFIX: &str = ".db";
+
+/// Numbers the partial files of this process.
+static PARTIALS: AtomicU64 = AtomicU64::new(0);
 
 fn daily_name(date: Date) -> String {
     format!("{PREFIX}{date}{SUFFIX}")
@@ -53,8 +59,9 @@ impl Store {
         let written = if dest.exists() {
             None
         } else {
-            write_copy(&self.conn, &self.dir, &dest)?;
-            Some(dest)
+            // Another call may publish today's copy first; then this one is dropped.
+            let partial = write_partial(&self.conn, &self.dir)?;
+            publish(&partial, &dest)?.then_some(dest)
         };
         let others: Vec<_> = self
             .daily_backups()?
@@ -100,33 +107,55 @@ pub(crate) fn before_migration(
         .backups_dir()
         .join(format!("{PREFIX}before-v{version}-{date}{SUFFIX}"));
     if !dest.exists() {
-        write_copy(conn, dir, &dest)?;
+        let partial = write_partial(conn, dir)?;
+        publish(&partial, &dest)?;
     }
     Ok(dest)
 }
 
-fn write_copy(conn: &Connection, dir: &DataDir, dest: &Path) -> Result<()> {
+/// Write a checked, synced copy of the user data to a new `.partial` file in `backups/`.
+fn write_partial(conn: &Connection, dir: &DataDir) -> Result<PathBuf> {
     let backups = dir.backups_dir();
     fs::create_dir_all(&backups).map_err(|e| StoreError::io("create", &backups, e))?;
-    let mut partial = dest.as_os_str().to_owned();
-    partial.push(".partial");
-    let partial = PathBuf::from(partial);
+    let number = PARTIALS.fetch_add(1, Ordering::Relaxed);
+    let partial = backups.join(format!("{PREFIX}{}-{number}.partial", std::process::id()));
+    // Left by a process that crashed and had the same id.
     remove_if_present(&partial)?;
-
     let result = copy_user_data(conn, &partial).and_then(|()| {
         File::open(&partial)
             .and_then(|file| file.sync_all())
-            .map_err(|e| StoreError::io("sync", &partial, e))?;
-        fs::rename(&partial, dest).map_err(|e| StoreError::io("rename", &partial, e))?;
-        // Make the rename itself durable.
-        File::open(&backups)
-            .and_then(|d| d.sync_all())
-            .map_err(|e| StoreError::io("sync", &backups, e))
+            .map_err(|e| StoreError::io("sync", &partial, e))
     });
-    if result.is_err() {
-        let _ = fs::remove_file(&partial);
+    match result {
+        Ok(()) => Ok(partial),
+        Err(e) => {
+            let _ = fs::remove_file(&partial);
+            Err(e)
+        }
     }
-    result
+}
+
+/// Give `partial` the name `dest`, unless a file has it already; returns whether it did.
+/// `partial` is gone afterwards either way.
+fn publish(partial: &Path, dest: &Path) -> Result<bool> {
+    let published = match fs::hard_link(partial, dest) {
+        Ok(()) => Ok(true),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Ok(false),
+        // A file system without hard links (FAT, some network ones): rename instead.
+        Err(_) if !dest.exists() => fs::rename(partial, dest)
+            .map(|()| true)
+            .map_err(|e| StoreError::io("rename", partial, e)),
+        Err(_) => Ok(false),
+    };
+    let removed = remove_if_present(partial);
+    let published = published?;
+    removed?;
+    // Make the new name durable.
+    let backups = dest.parent().unwrap_or(Path::new("."));
+    File::open(backups)
+        .and_then(|d| d.sync_all())
+        .map_err(|e| StoreError::io("sync", backups, e))?;
+    Ok(published)
 }
 
 /// The pause before trying a busy or locked backup again.
