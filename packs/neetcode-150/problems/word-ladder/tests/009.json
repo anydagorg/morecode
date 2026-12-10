@@ -1,0 +1,1 @@
+{"args": ["bba", "cca", ["bbb", "aab", "acc", "bcb", "bca", "ccc", "baa", "cac", "bac", "aca", "cca"]], "expected": 3}

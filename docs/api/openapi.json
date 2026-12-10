@@ -2023,6 +2023,7 @@
               "solution",
               "starter",
               "examples",
+              "images",
               "wiki"
             ],
             "properties": {
@@ -2041,6 +2042,16 @@
                   "type": "string"
                 },
                 "description": "Markdown, in order."
+              },
+              "images": {
+                "type": "object",
+                "description": "The pack images the statement, hints and solution show, each a `data:` URL, by the path as\nthe Markdown writes it.",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
               },
               "limits": {
                 "$ref": "#/components/schemas/ProblemLimits"
@@ -2841,7 +2852,8 @@
             "required": [
               "markdown",
               "problems",
-              "backlinks"
+              "backlinks",
+              "images"
             ],
             "properties": {
               "backlinks": {
@@ -2850,6 +2862,16 @@
                   "$ref": "#/components/schemas/WikiPageSummary"
                 },
                 "description": "The other pages that link to this one."
+              },
+              "images": {
+                "type": "object",
+                "description": "The pack images the page shows, each a `data:` URL, by the path as the Markdown writes it.",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
               },
               "markdown": {
                 "type": "string",

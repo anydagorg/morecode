@@ -339,6 +339,7 @@ fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
     assert!(problem["starter"].as_str().unwrap().contains("def merge"));
     assert_eq!(problem.get("hints"), None);
     assert_eq!(problem.get("solution"), None);
+    assert_eq!(problem.get("images"), None);
 
     let judged = mcp.ok(
         "submit_solution",
@@ -702,6 +703,7 @@ fn an_agent_reads_the_wiki() {
     assert_eq!(slugs(&problem["wiki"]), ["hash-map-lookup", "two-pointers"]);
     let page = mcp.ok("get_wiki_page", json!({"slug": "hash-map-lookup"}));
     assert!(page["markdown"].as_str().unwrap().contains("## Template"));
+    assert_eq!(page.get("images"), None);
     assert_eq!(slugs(&page["backlinks"]), ["two-pointers"]);
     assert_eq!(
         mcp.refused("get_wiki_page", json!({"slug": "nope"}))["code"],

@@ -85,6 +85,8 @@ pub struct ProblemDetail {
     pub starter: String,
     /// The cases `meta.toml` names as examples, or the first three.
     pub examples: Vec<Example>,
+    /// The pack images the statement, hints and article show, by the path as written there.
+    pub images: BTreeMap<String, pack::Image>,
     /// The wiki pages that explain one of its topics or name it.
     pub wiki: Vec<WikiSummary>,
 }
@@ -101,6 +103,8 @@ pub struct WikiDetail {
     pub problems: Vec<ProblemSummary>,
     /// The other pages that link to this one.
     pub backlinks: Vec<WikiSummary>,
+    /// The pack images the page shows, by the path as written there.
+    pub images: BTreeMap<String, pack::Image>,
 }
 
 /// Why a problem could not be read.
@@ -410,6 +414,10 @@ impl Catalog {
                 .map(|problem| (problem.slug.clone(), problem))
                 .collect()
         };
+        let images = images(
+            &listed.dir.join(pack::WIKI_DIR),
+            std::iter::once(&page.body),
+        );
         Ok(Some(WikiDetail {
             summary: WikiSummary {
                 slug: page.slug,
@@ -424,6 +432,7 @@ impl Catalog {
                 .filter_map(|slug| found.remove(slug))
                 .collect(),
             backlinks: self.wiki.linking_to(slug),
+            images,
         }))
     }
 
@@ -457,6 +466,12 @@ impl Catalog {
                 case: problem.cases[number as usize - 1].clone(),
             })
             .collect();
+        let images = images(
+            &origin.dir.join(pack::PROBLEMS_DIR).join(slug),
+            std::iter::once(&problem.statement)
+                .chain(&problem.hints)
+                .chain([&problem.solution]),
+        );
         let topics = sorted(problem.meta.topics);
         let wiki = self.wiki.about(&problem.slug, &topics);
         Ok(Some(ProblemDetail {
@@ -479,9 +494,26 @@ impl Catalog {
             solution: problem.solution,
             starter: problem.starter,
             examples,
+            images,
             wiki,
         }))
     }
+}
+
+/// The images `texts` show from `dir`, by the path as written there.
+fn images<'a>(
+    dir: &Path,
+    texts: impl IntoIterator<Item = &'a String>,
+) -> BTreeMap<String, pack::Image> {
+    texts
+        .into_iter()
+        .flat_map(|text| pack::image_references(text))
+        // The loader checked each one; one deleted since then shows as its alternative text.
+        .filter_map(|path| {
+            let image = pack::read_image(dir, &path).ok()?;
+            Some((path, image))
+        })
+        .collect()
 }
 
 fn read_problem(origin: &Origin, slug: &str) -> Result<pack::Problem, CatalogError> {

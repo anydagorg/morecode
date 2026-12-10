@@ -499,3 +499,127 @@ fn one_problem_loads_on_its_own() {
         assert!(pack::load_problem(&dir, slug).is_err(), "{slug:?}");
     }
 }
+
+/// A copy of the example pack with `markdown` appended to one of two-sum's files.
+fn with_markdown(file: &str, markdown: &str) -> (TempDir, PathBuf, PathBuf) {
+    let (tmp, dir) = copy_of_example();
+    let problem = dir.join("problems/two-sum");
+    let path = problem.join(file);
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}\n{markdown}\n")).unwrap();
+    (tmp, dir, problem)
+}
+
+#[test]
+fn images_beside_a_problem_are_valid_and_read() {
+    let markdown = "![a](tree.png) ![b](./tree.png) ![c](images/walk-1.SVG)\n\n\
+                    ![online](https://example.org/a.png) ![inline](data:image/png;base64,AA==)\n\n\
+                    `![code](nowhere.png)`\n\n```\n![fenced](nowhere.png)\n```";
+    let (_tmp, dir, problem) = with_markdown("problem.md", markdown);
+    fs::create_dir(problem.join("images")).unwrap();
+    fs::write(problem.join("tree.png"), b"png").unwrap();
+    // Exactly at the limit.
+    let largest = vec![0; pack::MAX_IMAGE_BYTES as usize];
+    fs::write(problem.join("images/walk-1.SVG"), &largest).unwrap();
+
+    assert_eq!(pack::validate(&dir), []);
+    assert_eq!(
+        pack::image_references(markdown)
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["./tree.png", "images/walk-1.SVG", "tree.png"]
+    );
+    let image = pack::read_image(&problem, "./tree.png").unwrap();
+    assert_eq!(
+        (image.media_type, image.bytes.as_slice()),
+        ("image/png", &b"png"[..])
+    );
+    let image = pack::read_image(&problem, "images/walk-1.SVG").unwrap();
+    assert_eq!((image.media_type, image.bytes), ("image/svg+xml", largest));
+}
+
+#[test]
+fn a_missing_or_oversized_image_is_a_finding_in_the_file_that_names_it() {
+    for (file, markdown) in [
+        ("problem.md", "![t](gone.png)"),
+        ("hints.md", "![t](gone.png)"),
+        ("solution.md", "![t][ref]\n\n[ref]: gone.png"),
+    ] {
+        let (_tmp, dir, _) = with_markdown(file, markdown);
+        let diagnostics = pack::validate(&dir);
+        assert_eq!(
+            reasons_for(&diagnostics, &format!("problems/two-sum/{file}")),
+            ["image `gone.png`: missing"],
+            "{diagnostics:#?}"
+        );
+        assert_eq!(diagnostics.len(), 1);
+    }
+
+    let (_tmp, dir, problem) = with_markdown("problem.md", "![t](big.png) ![u](big.png)");
+    fs::write(
+        problem.join("big.png"),
+        vec![0; pack::MAX_IMAGE_BYTES as usize + 1],
+    )
+    .unwrap();
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems/two-sum/problem.md"),
+        ["image `big.png`: is over the 1048576 byte (1 MiB) limit for an image"]
+    );
+    assert!(pack::read_image(&problem, "big.png").is_err());
+}
+
+#[test]
+fn an_image_path_that_leaves_the_problem_is_refused() {
+    let (_tmp, dir, problem) = with_markdown("problem.md", "");
+    // A real image outside the problem, which each way out would reach.
+    let outside = dir.join("outside.png");
+    fs::write(&outside, b"png").unwrap();
+    std::os::unix::fs::symlink(&outside, problem.join("link.png")).unwrap();
+    std::os::unix::fs::symlink(&dir, problem.join("up")).unwrap();
+    let absolute = outside.to_str().unwrap();
+    for reference in [
+        "../../outside.png",
+        "images/../../../outside.png",
+        absolute,
+        "link.png",
+        "up/outside.png",
+    ] {
+        assert_eq!(
+            pack::read_image(&problem, reference),
+            Err("leaves its directory".to_owned()),
+            "{reference}"
+        );
+    }
+    for reference in [
+        "..%2F..%2Foutside.png",
+        "..\\..\\outside.png",
+        "file:outside.png",
+        ".hidden.png",
+        "images//a.png",
+        "a.png?x",
+        "my tree.png",
+        "",
+    ] {
+        let reason = pack::read_image(&problem, reference).unwrap_err();
+        assert!(
+            reason.starts_with("is not a relative path"),
+            "{reference}: {reason}"
+        );
+    }
+    assert_eq!(
+        pack::read_image(&problem, "meta.toml"),
+        Err("is not a png, jpg, jpeg, gif, webp or svg file".to_owned())
+    );
+    fs::create_dir(problem.join("folder.png")).unwrap();
+    assert_eq!(
+        pack::read_image(&problem, "folder.png"),
+        Err("is not a file".to_owned())
+    );
+
+    // And through the Markdown, as `pack check` sees it.
+    let (_tmp, dir, _) = with_markdown("problem.md", "![t](<../two-sum/x.png>)");
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems/two-sum/problem.md"),
+        ["image `../two-sum/x.png`: leaves its directory"]
+    );
+}

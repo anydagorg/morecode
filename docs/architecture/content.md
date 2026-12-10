@@ -144,6 +144,7 @@ and a test keeps it valid.
     starter.py                 what the editor starts with
     check.py                   only with the `custom` checker
     tests/001.json, 002.json…  one case per file
+    tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
   wiki/<slug>.md               optional: notes linked from problems and topics
 ```
 
@@ -348,6 +349,29 @@ def expected(args, after, returned):
 Python, apart from the user's code, in a process of its own for each call of either function; it may
 `print`, which is ignored. How the judge runs it is in [`judge.md`](judge.md#checkers).
 
+### Images
+
+`problem.md`, `hints.md` and `solution.md` show an image of the pack by its path from the problem's
+directory: `![the tree](tree.png)`, or `![the walk](images/walk.svg)`. The files live in that
+directory or in one below it; a problem cannot show another's.
+
+- **Types:** `png`, `jpg`, `jpeg`, `gif`, `webp` and `svg`, told by the extension.
+- **Size:** at most 1 MiB (1048576 bytes, `MAX_IMAGE_BYTES`) for each image.
+- **Path:** letters, digits, `-`, `_` and `.` in parts joined by `/`, with an optional leading `./`.
+  No part starts with a dot, so there is no `..`, no hidden file and nothing percent-encoded. A path
+  that leaves the problem's directory is refused, through a symbolic link too.
+- A `data:` URL is shown as it is. An `http:` or `https:` image is never fetched: the app shows it as
+  a link.
+- A hint is shown on its own, so a reference-style image (`![t][ref]`) needs its `[ref]:` line in the
+  same hint.
+- The app has light and dark themes and does not recolour an image, so draw on an opaque background.
+
+[Wiki pages](#wiki-pages) follow the same rules, with `wiki/` for the problem's directory.
+
+`pack::image_references(markdown)` lists the paths a text shows (code blocks, code spans and raw HTML
+apart) and `pack::read_image(dir, path)` reads one, or says why it cannot be shown. The API
+sends them with the problem or page ([`api.md`](api.md#routes)).
+
 ### Example: the whole `two-sum` problem
 
 `problem.md`:
@@ -450,7 +474,8 @@ same work without sorting.
 - **A link to another page is `[text](wiki:<slug>)`**, with an optional `#section` after the slug.
   The same form works in a problem's `problem.md`, `hints.md` and `solution.md`. A link shown inside
   code is not a link.
-- Pages have no images yet.
+- A page shows [images](#images) as a problem does, by their path from `wiki/`: `wiki/` or one below
+  it holds them.
 - Whether the problems and pages named exist is not checked by `pack::validate`, because they may be
   in another pack: the [catalog](catalog.md#the-wiki) reports those once every pack has loaded.
 
@@ -461,11 +486,13 @@ The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/exam
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
 path; each `Diagnostic` has a `path` relative to the pack and a one-line `reason`. Within a case
 file, each argument and `expected` that does not match its type is a finding of its own, at the
-first place in that value where it goes wrong:
+first place in that value where it goes wrong. An image that is missing, too large, of another type
+or outside the problem's directory is a finding of the Markdown file that names it:
 
 ```
 pack.toml: name `example` differs from the pack's directory name `other`
 problems/two-sum/hints.md: missing
+problems/two-sum/problem.md: image `tree.png`: missing
 problems/two-sum/meta.toml: line 13, column 29: unknown type `integer` (expected int, float, bool, str, ListNode, TreeNode or list[T])
 problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums, target)
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
@@ -489,6 +516,7 @@ pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
+| `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

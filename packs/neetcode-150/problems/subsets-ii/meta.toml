@@ -1,0 +1,14 @@
+title = "Subsets II"
+difficulty = "Medium"
+topics = ["Backtracking"]
+video = "https://www.youtube.com/watch?v=Vn2v6ajA7U0"
+
+[signature]
+method = "subsetsWithDup"
+returns = "list[list[int]]"
+params = [
+  { name = "nums", type = "list[int]" },
+]
+
+[checker]
+kind = "unordered-nested"

@@ -1,0 +1,11 @@
+title = "Meeting Rooms"
+difficulty = "Easy"
+topics = ["Intervals"]
+video = "https://www.youtube.com/watch?v=PaJxqZVPhbg"
+
+[signature]
+method = "canAttendMeetings"
+returns = "bool"
+params = [
+  { name = "intervals", type = "list[list[int]]" },
+]

@@ -60,14 +60,12 @@ fn a_bad_page_is_reported_and_the_rest_of_the_pack_loads() {
     fs::write(wiki.join("no-front-matter.md"), "Just text.\n").unwrap();
     fs::write(wiki.join("Not A Slug.md"), "x").unwrap();
     fs::write(wiki.join("notes.txt"), "x").unwrap();
-    fs::create_dir(wiki.join("images")).unwrap();
     fs::create_dir(wiki.join("folder.md")).unwrap();
     fs::write(wiki.join(".DS_Store"), "x").unwrap();
 
     let expected = [
         "wiki/Not A Slug.md",
         "wiki/folder.md",
-        "wiki/images",
         "wiki/no-front-matter.md",
         "wiki/notes.txt",
     ];
@@ -77,6 +75,44 @@ fn a_bad_page_is_reported_and_the_rest_of_the_pack_loads() {
     assert_eq!(partial.wiki.len(), 2);
     assert_eq!(partial.problems.len(), 1);
     assert!(pack::load(&dir).is_err());
+}
+
+#[test]
+fn a_page_shows_the_images_of_the_wiki_directory() {
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().join("example");
+    copy_dir(&example(), &dir);
+    let wiki = dir.join("wiki");
+    fs::create_dir(wiki.join("images")).unwrap();
+    fs::write(wiki.join("window.png"), b"png").unwrap();
+    fs::write(wiki.join("images/walk.svg"), b"<svg/>").unwrap();
+    let page = |body: &str| format!("+++\ntitle = \"T\"\ntopics = []\n+++\n\n{body}\n");
+    fs::write(
+        wiki.join("pictures.md"),
+        page("![a](window.png) ![b](images/walk.svg)"),
+    )
+    .unwrap();
+    assert_eq!(pack::validate(&dir), []);
+    assert_eq!(pack::load(&dir).unwrap().wiki.len(), 3);
+
+    // A page cannot show what is missing, or what a problem holds.
+    fs::write(
+        wiki.join("pictures.md"),
+        page("![a](gone.png) ![b](../problems/two-sum/x.png)"),
+    )
+    .unwrap();
+    let found: Vec<String> = pack::validate(&dir)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        found,
+        [
+            "wiki/pictures.md: image `../problems/two-sum/x.png`: leaves its directory",
+            "wiki/pictures.md: image `gone.png`: missing",
+        ]
+    );
+    assert_eq!(pack::load_partial(&dir).unwrap().0.wiki.len(), 2);
 }
 
 #[test]

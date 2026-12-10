@@ -1,12 +1,14 @@
 //! The wiki: the index of pages and one page.
 
+use std::collections::BTreeMap;
+
 use axum::Json;
 use axum::extract::State;
 use morecode_core::catalog::{WikiDetail, WikiSummary};
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
-use super::problems::ProblemSummary;
+use super::problems::{ProblemSummary, data_urls};
 use crate::error::{ApiError, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
 
@@ -43,6 +45,8 @@ pub(crate) struct WikiPage {
     problems: Vec<ProblemSummary>,
     /// The other pages that link to this one.
     backlinks: Vec<WikiPageSummary>,
+    /// The pack images the page shows, each a `data:` URL, by the path as the Markdown writes it.
+    images: BTreeMap<String, String>,
 }
 
 impl From<WikiDetail> for WikiPage {
@@ -52,6 +56,7 @@ impl From<WikiDetail> for WikiPage {
             markdown: of.markdown,
             problems: of.problems.into_iter().map(Into::into).collect(),
             backlinks: of.backlinks.into_iter().map(Into::into).collect(),
+            images: data_urls(of.images),
         }
     }
 }

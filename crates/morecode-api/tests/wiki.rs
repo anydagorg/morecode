@@ -2,6 +2,8 @@
 
 mod common;
 
+use std::fs;
+
 use axum::http::{Method, StatusCode};
 use common::{add_example_pack, server, server_with};
 use serde_json::json;
@@ -64,12 +66,31 @@ async fn a_page_is_read_with_its_problems_and_backlinks() {
         }])
     );
     assert_eq!(page["backlinks"][0]["slug"], "hash-map-lookup");
+    assert_eq!(page["images"], json!({}));
 
     for slug in ["nothing", "..%2Fpack"] {
         let answer = server.get(&format!("/api/wiki/{slug}")).await;
         assert_eq!(answer.status, StatusCode::NOT_FOUND, "{slug}");
         assert_eq!(answer.code(), "unknown_page");
     }
+}
+
+#[tokio::test]
+async fn a_pages_images_come_with_it() {
+    let Some(server) = server_with(|data| {
+        add_example_pack(data);
+        let wiki = data.join("packs/example/wiki");
+        fs::write(wiki.join("window.png"), b"png").unwrap();
+        let page = "+++\ntitle = \"Pictures\"\ntopics = []\n+++\n\n![w](window.png)\n";
+        fs::write(wiki.join("pictures.md"), page).unwrap();
+    }) else {
+        return;
+    };
+    let page = server.read("/api/wiki/pictures").await;
+    assert_eq!(
+        page["images"],
+        json!({"window.png": "data:image/png;base64,cG5n"})
+    );
 }
 
 #[tokio::test]

@@ -1,0 +1,12 @@
+title = "Koko Eating Bananas"
+difficulty = "Medium"
+topics = ["Binary Search"]
+video = "https://www.youtube.com/watch?v=U2SozAs9RzA"
+
+[signature]
+method = "minEatingSpeed"
+returns = "int"
+params = [
+  { name = "piles", type = "list[int]" },
+  { name = "h", type = "int" },
+]

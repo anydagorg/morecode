@@ -342,13 +342,16 @@ impl Server {
     #[tool(
         description = "Read one problem: statement (Markdown), signature, starter code, \
                        examples, limits and status. Hints and the solution article are left out \
-                       unless asked for.",
+                       unless asked for. Images are not included, only the alternative text in \
+                       the Markdown.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_problem(&self, Parameters(read): Parameters<Read>) -> CallToolResult {
         call(move |client| {
             let mut problem = client.get(&path(&["problems", &read.slug]), &[])?;
             if let Some(fields) = problem.as_object_mut() {
+                // Base64 an agent cannot look at, up to a megabyte each.
+                fields.remove("images");
                 if !read.hints {
                     fields.remove("hints");
                 }
@@ -385,7 +388,15 @@ impl Server {
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_wiki_page(&self, Parameters(Page { slug }): Parameters<Page>) -> CallToolResult {
-        call(move |client| client.get(&path(&["wiki", &slug]), &[])).await
+        call(move |client| {
+            let mut page = client.get(&path(&["wiki", &slug]), &[])?;
+            if let Some(fields) = page.as_object_mut() {
+                // As of `get_problem`: base64 an agent cannot look at.
+                fields.remove("images");
+            }
+            Ok(page)
+        })
+        .await
     }
 
     #[tool(

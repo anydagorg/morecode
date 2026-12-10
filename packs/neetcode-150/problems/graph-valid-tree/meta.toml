@@ -1,0 +1,12 @@
+title = "Graph Valid Tree"
+difficulty = "Medium"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=bXsUuownnoQ"
+
+[signature]
+method = "validTree"
+returns = "bool"
+params = [
+  { name = "n", type = "int" },
+  { name = "edges", type = "list[list[int]]" },
+]

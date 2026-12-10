@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use pulldown_cmark::{Event, Options, Parser, Tag};
 use serde::Deserialize;
 
+use super::image::{image_references, is_image_name, locate_image};
 use super::load::{Diagnostic, toml_reason};
 use super::manifest::is_slug;
 use super::statement::{level_one_headings, strip_bom};
@@ -190,10 +191,16 @@ pub fn load_wiki(dir: &Path) -> (Vec<WikiPage>, Vec<Diagnostic>) {
     for name in names {
         let slug = name.to_str().and_then(|name| name.strip_suffix(".md"));
         let Some(slug) = slug.filter(|slug| is_slug(slug)) else {
-            diagnostics.push(wrong(
-                &wiki.join(&name),
-                "not a page; wiki/ holds files named <slug>.md".to_owned(),
-            ));
+            // Images, and the directories that hold them, are the pages' to name.
+            let path = wiki.join(&name);
+            let ends_md = path.extension().is_some_and(|e| e == "md");
+            let image = name.to_str().is_some_and(is_image_name);
+            if ends_md || !(image || dir.join(&path).is_dir()) {
+                diagnostics.push(wrong(
+                    &path,
+                    "not a page or an image; pages are named <slug>.md".to_owned(),
+                ));
+            }
             continue;
         };
         match read_page(dir, slug) {
@@ -235,7 +242,20 @@ fn read_page(dir: &Path, slug: &str) -> Result<WikiPage, Vec<Diagnostic>> {
             _ => format!("cannot read: {e}"),
         })]
     })?;
-    WikiPage::parse(slug, &text).map_err(|reasons| reasons.into_iter().map(at).collect())
+    let page = WikiPage::parse(slug, &text)
+        .map_err(|reasons| reasons.into_iter().map(at).collect::<Vec<_>>())?;
+    let missing: Vec<Diagnostic> = image_references(&page.body)
+        .into_iter()
+        .filter_map(|reference| {
+            let reason = locate_image(&dir.join(WIKI_DIR), &reference).err()?;
+            Some(at(format!("image `{reference}`: {reason}")))
+        })
+        .collect();
+    if missing.is_empty() {
+        Ok(page)
+    } else {
+        Err(missing)
+    }
 }
 
 #[cfg(test)]

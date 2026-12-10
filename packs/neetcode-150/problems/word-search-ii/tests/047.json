@@ -1,0 +1,1 @@
+{"args": [[["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"], ["j", "k", "l"], ["m", "n", "o"]], ["abc", "def", "ghi", "jkl", "mno", "adgjm", "behkn", "cfilor", "aeim", "bfjn", "cgko", "ahko", "bdil", "cehn", "aflo", "bgkn", "chim"]], "expected": ["adgjm", "abc", "behkn", "def", "ghi", "jkl", "mno"]}
