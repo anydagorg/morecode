@@ -75,8 +75,8 @@ a 25 ms budget; the workspace compiles SQLite optimised in the dev profile too.
 
 `Catalog::get(&store, slug)` returns a `ProblemDetail`: the summary, signature (with a design problem's
 methods or a round trip's decoding method), checker, limits,
-video link, statement, hints, solution, starter code and the examples (the cases `meta.toml` names,
-else the first three). `Catalog::problem(slug)` returns the whole `pack::Problem`, with the reference
+video link, statement, hints, solution, starter code, the examples (the cases `meta.toml` names,
+else the first three) and the [images](content.md#images) the Markdown shows. `Catalog::problem(slug)` returns the whole `pack::Problem`, with the reference
 solution, `check.py` and every case, for the judge. Both give `None` for an unknown slug, and both
 read the files at the time of the call (the catalog keeps no problem text in memory), so an edit
 shows before the next reload, and a problem that no longer loads is `CatalogError::Unloadable`.

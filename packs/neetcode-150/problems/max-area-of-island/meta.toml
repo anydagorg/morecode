@@ -1,0 +1,11 @@
+title = "Max Area of Island"
+difficulty = "Medium"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=iJGr1OtmH0c"
+
+[signature]
+method = "maxAreaOfIsland"
+returns = "int"
+params = [
+  { name = "grid", type = "list[list[int]]" },
+]

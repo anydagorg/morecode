@@ -1,0 +1,11 @@
+title = "Contains Duplicate"
+difficulty = "Easy"
+topics = ["Arrays & Hashing"]
+video = "https://www.youtube.com/watch?v=3OamzN90kPg"
+
+[signature]
+method = "containsDuplicate"
+returns = "bool"
+params = [
+  { name = "nums", type = "list[int]" },
+]

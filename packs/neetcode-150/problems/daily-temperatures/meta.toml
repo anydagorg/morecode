@@ -1,0 +1,11 @@
+title = "Daily Temperatures"
+difficulty = "Medium"
+topics = ["Stack"]
+video = "https://www.youtube.com/watch?v=cTBiBSnjO3c"
+
+[signature]
+method = "dailyTemperatures"
+returns = "list[int]"
+params = [
+  { name = "temperatures", type = "list[int]" },
+]

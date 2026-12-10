@@ -88,6 +88,8 @@ pub struct ProblemDetail {
     pub starter: String,
     /// The cases `meta.toml` names as examples, or the first three.
     pub examples: Vec<Example>,
+    /// The pack images the statement, hints and article show, by the path as written there.
+    pub images: BTreeMap<String, pack::Image>,
 }
 
 /// Why a problem could not be read.
@@ -357,6 +359,17 @@ impl Catalog {
                 case: problem.cases[number as usize - 1].clone(),
             })
             .collect();
+        let dir = origin.dir.join(pack::PROBLEMS_DIR).join(slug);
+        let images = std::iter::once(&problem.statement)
+            .chain(&problem.hints)
+            .chain([&problem.solution])
+            .flat_map(|text| pack::image_references(text))
+            // The loader checked each one; one deleted since then shows as its alternative text.
+            .filter_map(|path| {
+                let image = pack::read_image(&dir, &path).ok()?;
+                Some((path, image))
+            })
+            .collect();
         Ok(Some(ProblemDetail {
             summary: ProblemSummary {
                 slug: problem.slug,
@@ -379,6 +392,7 @@ impl Catalog {
             solution: problem.solution,
             starter: problem.starter,
             examples,
+            images,
         }))
     }
 }

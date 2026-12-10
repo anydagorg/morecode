@@ -54,6 +54,77 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   submitting its cases with their `expected` left out must be accepted with the derived values equal
   to the stored ones.
 
+## Building packs
+
+Wave 2's packs are built by `scripts/content/`, from three sources: openleetcode (MIT), NeetCode
+(MIT) and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
+(Apache-2.0). Each is pinned in `scripts/content/common.py` at a commit or revision, with
+checksums, and downloaded into `.cache/content/` (git-ignored). Building is a development step that
+needs the network once; the packs it writes are plain files, and nothing at run time reads the
+sources.
+
+### `packs/neetcode-150/`
+
+The Blind 75 first, then the rest of the NeetCode 150, each in the roadmap's order of topics
+(`pack.toml`'s `problems`). A problem already in the starter pack is not repeated, since a slug is
+unique across packs and the starter pack wins. `NOTICE` credits the three sources. Design and
+node-identity problems (Min Stack, Linked List Cycle, …) wait for the format to support them.
+
+### A problem, step by step
+
+1. **Scaffold.** `scaffold.py <pack> <slug>…` writes what can be derived without judgement:
+   `meta.toml` (title, difficulty, NeetCode's topic, the video link, the signature parsed from
+   LeetCodeDataset's starter code, and a checker guess), `starter.py`, and drafts of
+   `reference.py`, `hints.md` (NeetCode's hints) and `solution.md` (NeetCode's article, Python
+   only). It also writes a recipe skeleton, and stages what the author works from in
+   `.cache/content/staging/<slug>/`, never committed: LeetCode's statement (for the constraints,
+   never to copy), openleetcode's statement and cases, NeetCode's article and hints, and every
+   upstream solution. NeetCode names its articles by slugs of its own;
+   `content/neetcode-names.toml` maps the NeetCode 150's LeetCode slugs to them. A file that
+   exists is never overwritten.
+2. **Write.** The author writes `problem.md` in our own words with examples of their own (adapting
+   openleetcode's statement where there is one), checks the checker (`custom` with a `check.py`
+   where several answers are right), and shortens the hints and the article. They make the
+   reference typed, in `list[int]` style, and fill in the recipe.
+   The reference is the answer the constraints are
+   sized for (for Longest Increasing Subsequence, n ≤ 2500, the O(n²) DP), not necessarily the
+   fastest one: the time limit is a multiple of its time (D7), so a faster reference would fail the
+   classic answer.
+3. **Recipe.** `content/<pack>/<slug>.py` describes the inputs:
+
+   | Name | Required | What |
+   |---|---|---|
+   | `EXAMPLES` | yes | the statement's examples, as JSON argument lists: cases 1 to n, and `meta.toml`'s `examples` must say so when n is not 3 |
+   | `valid(*args)` | yes | the constraints of `problem.md`; arguments are JSON (a `ListNode` or `TreeNode` is its list) |
+   | `large(rng)` | yes | inputs at the top of the constraints from a seeded `random.Random`, each case under 128 KiB (about 10,000 numbers, enough to tell O(n²) from O(n log n)) |
+   | `CASES` | no | inputs of our own, for edges no source covers |
+   | `LIMIT` | no | how many openleetcode and LeetCodeDataset inputs to keep (default 40) |
+   | `SOURCES` | no | `lcd`, `openleetcode` or `neetcode` names when they differ from the slug's |
+   | `SKIP` | no | `{name: reason}`: an upstream solution that is wrong or answers something else |
+   | `ALTERNATIVE` | no | a second solution of our own, as source text, for problems no upstream solves |
+   | `expected(args, returned, after)` | no | `custom` only: the `expected` that `check.py` reads; by default what the reference returned |
+
+4. **Build the cases.** `build_cases.py <pack> [slug…]` takes, in order, the examples, `CASES`,
+   openleetcode's cases, LeetCodeDataset's inputs (parsed from the `candidate(...)` calls of its
+   tests) and `large(rng)`. It makes each argument canonical and drops inputs that fail `valid`
+   (LeetCodeDataset's generated inputs often break the constraints) or repeat an earlier one.
+   openleetcode's and LeetCodeDataset's inputs together are capped at `LIMIT`, spread evenly over
+   their sizes. LeetCodeDataset's outputs are never used: `expected` is computed by `reference.py`
+   (the return value, the argument after the call for `in-place`, or `expected()`).
+5. **Cross-check.** Every case is run again through each independent solution (LeetCodeDataset's,
+   NeetCode's, openleetcode's and `ALTERNATIVE`) and judged with the problem's checker, or its
+   `check.py`. A solution that disagrees on any case fails the build unless `SKIP` names it, and at
+   least one must agree on every case. Upstream code runs under bubblewrap with no network
+   (`--no-sandbox` runs it directly). The build also fails when `problem.md`'s prose (its examples'
+   layout aside) shares a run of 10 words with LeetCode's statement. Re-running writes byte-identical files.
+6. **Verify through the judge.** `crates/morecode-judge/tests/content_packs.rs` validates every
+   pack of `packs/` except `starter`, then runs each reference on all of its cases through the
+   `Harness` and `check`. It is part of `cargo test`; the build script needs the sources, the test
+   does not.
+
+`scripts/content/test_content_tools.py`, run by `scripts/checks.sh`, tests the tools without the
+network.
+
 ## Pack format v1
 
 A pack is a directory of plain files. `morecode-judge::pack` holds the types, reads a pack with
@@ -73,6 +144,7 @@ and a test keeps it valid.
     starter.py                 what the editor starts with
     check.py                   only with the `custom` checker
     tests/001.json, 002.json…  one case per file
+    tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
 ```
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
@@ -351,6 +423,27 @@ def expected(args, after, returned):
 Python, apart from the user's code, in a process of its own for each call of either function; it may
 `print`, which is ignored. How the judge runs it is in [`judge.md`](judge.md#checkers).
 
+### Images
+
+`problem.md`, `hints.md` and `solution.md` show an image of the pack by its path from the problem's
+directory: `![the tree](tree.png)`, or `![the walk](images/walk.svg)`. The files live in that
+directory or in one below it; a problem cannot show another's.
+
+- **Types:** `png`, `jpg`, `jpeg`, `gif`, `webp` and `svg`, told by the extension.
+- **Size:** at most 1 MiB (1048576 bytes, `MAX_IMAGE_BYTES`) for each image.
+- **Path:** letters, digits, `-`, `_` and `.` in parts joined by `/`, with an optional leading `./`.
+  No part starts with a dot, so there is no `..`, no hidden file and nothing percent-encoded. A path
+  that leaves the problem's directory is refused, through a symbolic link too.
+- A `data:` URL is shown as it is. An `http:` or `https:` image is never fetched: the app shows it as
+  a link.
+- A hint is shown on its own, so a reference-style image (`![t][ref]`) needs its `[ref]:` line in the
+  same hint.
+- The app has light and dark themes and does not recolour an image, so draw on an opaque background.
+
+`pack::image_references(markdown)` lists the paths a text shows (code blocks, code spans and raw HTML
+apart) and `pack::read_image(problem_dir, path)` reads one, or says why it cannot be shown. The API
+sends them with the problem ([`api.md`](api.md#routes)).
+
 ### Example: the whole `two-sum` problem
 
 `problem.md`:
@@ -436,11 +529,13 @@ class Solution:
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
 path; each `Diagnostic` has a `path` relative to the pack and a one-line `reason`. Within a case
 file, each argument and `expected` that does not match its type is a finding of its own, at the
-first place in that value where it goes wrong:
+first place in that value where it goes wrong. An image that is missing, too large, of another type
+or outside the problem's directory is a finding of the Markdown file that names it:
 
 ```
 pack.toml: name `example` differs from the pack's directory name `other`
 problems/two-sum/hints.md: missing
+problems/two-sum/problem.md: image `tree.png`: missing
 problems/two-sum/meta.toml: line 13, column 29: unknown type `integer` (expected int, float, bool, str, ListNode, TreeNode or list[T])
 problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums, target)
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
@@ -465,5 +560,6 @@ pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
 | `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
+| `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

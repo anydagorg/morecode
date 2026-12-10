@@ -1,0 +1,11 @@
+title = "Rotting Oranges"
+difficulty = "Medium"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=y704fEOx0s0"
+
+[signature]
+method = "orangesRotting"
+returns = "int"
+params = [
+  { name = "grid", type = "list[list[int]]" },
+]

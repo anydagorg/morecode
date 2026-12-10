@@ -14,6 +14,7 @@
 //!     starter.py               what the editor starts with
 //!     check.py                 only with the `custom` checker
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
+//!     *.png, *.svg, …          optional images the Markdown shows, by relative path
 //! ```
 //!
 //! A problem is one method called once per case, a design problem (a class driven by a sequence
@@ -25,6 +26,7 @@
 
 mod case;
 mod design;
+mod image;
 mod load;
 mod manifest;
 mod meta;
@@ -37,6 +39,7 @@ pub use design::{
     CALLS, CALLS_TYPE, CONSTRUCTOR, Call, Design, Method, RoundTrip, describe_call, encode_calls,
     encode_results,
 };
+pub use image::{Image, MAX_IMAGE_BYTES, image_references, read_image};
 pub use load::{
     Diagnostic, Pack, Problem, case_file_name, load, load_partial, load_problem, validate,
 };
