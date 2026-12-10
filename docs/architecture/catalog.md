@@ -39,7 +39,8 @@ real process and tests build their own.
 
 ### Reload and the index
 
-`Catalog::reload` hashes each pack's `pack.toml` and `problems/` tree (hidden entries apart), reads
+`Catalog::reload` hashes each pack's `pack.toml`, `problems/` and `sets/` trees (hidden entries
+apart), reads
 again only the packs that are new or whose hash changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
 database whose index was dropped is filled again too. Each row's `hash` is of that problem's files.
@@ -59,17 +60,50 @@ filter; an empty set or `None` filters nothing.
 | `topics` | the problem has at least one of them, named exactly |
 | `statuses` | its status is any of them; `Todo` is "not started", including problems with no progress row |
 | `starred` | `Some(true)`: starred; `Some(false)`: not starred |
+| `set` | the problem is in the [set](#sets) of that id; a set with no problem lists nothing, and an unknown id is `CatalogError::UnknownSet` |
 
 The app's [Problems screen](ui.md#problems) filters in the page by these same rules
-(`ui/src/screens/problems/filters.ts`), so a change here is made there too.
+(`ui/src/screens/problems/filters.ts`), so a change here is made there too (the `set` filter is not
+there yet: it comes with the sets screen, #162).
 
 `sort` is `Pack` (the default: by pack name, then the pack's order), `Title` (ignoring case, by code
-point) or `Difficulty` (Easy, Medium, Hard); ties keep pack order. It is one SQL statement
-(`Store::search_problems`), and in pack order it reads an index and sorts nothing. A test holds
+point), `Difficulty` (Easy, Medium, Hard) or `Set` (the order of the `set` filter, else pack order);
+ties keep pack order. It is one SQL statement, sorted afterwards for `Set` (a pack's set is not in
+the database), and in pack order it reads an index and sorts nothing. A test holds
 the median search over 1,000 problems under 5 ms in a release build (0.2 to 1.1 ms on a laptop),
 which CI runs. In a debug build, decoding the rows is several times slower (listing all 1,000
 takes about 6 ms), so the same test only guards against a query that stops using its indexes, with
 a 25 ms budget; the workspace compiles SQLite optimised in the dev profile too.
+
+### Sets
+
+Lists of problems: the ones packs ship ([`sets/<id>.toml`](content.md#setsidtoml)), which are
+read-only, and the user's own, which are in the [store](core.md#tables).
+
+**A pack's sets** load with their pack and are resolved after every pack has, so one may name
+problems of several. `Catalog::pack_sets()` lists them in the packs' load order, then by id;
+`Catalog::pack_set(id)` finds one. An id is unique across packs: the first pack to have it wins. A
+slug no pack has is left out. Both are diagnostics, never errors; a section left empty stays.
+
+**`morecode_core::sets`** is what the doors use, over both kinds:
+
+| Function | What |
+|---|---|
+| `list` | every set with its counts: the packs', then the user's, oldest first |
+| `view` | one set: its sections in order, each problem with its title, difficulty, status, star and `position`; the counts (total, solved, attempted, and total and solved per difficulty) |
+| `create`, `update`, `delete` | a set of the user's; `update` renames, describes or both |
+| `add`, `remove`, `move_to` | its problems: add appends (one it holds stays put), move takes the new position from 0, past the end being the end |
+
+- A user's set is `my-<number>`, a form [no pack may use](content.md#setsidtoml), so the two kinds
+  never collide, whatever pack is added later. A number is never given twice.
+- Writing to a pack's set is `SetError::ReadOnly`, here, so every door refuses it with one message.
+- A user's set keeps a problem that leaves its pack, as progress does: `view` lists it under
+  `missing` with its position, leaves it out of the counts, and it can be removed or moved. A
+  problem that comes back is listed again. Adding needs a problem some pack has now.
+- A title is trimmed, on one line and not empty.
+
+`tests/sets.rs` covers both kinds, with a property test holding the user's sets to a model list
+under any adds, removes and moves.
 
 ### Reading a problem
 

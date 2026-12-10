@@ -333,6 +333,9 @@ fn problems() -> impl Strategy<Value = Vec<Generated>> {
     })
 }
 
+/// The sets of the search test: one a pack ships, and the user's first.
+const SETS: [&str; 2] = ["fixture", "my-1"];
+
 fn query() -> impl Strategy<Value = SearchQuery> {
     (
         prop::option::of(prop::sample::select(QUERIES)),
@@ -340,18 +343,25 @@ fn query() -> impl Strategy<Value = SearchQuery> {
         topics(),
         prop::collection::vec(status(), 0..=2),
         prop::option::of(any::<bool>()),
+        prop::option::of(prop::sample::select(SETS.to_vec())),
         prop::sample::select(Sort::ALL),
     )
         .prop_map(
-            |(text, difficulties, topics, statuses, starred, sort)| SearchQuery {
+            |(text, difficulties, topics, statuses, starred, set, sort)| SearchQuery {
                 text: text.map(str::to_owned),
                 difficulties,
                 topics,
                 statuses,
                 starred,
+                set: set.map(str::to_owned),
                 sort,
             },
         )
+}
+
+/// What a set holds: some of the generated problems (by number, those that exist), in any order.
+fn members() -> impl Strategy<Value = Vec<usize>> {
+    prop::sample::subsequence((0..12).collect::<Vec<usize>>(), 0..=12).prop_shuffle()
 }
 
 /// The words of `text`, without case or accents.
@@ -393,6 +403,8 @@ proptest! {
     #[test]
     fn a_search_returns_exactly_what_passes_every_filter(
         generated in problems(),
+        shipped in members(),
+        own in members(),
         queries in prop::collection::vec(query(), 1..=24),
     ) {
         let world = World::new();
@@ -411,18 +423,58 @@ proptest! {
                 world.record(&problem.spec.slug, status, starred, runtime);
             }
         }
+        let slugs = |members: &[usize]| -> Vec<String> {
+            members
+                .iter()
+                .filter_map(|&i| generated.get(i).map(|g| g.spec.slug.clone()))
+                .collect()
+        };
+        // Each set also names a problem no pack has, which is never listed.
+        let in_sets = [slugs(&shipped), slugs(&own)];
+        let mut listed = in_sets[0].clone();
+        listed.push("gone".into());
+        let pack = ["alpha", "beta"][generated[0].pack];
+        write(
+            world.user().join(pack).join("sets/fixture.toml"),
+            &format!(
+                "title = \"Fixture\"\ndescription = \"\"\nproblems = {}\n",
+                serde_json::to_string(&listed).unwrap()
+            ),
+        );
+        let number = world.store.create_set("Own", "").unwrap();
+        for slug in in_sets[1].iter().map(String::as_str).chain(["gone"]) {
+            world.store.add_set_item(number, slug).unwrap();
+        }
         let catalog = world.load();
-        prop_assert_eq!(catalog.diagnostics(), &[]);
+        prop_assert_eq!(
+            reasons(catalog.diagnostics()),
+            ["sets/fixture.toml: left out `gone`: no pack has that problem"]
+        );
 
         for query in queries {
             let found = world.search(&catalog, &query);
 
             // Display order is pack by pack, each in the order its pack.toml lists.
-            let mut expected: Vec<&Generated> =
-                generated.iter().filter(|g| passes(g, &query)).collect();
+            let set: Option<&Vec<String>> = query
+                .set
+                .as_ref()
+                .map(|id| &in_sets[SETS.iter().position(|s| s == id).unwrap()]);
+            let mut expected: Vec<&Generated> = generated
+                .iter()
+                .filter(|g| passes(g, &query))
+                .filter(|g| set.is_none_or(|set| set.contains(&g.spec.slug)))
+                .collect();
             expected.sort_by_key(|g| g.pack);
+            if let Some(set) = set {
+                prop_assert!(found.iter().all(|p| set.contains(&p.slug)), "{:?}", query);
+            }
             match query.sort {
                 Sort::Pack => {}
+                Sort::Set => {
+                    if let Some(set) = set {
+                        expected.sort_by_key(|g| set.iter().position(|s| *s == g.spec.slug));
+                    }
+                }
                 Sort::Title => expected.sort_by_key(|g| g.spec.title.to_lowercase()),
                 Sort::Difficulty => expected.sort_by_key(|g| match g.spec.difficulty {
                     Difficulty::Easy => 0,

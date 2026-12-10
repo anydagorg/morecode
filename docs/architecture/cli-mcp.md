@@ -38,7 +38,7 @@ their answers into text. `--help` on any command lists its arguments.
 
 | Command | Route |
 |---|---|
-| `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--sort O]` | `GET /api/problems` |
+| `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--set ID] [--sort O]` | `GET /api/problems` |
 | `show <slug> [--hints] [--solution]` | `GET /api/problems/{slug}` |
 | `draft get\|set\|reset <slug> [file]` | `/api/drafts/{slug}` |
 | `time show <slug>`, `time add <slug> <seconds>` | `/api/problems/{slug}/time` |
@@ -48,16 +48,21 @@ their answers into text. `--help` on any command lists its arguments.
 | `history [slug] [--limit N]`, `history --id N` | `GET /api/submissions`, `GET /api/submissions/{id}` |
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
+| `sets`, `set show <id>` | `GET /api/sets`, `GET /api/sets/{id}` |
+| `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
+| `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine`, `calibrate` | `GET /api/machine`, `POST /api/machine/calibration` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 
-`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `config`
-and `pack`: `doctor` reads the sandbox itself, with no server.
+`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `set`,
+`config` and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
+- A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from
+  0). `set rename` needs a title, `--description` or both.
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
   terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
   id, for `cancel`.
@@ -69,7 +74,8 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
-  prints the value alone, and `cancel` and `case rm`, whose routes answer nothing, print `null`.
+  prints the value alone, and `cancel`, `case rm` and `set delete`, whose routes answer nothing, print
+  `null`.
 
 | Exit code | When |
 |---|---|
@@ -143,7 +149,7 @@ another.
 
 | Tool | Arguments (optional in brackets) | Route |
 |---|---|---|
-| `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `sort`] | `GET /api/problems` |
+| `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `set`, `sort`] | `GET /api/problems` |
 | `get_problem` | `slug`, [`hints`, `solution`] | `GET /api/problems/{slug}` |
 | `get_draft`, `save_draft`, `reset_draft` | `slug`, `code` to save | `/api/drafts/{slug}` |
 | `get_time_spent`, `add_time_spent` | `slug`, `seconds` to add | `/api/problems/{slug}/time` |
@@ -156,6 +162,9 @@ another.
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
 | `get_progress` | | `GET /api/progress` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
+| `list_sets`, `get_set` | ; `id` | `GET /api/sets`, `GET /api/sets/{id}` |
+| `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
+| `add_to_set`, `remove_from_set`, `move_in_set` | `id`, `slug`, and `position` to move | `/api/sets/{id}/problems/{slug}` |
 | `get_settings`, `update_settings` | [`theme`, `workers`, `memory_budget_mb`] to update | `/api/settings` |
 | `get_machine`, `calibrate_machine` | | `GET /api/machine`, `POST /api/machine/calibration` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
@@ -167,7 +176,8 @@ another.
   `{code, message}`. A route that answers nothing gives `{"cancelled": id}` or `{"deleted": id}`.
 - **Cases are counted from 0**, as the API counts them (the CLI shows them from 1): the `index` of
   `run_code`, `submit_solution` and `get_submission`, `finished.failed_case`, the server's messages,
-  and the `index` that `add_test_case` takes.
+  and the `index` that `add_test_case` takes. So are a set's: the `position` of `get_set` and of
+  `move_in_set`.
 - `run_code` and `submit_solution` wait for the verdict and answer `{id, total, skipped, cases,
   finished}`. A Run lists every case; a Submit only those that did not pass. A case that passed
   keeps `index`, `name`, `verdict`, `time_ns` and what it printed, there and in `get_submission`.

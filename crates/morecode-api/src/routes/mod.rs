@@ -9,6 +9,7 @@ mod meta;
 mod problems;
 mod progress;
 mod runs;
+mod sets;
 mod settings;
 mod solving;
 
@@ -56,6 +57,9 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(cases::delete))
         .routes(routes!(progress::overview))
         .routes(routes!(progress::star, progress::unstar))
+        .routes(routes!(sets::list, sets::create))
+        .routes(routes!(sets::get_one, sets::update, sets::delete))
+        .routes(routes!(sets::add, sets::move_one, sets::remove))
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
         .routes(routes!(machine::calibrate))

@@ -592,6 +592,98 @@ pub fn pack_report(directory: &Path, report: &Value) -> String {
     shown
 }
 
+/// `3/75 solved`, with those tried when there are any.
+fn done(counts: &Value) -> String {
+    let mut done = format!("{}/{} solved", counts["solved"], counts["total"]);
+    if counts["attempted"].as_u64() > Some(0) {
+        let _ = write!(done, ", {} tried", counts["attempted"]);
+    }
+    done
+}
+
+/// Where a set comes from: the pack whose it is, or the user.
+fn owner(set: &Value) -> &str {
+    set["pack"].as_str().unwrap_or("yours")
+}
+
+pub fn sets(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|set| {
+            vec![
+                text(&set["id"]).to_owned(),
+                text(&set["title"]).to_owned(),
+                done(&set["counts"]),
+                owner(set).to_owned(),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no sets; make one with `morecode set new <title>`".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+pub fn set(set: &Value) -> String {
+    let counts = &set["counts"];
+    let mut shown = format!(
+        "  {}  ({}, {})",
+        text(&set["title"]),
+        text(&set["id"]),
+        owner(set)
+    );
+    for line in text(&set["description"]).lines() {
+        let _ = write!(shown, "\n  {line}");
+    }
+    let _ = write!(shown, "\n  {}", done(counts));
+    for difficulty in ["easy", "medium", "hard"] {
+        let of = &counts[difficulty];
+        if of["total"].as_u64() > Some(0) {
+            let _ = write!(
+                shown,
+                "   {} {}/{}",
+                capitalised(difficulty),
+                of["solved"],
+                of["total"]
+            );
+        }
+    }
+    // One table, so the columns line up across the sections.
+    let numbered = |problem: &Value| {
+        let mut row = vec![format!(
+            "{:>3}",
+            problem["position"].as_u64().unwrap_or(0) + 1
+        )];
+        row.extend(listed(problem));
+        row
+    };
+    let rows: Vec<_> = items(&set["sections"])
+        .flat_map(|section| items(&section["problems"]))
+        .map(numbered)
+        .collect();
+    let lines = table(&rows);
+    let mut lines = lines.lines();
+    for section in items(&set["sections"]) {
+        if let Some(title) = section["title"].as_str() {
+            let _ = write!(shown, "\n\n  {title}");
+        } else {
+            shown.push('\n');
+        }
+        for line in lines.by_ref().take(items(&section["problems"]).count()) {
+            let _ = write!(shown, "\n{line}");
+        }
+    }
+    for missing in items(&set["missing"]) {
+        let _ = write!(
+            shown,
+            "\n  {} (number {}) is in no pack now",
+            text(&missing["slug"]),
+            missing["position"].as_u64().unwrap_or(0) + 1
+        );
+    }
+    shown.trim_end().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -600,6 +692,34 @@ mod tests {
 
     fn substring() -> Value {
         json!({"signature": {"params": [{"name": "s", "type": "str"}]}, "checker": {"kind": "exact"}})
+    }
+
+    #[test]
+    fn a_set_is_numbered_from_one_across_its_sections() {
+        let problem = |position: u64, slug: &str, status: &str| {
+            json!({"position": position, "slug": slug, "difficulty": "easy",
+                   "status": status, "starred": false, "best_runtime_ns": null})
+        };
+        let shown = set(&json!({
+            "id": "demo", "pack": "starter", "title": "Demo", "description": "Two parts.",
+            "counts": {"total": 3, "solved": 1, "attempted": 1,
+                       "easy": {"total": 3, "solved": 1}, "medium": {"total": 0, "solved": 0},
+                       "hard": {"total": 0, "solved": 0}},
+            "sections": [
+                {"title": "Arrays", "problems": [problem(0, "two-sum", "solved")]},
+                {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
+                                                problem(3, "bst", "todo")]},
+            ],
+            "missing": [{"position": 2, "slug": "gone"}],
+        }));
+
+        assert_eq!(
+            shown,
+            "  Demo  (demo, starter)\n  Two parts.\n  1/3 solved, 1 tried   Easy 1/3\n\n  \
+             Arrays\n    1  ✓  two-sum  Easy\n\n  \
+             Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy\n  \
+             gone (number 3) is in no pack now"
+        );
     }
 
     /// The plan's `morecode run longest-substring sol.py`.

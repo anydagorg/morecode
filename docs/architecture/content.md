@@ -145,12 +145,13 @@ and a test keeps it valid.
     check.py                   only with the `custom` checker
     tests/001.json, 002.json…  one case per file
     tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
+  sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
 ```
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
 pack's directory name equals its `name`; each problem's directory name is its slug. Hidden entries
-(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/` and `tests/` are not part of
-the pack and are ignored.
+(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/`, `tests/` and `sets/` are
+not part of the pack and are ignored.
 
 ### `pack.toml`
 
@@ -449,6 +450,33 @@ class Solution:
 
 `meta.toml` and `pack.toml` are the two shown above; `solution.md` is in the fixture.
 
+### `sets/<id>.toml`
+
+A problem set the pack ships, read-only in the app: a list of problems to work through, such as the
+Blind 75. `sets/` is optional. The file's name without `.toml` is the set's `id`, a slug; the form
+`my-<number>` is refused, since it names the user's own sets.
+
+```toml
+title = "Blind 75"
+description = "The 75 problems people work through first."
+
+[[sections]]
+title = "Arrays & Hashing"
+problems = ["two-sum", "group-anagrams"]
+
+[[sections]]
+title = "Trees"
+problems = ["maximum-depth-of-binary-tree"]
+```
+
+A set without sections writes `problems = [...]` instead; it has `problems` or `[[sections]]`, never
+both. `title` and `description` are required, `title` is not empty, nothing else is allowed, a
+section has a title and at least one problem, and a set names a slug only once.
+
+A slug may name a problem of **any** pack (the Blind 75 spans `starter` and `neetcode-150`), so
+`pack::validate` checks only its form. The [catalog](catalog.md#sets) resolves the names once every
+pack has loaded: a slug no pack has is a diagnostic and is left out.
+
 ### Validation
 
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
@@ -469,8 +497,8 @@ problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected i
 `pack::load(dir)` returns the whole `Pack` (the manifest, and the problems in the pack's order, with
 hints split and cases read in canonical form) or the same list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem, and the diagnostics of what
-it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be read, which leaves no
+`pack::load_partial(dir)` returns the `Pack` with every valid problem and set, and the diagnostics
+of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be read, which leaves no
 pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 [catalog](catalog.md) uses both.
 
@@ -485,5 +513,6 @@ pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
+| `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

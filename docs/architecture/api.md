@@ -59,11 +59,11 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 400 | `invalid_body` (not JSON), `invalid_query` |
 | 401 | `unauthorized` |
 | 403 | `cross_origin` |
-| 404 | `unknown_problem`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_route`, `not_found` |
+| 404 | `unknown_problem`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_set`, `not_in_set`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished` |
 | 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `syntax_error` (format of code that does not parse) |
+| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `syntax_error` (format of code that does not parse) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -77,7 +77,14 @@ The list, with every request and response, is [`../api/openapi.json`](../api/ope
 at `/api/openapi.json`. What is worth saying beyond it:
 
 - `GET /api/problems`: repeat `difficulty`, `topic` or `status` to allow any of several. Status is
-  `todo` (not started), `attempted` or `solved`.
+  `todo` (not started), `attempted` or `solved`. `set=<id>` keeps a [set's](catalog.md#sets)
+  problems, in its order unless `sort` says otherwise; `sort=set` without `set` is 400
+  `invalid_query`.
+- `/api/sets`: `GET` lists the sets with their counts, `POST` `{title, description?}` makes one of
+  your own (201). `GET`, `PATCH` `{title?, description?}` and `DELETE` (204) on `/api/sets/{id}`;
+  `PUT`, `PATCH` `{position}` (from 0) and `DELETE` on `/api/sets/{id}/problems/{slug}` add, move
+  and remove. Every write but delete answers the whole set. `pack` is `null` on your own sets; on a
+  set with a pack, every write is 422 `set_read_only`.
 - `GET /api/problems/{slug}`: `statement`, `hints` and `solution` are the pack's Markdown unchanged,
   and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and

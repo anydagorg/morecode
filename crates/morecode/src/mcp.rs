@@ -136,6 +136,8 @@ enum Sort {
     Pack,
     Title,
     Difficulty,
+    /// The order of `set`.
+    Set,
 }
 
 /// An enum above as the query writes it.
@@ -163,7 +165,9 @@ struct Filters {
     /// Only the starred ones.
     #[serde(default)]
     starred: bool,
-    /// The pack's own order when left out.
+    /// Only a set's problems, by its id from `list_sets`.
+    set: Option<String>,
+    /// The set's order with `set`, else the pack's own order, when left out.
     sort: Option<Sort>,
 }
 
@@ -295,6 +299,53 @@ struct Pack {
     path: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SetId {
+    /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
+    id: String,
+}
+
+#[derive(Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct NewSet {
+    title: String,
+    /// Empty when left out.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SetUpdate {
+    /// One of the user's sets, such as `my-1`.
+    id: String,
+    /// The new title; left out, it stays.
+    title: Option<String>,
+    /// The new description; left out, it stays.
+    description: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SetProblem {
+    /// One of the user's sets, such as `my-1`.
+    id: String,
+    /// The problem, such as `two-sum`.
+    slug: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SetMove {
+    /// One of the user's sets, such as `my-1`.
+    id: String,
+    /// A problem of the set.
+    slug: String,
+    /// Where it goes, counted from 0 as `get_set` reports; past the end is the end.
+    position: u32,
+}
+
 struct Server;
 
 #[tool_router]
@@ -319,6 +370,7 @@ impl Server {
             if filters.starred {
                 query.push(("starred", "true"));
             }
+            query.extend(filters.set.iter().map(|it| ("set", it.as_str())));
             query.extend(sort.iter().map(|it| ("sort", it.as_str())));
             client.get(&path(&["problems"]), &query)
         })
@@ -614,6 +666,112 @@ impl Server {
     }
 
     #[tool(
+        description = "List the problem sets (lists such as the Blind 75, and the user's own) \
+                       with progress on each. A set with a `pack` is read-only.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_sets(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["sets"]), &[])).await
+    }
+
+    #[tool(
+        description = "Read one set: its problems in order, in `sections`, each with its \
+                       `position` (from 0), difficulty, status and star, and the counts.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_set(&self, Parameters(SetId { id }): Parameters<SetId>) -> CallToolResult {
+        call(move |client| client.get(&path(&["sets", &id]), &[])).await
+    }
+
+    #[tool(
+        description = "Make an empty problem set of the user's own, to add problems to.",
+        annotations(destructive_hint = false, open_world_hint = false)
+    )]
+    async fn create_set(&self, Parameters(new): Parameters<NewSet>) -> CallToolResult {
+        call(move |client| client.post(&path(&["sets"]), &json!(new))).await
+    }
+
+    #[tool(
+        description = "Rename or describe one of the user's sets.",
+        annotations(
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn update_set(&self, Parameters(update): Parameters<SetUpdate>) -> CallToolResult {
+        let mut body = Map::new();
+        body.extend(update.title.map(|it| ("title".to_owned(), it.into())));
+        body.extend(
+            update
+                .description
+                .map(|it| ("description".to_owned(), it.into())),
+        );
+        let id = update.id;
+        call(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
+    }
+
+    #[tool(
+        description = "Delete one of the user's sets. The problems keep their progress.",
+        annotations(destructive_hint = true, open_world_hint = false)
+    )]
+    async fn delete_set(&self, Parameters(SetId { id }): Parameters<SetId>) -> CallToolResult {
+        call(move |client| {
+            client.delete(&path(&["sets", &id]))?;
+            Ok(json!({"deleted": id}))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Add a problem to the end of one of the user's sets; one it already holds \
+                       stays where it is.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn add_to_set(
+        &self,
+        Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
+    ) -> CallToolResult {
+        call(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
+    }
+
+    #[tool(
+        description = "Take a problem out of one of the user's sets.",
+        annotations(destructive_hint = true, open_world_hint = false)
+    )]
+    async fn remove_from_set(
+        &self,
+        Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
+    ) -> CallToolResult {
+        call(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
+    }
+
+    #[tool(
+        description = "Move a problem within one of the user's sets.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn move_in_set(
+        &self,
+        Parameters(SetMove { id, slug, position }): Parameters<SetMove>,
+    ) -> CallToolResult {
+        call(move |client| {
+            client.patch(
+                &path(&["sets", &id, "problems", &slug]),
+                &json!({"position": position}),
+            )
+        })
+        .await
+    }
+
+    #[tool(
         description = "Read the settings: theme, workers and memory budget.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -709,6 +867,7 @@ impl Server {
                     `get_problem` (statement, signature, starter code), `run_code` against the \
                     examples, then `submit_solution` against every case; both wait for the \
                     verdict. The code is a `class Solution` with the method the signature \
-                    names. A run's cases are counted from 0."
+                    names. A run's cases are counted from 0. Lists of problems to work \
+                    through are sets: `list_sets`, `get_set`, and the user's own ones."
 )]
 impl rmcp::ServerHandler for Server {}
