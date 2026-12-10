@@ -125,11 +125,11 @@ and the same canonical JSON (property tests cover both, for every type; floats k
 | `unordered-nested` | | each inner list sorted, then the same multiset | a `list[list[T]]` return |
 | `float` | `tolerance` (default `1e-5`), `relative` (default `false`) | floats within `tolerance` (absolute), or within `tolerance × abs(expected)` when `relative`; the rest exactly | a return containing `float` |
 | `in-place` | `arg` | the named argument after the call, exactly | `returns = "None"` |
-| `custom` | | `check.py` decides | a `check.py`; any return type, `None` included |
+| `custom` | | [`check.py`](#checkpy) decides | a `check.py`; any return type, `None` included |
 
 Each kind takes only the keys in its row. A `None` return needs `in-place` or `custom`. `check.py`
 exists exactly when the checker is `custom`.
-How each checker compares is the judge's (`docs/architecture/judge.md`); the format only names it.
+How each checker compares, and the reasons it gives, are in [`judge.md`](judge.md#checkers).
 
 ### `tests/NNN.json`
 
@@ -162,20 +162,47 @@ How each checker compares is the judge's (`docs/architecture/judge.md`); the for
 - **`reference.py`** and **`starter.py`**: each defines `class <class>` with `def <method>(`
   (whitespace is allowed before `:`, `(` and the method's `(`). The check is textual; nothing is run.
 - **`check.py`**: the custom checker, for problems no fixed comparison fits (Remove Duplicates
-  returns `k` and changes `nums` in place; both matter). For each case, it receives:
+  returns `k` and changes `nums` in place; both matter). See [`check.py`](#checkpy).
 
-  | Input | What |
-  |---|---|
-  | the original arguments | the case's `args`, before the call |
-  | the arguments after the call | the same arguments after the method ran, so in-place changes show |
-  | the return value | what the method returned, of any return type; `None` when it returns nothing |
-  | `expected` | the case's `expected`, as written (any JSON) |
+#### `check.py`
 
-  and returns pass or fail, with an optional message shown on failure. Arguments and the return
-  value are Python values of the signature's types (`ListNode` and `TreeNode` as linked nodes);
-  `expected` is its JSON as plain Python (lists, dicts, numbers, strings, `None`). How `check.py` is
-  called, sandboxed and timed belongs to the judge's checkers issue; the format fixes only these
-  inputs and this result.
+A module that defines one function, called once per case:
+
+```python
+def check(args, after, returned, expected):
+    ...
+```
+
+| Parameter | What |
+|---|---|
+| `args` | the case's arguments as they were before the call, one per parameter, in order (a list) |
+| `after` | the same arguments after the method ran, so in-place changes show (a list) |
+| `returned` | what the method returned; `None` when it returned nothing |
+| `expected` | the case's `expected`, as written (any JSON) |
+
+Every value is plain Python decoded from canonical JSON: `int`, `float`, `bool`, `str`, `None`,
+`list` and `dict`. A `ListNode` is the list of its values and a `TreeNode` its level-order list, as
+in a case file: `check.py` never sees node objects.
+
+- Returning `None` passes the case.
+- Returning a `str` fails it; the string is the reason shown to the user (cut at 500 characters).
+- Raising, returning anything else (`True` and `False` included), exiting, or not finishing is a
+  **checker error**: the case was not judged, and the answer is not called wrong.
+
+```python
+def check(args, after, returned, expected):
+    """Remove Duplicates: `expected` is the distinct values, in order."""
+    if returned != len(expected):
+        return f"returned {returned}, expected {len(expected)}"
+    kept = after[0][:returned]
+    if kept != expected:
+        return f"the first {returned} elements of nums are {kept}, expected {expected}"
+    return None
+```
+
+`check.py` may import the standard library, not other files of the pack. It runs with the bundled
+Python, apart from the user's code, in a process of its own for each case; it may `print`, which is
+ignored. How the judge runs it is in [`judge.md`](judge.md#checkers).
 
 ### Example: the whole `two-sum` problem
 
