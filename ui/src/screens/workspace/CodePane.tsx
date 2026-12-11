@@ -3,6 +3,7 @@ import { CloudUpload, ListPlus, Play, RotateCcw, Star, WandSparkles } from "luci
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
+import { SandboxNotice } from "../../shell/SandboxNotice";
 import { ListsPopover } from "../problems/ListsPopover";
 import { useStars } from "../problems/useStars";
 import { CodeEditor, type EditorHandle } from "./CodeEditor";
@@ -241,6 +242,7 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
           Submit
         </button>
       </div>
+      <SandboxNotice />
       {error && (
         <p className="mc-ws-error" role="alert">
           {error}
