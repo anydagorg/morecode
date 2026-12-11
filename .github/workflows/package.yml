@@ -41,6 +41,7 @@ concurrency:
   group: package-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# What the builds get, even when the caller allows more (nightly-build.yml has to).
 permissions:
   contents: read
 

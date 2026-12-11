@@ -386,7 +386,10 @@ nightly. There are no blockmaps, so a download is always the whole file.
    version and with Docker off. That builds and tries the AppImages and .debs on both architectures as for a release. The
    version is written into the checkout with `release.py bump` (not committed), so `--version`,
    `/api/health` and the packages agree.
-4. **Publish.** It runs with `contents: write`, the only step that does. It writes the manifests and
+4. **Publish.** It runs with `contents: write`, the only job that does. (The build job must *allow*
+   `contents: write` and `packages: write` for GitHub to start the workflow at all, as
+   `package.yml`'s tag-only jobs ask for them, but the jobs it runs are held to `contents: read`.)
+   It writes the manifests and
    `SHA256SUMS` and creates the release with `gh release create <tag> --prerelease --latest=false
    --target <sha>`. The title is "MoreCode <version> (nightly)". The notes are the commit subjects
    since the previous nightly, under "A build of `develop` at `<sha>`. Not a release."

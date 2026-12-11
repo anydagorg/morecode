@@ -59,6 +59,12 @@ jobs:
     name: Build
     needs: decide
     if: github.event_name != 'pull_request' && needs.decide.outputs.changed == 'true'
+    # No job that runs here gets these: package.yml holds its builds to `contents: read`. GitHub
+    # starts no run of this workflow unless the caller allows all that the called one's jobs ask for,
+    # even those that are skipped (its release and image push, for a `v*` tag only).
+    permissions:
+      contents: write
+      packages: write
     uses: ./.github/workflows/package.yml
     with:
       ref: ${{ needs.decide.outputs.sha }}
