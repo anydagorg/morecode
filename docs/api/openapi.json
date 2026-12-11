@@ -237,6 +237,22 @@
         ],
         "summary": "Measure the machine's speed again: server-sent events, ending with `finished`",
         "operationId": "calibrateMachine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/CalibrationRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "Each event's data is a `CalibrationEvent`",
@@ -1542,6 +1558,16 @@
           "failed"
         ]
       },
+      "CalibrationRequest": {
+        "type": "object",
+        "description": "What a calibration is asked to do; the whole body may be left out.",
+        "properties": {
+          "references": {
+            "$ref": "#/components/schemas/References"
+          }
+        },
+        "additionalProperties": false
+      },
       "CaseEvent": {
         "type": "object",
         "description": "One case, judged.",
@@ -2619,6 +2645,14 @@
             "minimum": 0
           }
         }
+      },
+      "References": {
+        "type": "string",
+        "description": "Which reference solutions a calibration times, beside measuring the machine.",
+        "enum": [
+          "on_first_use",
+          "all"
+        ]
       },
       "Roadmap": {
         "type": "object",

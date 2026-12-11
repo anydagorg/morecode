@@ -564,11 +564,16 @@ pub fn calibration(finished: &Value) -> String {
     let mut shown = format!("  {}", text(&finished["outcome"]));
     if let Some(speed) = finished["speed_factor"].as_f64() {
         let timed = finished["timed"].as_u64().unwrap_or(0);
-        let _ = write!(
-            shown,
-            "   speed factor {speed:.2}   {timed} problem{} timed",
-            if timed == 1 { "" } else { "s" },
-        );
+        let _ = write!(shown, "   speed factor {speed:.2}");
+        if timed == 0 && items(&finished["failed"]).next().is_none() {
+            shown.push_str("\n  each problem is timed on its next run");
+        } else {
+            let _ = write!(
+                shown,
+                "   {timed} problem{} timed",
+                if timed == 1 { "" } else { "s" },
+            );
+        }
     }
     if let Some(error) = finished["error"].as_str() {
         let _ = write!(shown, "\n  {}", error.trim_end());
@@ -973,6 +978,13 @@ mod tests {
             ),
             "  calibrated   speed factor 1.50   1 problem timed\n  \
              mine has no reference time: no reference"
+        );
+        assert_eq!(
+            calibration(
+                &json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 0,
+                                "failed": [], "error": null})
+            ),
+            "  calibrated   speed factor 1.50\n  each problem is timed on its next run"
         );
         assert_eq!(
             calibration(
