@@ -86,6 +86,78 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
   };
 }
 
+/** `packs/neetcode-150/roadmaps/neetcode.toml`: each topic, then the ones it comes after. */
+const NEETCODE: readonly (readonly [string, ...string[]])[] = [
+  ["Arrays & Hashing"],
+  ["Two Pointers", "Arrays & Hashing"],
+  ["Stack", "Arrays & Hashing"],
+  ["Binary Search", "Two Pointers"],
+  ["Sliding Window", "Two Pointers"],
+  ["Linked List", "Two Pointers"],
+  ["Trees", "Binary Search", "Linked List"],
+  ["Tries", "Trees"],
+  ["Heap / Priority Queue", "Trees"],
+  ["Backtracking", "Trees"],
+  ["Intervals", "Heap / Priority Queue"],
+  ["Greedy", "Heap / Priority Queue"],
+  ["Advanced Graphs", "Heap / Priority Queue", "Graphs"],
+  ["Graphs", "Backtracking"],
+  ["1-D Dynamic Programming", "Backtracking"],
+  ["2-D Dynamic Programming", "Graphs", "1-D Dynamic Programming"],
+  ["Bit Manipulation", "1-D Dynamic Programming"],
+  ["Math & Geometry", "2-D Dynamic Programming", "Bit Manipulation"],
+];
+
+const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
+  id: "neetcode",
+  pack: "neetcode-150",
+  title: "NeetCode Roadmap",
+  description: "The topics of the NeetCode roadmap, each after the ones it builds on.",
+};
+
+/** The roadmap laid out with the progress on `problems`, as the server does it. */
+function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadmap"] {
+  const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
+  /** The longest path to a topic from one with no prerequisites. */
+  const layerOf = (name: string): number =>
+    Math.max(0, ...(after.get(name) ?? []).map((before) => layerOf(before) + 1));
+  const layers = NEETCODE.map(([name]) => layerOf(name));
+  const topics = NEETCODE.map(([name], at): Schemas["RoadmapTopic"] => {
+    const of = problems.filter((problem) => problem.topics.includes(name));
+    const tally = (list: typeof of) => ({
+      total: list.length,
+      solved: list.filter(({ status }) => status === "solved").length,
+    });
+    const { total, solved } = tally(of);
+    const layer = layers[at] ?? 0;
+    return {
+      name,
+      layer,
+      position: layers.slice(0, at).filter((other) => other === layer).length,
+      total,
+      solved,
+      attempted: of.filter(({ status }) => status === "attempted").length,
+      by_difficulty: {
+        easy: tally(of.filter(({ difficulty }) => difficulty === "easy")),
+        medium: tally(of.filter(({ difficulty }) => difficulty === "medium")),
+        hard: tally(of.filter(({ difficulty }) => difficulty === "hard")),
+      },
+      done: total > 0 && solved === total,
+      problems: of.map(({ slug, title, difficulty, status }) => ({
+        slug,
+        title,
+        difficulty,
+        status,
+      })),
+    };
+  });
+  return {
+    ...ROADMAP,
+    topics: topics.sort((a, b) => a.layer - b.layer || a.position - b.position),
+    edges: NEETCODE.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
+  };
+}
+
 /** A pack case that is no example, so only a Submit tries it. */
 const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
 
@@ -394,6 +466,14 @@ export function createMockApi() {
     };
   const routes = new Map<string, MockHandler>([
     ["GET /api/problems", () => json(data.problems)],
+    ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
+    [
+      "GET /api/roadmaps/{id}",
+      (_request, { id = "" }) =>
+        id === ROADMAP.id
+          ? json(roadmap(data.problems))
+          : refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``),
+    ],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
     [
