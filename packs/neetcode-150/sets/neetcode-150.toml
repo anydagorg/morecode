@@ -11,6 +11,7 @@ problems = [
   "top-k-frequent-elements",
   "product-of-array-except-self",
   "valid-sudoku",
+  "encode-and-decode-strings",
   "longest-consecutive-sequence",
 ]
 
@@ -68,6 +69,7 @@ problems = [
   "remove-nth-node-from-end-of-list",
   "copy-list-with-random-pointer",
   "add-two-numbers",
+  "linked-list-cycle",
   "find-the-duplicate-number",
   "lru-cache",
   "merge-k-sorted-lists",
@@ -83,6 +85,7 @@ problems = [
   "balanced-binary-tree",
   "same-tree",
   "subtree-of-another-tree",
+  "lowest-common-ancestor-of-a-binary-search-tree",
   "binary-tree-level-order-traversal",
   "binary-tree-right-side-view",
   "count-good-nodes-in-binary-tree",
@@ -90,11 +93,14 @@ problems = [
   "kth-smallest-element-in-a-bst",
   "construct-binary-tree-from-preorder-and-inorder-traversal",
   "binary-tree-maximum-path-sum",
+  "serialize-and-deserialize-binary-tree",
 ]
 
 [[sections]]
 title = "Tries"
 problems = [
+  "implement-trie-prefix-tree",
+  "design-add-and-search-words-data-structure",
   "word-search-ii",
 ]
 
@@ -107,6 +113,7 @@ problems = [
   "kth-largest-element-in-an-array",
   "task-scheduler",
   "design-twitter",
+  "find-median-from-data-stream",
 ]
 
 [[sections]]
@@ -151,6 +158,7 @@ problems = [
 title = "Graphs"
 problems = [
   "number-of-islands",
+  "clone-graph",
   "max-area-of-island",
   "pacific-atlantic-water-flow",
   "surrounded-regions",
