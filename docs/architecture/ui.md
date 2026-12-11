@@ -246,6 +246,14 @@ shown against the machine they apply to.
   is timed on its next run, or, when it joined a calibration of every reference, how many were
   timed and which were not), and reads the machine again. Leaving the screen stops reading; the
   calibration goes on.
+- **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
+  (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
+  running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,
+  or why updates are unavailable). The check toggle and the channel (Stable or Nightly) call
+  `setSettings` and show what the shell answers. With `forcedOff` (`MORECODE_UPDATES=off`) the toggle
+  reads off and cannot be changed, and says why. **Check now** calls `check()` and shows its answer,
+  or why the check failed, and is off unless the state allows a check. The section subscribes to
+  `onState` and stops when it leaves the screen.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
 
