@@ -1,7 +1,7 @@
 # The AppImage, the .deb and the Docker image, each built on the architecture it is for and then
 # used: on pull requests that touch packaging, on release and hotfix branches, and on release tags.
 # Only a tag `v*` pushes images to ghcr.io/anydagorg/morecode and creates the GitHub Release
-# (docs/RELEASING.md).
+# (docs/RELEASING.md). nightly-build.yml calls it for the packages of a nightly.
 #
 # Not a required check: its path filter would leave other pull requests waiting for it for ever.
 name: package
@@ -22,11 +22,26 @@ on:
     branches: ["release/**", "hotfix/**"]
     tags: ["v*"]
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build (empty for the caller's)
+        type: string
+        default: ""
+      version:
+        description: Version of the packages, written into the checkout and not committed (empty to keep its own)
+        type: string
+        default: ""
+      skip-docker:
+        description: Leave out the Docker jobs
+        type: boolean
+        default: false
 
 concurrency:
   group: package-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# What the builds get, even when the caller allows more (nightly-build.yml has to).
 permissions:
   contents: read
 
@@ -45,6 +60,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           persist-credentials: false
 
       - name: Set up the pinned Rust toolchain
@@ -59,6 +75,15 @@ jobs:
           cache-dependency-path: |
             ui/package-lock.json
             desktop/package-lock.json
+
+      # The bundled Python, as these runners' own is too old for release.py.
+      - name: Set the version
+        if: inputs.version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          scripts/fetch-runtime.sh
+          runtime/python/bin/python3 -I -B scripts/release.py bump "$VERSION"
 
       - name: Build the packages
         run: npm run package --prefix desktop
@@ -83,6 +108,7 @@ jobs:
 
   docker:
     name: Docker image (${{ matrix.arch }})
+    if: ${{ !inputs.skip-docker }}
     strategy:
       fail-fast: false
       matrix:
