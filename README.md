@@ -47,6 +47,14 @@ ln -sf "$PWD"/desktop/out/MoreCode-*.AppImage ~/.local/bin/morecode
 [`docs/architecture/desktop.md`](docs/architecture/desktop.md) has what each needs and how the image
 keeps submitted code apart.
 
+## Updating
+
+From 0.2.0 on, the desktop app updates itself: it downloads a newer version in the background and
+installs it when you press **Restart to update**
+([how](docs/architecture/updates.md)). 0.1.x has no updater, so download 0.2.0 by hand once from
+the [releases page](https://github.com/anydagorg/morecode/releases). You can turn updates off in the
+Settings. The Docker image does not update itself.
+
 ## How it is built
 
 One Rust binary, `morecode`, with three modes: `serve` (the HTTP API and the UI), `cli` and `mcp`.

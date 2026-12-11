@@ -1,4 +1,5 @@
-"""The release's mechanical work: the versions, CHANGELOG.md and the GitHub Release.
+"""The release's mechanical work: the versions, CHANGELOG.md, the update manifests and the GitHub
+Release.
 `scripts/cut-release.sh` and package.yml's `release` job call it; see docs/RELEASING.md.
 Standard library only, plus `node` for the hash that the API types record (see `spec_hash`).
 
@@ -11,10 +12,14 @@ python3 -I -B scripts/release.py <command>
   verify X.Y.Z [REF]  fail unless REF (default: HEAD) carries the version everywhere, its API types
                       match its OpenAPI spec, and its changelog section lists every change
                       (--no-changelog: only that it has one)
-  publish vX.Y.Z DIR  checksum the packages in DIR and create the GitHub Release, with `gh`
+  manifest X.Y.Z DIR  write the update manifests of the packages in DIR, for electron-updater
+  publish vX.Y.Z DIR  checksum the packages in DIR, write their manifests and create the GitHub
+                      Release, with `gh`
 """
 
 import argparse
+import base64
+import datetime
 import hashlib
 import re
 import subprocess
@@ -231,6 +236,55 @@ def verify(version: str, ref: str, complete: bool) -> None:
         raise Failed(f"{ref} is not ready to be {version}:\n  " + "\n  ".join(dict.fromkeys(problems)))
 
 
+# The packages and their update manifests (docs/architecture/updates.md, "Release assets and
+# manifests"). The manifests are not electron-builder's: package.mjs runs it once for each package,
+# so its second run overwrites the first one's.
+
+# The AppImage and the .deb that each manifest lists, by how their names end.
+MANIFESTS = {
+    "latest-linux.yml": ("x86_64.AppImage", "amd64.deb"),
+    "latest-linux-arm64.yml": ("arm64.AppImage", "arm64.deb"),
+}
+
+
+def packages(version: str, directory: Path) -> list[Path]:
+    """The version's four packages in `directory`, which must hold no other."""
+    wanted = {f"MoreCode-{version}-{end}" for ends in MANIFESTS.values() for end in ends}
+    found = {path.name for kind in ("AppImage", "deb") for path in directory.glob(f"*.{kind}")}
+    problems = [f"missing {name}" for name in sorted(wanted - found)]
+    problems += [f"unexpected {name}" for name in sorted(found - wanted)]
+    if problems:
+        raise Failed(f"not the packages of {version} in {directory}: {', '.join(problems)}")
+    return [directory / name for name in sorted(wanted)]
+
+
+def digest(path: Path, algorithm: str) -> bytes:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, algorithm).digest()
+
+
+def write_manifests(version: str, directory: Path) -> list[Path]:
+    semver(version)
+    packages(version, directory)
+    now = datetime.datetime.now(datetime.UTC).isoformat(timespec="milliseconds")
+    written = []
+    for manifest, ends in MANIFESTS.items():
+        files = []
+        for end in ends:
+            package = directory / f"MoreCode-{version}-{end}"
+            sha512 = base64.b64encode(digest(package, "sha512")).decode("ascii")
+            files.append((package.name, sha512, package.stat().st_size))
+        # `path` and the top `sha512` are the AppImage's. No value needs YAML quotes but the date,
+        # which would otherwise be read as a date and not as a string.
+        name, sha512, _ = files[0]
+        text = f"version: {version}\nfiles:\n"
+        text += "".join(f"  - url: {u}\n    sha512: {h}\n    size: {n}\n" for u, h, n in files)
+        text += f'path: {name}\nsha512: {sha512}\nreleaseDate: "{now.replace("+00:00", "Z")}"\n'
+        (directory / manifest).write_text(text, encoding="utf-8")
+        written.append(directory / manifest)
+    return written
+
+
 # The GitHub Release
 
 
@@ -244,21 +298,11 @@ def publish(tag: str, directory: Path) -> None:
     if built != version:
         raise Failed(f"tag {tag} is on a checkout of version {built}")
 
-    assets = []
-    for kind in ("AppImage", "deb"):
-        packages = sorted(directory.glob(f"*.{kind}"))
-        # One for x86_64 and one for aarch64.
-        if len(packages) != 2 or not all(p.name.startswith(f"MoreCode-{version}-") for p in packages):
-            names = ", ".join(p.name for p in packages) or "none"
-            raise Failed(f"expected two {kind} packages of {version} in {directory}, found: {names}")
-        assets += packages
-
+    assets = packages(version, directory)
     sums = directory / "SHA256SUMS"
-    lines = []
-    for asset in assets:
-        with asset.open("rb") as file:
-            lines.append(f"{hashlib.file_digest(file, 'sha256').hexdigest()}  {asset.name}\n")
+    lines = [f"{digest(asset, 'sha256').hex()}  {asset.name}\n" for asset in assets]
     sums.write_text("".join(lines), encoding="utf-8")
+    manifests = write_manifests(version, directory)
 
     with tempfile.TemporaryDirectory() as temporary:
         notes = Path(temporary) / "notes.md"
@@ -267,7 +311,7 @@ def publish(tag: str, directory: Path) -> None:
         command += ["--notes-file", str(notes)]
         if prerelease:
             command.append("--prerelease")
-        command += [str(asset) for asset in [*assets, sums]]
+        command += [str(asset) for asset in [*assets, sums, *manifests]]
         if subprocess.run(command).returncode != 0:
             raise Failed("gh release create failed")
 
@@ -281,6 +325,9 @@ def main() -> None:
     checking.add_argument("version")
     checking.add_argument("ref", nargs="?", default="HEAD")
     checking.add_argument("--no-changelog", action="store_true")
+    manifesting = commands.add_parser("manifest")
+    manifesting.add_argument("version")
+    manifesting.add_argument("directory", type=Path)
     publishing = commands.add_parser("publish")
     publishing.add_argument("tag")
     publishing.add_argument("directory", type=Path)
@@ -295,6 +342,8 @@ def main() -> None:
             bump(args.version)
         elif args.command == "verify":
             verify(args.version, args.ref, complete=not args.no_changelog)
+        elif args.command == "manifest":
+            write_manifests(args.version, args.directory)
         else:
             publish(args.tag, args.directory)
     except Failed as error:

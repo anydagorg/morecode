@@ -169,7 +169,8 @@ jobs:
           merge-multiple: true
           path: ${{ runner.temp }}/packages
 
-      # Writes SHA256SUMS, and takes the notes from CHANGELOG.md. A tag with a `-` is a pre-release.
+      # Writes SHA256SUMS and the update manifests (latest-linux*.yml), and takes the notes from
+      # CHANGELOG.md. A tag with a `-` is a pre-release.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
