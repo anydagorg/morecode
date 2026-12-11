@@ -8,6 +8,7 @@ import ast
 import hashlib
 import io
 import json
+import os
 import re
 import tarfile
 import tomllib
@@ -32,6 +33,13 @@ LCD_FILES = {
     "LeetCodeDataset-train.jsonl": "ef7d64d34b092859607c1010bdd23540860a8cfff2ed7aeb0fe82e0ad524919b",
     "LeetCodeDataset-test.jsonl": "aec951945feb555b4c72783519452a7a0437ca8c6e5624a83d0ae888718fa4ed",
 }
+
+
+def pinned_env() -> dict[str, str]:
+    """The environment the builder and runner run in: no PYTHON* settings of the caller's, and one
+    hash seed, so a set of strings iterates the same in every build. `-I` would ignore the seed."""
+    kept = {k: v for k, v in os.environ.items() if not k.startswith("PYTHON")}
+    return kept | {"PYTHONHASHSEED": "0"}
 
 
 def _download(url: str) -> bytes:
