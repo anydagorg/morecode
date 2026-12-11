@@ -91,6 +91,7 @@ impl Meta {
                 errors.push(format!("parameter `{}` appears twice", param.name));
             }
         }
+        errors.extend(sig.node_errors());
         let returns = &sig.returns;
         match &self.checker {
             Checker::Exact => {}
@@ -193,6 +194,44 @@ impl Signature {
     /// The parameter with this name.
     pub fn param(&self, name: &str) -> Option<&Param> {
         self.params.iter().find(|p| p.name == name)
+    }
+
+    /// The types of the parameters, then the returned one (unless it is `None`).
+    pub fn types(&self) -> impl Iterator<Item = &ValueType> {
+        self.params
+            .iter()
+            .map(|p| &p.ty)
+            .chain(self.returns.value())
+    }
+
+    /// What is wrong with the node types of this signature: a `TreeNode in <param>` whose
+    /// `<param>` is not a `TreeNode` parameter, and both `RandomListNode` and `GraphNode`, which
+    /// are both `Node` to the solution.
+    fn node_errors(&self) -> Vec<String> {
+        let mut errors = Vec::new();
+        let named = self
+            .params
+            .iter()
+            .map(|p| (format!("parameter `{}`", p.name), &p.ty))
+            .chain(self.returns.value().map(|ty| ("the return".to_owned(), ty)));
+        for (what, ty) in named {
+            if let Some(tree) = ty.node_in()
+                && self.param(tree).is_none_or(|p| p.ty != ValueType::TreeNode)
+            {
+                errors.push(format!(
+                    "{what} is `{ty}`, but `{tree}` is not a TreeNode parameter"
+                ));
+            }
+        }
+        let uses = |node: ValueType| self.types().any(|ty| ty.contains(&node));
+        if uses(ValueType::RandomListNode) && uses(ValueType::GraphNode) {
+            errors.push(
+                "a signature cannot use both RandomListNode and GraphNode: both are the class \
+                 `Node` to the solution"
+                    .to_owned(),
+            );
+        }
+        errors
     }
 }
 
@@ -508,6 +547,51 @@ kind = "unordered"
         assert!(
             errors.contains(&"checker `in-place` needs a None return, not list[int]".to_owned()),
             "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn node_types_name_what_they_need() {
+        let text = TWO_SUM
+            .replace("kind = \"unordered\"", "kind = \"exact\"")
+            .replace(
+                r#"returns = "list[int]""#,
+                r#"returns = "TreeNode in nums""#,
+            )
+            .replace(
+                r#"{ name = "target", type = "int" },"#,
+                r#"{ name = "p", type = "TreeNode in root" }, { name = "g", type = "GraphNode" },
+                   { name = "r", type = "list[RandomListNode]" },"#,
+            );
+        let errors = Meta::parse(&text).unwrap().errors();
+        assert_eq!(
+            errors,
+            [
+                "parameter `p` is `TreeNode in root`, but `root` is not a TreeNode parameter",
+                "the return is `TreeNode in nums`, but `nums` is not a TreeNode parameter",
+                "a signature cannot use both RandomListNode and GraphNode: both are the class \
+                 `Node` to the solution",
+            ]
+        );
+        let lca = TWO_SUM
+            .replace("kind = \"unordered\"", "kind = \"exact\"")
+            .replace(
+                r#"returns = "list[int]""#,
+                r#"returns = "TreeNode in root""#,
+            )
+            .replace(
+                r#"{ name = "nums", type = "list[int]" },"#,
+                r#"{ name = "root", type = "TreeNode" },"#,
+            )
+            .replace(
+                r#"{ name = "target", type = "int" },"#,
+                r#"{ name = "p", type = "TreeNode in root" },"#,
+            );
+        let meta = Meta::parse(&lca).unwrap();
+        assert!(meta.errors().is_empty(), "{:?}", meta.errors());
+        assert_eq!(
+            meta.expected_type(),
+            Some(&ValueType::NodeIn("root".into()))
         );
     }
 

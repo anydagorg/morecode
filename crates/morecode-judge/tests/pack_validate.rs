@@ -623,3 +623,41 @@ fn an_image_path_that_leaves_the_problem_is_refused() {
         ["image `../two-sum/x.png`: leaves its directory"]
     );
 }
+
+#[test]
+fn a_packs_sets_are_checked_and_the_valid_ones_loaded() {
+    let (_tmp, dir) = copy_of_example();
+    let sets = dir.join("sets");
+    fs::create_dir_all(sets.join("nested.toml")).unwrap();
+    let head = "title = \"T\"\ndescription = \"d\"\n";
+    // `elsewhere` is in no problems/ here: what a set names is the catalog's to resolve.
+    let good = format!("{head}problems = [\"two-sum\", \"elsewhere\"]\n");
+    fs::write(sets.join("good.toml"), good).unwrap();
+    let twice = format!("{head}problems = [\"two-sum\", \"two-sum\"]\n");
+    fs::write(sets.join("twice.toml"), twice).unwrap();
+    let extra = format!("{head}problems = [\"two-sum\"]\ncolour = 1\n");
+    fs::write(sets.join("extra.toml"), extra).unwrap();
+    fs::write(sets.join(".hidden"), "not part of the pack").unwrap();
+
+    let diagnostics = pack::validate(&dir);
+
+    assert_eq!(
+        reasons_for(&diagnostics, "sets/twice.toml"),
+        ["lists `two-sum` twice"]
+    );
+    let [unknown] = reasons_for(&diagnostics, "sets/extra.toml")[..] else {
+        panic!("{diagnostics:#?}");
+    };
+    assert!(unknown.contains("unknown field `colour`"), "{unknown}");
+    assert_eq!(
+        reasons_for(&diagnostics, "sets/nested.toml"),
+        ["not a set file; sets/ holds files named <id>.toml"]
+    );
+    assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
+
+    let (pack, found) = pack::load_partial(&dir).unwrap();
+    assert_eq!(found, diagnostics);
+    let ids: Vec<&str> = pack.sets.iter().map(|set| set.id.as_str()).collect();
+    assert_eq!(ids, ["good"]);
+    assert_eq!(pack.problems.len(), 1);
+}

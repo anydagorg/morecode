@@ -1,0 +1,13 @@
+title = "Network Delay Time"
+difficulty = "Medium"
+topics = ["Advanced Graphs"]
+video = "https://www.youtube.com/watch?v=EaphyqKU4PQ"
+
+[signature]
+method = "networkDelayTime"
+returns = "int"
+params = [
+  { name = "times", type = "list[list[int]]" },
+  { name = "n", type = "int" },
+  { name = "k", type = "int" },
+]

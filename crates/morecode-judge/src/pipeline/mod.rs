@@ -923,7 +923,13 @@ impl Judge {
             let answer = match report.cases.get(k).map(|case| &case.outcome) {
                 // Deriving starts a process per case under `custom`: none after a cancel.
                 _ if control.cancel.is_cancelled() => Err("the run was cancelled".to_owned()),
-                Some(harness::Outcome::Ok { output, after }) => {
+                Some(harness::Outcome::Ok {
+                    rejected: Some(why),
+                    ..
+                }) => Err(format!(
+                    "the reference solution's answer was rejected: {why}"
+                )),
+                Some(harness::Outcome::Ok { output, after, .. }) => {
                     let after = after.as_deref().unwrap_or_default();
                     let observed = Observed { output, after };
                     expected_of(problem, &target.case.args, observed, &runner)
@@ -1171,7 +1177,11 @@ impl Judging<'_> {
                 };
                 (verdict, None, Some(exception_message(&error)))
             }
-            harness::Outcome::Ok { output, after } => {
+            harness::Outcome::Ok {
+                output,
+                after,
+                rejected,
+            } => {
                 let after = after.unwrap_or_default();
                 let shown = match &meta.checker {
                     Checker::InPlace { arg } => meta
@@ -1182,9 +1192,11 @@ impl Judging<'_> {
                         .and_then(|i| after.get(i).cloned()),
                     _ => Some(output.clone()),
                 };
-                let judged = match &prepared.missing {
-                    Some(why) => Err(why.clone()),
-                    None => check::check(
+                let judged = match (&prepared.missing, rejected) {
+                    (Some(why), _) => Err(why.clone()),
+                    // The harness's own verdict: a copy that is not one, a node not of its tree.
+                    (None, Some(why)) => Ok(check::Verdict::Fail(why)),
+                    (None, None) => check::check(
                         self.problem,
                         &prepared.case,
                         Observed {

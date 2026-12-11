@@ -313,6 +313,46 @@ pub fn progress(progress: &Value) -> String {
     shown
 }
 
+pub fn roadmaps(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|roadmap| {
+            vec![
+                text(&roadmap["id"]).to_owned(),
+                text(&roadmap["title"]).to_owned(),
+                format!("{} topics", roadmap["topics"]),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  there is no roadmap".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+/// The topics layer by layer, in the order the server gives them, with a ✓ on each one done.
+pub fn roadmap(roadmap: &Value) -> String {
+    let rows: Vec<_> = items(&roadmap["topics"])
+        .map(|topic| {
+            vec![
+                if topic["done"] == true { "✓" } else { "·" }.to_owned(),
+                text(&topic["name"]).to_owned(),
+                format!("{}/{}", topic["solved"], topic["total"]),
+            ]
+        })
+        .collect();
+    let mut shown = format!("  {}", text(&roadmap["title"]));
+    let mut layer = None;
+    for (topic, line) in items(&roadmap["topics"]).zip(table(&rows).lines()) {
+        if layer != topic["layer"].as_u64() {
+            layer = topic["layer"].as_u64();
+            let _ = write!(shown, "\n\n  layer {}", topic["layer"]);
+        }
+        let _ = write!(shown, "\n{line}");
+    }
+    shown
+}
+
 pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     let signature = &problem["signature"];
     let params: Vec<String> = items(&signature["params"])
@@ -637,6 +677,98 @@ pub fn pack_report(directory: &Path, report: &Value) -> String {
     shown
 }
 
+/// `3/75 solved`, with those tried when there are any.
+fn done(counts: &Value) -> String {
+    let mut done = format!("{}/{} solved", counts["solved"], counts["total"]);
+    if counts["attempted"].as_u64() > Some(0) {
+        let _ = write!(done, ", {} tried", counts["attempted"]);
+    }
+    done
+}
+
+/// Where a set comes from: the pack whose it is, or the user.
+fn owner(set: &Value) -> &str {
+    set["pack"].as_str().unwrap_or("yours")
+}
+
+pub fn sets(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|set| {
+            vec![
+                text(&set["id"]).to_owned(),
+                text(&set["title"]).to_owned(),
+                done(&set["counts"]),
+                owner(set).to_owned(),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no sets; make one with `morecode set new <title>`".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+pub fn set(set: &Value) -> String {
+    let counts = &set["counts"];
+    let mut shown = format!(
+        "  {}  ({}, {})",
+        text(&set["title"]),
+        text(&set["id"]),
+        owner(set)
+    );
+    for line in text(&set["description"]).lines() {
+        let _ = write!(shown, "\n  {line}");
+    }
+    let _ = write!(shown, "\n  {}", done(counts));
+    for difficulty in ["easy", "medium", "hard"] {
+        let of = &counts[difficulty];
+        if of["total"].as_u64() > Some(0) {
+            let _ = write!(
+                shown,
+                "   {} {}/{}",
+                capitalised(difficulty),
+                of["solved"],
+                of["total"]
+            );
+        }
+    }
+    // One table, so the columns line up across the sections.
+    let numbered = |problem: &Value| {
+        let mut row = vec![format!(
+            "{:>3}",
+            problem["position"].as_u64().unwrap_or(0) + 1
+        )];
+        row.extend(listed(problem));
+        row
+    };
+    let rows: Vec<_> = items(&set["sections"])
+        .flat_map(|section| items(&section["problems"]))
+        .map(numbered)
+        .collect();
+    let lines = table(&rows);
+    let mut lines = lines.lines();
+    for section in items(&set["sections"]) {
+        if let Some(title) = section["title"].as_str() {
+            let _ = write!(shown, "\n\n  {title}");
+        } else {
+            shown.push('\n');
+        }
+        for line in lines.by_ref().take(items(&section["problems"]).count()) {
+            let _ = write!(shown, "\n{line}");
+        }
+    }
+    for missing in items(&set["missing"]) {
+        let _ = write!(
+            shown,
+            "\n  {} (number {}) is in no pack now",
+            text(&missing["slug"]),
+            missing["position"].as_u64().unwrap_or(0) + 1
+        );
+    }
+    shown.trim_end().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -645,6 +777,57 @@ mod tests {
 
     fn substring() -> Value {
         json!({"signature": {"params": [{"name": "s", "type": "str"}]}, "checker": {"kind": "exact"}})
+    }
+
+    #[test]
+    fn a_set_is_numbered_from_one_across_its_sections() {
+        let problem = |position: u64, slug: &str, status: &str| {
+            json!({"position": position, "slug": slug, "difficulty": "easy",
+                   "status": status, "starred": false, "best_runtime_ns": null})
+        };
+        let shown = set(&json!({
+            "id": "demo", "pack": "starter", "title": "Demo", "description": "Two parts.",
+            "counts": {"total": 3, "solved": 1, "attempted": 1,
+                       "easy": {"total": 3, "solved": 1}, "medium": {"total": 0, "solved": 0},
+                       "hard": {"total": 0, "solved": 0}},
+            "sections": [
+                {"title": "Arrays", "problems": [problem(0, "two-sum", "solved")]},
+                {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
+                                                problem(3, "bst", "todo")]},
+            ],
+            "missing": [{"position": 2, "slug": "gone"}],
+        }));
+
+        assert_eq!(
+            shown,
+            "  Demo  (demo, starter)\n  Two parts.\n  1/3 solved, 1 tried   Easy 1/3\n\n  \
+             Arrays\n    1  ✓  two-sum  Easy\n\n  \
+             Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy\n  \
+             gone (number 3) is in no pack now"
+        );
+    }
+
+    #[test]
+    fn a_roadmap_reads_layer_by_layer() {
+        let topic = |name: &str, layer: u64, solved: u64, total: u64| {
+            json!({"name": name, "layer": layer, "solved": solved, "total": total,
+                   "done": total > 0 && solved == total})
+        };
+        let found = json!({"title": "NeetCode Roadmap", "topics": [
+            topic("Arrays & Hashing", 0, 2, 2),
+            topic("Two Pointers", 1, 1, 4),
+            topic("Stack", 1, 0, 0),
+        ]});
+
+        assert_eq!(
+            roadmap(&found),
+            "  NeetCode Roadmap\n\n  \
+             layer 0\n  \
+             ✓  Arrays & Hashing  2/2\n\n  \
+             layer 1\n  \
+             ·  Two Pointers      1/4\n  \
+             ·  Stack             0/0"
+        );
     }
 
     /// The plan's `morecode run longest-substring sol.py`.

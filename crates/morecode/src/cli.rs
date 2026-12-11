@@ -103,6 +103,16 @@ pub enum Command {
     Case(Case),
     /// See what is solved, attempted and not started.
     Progress,
+    /// List the problem sets, the packs' and yours, with your progress.
+    Sets,
+    /// Read a set, or make and change your own.
+    #[command(subcommand)]
+    Set(SetCommand),
+    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each.
+    Roadmap {
+        /// The roadmap to see, such as `neetcode`.
+        id: Option<String>,
+    },
     /// Star a problem.
     Star { slug: String },
     /// Unstar a problem.
@@ -158,7 +168,10 @@ pub struct Filters {
     /// Only the starred ones.
     #[arg(long)]
     pub starred: bool,
-    /// By the pack's order when left out.
+    /// Only a set's problems, by its id (`morecode sets`).
+    #[arg(long)]
+    pub set: Option<String>,
+    /// By the set's order with `--set`, else by the pack's order, when left out.
     #[arg(long)]
     pub sort: Option<Sort>,
 }
@@ -203,6 +216,8 @@ pub enum Sort {
     Pack,
     Title,
     Difficulty,
+    /// The order of `--set`.
+    Set,
 }
 
 impl Sort {
@@ -211,8 +226,47 @@ impl Sort {
             Self::Pack => "pack",
             Self::Title => "title",
             Self::Difficulty => "difficulty",
+            Self::Set => "set",
         }
     }
+}
+
+#[derive(Subcommand)]
+pub enum SetCommand {
+    /// Read a set: its problems in order, with your progress on each.
+    Show {
+        /// The id `morecode sets` prints.
+        id: String,
+    },
+    /// Make a set of your own.
+    New {
+        title: String,
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Rename or describe one of your sets.
+    Rename {
+        id: String,
+        /// The new title.
+        #[arg(required_unless_present = "description")]
+        title: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Delete one of your sets.
+    Delete { id: String },
+    /// Add a problem to the end of one of your sets.
+    Add { id: String, slug: String },
+    /// Take a problem out of one of your sets.
+    Remove { id: String, slug: String },
+    /// Move a problem within one of your sets.
+    Move {
+        id: String,
+        slug: String,
+        /// The number it gets, as `set show` counts from 1.
+        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
+        position: u32,
+    },
 }
 
 #[derive(Subcommand)]
