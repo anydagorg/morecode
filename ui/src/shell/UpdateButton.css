@@ -1,0 +1,159 @@
+/* The update button, at the right end of the top bar. Colours from the theme only. */
+
+/* It takes what the navigation leaves: a long message is cut or folded, and pushes nothing. */
+.mc-update {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  height: var(--mc-ui-control-md);
+  /* Room for the widest button. Not the message, which would put all this on a row of its own. */
+  min-width: 160px;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.mc-update-note {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+  text-align: right;
+}
+
+.mc-update-note:not(:empty) {
+  margin-right: var(--mc-ui-space-2);
+}
+
+.mc-update[data-state="error"] .mc-update-note {
+  color: var(--mc-color-dangerText);
+}
+
+.mc-update[data-state="error"] .mc-update-note > span {
+  min-width: 0;
+  max-width: 36ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-update-note .lucide,
+.mc-update-button .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-update-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--mc-ui-control-md);
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  white-space: nowrap;
+}
+
+.mc-update-button[aria-disabled="true"],
+.mc-update-button:disabled {
+  cursor: default;
+}
+
+.mc-update-button[aria-disabled="true"]:hover,
+.mc-update-button:disabled:hover {
+  background: var(--mc-color-card);
+}
+
+.mc-update-ready {
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+}
+
+.mc-update-ready:hover {
+  background: var(--mc-color-card);
+}
+
+.mc-update-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+}
+
+.mc-update-icon .lucide {
+  width: 12px;
+  height: 12px;
+}
+
+.mc-update-dot {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--mc-color-card);
+  border-radius: 50%;
+  background: var(--mc-color-accent);
+}
+
+.mc-update-ring {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-width: 2;
+}
+
+.mc-update-ring-track {
+  stroke: var(--mc-color-outline);
+}
+
+.mc-update-ring-fill {
+  stroke: var(--mc-color-accent);
+}
+
+.mc-update-narrow-icon {
+  display: none;
+  color: var(--mc-color-dangerText);
+}
+
+/* A narrow window, down to the app's smallest (800 px): icons only, their text in the tooltips. */
+@media (max-width: 900px) {
+  .mc-update {
+    min-width: var(--mc-ui-control-md);
+  }
+
+  .mc-update-text,
+  .mc-update[data-state="error"] .mc-update-note {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .mc-update-button .mc-update-narrow-icon {
+    display: block;
+  }
+
+  /* Why a restart was refused has no icon to stand for it: it shows under the button. */
+  .mc-update[data-state="ready"] .mc-update-note:not(:empty) {
+    position: absolute;
+    top: calc(100% + var(--mc-ui-space-1));
+    right: 0;
+    z-index: var(--mc-ui-layer-popover);
+    margin: 0;
+    padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+    border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+    border-radius: var(--mc-ui-radius-control);
+    background: var(--mc-color-card);
+    box-shadow: var(--mc-ui-elevation-overlay);
+    white-space: nowrap;
+  }
+}
