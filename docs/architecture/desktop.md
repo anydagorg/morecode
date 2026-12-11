@@ -301,4 +301,5 @@ hostile corpus inside it. Both also take `CONTAINER_ENGINE=podman`.
 the sandbox, on `release/*` and `hotfix/*`, and on `v*` tags; it is not a required check. For x86_64
 and aarch64 it builds and tries both packages (kept as artifacts for 14 days) and the image. Only a
 `v*` tag pushes images: `ghcr.io/anydagorg/morecode:<version>` for both architectures, and `latest`
-unless the version is a pre-release.
+unless the version is a pre-release. The tag then creates the GitHub Release with the packages and
+their checksums ([releasing](../RELEASING.md)).
