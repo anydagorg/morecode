@@ -313,6 +313,46 @@ pub fn progress(progress: &Value) -> String {
     shown
 }
 
+pub fn roadmaps(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|roadmap| {
+            vec![
+                text(&roadmap["id"]).to_owned(),
+                text(&roadmap["title"]).to_owned(),
+                format!("{} topics", roadmap["topics"]),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  there is no roadmap".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+/// The topics layer by layer, in the order the server gives them, with a ✓ on each one done.
+pub fn roadmap(roadmap: &Value) -> String {
+    let rows: Vec<_> = items(&roadmap["topics"])
+        .map(|topic| {
+            vec![
+                if topic["done"] == true { "✓" } else { "·" }.to_owned(),
+                text(&topic["name"]).to_owned(),
+                format!("{}/{}", topic["solved"], topic["total"]),
+            ]
+        })
+        .collect();
+    let mut shown = format!("  {}", text(&roadmap["title"]));
+    let mut layer = None;
+    for (topic, line) in items(&roadmap["topics"]).zip(table(&rows).lines()) {
+        if layer != topic["layer"].as_u64() {
+            layer = topic["layer"].as_u64();
+            let _ = write!(shown, "\n\n  layer {}", topic["layer"]);
+        }
+        let _ = write!(shown, "\n{line}");
+    }
+    shown
+}
+
 pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     let signature = &problem["signature"];
     let params: Vec<String> = items(&signature["params"])
@@ -719,6 +759,29 @@ mod tests {
              Arrays\n    1  ✓  two-sum  Easy\n\n  \
              Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy\n  \
              gone (number 3) is in no pack now"
+        );
+    }
+
+    #[test]
+    fn a_roadmap_reads_layer_by_layer() {
+        let topic = |name: &str, layer: u64, solved: u64, total: u64| {
+            json!({"name": name, "layer": layer, "solved": solved, "total": total,
+                   "done": total > 0 && solved == total})
+        };
+        let found = json!({"title": "NeetCode Roadmap", "topics": [
+            topic("Arrays & Hashing", 0, 2, 2),
+            topic("Two Pointers", 1, 1, 4),
+            topic("Stack", 1, 0, 0),
+        ]});
+
+        assert_eq!(
+            roadmap(&found),
+            "  NeetCode Roadmap\n\n  \
+             layer 0\n  \
+             ✓  Arrays & Hashing  2/2\n\n  \
+             layer 1\n  \
+             ·  Two Pointers      1/4\n  \
+             ·  Stack             0/0"
         );
     }
 

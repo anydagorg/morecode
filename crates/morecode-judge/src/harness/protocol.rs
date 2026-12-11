@@ -44,6 +44,13 @@ pub enum Outcome {
         /// the harness was asked for them (the `in-place` and `custom` checkers).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<Vec<Json>>,
+        /// Why the harness rejects the answer by itself, whatever a checker would say of
+        /// `output`: a returned copy (`RandomListNode`, `GraphNode`) that shares a node with an
+        /// argument, or a returned `TreeNode in <param>` that is not a node of that tree. The
+        /// case is a wrong answer with this reason. `output` is still written, or `null` when the
+        /// shared value cannot be.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rejected: Option<String>,
     },
     /// The method raised, or its result could not be written as JSON (`type` `OutputError`).
     Exception(UserException),
@@ -223,6 +230,7 @@ mod tests {
             Outcome::Ok {
                 output: json!([0, 1]),
                 after: Some(vec![json!([2, 7]), json!(9)]),
+                rejected: None,
             }
         );
         assert_eq!(report.cases[0].stdout, "hi\n");

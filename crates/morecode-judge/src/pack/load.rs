@@ -10,6 +10,7 @@ use super::case::Case;
 use super::image::{image_references, locate_image};
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
+use super::roadmap::{RoadmapFile, load_roadmaps};
 use super::set::ProblemSet;
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
 use super::{
@@ -44,6 +45,8 @@ pub struct Pack {
     /// The valid sets of `sets/`, by id. What they name is not checked: it may be in another
     /// pack.
     pub sets: Vec<ProblemSet>,
+    /// The topic graphs of `roadmaps/`, by id.
+    pub roadmaps: Vec<RoadmapFile>,
 }
 
 /// A valid problem, read in full.
@@ -132,6 +135,7 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     }
     let sets = loader.sets();
     let mut diagnostics = loader.diagnostics;
+    let roadmaps = load_roadmaps(dir, &mut diagnostics);
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
     else {
@@ -152,6 +156,7 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
         manifest,
         problems,
         sets,
+        roadmaps,
     };
     Ok((pack, diagnostics))
 }
@@ -570,7 +575,7 @@ impl Loader<'_> {
 }
 
 /// A TOML error as one line: `line L, column C: message`.
-fn toml_reason(text: &str, error: &toml::de::Error) -> String {
+pub(super) fn toml_reason(text: &str, error: &toml::de::Error) -> String {
     let message = error.message().trim();
     match error.span() {
         Some(span) => {

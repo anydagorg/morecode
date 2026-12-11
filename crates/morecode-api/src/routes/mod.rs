@@ -8,6 +8,7 @@ mod machine;
 mod meta;
 mod problems;
 mod progress;
+mod roadmaps;
 mod runs;
 mod sets;
 mod settings;
@@ -60,6 +61,8 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(sets::list, sets::create))
         .routes(routes!(sets::get_one, sets::update, sets::delete))
         .routes(routes!(sets::add, sets::move_one, sets::remove))
+        .routes(routes!(roadmaps::list))
+        .routes(routes!(roadmaps::get_one))
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
         .routes(routes!(machine::calibrate))

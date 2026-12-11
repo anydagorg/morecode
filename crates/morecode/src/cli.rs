@@ -108,6 +108,11 @@ pub enum Command {
     /// Read a set, or make and change your own.
     #[command(subcommand)]
     Set(SetCommand),
+    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each.
+    Roadmap {
+        /// The roadmap to see, such as `neetcode`.
+        id: Option<String>,
+    },
     /// Star a problem.
     Star { slug: String },
     /// Unstar a problem.
