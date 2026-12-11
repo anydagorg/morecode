@@ -80,14 +80,15 @@ impl From<Status> for store::Status {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Sort {
     /// By pack, then the pack's order.
-    #[default]
     Pack,
     Title,
     Difficulty,
+    /// The set's order; needs `set`.
+    Set,
 }
 
 /// Every filter must pass; one left out filters nothing. Repeat a key to allow any of several.
@@ -102,24 +103,41 @@ pub(crate) struct Search {
     topic: Vec<String>,
     status: Vec<Status>,
     starred: Option<bool>,
+    /// Only the problems of this set, by id.
+    set: Option<String>,
+    /// The set's order when `set` is given, else `pack`.
     #[param(inline)]
     sort: Option<Sort>,
 }
 
-impl From<Search> for SearchQuery {
-    fn from(search: Search) -> Self {
-        Self {
+impl TryFrom<Search> for SearchQuery {
+    type Error = ApiError;
+
+    fn try_from(search: Search) -> Result<Self, ApiError> {
+        let sort = match search.sort {
+            Some(Sort::Set) if search.set.is_none() => {
+                return Err(ApiError::new(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_query",
+                    "sort `set` needs a `set` to sort by",
+                ));
+            }
+            Some(Sort::Pack) => store::Sort::Pack,
+            Some(Sort::Title) => store::Sort::Title,
+            Some(Sort::Difficulty) => store::Sort::Difficulty,
+            Some(Sort::Set) => store::Sort::Set,
+            None if search.set.is_some() => store::Sort::Set,
+            None => store::Sort::Pack,
+        };
+        Ok(Self {
             text: search.text,
             difficulties: search.difficulty.into_iter().map(Into::into).collect(),
             topics: search.topic,
             statuses: search.status.into_iter().map(Into::into).collect(),
             starred: search.starred,
-            sort: match search.sort.unwrap_or_default() {
-                Sort::Pack => store::Sort::Pack,
-                Sort::Title => store::Sort::Title,
-                Sort::Difficulty => store::Sort::Difficulty,
-            },
-        }
+            set: search.set,
+            sort,
+        })
     }
 }
 
@@ -305,10 +323,11 @@ pub(crate) async fn list(
     State(state): State<AppState>,
     ApiQuery(search): ApiQuery<Search>,
 ) -> Result<Json<Vec<ProblemSummary>>, ApiError> {
+    let query = SearchQuery::try_from(search)?;
     let found = state
         .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.search(store, &search.into()))
+            app.store(|store| catalog.search(store, &query))
         })
         .await?;
     Ok(Json(found.into_iter().map(Into::into).collect()))
