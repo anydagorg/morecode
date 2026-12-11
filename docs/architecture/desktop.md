@@ -214,7 +214,8 @@ What the machine needs:
   `electron-builder.yml`), so it needs neither libfuse2 nor zlib. Where unprivileged user
   namespaces are not available (Ubuntu 24.04 restricts them with AppArmor) its launcher starts
   Electron with `--no-sandbox`: the page is the app's own, but Chromium's sandbox is then off. The
-  .deb installs an AppArmor profile instead, and keeps it.
+  .deb installs AppArmor profiles instead, and keeps it
+  ([the sandbox on Ubuntu 24.04](#the-sandbox-on-ubuntu-2404-and-later)).
 
 The .deb installs into `/opt/MoreCode/`, with `morecode-desktop` as the command that opens the app.
 
@@ -254,6 +255,54 @@ claude mcp add --scope user morecode -- morecode mcp
 
 A client that does not have your `PATH` takes the full path, `/usr/bin/morecode` or
 `/home/<you>/.local/bin/morecode`.
+
+### The sandbox on Ubuntu 24.04 and later
+
+Ubuntu 24.04 and later restrict unprivileged user namespaces through AppArmor
+(`kernel.apparmor_restrict_unprivileged_userns = 1`), and both Chromium's sandbox and the judge's
+(bubblewrap, [judge.md](judge.md#sandbox)) need them. AppArmor allows them only to a program that a
+profile names by its path.
+
+| | Ubuntu 24.04 and later | Elsewhere |
+|---|---|---|
+| .deb, server started by the app, `morecode` or an MCP client | full | full |
+| AppImage, however it is started | **degraded**, and says why | full |
+
+**The .deb** installs `/etc/apparmor.d/morecode-desktop`, from
+[`packaging/apparmor-profile.tpl`](../../desktop/packaging/apparmor-profile.tpl)
+(`deb.appArmorProfile`). It holds two profiles: `morecode-desktop` for `/opt/MoreCode/morecode-desktop`
+and `morecode-server` for `/opt/MoreCode/resources/morecode`, the binary `/usr/bin/morecode` links
+to. Each names one path, which only root can write, leaves the program unconfined otherwise
+(`flags=(unconfined)`) and adds the one rule `userns,`. The server gets its profile whoever starts
+it, the app included, so the sandbox no longer depends on who started the server first. What it
+starts keeps the profile, which is how bubblewrap makes its namespaces; the payload inside them
+cannot make more (`--disable-userns`, from bubblewrap 0.8: Ubuntu 24.04 has 0.9).
+
+electron-builder's own install script copies the file into place and loads it, but only where a dry
+run of `apparmor_parser` accepts it: AppArmor 4, which the restriction came with. Elsewhere (Ubuntu
+22.04, Debian 12's AppArmor 3, a system without AppArmor) it prints that it skips the profile, and
+nothing there needs it. Its remove script unloads both profiles and deletes the file; an upgrade
+replaces them. Should the server's profile not be loaded, `morecode doctor` says so and gives the
+command (`sudo apparmor_parser -r /etc/apparmor.d/morecode-desktop`).
+
+**The AppImage** cannot install a profile, which takes root, and none could be written for it: its
+server runs from the mount the AppImage makes at each start, `/tmp/.mount_<random>` (or
+`/tmp/appimage_extracted_<hash>` without FUSE), a path any user can create. A profile for that path,
+or a pattern of it, would let any program put there make user namespaces too, which is little better
+than lifting the restriction for the whole machine, and that is not advised either. So there the
+sandbox is degraded, the app warns, and `morecode doctor` (and the server's start-up warning, in
+`serve.log`) says why and what to use:
+
+```
+sandbox: DEGRADED: submitted code is not fully isolated; it may read what this user can (files, other processes' environments) and reach local sockets
+  bubblewrap    no   AppArmor restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns = 1) and no profile allows them to /tmp/.mount_morecoCCGkOm/resources/morecode (AppArmor label: unconfined): Exited(1): bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted
+  cgroup v2     yes  systemd-run --user scope with cpu, memory and pids delegated
+  rlimits       yes  CPU seconds, file size and no core dumps
+  separate uid  no   only in a container, for root or CAP_SETUID, CAP_SETGID, CAP_CHOWN and CAP_KILL (the server is not root and lacks those capabilities)
+hint: this is the AppImage, whose server runs from /tmp/.mount_morecoCCGkOm, a temporary path that any user can create. A profile names a program by its path, so one for this path would let any program put there make namespaces too: nothing can allow the AppImage alone, and its sandbox stays degraded here. The .deb allows its own server, installed where only root can write: use it on this system
+```
+
+On Ubuntu 24.04 and later, use the .deb.
 
 ### How the .deb updates
 
@@ -303,6 +352,16 @@ Two Sum, and it goes through the rest of the smoke test; the AppImage opens and 
 ([`cli-smoke.mjs`](../../desktop/scripts/cli-smoke.mjs)), and `apt remove` must leave no file of the
 .deb's. The container has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's
 own mount is tried there.
+
+A container has no AppArmor policy of its own either, so the .deb's profiles are tried on a machine:
+`desktop/scripts/apparmor-smoke.sh <deb>`, as a user with sudo, leaves AppArmor's restriction as it
+is. Where it is on, bubblewrap must be refused before the install, and the install must load the
+app's profile and the server's. Wherever it runs, `morecode doctor` must say `full`, and so must the
+server, whether `morecode` starts it and the app then uses it or the app starts it and `morecode`
+then uses it; `apt remove` must unload both profiles and delete their file. It needs a systemd user
+manager, python3 and `xvfb-run`, and installs bubblewrap. The `package` workflow runs it on Ubuntu
+24.04 runners, with `MORECODE_REQUIRE_RESTRICTION=1` so that a runner without the restriction
+fails.
 
 ### Trying the updates
 
@@ -394,7 +453,8 @@ hostile corpus inside it. Both also take `CONTAINER_ENGINE=podman`.
 [`package.yml`](../../.github/workflows/package.yml) runs on pull requests that touch packaging or
 the sandbox, on `release/*` and `hotfix/*`, and on `v*` tags; it is not a required check. For x86_64
 and aarch64 it builds and tries both packages, and [updates them](#trying-the-updates) (kept as
-artifacts for 14 days), and builds the image. Only a
+artifacts for 14 days), tries the .deb on an Ubuntu 24.04 runner with AppArmor's restriction on
+([`apparmor-smoke.sh`](#trying-them)), and builds the image. Only a
 `v*` tag pushes images: `ghcr.io/anydagorg/morecode:<version>` for both architectures, and `latest`
 unless the version is a pre-release. The tag then creates the GitHub Release with the packages and
 their checksums ([releasing](../RELEASING.md)).

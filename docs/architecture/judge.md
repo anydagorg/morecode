@@ -510,7 +510,20 @@ says `cpu, memory and pids delegated`. CI's runners have the same file.
 
 `detect()` names the setting that blocks bubblewrap: Ubuntu's
 `kernel.apparmor_restrict_unprivileged_userns = 1` (24.04 and later), `kernel.unprivileged_userns_clone = 0`
-or `user.max_user_namespaces = 0`. bubblewrap before 0.10 (Ubuntu 24.04 ships 0.9) has no `--size`,
+or `user.max_user_namespaces = 0`. With AppArmor's, it also names the server's binary and its
+AppArmor label (`/proc/self/attr/apparmor/current`), and adds a `hint:` line after the layers, in
+`doctor`, the server's start-up warning and `/api/machine`'s report. AppArmor allows user namespaces
+only to a program a profile names by its path, which is sound only for a path no user can write
+([the .deb's profiles](desktop.md#the-sandbox-on-ubuntu-2404-and-later)), so the hint is one of:
+
+- the .deb's server, `/opt/MoreCode/resources/morecode`, still `unconfined`: its profile is not
+  loaded, and the command that loads it;
+- the AppImage's (its binary is under `$APPDIR`): the path is one any user can create, so nothing can
+  allow the AppImage alone; use the .deb;
+- under another profile: that profile does not allow them;
+- any other binary: what a profile would need, and where the .deb's is.
+
+No hint lifts the restriction for the whole machine. bubblewrap before 0.10 (Ubuntu 24.04 ships 0.9) has no `--size`,
 so `/box` is then bounded only by memory: with the cgroup, `memory.max` counts the tmpfs pages the
 payload writes; without it, nothing does.
 

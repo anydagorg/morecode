@@ -67,6 +67,10 @@ the scripts. Others are added by the issues that create them and listed here as 
   steps 1 to 9 on a built AppImage, as a release does (`docs/architecture/desktop.md`).
 - `npm run package --prefix desktop`: build the AppImage and the .deb into `desktop/out/`;
   `desktop/scripts/package-smoke.sh` tries them on a clean Ubuntu 24.04 container, offline.
+- `desktop/scripts/apparmor-smoke.sh <deb>`: the .deb on this machine itself (not a container), with
+  AppArmor's user-namespace restriction left as it is: its profiles load, `doctor` and the server
+  say `full` whoever starts it, and removing it unloads them; needs sudo, a user session and
+  `xvfb-run`. CI runs it on Ubuntu 24.04 runners.
 - `desktop/scripts/update-smoke.sh`: the same container, offline, for the updater: builds the same
   packages again as `99.0.0` and updates the AppImage and the .deb to them (`desktop/out/` must
   hold the current ones, or it builds them); needs `/dev/fuse`.
