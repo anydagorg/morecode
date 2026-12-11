@@ -1,8 +1,8 @@
 //! Machine calibration and relative time limits (D7): how fast this machine is, what each
 //! problem's reference solution takes on it, and the time limit that follows.
 //!
-//! [`Judge::calibrate`] runs a fixed CPU benchmark and then every problem's reference solution,
-//! three times each, in this machine's sandbox. The [`Calibration`] it returns is plain data:
+//! [`Judge::calibrate`] runs a fixed CPU benchmark and then the reference solution of each problem
+//! it is given (none, to measure the machine alone), three times each, in this machine's sandbox. The [`Calibration`] it returns is plain data:
 //! whoever calls it stores it (`morecode_core::calibration`). [`time_limits`] turns a
 //! [`ReferenceTime`] into the limits of a run, and [`Calibration::ref_ratio`] compares an accepted
 //! Submit with the reference. See `docs/architecture/judge.md`, "Calibration".
@@ -171,7 +171,7 @@ pub enum Step<'a> {
 }
 
 /// A finished calibration, and the problems whose reference could not be timed (with why); those
-/// are absent from it, so their time limit is [`CEILING`] unless an earlier time still applies.
+/// are absent from it, so their time limit is [`CEILING`] unless they are timed later.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Calibrated {
     pub calibration: Calibration,

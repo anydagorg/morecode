@@ -1,5 +1,5 @@
-import { List, Search, Star } from "lucide-react";
-import { useCallback, useLayoutEffect, useMemo, useRef } from "react";
+import { List, ListPlus, Search, Star } from "lucide-react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -9,13 +9,26 @@ import {
   DIFFICULTIES,
   type Difficulty,
   index,
+  inSet,
   NO_FILTERS,
   STATUSES,
   type Status,
   search,
   toggleDifficulty,
 } from "./problems/filters";
+import { ListNameForm } from "./problems/ListNameForm";
+import { ListsPopover } from "./problems/ListsPopover";
 import { ProblemTable, type TableHandle, workspacePath } from "./problems/ProblemTable";
+import { SetHeader } from "./problems/SetHeader";
+import {
+  createList,
+  deleteList,
+  fetchSets,
+  removeFromList,
+  renameList,
+  type SetSummary,
+} from "./problems/sets";
+import { useSet } from "./problems/useSet";
 import { useStars } from "./problems/useStars";
 import { useUrlFilters } from "./problems/useUrlFilters";
 import "./problems/problems.css";
@@ -25,7 +38,13 @@ type Problem = Schemas["ProblemSummary"];
 export function Problems() {
   const api = useApi();
   const load = useCallback(
-    async (signal: AbortSignal) => unwrap(await api.client.GET("/api/problems", { signal })),
+    async (signal: AbortSignal) => {
+      const [problems, sets] = await Promise.all([
+        api.client.GET("/api/problems", { signal }).then(unwrap),
+        fetchSets(api, signal),
+      ]);
+      return { problems, sets };
+    },
     [api],
   );
   const result = useLoad(load);
@@ -47,22 +66,42 @@ export function Problems() {
       </>
     );
   }
-  if (result.data.length === 0) {
+  if (result.data.problems.length === 0) {
     return (
       <EmptyState icon={List} title="Problems">
         <p>No problem pack has a problem to show.</p>
       </EmptyState>
     );
   }
-  return <ProblemList loaded={result.data} />;
+  return <ProblemList loaded={result.data.problems} listed={result.data.sets} />;
 }
 
-function ProblemList({ loaded }: { loaded: readonly Problem[] }) {
+/** The problem whose lists are being picked, and the button that asked. */
+interface Picking {
+  readonly slug: string;
+  readonly title: string;
+  readonly anchor: HTMLElement;
+}
+
+function ProblemList({
+  loaded,
+  listed,
+}: {
+  loaded: readonly Problem[];
+  listed: readonly SetSummary[];
+}) {
   const api = useApi();
   const [filters, setFilters] = useUrlFilters();
   const { stars, toggle, error } = useStars(api);
   const searchBox = useRef<HTMLInputElement>(null);
   const table = useRef<TableHandle>(null);
+  const [sets, setSets] = useState(listed);
+  const picked = useSet(api, filters.set);
+  const { set, move, reload } = picked;
+  const [naming, setNaming] = useState(false);
+  const newList = useRef<HTMLButtonElement>(null);
+  const [picking, setPicking] = useState<Picking | null>(null);
+  const [removeError, setRemoveError] = useState<string>();
 
   const indexed = useMemo(() => loaded.map(index), [loaded]);
   const current = useMemo(
@@ -77,7 +116,39 @@ function ProblemList({ loaded }: { loaded: readonly Problem[] }) {
           }),
     [indexed, stars],
   );
-  const found = useMemo(() => search(current, filters), [current, filters]);
+  const entries = useMemo(() => set?.sections.flatMap((section) => section.problems), [set]);
+  // What the filters search: every problem, or the picked set's in its order.
+  const shown = useMemo(
+    () =>
+      filters.set
+        ? inSet(
+            current,
+            (entries ?? []).map((entry) => entry.slug),
+          )
+        : current,
+    [current, filters.set, entries],
+  );
+  const found = useMemo(() => search(shown, filters), [shown, filters]);
+  const sections = useMemo(
+    () =>
+      set &&
+      new Map(
+        set.sections.flatMap((section) =>
+          section.problems.map((problem) => [problem.slug, section] as const),
+        ),
+      ),
+    [set],
+  );
+  const onMove = useMemo(
+    () =>
+      set?.pack === null
+        ? (slug: string, to: string) => {
+            const target = entries?.find((entry) => entry.slug === to);
+            if (target) move(slug, target.position);
+          }
+        : undefined,
+    [set, entries, move],
+  );
   const topics = useMemo(() => {
     const names = new Set(loaded.flatMap((problem) => problem.topics));
     // A topic from the URL that no problem has still shows as what is selected.
@@ -87,10 +158,51 @@ function ProblemList({ loaded }: { loaded: readonly Problem[] }) {
 
   useListKeys(searchBox, table, found);
 
+  // A list was made or changed: the picker's names and the picked set may be out of date.
+  const refresh = useCallback(() => {
+    fetchSets(api).then(setSets, () => {});
+    reload();
+  }, [api, reload]);
+  const closeLists = useCallback(() => setPicking(null), []);
+  const openLists = useCallback(
+    ({ slug, title }: Problem, anchor: HTMLElement) =>
+      setPicking((before) => (before?.anchor === anchor ? null : { slug, title, anchor })),
+    [],
+  );
+  const stopNaming = () => {
+    setNaming(false);
+    newList.current?.focus();
+  };
+
+  const create = async (title: string) => {
+    const made = await createList(api, title);
+    setSets(await fetchSets(api));
+    setFilters({ ...NO_FILTERS, set: made.id });
+    stopNaming();
+  };
+
   return (
     <div className="mc-problems">
       <h1 className="mc-sr-only">Problems</h1>
       <div className="mc-filters">
+        <SetPicker
+          sets={sets}
+          value={filters.set}
+          onChange={(id) => {
+            setRemoveError(undefined);
+            setFilters({ ...filters, set: id });
+          }}
+        />
+        <button
+          ref={newList}
+          type="button"
+          className="mc-chip"
+          aria-expanded={naming}
+          onClick={() => setNaming(!naming)}
+        >
+          <ListPlus aria-hidden="true" />
+          New list
+        </button>
         <span className="mc-search">
           <Search aria-hidden="true" />
           <input
@@ -152,24 +264,141 @@ function ProblemList({ loaded }: { loaded: readonly Problem[] }) {
           ))}
         </select>
       </div>
-      {error && (
-        <p className="mc-problems-error" role="alert">
-          {error}
-        </p>
+      {naming && <ListNameForm action="Create" onSubmit={create} onCancel={stopNaming} />}
+      {set && (
+        <SetHeader
+          key={set.id}
+          set={set}
+          onRename={async (title) => {
+            await renameList(api, set.id, title);
+            refresh();
+          }}
+          onDelete={async () => {
+            await deleteList(api, set.id);
+            setSets(await fetchSets(api));
+            setFilters({ ...filters, set: "" });
+          }}
+          onRemove={(slug) => {
+            setRemoveError(undefined);
+            removeFromList(api, set.id, slug).then(refresh, (failure: Error) =>
+              setRemoveError(`Could not remove ${slug}: ${failure.message}`),
+            );
+          }}
+        />
       )}
-      <ProblemTable ref={table} problems={found} scrollKey={filters} onStar={toggle} />
-      {found.length === 0 && (
-        <div className="mc-no-match">
-          <p>No problem matches these filters.</p>
-          <button type="button" className="mc-button" onClick={() => setFilters(NO_FILTERS)}>
-            Clear filters
-          </button>
-        </div>
+      {[error, picked.error, removeError].map(
+        (message) =>
+          message && (
+            <p key={message} className="mc-problems-error" role="alert">
+              {message}
+            </p>
+          ),
       )}
-      <p className="mc-count" role="status">
-        {found.length} of {loaded.length} problems
-      </p>
+      {filters.set && !set ? (
+        picked.failure ? (
+          <div className="mc-no-match">
+            <p role="alert">Could not open this set: {picked.failure.message}</p>
+            <button type="button" className="mc-button" onClick={reload}>
+              Try again
+            </button>
+            <button
+              type="button"
+              className="mc-button"
+              onClick={() => setFilters({ ...filters, set: "" })}
+            >
+              Show all problems
+            </button>
+          </div>
+        ) : (
+          <Loading />
+        )
+      ) : (
+        <>
+          <ProblemTable
+            ref={table}
+            problems={found}
+            scrollKey={filters}
+            onStar={toggle}
+            onLists={openLists}
+            sections={sections}
+            onMove={onMove}
+          />
+          {shown.length === 0 ? (
+            <div className="mc-no-match">
+              <p>
+                {set?.pack === null
+                  ? "This list is empty. Add problems to it with the list button on a problem."
+                  : "This set has no problem to show."}
+              </p>
+              <button
+                type="button"
+                className="mc-button"
+                onClick={() => setFilters({ ...filters, set: "" })}
+              >
+                Show all problems
+              </button>
+            </div>
+          ) : (
+            found.length === 0 && (
+              <div className="mc-no-match">
+                <p>No problem matches these filters.</p>
+                <button
+                  type="button"
+                  className="mc-button"
+                  onClick={() => setFilters({ ...NO_FILTERS, set: filters.set })}
+                >
+                  Clear filters
+                </button>
+              </div>
+            )
+          )}
+          <p className="mc-count" role="status">
+            {found.length} of {shown.length} problems
+          </p>
+        </>
+      )}
+      {picking && (
+        <ListsPopover key={picking.slug} {...picking} onClose={closeLists} onChanged={refresh} />
+      )}
     </div>
+  );
+}
+
+function SetPicker({
+  sets,
+  value,
+  onChange,
+}: {
+  sets: readonly SetSummary[];
+  value: string;
+  onChange: (id: string) => void;
+}) {
+  const groups = [
+    ["Bundled sets", sets.filter((set) => set.pack !== null)],
+    ["Your lists", sets.filter((set) => set.pack === null)],
+  ] as const;
+  return (
+    <select
+      aria-label="Problem set"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    >
+      <option value="">All problems</option>
+      {groups.map(
+        ([label, group]) =>
+          group.length > 0 && (
+            <optgroup key={label} label={label}>
+              {group.map((set) => (
+                <option key={set.id} value={set.id}>
+                  {set.title}
+                </option>
+              ))}
+            </optgroup>
+          ),
+      )}
+      {/* A set from the URL that does not exist still shows as what is selected. */}
+      {value && !sets.some((set) => set.id === value) && <option value={value}>{value}</option>}
+    </select>
   );
 }
 
@@ -194,8 +423,9 @@ function useListKeys(
       if (event.shiftKey && event.key !== "/") return;
       const target = event.target as HTMLElement;
       const inSearch = target === searchBox.current;
-      // Any other field, a select included, uses these keys itself.
-      if (!inSearch && target.closest("input, select, textarea, [contenteditable]")) return;
+      // Any other field, a select included, uses these keys itself, and so does a popover.
+      const own = "input, select, textarea, [contenteditable], [role=dialog]";
+      if (!inSearch && target.closest(own)) return;
 
       if (event.key === "/" && !inSearch) {
         event.preventDefault();

@@ -56,6 +56,16 @@ impl Store {
     /// A value that is not one whole JSON value is refused ([`StoreError::Invalid`]) before
     /// anything is written.
     pub fn set_settings(&self, values: &[(&str, &str)]) -> Result<()> {
+        self.write_settings(None, values)
+    }
+
+    /// [`set_settings`](Self::set_settings), after removing every key that starts with
+    /// `prefix`, in the same transaction.
+    pub fn set_settings_replacing(&self, prefix: &str, values: &[(&str, &str)]) -> Result<()> {
+        self.write_settings(Some(prefix), values)
+    }
+
+    fn write_settings(&self, replaced: Option<&str>, values: &[(&str, &str)]) -> Result<()> {
         if values
             .iter()
             .any(|(_, value)| serde_json::from_str::<serde_json::Value>(value).is_err())
@@ -67,6 +77,12 @@ impl Store {
         }
         let now = self.now_ms();
         let tx = self.write()?;
+        if let Some(prefix) = replaced {
+            tx.execute(
+                "DELETE FROM settings WHERE substr(key, 1, length(?1)) = ?1",
+                [prefix],
+            )?;
+        }
         {
             let mut stmt = tx.prepare_cached(
                 "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)",

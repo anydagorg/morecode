@@ -47,13 +47,20 @@ fn a_calibration_is_stored_and_replaced() {
     calibration::save(&store, &first).unwrap();
     assert_eq!(calibration::load(&store).unwrap(), Some(first));
 
-    // A newer one replaces the machine's part and the times it has; the others stay.
+    // A newer one replaces everything: a time it does not have is forgotten, so that problem is
+    // timed again.
+    store.set_setting("workers", "2").unwrap();
     let second = measured(1.25, &[("two-sum", 11)]);
     calibration::save(&store, &second).unwrap();
-    let loaded = calibration::load(&store).unwrap().unwrap();
-    assert_eq!(loaded.speed_factor, 1.25);
-    assert_eq!(loaded.problems["two-sum"], time(11));
-    assert_eq!(loaded.problems["3sum"], time(20));
+    assert_eq!(calibration::load(&store).unwrap(), Some(second));
+    assert_eq!(calibration::reference(&store, "3sum").unwrap(), None);
+
+    // One of the machine alone leaves no time at all, and no other setting is touched.
+    calibration::save_reference(&store, "my-problem", &time(99)).unwrap();
+    calibration::save(&store, &measured(1.5, &[])).unwrap();
+    assert_eq!(calibration::reference(&store, "two-sum").unwrap(), None);
+    assert_eq!(calibration::reference(&store, "my-problem").unwrap(), None);
+    assert_eq!(store.setting("workers").unwrap().as_deref(), Some("2"));
 }
 
 #[test]
