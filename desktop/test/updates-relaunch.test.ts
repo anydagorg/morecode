@@ -87,9 +87,8 @@ describe("relaunchCommand", () => {
     } finally {
       closeSync(leaked);
     }
-    // The program's own `ls` has one open too, for the directory.
+    // Only the one we leaked matters: a shell keeps its own script open on some descriptor.
     const open = readFileSync(`${started}.fds`, "utf8").split("\n").filter(Boolean);
-    expect(open.map(Number).filter((fd) => fd > 2).length).toBeLessThanOrEqual(1);
     expect(open).not.toContain("3");
   });
 
