@@ -191,12 +191,37 @@ pub(super) struct Stats {
     pub(super) oom_kills: u64,
 }
 
+/// How often a run is looked at where its peak memory has to be sampled: memory moves much
+/// faster than the limits need watching.
+const MEMORY_TICK: Duration = Duration::from_millis(1);
+
+/// How a run's peak memory is measured.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Memory {
+    /// `memory.peak`, from Linux 5.19.
+    Peak,
+    /// Before it (Ubuntu 22.04's 5.15 kernel), the most `memory.current` seen while watching: a
+    /// lower bound, as what is taken and given back between two looks is missed.
+    Sampled(u64),
+}
+
+impl Memory {
+    fn of(leaf: &Path) -> Self {
+        if leaf.join("memory.peak").exists() {
+            Self::Peak
+        } else {
+            Self::Sampled(0)
+        }
+    }
+}
+
 /// The `run` leaf of one scope, limits written, and the line that lets the keeper go.
 pub(super) struct Run {
     leaf: PathBuf,
     go: Option<PipeWriter>,
     /// The most tasks seen by [`sample`](Self::sample), for kernels without `pids.peak`.
     most_tasks: u64,
+    memory: Memory,
 }
 
 impl Run {
@@ -244,11 +269,24 @@ impl Run {
         if let Some(cpu) = cpu {
             write(&leaf, cpu, "100000 100000")?;
         }
-        Ok(Self {
+        Ok(Self::watching(leaf, go))
+    }
+
+    fn watching(leaf: PathBuf, go: PipeWriter) -> Self {
+        Self {
+            memory: Memory::of(&leaf),
             leaf,
             go: Some(go),
             most_tasks: 0,
-        })
+        }
+    }
+
+    /// How long to wait between two looks at the run, where the caller would wait `usual`.
+    pub(super) fn tick(&self, usual: Duration) -> Duration {
+        match self.memory {
+            Memory::Peak => usual,
+            Memory::Sampled(_) => usual.min(MEMORY_TICK),
+        }
     }
 
     /// Lets the keeper start the payload.
@@ -270,22 +308,42 @@ impl Run {
         key(&stat, "usage_usec").map(Duration::from_micros)
     }
 
-    /// Notes the current number of tasks, and returns the CPU time used so far.
+    /// The value of a cgroup file that holds one number.
+    fn number(&self, file: &str) -> Option<u64> {
+        let text = fs::read_to_string(self.leaf.join(file)).ok()?;
+        text.trim().parse().ok()
+    }
+
+    /// Notes the current number of tasks, and the memory where there is no `memory.peak`, and
+    /// returns the CPU time used so far.
     pub(super) fn sample(&mut self) -> Option<Duration> {
-        let current = fs::read_to_string(self.leaf.join("pids.current")).ok();
-        if let Some(current) = current.and_then(|text| text.trim().parse().ok()) {
+        if let Some(current) = self.number("pids.current") {
             self.most_tasks = self.most_tasks.max(current);
         }
+        self.sample_memory();
         self.cpu()
     }
 
-    pub(super) fn stats(&self) -> Stats {
+    fn sample_memory(&mut self) {
+        if let Memory::Sampled(most) = self.memory
+            && let Some(current) = self.number("memory.current")
+        {
+            self.memory = Memory::Sampled(most.max(current));
+        }
+    }
+
+    pub(super) fn stats(&mut self) -> Stats {
+        // One last look: what the payload used is partly still counted, however short its run.
+        self.sample_memory();
         let read = |file: &str| fs::read_to_string(self.leaf.join(file)).ok();
-        let number = |file: &str| read(file).and_then(|text| text.trim().parse().ok());
         Stats {
-            peak_memory: number("memory.peak"),
+            peak_memory: match self.memory {
+                Memory::Peak => self.number("memory.peak"),
+                // Nothing seen is no measurement, not a run that used no memory.
+                Memory::Sampled(most) => Some(most).filter(|&most| most > 0),
+            },
             cpu: self.cpu(),
-            peak_tasks: number("pids.peak").or(Some(self.most_tasks)),
+            peak_tasks: self.number("pids.peak").or(Some(self.most_tasks)),
             oom_kills: read("memory.events")
                 .and_then(|events| key(&events, "oom_kill"))
                 .unwrap_or(0),
@@ -405,6 +463,79 @@ mod tests {
         assert_eq!(key(stat, "usage"), None);
         let events = "low 0\nhigh 0\nmax 4\noom 2\noom_kill 1\noom_group_kill 1\n";
         assert_eq!(key(events, "oom_kill"), Some(1));
+    }
+
+    /// A folder standing in for a `run` leaf.
+    fn leaf(peak: Option<u64>) -> (tempfile::TempDir, Run) {
+        let dir = tempfile::tempdir().unwrap();
+        if let Some(peak) = peak {
+            fs::write(dir.path().join("memory.peak"), format!("{peak}\n")).unwrap();
+        }
+        let (_, go) = io::pipe().unwrap();
+        let run = Run::watching(dir.path().to_owned(), go);
+        (dir, run)
+    }
+
+    fn set_current(leaf: &Path, current: Option<u64>) {
+        let path = leaf.join("memory.current");
+        match current {
+            Some(current) => fs::write(path, format!("{current}\n")).unwrap(),
+            None => {
+                let _ = fs::remove_file(path);
+            }
+        }
+    }
+
+    #[test]
+    fn memory_is_sampled_only_without_memory_peak() {
+        let (_dir, run) = leaf(Some(0));
+        assert_eq!(run.memory, Memory::Peak);
+        assert_eq!(run.tick(Duration::from_millis(5)), Duration::from_millis(5));
+        let (_dir, run) = leaf(None);
+        assert_eq!(run.memory, Memory::Sampled(0));
+        assert_eq!(run.tick(Duration::from_millis(5)), MEMORY_TICK);
+        assert_eq!(run.tick(Duration::ZERO), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_run_with_nothing_seen_has_no_peak() {
+        let (dir, mut run) = leaf(None);
+        run.sample();
+        assert_eq!(run.stats().peak_memory, None);
+        set_current(dir.path(), Some(0));
+        run.sample();
+        assert_eq!(run.stats().peak_memory, None);
+    }
+
+    proptest! {
+        /// The sampled peak is the most any look saw, the last one at the end included.
+        #[test]
+        fn the_sampled_peak_is_the_most_seen(
+            looks in proptest::collection::vec(proptest::option::of(0..1_u64 << 40), 0..20),
+            at_end in proptest::option::of(0..1_u64 << 40),
+        ) {
+            let (dir, mut run) = leaf(None);
+            for current in &looks {
+                set_current(dir.path(), *current);
+                run.sample();
+            }
+            set_current(dir.path(), at_end);
+            let most = looks.iter().chain([&at_end]).flatten().copied().max();
+            prop_assert_eq!(run.stats().peak_memory, most.filter(|&most| most > 0));
+        }
+
+        #[test]
+        fn memory_peak_is_taken_over_anything_current(
+            peak in 0..1_u64 << 40,
+            looks in proptest::collection::vec(0..1_u64 << 40, 0..8),
+        ) {
+            let (dir, mut run) = leaf(Some(peak));
+            for current in looks {
+                set_current(dir.path(), Some(current));
+                run.sample();
+            }
+            prop_assert_eq!(run.stats().peak_memory, Some(peak));
+        }
     }
 
     #[test]
