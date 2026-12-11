@@ -10,6 +10,7 @@ problems = [
   "sort-colors",
   "product-of-array-except-self",
   "valid-sudoku",
+  "encode-and-decode-strings",
   "longest-consecutive-sequence",
 ]
 +++

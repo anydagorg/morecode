@@ -9,6 +9,7 @@ problems = [
   "spiral-matrix",
   "powx-n",
   "multiply-strings",
+  "detect-squares",
 ]
 +++
 

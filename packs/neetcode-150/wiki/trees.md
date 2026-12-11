@@ -8,6 +8,7 @@ problems = [
   "diameter-of-binary-tree",
   "balanced-binary-tree",
   "subtree-of-another-tree",
+  "lowest-common-ancestor-of-a-binary-search-tree",
   "binary-tree-level-order-traversal",
   "binary-tree-right-side-view",
   "count-good-nodes-in-binary-tree",
@@ -15,6 +16,7 @@ problems = [
   "kth-smallest-element-in-a-bst",
   "construct-binary-tree-from-preorder-and-inorder-traversal",
   "binary-tree-maximum-path-sum",
+  "serialize-and-deserialize-binary-tree",
 ]
 +++
 

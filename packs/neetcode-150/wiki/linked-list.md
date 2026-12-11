@@ -4,10 +4,13 @@ topics = ["Linked List"]
 problems = [
   "reverse-linked-list",
   "merge-two-sorted-lists",
+  "linked-list-cycle",
   "add-two-numbers",
   "remove-nth-node-from-end-of-list",
   "reorder-list",
+  "copy-list-with-random-pointer",
   "find-the-duplicate-number",
+  "lru-cache",
   "merge-k-sorted-lists",
   "reverse-nodes-in-k-group",
 ]

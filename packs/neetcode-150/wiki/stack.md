@@ -3,6 +3,7 @@ title = "Stack"
 topics = ["Stack"]
 problems = [
   "valid-parentheses",
+  "min-stack",
   "evaluate-reverse-polish-notation",
   "daily-temperatures",
   "car-fleet",

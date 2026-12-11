@@ -2,10 +2,13 @@
 title = "Heap and priority queue"
 topics = ["Heap / Priority Queue"]
 problems = [
+  "kth-largest-element-in-a-stream",
   "last-stone-weight",
   "k-closest-points-to-origin",
   "kth-largest-element-in-an-array",
   "task-scheduler",
+  "design-twitter",
+  "find-median-from-data-stream",
 ]
 +++
 

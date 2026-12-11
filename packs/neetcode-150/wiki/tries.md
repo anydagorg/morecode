@@ -1,7 +1,11 @@
 +++
 title = "Tries"
 topics = ["Tries"]
-problems = ["word-search-ii"]
+problems = [
+  "implement-trie-prefix-tree",
+  "design-add-and-search-words-data-structure",
+  "word-search-ii",
+]
 +++
 
 A tree of letters: each path from the root spells a prefix, and words that share a beginning share
