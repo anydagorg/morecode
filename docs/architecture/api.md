@@ -116,7 +116,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.
-- `POST /api/machine/calibration` takes no body and answers with a [stream](#calibration).
+- `POST /api/machine/calibration` takes an optional `{references}` (`on_first_use`, the default,
+  or `all`) and answers with a [stream](#calibration).
 
 ### One declaration
 
@@ -174,9 +175,12 @@ its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` giv
 
 The [judge measures](judge.md#calibration), [core keeps](core.md#calibration), and
 `src/calibration.rs` says when. A calibration is one scheduler job that reserves the whole memory
-budget, so it takes every worker and runs alone. It times the reference of every problem the catalog
-lists and saves the result; a cancelled or failed one saves nothing. There is **at most one** queued
-or running: asking again follows it.
+budget, so it takes every worker and runs alone. It measures the machine's speed and saves it,
+which forgets every reference time kept before; a cancelled or failed one saves nothing. It times
+no reference unless asked for `all`, which times that of every problem the catalog lists: minutes
+on a large catalog, during which runs wait, so it is for pack authors and unattended runs. Asking
+while a calibration that does at least as much is queued or running follows it; asking for `all`
+while one of the machine alone is going queues a second one behind it.
 
 - **At start-up**, when there is no stored calibration or it is from another machine, runtime or
   sandbox (`AppState::calibrate_if_needed`). It is queued before the first request is taken, so a
@@ -185,15 +189,16 @@ or running: asking again follows it.
 - **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
   `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
   benchmark) and one `finished` (`outcome` `calibrated`, `cancelled` or `failed`, `speed_factor`,
-  `timed`, `failed` with each untimed problem's `slug` and `reason`, `error`). Each reader gets the
+  `timed`, `failed` with each untimed problem's `slug` and `reason`, `error`). Without `all` there
+  is one step, `timed` is 0 and `failed` is empty. Each reader gets the
   state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
   the calibration.
 
 **A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
-time (a user's pack, a changed problem, a calibration that did not finish) is timed first, inside
-the run's own job, and the time is kept. Such a timing may share the machine with other runs, which
-only makes its limit more generous until the next calibration. A reference that cannot be timed
-leaves the 10 s ceiling and no ratio, and is tried again by the next run.
+time (its first run since the last calibration, or since it or the machine changed) is timed first,
+inside the run's own job, and the time is kept for the next run. Such a timing may share the machine
+with other runs, which only makes its limit more generous until the next calibration. A reference
+that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
 
 ## The store, and not blocking
 

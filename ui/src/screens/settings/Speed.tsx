@@ -21,7 +21,8 @@ function stepText(step: Step | null): string {
   if (!step) return "Starting the calibration…";
   if (step.event === "queued") return "Waiting for the runs before it to end…";
   const what = step.slug === null ? "Measuring the machine" : `Timing ${step.slug}`;
-  return `${what} (${step.done + 1} of ${step.total})…`;
+  // One step is the machine alone: there is nothing to count.
+  return step.total > 1 ? `${what} (${step.done + 1} of ${step.total})…` : `${what}…`;
 }
 
 /**
@@ -117,7 +118,7 @@ export function Speed({
         </button>
         {run.status === "running" && (
           <>
-            {run.step?.event === "progress" && (
+            {run.step?.event === "progress" && run.step.total > 1 && (
               <progress aria-label="Calibration" value={run.step.done} max={run.step.total} />
             )}
             <p role="status">{stepText(run.step)}</p>
@@ -145,7 +146,9 @@ function Result({ end }: { end: End }) {
   return (
     <>
       <p role="status">
-        Calibrated: {end.timed} {end.timed === 1 ? "problem" : "problems"} timed.
+        {end.timed === 0 && end.failed.length === 0
+          ? "Calibrated. Each problem is timed on its next run."
+          : `Calibrated: ${end.timed} ${end.timed === 1 ? "problem" : "problems"} timed.`}
       </p>
       {end.failed.length > 0 && (
         <>
