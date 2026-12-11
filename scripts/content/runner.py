@@ -2,10 +2,12 @@
 
 Reads a job as JSON on stdin and writes one JSON line per input on stdout:
 `{"output": …, "after": […]}`, or `{"error": "…"}` when the method raised or returned a value
-that is not of the return type.
+that is not of the return type. A design problem, a round trip or a node-identity type (the job's
+`harness`) runs through the judge's own harness, so it is built and read as the judge does it.
 """
 
 import json
+import os
 import sys
 import threading
 import types
@@ -66,6 +68,37 @@ def deepen() -> None:
     namespace["deepen"]()
 
 
+def judge(spec: dict, namespace: dict) -> dict:
+    """The judge's harness for `spec` as a namespace; its node classes are added to `namespace`."""
+    harness = {
+        "__name__": "morecode_harness",
+        "__file__": str(HARNESS),
+        "__MORECODE_SPEC__": json.dumps(spec),
+    }
+    exec(compile(HARNESS.read_text("utf-8"), str(HARNESS), "exec"), harness)  # noqa: S102
+    namespace.update(
+        ListNode=harness["ListNode"], TreeNode=harness["TreeNode"], Node=harness["node_class"]()
+    )
+    return harness
+
+
+def run_judged(harness: dict, cls, inputs: list) -> list[dict]:
+    """The inputs run by the harness's `run_case`, its lines as this file's."""
+    lines: list[dict] = []
+    harness["emit"] = lines.append
+    harness["_harness_pid"] = os.getpid()
+    for index, args in enumerate(inputs):
+        harness["run_case"](index, cls, args, "solution.py")
+    return [
+        {"error": line["rejected"]}
+        if "rejected" in line
+        else {"output": line["output"], "after": line.get("after")}
+        if line["status"] == "ok"
+        else {"error": f"{line['type']}: {line['message']}"[:300]}
+        for line in lines
+    ]
+
+
 def method_of(cls, name: str):
     if hasattr(cls, name):
         return name
@@ -81,8 +114,13 @@ def main() -> None:
     # Solutions may print; their output goes to stderr so stdout holds only the results.
     results, sys.stdout = sys.stdout, sys.stderr
     namespace = {"__name__": "solution", "ListNode": ListNode, "TreeNode": TreeNode}
+    harness = judge(job["harness"], namespace) if job.get("harness") else None
     exec(compile(PRELUDE + job["source"], "solution.py", "exec"), namespace)
     cls = namespace[job.get("class", "Solution")]
+    if harness:
+        lines = run_judged(harness, cls, job["inputs"])
+        results.write("".join(json.dumps(line) + "\n" for line in lines))
+        return
     method = method_of(cls, job["method"])
     types, returns = job["types"], job["returns"]
     lines = []

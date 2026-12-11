@@ -1,0 +1,18 @@
+title = "Min Stack"
+difficulty = "Medium"
+topics = ["Stack"]
+video = "https://www.youtube.com/watch?v=qkLl7nAwDPo"
+
+[signature]
+class = "MinStack"
+method = "__init__"
+params = []
+returns = "None"
+
+[design]
+methods = [
+  { name = "push", params = [{ name = "val", type = "int" }], returns = "None" },
+  { name = "pop", returns = "None" },
+  { name = "top", returns = "int" },
+  { name = "getMin", returns = "int" },
+]

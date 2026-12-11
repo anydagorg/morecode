@@ -1,0 +1,1 @@
+{"args": [[["add", [0, 0]], ["add", [0, 2]], ["add", [2, 0]], ["add", [2, 0]], ["count", [2, 2]]]], "expected": [null, null, null, null, 2]}
