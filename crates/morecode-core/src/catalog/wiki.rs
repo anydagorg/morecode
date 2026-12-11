@@ -40,7 +40,7 @@ pub(super) struct ProblemLink {
 }
 
 /// The `wiki:` links of a problem's statement, hints and solution article.
-pub(super) fn problem_links(problem: &pack::Problem) -> Vec<ProblemLink> {
+pub(super) fn problem_links(problem: &pack::ProblemIndex) -> Vec<ProblemLink> {
     let hints = problem
         .hints
         .iter()

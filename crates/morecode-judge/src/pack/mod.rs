@@ -24,7 +24,8 @@
 //! of calls) or a round trip (a method and the one that undoes it): see [`Design`].
 //!
 //! [`load`] reads a pack and [`validate`] lists everything wrong with one; [`load_partial`] reads
-//! what is valid of one, and [`load_problem`] one of its problems. The format is described, with a
+//! what is valid of one, [`load_index`] only what a list of its problems needs, and
+//! [`load_problem`] one of its problems. The format is described, with a
 //! full example, in `docs/architecture/content.md`.
 
 mod case;
@@ -47,7 +48,8 @@ pub use design::{
 };
 pub use image::{Image, MAX_IMAGE_BYTES, image_references, read_image};
 pub use load::{
-    Diagnostic, Pack, Problem, case_file_name, load, load_partial, load_problem, validate,
+    Diagnostic, INDEX_FILES, Pack, Problem, ProblemIndex, case_file_name, load, load_index,
+    load_partial, load_problem, validate,
 };
 pub use manifest::{FORMAT, Manifest, Source, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};

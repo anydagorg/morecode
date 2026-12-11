@@ -12,6 +12,7 @@ use morecode_core::catalog::{
     Catalog, CatalogError, Diagnostic, Difficulty, PackDirs, ProblemSummary, SearchQuery, Sort,
     Status,
 };
+use morecode_judge::pack;
 use proptest::prelude::*;
 
 fn reasons(diagnostics: &[Diagnostic]) -> Vec<String> {
@@ -129,6 +130,97 @@ fn what_is_invalid_is_left_out_and_reported() {
         found.iter().any(|r| r.starts_with("pack.toml: ")),
         "{found:#?}"
     );
+}
+
+/// Start-up must not read the cases of the packs that ship with the app: they are what it would
+/// spend its time on. What is wrong with one is found when the problem is used.
+#[test]
+fn a_bundled_problem_is_listed_without_reading_its_code_and_cases() {
+    let world = World::new();
+    let specs = |first: &str, second: &str| [spec(first, "Cases"), spec(second, "Code")];
+    let bundled = write_pack(&world.bundled(), "starter", &specs("cases", "code"));
+    let local = write_pack(&world.user(), "local", &specs("my-cases", "my-code"));
+    for (pack, cases, code) in [(&bundled, "cases", "code"), (&local, "my-cases", "my-code")] {
+        write(
+            pack.join("problems").join(cases).join("tests/002.json"),
+            "not a case",
+        );
+        fs::remove_file(pack.join("problems").join(code).join("reference.py")).unwrap();
+    }
+
+    let catalog = world.load();
+
+    // The user's problems are read in full; they are what the user edits.
+    assert_eq!(world.all(&catalog), ["cases", "code"]);
+    assert!(catalog.diagnostics().iter().all(|d| d.pack_dir == local));
+    assert_eq!(catalog.diagnostics().len(), 2);
+    for (slug, file) in [("cases", "tests/002.json"), ("code", "reference.py")] {
+        let used = [
+            catalog.get(&world.store, slug).unwrap_err(),
+            catalog.problem(slug).unwrap_err(),
+        ];
+        for error in used {
+            assert!(matches!(&error, CatalogError::Unloadable { .. }), "{error}");
+            assert!(error.to_string().contains(file), "{error}");
+        }
+    }
+}
+
+/// The files a break can hit, and whether the index reads them.
+const FILES: [(&str, bool); 7] = [
+    ("meta.toml", true),
+    ("problem.md", true),
+    ("hints.md", true),
+    ("solution.md", true),
+    ("reference.py", false),
+    ("starter.py", false),
+    ("tests/001.json", false),
+];
+
+proptest! {
+    #![proptest_config(deep::cases(32))]
+
+    /// Whatever is broken, the index load lists what the full one does and more, never a
+    /// different row, and reports only what the full one reports.
+    #[test]
+    fn an_index_load_is_a_full_load_that_reads_less(
+        // (problem, file, whether it is removed rather than garbled)
+        breaks in prop::collection::vec((0..3_usize, 0..FILES.len(), any::<bool>()), 0..=5),
+    ) {
+        let world = World::new();
+        let slugs = ["a", "b", "c"];
+        let specs: Vec<Spec> = slugs.iter().map(|slug| spec(slug, slug)).collect();
+        let dir = write_pack(&world.user(), "local", &specs);
+        for &(problem, file, remove) in &breaks {
+            let path = dir.join("problems").join(slugs[problem]).join(FILES[file].0);
+            if remove {
+                let _ = fs::remove_file(path);
+            } else {
+                write(path, "");
+            }
+        }
+
+        let (index, index_found) = pack::load_index(&dir).unwrap();
+        let (full, full_found) = pack::load_partial(&dir).unwrap();
+
+        let broken_for_the_index: BTreeSet<&str> = breaks
+            .iter()
+            .filter(|(_, file, _)| FILES[*file].1)
+            .map(|(problem, _, _)| slugs[*problem])
+            .collect();
+        let listed: Vec<&str> = index.problems.iter().map(|p| p.slug.as_str()).collect();
+        let expected: Vec<&str> = slugs
+            .into_iter()
+            .filter(|slug| !broken_for_the_index.contains(slug))
+            .collect();
+        prop_assert_eq!(listed, expected);
+        for problem in full.into_index().problems {
+            prop_assert!(index.problems.contains(&problem), "{}", problem.slug);
+        }
+        for found in index_found {
+            prop_assert!(full_found.contains(&found), "{found}");
+        }
+    }
 }
 
 #[test]
@@ -282,14 +374,35 @@ fn a_reload_picks_up_what_changed_in_a_pack() {
     let first = catalog.get(&world.store, "first").unwrap().unwrap();
     assert_eq!(first.statement, "New text.\n");
 
-    // A case changes the problem's hash, so the index is written again.
-    let before = world.store.problem("first").unwrap().unwrap().hash;
-    write(
-        starter.join("problems/first/tests/001.json"),
-        r#"{"args": [9], "expected": 18}"#,
+    // A case of a user's pack changes the problem's hash, so the index is written again.
+    let before = world.store.problem("second").unwrap().unwrap().hash;
+    let case = r#"{"args": [9], "expected": 18}"#;
+    write(local.join("problems/second/tests/001.json"), case);
+    let reload = catalog.reload(&world.store).unwrap();
+    assert_eq!(reload.read, std::slice::from_ref(&local));
+    assert!(reload.index_written);
+    assert_ne!(world.store.problem("second").unwrap().unwrap().hash, before);
+
+    // A bundled pack's cases are read only when they are used: there is nothing to reload.
+    write(starter.join("problems/first/tests/001.json"), case);
+    let reload = catalog.reload(&world.store).unwrap();
+    assert!(
+        reload.read.is_empty() && !reload.index_written,
+        "{reload:?}"
     );
+    let first = catalog.get(&world.store, "first").unwrap().unwrap();
+    assert_eq!(first.examples[0].case.args, [9]);
+
+    // What the index holds of a bundled pack is read again: a title, and a new problem.
+    write_problem(&starter, &spec("first", "First, renamed"));
+    write_problem(&starter, &spec("fourth", "Fourth"));
+    let reload = catalog.reload(&world.store).unwrap();
+    assert_eq!(reload.read, std::slice::from_ref(&starter));
+    assert_eq!(world.slugs(&catalog, &renamed), ["second", "first"]);
+    assert!(catalog.contains("fourth"));
+    fs::remove_dir_all(starter.join("problems/fourth")).unwrap();
     assert!(catalog.reload(&world.store).unwrap().index_written);
-    assert_ne!(world.store.problem("first").unwrap().unwrap().hash, before);
+    assert!(!catalog.contains("fourth"));
 
     // A problem that breaks leaves the list, and comes back when it is repaired.
     fs::remove_file(local.join("problems/third/hints.md")).unwrap();

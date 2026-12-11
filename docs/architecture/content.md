@@ -737,14 +737,18 @@ list of diagnostics.
 `pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
 the diagnostics of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be
 read, which leaves no pack.
+`pack::load_index(dir)` is the same, reading of each problem only `meta.toml`, `problem.md`,
+`hints.md` and `solution.md` (`INDEX_FILES`) and checking only those, not their images, so its time
+does not grow with the cases; its problems are `ProblemIndex`es.
 `pack::load_problem(dir, slug)` reads one problem and no other file. The
-[catalog](catalog.md) uses both.
+[catalog](catalog.md#what-loads) loads bundled packs with `load_index` and user packs with
+`load_partial`, and reads a problem it uses with `load_problem`.
 
 ### Public API (`morecode_judge::pack`)
 
 | Item | What |
 |---|---|
-| `load`, `validate`, `load_partial`, `load_problem`, `Pack`, `Problem`, `Diagnostic` | read a pack, its valid part or one problem; list what is wrong |
+| `load`, `validate`, `load_partial`, `load_index`, `load_problem`, `Pack`, `Problem`, `ProblemIndex`, `INDEX_FILES`, `Diagnostic` | read a pack, its valid part, what a list of it needs or one problem; list what is wrong |
 | `Manifest`, `Source`, `FORMAT` | `pack.toml` |
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |

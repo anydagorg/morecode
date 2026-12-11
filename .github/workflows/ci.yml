@@ -93,8 +93,8 @@ jobs:
           MORECODE_REQUIRE_TIME_BUDGETS: "1"
         run: scripts/checks.sh
 
-      - name: Check the search budget in a release build # the 5 ms budget applies to release builds
-        run: cargo test --release --locked -p morecode-core --test catalog_performance
+      - name: Check the catalog's budgets in a release build # search 5 ms, loading 500 problems 250 ms
+        run: cargo test --release --locked -p morecode-core --test catalog_performance --test catalog_load_performance
 
       - name: Show the sandbox's layers
         if: always()
