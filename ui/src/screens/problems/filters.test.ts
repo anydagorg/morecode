@@ -52,6 +52,7 @@ const status = fc.constantFrom(...(Object.keys(STATUSES) as Status[]));
 const topic = fc.constantFrom("Trees", "Stack", "Arrays & Hashing");
 
 const filters: fc.Arbitrary<Filters> = fc.record({
+  set: fc.constantFrom("", "blind-75", "my-1", "my sets & more"),
   text: fc.oneof(fc.constant(""), fc.string()),
   difficulties: fc
     .subarray(Object.keys(DIFFICULTIES) as Difficulty[])
