@@ -13,7 +13,8 @@
 ## The shell
 
 The main process only; there is no preload script, and the page has no Node. `src/main.ts` is the
-one file that imports Electron, and the rest is tested without it.
+one file that imports Electron, and the rest is tested without it. The updater (wave 3) adds a
+preload bridge and `src/updates/`; its design is in [`updates.md`](updates.md).
 
 | File | What |
 |---|---|
