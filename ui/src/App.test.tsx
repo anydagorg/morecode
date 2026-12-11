@@ -28,12 +28,9 @@ test("opens on Problems, under the top bar", () => {
   expect(current.textContent).toBe("Problems");
 });
 
-test("navigates, and keeps Roadmap disabled until wave 2", () => {
+test("navigates between the screens", () => {
   const { router } = open();
-  const roadmap = screen.getByRole<HTMLButtonElement>("button", { name: /Roadmap/ });
-  expect(roadmap.disabled).toBe(true);
-  expect(roadmap.textContent).toContain("Wave 2");
-  for (const name of ["Workspace", "Settings", "Problems"]) {
+  for (const name of ["Roadmap", "Workspace", "Settings", "Problems"]) {
     fireEvent.click(screen.getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
     expect(heading()).toBe(name);

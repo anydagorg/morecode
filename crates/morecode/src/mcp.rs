@@ -176,6 +176,13 @@ struct Slug {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct RoadmapId {
+    /// The roadmap, as `list_roadmaps` names it, such as `neetcode`.
+    id: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Read {
     /// The problem, such as `two-sum`.
     slug: String,
@@ -596,6 +603,28 @@ impl Server {
     )]
     async fn get_progress(&self) -> CallToolResult {
         call(|client| Ok(shape::progress(client.get(&path(&["progress"]), &[])?))).await
+    }
+
+    #[tool(
+        description = "List the roadmaps: graphs of topics, each after the ones it builds on.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_roadmaps(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["roadmaps"]), &[])).await
+    }
+
+    #[tool(
+        description = "See a roadmap: its topics by layer, the edges from each prerequisite, and \
+                       for each topic the user's solved and attempted counts, whether it is done \
+                       and its problems with their status. Every topic is open, whatever its \
+                       prerequisites.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_roadmap(
+        &self,
+        Parameters(RoadmapId { id }): Parameters<RoadmapId>,
+    ) -> CallToolResult {
+        call(move |client| client.get(&path(&["roadmaps", &id]), &[])).await
     }
 
     #[tool(

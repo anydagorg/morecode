@@ -27,9 +27,9 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/problems`, `#/workspace/<slug>`, `#/settings`), so one build works
-from `morecode serve` and from Electron's `morecode://` without the server knowing any of them, and
-asset paths are relative. Roadmap is a disabled button until wave 2.
+The routes are in the URL hash (`#/problems`, `#/roadmap/<id>`, `#/workspace/<slug>`,
+`#/settings`), so one build works from `morecode serve` and from Electron's `morecode://` without the
+server knowing any of them, and asset paths are relative.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -53,6 +53,28 @@ no filter, and filters in the page, so a keystroke needs no request. `problems/f
 - **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/workspace/<slug>`.
+
+## Roadmap
+
+`#/roadmap/<id>`, or the first roadmap of `GET /api/roadmaps` without an id: `screens/Roadmap.tsx`
+with its parts in `screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time the screen is
+opened, as no event announces a change of progress.
+
+- **Graph** (`Graph.tsx`), SVG: a node for each topic with its name and a bar of the share solved, a
+  done topic in the success colour, a line from each prerequisite. It is drawn in pixels and never
+  scaled: larger than its area, it scrolls there, and the page does not scroll sideways.
+- **Layout** (`layout.ts`, from the server's [layers and positions](catalog.md#roadmaps)): a layer is
+  a centred row. Four boxes fit beside the panel in the app's smallest window (800 px). A line bends
+  only between rows, and one that skips a layer crosses it in a free space between boxes; a property
+  test holds that no line runs through a box.
+- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from the workspace
+  restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
+  position, and Enter selects.
+- **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
+  status and difficulty (each opens the workspace; Up and Down move between them) and **Show in
+  Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the graph.
+
+Nothing is locked: every topic can be opened.
 
 ## Workspace
 

@@ -1,0 +1,73 @@
+import { List } from "lucide-react";
+import type { KeyboardEvent } from "react";
+import { Link } from "react-router";
+import type { Schemas } from "../../api/client";
+import { DIFFICULTIES, filterParams, NO_FILTERS, STATUSES } from "../problems/filters";
+import { STATUS_ICONS, workspacePath } from "../problems/ProblemTable";
+
+type Roadmap = Schemas["Roadmap"];
+type Topic = Schemas["RoadmapTopic"];
+
+/** Up and Down move through the problems, as through the rows of the Problems screen. */
+function moveFocus(event: KeyboardEvent<HTMLElement>) {
+  const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
+  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const links = Array.from(event.currentTarget.querySelectorAll("a"));
+  const next = links[links.indexOf(event.target as HTMLAnchorElement) + step];
+  event.preventDefault();
+  next?.focus();
+}
+
+/** The selected topic's problems; before one is selected, what the roadmap is. */
+export function TopicPanel({ roadmap, topic }: { roadmap: Roadmap; topic: Topic | undefined }) {
+  if (!topic) {
+    return (
+      <aside className="mc-topic" aria-label="Topic">
+        <h2>{roadmap.title}</h2>
+        <p>{roadmap.description}</p>
+        <p>Select a topic to see its problems.</p>
+      </aside>
+    );
+  }
+  const after = roadmap.edges.filter((edge) => edge.to === topic.name).map((edge) => edge.from);
+  const search = filterParams({ ...NO_FILTERS, topic: topic.name });
+  return (
+    <aside className="mc-topic" aria-label="Topic">
+      <h2>{topic.name}</h2>
+      <p>
+        {topic.solved} of {topic.total} solved
+        {after.length > 0 && ` · after ${after.join(", ")}`}
+      </p>
+      {topic.problems.length === 0 ? (
+        <p>No problem has this topic yet.</p>
+      ) : (
+        <ul onKeyDown={moveFocus}>
+          {topic.problems.map((problem) => {
+            const Status = STATUS_ICONS[problem.status];
+            return (
+              <li key={problem.slug}>
+                <Link to={workspacePath(problem.slug)}>
+                  <span className={`mc-status-${problem.status}`} title={STATUSES[problem.status]}>
+                    <Status aria-hidden="true" />
+                    <span className="mc-sr-only">{STATUSES[problem.status]}</span>
+                  </span>
+                  <span className="mc-topic-title">{problem.title}</span>
+                  <span className={`mc-difficulty-${problem.difficulty}`}>
+                    {DIFFICULTIES[problem.difficulty]}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <Link
+        className="mc-button mc-topic-show"
+        to={{ pathname: "/problems", search: `?${search}` }}
+      >
+        <List aria-hidden="true" />
+        Show in Problems
+      </Link>
+    </aside>
+  );
+}

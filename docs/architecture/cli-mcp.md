@@ -48,6 +48,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `history [slug] [--limit N]`, `history --id N` | `GET /api/submissions`, `GET /api/submissions/{id}` |
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
+| `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine`, `calibrate` | `GET /api/machine`, `POST /api/machine/calibration` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
@@ -56,6 +57,8 @@ their answers into text. `--help` on any command lists its arguments.
 and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
+- `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
+  `solved/total` and a `✓` when it is done.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
@@ -157,6 +160,7 @@ another.
 | `add_test_case` | `slug`, and `input` [`expected`] or `submission` and `index` | `POST /api/problems/{slug}/cases` |
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
 | `get_progress` | | `GET /api/progress` |
+| `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `get_settings`, `update_settings` | [`theme`, `workers`, `memory_budget_mb`] to update | `/api/settings` |
 | `get_machine`, `calibrate_machine` | | `GET /api/machine`, `POST /api/machine/calibration` |

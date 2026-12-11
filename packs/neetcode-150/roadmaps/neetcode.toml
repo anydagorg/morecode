@@ -1,0 +1,75 @@
+title = "NeetCode Roadmap"
+description = "The topics of the NeetCode roadmap, each after the ones it builds on."
+
+# The order of the topics here is their order within a layer.
+
+[[topics]]
+name = "Arrays & Hashing"
+
+[[topics]]
+name = "Two Pointers"
+after = ["Arrays & Hashing"]
+
+[[topics]]
+name = "Stack"
+after = ["Arrays & Hashing"]
+
+[[topics]]
+name = "Binary Search"
+after = ["Two Pointers"]
+
+[[topics]]
+name = "Sliding Window"
+after = ["Two Pointers"]
+
+[[topics]]
+name = "Linked List"
+after = ["Two Pointers"]
+
+[[topics]]
+name = "Trees"
+after = ["Binary Search", "Linked List"]
+
+[[topics]]
+name = "Tries"
+after = ["Trees"]
+
+[[topics]]
+name = "Heap / Priority Queue"
+after = ["Trees"]
+
+[[topics]]
+name = "Backtracking"
+after = ["Trees"]
+
+[[topics]]
+name = "Intervals"
+after = ["Heap / Priority Queue"]
+
+[[topics]]
+name = "Greedy"
+after = ["Heap / Priority Queue"]
+
+[[topics]]
+name = "Advanced Graphs"
+after = ["Heap / Priority Queue", "Graphs"]
+
+[[topics]]
+name = "Graphs"
+after = ["Backtracking"]
+
+[[topics]]
+name = "1-D Dynamic Programming"
+after = ["Backtracking"]
+
+[[topics]]
+name = "2-D Dynamic Programming"
+after = ["Graphs", "1-D Dynamic Programming"]
+
+[[topics]]
+name = "Bit Manipulation"
+after = ["1-D Dynamic Programming"]
+
+[[topics]]
+name = "Math & Geometry"
+after = ["2-D Dynamic Programming", "Bit Manipulation"]

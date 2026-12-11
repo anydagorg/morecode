@@ -146,6 +146,14 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let progress = client.get(&path(&["progress"]), &[])?;
             session.show(&progress, render::progress);
         }
+        Command::Roadmap { id: None } => {
+            let roadmaps = client.get(&path(&["roadmaps"]), &[])?;
+            session.show(&roadmaps, render::roadmaps);
+        }
+        Command::Roadmap { id: Some(id) } => {
+            let roadmap = client.get(&path(&["roadmaps", &id]), &[])?;
+            session.show(&roadmap, render::roadmap);
+        }
         Command::Star { slug } => {
             let star = client.put(&path(&["stars", &slug]), None)?;
             session.show(&star, |_| format!("starred {slug}"));
