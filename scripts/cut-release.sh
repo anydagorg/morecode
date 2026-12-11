@@ -75,7 +75,8 @@ branch() {
     # An earlier run pushed it: the branch cannot be moved or deleted.
     git merge-base --is-ancestor "$commit" "origin/$name" &&
       git diff --quiet "$commit" "origin/$name" ||
-      die "$name already exists with other content; use the next version number"
+      die "$name already exists and does not hold that content: name the commit it was cut from,
+or release the next version number"
   else
     tip="$commit"
     # What is tagged must be what main holds after the merge.

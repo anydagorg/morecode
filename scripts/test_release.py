@@ -320,7 +320,7 @@ class CutRelease(Repository):
         self.assertEqual(
             self.git("rev-parse", "origin/release/0.2.0"), self.git("rev-parse", "origin/develop")
         )
-        self.cut("0.2.0", "branch")  # a second run only opens the pull request again
+        self.cut("0.2.0", "branch")  # a second run pushes nothing
 
         self.assertIn("not merged into main", self.cut("0.2.0", "tag", ok=False))
         self.merge_on_origin("release/0.2.0", "main", squash=False)
