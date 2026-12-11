@@ -17,7 +17,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from common import ListNode, TreeNode, decode, encode
 
-# What LeetCodeDataset's and NeetCode's solutions assume is already imported.
+# What LeetCodeDataset's and NeetCode's solutions assume is already imported: more than the judge's
+# prelude, but a built-in's name still means the built-in, as in the judge (`math` and `operator`
+# have a `pow` of their own).
 PRELUDE = """
 import bisect, collections, functools, heapq, itertools, math, operator, random, re, string
 from typing import *
@@ -28,6 +30,7 @@ from heapq import *
 from itertools import *
 from math import *
 from operator import *
+from builtins import abs, pow
 inf = float("inf")
 """
 
