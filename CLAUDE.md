@@ -36,6 +36,7 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 | `runtime/python/bin/python3 -I -B scripts/content/build_cases.py <pack> [slug…]` | Builds a problem's cases from its recipe in `content/<pack>/`, cross-checked against upstream solutions (see `docs/architecture/content.md`, "Building packs") |
 | `scripts/install-hooks.sh` | Installs the git pre-push hook that runs `scripts/checks.sh` |
 | `scripts/secrets.sh` | gitleaks over the history of the checked-out commit (needs `gitleaks` on `PATH`) |
+| `scripts/cut-release.sh X.Y.Z prepare\|branch\|tag` | The maintainer's release steps; read [`docs/RELEASING.md`](docs/RELEASING.md) first |
 | `cargo build` / `cargo test --workspace` | Build and test the Rust workspace; the toolchain is pinned in `rust-toolchain.toml` |
 | `MORECODE_HOSTILE=all cargo test -p morecode-judge --test hostile -- --nocapture` | The hostile-solution corpus in every sandbox mode; the fast tier runs it in the detected one (`docs/architecture/judge.md`, "Hostile corpus") |
 | `PROPTEST_CASES=10000 PROPTEST_MAX_GLOBAL_REJECTS=10000 cargo test --workspace` | The deep property run, as `nightly.yml` does it (about 12 minutes on 12 cores) |

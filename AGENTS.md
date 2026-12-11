@@ -36,7 +36,7 @@ Instructions for every agent working on MoreCode, and the short version of
 ## Branches and pull requests
 
 - `develop` is the default branch and where every PR goes. `main` holds released code and changes
-  only through a PR from `release/X.Y.Z` or `hotfix/X.Y.Z`.
+  only through a PR from `release/X.Y.Z` or `hotfix/X.Y.Z` ([`docs/RELEASING.md`](docs/RELEASING.md)).
 - Branch from `develop`: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`, `chore/<slug>`,
   `refactor/<slug>`, `test/<slug>`, `ci/<slug>`, `build/<slug>`.
 - Commits and the **PR title** are Conventional Commits. Scopes follow the `area:` labels: `core`,

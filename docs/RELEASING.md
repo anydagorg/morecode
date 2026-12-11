@@ -1,0 +1,111 @@
+# Releasing
+
+The maintainer cuts a release from their own machine, with `gh` signed in and the bundled runtime
+fetched (`scripts/fetch-runtime.sh`). A local script and not a workflow, because a pull request
+opened with a workflow's `GITHUB_TOKEN` does not start the required checks.
+
+The release commit lands in `develop` first, then goes to `main`. So nothing has to be merged back,
+and the tag is on a commit that both branches hold.
+
+```
+develop ──● chore(release): X.Y.Z
+           \
+            release/X.Y.Z ──(tag vX.Y.Z)──► main (merge commit)
+```
+
+## Before you cut
+
+Run the app yourself and say go. Use packages built from `develop` (`npm run package --prefix
+desktop`, into `desktop/out/`):
+
+- [ ] The ten steps of [the plan's script](plan.md#wave-1-is-done-when-this-passes-it-is-the-end-to-end-test),
+      by hand, offline.
+- [ ] The Roadmap opens, and a topic shows its progress.
+- [ ] A problem set shows its progress, and a list of your own can be made.
+- [ ] A wiki page opens from a problem.
+- [ ] A design problem can be submitted and is Accepted.
+
+## The steps
+
+`scripts/cut-release.sh X.Y.Z <step>` refuses a dirty working tree, a version that is not semver
+(`1.2.3` or `1.2.3-rc.1`) and a version already tagged. It fetches `origin` itself.
+
+1. **Prepare.** `scripts/cut-release.sh X.Y.Z prepare` sets the version everywhere it is written
+   (`Cargo.toml`, `Cargo.lock`, the `desktop` and `ui` `package.json` and lockfiles,
+   `docs/api/openapi.json`), writes the version's section of [`CHANGELOG.md`](../CHANGELOG.md), and
+   opens `chore(release): X.Y.Z` into `develop`, queued to merge when its checks pass. When
+   `develop` already has all of it, it says so and opens nothing: go on to the next step.
+
+   To reword the notes, edit the section on that pull request's branch before it merges. Running
+   `prepare` again regenerates the section.
+
+2. **Branch.** Once that has merged, `scripts/cut-release.sh X.Y.Z branch` pushes `release/X.Y.Z` at
+   `origin/develop` and opens its pull request into `main`. It refuses if the changelog section
+   misses a `feat`, `fix`, `perf`, `revert` or breaking change that is in that commit: run `prepare`
+   again, or name the commit to release (`… branch <commit>`).
+
+   A release branch can be neither moved by a push nor deleted. A fix to it goes in by a pull request
+   into `release/X.Y.Z`, and must then be ported to `develop` as a hotfix is.
+
+3. **Merge into `main`**, with a merge commit, once the checks pass (they include the end-to-end
+   test on the AppImage and the Docker image): `gh pr merge release/X.Y.Z --merge`.
+
+4. **Tag.** `scripts/cut-release.sh X.Y.Z tag` checks that the branch is in `main`, then pushes
+   `vX.Y.Z` on its tip. **A `v*` tag cannot be moved or deleted.**
+
+## What CI does on the tag
+
+[`package.yml`](../.github/workflows/package.yml):
+
+1. builds and tries the AppImage and the .deb, and the Docker image, on x86_64 and aarch64;
+2. pushes `ghcr.io/anydagorg/morecode:X.Y.Z` (both architectures), and `latest`;
+3. creates the GitHub Release: the two AppImages, the two .debs and `SHA256SUMS`, with the version's
+   section of `CHANGELOG.md` as its notes.
+
+A version with a `-` (`1.2.3-rc.1`) goes through the same steps, becomes a GitHub pre-release and
+does not move `latest`.
+
+If a job fails for a passing reason, run the whole run again (`gh run rerun <id>`; the images it
+hands on are kept for one day only). If the code is at fault, fix it and release the next patch
+version.
+
+## Check the release
+
+```sh
+gh run watch "$(gh run list --workflow package.yml --branch vX.Y.Z --limit 1 --json databaseId -q '.[0].databaseId')"
+gh release view vX.Y.Z                      # five files, and the notes
+dir="$(mktemp -d)"
+gh release download vX.Y.Z --dir "$dir"
+(cd "$dir" && sha256sum -c SHA256SUMS)
+docker pull ghcr.io/anydagorg/morecode:X.Y.Z
+docker run --rm -p 127.0.0.1:4400:4400 ghcr.io/anydagorg/morecode:X.Y.Z   # open the address it logs
+```
+
+Then run the AppImage from `$dir`. After the first release, check that `docker pull` also works
+signed out (`docker logout ghcr.io`); if it is refused, make the package public in its settings on
+GitHub.
+
+## Hotfixes
+
+A hotfix starts from `main`, not from `develop`. For `0.1.1` after `0.1.0`:
+
+1. `git fetch origin && git push origin origin/main:refs/heads/hotfix/0.1.1`
+2. Branch from `origin/hotfix/0.1.1`, fix, and open a pull request into `hotfix/0.1.1`. Its title is
+   the line in the changelog (`fix(judge): …`).
+3. `scripts/cut-release.sh 0.1.1 prepare` opens the version and changelog pull request into
+   `hotfix/0.1.1`. Merge it.
+4. `gh pr create --base main --head hotfix/0.1.1 --title "chore(release): 0.1.1" --body "Hotfix."`,
+   and merge it with a merge commit.
+5. `scripts/cut-release.sh 0.1.1 tag`
+6. Port it to `develop`, through the merge queue as any change:
+
+   ```sh
+   git switch -c fix/port-0.1.1 origin/develop
+   git cherry-pick $(git rev-list --reverse --no-merges v0.1.0..origin/hotfix/0.1.1)
+   ```
+
+At the next release, `branch` stops and lists the hotfix's commits: `main` has them and `develop` has
+its own copies. Check that all of them were ported, then run `… branch --main-is-backported`, which
+makes the release branch hold `develop`'s content and merge into `main` without a conflict.
+
+`latest` follows the last release tagged, so a hotfix of an older line moves it back.
