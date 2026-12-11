@@ -1,6 +1,8 @@
 //! The catalog: loads the packs, fills the store's index from them, and lists and reads problems.
 //!
-//! [`Catalog::load`] reads every bundled pack and every user pack. An invalid problem is left out
+//! [`Catalog::load`] reads every bundled pack and every user pack. Of a bundled pack's problems it
+//! reads only what the index needs ([`pack::load_index`]), so that start-up does not grow with the
+//! cases; the user's packs are read in full. A problem found invalid then is left out
 //! and reported in [`Catalog::diagnostics`]; the rest of its pack still loads. A slug is unique
 //! across packs, because the user's progress is kept by slug: the first pack to have it wins, in
 //! the order `starter`, the other bundled packs by directory name, the user packs by directory
@@ -23,6 +25,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use morecode_judge::pack::{self, Case, Checker, Design, Limits, RoundTrip, Signature};
+
+use hash::Depth;
 
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status, WikiSummary};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
@@ -129,9 +133,10 @@ pub enum CatalogError {
     #[error("there is no set `{0}`")]
     UnknownSet(String),
 
-    /// The problem's files changed after the catalog read them, and it no longer loads.
+    /// The problem does not load: its files changed after the catalog read them, or something the
+    /// catalog does not read is wrong, as in a bundled problem's cases.
     #[error(
-        "problem `{slug}` in {} no longer loads ({}); reload the catalog",
+        "problem `{slug}` in {} does not load ({})",
         .pack_dir.display(),
         .diagnostics.first().map(ToString::to_string).unwrap_or_default()
     )]
@@ -172,7 +177,7 @@ struct ReadPack {
 }
 
 impl ReadPack {
-    fn read(dir: PathBuf, hash: u64) -> Self {
+    fn read(dir: PathBuf, hash: u64, depth: Depth) -> Self {
         let mut read = Self {
             dir,
             hash,
@@ -184,14 +189,19 @@ impl ReadPack {
             roadmaps: Vec::new(),
             diagnostics: Vec::new(),
         };
-        match pack::load_partial(&read.dir) {
+        let loaded = match depth {
+            Depth::Index => pack::load_index(&read.dir),
+            Depth::Full => pack::load_partial(&read.dir)
+                .map(|(pack, diagnostics)| (pack.into_index(), diagnostics)),
+        };
+        match loaded {
             Ok((pack, diagnostics)) => {
                 read.name = pack.manifest.name;
                 read.links = pack.problems.iter().flat_map(wiki::problem_links).collect();
                 read.problems = pack
                     .problems
                     .into_iter()
-                    .map(|problem| index_row(&read.dir, &read.name, problem))
+                    .map(|problem| index_row(&read.dir, &read.name, problem, depth))
                     .collect();
                 read.pages = pack.wiki.into_iter().map(Into::into).collect();
                 read.sets = pack.sets;
@@ -204,9 +214,9 @@ impl ReadPack {
     }
 }
 
-fn index_row(dir: &Path, pack: &str, problem: pack::Problem) -> IndexProblem {
+fn index_row(dir: &Path, pack: &str, problem: pack::ProblemIndex, depth: Depth) -> IndexProblem {
     IndexProblem {
-        hash: hash::problem_hash(dir, &problem.slug),
+        hash: hash::problem_hash(dir, &problem.slug, depth),
         pack: pack.to_owned(),
         position: 0,
         title: problem.meta.title,
@@ -284,15 +294,18 @@ impl Catalog {
             None => Vec::new(),
         };
         let user = pack_dirs(&self.dirs.user, "user", &mut diagnostics);
-        for dir in bundled.into_iter().chain(user) {
+        // The bundled packs are checked in full before they ship; the user's are checked here.
+        let bundled = bundled.into_iter().map(|dir| (dir, Depth::Index));
+        let user = user.into_iter().map(|dir| (dir, Depth::Full));
+        for (dir, depth) in bundled.chain(user) {
             // Hashed before it is read: an edit in between shows up at the next reload.
-            let hash = hash::pack_hash(&dir);
+            let hash = hash::pack_hash(&dir, depth);
             let same = known.iter().position(|p| p.dir == dir && p.hash == hash);
             packs.push(match same {
                 Some(at) => known.swap_remove(at),
                 None => {
                     read.push(dir.clone());
-                    ReadPack::read(dir, hash)
+                    ReadPack::read(dir, hash, depth)
                 }
             });
         }
