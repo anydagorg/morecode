@@ -24,6 +24,8 @@ desktop`, into `desktop/out/`):
 - [ ] A problem set shows its progress, and a list of your own can be made.
 - [ ] A wiki page opens from a problem.
 - [ ] A design problem can be submitted and is Accepted.
+- [ ] For 0.2.0, the notes start by telling 0.1.x users to install it by hand once, as 0.1.x has no
+      updater.
 
 ## The steps
 
@@ -59,8 +61,10 @@ desktop`, into `desktop/out/`):
 
 1. builds and tries the AppImage and the .deb, and the Docker image, on x86_64 and aarch64;
 2. pushes `ghcr.io/anydagorg/morecode:X.Y.Z` (both architectures), and `latest`;
-3. creates the GitHub Release: the two AppImages, the two .debs and `SHA256SUMS`, with the version's
-   section of `CHANGELOG.md` as its notes.
+3. creates the GitHub Release: the two AppImages, the two .debs, `SHA256SUMS` (of those four) and
+   the update manifests `latest-linux.yml` (x86_64) and `latest-linux-arm64.yml`, with the version's
+   section of `CHANGELOG.md` as its notes. The app's updater reads the manifests
+   ([updates.md](architecture/updates.md#release-assets-and-manifests)).
 
 A version with a `-` (`1.2.3-rc.1`) goes through the same steps, becomes a GitHub pre-release and
 does not move `latest`.
@@ -73,7 +77,7 @@ version.
 
 ```sh
 gh run watch "$(gh run list --workflow package.yml --branch vX.Y.Z --limit 1 --json databaseId -q '.[0].databaseId')"
-gh release view vX.Y.Z                      # five files, and the notes
+gh release view vX.Y.Z                      # seven files, and the notes
 dir="$(mktemp -d)"
 gh release download vX.Y.Z --dir "$dir"
 (cd "$dir" && sha256sum -c SHA256SUMS)

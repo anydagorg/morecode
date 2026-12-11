@@ -4,9 +4,13 @@ a local `origin` and a stand-in `gh`, so they need no network.
 runtime/python/bin/python3 -I -B scripts/test_release.py
 """
 
+import base64
 import hashlib
+import importlib.util
 import json
 import os
+import random
+import re
 import shutil
 import subprocess
 import sys
@@ -226,15 +230,98 @@ class Versions(Repository):
         self.release("verify", "0.2.0", "HEAD~1")
 
 
+ENDS = ("x86_64.AppImage", "arm64.AppImage", "amd64.deb", "arm64.deb")
+PAIRS = {
+    "latest-linux.yml": ("x86_64.AppImage", "amd64.deb"),
+    "latest-linux-arm64.yml": ("arm64.AppImage", "arm64.deb"),
+}
+DATE = re.compile(r'(?m)^releaseDate: "\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"$')
+
+
+def stand_ins(directory: Path, version: str, content=lambda end: end.encode()) -> Path:
+    directory.mkdir(parents=True, exist_ok=True)
+    for end in ENDS:
+        (directory / f"MoreCode-{version}-{end}").write_bytes(content(end))
+    return directory
+
+
+def expected_manifest(directory: Path, version: str, ends: tuple[str, str]) -> str:
+    """The manifest as docs/architecture/updates.md gives it, its date left out."""
+    entries = []
+    for end in ends:
+        data = (directory / f"MoreCode-{version}-{end}").read_bytes()
+        sha512 = base64.b64encode(hashlib.sha512(data).digest()).decode()
+        entries.append((f"MoreCode-{version}-{end}", sha512, len(data)))
+    listed = "".join(f"  - url: {u}\n    sha512: {h}\n    size: {n}\n" for u, h, n in entries)
+    return (
+        f"version: {version}\nfiles:\n{listed}"
+        f"path: {entries[0][0]}\nsha512: {entries[0][1]}\nreleaseDate: DATE\n"
+    )
+
+
+class Manifests(unittest.TestCase):
+    def check(self, directory: Path, version: str) -> None:
+        for name, ends in PAIRS.items():
+            text, dates = DATE.subn("releaseDate: DATE", (directory / name).read_text())
+            self.assertEqual(dates, 1, name)
+            self.assertEqual(text, expected_manifest(directory, version, ends), name)
+
+    def test_any_packages_of_any_version_are_listed_with_their_sha512_and_size(self):
+        spec = importlib.util.spec_from_file_location("release", ROOT / "scripts/release.py")
+        release = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(release)
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        for seed in range(40):
+            with self.subTest(seed=seed):
+                rng = random.Random(seed)
+                version = ".".join(str(rng.randrange(100)) for _ in range(3))
+                version += rng.choice(["", "-rc.1", "-nightly.20261211", "-nightly.20261211.2"])
+                # Empty files, and ones longer than hashlib reads at a time.
+                sizes = [0, 1, rng.randrange(2, 5000), 300_000]
+                directory = stand_ins(
+                    Path(temporary.name) / str(seed), version, lambda _: rng.randbytes(rng.choice(sizes))
+                )
+                written = release.write_manifests(version, directory)
+                self.assertEqual([path.name for path in written], list(PAIRS))
+                self.check(directory, version)
+
+
+class Manifest(Repository):
+    def test_writes_one_manifest_for_each_architecture(self):
+        directory = stand_ins(self.tmp / "dist", "0.2.1")
+        self.release("manifest", "0.2.1", str(directory))
+        Manifests.check(self, directory, "0.2.1")
+        self.assertEqual(
+            sorted(p.name for p in directory.glob("*.yml")), ["latest-linux-arm64.yml", "latest-linux.yml"]
+        )
+        self.assertEqual(self.gh_calls(), [])
+
+    def test_refuses_a_missing_or_extra_package_and_writes_nothing(self):
+        directory = stand_ins(self.tmp / "dist", "0.2.0")
+        args = ("manifest", "0.2.0", str(directory))
+        for extra in ("MoreCode-0.1.0-amd64.deb", "MoreCode-0.2.0-rc.1-arm64.AppImage", "other.deb"):
+            (directory / extra).write_text("x")
+            self.assertIn(f"unexpected {extra}", self.release(*args, ok=False))
+            (directory / extra).unlink()
+        for end in ENDS:
+            package = directory / f"MoreCode-0.2.0-{end}"
+            data = package.read_bytes()
+            package.unlink()
+            self.assertIn(f"missing {package.name}", self.release(*args, ok=False))
+            package.write_bytes(data)
+        self.release("manifest", "v0.2.0", str(directory), ok=False)
+        self.assertEqual(list(directory.glob("*.yml")), [])
+
+
 class Publish(Repository):
     def packages(self, version: str) -> Path:
-        directory = self.tmp / "dist"
-        directory.mkdir()
-        for name in ("x86_64.AppImage", "arm64.AppImage", "amd64.deb", "arm64.deb"):
-            (directory / f"MoreCode-{version}-{name}").write_text(name)
-        return directory
+        return stand_ins(self.tmp / "dist", version)
 
-    def test_creates_the_release_with_the_packages_checksums_and_notes(self):
+    def uploaded(self, call: str, directory: Path) -> list[str]:
+        return sorted(Path(arg).name for arg in call.split() if arg.startswith(f"{directory}/"))
+
+    def test_creates_the_release_with_the_packages_checksums_manifests_and_notes(self):
         self.commit("feat: first (#1)")
         self.release("changelog", "0.1.0")
         directory = self.packages("0.1.0")
@@ -243,10 +330,11 @@ class Publish(Repository):
         [call] = self.gh_calls()
         self.assertTrue(call.startswith("release create v0.1.0 --verify-tag --title MoreCode 0.1.0"))
         self.assertNotIn("--prerelease", call)
-        for asset in [*directory.glob("MoreCode-*"), directory / "SHA256SUMS"]:
-            self.assertIn(str(asset), call)
+        packages = [f"MoreCode-0.1.0-{end}" for end in ENDS]
+        self.assertEqual(self.uploaded(call, directory), sorted([*packages, "SHA256SUMS", *PAIRS]))
+        Manifests.check(self, directory, "0.1.0")
         sums = (directory / "SHA256SUMS").read_text().splitlines()
-        self.assertEqual(len(sums), 4)
+        self.assertEqual(sorted(line.split("  ")[1] for line in sums), sorted(packages))
         for line in sums:
             digest, name = line.split("  ")
             self.assertEqual(digest, hashlib.sha256((directory / name).read_bytes()).hexdigest())
@@ -254,11 +342,15 @@ class Publish(Repository):
             Path(f"{self.gh_log}.notes").read_text(), "### Features\n\n- first (#1)\n"
         )
 
-    def test_a_release_candidate_is_a_pre_release(self):
+    def test_a_release_candidate_is_a_pre_release_with_manifests(self):
         self.release("bump", "0.2.0-rc.1")
         self.release("changelog", "0.2.0-rc.1")
-        self.release("publish", "v0.2.0-rc.1", str(self.packages("0.2.0-rc.1")))
-        self.assertIn("--prerelease", self.gh_calls()[0])
+        directory = self.packages("0.2.0-rc.1")
+        self.release("publish", "v0.2.0-rc.1", str(directory))
+        [call] = self.gh_calls()
+        self.assertIn("--prerelease", call)
+        self.assertTrue(set(PAIRS) <= set(self.uploaded(call, directory)))
+        Manifests.check(self, directory, "0.2.0-rc.1")
 
     def test_refuses_a_missing_package_another_version_or_no_notes(self):
         directory = self.packages("0.1.0")
@@ -267,7 +359,7 @@ class Publish(Repository):
         self.release("publish", "v0.1.0", str(directory), ok=False)  # no section
         self.release("changelog", "0.1.0")
         (directory / "MoreCode-0.1.0-arm64.deb").unlink()
-        self.assertIn("two deb packages", self.release("publish", "v0.1.0", str(directory), ok=False))
+        self.assertIn("missing MoreCode-0.1.0-arm64.deb", self.release("publish", "v0.1.0", str(directory), ok=False))
         self.assertEqual(self.gh_calls(), [])
 
 
