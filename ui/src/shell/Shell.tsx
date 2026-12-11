@@ -1,4 +1,4 @@
-import { Code, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
+import { BookOpen, Code, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
 import { Suspense, useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
@@ -39,6 +39,10 @@ function TopBar() {
         <NavLink to="/roadmap">
           <RouteIcon aria-hidden="true" />
           Roadmap
+        </NavLink>
+        <NavLink to="/wiki">
+          <BookOpen aria-hidden="true" />
+          Wiki
         </NavLink>
         <NavLink to="/workspace">
           <Code aria-hidden="true" />

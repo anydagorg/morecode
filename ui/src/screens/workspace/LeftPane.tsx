@@ -1,7 +1,9 @@
 import { BookOpen, FileText, History, Lightbulb, Video } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { DIFFICULTIES } from "../problems/filters";
+import { wikiPath } from "../wiki/links";
 import { Markdown } from "./Markdown";
 import { Submissions } from "./Submissions";
 
@@ -43,6 +45,24 @@ function VideoLink({ url, title }: { url: string; title: string }) {
   );
 }
 
+/** The wiki pages of the problem's topics, and those that walk through it. */
+function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
+  if (pages.length === 0) return null;
+  return (
+    <nav className="mc-ws-reading" aria-labelledby="mc-ws-reading">
+      <h2 id="mc-ws-reading">Related reading</h2>
+      <ul>
+        {pages.map((page) => (
+          <li key={page.slug}>
+            <BookOpen aria-hidden="true" />
+            <Link to={wikiPath(page.slug)}>{page.title}</Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 function Question({ problem }: { problem: Problem }) {
   return (
     <>
@@ -59,6 +79,7 @@ function Question({ problem }: { problem: Problem }) {
       </p>
       <Markdown text={problem.statement} images={problem.images} />
       {problem.video && <VideoLink url={problem.video} title={problem.title} />}
+      <RelatedReading pages={problem.wiki} />
     </>
   );
 }

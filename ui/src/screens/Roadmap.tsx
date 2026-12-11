@@ -30,6 +30,12 @@ export function Roadmap() {
     [api, id],
   );
   const result = useLoad(load);
+  // Once for the screen. Without an answer the panel lists no page: the roadmap works without them.
+  const loadPages = useCallback(
+    async (signal: AbortSignal) => unwrap(await api.client.GET("/api/wiki", { signal })),
+    [api],
+  );
+  const wiki = useLoad(loadPages);
 
   if (result.status === "error") {
     return (
@@ -60,7 +66,12 @@ export function Roadmap() {
         <Graph key={roadmap.id} roadmap={roadmap} selected={topic?.name} />
       </div>
       {/* A new topic starts at the top of its list. */}
-      <TopicPanel key={topic?.name} roadmap={roadmap} topic={topic} />
+      <TopicPanel
+        key={topic?.name}
+        roadmap={roadmap}
+        topic={topic}
+        pages={wiki.status === "ready" ? wiki.data : []}
+      />
     </div>
   );
 }

@@ -83,6 +83,12 @@
   font-weight: var(--mc-ui-weight-strong);
 }
 
+.mc-topic h3 {
+  margin: 0;
+  font-size: var(--mc-ui-text-sm);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
 .mc-topic p {
   margin: 0;
   color: var(--mc-color-slate);

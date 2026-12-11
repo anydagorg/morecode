@@ -60,7 +60,8 @@
 
 .mc-ws-tabs .lucide,
 .mc-ws-bar .lucide,
-.mc-ws-video .lucide {
+.mc-ws-video .lucide,
+.mc-ws-reading .lucide {
   width: 15px;
   height: 15px;
 }
@@ -91,6 +92,29 @@
 }
 
 .mc-ws-video {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-ws-reading {
+  margin-top: var(--mc-ui-space-4);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-ws-reading h2 {
+  margin: var(--mc-ui-space-3) 0 var(--mc-ui-space-2);
+  font-size: var(--mc-ui-text-lg);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-ws-reading ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-ws-reading li {
   display: flex;
   align-items: center;
   gap: 6px;
