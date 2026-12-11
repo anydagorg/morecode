@@ -77,6 +77,19 @@ within a section the order of NeetCode's list (`.problemSiteData.json` at the pi
 **A new problem of the pack is added to its sets and to `pack.toml`'s `problems`**;
 `crates/morecode-core/tests/bundled_sets.rs` fails until it is.
 
+#### Its wiki
+
+`packs/neetcode-150/wiki/` has one [page](#wiki-pages) for each of the roadmap's 18 topics, and two
+general ones, `big-o` and `python-for-interviews`, with no topics. A topic page says what the
+pattern is, the signals that call for it, a Python template, its cost and the common mistakes. Its
+`problems` are the bundled problems of the topic (the starter pack's included) from easiest to
+hardest, so a new problem of a topic is added to that list by hand. The pages are written in our own
+words.
+
+`crates/morecode-judge/tests/content_packs.rs` compiles every fenced `python` block with the bundled
+Python, and checks that each topic of the roadmap has one page, that each page's problems are in order of
+difficulty and that a link to a `#section` names a heading. Compiling does not run a template.
+
 ### A problem, step by step
 
 1. **Scaffold.** `scaffold.py <pack> <slug>…` writes what can be derived without judgement:
