@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { SandboxNotice } from "../shell/SandboxNotice";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import {
@@ -184,6 +185,7 @@ function ProblemList({
   return (
     <div className="mc-problems">
       <h1 className="mc-sr-only">Problems</h1>
+      <SandboxNotice />
       <div className="mc-filters">
         <SetPicker
           sets={sets}

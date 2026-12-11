@@ -465,6 +465,43 @@ function lint(code: string): Schemas["Lint"] {
   return { diagnostics };
 }
 
+/** The sandbox a machine reports at each level, as `morecode doctor` would describe it. */
+export function sandbox(level: Schemas["Sandbox"]["level"]): Schemas["Sandbox"] {
+  if (level === "container") {
+    return {
+      level,
+      report:
+        "sandbox: container: each run gets its own uid; submitted code shares the container's network",
+      layers: [
+        { name: "bubblewrap", available: false, detail: "the container is the sandbox" },
+        { name: "cgroup v2", available: false, detail: "the container's limits apply" },
+        { name: "rlimits", available: true, detail: "file and process limits" },
+      ],
+    };
+  }
+  if (level === "degraded") {
+    return {
+      level,
+      report:
+        "sandbox: DEGRADED: submitted code is not fully isolated; it may read what this user can (files, other processes' environments) and reach local sockets\n  bubblewrap    no   user namespaces are restricted on this system\n  cgroup v2     no   no delegated cgroup\n  rlimits       yes  file and process limits",
+      layers: [
+        { name: "bubblewrap", available: false, detail: "user namespaces are restricted here" },
+        { name: "cgroup v2", available: false, detail: "no delegated cgroup" },
+        { name: "rlimits", available: true, detail: "file and process limits" },
+      ],
+    };
+  }
+  return {
+    level,
+    report: "bubblewrap: available\ncgroup v2: available\nrlimits: available",
+    layers: [
+      { name: "bubblewrap", available: true, detail: "new user, PID and network namespaces" },
+      { name: "cgroup v2", available: true, detail: "CPU and memory limits" },
+      { name: "rlimits", available: true, detail: "file and process limits" },
+    ],
+  };
+}
+
 /** A machine with 8 cores and 16 GB, the limits the server would report for it. */
 function machine(): Schemas["Machine"] {
   return {
@@ -482,15 +519,7 @@ function machine(): Schemas["Machine"] {
       calibrated_at: Date.UTC(2026, 11, 1, 9, 30),
       current: true,
     },
-    sandbox: {
-      level: "full",
-      report: "bubblewrap: available\ncgroup v2: available\nrlimits: available",
-      layers: [
-        { name: "bubblewrap", available: true, detail: "new user, PID and network namespaces" },
-        { name: "cgroup v2", available: true, detail: "CPU and memory limits" },
-        { name: "rlimits", available: true, detail: "file and process limits" },
-      ],
-    },
+    sandbox: sandbox("full"),
   };
 }
 
