@@ -63,6 +63,10 @@ deb:
   # The judge's sandbox: without it, runs have rlimits only and the app says so.
   recommends:
     - bubblewrap
+  # The app's profile and the server's, which let both make user namespaces where AppArmor
+  # restricts them (Ubuntu 24.04 and later). electron-builder's own install scripts put the file
+  # in /etc/apparmor.d and load it, where AppArmor 4 parses it, and unload and remove it again.
+  appArmorProfile: packaging/apparmor-profile.tpl
   # `morecode` on PATH: packaging/deb-bin holds a link to the binary, which finds its runtime and
   # packs beside its real path. The link is a file of the package, so removing that removes it.
   fpm:
