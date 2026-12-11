@@ -51,7 +51,7 @@ pub(crate) async fn overview(State(state): State<AppState>) -> Result<Json<Progr
         .blocking(|app| {
             let catalog = app.catalog();
             let (listed, recorded) = app.store(|store| {
-                Ok::<_, morecode_core::store::StoreError>((
+                Ok::<_, morecode_core::catalog::CatalogError>((
                     catalog.search(store, &SearchQuery::default())?,
                     store.all_progress()?,
                 ))

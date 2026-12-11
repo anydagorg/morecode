@@ -1,13 +1,13 @@
 //! A pack's content hash, to tell whether it changed since it was last read.
 //!
 //! FNV-1a: it detects edits, it does not defend against anyone. It covers what the loader reads,
-//! `pack.toml` and everything under `problems/` and `roadmaps/`; hidden entries are not part of a
-//! pack.
+//! `pack.toml` and everything under `problems/`, `sets/` and `roadmaps/`; hidden entries are not
+//! part of a pack.
 
 use std::fs;
 use std::path::Path;
 
-use morecode_judge::pack::{PACK_FILE, PROBLEMS_DIR, ROADMAPS_DIR};
+use morecode_judge::pack::{PACK_FILE, PROBLEMS_DIR, ROADMAPS_DIR, SETS_DIR};
 
 /// Deeper than any pack goes; stops a symbolic link that points at its own parent.
 const MAX_DEPTH: u32 = 8;
@@ -71,6 +71,7 @@ pub(super) fn pack_hash(dir: &Path) -> u64 {
     let mut hash = Fnv::new();
     hash.file(&dir.join(PACK_FILE));
     hash.tree(&dir.join(PROBLEMS_DIR), 0);
+    hash.tree(&dir.join(SETS_DIR), 0);
     hash.tree(&dir.join(ROADMAPS_DIR), 0);
     hash.0
 }

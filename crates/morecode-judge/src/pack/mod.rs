@@ -15,6 +15,7 @@
 //!     check.py                 only with the `custom` checker
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
 //!     *.png, *.svg, …          optional images the Markdown shows, by relative path
+//!   sets/<id>.toml             optional problem sets: title, description, slugs from any pack
 //!   roadmaps/<id>.toml         optional topic graphs: Roadmap
 //! ```
 //!
@@ -32,6 +33,7 @@ mod load;
 mod manifest;
 mod meta;
 mod roadmap;
+mod set;
 mod statement;
 mod types;
 mod value;
@@ -48,6 +50,7 @@ pub use load::{
 pub use manifest::{FORMAT, Manifest, Source, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
 pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
+pub use set::{OWN_SET_PREFIX, ProblemSet, SetSection, is_own_set_id};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};
 pub use value::{DecodeError, Value};
@@ -56,6 +59,8 @@ pub use value::{DecodeError, Value};
 pub const PACK_FILE: &str = "pack.toml";
 /// The directory holding one directory per problem.
 pub const PROBLEMS_DIR: &str = "problems";
+/// The optional directory of problem sets.
+pub const SETS_DIR: &str = "sets";
 /// A problem's `meta.toml`.
 pub const META_FILE: &str = "meta.toml";
 /// A problem's statement.

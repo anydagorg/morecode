@@ -894,3 +894,71 @@ fn a_wrong_command_line_is_exit_code_1_and_help_is_0() {
     // None of these started a server.
     assert_eq!(home.server(), None);
 }
+
+#[test]
+fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // A pack's set: each `new` makes the server read the packs again.
+    home.ok(&["new", "mine"]);
+    let sets = home.path().join("packs/local/sets");
+    std::fs::create_dir_all(&sets).unwrap();
+    std::fs::write(
+        sets.join("fixture.toml"),
+        "title = \"Fixture\"\ndescription = \"Two packs.\"\n\
+         [[sections]]\ntitle = \"First\"\nproblems = [\"two-sum\", \"mine\"]\n",
+    )
+    .unwrap();
+    home.ok(&["new", "mine-too"]);
+
+    contains(
+        &home.ok(&["set", "new", "Redo on Friday", "--description", "later"]),
+        &["made the set my-1"],
+    );
+    for slug in ["two-sum", "3sum", "climbing-stairs"] {
+        home.ok(&["set", "add", "my-1", slug]);
+    }
+    // Positions are counted from 1 here.
+    home.ok(&["set", "move", "my-1", "climbing-stairs", "1"]);
+    home.ok(&["set", "remove", "my-1", "3sum"]);
+    home.ok(&["set", "rename", "my-1", "Friday"]);
+    let shown = home.ok(&["set", "show", "my-1"]);
+    contains(
+        &shown,
+        &["Friday  (my-1, yours)", "later", "0/2 solved", "Easy 0/2"],
+    );
+    let at = |slug: &str| shown.find(slug).unwrap_or_else(|| panic!("{shown}"));
+    assert!(at("climbing-stairs") < at("two-sum"), "{shown}");
+    contains(&shown, &["1  ·  climbing-stairs", "2  ·  two-sum"]);
+    let json = home.json(&["set", "show", "my-1"]);
+    assert_eq!(
+        json["sections"][0]["problems"][0]["slug"],
+        "climbing-stairs"
+    );
+
+    let listed = home.ok(&["sets"]);
+    contains(&listed, &["fixture", "Fixture", "local", "my-1", "yours"]);
+    contains(
+        &home.ok(&["set", "show", "fixture"]),
+        &["First", "two-sum", "mine"],
+    );
+    let found = home.json(&["problems", "--set", "my-1"]);
+    assert_eq!(found[0]["slug"], "climbing-stairs");
+    assert_eq!(found.as_array().unwrap().len(), 2);
+
+    for args in [
+        &["set", "rename", "fixture", "Mine"][..],
+        &["set", "delete", "fixture"],
+        &["set", "add", "fixture", "3sum"],
+        &["set", "remove", "fixture", "mine"],
+        &["set", "move", "fixture", "mine", "1"],
+    ] {
+        contains(&home.refused(args), &["`fixture`", "read-only"]);
+    }
+    contains(&home.refused(&["set", "show", "nope"]), &["no set `nope`"]);
+
+    home.ok(&["set", "delete", "my-1"]);
+    contains(&home.refused(&["set", "show", "my-1"]), &["no set `my-1`"]);
+}

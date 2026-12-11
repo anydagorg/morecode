@@ -149,7 +149,7 @@ impl Catalog {
         let Some(listed) = self.roadmaps.iter().find(|l| l.id == id) else {
             return Ok(None);
         };
-        let problems = self.search(store, &SearchQuery::default())?;
+        let problems = store.search_problems(&SearchQuery::default(), None)?;
         let roadmap = &listed.roadmap;
         let layers = roadmap
             .layers()

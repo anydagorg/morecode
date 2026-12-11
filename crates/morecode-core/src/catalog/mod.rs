@@ -11,6 +11,7 @@ mod hash;
 mod locations;
 mod roadmap;
 mod scaffold;
+mod sets;
 
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
@@ -23,8 +24,10 @@ use morecode_judge::pack::{self, Case, Checker, Design, Limits, RoundTrip, Signa
 
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
+pub use morecode_judge::pack::SetSection;
 pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, Tally, TopicView};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
+pub use sets::PackSet;
 
 use crate::store::{IndexProblem, Store, StoreError};
 
@@ -102,6 +105,10 @@ pub enum CatalogError {
     #[error(transparent)]
     Store(#[from] StoreError),
 
+    /// No pack and none of the user's sets has this id.
+    #[error("there is no set `{0}`")]
+    UnknownSet(String),
+
     /// The problem's files changed after the catalog read them, and it no longer loads.
     #[error(
         "problem `{slug}` in {} no longer loads ({}); reload the catalog",
@@ -123,13 +130,15 @@ struct ReadPack {
     name: String,
     /// The valid problems in the pack's order; `position` is set when they are indexed.
     problems: Vec<IndexProblem>,
+    /// The valid sets, with every problem they name, known or not.
+    sets: Vec<pack::ProblemSet>,
     roadmaps: Vec<pack::RoadmapFile>,
     diagnostics: Vec<pack::Diagnostic>,
 }
 
 impl ReadPack {
     fn read(dir: PathBuf, hash: u64) -> Self {
-        let (name, problems, roadmaps, diagnostics) = match pack::load_partial(&dir) {
+        let (name, problems, sets, roadmaps, diagnostics) = match pack::load_partial(&dir) {
             Ok((pack, diagnostics)) => {
                 let name = pack.manifest.name;
                 let problems = pack
@@ -137,15 +146,22 @@ impl ReadPack {
                     .into_iter()
                     .map(|problem| index_row(&dir, &name, problem))
                     .collect();
-                (name, problems, pack.roadmaps, diagnostics)
+                (name, problems, pack.sets, pack.roadmaps, diagnostics)
             }
-            Err(diagnostics) => (String::new(), Vec::new(), Vec::new(), diagnostics),
+            Err(diagnostics) => (
+                String::new(),
+                Vec::new(),
+                Vec::new(),
+                Vec::new(),
+                diagnostics,
+            ),
         };
         Self {
             dir,
             hash,
             name,
             problems,
+            sets,
             roadmaps,
             diagnostics,
         }
@@ -194,6 +210,8 @@ pub struct Catalog {
     packs: Vec<ReadPack>,
     /// Every listed slug, and where it comes from.
     slugs: BTreeMap<String, Origin>,
+    /// The packs' sets, resolved against `slugs`.
+    sets: Vec<PackSet>,
     /// The listed roadmaps, in the order their packs were loaded.
     roadmaps: Vec<roadmap::Listed>,
     diagnostics: Vec<Diagnostic>,
@@ -206,6 +224,7 @@ impl Catalog {
             dirs,
             packs: Vec::new(),
             slugs: BTreeMap::new(),
+            sets: Vec::new(),
             roadmaps: Vec::new(),
             diagnostics: Vec::new(),
         };
@@ -243,6 +262,7 @@ impl Catalog {
         let mut slugs = BTreeMap::new();
         let mut taken_by: BTreeMap<&str, &str> = BTreeMap::new();
         let mut rows = Vec::new();
+        let mut kept = Vec::new();
         let mut roadmaps = Vec::new();
         for pack in &packs {
             let mut report = |path: PathBuf, reason: String| {
@@ -263,6 +283,7 @@ impl Catalog {
                 );
                 continue;
             }
+            kept.push(pack);
             for found in &pack.diagnostics {
                 report(found.path.clone(), found.reason.clone());
             }
@@ -290,6 +311,16 @@ impl Catalog {
                 });
             }
         }
+        // Only now is every problem known, whichever pack names it.
+        let sets = sets::resolve(
+            kept.into_iter().map(|pack| sets::Source {
+                dir: &pack.dir,
+                pack: &pack.name,
+                sets: &pack.sets,
+            }),
+            |slug| slugs.contains_key(slug),
+            &mut diagnostics,
+        );
         // The order `Store::problems` reads them back in.
         rows.sort_by(|a, b| (&a.pack, a.position, &a.slug).cmp(&(&b.pack, b.position, &b.slug)));
         let index_written = store.problems()? != rows;
@@ -299,6 +330,7 @@ impl Catalog {
 
         self.packs = packs;
         self.slugs = slugs;
+        self.sets = sets;
         self.roadmaps = roadmaps;
         self.diagnostics = diagnostics;
         Ok(Reload {
@@ -307,7 +339,8 @@ impl Catalog {
         })
     }
 
-    /// Everything the last load left out, pack by pack in the order they were loaded.
+    /// Everything the last load left out: pack by pack in the order they were loaded, then what
+    /// was wrong with their sets.
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
     }
@@ -337,13 +370,31 @@ impl Catalog {
         self.slugs.is_empty()
     }
 
-    /// The problems that pass `query`, with the user's progress on each.
+    /// The sets the packs ship, in the order their packs loaded, then by id.
+    pub fn pack_sets(&self) -> &[PackSet] {
+        &self.sets
+    }
+
+    /// The pack's set `id`; `None` when no pack has it.
+    pub fn pack_set(&self, id: &str) -> Option<&PackSet> {
+        self.sets.iter().find(|set| set.id == id)
+    }
+
+    /// The problems that pass `query`, with the user's progress on each. A `set` filter names a
+    /// pack's set or one of the user's.
     pub fn search(
         &self,
         store: &Store,
         query: &SearchQuery,
-    ) -> Result<Vec<ProblemSummary>, StoreError> {
-        store.search_problems(query)
+    ) -> Result<Vec<ProblemSummary>, CatalogError> {
+        let within = match &query.set {
+            Some(id) => Some(
+                crate::sets::slugs(self, store, id)?
+                    .ok_or_else(|| CatalogError::UnknownSet(id.clone()))?,
+            ),
+            None => None,
+        };
+        Ok(store.search_problems(query, within.as_deref())?)
     }
 
     /// Everything the pack holds about `slug`, read from its files now; `None` when no pack has
