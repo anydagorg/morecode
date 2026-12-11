@@ -1,7 +1,14 @@
 +++
 title = "Advanced graphs"
 topics = ["Advanced Graphs"]
-problems = ["alien-dictionary"]
+problems = [
+  "network-delay-time",
+  "min-cost-to-connect-all-points",
+  "cheapest-flights-within-k-stops",
+  "alien-dictionary",
+  "reconstruct-itinerary",
+  "swim-in-rising-water",
+]
 +++
 
 [Graph](wiki:graphs) problems with weights or hidden structure: shortest paths, cheapest ways to
@@ -45,7 +52,20 @@ def bellman_ford(count: int, edges, start: int, rounds: int) -> list[float]:
         for a, b, cost in edges:
             best[b] = min(best[b], previous[a] + cost)
     return best
+
+
+def use_every_edge(graph: dict, start) -> list:
+    """Hierholzer: graph[node] lists its neighbours, and is emptied."""
+    stack, path = [start], []
+    while stack:
+        while graph.get(stack[-1]):
+            stack.append(graph[stack[-1]].pop())
+        path.append(stack.pop())  # stuck: this node comes last of what is left
+    return path[::-1]
 ```
+
+When a path costs as much as its **largest** step rather than their sum, Dijkstra still works with
+`max(cost, step)` in place of `cost + step`.
 
 For a minimum spanning tree, sort the edges by cost and keep each one that joins two separate parts
 ([union-find](wiki:graphs#template)), or grow from one node with a heap (Prim).
@@ -53,7 +73,7 @@ For a minimum spanning tree, sort the edges by cost and keep each one that joins
 ## Cost
 
 Dijkstra **O((V + E) log V)**; Bellman-Ford O(rounds × E); sorting edges for a spanning tree
-O(E log E); topological sort O(V + E).
+O(E log E); topological sort and Hierholzer O(V + E), plus any sorting of neighbours.
 
 ## Common mistakes
 

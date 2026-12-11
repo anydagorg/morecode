@@ -1,7 +1,15 @@
 +++
 title = "Math and geometry"
 topics = ["Math & Geometry"]
-problems = ["rotate-image", "set-matrix-zeroes", "spiral-matrix"]
+problems = [
+  "happy-number",
+  "plus-one",
+  "rotate-image",
+  "set-matrix-zeroes",
+  "spiral-matrix",
+  "powx-n",
+  "multiply-strings",
+]
 +++
 
 Little theory, careful indices: moving around a matrix, often in place, and doing arithmetic digit
@@ -12,6 +20,7 @@ by digit.
 - Rotate, spiral through, or rewrite a matrix, often with O(1) extra space.
 - Work on the digits of a number, or on numbers too large for the intended type.
 - A repeated operation that must end or cycle: remember the states you have seen.
+- A huge exponent: square and halve instead of multiplying one at a time.
 
 ## Template
 
@@ -33,6 +42,16 @@ def digits(n: int):
     while n:
         n, digit = divmod(n, 10)
         yield digit  # least significant first
+
+
+def power(base: int, exponent: int, modulus: int) -> int:  # exponent >= 0
+    result = 1
+    while exponent:
+        if exponent & 1:
+            result = result * base % modulus
+        base = base * base % modulus
+        exponent >>= 1
+    return result
 ```
 
 A rotation is a transpose followed by a mirror. For a spiral, keep four bounds (top, bottom, left,
@@ -41,8 +60,8 @@ the first row and column as the marks, and remember separately whether they need
 
 ## Cost
 
-**O(rows × cols) time** for a matrix, O(1) extra space when done in place. Digit loops are
-O(log n).
+**O(rows × cols) time** for a matrix, O(1) extra space when done in place. Digit loops and
+powers by squaring are O(log n).
 
 ## Common mistakes
 

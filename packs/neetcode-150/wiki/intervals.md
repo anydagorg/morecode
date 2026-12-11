@@ -7,6 +7,7 @@ problems = [
   "insert-interval",
   "non-overlapping-intervals",
   "meeting-rooms-ii",
+  "minimum-interval-to-include-each-query",
 ]
 +++
 
@@ -55,6 +56,10 @@ def most_at_once(intervals: list[list[int]]) -> int:
 
 Sort by **start** to merge or sweep; sort by **end** to keep as many as possible
 ([greedy](wiki:greedy)).
+
+For many point queries, sort the queries too and sweep once: push each interval that has started
+onto a [heap](wiki:heap-priority-queue) ordered by what you want, and drop from the top those that
+have ended. Remember each query's original position.
 
 ## Cost
 

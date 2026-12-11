@@ -3,9 +3,11 @@ title = "1-D dynamic programming"
 topics = ["1-D Dynamic Programming"]
 problems = [
   "climbing-stairs",
+  "min-cost-climbing-stairs",
   "house-robber",
   "house-robber-ii",
   "coin-change",
+  "partition-equal-subset-sum",
   "decode-ways",
   "maximum-product-subarray",
   "longest-increasing-subsequence",
@@ -54,6 +56,9 @@ def best_without_neighbours(values: list[int]) -> int:
         skip, take = take, max(take, skip + x)
     return take
 ```
+
+To ask which totals can be reached using each item at most once, keep a set of totals and add each
+item to the ones already there.
 
 Palindromes are different: expand outwards from each of the 2n − 1 centres.
 
