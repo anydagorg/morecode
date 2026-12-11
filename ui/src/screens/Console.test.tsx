@@ -136,7 +136,9 @@ test("a failing Run shows the case, Keep adds it, and the next Run includes it",
   );
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Case 1: Accepted");
   expect(inConsole().queryByRole("button", { name: "Keep as test case" })).toBeNull();
-});
+  // Three runs and a Keep, each waited for in turn: beside the rest of the UI suite it ran past
+  // Vitest's 5 s default (#198). This is the test's own budget; the checks are unchanged.
+}, 30_000);
 
 test("Submit shows every case, runtime and memory, and the Submissions tab lists it", async () => {
   await open();
