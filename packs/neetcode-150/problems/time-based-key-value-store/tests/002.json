@@ -1,0 +1,1 @@
+{"args": [[["get", "lamp", 5], ["set", "lamp", "on", 8], ["get", "lamp", 7], ["get", "lamp", 8]]], "expected": ["", null, "", "on"]}

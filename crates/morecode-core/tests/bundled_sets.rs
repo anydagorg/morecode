@@ -12,30 +12,6 @@ use morecode_core::catalog::{Catalog, PackDirs, ProblemSummary, SearchQuery, Sor
 /// The starter pack's problems that are not of the NeetCode 150.
 const NOT_NEETCODE: [&str; 2] = ["remove-duplicates-from-sorted-array", "sort-colors"];
 
-/// The Blind 75 problems that need a pack format of their own (design and node identity, #57).
-/// A set cannot name one until a pack has it, and must from then on.
-const BLIND_WAITING: [&str; 8] = [
-    "clone-graph",
-    "design-add-and-search-words-data-structure",
-    "encode-and-decode-strings",
-    "find-median-from-data-stream",
-    "implement-trie-prefix-tree",
-    "linked-list-cycle",
-    "lowest-common-ancestor-of-a-binary-search-tree",
-    "serialize-and-deserialize-binary-tree",
-];
-
-/// The same, for the rest of the NeetCode 150 (#73).
-const REST_WAITING: [&str; 7] = [
-    "copy-list-with-random-pointer",
-    "design-twitter",
-    "detect-squares",
-    "kth-largest-element-in-a-stream",
-    "lru-cache",
-    "min-stack",
-    "time-based-key-value-store",
-];
-
 #[test]
 fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
     let world = World::new();
@@ -94,13 +70,9 @@ fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
     let shared: Vec<&str> = neetcode.slugs().filter(|s| first.contains(s)).collect();
     assert_eq!(blind.slugs().collect::<Vec<_>>(), shared);
 
-    // Nothing is missing but what no pack has yet.
-    let waiting = |slugs: &[&str]| slugs.iter().filter(|s| !problems.contains_key(*s)).count();
-    assert_eq!(blind.slugs().count() + waiting(&BLIND_WAITING), 75);
-    assert_eq!(
-        neetcode.slugs().count() + waiting(&BLIND_WAITING) + waiting(&REST_WAITING),
-        150
-    );
+    // Nothing is missing.
+    assert_eq!(blind.slugs().count(), 75);
+    assert_eq!(neetcode.slugs().count(), 150);
 
     // `pack.toml` shows the pack's Blind 75 first, then the rest, each in the sets' order.
     let rest = neetcode.slugs().filter(|s| !first.contains(s));
