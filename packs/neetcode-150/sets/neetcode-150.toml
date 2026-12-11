@@ -1,0 +1,227 @@
+title = "NeetCode 150"
+description = "The Blind 75 and the rest of NeetCode's list, by roadmap topic."
+
+[[sections]]
+title = "Arrays & Hashing"
+problems = [
+  "contains-duplicate",
+  "valid-anagram",
+  "two-sum",
+  "group-anagrams",
+  "top-k-frequent-elements",
+  "product-of-array-except-self",
+  "valid-sudoku",
+  "longest-consecutive-sequence",
+]
+
+[[sections]]
+title = "Two Pointers"
+problems = [
+  "valid-palindrome",
+  "two-sum-ii-input-array-is-sorted",
+  "3sum",
+  "container-with-most-water",
+  "trapping-rain-water",
+]
+
+[[sections]]
+title = "Stack"
+problems = [
+  "valid-parentheses",
+  "evaluate-reverse-polish-notation",
+  "generate-parentheses",
+  "daily-temperatures",
+  "car-fleet",
+  "largest-rectangle-in-histogram",
+]
+
+[[sections]]
+title = "Binary Search"
+problems = [
+  "binary-search",
+  "search-a-2d-matrix",
+  "koko-eating-bananas",
+  "find-minimum-in-rotated-sorted-array",
+  "search-in-rotated-sorted-array",
+  "median-of-two-sorted-arrays",
+]
+
+[[sections]]
+title = "Sliding Window"
+problems = [
+  "best-time-to-buy-and-sell-stock",
+  "longest-substring",
+  "longest-repeating-character-replacement",
+  "permutation-in-string",
+  "minimum-window-substring",
+  "sliding-window-maximum",
+]
+
+[[sections]]
+title = "Linked List"
+problems = [
+  "reverse-linked-list",
+  "merge-two-sorted-lists",
+  "reorder-list",
+  "remove-nth-node-from-end-of-list",
+  "add-two-numbers",
+  "find-the-duplicate-number",
+  "merge-k-sorted-lists",
+  "reverse-nodes-in-k-group",
+]
+
+[[sections]]
+title = "Trees"
+problems = [
+  "invert-binary-tree",
+  "maximum-depth-of-binary-tree",
+  "diameter-of-binary-tree",
+  "balanced-binary-tree",
+  "same-tree",
+  "subtree-of-another-tree",
+  "binary-tree-level-order-traversal",
+  "binary-tree-right-side-view",
+  "count-good-nodes-in-binary-tree",
+  "validate-binary-search-tree",
+  "kth-smallest-element-in-a-bst",
+  "construct-binary-tree-from-preorder-and-inorder-traversal",
+  "binary-tree-maximum-path-sum",
+]
+
+[[sections]]
+title = "Tries"
+problems = [
+  "word-search-ii",
+]
+
+[[sections]]
+title = "Heap / Priority Queue"
+problems = [
+  "last-stone-weight",
+  "k-closest-points-to-origin",
+  "kth-largest-element-in-an-array",
+  "task-scheduler",
+]
+
+[[sections]]
+title = "Backtracking"
+problems = [
+  "subsets",
+  "combination-sum",
+  "permutations",
+  "subsets-ii",
+  "combination-sum-ii",
+  "word-search",
+  "palindrome-partitioning",
+  "letter-combinations-of-a-phone-number",
+  "n-queens",
+]
+
+[[sections]]
+title = "Intervals"
+problems = [
+  "insert-interval",
+  "merge-intervals",
+  "non-overlapping-intervals",
+  "meeting-rooms",
+  "meeting-rooms-ii",
+  "minimum-interval-to-include-each-query",
+]
+
+[[sections]]
+title = "Greedy"
+problems = [
+  "maximum-subarray",
+  "jump-game",
+  "jump-game-ii",
+  "gas-station",
+  "hand-of-straights",
+  "merge-triplets-to-form-target-triplet",
+  "partition-labels",
+  "valid-parenthesis-string",
+]
+
+[[sections]]
+title = "Graphs"
+problems = [
+  "number-of-islands",
+  "max-area-of-island",
+  "pacific-atlantic-water-flow",
+  "surrounded-regions",
+  "rotting-oranges",
+  "walls-and-gates",
+  "course-schedule",
+  "course-schedule-ii",
+  "redundant-connection",
+  "number-of-connected-components-in-an-undirected-graph",
+  "graph-valid-tree",
+  "word-ladder",
+]
+
+[[sections]]
+title = "1-D Dynamic Programming"
+problems = [
+  "climbing-stairs",
+  "min-cost-climbing-stairs",
+  "house-robber",
+  "house-robber-ii",
+  "longest-palindromic-substring",
+  "palindromic-substrings",
+  "decode-ways",
+  "coin-change",
+  "maximum-product-subarray",
+  "word-break",
+  "longest-increasing-subsequence",
+  "partition-equal-subset-sum",
+]
+
+[[sections]]
+title = "Advanced Graphs"
+problems = [
+  "reconstruct-itinerary",
+  "min-cost-to-connect-all-points",
+  "network-delay-time",
+  "swim-in-rising-water",
+  "alien-dictionary",
+  "cheapest-flights-within-k-stops",
+]
+
+[[sections]]
+title = "2-D Dynamic Programming"
+problems = [
+  "unique-paths",
+  "longest-common-subsequence",
+  "best-time-to-buy-and-sell-stock-with-cooldown",
+  "coin-change-ii",
+  "target-sum",
+  "interleaving-string",
+  "longest-increasing-path-in-a-matrix",
+  "distinct-subsequences",
+  "edit-distance",
+  "burst-balloons",
+  "regular-expression-matching",
+]
+
+[[sections]]
+title = "Bit Manipulation"
+problems = [
+  "single-number",
+  "number-of-1-bits",
+  "counting-bits",
+  "reverse-bits",
+  "missing-number",
+  "sum-of-two-integers",
+  "reverse-integer",
+]
+
+[[sections]]
+title = "Math & Geometry"
+problems = [
+  "rotate-image",
+  "spiral-matrix",
+  "set-matrix-zeroes",
+  "happy-number",
+  "plus-one",
+  "powx-n",
+  "multiply-strings",
+]
