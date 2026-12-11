@@ -29,6 +29,7 @@ import { RETRY_URL, type Status, statusPage } from "./status-page.ts";
 import { replaceAppImage } from "./updates/appimage.ts";
 import { installDeb } from "./updates/deb.ts";
 import { serveUpdates } from "./updates/ipc.ts";
+import { relaunch } from "./updates/relaunch.ts";
 import { installKind } from "./updates/releases.ts";
 import { SETTINGS_FILE } from "./updates/settings.ts";
 import {
@@ -53,10 +54,10 @@ let ready = false;
 let loaded = false;
 let quitting = false;
 /**
- * How the app starts again after Restart to update installed a new version, once it has quit: on
- * the new AppImage, or (a .deb) on the same path, whose files are now the new version's.
+ * What starts again after Restart to update installed a new version, once this app has quit: the
+ * new AppImage, or (a .deb) the same path, whose files are now the new version's.
  */
-let relaunchAs: Electron.RelaunchOptions | null = null;
+let relaunchOn: string | null = null;
 let updater: Updater | null = null;
 
 const userFile = (name: string) => join(app.getPath("userData"), name);
@@ -190,14 +191,14 @@ function startUpdates(): Updater {
           kind.file,
           join(homedir(), ".local/bin/morecode"),
         );
-        relaunchAs = { execPath: file };
+        relaunchOn = file;
         app.quit();
         return { outcome: "relaunch" };
       }
       if (kind.kind !== "deb") return { outcome: "failed", message: "nothing to install" };
       const done = await installDeb(update, { uid: process.getuid?.() ?? -1 });
       if (done.outcome === "relaunch") {
-        relaunchAs = {};
+        relaunchOn = process.execPath;
         app.quit();
       }
       return done;
@@ -307,8 +308,11 @@ function start(): void {
     updater?.stop();
     void connection.close().finally(() => {
       // The new version starts once this app has stopped its server and let go of the lock: with
-      // the same arguments, on the new AppImage or the .deb's same path.
-      if (relaunchAs) app.relaunch(relaunchAs);
+      // the same arguments, on the new AppImage or the .deb's same path. Not `app.relaunch`
+      // (relaunch.ts).
+      if (relaunchOn) {
+        relaunch({ pid: process.pid, execPath: relaunchOn, args: process.argv.slice(1) });
+      }
       app.exit(0);
     });
   });
