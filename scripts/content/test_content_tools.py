@@ -3,11 +3,15 @@
 runtime/python/bin/python3 -I -B scripts/content/test_content_tools.py
 """
 
+import builtins
+import hashlib
+import io
 import json
 import os
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import types
 import unittest
@@ -18,6 +22,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import build_cases
 import common
+import runner
 import scaffold
 
 LCD_TEST = """
@@ -252,6 +257,107 @@ class Builds(unittest.TestCase):
             build_cases.load_recipe(path)
 
 
+class Sources(unittest.TestCase):
+    """Where `locate` finds a problem, with every source a stand-in."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.neetcode = Path(folder.name)
+        (self.neetcode / "python").mkdir()
+        (self.neetcode / "python/0001-demo.py").write_text("neetcode's")
+        site = {"demo": {"code": "0001-demo"}, "other": {"code": "0002-no-python"}}
+        for name, value in (
+            ("lcd", {"demo": {"completion": "lcd's"}}),
+            ("openleetcode_dirs", {"demo": "Demo"}),
+            ("neetcode_site", site),
+            ("neetcode", self.neetcode),
+        ):
+            patch = mock.patch.object(common, name, lambda value=value: value)
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_dropping_lcd_keeps_neetcodes_solution(self):
+        found = build_cases.locate("demo", recipe(SOURCES={"lcd": None}))
+        self.assertIsNone(found.record)
+        self.assertEqual(found.neetcode, self.neetcode / "python/0001-demo.py")
+
+    def test_none_drops_only_that_source(self):
+        found = build_cases.locate("demo", recipe(SOURCES={"neetcode": None, "openleetcode": None}))
+        self.assertEqual((found.neetcode, found.openleetcode), (None, None))
+        self.assertEqual(found.record, {"completion": "lcd's"})
+
+    def test_names_that_differ_from_the_slug_are_followed(self):
+        sources = {"lcd": "demo", "openleetcode": "Demo", "neetcode": "0001-demo.py"}
+        found = build_cases.locate("renamed", recipe(SOURCES=sources))
+        self.assertEqual(found.record, {"completion": "lcd's"})
+        self.assertEqual(found.openleetcode, "Demo")
+        self.assertEqual(found.neetcode, self.neetcode / "python/0001-demo.py")
+
+    def test_a_mistyped_name_raises(self):
+        for sources in (
+            {"lcd": "dmeo"},
+            {"openleetcode": "Dmeo"},
+            {"neetcode": "0001-dmeo.py"},
+            {"neetcod": "0001-demo.py"},
+        ):
+            with self.subTest(sources), self.assertRaisesRegex(build_cases.BuildError, "SOURCES"):
+                build_cases.locate("demo", recipe(SOURCES=sources))
+
+    def test_a_source_that_lacks_the_problem_is_not_an_error(self):
+        for slug in ("absent", "other"):
+            found = build_cases.locate(slug, recipe())
+            self.assertEqual((found.record, found.openleetcode, found.neetcode), (None, None, None))
+
+
+class Downloads(unittest.TestCase):
+    def test_a_tarball_is_extracted_only_when_its_checksum_matches(self):
+        packed = io.BytesIO()
+        with tarfile.open(fileobj=packed, mode="w:gz") as tar:
+            member = tarfile.TarInfo("repo-abc/file.txt")
+            member.size = 2
+            tar.addfile(member, io.BytesIO(b"hi"))
+        data = packed.getvalue()
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            mock.patch.object(common, "CACHE", Path(folder)),
+            mock.patch.object(common, "_download", lambda url: data),
+            mock.patch("builtins.print"),
+        ):
+            repo = ("https://example.org/repo", "abc")
+            with self.assertRaisesRegex(SystemExit, "checksum mismatch"):
+                common._github((*repo, "0" * 64))
+            self.assertEqual(list(Path(folder).iterdir()), [])
+            target = common._github((*repo, hashlib.sha256(data).hexdigest()))
+            self.assertEqual((target / "file.txt").read_text(), "hi")
+
+
+class Codec(unittest.TestCase):
+    def test_node_values_must_be_64_bit_ints(self):
+        for ty, bad in (
+            ("ListNode", [1, None]),
+            ("ListNode", ["1"]),
+            ("ListNode", [True]),
+            ("ListNode", [2**63]),
+            ("list[ListNode]", [[1.0]]),
+            ("TreeNode", [None]),
+            ("TreeNode", [None, 1]),
+            ("TreeNode", [1, "2"]),
+        ):
+            with self.subTest(ty=ty, bad=bad), self.assertRaises(TypeError):
+                common.canonical(ty, bad)
+        self.assertEqual(common.canonical("ListNode", [1, -2]), [1, -2])
+        self.assertEqual(common.canonical("TreeNode", [1, None, 2, None]), [1, None, 2])
+        self.assertEqual(common.canonical("TreeNode", []), [])
+
+    def test_unordered_nested_sorts_lists_not_strings(self):
+        checker = {"kind": "unordered-nested"}
+        self.assertTrue(common.matches(checker, [["b", "a"], ["c"]], [["c"], ["a", "b"]]))
+        self.assertFalse(common.matches(checker, [["ab"]], [["ba"]]))
+        self.assertFalse(common.matches(checker, ["ab"], ["ba"]))
+        self.assertFalse(common.matches(checker, "ab", ["b", "a"]))
+
+
 class CrossCheck(unittest.TestCase):
     meta = {"signature": {"params": [{"name": "nums", "type": "list[int]"}]}}
 
@@ -318,6 +424,19 @@ class Runner(unittest.TestCase):
         )
         got = build_cases.run(source, self.meta, [[1], [2]], sandbox=False)
         self.assertEqual(got, [{"output": 2, "after": None}, {"output": 4, "after": None}])
+
+    def test_a_builtins_name_means_the_builtin(self):
+        namespace = {}
+        exec(runner.PRELUDE, namespace)
+        shadowed = [
+            name
+            for name, value in vars(builtins).items()
+            if not name.startswith("__") and namespace.get(name, value) is not value
+        ]
+        self.assertEqual(shadowed, [])
+        source = "class Solution:\n    def f(self, x):\n        return pow(x, 3, 5)\n"
+        got = build_cases.run(source, self.meta, [[3]], sandbox=False)
+        self.assertEqual(got, [{"output": 2, "after": None}])
 
     def test_openleetcode_node_modules_import(self):
         source = "from treenode import TreeNode\nclass Solution:\n    def f(self, x):\n        return x\n"

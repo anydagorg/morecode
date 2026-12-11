@@ -283,20 +283,57 @@ def shared_run(ours: str, theirs: str) -> list[str]:
     return a[end - best : end]
 
 
-def independents(slug: str, recipe, record: dict | None) -> dict[str, str]:
-    """The source of every independent solution, by name."""
+@dataclass
+class Upstream:
+    """Where a problem is in each source; None where the source does not have it."""
+
+    record: dict | None  # LeetCodeDataset's
+    openleetcode: str | None  # its directory
+    neetcode: Path | None  # its solution file
+
+
+def locate(slug: str, recipe) -> Upstream:
+    """The problem in each source, under the slug's name or the recipe's SOURCES. A name SOURCES
+    gives must exist; None there drops that source, and only that one."""
     sources = getattr(recipe, "SOURCES", {})
-    found = {}
-    if record:
-        found["lcd"] = record["completion"]
-    site = common.neetcode_site().get(sources.get("lcd", slug))
-    if sources.get("neetcode") or site:
-        path = common.neetcode() / "python" / sources.get("neetcode", f"{site['code']}.py")
-        if path.exists():
-            found["neetcode"] = path.read_text()
+    if unknown := set(sources) - {"lcd", "openleetcode", "neetcode"}:
+        raise BuildError(f"SOURCES has no source named {', '.join(sorted(unknown))}")
+
+    def missing(name: str) -> BuildError:
+        return BuildError(f"SOURCES[{name!r}]: there is no {sources[name]!r}")
+
+    lcd = sources.get("lcd", slug)
+    record = common.lcd().get(lcd) if lcd else None
+    if "lcd" in sources and lcd is not None and record is None:
+        raise missing("lcd")
+
     directory = sources.get("openleetcode", common.openleetcode_dirs().get(common.squash(slug)))
-    if directory:
-        path = common.openleetcode() / directory / "python/solution_expected.py"
+    named = sources.get("openleetcode")
+    if named is not None and named not in common.openleetcode_dirs().values():
+        raise missing("openleetcode")
+
+    path = None
+    if "neetcode" in sources:
+        if sources["neetcode"] is not None:
+            path = common.neetcode() / "python" / sources["neetcode"]
+            if not path.is_file():
+                raise missing("neetcode")
+    elif site := common.neetcode_site().get(lcd or slug):
+        # NeetCode lists problems it has no Python solution for.
+        path = common.neetcode() / "python" / f"{site['code']}.py"
+        path = path if path.is_file() else None
+    return Upstream(record, directory, path)
+
+
+def independents(recipe, found_in: Upstream) -> dict[str, str]:
+    """The source of every independent solution, by name."""
+    found = {}
+    if found_in.record:
+        found["lcd"] = found_in.record["completion"]
+    if found_in.neetcode:
+        found["neetcode"] = found_in.neetcode.read_text()
+    if found_in.openleetcode:
+        path = common.openleetcode() / found_in.openleetcode / "python/solution_expected.py"
         if path.exists():
             found["openleetcode"] = path.read_text()
     if hasattr(recipe, "ALTERNATIVE"):
@@ -310,12 +347,11 @@ def build(pack: Path, slug: str, sandbox: bool) -> str:
     meta = common.meta(problem)
     params = meta["signature"]["params"]
     types = common.arg_types(meta)
-    sources = getattr(recipe, "SOURCES", {})
-    record = common.lcd().get(sources.get("lcd", slug)) if sources.get("lcd", slug) else None
+    found_in = locate(slug, recipe)
+    record = found_in.record
     upstream = {"lcd": common.lcd_inputs(record["test"]) if record else []}
-    directory = sources.get("openleetcode", common.openleetcode_dirs().get(common.squash(slug)))
-    if directory:
-        upstream["openleetcode"] = common.openleetcode_inputs(directory, len(params))
+    if found_in.openleetcode:
+        upstream["openleetcode"] = common.openleetcode_inputs(found_in.openleetcode, len(params))
 
     examples = meta.get("examples", [1, 2, 3])
     if examples != list(range(1, len(recipe.EXAMPLES) + 1)):
@@ -340,7 +376,7 @@ def build(pack: Path, slug: str, sandbox: bool) -> str:
                 raise BuildError(f"reference.py fails its own check.py on case {n}: {why}")
 
     results: dict[str, list[dict] | str] = {}
-    for name, source in independents(slug, recipe, record).items():
+    for name, source in independents(recipe, found_in).items():
         if name in getattr(recipe, "SKIP", {}):
             continue
         try:

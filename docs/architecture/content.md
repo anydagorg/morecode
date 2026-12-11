@@ -58,8 +58,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 
 Wave 2's packs are built by `scripts/content/`, from three sources: openleetcode (MIT), NeetCode
 (MIT) and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
-(Apache-2.0). Each is pinned in `scripts/content/common.py` at a commit or revision, with
-checksums, and downloaded into `.cache/content/` (git-ignored). Building is a development step that
+(Apache-2.0). Each is pinned in `scripts/content/common.py` at a commit or revision, with a SHA-256
+of each download (for the two GitHub repositories, of GitHub's tarball of the commit), and
+downloaded into `.cache/content/` (git-ignored). Building is a development step that
 needs the network once; the packs it writes are plain files, and nothing at run time reads the
 sources.
 
@@ -119,7 +120,7 @@ difficulty and that a link to a `#section` names a heading. Compiling does not r
    | `large(rng)` | yes | inputs at the top of the constraints from a seeded `random.Random`, each case under 128 KiB (about 10,000 numbers, enough to tell O(n²) from O(n log n)) |
    | `CASES` | no | inputs of our own, for edges no source covers |
    | `LIMIT` | no | how many openleetcode and LeetCodeDataset inputs to keep (default 40) |
-   | `SOURCES` | no | `lcd`, `openleetcode` or `neetcode` names when they differ from the slug's |
+   | `SOURCES` | no | `lcd`, `openleetcode` or `neetcode` names when they differ from the slug's: the LeetCode slug, the problem's directory, the file under `python/`. `None` drops that source; a name that does not exist fails the build |
    | `SKIP` | no | `{name: reason}`: an upstream solution that is wrong or answers something else |
    | `ALTERNATIVE` | no | a second solution of our own, as source text, for problems no upstream solves |
 
@@ -142,6 +143,9 @@ difficulty and that a link to a `#section` names a heading. Compiling does not r
    `check.py`. A solution that disagrees on any case fails the build unless `SKIP` names it, and at
    least one of NeetCode's, openleetcode's or `ALTERNATIVE` must agree on every case:
    `reference.py` is drafted from LeetCodeDataset's, so that one agreeing alone proves nothing.
+   openleetcode's linked-list solutions take and return plain lists, not `ListNode`, so they fail
+   every case: such a recipe names `openleetcode` in `SKIP` and says so. Upstream solutions find
+   more already imported than the judge's prelude gives, but a built-in's name means the built-in.
    Upstream code runs under bubblewrap with no network
    (`--no-sandbox` runs it directly). Design problems, round trips and the
    [node-identity](#node-identity) types run through the judge's own harness, so a case is built

@@ -22,11 +22,17 @@ CACHE = ROOT / ".cache/content"
 STAGING = CACHE / "staging"
 RECIPES = ROOT / "content"
 
+# Repository, commit, and the SHA-256 of GitHub's tarball of that commit.
 OPENLEETCODE = (
     "https://github.com/mbucko/openleetcode",
     "34abfc244a63864411366483ca3f2f3a27a240e0",
+    "a2a52770c7a8c8f852c18b54832b86698c7e8eefcba51bb75b93d1a5c3f489d1",
 )
-NEETCODE = ("https://github.com/neetcode-gh/leetcode", "92556571dc26bfd5dc3b3d6fbda45a8edf117f27")
+NEETCODE = (
+    "https://github.com/neetcode-gh/leetcode",
+    "92556571dc26bfd5dc3b3d6fbda45a8edf117f27",
+    "9f07d3c7b633e7053ede5e6ef17a9ecad8b40fa1d2f6a6e3ebd3f18ecf8395bf",
+)
 LCD_URL = "https://huggingface.co/datasets/newfacade/LeetCodeDataset/resolve"
 LCD_REVISION = "215604aeed660029df7de2fea5a4d7b6ed476a08"
 LCD_FILES = {
@@ -47,13 +53,20 @@ def _download(url: str) -> bytes:
         return response.read()
 
 
-def _github(repo: tuple[str, str]) -> Path:
+def _verified(url: str, digest: str, name: str) -> bytes:
+    data = _download(url)
+    if hashlib.sha256(data).hexdigest() != digest:
+        raise SystemExit(f"{name}: checksum mismatch")
+    return data
+
+
+def _github(repo: tuple[str, str, str]) -> Path:
     """The repository at its pinned commit, extracted once under the cache."""
-    url, commit = repo
+    url, commit, digest = repo
     target = CACHE / f"{url.rsplit('/', 1)[1]}-{commit[:12]}"
     if not (target / ".complete").exists():
         print(f"fetching {url} at {commit[:12]}")
-        data = _download(f"{url}/archive/{commit}.tar.gz")
+        data = _verified(f"{url}/archive/{commit}.tar.gz", digest, url)
         target.mkdir(parents=True, exist_ok=True)
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
             for member in tar.getmembers():
@@ -85,10 +98,7 @@ def lcd() -> dict[str, dict]:
         path = folder / name
         if not path.exists():
             print(f"fetching {name} at {LCD_REVISION[:12]}")
-            data = _download(f"{LCD_URL}/{LCD_REVISION}/{name}")
-            if hashlib.sha256(data).hexdigest() != digest:
-                raise SystemExit(f"{name}: checksum mismatch")
-            path.write_bytes(data)
+            path.write_bytes(_verified(f"{LCD_URL}/{LCD_REVISION}/{name}", digest, name))
         for line in path.read_text().split("\n"):
             if not line.strip():
                 continue
@@ -201,14 +211,14 @@ def encode(ty: str, value):
             if id(value) in seen:
                 raise TypeError("the linked list has a cycle")
             seen.add(id(value))
-            out.append(value.val)
+            out.append(encode("int", value.val))
             value = value.next
         return out
     if ty == "TreeNode":
         out, queue = [], deque([value])
         while queue:
             node = queue.popleft()
-            out.append(None if node is None else node.val)
+            out.append(None if node is None else encode("int", node.val))
             if node is not None:
                 queue += [node.left, node.right]
         while out and out[-1] is None:
@@ -334,10 +344,12 @@ def matches(checker: dict, got, want) -> bool:
     try:
         if kind == "unordered":
             return sorted(map(key, got)) == sorted(map(key, want))
-        if kind == "unordered-nested":
-
+        if kind == "unordered-nested" and type(got) is list and type(want) is list:
+            # As the judge: only an inner list is sorted, not a string's characters.
             def groups(value):
-                return sorted(key(sorted(inner, key=key)) for inner in value)
+                return sorted(
+                    key(sorted(inner, key=key) if type(inner) is list else inner) for inner in value
+                )
 
             return groups(got) == groups(want)
         if kind == "float":
