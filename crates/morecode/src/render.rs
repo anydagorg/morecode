@@ -153,11 +153,13 @@ fn failing(case: &Value, problem: &Value) -> String {
     if !case["expected"].is_null() {
         let _ = write!(shown, "   expected {}", short(&case["expected"]));
     }
-    // A wrong answer is explained by the two values, unless the problem's own checker judged it
-    // or there is nothing to compare with.
+    // A wrong answer is explained by the two values, unless the problem's own checker judged it,
+    // there is nothing to compare with, or it is a design problem, whose reason names the call
+    // that went wrong in a sequence too long to compare by eye.
     let explains = verdict_code != "wrong_answer"
         || case["expected"].is_null()
-        || problem["checker"]["kind"] == "custom";
+        || problem["checker"]["kind"] == "custom"
+        || !problem["design"].is_null();
     if explains && let Some(message) = case["message"].as_str() {
         shown.push_str(&indented(message));
     }
@@ -353,11 +355,55 @@ pub fn roadmap(roadmap: &Value) -> String {
     shown
 }
 
-pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
-    let signature = &problem["signature"];
-    let params: Vec<String> = items(&signature["params"])
+/// `nums: list[int], target: int`.
+fn parameters(params: &Value) -> Vec<String> {
+    items(params)
         .map(|param| format!("{}: {}", text(&param["name"]), text(&param["type"])))
-        .collect();
+        .collect()
+}
+
+/// What the user writes: `Solution.twoSum(nums: list[int], target: int) -> list[int]`; a design
+/// problem's constructor and the methods its calls name; a round trip's two methods.
+fn interface(problem: &Value) -> String {
+    let signature = &problem["signature"];
+    let class = text(&signature["class"]);
+    let mut params = parameters(&signature["params"]);
+    if let Some(methods) = problem["design"].as_array() {
+        // The last input is the calls, not a parameter of the constructor.
+        params.pop();
+        let calls = items(&signature["params"])
+            .last()
+            .map_or("calls", |param| text(&param["name"]));
+        let mut shown = format!(
+            "{class}({}), then the calls in `{calls}`, each one of:",
+            params.join(", ")
+        );
+        for method in methods {
+            let _ = write!(
+                shown,
+                "\n  {}({}) -> {}",
+                text(&method["name"]),
+                parameters(&method["params"]).join(", "),
+                text(&method["returns"])
+            );
+        }
+        return shown;
+    }
+    let method = text(&signature["method"]);
+    let returns = text(&signature["returns"]);
+    let mut shown = format!("{class}.{method}({}) -> {returns}", params.join(", "));
+    if let Some(decode) = problem["round_trip"]["decode"].as_str() {
+        let given = items(&signature["params"]).next();
+        let (name, ty) = given.map_or(("x", ""), |p| (text(&p["name"]), text(&p["type"])));
+        let _ = write!(
+            shown,
+            "\n{class}.{decode}(data: {returns}) -> {ty}, so that {decode}({method}({name})) == {name}"
+        );
+    }
+    shown
+}
+
+pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     let topics: Vec<&str> = items(&problem["topics"]).map(text).collect();
     let mut facts = vec![capitalised(text(&problem["difficulty"]))];
     if !topics.is_empty() {
@@ -371,14 +417,11 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
         facts.push("starred".to_owned());
     }
     let mut shown = format!(
-        "{} ({})\n{}\n{}.{}({}) -> {}\n\n{}",
+        "{} ({})\n{}\n{}\n\n{}",
         text(&problem["title"]),
         text(&problem["slug"]),
         facts.join(" · "),
-        text(&signature["class"]),
-        text(&signature["method"]),
-        params.join(", "),
-        text(&signature["returns"]),
+        interface(problem),
         text(&problem["statement"]).trim_end(),
     );
     if let Some(video) = problem["video"].as_str() {
@@ -861,6 +904,23 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_design_problems_wrong_answer_names_the_call() {
+        let problem = json!({"signature": {"params": [{"name": "calls", "type": "list[call]"}]},
+                             "checker": {"kind": "exact"},
+                             "design": [{"name": "getMin", "returns": "int", "params": []}]});
+        let case = json!({"index": 0, "name": "pack:1", "verdict": "wrong_answer",
+                          "input": [[["push", -3], ["getMin"]]], "output": [null, -2],
+                          "expected": [null, -3], "message": "call 2, getMin(): expected -3, got -2",
+                          "stdout": "", "stderr": ""});
+
+        assert!(
+            failing(&case, &problem).ends_with("call 2, getMin(): expected -3, got -2"),
+            "{}",
+            failing(&case, &problem)
+        );
+    }
+
     /// The plan's `morecode submit longest-substring sol.py`.
     #[test]
     fn an_accepted_submit_shows_its_metrics_and_the_time_taken() {
@@ -1037,6 +1097,40 @@ mod tests {
                                 "failed": [], "error": "the benchmark failed"})
             ),
             "  failed\n  the benchmark failed"
+        );
+    }
+
+    #[test]
+    fn a_problem_shows_what_the_user_writes() {
+        let param = |name: &str, ty: &str| json!({"name": name, "type": ty});
+        let method = json!({"signature": {"class": "Solution", "method": "twoSum",
+            "params": [param("nums", "list[int]"), param("target", "int")], "returns": "list[int]"}});
+        assert_eq!(
+            interface(&method),
+            "Solution.twoSum(nums: list[int], target: int) -> list[int]"
+        );
+        let design = json!({
+            "signature": {"class": "LRUCache", "method": "__init__",
+                "params": [param("capacity", "int"), param("calls", "list[call]")], "returns": "None"},
+            "design": [
+                {"name": "get", "params": [param("key", "int")], "returns": "int"},
+                {"name": "put", "params": [param("key", "int"), param("value", "int")], "returns": "None"},
+            ],
+        });
+        assert_eq!(
+            interface(&design),
+            "LRUCache(capacity: int), then the calls in `calls`, each one of:\n  \
+             get(key: int) -> int\n  put(key: int, value: int) -> None"
+        );
+        let round_trip = json!({
+            "signature": {"class": "Codec", "method": "serialize",
+                "params": [param("root", "TreeNode")], "returns": "str"},
+            "round_trip": {"decode": "deserialize"},
+        });
+        assert_eq!(
+            interface(&round_trip),
+            "Codec.serialize(root: TreeNode) -> str\nCodec.deserialize(data: str) -> TreeNode, so \
+             that deserialize(serialize(root)) == root"
         );
     }
 }

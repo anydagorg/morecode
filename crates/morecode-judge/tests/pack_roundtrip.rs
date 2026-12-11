@@ -122,8 +122,18 @@ fn loosen(ty: &ValueType, json: &Json, extra: usize) -> Json {
     }
 }
 
+/// Python's keywords, which the format refuses as a name (`pack::meta::is_identifier`).
+const KEYWORDS: &[&str] = &[
+    "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
+    "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",
+    "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while",
+    "with", "yield",
+];
+
 fn identifier() -> impl Strategy<Value = String> {
-    "[A-Za-z_][A-Za-z0-9_]{0,12}"
+    "[A-Za-z_][A-Za-z0-9_]{0,12}".prop_filter("a Python keyword, or `self`", |name| {
+        name != "self" && !KEYWORDS.contains(&name.as_str())
+    })
 }
 
 fn signature() -> impl Strategy<Value = Signature> {
@@ -186,6 +196,9 @@ fn meta() -> impl Strategy<Value = Meta> {
                     time_factor: limits.0,
                     memory_mb: limits.1,
                 },
+                // Design problems and round trips: `design_roundtrip.rs`.
+                design: None,
+                round_trip: None,
             },
         )
 }

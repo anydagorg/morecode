@@ -217,7 +217,9 @@ struct Read {
 struct Solution {
     /// The problem, such as `two-sum`.
     slug: String,
-    /// The whole Python file: a `class Solution` with the method of the problem's signature.
+    /// The whole Python file: the class of the problem's signature with its method (a design
+    /// problem's class with its constructor and the `design` methods; a round trip's with its
+    /// two methods).
     code: String,
 }
 
@@ -274,7 +276,8 @@ struct Calibrate {
 struct NewCase {
     /// The problem, such as `two-sum`.
     slug: String,
-    /// To type a case in: one JSON value per parameter, in the signature's order.
+    /// To type a case in: one JSON value per parameter, in the signature's order (a design
+    /// problem's last one is `calls`, a list of calls such as `[["push", 1], ["getMin"]]`).
     input: Option<Vec<Value>>,
     /// The right answer for `input`; left out, a Run asks the reference solution.
     expected: Option<Value>,
@@ -958,7 +961,9 @@ impl Server {
                     `get_problem` (statement, signature, starter code), `run_code` against the \
                     examples, then `submit_solution` against every case; both wait for the \
                     verdict. The code is a `class Solution` with the method the signature \
-                    names. A run's cases are counted from 0. Lists of problems to work \
-                    through are sets: `list_sets`, `get_set`, and the user's own ones."
+                    names (or, for a design problem, the class with its constructor and the \
+                    `design` methods, which each case calls in sequence; for a round trip, the \
+                    class with both methods). A run's cases are counted from 0. Lists of problems \
+                    to work through are sets: `list_sets`, `get_set`, and the user's own ones."
 )]
 impl rmcp::ServerHandler for Server {}

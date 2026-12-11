@@ -405,6 +405,13 @@ fn key(environment: &Environment, problem: &Problem) -> String {
     add(&json(environment));
     add(&json(&problem.meta.signature));
     add(&json(&problem.meta.checker));
+    // Only when there is one, so that a method problem's fingerprint stays what it was.
+    if let Some(design) = &problem.meta.design {
+        add(&json(design));
+    }
+    if let Some(round_trip) = &problem.meta.round_trip {
+        add(&json(round_trip));
+    }
     add(problem.reference.as_bytes());
     for case in &problem.cases {
         add(&json(&case.args));

@@ -85,6 +85,20 @@ impl ValueType {
         }
     }
 
+    /// Whether this type is, or contains, one that carries node identity: `CyclicListNode`,
+    /// `RandomListNode`, `GraphNode` or `TreeNode in <param>`. A design problem and a round trip
+    /// take none of them.
+    pub fn carries_identity(&self) -> bool {
+        match self {
+            ValueType::CyclicListNode
+            | ValueType::RandomListNode
+            | ValueType::GraphNode
+            | ValueType::NodeIn(_) => true,
+            ValueType::List(item) => item.carries_identity(),
+            _ => false,
+        }
+    }
+
     /// Whether this type is `ty` or contains it.
     pub fn contains(&self, ty: &ValueType) -> bool {
         self == ty || self.list_item().is_some_and(|item| item.contains(ty))
