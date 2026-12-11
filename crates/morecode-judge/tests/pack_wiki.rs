@@ -73,7 +73,7 @@ fn a_bad_page_is_reported_and_the_rest_of_the_pack_loads() {
     let (partial, diagnostics) = pack::load_partial(&dir).unwrap();
     assert_eq!(paths(&diagnostics), expected);
     assert_eq!(partial.wiki.len(), 2);
-    assert_eq!(partial.problems.len(), 1);
+    assert_eq!(partial.problems.len(), 3);
     assert!(pack::load(&dir).is_err());
 }
 
