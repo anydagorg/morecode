@@ -57,9 +57,13 @@ export function CasesEditor({ problem }: { problem: Problem }) {
     setError(undefined);
     setSaving(true);
     try {
-      const input = params.map(({ name, type }, i) => parseValue(name, type, form.input[i] ?? ""));
+      // A design problem's calls and results hold the ints of whichever methods they name.
+      const typed = (type: string) => (problem.design ? "int" : type);
+      const input = params.map(({ name, type }, i) =>
+        parseValue(name, typed(type), form.input[i] ?? ""),
+      );
       const expected = form.expected.trim()
-        ? { expected: parseValue("Expected", returns, form.expected) }
+        ? { expected: parseValue("Expected", typed(returns), form.expected) }
         : {};
       await store.add({ input, ...expected });
       close();

@@ -411,11 +411,27 @@ impl Loader<'_> {
         let python = |loader: &mut Self, file: &str| {
             let path = dir.join(file);
             let source = loader.read(&path)?;
-            if let Some(meta) = &meta
-                && let Err(reason) =
-                    defines_method(&source, &meta.signature.class, &meta.signature.method)
-            {
-                loader.report(&path, reason);
+            if let Some(meta) = &meta {
+                let class = &meta.signature.class;
+                // A design problem's methods and a round trip's decoding method too.
+                let methods = std::iter::once(&meta.signature.method)
+                    .chain(
+                        meta.design
+                            .iter()
+                            .flat_map(|d| d.methods.iter().map(|m| &m.name)),
+                    )
+                    .chain(meta.round_trip.iter().map(|r| &r.decode));
+                let mut reasons: Vec<String> = Vec::new();
+                for method in methods {
+                    if let Err(reason) = defines_method(&source, class, method)
+                        && !reasons.contains(&reason)
+                    {
+                        reasons.push(reason);
+                    }
+                }
+                for reason in reasons {
+                    loader.report(&path, reason);
+                }
             }
             Some(source)
         };

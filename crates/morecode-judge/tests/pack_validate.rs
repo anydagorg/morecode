@@ -56,10 +56,9 @@ fn the_example_pack_is_valid() {
 
     let pack = pack::load(&example()).unwrap();
     assert_eq!(pack.manifest.name, "example");
-    let [problem] = pack.problems.as_slice() else {
-        panic!("one problem expected");
-    };
-    assert_eq!(problem.slug, "two-sum");
+    let slugs: Vec<&str> = pack.problems.iter().map(|p| p.slug.as_str()).collect();
+    assert_eq!(slugs, ["two-sum", "encode-and-decode-strings", "min-stack"]);
+    let problem = &pack.problems[0];
     assert_eq!(problem.meta.difficulty, Difficulty::Easy);
     assert_eq!(problem.meta.checker, Checker::Unordered);
     assert_eq!(
@@ -70,6 +69,26 @@ fn the_example_pack_is_valid() {
     assert!(problem.hints[1].starts_with("For each value"));
     assert_eq!(problem.cases.len(), 3);
     assert_eq!(problem.example_numbers(), vec![1, 2]);
+    assert_eq!(problem.meta.design, None);
+    assert_eq!(problem.meta.round_trip, None);
+
+    // A round trip: the signature encodes, `decode` undoes it.
+    let codec = &pack.problems[1];
+    assert_eq!(codec.meta.round_trip.as_ref().unwrap().decode, "decode");
+    assert_eq!(
+        codec.meta.expected_type(),
+        Some(&ValueType::list(ValueType::Str))
+    );
+    assert!(codec.cases.iter().all(|case| case.expected == case.args[0]));
+
+    // A design problem: the signature is the constructor, and a case is a sequence of calls.
+    let min_stack = &pack.problems[2];
+    let design = min_stack.meta.design.as_ref().unwrap();
+    assert_eq!(min_stack.meta.signature.method, "__init__");
+    assert_eq!(design.methods.len(), 4);
+    let calls = design.decode_calls(&min_stack.cases[0].args[0]).unwrap();
+    assert_eq!(calls.len(), 7);
+    assert_eq!(calls[3].method, "getMin");
     assert_eq!(problem.check, None);
 }
 
@@ -403,7 +422,17 @@ fn pack_toml_orders_the_problems() {
         r#"problems = ["two-sum"]"#,
         r#"problems = ["zeta", "two-sum"]"#,
     );
-    assert_eq!(slugs(&dir), ["zeta", "two-sum", "alpha", "beta"]);
+    assert_eq!(
+        slugs(&dir),
+        [
+            "zeta",
+            "two-sum",
+            "alpha",
+            "beta",
+            "encode-and-decode-strings",
+            "min-stack"
+        ]
+    );
 
     edit(
         &dir.join("pack.toml"),
@@ -423,7 +452,17 @@ fn pack_toml_orders_the_problems() {
         "problems = [\"zeta\", \"nope\", \"zeta\"]\n",
         "",
     );
-    assert_eq!(slugs(&dir), ["alpha", "beta", "two-sum", "zeta"]);
+    assert_eq!(
+        slugs(&dir),
+        [
+            "alpha",
+            "beta",
+            "encode-and-decode-strings",
+            "min-stack",
+            "two-sum",
+            "zeta"
+        ]
+    );
 }
 
 /// A second, broken problem beside the example's `two-sum`.
@@ -446,7 +485,7 @@ fn a_partial_load_keeps_the_valid_problems_and_says_what_it_left_out() {
             .iter()
             .map(|p| p.slug.as_str())
             .collect::<Vec<_>>(),
-        ["two-sum"]
+        ["two-sum", "encode-and-decode-strings", "min-stack"]
     );
     assert_eq!(
         reasons_for(&diagnostics, "problems/broken/hints.md"),
@@ -498,6 +537,69 @@ fn one_problem_loads_on_its_own() {
     for slug in ["..", "../problems/two-sum", ""] {
         assert!(pack::load_problem(&dir, slug).is_err(), "{slug:?}");
     }
+}
+
+#[test]
+fn design_problems_and_round_trips_are_validated() {
+    let (_tmp, dir) = copy_of_example();
+    let min_stack = dir.join("problems/min-stack");
+    edit(
+        &min_stack.join("reference.py"),
+        "    def getMin(self) -> int:",
+        "    def get_min(self) -> int:",
+    );
+    edit(
+        &min_stack.join("tests/002.json"),
+        r#"["getMin"]"#,
+        r#"["peek"]"#,
+    );
+    edit(
+        &min_stack.join("tests/003.json"),
+        "[null, null, -2147483648,",
+        "[null, null, null,",
+    );
+    let codec = dir.join("problems/encode-and-decode-strings");
+    edit(
+        &codec.join("starter.py"),
+        "def decode(self",
+        "def decoded(self",
+    );
+    edit(
+        &codec.join("tests/002.json"),
+        r#""expected": ["we", "say", ":", "yes"]"#,
+        r#""expected": ["we", "say"]"#,
+    );
+    let diagnostics = pack::validate(&dir);
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/min-stack/reference.py"),
+        ["does not define `def getMin(`"]
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/min-stack/tests/002.json"),
+        ["args[0] (`calls`): at [1][0]: unknown method `peek` (expected push, pop, top or getMin)"]
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/min-stack/tests/003.json"),
+        [
+            "expected (one result per call): at [2]: the result of getMin (int): expected int, \
+             found null"
+        ]
+    );
+    assert_eq!(
+        reasons_for(
+            &diagnostics,
+            "problems/encode-and-decode-strings/starter.py"
+        ),
+        ["does not define `def decode(`"]
+    );
+    assert_eq!(
+        reasons_for(
+            &diagnostics,
+            "problems/encode-and-decode-strings/tests/002.json"
+        ),
+        ["expected: a round trip gives back what it was given, so expected must equal `strs`"]
+    );
+    assert_eq!(diagnostics.len(), 5, "{diagnostics:#?}");
 }
 
 /// A copy of the example pack with `markdown` appended to one of two-sum's files.
@@ -659,5 +761,6 @@ fn a_packs_sets_are_checked_and_the_valid_ones_loaded() {
     assert_eq!(found, diagnostics);
     let ids: Vec<&str> = pack.sets.iter().map(|set| set.id.as_str()).collect();
     assert_eq!(ids, ["good"]);
-    assert_eq!(pack.problems.len(), 1);
+    // two-sum, min-stack and encode-and-decode-strings.
+    assert_eq!(pack.problems.len(), 3);
 }

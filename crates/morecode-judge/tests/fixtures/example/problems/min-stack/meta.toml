@@ -1,0 +1,19 @@
+title = "Min Stack"
+difficulty = "Medium"
+topics = ["Stack"]
+
+# A design problem: the signature is the constructor, and each case is a sequence of calls on
+# one instance of the class.
+[signature]
+class = "MinStack"
+method = "__init__"
+params = []
+returns = "None"
+
+[design]
+methods = [
+  { name = "push", params = [{ name = "val", type = "int" }], returns = "None" },
+  { name = "pop", returns = "None" },
+  { name = "top", returns = "int" },
+  { name = "getMin", returns = "int" },
+]

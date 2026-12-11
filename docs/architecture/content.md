@@ -330,6 +330,87 @@ How each checker compares, and the reasons it gives, are in [`judge.md`](judge.m
 - `pack::load` stores each case in canonical form (`Case::canonical`): `args` and `expected` are
   re-encoded, except `expected` under `custom`, which stays exactly as written.
 
+### Design problems and round trips
+
+Some problems are not one method called once. A **design problem** (Min Stack, LRU Cache, Implement
+Trie) is a class that each case drives through a sequence of calls; a **round trip** (Encode and
+Decode Strings, Serialize and Deserialize Binary Tree) is a pair of methods where one undoes the
+other. Both are pack format 1: a `meta.toml` adds one table, `[design]` or `[round_trip]` (never
+both), and `[signature]` keeps its keys with the meaning below. A pack without either table is read
+exactly as before.
+
+**A design problem.** `[signature]` is the class's constructor, and `[design]` lists the methods a
+call may name:
+
+```toml
+[signature]
+class = "LRUCache"
+method = "__init__"                        # always: the constructor
+params = [{ name = "capacity", type = "int" }]
+returns = "None"                           # always
+
+[design]
+methods = [
+  { name = "get", params = [{ name = "key", type = "int" }], returns = "int" },
+  { name = "put", params = [{ name = "key", type = "int" }, { name = "value", type = "int" }], returns = "None" },
+]
+```
+
+- Each method has a `name`, `params` (left out: none) and `returns`, with the types above; `None`
+  means its result is not checked. Names are Python identifiers, each once, and not dunders.
+- A case's `args` are the constructor's arguments, then **`calls`**: the calls in order, each a
+  list of the method's name and its arguments. `expected` is the list of results, one per call:
+  the method's return value, `null` for a method that returns `None`.
+
+  ```json
+  {"args": [2, [["put", 1, 1], ["put", 2, 2], ["get", 1], ["put", 3, 3], ["get", 2]]], "expected": [null, null, 1, null, -1]}
+  ```
+
+- Each case builds one instance and makes its calls on it; the time is that of the constructor and
+  the calls. The checker is `exact` or `float` (with a method that returns a float), applied to
+  each call's result; the reason for a wrong answer names the first call whose result is wrong
+  (`call 4, getMin(): expected -3, got -2`).
+- Validation reports a call by its place: `args[1] (`calls`): at [3][0]: unknown method `peek`
+  (expected push, pop, top or getMin)`, `at [2]: push takes 1 argument (val), found 0`,
+  `at [2][1]: argument `val` (int): expected int, found a string`, and a result likewise:
+  `expected (one result per call): at [3]: the result of getMin (int): expected int, found null`.
+- `reference.py` and `starter.py` define the class with `def __init__(` and every method.
+- What a case's inputs are, by name and type, is `Meta::case_inputs`: the constructor's parameters
+  and `calls` (shown as `list[call]`). The API, the CLI and the app show a design case with these
+  names; a custom case is typed the same way.
+
+**A round trip.** `[signature]` is the encoding method, which takes one parameter; `[round_trip]`
+names the decoding one, which takes what the encoding returns and returns a value of the
+parameter's type:
+
+```toml
+[signature]
+class = "Codec"
+method = "serialize"
+params = [{ name = "root", type = "TreeNode" }]
+returns = "str"
+
+[round_trip]
+decode = "deserialize"
+```
+
+- A case is `{"args": [x], "expected": x}`: `expected` must equal the argument (a finding says so
+  otherwise), and a custom case may leave it out.
+- The judge encodes `x` with one instance of the class and decodes the result with another, so the
+  encoded value must carry everything; it must also be of the declared type (`serialize` returning
+  the tree itself is a runtime error saying so). The checker (`exact`, `unordered`,
+  `unordered-nested` or `float`) compares what decoding returned with `x`, and a reason reads
+  `deserialize(serialize(root)) is not root: expected 3 items, got 2`.
+- `reference.py` and `starter.py` define both methods.
+
+Neither takes the types that carry [node identity](#node-identity) (`CyclicListNode`,
+`RandomListNode`, `GraphNode`, `TreeNode in <param>`), in the signature or in a method: the harness
+checks node identity only for a single method's arguments and return, so `Meta::errors` refuses
+them (`parameter `graph` of `add` is `GraphNode`, which carries node identity: …`). `ListNode` and
+`TreeNode` are fine (Serialize and Deserialize Binary Tree is a round trip of a `TreeNode`).
+
+The example pack has one of each: `min-stack` and `encode-and-decode-strings`.
+
 ### Markdown and Python files
 
 - **`problem.md`**: the statement in our own words. No level-1 heading (the title comes from
@@ -610,7 +691,8 @@ read, which leaves no pack.
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
-| `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
+| `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
+| `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
 | `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers` |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |

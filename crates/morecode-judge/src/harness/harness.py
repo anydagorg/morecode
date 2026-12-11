@@ -22,6 +22,12 @@ import traceback
 import types
 
 SPEC = json.loads(__MORECODE_SPEC__)  # noqa: F821 - replaced when generated
+# A design problem's methods, by name ({"params": [...], "returns": ...}): each case constructs the
+# class and makes a sequence of calls on it. `None` for any other problem.
+DESIGN = SPEC["design"]
+# A round trip's decoding method: each case encodes its argument and decodes the result. `None`
+# for any other problem.
+DECODE = SPEC["decode"]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOLUTION_FILE = "solution.py"
@@ -904,8 +910,10 @@ def load_solution(code, path):
     cls = module.__dict__.get(SPEC["class"])
     if cls is None:
         raise NameError(f"solution.py does not define class {SPEC['class']}")
-    if not callable(getattr(cls, SPEC["method"], None)):
-        raise AttributeError(f"class {SPEC['class']} has no method {SPEC['method']}")
+    methods = [SPEC["method"], *(DESIGN or ()), *([DECODE] if DECODE is not None else [])]
+    for name in methods:
+        if not callable(getattr(cls, name, None)):
+            raise AttributeError(f"class {SPEC['class']} has no method {name}")
     return cls
 
 
@@ -915,6 +923,9 @@ def load_solution(code, path):
 def run_case(index, cls, raw_args, solution_path):
     global _case
     _case = CaseNodes()
+    if DESIGN is not None or DECODE is not None:
+        run_class_case(index, cls, raw_args, solution_path)
+        return
     params = SPEC["params"]
     out = Capture()
     err = Capture()
@@ -994,6 +1005,149 @@ def run_case(index, cls, raw_args, solution_path):
 
 
 _CASE_FIELDS = ("time_ns", "stdout", "stdout_truncated", "stderr", "stderr_truncated")
+
+
+# --- Design problems and round trips -------------------------------------------------------------
+#
+# A design problem's case constructs the class with the first arguments and makes the calls of the
+# last one on that instance, each `[method, arg, ...]`; its output is the list of the results. A
+# round trip's case encodes its one argument with one instance and decodes the result with another;
+# its output is what the decoding returned. Either way the time is that of the user's calls alone.
+
+# A call as shown in a message is cut at this many characters.
+CALL_SHOWN = 60
+
+
+class Calls:
+    """The time spent in the user's calls so far, and the call running, to name it if it fails."""
+
+    def __init__(self):
+        self.ns = 0
+        self.at = None
+
+    def call(self, fn, *args):
+        start = _perf_counter_ns()
+        try:
+            return fn(*args)
+        finally:
+            self.ns += _perf_counter_ns() - start
+            # A forked process ends as the call returns or raises, before encoding anything.
+            only_the_harness(exit_code(sys.exception()))
+
+
+def call_text(call):
+    """`push(-2)`: a call of a case as the user reads it, cut when long."""
+    text = f"{call[0]}({', '.join(_dumps(a, ensure_ascii=False) for a in call[1:])})"
+    return text if len(text) <= CALL_SHOWN else text[:CALL_SHOWN] + "…)"
+
+
+def conforms(ty, value):
+    """Whether `value` is of the type `ty`, as a round trip's encoded form must be."""
+    if isinstance(ty, dict):
+        return isinstance(value, list) and all(conforms(ty["list"], v) for v in value)
+    if ty == "int":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if ty == "float":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if ty == "bool":
+        return isinstance(value, bool)
+    if ty == "str":
+        return isinstance(value, str)
+    return value is None or hasattr(value, "val")
+
+
+def run_calls(cls, raw_args, calls):
+    params = SPEC["params"]
+    init = [decode(ty, v) for ty, v in zip(params, raw_args[:-1], strict=True)]
+    calls.at = f"the constructor, {SPEC['class']}()"
+    instance = calls.call(cls, *init)
+    init = None
+    results = []
+    for i, call in enumerate(raw_args[-1]):
+        name = call[0]
+        method = DESIGN[name]
+        args = [decode(ty, v) for ty, v in zip(method["params"], call[1:], strict=True)]
+        calls.at = f"call {i + 1}, {call_text(call)}"
+        returned = calls.call(getattr(instance, name), *args)
+        returns = method["returns"]
+        # A method that returns nothing: whatever came back is ignored.
+        if returns is None:
+            results.append(None)
+        else:
+            results.append(encode(returns, returned, f"the result of {calls.at},"))
+        args = returned = None
+    calls.at = None
+    return results
+
+
+def run_round_trip(cls, raw_args, calls):
+    (ty,) = SPEC["params"]
+    encode_name, intermediate = SPEC["method"], SPEC["returns"]
+    value = decode(ty, raw_args[0])
+    calls.at = f"the constructor, {SPEC['class']}()"
+    encoder = calls.call(cls)
+    decoder = calls.call(cls)
+    calls.at = encode_name
+    encoded = calls.call(getattr(encoder, encode_name), value)
+    value = None
+    if not conforms(intermediate, encoded):
+        raise OutputError(
+            f"{encode_name} returned a {type(encoded).__name__}, where the signature says "
+            f"{type_name(intermediate)}"
+        )
+    calls.at = f"{DECODE}, given what {encode_name} returned"
+    decoded = calls.call(getattr(decoder, DECODE), encoded)
+    encoded = None
+    calls.at = None
+    return encode(ty, decoded, f"what {DECODE} returned")
+
+
+def run_class_case(index, cls, raw_args, solution_path):
+    """A case of a design problem or a round trip; its line is the same shape as a method's."""
+    out = Capture()
+    err = Capture()
+    line = {"case": index}
+    saved = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = out, err
+    calls = Calls()
+    try:
+        run = run_calls if DESIGN is not None else run_round_trip
+        output = run(cls, raw_args, calls)
+        line["status"] = "ok"
+        line["output"] = output
+        output = None
+    except OutputError as e:
+        line = output_error(index, str(e))
+    except BaseException as e:  # noqa: BLE001 - SystemExit and KeyboardInterrupt are the user's too
+        described = describe(e, solution_path)
+        if calls.at is not None:
+            described["message"] = cut(f"{described['message']} (in {calls.at})")[0]
+            described["traceback"] = cut(f"In {calls.at}:\n{described['traceback']}")[0]
+        line = {"case": index, "status": "exception", **described}
+    finally:
+        sys.stdout, sys.stderr = saved
+    line["time_ns"] = calls.ns
+    line["stdout"], line["stdout_truncated"] = out.text(), out.truncated
+    line["stderr"], line["stderr_truncated"] = err.text(), err.truncated
+    try:
+        emit(line)
+    except (TypeError, ValueError, RecursionError) as e:
+        fallback = output_error(index, f"the result cannot be written as JSON: {e}")
+        emit(_with_case_fields(fallback, line))
+    except MemoryError:
+        kept = {key: line[key] for key in _CASE_FIELDS}
+        line = None
+        message = "out of memory while writing the result"
+        emit(
+            {
+                "case": index,
+                "status": "exception",
+                "type": "MemoryError",
+                "message": message,
+                "traceback": f"MemoryError: {message}\n",
+                **kept,
+            }
+        )
 
 
 def _with_case_fields(fallback, line):

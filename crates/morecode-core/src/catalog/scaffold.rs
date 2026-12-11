@@ -98,6 +98,8 @@ pub fn create_problem(user_packs: &Path, new: &NewProblem) -> Result<PathBuf, Cr
         },
         checker: Default::default(),
         limits: Limits::default(),
+        design: None,
+        round_trip: None,
     };
     let errors = meta.errors();
     if !errors.is_empty() {

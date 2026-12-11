@@ -177,13 +177,43 @@ pub(crate) struct Param {
     r#type: String,
 }
 
+/// The method the user writes, and what a case's input holds.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Signature {
     class: String,
+    /// The method; `__init__` for a design problem; a round trip's encoding method.
     method: String,
+    /// What a case's input holds, in order: the method's parameters, and for a design problem
+    /// the constructor's followed by `calls` (type `list[call]`, each call `[method, arg, …]`).
     params: Vec<Param>,
-    /// A type, or `None` for a method that changes an argument in place.
+    /// A type, or `None` for a method that changes an argument in place (and a constructor).
     returns: String,
+}
+
+/// One method of a design problem.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Method {
+    name: String,
+    params: Vec<Param>,
+    /// A type, or `None` for a method whose result is not checked.
+    returns: String,
+}
+
+/// A round trip: `signature` encodes a case's input, and this method decodes it back; the case
+/// passes when the decoded value equals the input.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct RoundTrip {
+    /// The decoding method's name.
+    decode: String,
+}
+
+fn params(of: Vec<pack::Param>) -> Vec<Param> {
+    of.into_iter()
+        .map(|param| Param {
+            name: param.name,
+            r#type: param.ty.to_string(),
+        })
+        .collect()
 }
 
 #[derive(Serialize, ToSchema)]
@@ -245,6 +275,12 @@ pub(crate) struct ProblemDetail {
     #[serde(flatten)]
     summary: ProblemSummary,
     signature: Signature,
+    /// A design problem's methods: each case constructs the class with its first values, then
+    /// makes the calls in `calls` on it, and expects one result per call (`null` for `None`).
+    #[schema(required = true)]
+    design: Option<Vec<Method>>,
+    #[schema(required = true)]
+    round_trip: Option<RoundTrip>,
     checker: Checker,
     limits: ProblemLimits,
     /// A link, to show with the title.
@@ -271,17 +307,27 @@ impl From<Detail> for ProblemDetail {
             signature: Signature {
                 class: of.signature.class,
                 method: of.signature.method,
-                params: of
-                    .signature
-                    .params
+                params: params(of.signature.params)
                     .into_iter()
-                    .map(|param| Param {
-                        name: param.name,
-                        r#type: param.ty.to_string(),
-                    })
+                    .chain(of.design.as_ref().map(|_| Param {
+                        name: pack::CALLS.to_owned(),
+                        r#type: pack::CALLS_TYPE.to_owned(),
+                    }))
                     .collect(),
                 returns: of.signature.returns.to_string(),
             },
+            design: of.design.map(|design| {
+                design
+                    .methods
+                    .into_iter()
+                    .map(|method| Method {
+                        name: method.name,
+                        params: params(method.params),
+                        returns: method.returns.to_string(),
+                    })
+                    .collect()
+            }),
+            round_trip: of.round_trip.map(|r| RoundTrip { decode: r.decode }),
             checker: of.checker.into(),
             limits: ProblemLimits {
                 time_factor: of.limits.time_factor,
