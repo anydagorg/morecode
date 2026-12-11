@@ -2,6 +2,24 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.2.0
+
+### Features
+
+- **ci:** publish electron-updater manifests with every release (#223)
+- **desktop:** add the preload bridge, its types and parity's desktop-only list (#224)
+- **desktop:** add the updater: settings, the channel rule, the state machine and AppImage updates (#230)
+- **desktop:** install a .deb update through pkexec (#232)
+- **ui:** add the Updates section to the Settings screen (#225)
+- **ui:** add the update button to the top bar (#229)
+
+### Fixes
+
+- **ci:** regenerate the API types when the release sets the version (#222)
+- **desktop:** give the .deb's server the full sandbox on Ubuntu 24.04 (#244)
+- **desktop:** start the new AppImage unpacked when the old one ran with --appimage-extract-and-run (#245)
+- **ui:** warn on Problems and in the workspace when the sandbox is degraded (#241)
+
 ## 0.1.1
 
 ### Fixes
