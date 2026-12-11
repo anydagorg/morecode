@@ -5,7 +5,8 @@
 //! - **bubblewrap**: new user, PID, network, IPC and UTS namespaces; `/usr` (and the runtime, and
 //!   whatever the job lists) read-only; a fresh tmpfs `/box` as the only writable path.
 //! - **cgroup v2**: a delegated `systemd-run --user --scope` per run, with `memory.max`,
-//!   `memory.swap.max = 0`, `pids.max` and one core of `cpu.max`, and the counters read back.
+//!   `memory.swap.max = 0`, `pids.max` and, where the `cpu` controller is delegated, one core of
+//!   `cpu.max`, and the counters read back.
 //! - **rlimits**: CPU seconds, file size and no core dumps, always, with a system call filter
 //!   that denies the kernel keyrings and io_uring.
 //!

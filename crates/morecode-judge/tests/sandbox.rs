@@ -434,7 +434,7 @@ fn a_fork_bomb_stays_under_pids_max() {
         wall_time: Duration::from_secs(2),
         ..Limits::default()
     };
-    // Keeps forking until the server kills it; one core at most, by `cpu.max`.
+    // Keeps forking until the server kills it; one core at most where there is a `cpu.max`.
     let job = sh("bomb() { bomb | bomb & }; while :; do bomb 2>/dev/null; done").limits(limits);
     let outcome = run(sandbox, &job);
     let peak = outcome.usage.peak_tasks.expect("pids.peak is read");
@@ -503,6 +503,27 @@ fn a_busy_loop_is_killed_and_reported_as_time() {
         }
         assert!(outcome.usage.wall_time < Duration::from_secs(15), "{mode}");
     }
+}
+
+#[test]
+fn processes_share_one_cpu_time_limit() {
+    let test = "processes_share_one_cpu_time_limit";
+    let Some(sandbox) = needs(test, &[Layer::Cgroup]) else {
+        return;
+    };
+    let limits = Limits {
+        cpu_time: Duration::from_secs(2),
+        wall_time: Duration::from_secs(30),
+        ..Limits::default()
+    };
+    // Four busy loops reach the limit together long before any of them meets its own
+    // `RLIMIT_CPU`: only `cpu.stat`, which a cgroup has with or without the cpu controller, adds
+    // them up.
+    let job = sh("for i in 1 2 3 4; do while :; do :; done & done; wait").limits(limits);
+    let outcome = run(sandbox, &job);
+    assert_eq!(outcome.ending, Ending::TimeLimit(Clock::Cpu), "{outcome:?}");
+    let cpu = outcome.usage.cpu_time.expect("cpu.stat is read");
+    assert!(cpu < Duration::from_secs(5), "{cpu:?}");
 }
 
 #[test]

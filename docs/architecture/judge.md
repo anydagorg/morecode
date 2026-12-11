@@ -461,7 +461,7 @@ degraded.
 | Layer | What it does |
 |---|---|
 | bubblewrap | New user, PID, network, IPC, UTS and (when possible) cgroup namespaces; `--disable-userns` where supported; `--die-with-parent`, `--new-session`, `--cap-drop ALL`, `--clearenv`, `--seccomp` (the filter below). `/usr` and the job's `read_only` paths (the bundled runtime) are bound read-only at the same paths; `/bin`, `/lib*` and `/sbin` are recreated as the host's symlinks or bound read-only. `/box` is a fresh tmpfs (`--size`, from bubblewrap 0.10) and the working directory. `/dev` and the root are remounted read-only after every mount, so `/box` is the only writable path. No `$HOME`, no `/tmp`, no `/etc` but `ld.so.cache`. |
-| cgroup v2 | A `systemd-run --user --scope -p Delegate=yes` per run, through a keeper (below). The payload's `run` leaf gets `memory.max`, `memory.swap.max = 0`, `memory.oom.group = 1`, `pids.max` (64) and `cpu.max = 100000 100000` (one core). The scope's own properties (`MemoryMax`, `MemorySwapMax=0`, `TasksMax`, `CPUQuota=100%`) are a backstop a little above them. Needs Linux 5.14 for `cgroup.kill`. |
+| cgroup v2 | A `systemd-run --user --scope -p Delegate=yes` per run, through a keeper (below). The payload's `run` leaf gets `memory.max`, `memory.swap.max = 0`, `memory.oom.group = 1`, `pids.max` (64) and, where `cpu` is delegated, `cpu.max = 100000 100000` (one core; see [Without the cpu controller](#without-the-cpu-controller)). The scope's own properties (`MemoryMax`, `MemorySwapMax=0`, `TasksMax`, `CPUQuota=100%`) are a backstop a little above them. Needs Linux 5.14 for `cgroup.kill`. `memory.peak` is Linux 5.19: before it (Ubuntu 22.04's original 5.15 kernel) the memory limit holds but no peak is measured. |
 | rlimits | Always: `RLIMIT_CPU` (the CPU limit rounded up to whole seconds, `SIGXCPU`, then `SIGKILL` a second later), `RLIMIT_FSIZE` (16 MiB: a bigger file gets `SIGXFSZ`) and `RLIMIT_CORE = 0`. The kernel fires `RLIMIT_CPU` on its tick-sampled process clock, so on a VM with steal time the precise CPU time `wait4` reports can be well short of the limit (about 0.85 s for 1 s); the verdict is still the CPU limit. Without the cgroup, also `RLIMIT_AS` at twice the memory limit, a backstop that makes allocations fail. |
 | system call filter | Always, on x86-64 and AArch64 (`sandbox/seccomp.rs`): `keyctl`, `add_key`, `request_key` and the three `io_uring` calls fail with `ENOSYS`, and a call of another ABI (32-bit, x32) kills the process. bubblewrap loads it just before the payload; without bubblewrap the child loads it in `pre_exec`, after `no_new_privs`. The child also joins a fresh, empty session keyring: the inherited one links the user's own keyring, whose keys a payload could otherwise read. |
 | separate uid | Only in a container (`/.dockerenv` or `/run/.containerenv`), for a server that is root or holds `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN` and `CAP_KILL` (the [Docker image's](desktop.md#the-docker-image) is the second), when a smoke run proves it can switch uid and there is no cgroup layer (the scope belongs to the server's user manager and keeps its uid). Each run takes a free uid of 60000-60999, held by a lock file in `$TMPDIR/morecode-uids` so two servers never share one, with no supplementary groups, `RLIMIT_NPROC` at the task limit and the death signal set again after the switch (changing uid clears it). Before a uid is used and after every run, every process of that uid is killed (`kill(-1)` from a child holding that uid), so nothing a run started outlives it, `setsid` or not. The run, and the helper that kills, give up every capability after the switch: the kernel keeps them when the server's uid is not 0, and with `CAP_KILL` that `kill(-1)` would reach the server too. After the kill, everything the uid owns in the run folder, `/tmp`, `/var/tmp`, `/dev/shm`, `/dev/mqueue` and `/run/lock` is removed (a `find` run as that uid), so no later run finds it and a folder it locked does not stay. That removal has 30 s, so that a huge or very deep tree does not hold a judge worker: past it the `find` is killed and what remains stays, the run folder included. |
@@ -484,6 +484,29 @@ still shares its network**: it can reach whatever the container can, the server'
 (which asks for the token). The start-up warning says so. While it runs, what it puts in a folder
 anyone may write (`/dev/shm`; `/tmp` too, in an image that leaves it open) can be seen by a run
 beside it, and System V shared memory is not cleared.
+
+### Without the cpu controller
+
+The cgroup layer needs the `memory` and `pids` controllers and is refused without either. `cpu` is
+used when the scope has it and gone without when it has not, which is the case on a **stock Ubuntu
+22.04**: its systemd (249) ships `user@.service` with `Delegate=pids memory`. Nothing has to be set
+up there; the sandbox is `full`. What is missing is said on the first line of `morecode doctor`, which
+`/api/machine` gives too (`sandbox.report`), and on the cgroup layer's line:
+
+```
+sandbox: full; no cpu controller, so the cgroup does not hold a run to one core (its CPU time is still limited)
+  cgroup v2     yes  systemd-run --user scope with memory and pids delegated, but not cpu
+```
+
+The CPU time limit does not come from that controller: `cpu.stat`'s `usage_usec` is in every cgroup,
+so the server still kills the whole payload at the limit, and `RLIMIT_CPU` is still set on each
+process. The scope's `CPUQuota=100%` is ignored. What is lost is `cpu.max`'s hold on one core: only
+the affinity the caller pins the run to (`Job::cores`) is left, and the code can widen it, so a
+payload with several processes or threads can use several cores until its CPU time runs out.
+
+To give a user manager the controller anyway, put `Delegate=cpu memory pids` under `[Service]` in
+`/etc/systemd/system/user@.service.d/delegate.conf` and restart the machine; `morecode doctor` then
+says `cpu, memory and pids delegated`. CI's runners have the same file.
 
 `detect()` names the setting that blocks bubblewrap: Ubuntu's
 `kernel.apparmor_restrict_unprivileged_userns = 1` (24.04 and later), `kernel.unprivileged_userns_clone = 0`
@@ -513,9 +536,9 @@ it go:
 
 1. The keeper makes `keeper` and `run` leaves in its scope, moves itself into `keeper` and reports
    `cgroup <path>` on fd 4.
-2. The server checks that `cpu`, `memory` and `pids` are delegated, enables them for the leaves,
-   writes the limits into `run`, and writes `go` on fd 5. A cgroup file that answers `EBUSY` is
-   retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a few milliseconds
+2. The server checks that `memory` and `pids` are delegated, enables them for the leaves (and `cpu`
+   if it is there), writes the limits into `run`, and writes `go` on fd 5. A cgroup file that answers
+   `EBUSY` is retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a few milliseconds
    after it exits, and the kernel will not enable controllers until it is gone.
 3. The keeper moves a subshell into `run`, reports `started`, and `exec`s `env -i` and the payload
    (bubblewrap) with fds 4 and 5 closed. When it ends, the keeper reports `exit <status>`.

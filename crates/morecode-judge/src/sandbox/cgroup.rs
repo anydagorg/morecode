@@ -52,8 +52,27 @@ const BUSY_FOR: Duration = Duration::from_millis(100);
 /// environment reaches the scope, and the keeper clears even these for the payload.
 const SYSTEMD_ENVIRONMENT: [&str; 3] = ["PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
 
-/// The controllers the `run` leaf needs.
-const CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
+/// The controllers a run cannot do without: they are its memory and task limits.
+const REQUIRED: [&str; 2] = ["memory", "pids"];
+
+/// Enabled too when the scope has it, to hold a run to one core. systemd before 252 does not
+/// delegate it to user managers (Ubuntu 22.04 has 249), and a run's CPU time is limited without
+/// it: the server reads `cpu.stat`, which every cgroup has, and `RLIMIT_CPU` is always set.
+const CPU: &str = "cpu";
+
+/// The controllers to enable for the `run` leaf, of those the scope has (its
+/// `cgroup.controllers`). The error is the required ones it lacks.
+fn controllers(delegated: &str) -> Result<Vec<&'static str>, Vec<&'static str>> {
+    let has = |wanted: &str| delegated.split_whitespace().any(|c| c == wanted);
+    let missing: Vec<_> = REQUIRED.into_iter().filter(|c| !has(c)).collect();
+    if !missing.is_empty() {
+        return Err(missing);
+    }
+    Ok(REQUIRED
+        .into_iter()
+        .chain(has(CPU).then_some(CPU))
+        .collect())
+}
 
 /// What the keeper reported.
 #[derive(Debug, PartialEq, Eq)]
@@ -190,20 +209,21 @@ impl Run {
             )));
         }
         let delegated = fs::read_to_string(scope.join("cgroup.controllers"))?;
-        let missing: Vec<_> = CONTROLLERS
-            .into_iter()
-            .filter(|wanted| !delegated.split_whitespace().any(|c| c == *wanted))
-            .collect();
-        if !missing.is_empty() {
-            return Err(io::Error::other(format!(
+        let enabled = controllers(&delegated).map_err(|missing| {
+            io::Error::other(format!(
                 "the scope has no {} controller delegated (it has: {})",
                 missing.join(", "),
                 delegated.trim()
-            )));
-        }
-        write(scope, "cgroup.subtree_control", "+cpu +memory +pids")?;
+            ))
+        })?;
+        let enable: Vec<_> = enabled.iter().map(|c| format!("+{c}")).collect();
+        write(scope, "cgroup.subtree_control", &enable.join(" "))?;
         let leaf = scope.join("run");
-        for needed in ["cgroup.kill", "memory.max", "pids.max", "cpu.max"] {
+        let cpu = enabled.contains(&CPU).then_some("cpu.max");
+        for needed in ["cgroup.kill", "memory.max", "pids.max"]
+            .into_iter()
+            .chain(cpu)
+        {
             if !leaf.join(needed).exists() {
                 return Err(io::Error::other(format!(
                     "the cgroup has no {needed} (cgroup.kill needs Linux 5.14)"
@@ -221,7 +241,9 @@ impl Run {
         }
         write(&leaf, "pids.max", &limits.tasks.to_string())?;
         // One core: 100 ms of CPU in every 100 ms period.
-        write(&leaf, "cpu.max", "100000 100000")?;
+        if let Some(cpu) = cpu {
+            write(&leaf, cpu, "100000 100000")?;
+        }
         Ok(Self {
             leaf,
             go: Some(go),
@@ -314,7 +336,54 @@ fn key(text: &str, name: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+
+    #[test]
+    fn ubuntu_22_04s_delegation_is_used_without_cpu() {
+        assert_eq!(controllers("memory pids\n"), Ok(vec!["memory", "pids"]));
+        assert_eq!(
+            controllers("cpuset cpu io memory pids\n"),
+            Ok(vec!["memory", "pids", "cpu"])
+        );
+        // `cpuset` is not `cpu`.
+        assert_eq!(
+            controllers("cpuset memory pids"),
+            Ok(vec!["memory", "pids"])
+        );
+        assert_eq!(controllers("cpu pids"), Err(vec!["memory"]));
+        assert_eq!(controllers(""), Err(vec!["memory", "pids"]));
+    }
+
+    proptest! {
+        #[test]
+        fn a_scope_is_refused_only_without_memory_or_pids(
+            delegated in proptest::sample::subsequence(
+                vec!["cpuset", "cpu", "io", "memory", "hugetlb", "pids", "rdma", "misc"],
+                0..=8,
+            )
+            .prop_shuffle(),
+        ) {
+            let has = |c: &str| delegated.contains(&c);
+            match controllers(&delegated.join(" ")) {
+                Ok(enabled) => {
+                    prop_assert!(has("memory") && has("pids"));
+                    prop_assert!(enabled.contains(&"memory") && enabled.contains(&"pids"));
+                    prop_assert_eq!(enabled.contains(&"cpu"), has("cpu"));
+                    // Nothing the scope lacks is written to `cgroup.subtree_control`.
+                    prop_assert!(enabled.iter().all(|c| has(c)), "{:?}", enabled);
+                }
+                Err(missing) => {
+                    prop_assert!(!missing.is_empty());
+                    for c in REQUIRED {
+                        prop_assert_eq!(missing.contains(&c), !has(c));
+                    }
+                    prop_assert!(!missing.contains(&CPU));
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_keepers_reports_are_parsed_and_anything_else_ends_them() {
