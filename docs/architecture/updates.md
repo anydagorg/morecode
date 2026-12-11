@@ -67,8 +67,6 @@ The shell decides once, at start-up:
 
 It does not use electron-updater's own guess (`resources/package-type`), as `package.mjs` builds the
 AppImage from the .deb's unpacked folder. It makes the `AppImageUpdater` or the `DebUpdater` itself.
-Until `deb.ts` is there, the .deb is found and then answered `unsupported` ("updating the .deb is
-not built yet"), with no request.
 
 `process.arch` picks the manifest: `x64` reads `latest-linux.yml`, `arm64` reads
 `latest-linux-arm64.yml` (electron-updater's own names), and anything else is `unsupported`.
@@ -224,17 +222,28 @@ and when that fails for any reason (a cancelled dialog included) it runs
 pkexec --disable-internal-agent /usr/bin/apt-get install -y <the downloaded .deb>
 ```
 
-Before it runs, the shell checks the file's sha512 again. `apt-get` installs the missing
-dependencies that `dpkg -i` would leave broken. The new files replace the running ones, which keep
-their old inodes, so the app goes on until it relaunches. Run as root (a container), it calls
-`apt-get` directly.
+Before it runs, the shell copies the download into a new folder of `$TMPDIR` (`mkdtemp`, mode
+0700) and checks the copy's sha512 against the manifest's, which the updater kept from the check
+(`Downloaded.sha512`, not electron-updater's `update-info.json` on disk). The copy, and each folder
+above it, must be the user's or root's and writable by no one else, unless sticky (`/tmp`), so no
+other user can swap what `apt-get` reads as root. The argument is that copy's absolute, real path.
+`pkexec` is spawned with its arguments as a list, never through a shell, and with no timeout: the
+dialog waits for the user. The copy is removed afterwards, whatever the outcome; electron-updater's
+download stays in its cache.
+
+`apt-get` installs the missing dependencies that `dpkg -i` would leave broken. The new files
+replace the running ones, which keep their old inodes, so the app goes on until it relaunches:
+`app.relaunch()` from `will-quit`, on the same `/opt/MoreCode/morecode-desktop`, after the usual
+quit stopped the server it started. Run as root (a container), it calls `apt-get` directly, and its
+126 or 127 are `apt-get`'s failures, not a cancel.
 
 | `pkexec` exits | Then |
 |---|---|
 | 0 | relaunch |
 | 126: the user dismissed the dialog | back to `ready`, "Update cancelled", no second dialog, nothing changed |
-| 127: not authorized, or no authentication agent | `error`, `stage: "install"`, "Could not get permission to install", with a link to the release page |
+| 127: not authorized, or no authentication agent | `error`, `stage: "install"`, "Could not get permission to install: download it from <the release page>" |
 | anything else (`apt-get` failed) | `error`, `stage: "install"`, with the last line of `apt-get`'s stderr |
+| the copy's sha512 is not the manifest's, or its folder is not private | `error`, `stage: "install"`, "Not installed: …", and `pkexec` is not run |
 
 The `pkexec` dialog names `/usr/bin/apt-get`, not MoreCode. There is no polkit policy of our own: it
 would need root at install time, and the .deb's `postinst` stays as it is.
@@ -447,8 +456,10 @@ CI job that talks to GitHub for updates.
     request.
   - `settings.ts`: a missing, corrupt or wrong-typed file gives the defaults, and
     `MORECODE_UPDATES=off` wins.
-  - `deb.ts` with a stand-in `pkexec` on `PATH`: 126 runs it once and lands in `ready`, 127 and an
-    `apt-get` failure land in `error`, and 0 relaunches.
+  - `deb.ts` with a stand-in `pkexec` and `apt-get` (`test/updates-deb.test.ts`): 126 runs it
+    once and lands in `ready`, 127 and an `apt-get` failure land in `error`, and 0 relaunches; a
+    download changed after it was `ready`, or a folder others can write, runs nothing. The same
+    through the updater with electron-updater's real `DebUpdater` on the fake feed.
   - The which-kind table, and the classifier of silent errors.
 - **A fake feed** (`desktop/test/fake-feed.ts`): an HTTP server on 127.0.0.1 that answers the release
   list and serves a release's files and manifests, at GitHub's own paths

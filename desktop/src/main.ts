@@ -14,7 +14,7 @@ import {
   shell,
   WebContentsView,
 } from "electron";
-import { AppImageUpdater } from "electron-updater";
+import { AppImageUpdater, DebUpdater } from "electron-updater";
 import { getAppCacheDir } from "electron-updater/out/AppAdapter.js";
 import {
   ElectronHttpExecutor,
@@ -27,6 +27,7 @@ import { proxy } from "./proxy.ts";
 import { busy, ensureServer, healthy } from "./server.ts";
 import { RETRY_URL, type Status, statusPage } from "./status-page.ts";
 import { replaceAppImage } from "./updates/appimage.ts";
+import { installDeb } from "./updates/deb.ts";
 import { serveUpdates } from "./updates/ipc.ts";
 import { installKind } from "./updates/releases.ts";
 import { SETTINGS_FILE } from "./updates/settings.ts";
@@ -51,8 +52,11 @@ let ready = false;
 /** Whether the window holds the app's page, rather than nothing or a refusal. */
 let loaded = false;
 let quitting = false;
-/** The new AppImage that Restart to update installed: the app starts it once it has quit. */
-let relaunchInto: string | null = null;
+/**
+ * How the app starts again after Restart to update installed a new version, once it has quit: on
+ * the new AppImage, or (a .deb) on the same path, whose files are now the new version's.
+ */
+let relaunchAs: Electron.RelaunchOptions | null = null;
 let updater: Updater | null = null;
 
 const userFile = (name: string) => join(app.getPath("userData"), name);
@@ -149,13 +153,7 @@ function startUpdates(): Updater {
       version,
     }),
   );
-  // The .deb is found, and its install comes with its own issue (deb.ts, through pkexec).
-  const unsupported =
-    kind.kind === "unsupported"
-      ? kind.reason
-      : kind.kind === "deb"
-        ? "updating the .deb is not built yet"
-        : null;
+  const unsupported = kind.kind === "unsupported" ? kind.reason : null;
   let feed = GITHUB;
   try {
     feed = feedFrom(process.env);
@@ -177,18 +175,32 @@ function startUpdates(): Updater {
     logFile: userFile("updates.log"),
     unsupported,
     cache,
-    engine: () =>
-      prepare(
-        new AppImageUpdater(null, engineApp({ version, userData: app.getPath("userData"), cache })),
-        new ElectronHttpExecutor(),
-      ),
+    engine: () => {
+      const adapter = engineApp({ version, userData: app.getPath("userData"), cache });
+      const engine =
+        kind.kind === "deb" ? new DebUpdater(null, adapter) : new AppImageUpdater(null, adapter);
+      return prepare(engine, new ElectronHttpExecutor());
+    },
     fetch: (url, init) => net.fetch(url, init),
     busy: () => busy(connection.server),
-    install: async (file) => {
-      if (kind.kind !== "appimage") return { outcome: "failed", message: "nothing to install" };
-      relaunchInto = replaceAppImage(file, kind.file, join(homedir(), ".local/bin/morecode"));
-      app.quit();
-      return { outcome: "relaunch" };
+    install: async (update) => {
+      if (kind.kind === "appimage") {
+        const file = replaceAppImage(
+          update.file,
+          kind.file,
+          join(homedir(), ".local/bin/morecode"),
+        );
+        relaunchAs = { execPath: file };
+        app.quit();
+        return { outcome: "relaunch" };
+      }
+      if (kind.kind !== "deb") return { outcome: "failed", message: "nothing to install" };
+      const done = await installDeb(update, { uid: process.getuid?.() ?? -1 });
+      if (done.outcome === "relaunch") {
+        relaunchAs = {};
+        app.quit();
+      }
+      return done;
     },
   });
 }
@@ -294,9 +306,9 @@ function start(): void {
     app.releaseSingleInstanceLock();
     updater?.stop();
     void connection.close().finally(() => {
-      // The new AppImage starts once this app has stopped its server and let go of the lock: with
-      // the same arguments, on its own file.
-      if (relaunchInto) app.relaunch({ execPath: relaunchInto });
+      // The new version starts once this app has stopped its server and let go of the lock: with
+      // the same arguments, on the new AppImage or the .deb's same path.
+      if (relaunchAs) app.relaunch(relaunchAs);
       app.exit(0);
     });
   });
