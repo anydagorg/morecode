@@ -12,9 +12,9 @@
 
 ## The shell
 
-The main process only; there is no preload script, and the page has no Node. `src/main.ts` is the
-one file that imports Electron, and the rest is tested without it. The updater (wave 3) adds a
-preload bridge and `src/updates/`; its design is in [`updates.md`](updates.md).
+The main process and one small preload, and the page has no Node. `src/main.ts` and
+`src/preload.cts` are the files that import Electron, and the rest is tested without it. The updater
+(wave 3) goes in `src/updates/`; its design is in [`updates.md`](updates.md).
 
 | File | What |
 |---|---|
@@ -25,6 +25,8 @@ preload bridge and `src/updates/`; its design is in [`updates.md`](updates.md).
 | `proxy.ts` | `morecode://app/…` to the server |
 | `status-page.ts` | what covers the window without a server |
 | `window-state.ts`, `links.ts`, `paths.ts` | the window's place, which links leave, where things are |
+| `bridge.ts`, `preload.cts` | [the bridge](#the-bridge): its types and channels, and what the page gets |
+| `updates/ipc.ts`, `updates/port.ts` | the bridge's handlers, and what answers them |
 
 Only one app runs per Electron profile; a second launch brings the first one's window forward.
 
@@ -56,6 +58,19 @@ leaves one the CLI, MCP or a person started. The profile keeps a hash of the tok
 the app started (`server-record`), so a server left by a killed or crashed app is still the app's:
 the next launch uses it and stops it. A server the app started stops with the app even if a CLI or
 MCP client is using it by then; the CLI starts one again at its next command.
+
+### The bridge
+
+The main window has a preload, `dist/preload.cjs`: sandboxed, with context isolation and no Node.
+It exposes one object, `window.morecodeDesktop`, and the cover over the window gets none. Its types
+are in `bridge.ts`, and `ui/src/shell/desktop.ts` is a copy of that file, which a test holds equal:
+after a change, `cp desktop/src/bridge.ts ui/src/shell/desktop.ts`. The design is in
+[`updates.md`](updates.md#the-bridge).
+
+A sandboxed preload cannot require a file of ours, so `preload.cts` repeats the channel names, typed
+as `bridge.ts` has them. The main process answers only the main frame of its own window on
+`morecode://app/`, and checks every argument. `updates/port.ts` has what answers: until the updater
+is there, `unsupported` ("not built yet").
 
 ### `morecode://`
 

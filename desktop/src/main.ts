@@ -1,13 +1,24 @@
 /** The Electron main process: one window onto the server that this data directory has. */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { app, BrowserWindow, Menu, protocol, screen, shell, WebContentsView } from "electron";
+import {
+  app,
+  BrowserWindow,
+  ipcMain,
+  Menu,
+  protocol,
+  screen,
+  shell,
+  WebContentsView,
+} from "electron";
 import { Connection, type State } from "./connection.ts";
 import { APP_URL, isApp, isExternal } from "./links.ts";
 import { dataDir, serverBinary, windowIcon } from "./paths.ts";
 import { proxy } from "./proxy.ts";
 import { ensureServer, healthy } from "./server.ts";
 import { RETRY_URL, type Status, statusPage } from "./status-page.ts";
+import { serveUpdates } from "./updates/ipc.ts";
+import { notBuiltYet } from "./updates/port.ts";
 import { MINIMUM, restore } from "./window-state.ts";
 
 const CHECK_EVERY = 2000;
@@ -117,6 +128,14 @@ function createWindow(): void {
       app: app.getAppPath(),
     }),
     show: false,
+    // Only this window gets the bridge; the cover over it gets no preload.
+    webPreferences: {
+      preload: join(import.meta.dirname, "preload.cjs"),
+      contextIsolation: true,
+      sandbox: true,
+      nodeIntegration: false,
+      additionalArguments: [`--morecode-app-version=${app.getVersion()}`],
+    },
   });
   window = created;
   // The menu is there for its shortcuts; it is never drawn.
@@ -199,6 +218,9 @@ function start(): void {
     );
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([{ role: "fileMenu" }, { role: "editMenu" }, { role: "viewMenu" }]),
+    );
+    serveUpdates(ipcMain, notBuiltYet(), () =>
+      window && !window.isDestroyed() ? window.webContents : null,
     );
     createWindow();
     ready = true;

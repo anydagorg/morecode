@@ -18,7 +18,7 @@
 |---|---|
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
-| `src/shell/` | The top bar, the error boundary, the loading, empty and error states, `useLoad` |
+| `src/shell/` | The top bar, the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
 | `src/theme/` | The theme loader and `ThemeProvider` |
