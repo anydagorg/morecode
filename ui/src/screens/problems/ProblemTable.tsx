@@ -35,10 +35,11 @@ const COLUMNS = 7;
 /** What a dragged row carries, so that nothing else can be dropped on one. */
 const DRAGGED = "application/x-morecode-problem";
 
-const STATUS_ICONS = { solved: CircleCheck, attempted: CircleDot, todo: Circle } satisfies Record<
-  Status,
-  unknown
->;
+export const STATUS_ICONS = {
+  solved: CircleCheck,
+  attempted: CircleDot,
+  todo: Circle,
+} satisfies Record<Status, unknown>;
 
 export const workspacePath = (slug: string) => `/workspace/${encodeURIComponent(slug)}`;
 

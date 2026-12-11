@@ -151,6 +151,14 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&found, render::sets);
         }
         Command::Set(command) => sets(&session, command)?,
+        Command::Roadmap { id: None } => {
+            let roadmaps = client.get(&path(&["roadmaps"]), &[])?;
+            session.show(&roadmaps, render::roadmaps);
+        }
+        Command::Roadmap { id: Some(id) } => {
+            let roadmap = client.get(&path(&["roadmaps", &id]), &[])?;
+            session.show(&roadmap, render::roadmap);
+        }
         Command::Star { slug } => {
             let star = client.put(&path(&["stars", &slug]), None)?;
             session.show(&star, |_| format!("starred {slug}"));

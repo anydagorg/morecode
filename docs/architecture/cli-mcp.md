@@ -51,6 +51,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `sets`, `set show <id>` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
 | `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
+| `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine`, `calibrate` | `GET /api/machine`, `POST /api/machine/calibration` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
@@ -59,6 +60,8 @@ their answers into text. `--help` on any command lists its arguments.
 `config` and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
+- `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
+  `solved/total` and a `✓` when it is done.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
 - A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from
@@ -161,6 +164,7 @@ another.
 | `add_test_case` | `slug`, and `input` [`expected`] or `submission` and `index` | `POST /api/problems/{slug}/cases` |
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
 | `get_progress` | | `GET /api/progress` |
+| `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |

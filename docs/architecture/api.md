@@ -89,6 +89,10 @@ at `/api/openapi.json`. What is worth saying beyond it:
   and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
   `morecode://` alike, behind the token, with nothing more to fetch.
+- `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
+  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and
+  `problems`, and `edges` as `{from, to}` topic names, `from` the prerequisite. An id no pack has is
+  404 `unknown_roadmap`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.
