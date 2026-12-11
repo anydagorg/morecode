@@ -18,7 +18,7 @@
 |---|---|
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
-| `src/shell/` | The top bar, the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it) |
+| `src/shell/` | The top bar and its [update button](#the-update-button), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
 | `src/theme/` | The theme loader and `ThemeProvider` |
@@ -35,6 +35,22 @@ A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It 
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
 `useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
 what it returns (`Loading`, `ErrorState`, `EmptyState`).
+
+## The update button
+
+`shell/UpdateButton.tsx`, the last item of the top bar, at its right end. It shows what the
+[bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`. What each state looks like
+is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and so do `unsupported`,
+`disabled`, `idle` and `checking`.
+
+- The download starts by itself, so in `available` and `downloading` the button does nothing. It is
+  `aria-disabled`, not `disabled`, so the keyboard can still reach its name.
+- A refused restart (`busy`, `cancelled`, `failed`) is said beside the button for 5 s. The text is
+  kept apart from the state, so it survives `ready` → `installing` → `ready`, whichever of the answer
+  and the change arrives first.
+- It takes only the width the navigation leaves: a long error is cut, with the whole of it in the
+  tooltip. At 900 px and below, which covers the app's smallest width (800 px), it is an icon only,
+  its text hidden from the eye but not from a screen reader, and a refused restart is said under it.
 
 ## Problems
 
