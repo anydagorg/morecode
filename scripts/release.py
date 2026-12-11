@@ -1,16 +1,17 @@
 """The release's mechanical work: the versions, CHANGELOG.md, the update manifests and the GitHub
 Release.
 `scripts/cut-release.sh` and package.yml's `release` job call it; see docs/RELEASING.md.
-Standard library only.
+Standard library only, plus `node` for the hash that the API types record (see `spec_hash`).
 
 python3 -I -B scripts/release.py <command>
 
   changelog X.Y.Z     write the version's section of CHANGELOG.md from the commits since the last
                       release
   notes X.Y.Z         print that section
-  bump X.Y.Z          set the version everywhere it is written
-  verify X.Y.Z [REF]  fail unless REF (default: HEAD) carries the version everywhere and its
-                      changelog section lists every change (--no-changelog: only that it has one)
+  bump X.Y.Z          set the version everywhere it is written, and the spec hash in the API types
+  verify X.Y.Z [REF]  fail unless REF (default: HEAD) carries the version everywhere, its API types
+                      match its OpenAPI spec, and its changelog section lists every change
+                      (--no-changelog: only that it has one)
   manifest X.Y.Z DIR  write the update manifests of the packages in DIR, for electron-updater
   publish vX.Y.Z DIR  checksum the packages in DIR, write their manifests and create the GitHub
                       Release, with `gh`
@@ -29,6 +30,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 CHANGELOG = "CHANGELOG.md"
+API_SPEC = "docs/api/openapi.json"
+API_TYPES = "ui/src/api/schema.d.ts"
+SPEC_HASH_MODULE = "ui/codegen/spec-hash.mjs"
+SPEC_HASH_LINE = r"(?m)^// spec-sha256: (\w+)$"
 HEADER = """# Changelog
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
@@ -174,6 +179,27 @@ def find_version(text: str, path: str, pattern: str) -> re.Match:
     return matches[0]
 
 
+def spec_hash(spec: str) -> str:
+    """The hash that `npm run gen:api` records in the API types, from the same function (ui's
+    codegen/spec-hash.mjs). Not a port: JSON.stringify puts integer-like keys, such as response codes,
+    first, so a Python rewrite would hash differently."""
+    script = (
+        'const { readFileSync } = await import("node:fs");\n'
+        "const { specHash } = await import(process.argv[1]);\n"
+        'process.stdout.write(specHash(readFileSync(0, "utf8")));\n'
+    )
+    try:
+        done = subprocess.run(
+            ["node", "--input-type=module", "-e", script, (ROOT / SPEC_HASH_MODULE).as_uri()],
+            input=spec, capture_output=True, text=True, encoding="utf-8",
+        )
+    except OSError as error:
+        raise Failed(f"node is needed to hash {API_SPEC} for {API_TYPES}: {error}") from error
+    if done.returncode != 0:
+        raise Failed(f"node could not hash {API_SPEC}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
 def bump(version: str) -> None:
     semver(version)
     texts: dict[str, str] = {}
@@ -182,10 +208,14 @@ def bump(version: str) -> None:
         text = texts.get(path) or read(path)
         match = find_version(text, path, pattern)
         texts[path] = text[: match.start(1)] + version + text[match.end(1) :]
+    # The API types record the hash of the spec, which the bump has just changed.
+    types = read(API_TYPES)
+    match = find_version(types, API_TYPES, SPEC_HASH_LINE)
+    texts[API_TYPES] = types[: match.start(1)] + spec_hash(texts[API_SPEC]) + types[match.end(1) :]
     for path, text in texts.items():
         if text != read(path):
             (ROOT / path).write_text(text, encoding="utf-8")
-            print(f"{path}: {version}")
+            print(f"{path}: {version}" if path != API_TYPES else f"{path}: spec-sha256 updated")
 
 
 def verify(version: str, ref: str, complete: bool) -> None:
@@ -195,6 +225,9 @@ def verify(version: str, ref: str, complete: bool) -> None:
         found = find_version(read(path, ref), path, pattern)[1]
         if found != version:
             problems.append(f"{path} says {found}")
+    recorded = find_version(read(API_TYPES, ref), API_TYPES, SPEC_HASH_LINE)[1]
+    if recorded != spec_hash(read(API_SPEC, ref)):
+        problems.append(f"{API_TYPES} is not generated from {API_SPEC} (npm run gen:api)")
     written = section(read(CHANGELOG, ref), version).splitlines()
     if complete:
         for lines in entries(version, ref).values():

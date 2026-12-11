@@ -34,8 +34,10 @@ desktop`, into `desktop/out/`):
 
 1. **Prepare.** `scripts/cut-release.sh X.Y.Z prepare` sets the version everywhere it is written
    (`Cargo.toml`, `Cargo.lock`, the `desktop` and `ui` `package.json` and lockfiles,
-   `docs/api/openapi.json`), writes the version's section of [`CHANGELOG.md`](../CHANGELOG.md), and
-   opens `chore(release): X.Y.Z` into `develop`, queued to merge when its checks pass. When
+   `docs/api/openapi.json`), records the spec's hash in `ui/src/api/schema.d.ts` as `npm run
+   gen:api` does (it needs `node`, not `ui/node_modules`), writes the version's section of
+   [`CHANGELOG.md`](../CHANGELOG.md), and opens `chore(release): X.Y.Z` into `develop`, queued to
+   merge when its checks pass. When
    `develop` already has all of it, it says so and opens nothing: go on to the next step.
 
    To reword the notes, edit the section on that pull request's branch before it merges. Running
