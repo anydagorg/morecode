@@ -20,11 +20,15 @@
 //!   roadmaps/<id>.toml         optional topic graphs: Roadmap
 //! ```
 //!
+//! A problem is one method called once per case, a design problem (a class driven by a sequence
+//! of calls) or a round trip (a method and the one that undoes it): see [`Design`].
+//!
 //! [`load`] reads a pack and [`validate`] lists everything wrong with one; [`load_partial`] reads
 //! what is valid of one, and [`load_problem`] one of its problems. The format is described, with a
 //! full example, in `docs/architecture/content.md`.
 
 mod case;
+mod design;
 mod image;
 mod load;
 mod manifest;
@@ -36,7 +40,11 @@ mod types;
 mod value;
 mod wiki;
 
-pub use case::{Case, TypedCase};
+pub use case::{Case, CaseInput, TypedCase};
+pub use design::{
+    CALLS, CALLS_TYPE, CONSTRUCTOR, Call, Design, Method, RoundTrip, describe_call, encode_calls,
+    encode_results,
+};
 pub use image::{Image, MAX_IMAGE_BYTES, image_references, read_image};
 pub use load::{
     Diagnostic, Pack, Problem, case_file_name, load, load_partial, load_problem, validate,

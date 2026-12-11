@@ -198,7 +198,8 @@ which replaces the whole row, is for tests and no feature calls it.
 ### Test cases
 
 A custom case is checked against the problem's signature when it is added
-(`pack::Signature::decode_args`, and the checker's `expected` type) and stored in canonical form:
+(`pack::Meta::canonical_case`: the arguments, a design problem's calls, and the checker's `expected`
+type) and stored in canonical form:
 `input` is the JSON array of arguments, `expected` one JSON value. Under the `custom` checker,
 `expected` is any JSON. A bad case is refused with every reason, and nothing is stored.
 

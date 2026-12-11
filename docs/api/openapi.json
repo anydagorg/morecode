@@ -2233,6 +2233,30 @@
           }
         }
       },
+      "Method": {
+        "type": "object",
+        "description": "One method of a design problem.",
+        "required": [
+          "name",
+          "params",
+          "returns"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "params": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Param"
+            }
+          },
+          "returns": {
+            "type": "string",
+            "description": "A type, or `None` for a method whose result is not checked."
+          }
+        }
+      },
       "MissingProblem": {
         "type": "object",
         "description": "A problem of one of your sets that no pack has now.",
@@ -2437,6 +2461,8 @@
             "type": "object",
             "required": [
               "signature",
+              "design",
+              "round_trip",
               "checker",
               "limits",
               "video",
@@ -2451,6 +2477,16 @@
             "properties": {
               "checker": {
                 "$ref": "#/components/schemas/Checker"
+              },
+              "design": {
+                "type": [
+                  "array",
+                  "null"
+                ],
+                "items": {
+                  "$ref": "#/components/schemas/Method"
+                },
+                "description": "A design problem's methods: each case constructs the class with its first values, then\nmakes the calls in `calls` on it, and expects one result per call (`null` for `None`)."
               },
               "examples": {
                 "type": "array",
@@ -2477,6 +2513,16 @@
               },
               "limits": {
                 "$ref": "#/components/schemas/ProblemLimits"
+              },
+              "round_trip": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/RoundTrip"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "signature": {
                 "$ref": "#/components/schemas/Signature"
@@ -2934,6 +2980,19 @@
           }
         }
       },
+      "RoundTrip": {
+        "type": "object",
+        "description": "A round trip: `signature` encodes a case's input, and this method decodes it back; the case\npasses when the decoded value equals the input.",
+        "required": [
+          "decode"
+        ],
+        "properties": {
+          "decode": {
+            "type": "string",
+            "description": "The decoding method's name."
+          }
+        }
+      },
       "RunEvent": {
         "oneOf": [
           {
@@ -3291,6 +3350,7 @@
       },
       "Signature": {
         "type": "object",
+        "description": "The method the user writes, and what a case's input holds.",
         "required": [
           "class",
           "method",
@@ -3302,17 +3362,19 @@
             "type": "string"
           },
           "method": {
-            "type": "string"
+            "type": "string",
+            "description": "The method; `__init__` for a design problem; a round trip's encoding method."
           },
           "params": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Param"
-            }
+            },
+            "description": "What a case's input holds, in order: the method's parameters, and for a design problem\nthe constructor's followed by `calls` (type `list[call]`, each call `[method, arg, …]`)."
           },
           "returns": {
             "type": "string",
-            "description": "A type, or `None` for a method that changes an argument in place."
+            "description": "A type, or `None` for a method that changes an argument in place (and a constructor)."
           }
         }
       },

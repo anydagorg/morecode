@@ -156,7 +156,8 @@ under any adds, removes and moves.
 
 ### Reading a problem
 
-`Catalog::get(&store, slug)` returns a `ProblemDetail`: the summary, signature, checker, limits,
+`Catalog::get(&store, slug)` returns a `ProblemDetail`: the summary, signature (with a design problem's
+methods or a round trip's decoding method), checker, limits,
 video link, statement, hints, solution, starter code, the examples (the cases `meta.toml` names,
 else the first three) and the [images](content.md#images) the Markdown shows. `Catalog::problem(slug)` returns the whole `pack::Problem`, with the reference
 solution, `check.py` and every case, for the judge. Both give `None` for an unknown slug, and both
