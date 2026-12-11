@@ -475,7 +475,10 @@ fn a_memory_hog_is_killed_and_reported_as_memory() {
         let outcome = run(&sandbox, &job);
         assert_eq!(outcome.ending, Ending::MemoryLimit, "{mode}: {outcome:?}");
         assert!(!text(&outcome.stdout.bytes).contains("survived"), "{mode}");
-        let peak = outcome.usage.peak_memory.expect("memory.peak is read");
+        let peak = outcome
+            .usage
+            .peak_memory
+            .expect("the peak memory is measured");
         assert!(peak > limit / 2 && peak <= limit, "{mode}: peak {peak}");
     }
 }
