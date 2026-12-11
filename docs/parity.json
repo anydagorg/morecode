@@ -221,5 +221,12 @@
       "cli": ["wiki"],
       "mcp": ["get_wiki_page"]
     }
+  ],
+  "desktop_only": [
+    {
+      "id": "updates",
+      "what": "Check for, download and install a newer version of the app, on the Stable or Nightly channel",
+      "why": "It replaces the package the app was installed from, which only the Electron shell knows. The server already reports its version on GET /api/health and `morecode --version`."
+    }
   ]
 }

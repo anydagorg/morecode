@@ -216,7 +216,8 @@ Medium problems and submit one", and against a stand-in for calibration's stream
 ## Parity
 
 Every feature has a route, a CLI command and an MCP tool. [`../parity.json`](../parity.json) lists
-them, and `crates/morecode/tests/parity.rs` compares the list with what the code offers.
+them, and `crates/morecode/tests/parity.rs` compares the list with what the code offers. What only
+the desktop app can do is [listed apart](#desktop-only).
 
 ### An entry
 
@@ -243,6 +244,19 @@ them, and `crates/morecode/tests/parity.rs` compares the list with what the code
 
 The names in a planned entry are the intended ones. An issue that has to build something different
 changes the entry in the same pull request.
+
+### Desktop only
+
+The `desktop_only` list holds what the Electron shell does and so has no route, command or tool:
+
+| Field | Meaning |
+|---|---|
+| `id` | unique name, which no feature has |
+| `what` | what a user can do |
+| `why` | why it has no route, command or tool |
+
+All three are required and not empty, and there is no other field. Keep the list short: a feature
+that the server could offer belongs in `features`.
 
 ### The three registries
 
