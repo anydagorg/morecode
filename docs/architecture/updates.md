@@ -373,16 +373,17 @@ nightly. There are no blockmaps, so a download is always the whole file.
 
 `.github/workflows/nightly-build.yml`, separate from `nightly.yml`'s deep tests:
 
-1. **Decide.** It runs at 03:43 UTC and by hand. It checks out `develop` with its tags. If the newest
-   nightly's tag points at `develop`'s head, it stops: nothing changed.
+1. **Decide.** It runs at 03:43 UTC and by hand, one run at a time. It checks out `develop` with its
+   tags. If the newest nightly's tag points at `develop`'s head (`release.py nightly changed`), it
+   stops: nothing changed.
 2. **Version.** `release.py nightly version` takes the highest `v*` tag without a `-` (`v0.1.1`),
    adds one to its minor version and appends the UTC date: `0.2.0-nightly.20261211`. A second build
    the same day (by hand) appends `.2`, `.3`… The tag is the version **without** `v`, so:
    - `package.yml` (`tags: v*`) does not run on it: no Docker image, no `latest`;
    - the ruleset that makes `v*` tags immutable does not hold it, so it can be deleted;
    - `release.py`'s changelog, which reads `v*` tags only, never counts it.
-3. **Build.** It calls `package.yml` as a reusable workflow, with the version and with Docker off.
-   That builds and tries the AppImages and .debs on both architectures as for a release. The
+3. **Build.** It calls `package.yml` as a reusable workflow, with the commit decided on, the
+   version and with Docker off. That builds and tries the AppImages and .debs on both architectures as for a release. The
    version is written into the checkout with `release.py bump` (not committed), so `--version`,
    `/api/health` and the packages agree.
 4. **Publish.** It runs with `contents: write`, the only step that does. It writes the manifests and
@@ -394,6 +395,10 @@ nightly. There are no blockmaps, so a download is always the whole file.
 
 A pull request that changes the workflow runs only its decide and version steps, with nothing
 published.
+
+The .deb of a nightly or a release candidate has `~` for `-` in its Debian version
+(`0.2.0~nightly.20261211`), as electron-builder writes it, so `apt` sorts it below the release. The
+file names and the manifests keep the `-`.
 
 ## Security
 

@@ -1,6 +1,6 @@
 """The release's mechanical work: the versions, CHANGELOG.md, the update manifests and the GitHub
-Release.
-`scripts/cut-release.sh` and package.yml's `release` job call it; see docs/RELEASING.md.
+Release; and the nightly builds of develop, which are not releases.
+`scripts/cut-release.sh`, package.yml and nightly-build.yml call it; see docs/RELEASING.md.
 Standard library only, plus `node` for the hash that the API types record (see `spec_hash`).
 
 python3 -I -B scripts/release.py <command>
@@ -15,12 +15,21 @@ python3 -I -B scripts/release.py <command>
   manifest X.Y.Z DIR  write the update manifests of the packages in DIR, for electron-updater
   publish vX.Y.Z DIR  checksum the packages in DIR, write their manifests and create the GitHub
                       Release, with `gh`
+
+  nightly version     print the version of a nightly built now (--date YYYYMMDD: on that day)
+  nightly changed [REF]
+                      print `false` if the newest nightly's tag is at REF (default: HEAD), else
+                      `true`
+  nightly publish VERSION DIR --target SHA
+                      as `publish`, for the nightly of SHA: a GitHub pre-release whose tag has no `v`
+  nightly prune       delete all but the newest nightlies and their tags, with `gh`
 """
 
 import argparse
 import base64
 import datetime
 import hashlib
+import json
 import re
 import subprocess
 import sys
@@ -47,6 +56,9 @@ BREAKING = "Breaking changes"
 NUMBER = r"(?:0|[1-9]\d*)"
 SEMVER = re.compile(rf"({NUMBER})\.({NUMBER})\.({NUMBER})(-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?")
 SUBJECT = re.compile(r"(?P<type>[a-z]+)(?:\((?P<scope>[^)]*)\))?(?P<bang>!)?: (?P<text>.+)")
+# A nightly's version, which is also its tag. Only a tag that matches is ever deleted.
+NIGHTLY = re.compile(r"(\d+)\.(\d+)\.(\d+)-nightly\.(\d{8})(?:\.(\d+))?", re.ASCII)
+NIGHTLIES_KEPT = 7
 
 
 class Failed(Exception):
@@ -77,6 +89,16 @@ def read(path: str, ref: str | None = None) -> str:
     return (ROOT / path).read_text(encoding="utf-8")
 
 
+def releases() -> list[tuple[tuple[int, int, int], str]]:
+    """Each release's version numbers and tag. Pre-releases and nightlies are not releases."""
+    found = []
+    for tag in git("tag", "--list", "v*").split():
+        match = SEMVER.fullmatch(tag[1:])
+        if match and not match[4]:
+            found.append((core(match), tag))
+    return found
+
+
 # The changelog
 
 
@@ -85,11 +107,7 @@ def previous_release(version: str) -> str | None:
     everything since the last one, whatever its release candidates did. The tag need not be an
     ancestor: a hotfix's is not one of develop's."""
     below = core(semver(version))
-    older = []
-    for tag in git("tag", "--list", "v*").split():
-        match = SEMVER.fullmatch(tag[1:])
-        if match and not match[4] and core(match) < below:
-            older.append((core(match), tag))
+    older = [release for release in releases() if release[0] < below]
     return max(older)[1] if older else None
 
 
@@ -288,6 +306,30 @@ def write_manifests(version: str, directory: Path) -> list[Path]:
 # The GitHub Release
 
 
+def create_release(version: str, directory: Path, notes: str, command: list[str]) -> None:
+    """Checksums the version's packages in `directory`, writes their manifests, and runs `command`,
+    a `gh release create` still without its notes and files."""
+    assets = packages(version, directory)
+    sums = directory / "SHA256SUMS"
+    lines = [f"{digest(asset, 'sha256').hex()}  {asset.name}\n" for asset in assets]
+    sums.write_text("".join(lines), encoding="utf-8")
+    manifests = write_manifests(version, directory)
+
+    with tempfile.TemporaryDirectory() as temporary:
+        file = Path(temporary) / "notes.md"
+        file.write_text(notes, encoding="utf-8")
+        command = [*command, "--notes-file", str(file)]
+        command += [str(asset) for asset in [*assets, sums, *manifests]]
+        gh(command)
+
+
+def gh(command: list[str]) -> str:
+    done = subprocess.run(["gh", *command], stdout=subprocess.PIPE, text=True)
+    if done.returncode != 0:
+        raise Failed(f"gh {' '.join(command[:3])} failed")
+    return done.stdout
+
+
 def publish(tag: str, directory: Path) -> None:
     if not tag.startswith("v"):
         raise Failed(f"{tag!r} is not a version tag")
@@ -298,22 +340,88 @@ def publish(tag: str, directory: Path) -> None:
     if built != version:
         raise Failed(f"tag {tag} is on a checkout of version {built}")
 
-    assets = packages(version, directory)
-    sums = directory / "SHA256SUMS"
-    lines = [f"{digest(asset, 'sha256').hex()}  {asset.name}\n" for asset in assets]
-    sums.write_text("".join(lines), encoding="utf-8")
-    manifests = write_manifests(version, directory)
+    notes = section(read(CHANGELOG), version) + "\n"
+    command = ["release", "create", tag, "--verify-tag", "--title", f"MoreCode {version}"]
+    if prerelease:
+        command.append("--prerelease")
+    create_release(version, directory, notes, command)
 
-    with tempfile.TemporaryDirectory() as temporary:
-        notes = Path(temporary) / "notes.md"
-        notes.write_text(section(read(CHANGELOG), version) + "\n", encoding="utf-8")
-        command = ["gh", "release", "create", tag, "--verify-tag", "--title", f"MoreCode {version}"]
-        command += ["--notes-file", str(notes)]
-        if prerelease:
-            command.append("--prerelease")
-        command += [str(asset) for asset in [*assets, sums, *manifests]]
-        if subprocess.run(command).returncode != 0:
-            raise Failed("gh release create failed")
+
+# The nightly builds (docs/architecture/updates.md, "Nightly builds")
+
+
+def nightly_order(tag: str) -> tuple[int, ...] | None:
+    """The key that sorts nightlies by version, or None for a tag that is not a nightly's."""
+    match = NIGHTLY.fullmatch(tag)
+    # The day's first build has no number: it is below the second, `.2`.
+    return tuple(int(part or 1) for part in match.groups()) if match else None
+
+
+def newest_first(tags: list[str]) -> list[str]:
+    """The nightlies among `tags`, the newest version first."""
+    return sorted(filter(nightly_order, tags), key=nightly_order, reverse=True)
+
+
+def nightly_version(date: str | None) -> str:
+    """The next minor version after the last release, so a nightly is above every release and below
+    the one it leads to."""
+    if date is None:
+        date = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d")
+    try:
+        valid = datetime.datetime.strptime(date, "%Y%m%d").strftime("%Y%m%d") == date
+    except ValueError:
+        valid = False
+    if not valid:
+        raise Failed(f"{date!r} is not a date like 20261211")
+    released = releases()
+    if not released:
+        raise Failed("there is no release tag (vX.Y.Z) to put a nightly above: are the tags fetched?")
+    major, minor, _ = max(released)[0]
+    version = f"{major}.{minor + 1}.0-nightly.{date}"
+    day = nightly_order(version)[:4]
+    orders = map(nightly_order, git("tag", "--list").split())
+    built = [order[4] for order in orders if order and order[:4] == day]
+    return f"{version}.{max(built) + 1}" if built else version
+
+
+def commit_of(ref: str) -> str:
+    return git("rev-parse", "--verify", f"{ref}^{{commit}}").strip()
+
+
+def nightly_changed(ref: str) -> bool:
+    """Whether `ref` is another commit than the newest nightly's."""
+    built = newest_first(git("tag", "--list").split())
+    return not built or commit_of(f"refs/tags/{built[0]}") != commit_of(ref)
+
+
+def nightly_notes(version: str, sha: str) -> str:
+    """The commits since the previous nightly; for the first one, since the last release."""
+    built = newest_first(git("tag", "--list").split())
+    previous = f"refs/tags/{built[0]}" if built else previous_release(version)
+    span = f"{previous}..{sha}" if previous else sha
+    subjects = git("log", "--no-merges", "--format=%s", span, "--").splitlines()
+    notes = f"A build of `develop` at `{sha}`. Not a release.\n"
+    return notes + ("\n" + "".join(f"- {subject}\n" for subject in subjects) if subjects else "")
+
+
+def publish_nightly(version: str, directory: Path, target: str) -> None:
+    if not NIGHTLY.fullmatch(version):
+        raise Failed(f"{version!r} is not a nightly's version, like 0.2.0-nightly.20261211")
+    # `gh` would put the release on the tag as it is, whatever --target says.
+    if git("tag", "--list", version):
+        raise Failed(f"{version} is already tagged")
+    sha = commit_of(target)
+    command = ["release", "create", version, "--prerelease", "--latest=false", "--target", sha]
+    command += ["--title", f"MoreCode {version} (nightly)"]
+    create_release(version, directory, nightly_notes(version, sha), command)
+
+
+def prune_nightlies() -> None:
+    listed = json.loads(gh(["release", "list", "--limit", "1000", "--json", "tagName,isDraft"]))
+    published = [release["tagName"] for release in listed if not release["isDraft"]]
+    for tag in newest_first(published)[NIGHTLIES_KEPT:]:
+        gh(["release", "delete", tag, "--cleanup-tag", "--yes"])
+        print(f"deleted {tag}")
 
 
 def main() -> None:
@@ -331,6 +439,14 @@ def main() -> None:
     publishing = commands.add_parser("publish")
     publishing.add_argument("tag")
     publishing.add_argument("directory", type=Path)
+    nightly = commands.add_parser("nightly").add_subparsers(dest="step", required=True)
+    nightly.add_parser("version").add_argument("--date")
+    nightly.add_parser("changed").add_argument("ref", nargs="?", default="HEAD")
+    nightly_publishing = nightly.add_parser("publish")
+    nightly_publishing.add_argument("version")
+    nightly_publishing.add_argument("directory", type=Path)
+    nightly_publishing.add_argument("--target", required=True)
+    nightly.add_parser("prune")
     args = parser.parse_args()
     try:
         if args.command == "changelog":
@@ -344,8 +460,16 @@ def main() -> None:
             verify(args.version, args.ref, complete=not args.no_changelog)
         elif args.command == "manifest":
             write_manifests(args.version, args.directory)
-        else:
+        elif args.command == "publish":
             publish(args.tag, args.directory)
+        elif args.step == "version":
+            print(nightly_version(args.date))
+        elif args.step == "changed":
+            print("true" if nightly_changed(args.ref) else "false")
+        elif args.step == "publish":
+            publish_nightly(args.version, args.directory, args.target)
+        else:
+            prune_nightlies()
     except Failed as error:
         sys.exit(f"release: {error}")
 

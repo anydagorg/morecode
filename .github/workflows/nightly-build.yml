@@ -1,0 +1,98 @@
+# A build of `develop` each night it changed, published as a GitHub pre-release for the app's Nightly
+# channel (docs/architecture/updates.md, "Nightly builds"). It is not a release: no changelog section,
+# no Docker image, `latest` does not move, and its tag has no `v`. The last 7 are kept.
+# `nightly.yml` is the other nightly run, the deep tests, which publishes nothing.
+name: nightly-build
+
+on:
+  schedule:
+    - cron: "43 3 * * *" # off the hour, when GitHub's queue is shorter
+  workflow_dispatch:
+  # A change to this workflow is tried before it reaches the night: it decides and names the version,
+  # and publishes nothing.
+  pull_request:
+    paths: [".github/workflows/nightly-build.yml"]
+
+# One publishing run at a time, never cancelled: a second one waits, then sees the first's tag.
+concurrency:
+  group: nightly-build-${{ github.event.pull_request.number || 'publish' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  decide:
+    name: Decide
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      changed: ${{ steps.decide.outputs.changed }}
+      sha: ${{ steps.decide.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # `develop` whatever branch a run by hand was started from; a pull request tries its own code.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.sha || 'develop' }}
+          fetch-depth: 0 # the release and nightly tags
+          persist-credentials: false
+
+      - name: Has develop changed since the last nightly?
+        id: decide
+        run: |
+          changed="$(python3 -I -B scripts/release.py nightly changed)"
+          sha="$(git rev-parse HEAD)"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "Changed since the last nightly: $changed ($sha)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Name the version
+        id: version
+        if: steps.decide.outputs.changed == 'true' || github.event_name == 'pull_request'
+        run: |
+          version="$(python3 -I -B scripts/release.py nightly version)"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Version: $version" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build
+    needs: decide
+    if: github.event_name != 'pull_request' && needs.decide.outputs.changed == 'true'
+    uses: ./.github/workflows/package.yml
+    with:
+      ref: ${{ needs.decide.outputs.sha }}
+      version: ${{ needs.decide.outputs.version }}
+      skip-docker: true
+
+  publish:
+    name: Publish and prune
+    needs: [decide, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.decide.outputs.sha }}
+          fetch-depth: 0 # the notes list the commits since the previous nightly
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: packages-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/packages
+
+      - name: Create the pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.decide.outputs.version }}
+          SHA: ${{ needs.decide.outputs.sha }}
+        run: python3 -I -B scripts/release.py nightly publish "$VERSION" "$RUNNER_TEMP/packages" --target "$SHA"
+
+      - name: Delete the old nightlies and their tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I -B scripts/release.py nightly prune

@@ -91,6 +91,34 @@ Then run the AppImage from `$dir`. After the first release, check that `docker p
 signed out (`docker logout ghcr.io`); if it is refused, make the package public in its settings on
 GitHub.
 
+## Nightly builds
+
+[`nightly-build.yml`](../.github/workflows/nightly-build.yml) builds `develop` at 03:43 UTC when it
+has commits that the newest nightly does not, and publishes the packages as a GitHub pre-release for
+the app's Nightly channel ([updates.md](architecture/updates.md#nightly-builds)). Nobody cuts it, and
+**a nightly is not a release**:
+
+- no section of `CHANGELOG.md`: its notes are the commit subjects since the previous nightly;
+- no Docker image, and neither Docker's `latest` nor GitHub's "latest release" moves;
+- its tag has no `v` (`0.2.0-nightly.20261211`, then `.2`, `.3` for more of the same day), so the
+  rule that makes `v*` tags immutable does not hold it;
+- only the last 7 are kept: older ones are deleted with their tags;
+- the version is written into the build's checkout only, never committed.
+
+Its version is the next minor after the highest release tag: after `v0.1.1`, `0.2.0-nightly.…`.
+
+To build one now, if `develop` has changed since the last:
+
+```sh
+gh workflow run nightly-build.yml
+gh run watch "$(gh run list --workflow nightly-build.yml --event workflow_dispatch --limit 1 --json databaseId -q '.[0].databaseId')"
+```
+
+(Give the run a few seconds to appear before the second command.)
+
+If the build fails, nothing is published, and the next night tries again. If only the pruning failed,
+the next nightly's run prunes what is left.
+
 ## Hotfixes
 
 A hotfix starts from `main`, not from `develop`. For `0.1.1` after `0.1.0`:

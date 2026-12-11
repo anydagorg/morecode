@@ -1,10 +1,11 @@
-"""Tests of scripts/release.py and scripts/cut-release.sh, each in a small repository of its own with
+"""Tests of scripts/release.py (releases and nightly builds) and scripts/cut-release.sh, each in a small repository of its own with
 a local `origin` and a stand-in `gh`, so they need no network.
 
 runtime/python/bin/python3 -I -B scripts/test_release.py
 """
 
 import base64
+import datetime
 import hashlib
 import importlib.util
 import json
@@ -34,6 +35,29 @@ while [ $# -gt 0 ]; do
   [ "$1" != --notes-file ] || cp "$2" "$GH_LOG.notes"
   shift
 done
+"""
+
+# A stand-in `gh` that holds releases: `create` also makes the tag, as GitHub does, and
+# `delete --cleanup-tag` removes it.
+GITHUB = """#!{python}
+import json, os, subprocess, sys
+
+args = sys.argv[1:]
+with open(os.environ["GH_LOG"], "a") as log:
+    log.write(" ".join(args) + "\\n")
+state = os.environ["GH_LOG"] + ".releases"
+releases = json.load(open(state)) if os.path.exists(state) else []
+if args[1] == "create":
+    if "--target" in args:
+        subprocess.run(["git", "tag", args[2], args[args.index("--target") + 1]], check=True)
+    releases.append({{"tagName": args[2], "isDraft": False}})
+elif args[1] == "delete":
+    releases = [release for release in releases if release["tagName"] != args[2]]
+    if "--cleanup-tag" in args:
+        subprocess.run(["git", "tag", "--delete", args[2]], check=True, stdout=sys.stderr)
+elif args[1] == "list":
+    print(json.dumps(releases))
+json.dump(releases, open(state, "w"))
 """
 
 LOCK = """{{
@@ -317,9 +341,7 @@ class Manifests(unittest.TestCase):
             self.assertEqual(text, expected_manifest(directory, version, ends), name)
 
     def test_any_packages_of_any_version_are_listed_with_their_sha512_and_size(self):
-        spec = importlib.util.spec_from_file_location("release", ROOT / "scripts/release.py")
-        release = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(release)
+        release = release_module()
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         for seed in range(40):
@@ -411,6 +433,255 @@ class Publish(Repository):
         (directory / "MoreCode-0.1.0-arm64.deb").unlink()
         self.assertIn("missing MoreCode-0.1.0-arm64.deb", self.release("publish", "v0.1.0", str(directory), ok=False))
         self.assertEqual(self.gh_calls(), [])
+
+
+def release_module():
+    spec = importlib.util.spec_from_file_location("release", ROOT / "scripts/release.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class Nightly(Repository):
+    def version(self, date: str = "20261211") -> str:
+        return self.release("nightly", "version", "--date", date).strip()
+
+    def test_is_the_next_minor_after_the_last_release_and_the_day(self):
+        self.git("tag", "v0.1.0")
+        self.assertEqual(self.version(), "0.2.0-nightly.20261211")
+        self.assertEqual(self.version("20270102"), "0.2.0-nightly.20270102")
+        # A hotfix, whose tag is not one of develop's commits.
+        self.git("switch", "--quiet", "-c", "hotfix/0.1.1")
+        self.commit("fix: urgent")
+        self.git("tag", "v0.1.1")
+        self.git("switch", "--quiet", "develop")
+        self.assertEqual(self.version(), "0.2.0-nightly.20261211")
+        # Release candidates, nightlies and other tags are not releases.
+        for tag in ("v0.2.0-rc.1", "v3.0.0-rc.1", "0.9.0-nightly.20261210", "5.0.0", "vnext"):
+            self.git("tag", tag)
+        self.assertEqual(self.version(), "0.2.0-nightly.20261211")
+        # By number, not by name; develop's own version does not count.
+        self.git("tag", "v0.10.3")
+        self.git("tag", "v0.9.0")
+        self.assertEqual(self.version(), "0.11.0-nightly.20261211")
+        self.git("tag", "v1.0.0")
+        self.assertEqual(self.version(), "1.1.0-nightly.20261211")
+
+    def test_a_second_build_of_the_day_is_numbered(self):
+        self.git("tag", "v0.1.0")
+        self.git("tag", "0.2.0-nightly.20261210")
+        self.assertEqual(self.version(), "0.2.0-nightly.20261211")
+        self.git("tag", "0.2.0-nightly.20261211")
+        self.assertEqual(self.version(), "0.2.0-nightly.20261211.2")
+        self.git("tag", "0.2.0-nightly.20261211.2")
+        self.assertEqual(self.version(), "0.2.0-nightly.20261211.3")
+        # Above the highest, even when a lower one is gone.
+        self.git("tag", "0.2.0-nightly.20261211.10")
+        self.git("tag", "--delete", "0.2.0-nightly.20261211.2")
+        self.assertEqual(self.version(), "0.2.0-nightly.20261211.11")
+        # A release in the day starts another series.
+        self.git("tag", "v0.2.0")
+        self.assertEqual(self.version(), "0.3.0-nightly.20261211")
+
+    def test_is_dated_today_in_utc_unless_told(self):
+        self.git("tag", "v0.1.0")
+        before = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d")
+        found = self.release("nightly", "version").strip()
+        after = datetime.datetime.now(datetime.UTC).strftime("%Y%m%d")
+        self.assertIn(found, {f"0.2.0-nightly.{date}" for date in (before, after)})
+
+    def test_refuses_a_repository_without_a_release_and_a_bad_date(self):
+        self.git("tag", "v0.1.0-rc.1")
+        self.assertIn("no release tag", self.release("nightly", "version", ok=False))
+        self.git("tag", "v0.1.0")
+        for date in ("2026121", "20261332", "2026-12-11", "202611 1", "tomorrow"):
+            self.assertIn("is not a date", self.release("nightly", "version", "--date", date, ok=False))
+
+    def test_has_changed_only_if_the_newest_nightly_is_not_at_the_commit(self):
+        def changed(*ref: str) -> str:
+            return self.release("nightly", "changed", *ref).strip()
+
+        self.git("tag", "v0.1.0")  # a release's tag at the head is not a nightly
+        self.assertEqual(changed(), "true")
+        self.git("tag", "0.2.0-nightly.20261211")
+        first = self.git("rev-parse", "HEAD")
+        self.assertEqual(changed(), "false")
+        self.commit("feat: second")
+        self.assertEqual(changed(), "true")
+        self.assertEqual(changed(first), "false")
+        # Annotated, as one made by hand may be.
+        self.git("tag", "--annotate", "--message", "x", "0.2.0-nightly.20261211.2")
+        self.assertEqual(changed(), "false")
+        # The newest by version, not the last one made.
+        self.git("tag", "0.2.0-nightly.20261201", first)
+        self.assertEqual(changed(), "false")
+        self.assertEqual(changed(first), "true")
+        self.release("nightly", "changed", "no-such-commit", ok=False)
+
+
+class NightlyPublish(Repository):
+    VERSION = "0.2.0-nightly.20261212"
+
+    def setUp(self):
+        super().setUp()
+        self.git("tag", "v0.1.0")
+        self.commit("feat(ui): add a screen (#2)")
+        self.commit("chore: tidy (#3)")
+        self.directory = stand_ins(self.tmp / "dist", self.VERSION)
+
+    def publish(self, version: str, *target: str, ok: bool = True) -> str:
+        target = target or (self.git("rev-parse", "HEAD"),)
+        return self.release(
+            "nightly", "publish", version, str(self.directory), "--target", *target, ok=ok
+        )
+
+    def notes(self) -> str:
+        return Path(f"{self.gh_log}.notes").read_text()
+
+    def test_creates_a_pre_release_with_what_a_release_has(self):
+        sha = self.git("rev-parse", "HEAD")
+        self.publish(self.VERSION)
+        [call] = self.gh_calls()
+        self.assertTrue(
+            call.startswith(
+                f"release create {self.VERSION} --prerelease --latest=false --target {sha} "
+                f"--title MoreCode {self.VERSION} (nightly) --notes-file "
+            ),
+            call,
+        )
+        packages = [f"MoreCode-{self.VERSION}-{end}" for end in ENDS]
+        self.assertEqual(
+            Publish.uploaded(self, call, self.directory), sorted([*packages, "SHA256SUMS", *PAIRS])
+        )
+        Manifests.check(self, self.directory, self.VERSION)
+        sums = (self.directory / "SHA256SUMS").read_text().splitlines()
+        self.assertEqual(
+            sorted(sums),
+            sorted(f"{hashlib.sha256((self.directory / n).read_bytes()).hexdigest()}  {n}" for n in packages),
+        )
+        # The first one lists the changes since the last release, newest first, of every type.
+        self.assertEqual(
+            self.notes(),
+            f"A build of `develop` at `{sha}`. Not a release.\n\n"
+            "- chore: tidy (#3)\n- feat(ui): add a screen (#2)\n",
+        )
+
+    def test_notes_start_after_the_previous_nightly_and_stop_at_the_target(self):
+        self.git("tag", "0.2.0-nightly.20261211", "HEAD~1")
+        self.commit("fix: late (#4)")
+        target = self.git("rev-parse", "HEAD")
+        self.commit("feat: after the build (#5)")
+        self.publish(self.VERSION, target)
+        self.assertIn(f"--target {target} ", self.gh_calls()[0])
+        self.assertEqual(
+            self.notes(),
+            f"A build of `develop` at `{target}`. Not a release.\n\n"
+            "- fix: late (#4)\n- chore: tidy (#3)\n",
+        )
+
+    def test_refuses_another_kind_of_version_a_tag_that_exists_and_a_missing_package(self):
+        for version in ("v0.2.0", "0.2.0", "0.2.0-rc.1", f"v{self.VERSION}", "0.2.0-nightly.today"):
+            self.assertIn("is not a nightly's version", self.publish(version, ok=False))
+        self.publish(self.VERSION, "no-such-commit", ok=False)
+        self.git("tag", self.VERSION, "HEAD~1")
+        self.assertIn("already tagged", self.publish(self.VERSION, ok=False))
+        self.git("tag", "--delete", self.VERSION)
+        (self.directory / f"MoreCode-{self.VERSION}-arm64.deb").unlink()
+        self.assertIn("missing", self.publish(self.VERSION, ok=False))
+        self.assertEqual(self.gh_calls(), [])
+
+
+class NightlyPrune(Repository):
+    def setUp(self):
+        super().setUp()
+        (self.tmp / "bin/gh").write_text(GITHUB.format(python=sys.executable))
+
+    def hold(self, *tags: str, drafts: tuple[str, ...] = ()) -> None:
+        listed = [{"tagName": tag, "isDraft": False} for tag in tags]
+        listed += [{"tagName": tag, "isDraft": True} for tag in drafts]
+        Path(f"{self.gh_log}.releases").write_text(json.dumps(listed))
+        for tag in tags:
+            self.git("tag", tag)
+
+    def held(self) -> list[str]:
+        return [r["tagName"] for r in json.loads(Path(f"{self.gh_log}.releases").read_text())]
+
+    def deletions(self) -> list[str]:
+        return [call for call in self.gh_calls() if call.startswith("release delete")]
+
+    def prune(self) -> None:
+        # The stand-in's `git` is this repository's.
+        done = subprocess.run(
+            [sys.executable, "-I", "-B", self.repo / "scripts/release.py", "nightly", "prune"],
+            cwd=self.repo, env=self.env, capture_output=True, text=True,
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+
+    def test_keeps_the_seven_newest_by_version_and_nothing_else_is_touched(self):
+        nightlies = [f"0.2.0-nightly.202612{day:02}" for day in range(1, 9)]
+        nightlies += ["0.2.0-nightly.20261208.2", "0.3.0-nightly.20261101"]
+        others = ["v0.1.0", "v0.2.0-rc.1", "v0.1.0-nightly.20200101", "0.2.0-beta.1", "0.2.0-nightly",
+                  "0.2.0-nightly.2026120", "0.2.0-nightly.20200101-hand", "1.0.0"]
+        drafts = ("0.2.0-nightly.20200102",)
+        shuffled = nightlies + others
+        random.Random(1).shuffle(shuffled)
+        self.hold(*shuffled, drafts=drafts)
+        self.prune()
+        gone = ["0.2.0-nightly.20261203", "0.2.0-nightly.20261202", "0.2.0-nightly.20261201"]
+        self.assertEqual(self.deletions(), [f"release delete {tag} --cleanup-tag --yes" for tag in gone])
+        kept = set(nightlies + others) - set(gone)
+        self.assertEqual(set(self.git("tag", "--list").split()), kept)
+        self.assertEqual(set(self.held()), kept | set(drafts))
+
+    def test_deletes_nothing_up_to_seven(self):
+        self.hold("v0.1.0", *(f"0.2.0-nightly.202612{day:02}" for day in range(1, 8)))
+        self.prune()
+        self.assertEqual(self.deletions(), [])
+
+    def test_never_chooses_a_release_whatever_the_list(self):
+        release = release_module()
+        for seed in range(200):
+            with self.subTest(seed=seed):
+                rng = random.Random(seed)
+                numbers = lambda: ".".join(str(rng.choice([0, 1, 2, 10])) for _ in range(3))
+                date = lambda: f"202{rng.randrange(6, 8)}{rng.randrange(1, 13):02}{rng.randrange(1, 29):02}"
+                nightly = {
+                    f"{numbers()}-nightly.{date()}{rng.choice(['', '.2', '.10'])}"
+                    for _ in range(rng.randrange(20))
+                }
+                other = [rng.choice(["v", ""]) + numbers() for _ in range(rng.randrange(5))]
+                other += [f"v{tag}" for tag in list(nightly)[:3]]
+                tags = [*nightly, *other]
+                rng.shuffle(tags)
+                found = release.newest_first(tags)
+                self.assertEqual(set(found), nightly)
+                # Semver's order, written out.
+                def order(tag: str):
+                    core, rest = tag.split("-nightly.")
+                    return [int(n) for n in core.split(".")], [int(n) for n in rest.split(".")]
+                self.assertEqual(found, sorted(found, key=order, reverse=True))
+
+    def test_night_after_night(self):
+        """The workflow's steps in its order, as GitHub would answer them."""
+        self.git("tag", "v0.1.0")
+        published = []
+        for night in range(1, 10):
+            self.commit(f"feat: night {night}")
+            self.assertEqual(self.release("nightly", "changed").strip(), "true")
+            version = self.release("nightly", "version", "--date", f"202612{night:02}").strip()
+            directory = stand_ins(self.tmp / f"dist{night}", version)
+            done = subprocess.run(
+                [sys.executable, "-I", "-B", self.repo / "scripts/release.py", "nightly", "publish",
+                 version, directory, "--target", self.git("rev-parse", "HEAD")],
+                cwd=self.repo, env=self.env, capture_output=True, text=True,
+            )
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.prune()
+            published.append(version)
+            # Nothing new on develop: the next run stops here.
+            self.assertEqual(self.release("nightly", "changed").strip(), "false")
+            self.assertEqual(set(self.held()), set(published[-7:]))
+            self.assertEqual(set(self.git("tag", "--list").split()), {"v0.1.0", *published[-7:]})
 
 
 class CutRelease(Repository):
