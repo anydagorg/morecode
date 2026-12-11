@@ -108,8 +108,9 @@ More on what each package needs, and on how the image keeps submitted code apart
 
 The desktop app updates itself. The top bar shows a dot when a newer version exists and downloads it
 in the background, and a **Restart to update** button once it is ready. For an AppImage the new file
-replaces the old one, and the `morecode` link keeps working; for a .deb, the system's password
-dialog asks to install it. While a run is going, the button waits for it to end.
+replaces the old one, and the `morecode` link keeps working (one run with `--appimage-extract-and-run`
+comes back the same way, unpacked, and leaves another ~590 MB in `/tmp`). For a .deb, the system's
+password dialog asks to install it. While a run is going, the button waits for it to end.
 
 In **Settings** you choose the channel: **Stable** gets releases only, **Nightly** gets a build of
 `develop` each night too (it can break), and you can turn **Check for updates** off, after which

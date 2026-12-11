@@ -7,7 +7,7 @@
  *
  * This starts it from the app's own process instead, as a detached `bash` that waits for the app to
  * end (as the relauncher does) and then becomes the new app, with the arguments and the
- * environment this one has, and none of its file descriptors: a socket this app listens on (a
+ * environment this one has (and what `options.env` adds), and none of its file descriptors: a socket this app listens on (a
  * debugging port) or the AppImage's keepalive pipe would otherwise be held by the new app, which
  * could then neither listen there nor let the old image unmount.
  */
@@ -37,22 +37,29 @@ export interface Relaunch {
   readonly execPath: string;
   /** Its arguments: this app's own. */
   readonly args: readonly string[];
+  /** Added to this app's environment, which it otherwise has as it is. */
+  readonly env?: Readonly<Record<string, string>>;
   readonly ticks?: number;
 }
 
-/** The program and arguments that start the new app once `pid` has ended. */
-export function relaunchCommand(options: Relaunch): { program: string; args: string[] } {
+/** The program, arguments and environment that start the new app once `pid` has ended. */
+export function relaunchCommand(options: Relaunch): {
+  program: string;
+  args: string[];
+  env: NodeJS.ProcessEnv;
+} {
   const ticks = options.ticks ?? WAIT_TICKS;
   return {
     program: "/bin/bash",
     args: ["-c", SCRIPT, String(options.pid), String(ticks), options.execPath, ...options.args],
+    env: { ...process.env, ...options.env },
   };
 }
 
 /** Starts it, and lets go of it: it outlives this process. */
 export function relaunch(options: Relaunch): void {
-  const { program, args } = relaunchCommand(options);
-  const child = spawn(program, args, { detached: true, stdio: "ignore" });
+  const { program, args, env } = relaunchCommand(options);
+  const child = spawn(program, args, { detached: true, stdio: "ignore", env });
   child.once("error", (error) => {
     console.error(`morecode-desktop: the new version did not start: ${error.message}`);
   });

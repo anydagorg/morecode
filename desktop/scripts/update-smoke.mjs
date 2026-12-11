@@ -3,6 +3,9 @@
  * update-smoke.sh runs it in an Ubuntu 24.04 container with no network, once for each scenario:
  *
  *   node update-smoke.mjs appimage    the AppImage replaces itself and starts again
+ *   node update-smoke.mjs appimage-extracted
+ *                                     the same on a machine with no fusermount3, run with
+ *                                     --appimage-extract-and-run (it starts again the same way)
  *   node update-smoke.mjs deb         as a user: a cancelled password dialog, then a granted one
  *   node update-smoke.mjs deb-root    as root: apt-get runs with no pkexec
  *
@@ -112,10 +115,10 @@ const serverInfo = () =>
   quietly(() => JSON.parse(readFileSync(join(data, "server.json"), "utf8")), null);
 
 /** Starts the app, as a person would: nothing of it is held on to. */
-function start(executable, extra) {
+function start(executable, extra, first = []) {
   // A file, not a pipe: the relaunched app inherits it.
   const log = openSync(appLog, "a");
-  spawn(executable, ["--no-sandbox", `--remote-debugging-port=${PORT}`], {
+  spawn(executable, [...first, "--no-sandbox", `--remote-debugging-port=${PORT}`], {
     env: { ...env, ...extra },
     stdio: ["ignore", log, log],
     detached: true,
@@ -197,8 +200,8 @@ async function off(executable, feed) {
 }
 
 /** The old version, with something of the user's in it, left until the update is ready. */
-async function ready(executable, feed) {
-  start(executable, { MORECODE_UPDATE_FEED: feed.url });
+async function ready(executable, feed, first = []) {
+  start(executable, { MORECODE_UPDATE_FEED: feed.url }, first);
   const { browser, page } = await attach();
   assert.equal((await bridge(page)).version, OLD);
   const { verdict } = await judge(page, "/api/submissions");
@@ -258,6 +261,7 @@ async function relaunched(before, feed) {
 
 const exe = (pid) => readlinkSync(`/proc/${pid}/exe`);
 const sha512 = (file) => createHash("sha512").update(readFileSync(file)).digest("base64");
+const md5 = (file) => createHash("md5").update(readFileSync(file)).digest("hex");
 const variable = (pid, name) =>
   readFileSync(`/proc/${pid}/environ`, "utf8")
     .split("\0")
@@ -301,6 +305,78 @@ async function appImage(feed, published) {
   assert.equal(cli.status, 0, `the morecode link: ${cli.stderr}`);
   step(`the file was replaced (${basename(old)} → ${basename(next)}) and the link follows it`);
   await quit();
+}
+
+/** Whether any fusermount (what mounts an AppImage for a user who is not root) is on the PATH. */
+const hasFusermount = () =>
+  spawnSync("sh", ["-c", "command -v fusermount3 || command -v fusermount"], { env }).status === 0;
+
+/**
+ * What README.md tells a machine with no fusermount3 to do: run the AppImage with
+ * `--appimage-extract-and-run`. The runtime takes that argument before the app sees its own, and
+ * sets no `APPIMAGE_EXTRACT_AND_RUN`; the new AppImage must still start the same way, or it cannot
+ * mount itself, prints `Cannot mount AppImage` and the app never comes back (#242).
+ */
+async function appImageExtracted(feed, published) {
+  assert(!hasFusermount(), "fusermount3 is installed: this is not a machine without FUSE");
+  const built = join(repo, "desktop/out", `MoreCode-${OLD}-${ARCH.appImage}.AppImage`);
+  const apps = join(home, "Apps");
+  mkdirSync(apps);
+  const old = join(apps, basename(built));
+  const next = join(apps, basename(published.appImage));
+  copyFileSync(built, old);
+  chmodSync(old, 0o755);
+  const link = join(home, ".local/bin/morecode");
+  mkdirSync(join(home, ".local/bin"), { recursive: true });
+  symlinkSync(old, link);
+
+  // Started plain, it cannot mount itself, and exits 127 (the runtime's words for why vary).
+  const plain = spawnSync(old, ["--no-sandbox"], { env, encoding: "utf8", timeout: 60_000 });
+  assert.equal(plain.status, 127, `the plain AppImage: ${plain.status} ${plain.stderr}`);
+
+  // The runtime names the folder after the file's md5; the old file is gone after the update.
+  const folders = new Map([old, next].map((file) => [file, null]));
+  const extracted = (file) => `/tmp/appimage_extracted_${folders.get(file)}`;
+  folders.set(old, md5(old));
+  folders.set(next, md5(published.appImage));
+  const before = await ready(old, feed, ["--appimage-extract-and-run"]);
+  // Started by the argument alone, as #242 saw: nothing in the environment says so.
+  const [runtimeBefore] = processes().filter((pid) => quietly(() => exe(pid) === old, false));
+  assert(runtimeBefore, "the AppImage's runtime is not running");
+  assert.equal(variable(runtimeBefore, "APPIMAGE_EXTRACT_AND_RUN"), undefined);
+  assert.equal(variable(before.server.pid, "APPDIR"), extracted(old));
+  assert.equal(exe(before.server.pid), `${extracted(old)}/resources/morecode`, "not unpacked");
+  const inode = statSync(old).ino;
+  await before.button.click();
+
+  const server = await relaunched(before, feed);
+  assert(!existsSync(old), "the old AppImage is still there");
+  assert(existsSync(next), "the new AppImage did not take its name");
+  assert.notEqual(statSync(next).ino, inode, "the AppImage was not replaced");
+  assert.equal(sha512(next), sha512(published.appImage), "not the file that was served");
+  assert.equal(readlinkSync(link), next, "~/.local/bin/morecode does not follow the new file");
+  // It came back the way it was started: unpacked, from the new file's own folder.
+  // The runtime takes the variable out of the environment it gives the app, so it is read from the
+  // runtime's own process: the new file, run by the relaunch.
+  const [runtime] = processes().filter((pid) => quietly(() => exe(pid) === next, false));
+  assert(runtime, "the new AppImage's runtime is not running");
+  assert.equal(variable(runtime, "APPIMAGE_EXTRACT_AND_RUN"), "1");
+  // The server has what the app was given (the app's own environment is overwritten by Chromium).
+  assert.equal(variable(server.pid, "APPIMAGE"), next);
+  assert.equal(variable(server.pid, "APPDIR"), extracted(next));
+  assert.equal(exe(server.pid), `${extracted(next)}/resources/morecode`);
+  assert(!readFileSync("/proc/mounts", "utf8").includes("/.mount_"), "something was mounted");
+  // Another folder than the old one's (the name is the file's hash), so the two do not meet.
+  assert.notEqual(extracted(next), extracted(old));
+  await quit();
+  // The command, through the link, as README.md has it.
+  const cli = spawnSync(link, ["--version"], {
+    env: { ...env, APPIMAGE_EXTRACT_AND_RUN: "1", NO_CLEANUP: "1" },
+    encoding: "utf8",
+    timeout: 120_000,
+  });
+  assert.equal(cli.status, 0, `the morecode link: ${cli.stderr}`);
+  step(`unpacked, no FUSE: ${basename(old)} → ${basename(next)}, back unpacked, the link follows`);
 }
 
 const dpkgVersion = () => {
@@ -395,7 +471,12 @@ function report(feed) {
   }
 }
 
-const scenarios = { appimage: appImage, deb, "deb-root": debRoot };
+const scenarios = {
+  appimage: appImage,
+  "appimage-extracted": appImageExtracted,
+  deb,
+  "deb-root": debRoot,
+};
 const scenario = scenarios[process.argv[2]];
 assert(scenario, `usage: update-smoke.mjs ${Object.keys(scenarios).join("|")}`);
 

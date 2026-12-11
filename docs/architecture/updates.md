@@ -59,11 +59,46 @@ The shell decides once, at start-up:
 | Condition | Kind |
 |---|---|
 | not packaged (a checkout, `npm run desktop:dev`) | `unsupported` |
-| `$APPIMAGE` is set, absolute, and its folder is writable by the user | `appimage` |
+| `$APPIMAGE` is set, absolute, its folder is writable by the user, and the runtime mounted the image | `appimage` |
+| the same, run with `--appimage-extract-and-run` (see [below](#an-appimage-run-unpacked)) | `appimage`, started unpacked again |
 | `$APPIMAGE` is set but its folder is not writable | `unsupported` ("the AppImage's folder is read-only") |
+| `$APPIMAGE` is set, but `$APPDIR` names an unpacked image and is not what the runtime makes | `unsupported` ("it is not clear whether this AppImage was mounted or unpacked") |
 | the resources directory is `/opt/MoreCode/resources`, `dpkg-query -W morecode-desktop` names the running version, and `/usr/bin/pkexec` exists | `deb` |
 | the same without `pkexec` | `unsupported` ("pkexec is not installed") |
-| anything else (an extracted AppImage run from its `AppRun`, a copied folder) | `unsupported` |
+| anything else (an AppImage unpacked by hand and run from its `AppRun`, which has no `$APPIMAGE`; a copied folder) | `unsupported` |
+
+### An AppImage run unpacked
+
+A machine without `fusermount3` cannot mount the AppImage, and [the README](../../README.md#install)
+tells it to run `./MoreCode-*.AppImage --appimage-extract-and-run` (or to set
+`APPIMAGE_EXTRACT_AND_RUN=1`). The runtime then unpacks the image into `${TMPDIR:-/tmp}/appimage_extracted_<md5
+of the file>`, and runs `AppRun` from there. It sets `$APPIMAGE` and `$APPDIR` as it does for a mount, so the updater sees an
+`appimage`. It takes `--appimage-extract-and-run` out of the arguments before the app sees them, and
+sets no `APPIMAGE_EXTRACT_AND_RUN` for the argument: the app cannot read how it was started from
+its own arguments or from that variable.
+
+Tried on Ubuntu 24.04 with no `fusermount3` ([#242](https://github.com/anydagorg/morecode/issues/242)),
+the update was downloaded and installed, the app quit, and **nothing came back**: the new file
+replaced `$APPIMAGE`, but it was started with neither the argument nor the variable, so it tried to
+mount itself, found no `fusermount3`, and the runtime exited with 127, with no one to hear it. The
+same AppImage started plain exits 127 there.
+
+So the shell reads how it was started from what the runtime set: `$APPDIR` is
+`${TMPDIR:-/tmp}/appimage_extracted_<32 hex digits>` exactly, and the resources directory is inside
+it (`appImageRun` in `updates/releases.ts`). Then the new file is started with
+`APPIMAGE_EXTRACT_AND_RUN=1` added to the environment ([how](#starting-the-new-version)), and
+unpacks itself into the folder of its own hash. A `$APPDIR` with any part named
+`appimage_extracted_…` that is not exactly that, or whose resources are elsewhere (another
+AppImage's variables, inherited), is not guessed at: the install is `unsupported`. A mount (`$APPDIR`
+is `/tmp/.mount_<random>`, or unset) is as before, and gets nothing added.
+
+The new file unpacks beside the old one's folder, not into it (the name is the file's hash), so
+the two do not meet. The AppImage's runtime (`toolsets.appimage` in `electron-builder.yml`)
+leaves the folder it unpacked in `/tmp`, about 590 MB of it, when the app ends (the smoke test saw
+it stay): an unpacked run leaves one for each version until `/tmp` is cleared, as it does for the
+README's workaround today. A server that the CLI started from the old folder keeps running the old
+version, as for any other install ([below](#starting-the-new-version)). The update smoke test has
+the case (`appimage-extracted`).
 
 It does not use electron-updater's own guess (`resources/package-type`), as `package.mjs` builds the
 AppImage from the .deb's unpacked folder. It makes the `AppImageUpdater` or the `DebUpdater` itself.
@@ -222,6 +257,10 @@ is stopped and the lock released: a detached `/bin/bash` that waits for the app'
 environment it has, but none of its file descriptors (a debugging port it listens on, or the
 AppImage's keepalive pipe, would be held by the new app). The program and its arguments are
 positional parameters of the script and are never parsed by a shell. The update smoke test checks that what comes back has `NoNewPrivs: 0`.
+
+An AppImage that ran unpacked is started with `APPIMAGE_EXTRACT_AND_RUN=1` added to that environment
+(`relaunchEnv` in `updates/releases.ts`), as the argument that did it was taken away by the runtime
+([above](#an-appimage-run-unpacked)). A mounted AppImage and the .deb get nothing added.
 
 A server that the CLI, MCP or a person started keeps running the old version until it stops. The
 app uses it, as it uses any server it finds ([desktop.md](desktop.md#the-server)), so the page it
@@ -494,9 +533,16 @@ CI job that talks to GitHub for updates.
   new name) and the `morecode` link follows it; the .deb, as a user and as root, is installed by
   `apt-get`; and each comes back as `99.0.0` with its own server and the user's history. A stand-in
   `pkexec` that exits 126 leaves the .deb app running, unchanged, with one invocation. With
-  `MORECODE_UPDATES=off` the feed sees no request.
+  `MORECODE_UPDATES=off` the feed sees no request. A fourth case, `appimage-extracted`, removes
+  `fusermount3` from the container, checks that the AppImage then cannot start plain, runs it with
+  `--appimage-extract-and-run`, and checks that it comes back unpacked on `99.0.0`, with
+  `APPIMAGE_EXTRACT_AND_RUN=1` in the new runtime's environment, and nothing mounted.
+- `desktop/test/updates-releases.test.ts` and `updates-relaunch.test.ts` hold the unit side: which
+  `$APPDIR` is an unpacked run (a property test over any `$TMPDIR` and hash), the table's new
+  rows, and that the relaunch gives the new app the variable.
 - `scripts/e2e.sh`, `npm run smoke` and `package-smoke.sh` set `MORECODE_UPDATES=off`. The e2e runs
-  already have no network, and an extracted AppImage is `unsupported` anyway.
+  already have no network, and an AppImage unpacked by hand and run from its `AppRun` is
+  `unsupported` anyway.
 - The `release.py` tests (`scripts/test_release.py`) cover `manifest`, the nightly version and the
   prune's choice of tags, with a stand-in `gh`.
 

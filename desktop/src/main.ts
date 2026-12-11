@@ -30,7 +30,7 @@ import { replaceAppImage } from "./updates/appimage.ts";
 import { installDeb } from "./updates/deb.ts";
 import { serveUpdates } from "./updates/ipc.ts";
 import { relaunch } from "./updates/relaunch.ts";
-import { installKind } from "./updates/releases.ts";
+import { installKind, relaunchEnv } from "./updates/releases.ts";
 import { SETTINGS_FILE } from "./updates/settings.ts";
 import {
   allowedUrl,
@@ -58,6 +58,7 @@ let quitting = false;
  * new AppImage, or (a .deb) the same path, whose files are now the new version's.
  */
 let relaunchOn: string | null = null;
+let relaunchWith: Record<string, string> = {};
 let updater: Updater | null = null;
 
 const userFile = (name: string) => join(app.getPath("userData"), name);
@@ -192,6 +193,7 @@ function startUpdates(): Updater {
           join(homedir(), ".local/bin/morecode"),
         );
         relaunchOn = file;
+        relaunchWith = relaunchEnv(kind);
         app.quit();
         return { outcome: "relaunch" };
       }
@@ -311,7 +313,12 @@ function start(): void {
       // the same arguments, on the new AppImage or the .deb's same path. Not `app.relaunch`
       // (relaunch.ts).
       if (relaunchOn) {
-        relaunch({ pid: process.pid, execPath: relaunchOn, args: process.argv.slice(1) });
+        relaunch({
+          pid: process.pid,
+          execPath: relaunchOn,
+          args: process.argv.slice(1),
+          env: relaunchWith,
+        });
       }
       app.exit(0);
     });
