@@ -16,6 +16,8 @@
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
 //!     *.png, *.svg, …          optional images the Markdown shows, by relative path
 //!   wiki/<slug>.md             optional: WikiPage, notes linked from problems and topics
+//!   sets/<id>.toml             optional problem sets: title, description, slugs from any pack
+//!   roadmaps/<id>.toml         optional topic graphs: Roadmap
 //! ```
 //!
 //! [`load`] reads a pack and [`validate`] lists everything wrong with one; [`load_partial`] reads
@@ -27,6 +29,8 @@ mod image;
 mod load;
 mod manifest;
 mod meta;
+mod roadmap;
+mod set;
 mod statement;
 mod types;
 mod value;
@@ -39,6 +43,8 @@ pub use load::{
 };
 pub use manifest::{FORMAT, Manifest, Source, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
+pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
+pub use set::{OWN_SET_PREFIX, ProblemSet, SetSection, is_own_set_id};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};
 pub use value::{DecodeError, Value};
@@ -48,6 +54,8 @@ pub use wiki::{WIKI_DIR, WIKI_SCHEME, WikiPage, load_wiki, load_wiki_page, wiki_
 pub const PACK_FILE: &str = "pack.toml";
 /// The directory holding one directory per problem.
 pub const PROBLEMS_DIR: &str = "problems";
+/// The optional directory of problem sets.
+pub const SETS_DIR: &str = "sets";
 /// A problem's `meta.toml`.
 pub const META_FILE: &str = "meta.toml";
 /// A problem's statement.
@@ -64,3 +72,5 @@ pub const STARTER_FILE: &str = "starter.py";
 pub const CHECK_FILE: &str = "check.py";
 /// The directory of case files.
 pub const TESTS_DIR: &str = "tests";
+/// The optional directory of topic graphs.
+pub const ROADMAPS_DIR: &str = "roadmaps";

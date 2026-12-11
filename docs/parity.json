@@ -113,12 +113,57 @@
       "mcp": ["get_progress"]
     },
     {
+      "id": "roadmap",
+      "what": "See a topic graph and the progress on each topic",
+      "status": "done",
+      "rest": ["GET /api/roadmaps", "GET /api/roadmaps/{id}"],
+      "cli": ["roadmap"],
+      "mcp": ["list_roadmaps", "get_roadmap"]
+    },
+    {
       "id": "stars",
       "what": "Star and unstar a problem",
       "status": "done",
       "rest": ["PUT /api/stars/{slug}", "DELETE /api/stars/{slug}"],
       "cli": ["star", "unstar"],
       "mcp": ["star_problem", "unstar_problem"]
+    },
+    {
+      "id": "sets",
+      "what": "List the problem sets and read one with your progress on it",
+      "status": "done",
+      "rest": ["GET /api/sets", "GET /api/sets/{id}"],
+      "cli": ["sets", "set show"],
+      "mcp": ["list_sets", "get_set"]
+    },
+    {
+      "id": "own-sets",
+      "what": "Make, rename, describe and delete your own sets, and add, move and remove their problems",
+      "status": "done",
+      "rest": [
+        "POST /api/sets",
+        "PATCH /api/sets/{id}",
+        "DELETE /api/sets/{id}",
+        "PUT /api/sets/{id}/problems/{slug}",
+        "PATCH /api/sets/{id}/problems/{slug}",
+        "DELETE /api/sets/{id}/problems/{slug}"
+      ],
+      "cli": [
+        "set new",
+        "set rename",
+        "set delete",
+        "set add",
+        "set move",
+        "set remove"
+      ],
+      "mcp": [
+        "create_set",
+        "update_set",
+        "delete_set",
+        "add_to_set",
+        "move_in_set",
+        "remove_from_set"
+      ]
     },
     {
       "id": "settings",
@@ -138,7 +183,7 @@
     },
     {
       "id": "calibrate",
-      "what": "Measure the machine's speed again",
+      "what": "Measure the machine's speed again, optionally timing every reference",
       "status": "done",
       "rest": ["POST /api/machine/calibration"],
       "cli": ["calibrate"],

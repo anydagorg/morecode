@@ -22,6 +22,8 @@ export const STATUSES: Readonly<Record<Status, string>> = {
 };
 
 export interface Filters {
+  /** A set's id: only its problems, in its order. Empty is all problems. */
+  readonly set: string;
   readonly text: string;
   /** Any of these; empty is all. In the order of `DIFFICULTIES`. */
   readonly difficulties: readonly Difficulty[];
@@ -32,6 +34,7 @@ export interface Filters {
 }
 
 export const NO_FILTERS: Filters = {
+  set: "",
   text: "",
   difficulties: [],
   topic: "",
@@ -46,6 +49,7 @@ export function parseFilters(params: URLSearchParams): Filters {
   const difficulties = params.getAll("difficulty");
   const status = params.get("status") ?? "";
   return {
+    set: params.get("set") ?? "",
     text: params.get("text") ?? "",
     difficulties: ALL_DIFFICULTIES.filter((d) => difficulties.includes(d)),
     topic: params.get("topic") ?? "",
@@ -56,6 +60,7 @@ export function parseFilters(params: URLSearchParams): Filters {
 
 export function filterParams(filters: Filters): URLSearchParams {
   const params = new URLSearchParams();
+  if (filters.set) params.set("set", filters.set);
   if (filters.text) params.set("text", filters.text);
   for (const difficulty of filters.difficulties) params.append("difficulty", difficulty);
   if (filters.topic) params.set("topic", filters.topic);
@@ -96,7 +101,16 @@ export const index = (problem: Problem): Indexed => ({
   words: words(problem.title),
 });
 
-/** The problems that pass every filter, in the list's order. */
+/**
+ * The set's problems, in its order, as `GET /api/problems?set=` lists them: what the other filters
+ * then search.
+ */
+export function inSet(list: readonly Indexed[], slugs: readonly string[]): Indexed[] {
+  const bySlug = new Map(list.map((entry) => [entry.problem.slug, entry]));
+  return slugs.flatMap((slug) => bySlug.get(slug) ?? []);
+}
+
+/** The problems that pass every filter but `set` (see `inSet`), in the list's order. */
 export function search(list: readonly Indexed[], filters: Filters): Problem[] {
   const text = fold(filters.text.trim());
   const prefixes = words(text);

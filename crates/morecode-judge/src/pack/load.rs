@@ -10,11 +10,13 @@ use super::case::Case;
 use super::image::{image_references, locate_image};
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
+use super::roadmap::{RoadmapFile, load_roadmaps};
+use super::set::ProblemSet;
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
 use super::wiki::{WikiPage, load_wiki};
 use super::{
-    CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SOLUTION_FILE,
-    STARTER_FILE, STATEMENT_FILE, TESTS_DIR,
+    CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SETS_DIR,
+    SOLUTION_FILE, STARTER_FILE, STATEMENT_FILE, TESTS_DIR,
 };
 
 /// One thing wrong with a pack: where, and why.
@@ -43,6 +45,11 @@ pub struct Pack {
     pub problems: Vec<Problem>,
     /// Every valid page of `wiki/`, by slug; empty without the directory.
     pub wiki: Vec<WikiPage>,
+    /// The valid sets of `sets/`, by id. What they name is not checked: it may be in another
+    /// pack.
+    pub sets: Vec<ProblemSet>,
+    /// The topic graphs of `roadmaps/`, by id.
+    pub roadmaps: Vec<RoadmapFile>,
 }
 
 /// A valid problem, read in full.
@@ -111,9 +118,9 @@ pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
     }
 }
 
-/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem and wiki
-/// page, and the
-/// [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no diagnostics is
+/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, wiki page
+/// and set, and the [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no
+/// diagnostics is
 /// exactly what [`load`] returns.
 ///
 /// Fails, with every diagnostic, when there is no usable pack at all: `pack.toml` is missing or
@@ -130,9 +137,11 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     if let (Some(manifest), Some((slugs, _))) = (&manifest, &found) {
         loader.order(manifest, slugs);
     }
-    let (wiki, wrong_pages) = load_wiki(dir);
+    let sets = loader.sets();
     let mut diagnostics = loader.diagnostics;
+    let (wiki, wrong_pages) = load_wiki(dir);
     diagnostics.extend(wrong_pages);
+    let roadmaps = load_roadmaps(dir, &mut diagnostics);
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
     else {
@@ -149,14 +158,14 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
             (None, None) => a.slug.cmp(&b.slug),
         }
     });
-    Ok((
-        Pack {
-            manifest,
-            problems,
-            wiki,
-        },
-        diagnostics,
-    ))
+    let pack = Pack {
+        manifest,
+        problems,
+        wiki,
+        sets,
+        roadmaps,
+    };
+    Ok((pack, diagnostics))
 }
 
 /// Reads and validates one problem of the pack in `dir`, `problems/<slug>/`, without reading the
@@ -287,6 +296,43 @@ impl Loader<'_> {
                 );
             }
         }
+    }
+
+    /// Reads `sets/`, which a pack need not have: every valid set, by id.
+    fn sets(&mut self) -> Vec<ProblemSet> {
+        let dir = Path::new(SETS_DIR);
+        if !self.root.join(dir).exists() {
+            return Vec::new();
+        }
+        let mut sets = Vec::new();
+        for name in self.list(dir).unwrap_or_default() {
+            let path = dir.join(&name);
+            let Some(id) = name
+                .strip_suffix(".toml")
+                .filter(|_| self.root.join(&path).is_file())
+            else {
+                self.report(&path, "not a set file; sets/ holds files named <id>.toml");
+                continue;
+            };
+            let Some(text) = self.read(&path) else {
+                continue;
+            };
+            let set = match ProblemSet::parse(id, &text) {
+                Ok(set) => set,
+                Err(e) => {
+                    self.report(&path, toml_reason(&text, &e, 0));
+                    continue;
+                }
+            };
+            let errors = set.errors();
+            if errors.is_empty() {
+                sets.push(set);
+            }
+            for reason in errors {
+                self.report(&path, reason);
+            }
+        }
+        sets
     }
 
     /// Reads `problems/`: the names of its problem directories (valid or not), and every valid

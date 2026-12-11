@@ -47,7 +47,13 @@ describe.skipIf(!present && !process.env.MORECODE_REQUIRE_SANDBOX)("a real serve
       data,
       log: join(root, "serve.log"),
       record: join(root, "record"),
-      env: { ...process.env, MORECODE_HOME: data },
+      // The starter pack alone, as in the Rust tests: a debug server reading every bundled pack
+      // takes seconds to start, and some tests start two.
+      env: {
+        ...process.env,
+        MORECODE_HOME: data,
+        MORECODE_PACKS: join(repository, "testdata/starter-only"),
+      },
     };
   });
 
@@ -106,7 +112,15 @@ describe.skipIf(!present && !process.env.MORECODE_REQUIRE_SANDBOX)("a real serve
     try {
       const server = await ensure({ env: { ...options.env, APPIMAGE: mounted.exe } });
       const fds = `/proc/${server.info.pid}/fd`;
-      expect(readdirSync(fds).map((fd) => readlinkSync(join(fds, fd)))).toContain(mounted.pipe);
+      // An fd can close between listing and reading it (the server's own work goes on).
+      const targets = readdirSync(fds).flatMap((fd) => {
+        try {
+          return [readlinkSync(join(fds, fd))];
+        } catch {
+          return [];
+        }
+      });
+      expect(targets).toContain(mounted.pipe);
       mounted.release();
       await sleep(200);
       expect(mounted.mounted()).toBe(true);

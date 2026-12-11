@@ -36,11 +36,10 @@ function TopBar() {
           <List aria-hidden="true" />
           Problems
         </NavLink>
-        <button type="button" disabled>
+        <NavLink to="/roadmap">
           <RouteIcon aria-hidden="true" />
           Roadmap
-          <span className="mc-pill">Wave 2</span>
-        </button>
+        </NavLink>
         <NavLink to="/workspace">
           <Code aria-hidden="true" />
           Workspace

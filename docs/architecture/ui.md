@@ -27,9 +27,9 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/problems`, `#/workspace/<slug>`, `#/settings`), so one build works
-from `morecode serve` and from Electron's `morecode://` without the server knowing any of them, and
-asset paths are relative. Roadmap is a disabled button until wave 2.
+The routes are in the URL hash (`#/problems`, `#/roadmap/<id>`, `#/workspace/<slug>`,
+`#/settings`), so one build works from `morecode serve` and from Electron's `morecode://` without the
+server knowing any of them, and asset paths are relative.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -39,20 +39,67 @@ what it returns (`Loading`, `ErrorState`, `EmptyState`).
 ## Problems
 
 `screens/Problems.tsx` with its parts in `screens/problems/`. It asks `GET /api/problems` once, with
-no filter, and filters in the page, so a keystroke needs no request. `problems/filters.ts` repeats the
+no filter (and `GET /api/sets` for the [set picker](#problem-sets)), and filters in the page, so a
+keystroke needs no request. `problems/filters.ts` repeats the
 [server's search](catalog.md#search) rules, text included: change them together.
 
 - **Filters** are in the hash, named like the route's parameters
-  (`#/problems?text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`), and
-  written with `replace`, so typing adds no history entry and Back from the workspace restores them.
+  (`#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`),
+  and written with `replace`, so typing adds no history entry and Back from the workspace restores them.
   The Problems link in the top bar clears them.
-- **The table draws only the rows in view**, each the theme's `ui.row.list` high; a test holds a
-  keystroke over 1,000 problems under 16 ms. A row must therefore never wrap.
+- **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
+  included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
+  wrap.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message.
 - **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/workspace/<slug>`.
+
+## Problem sets
+
+The packs' sets, which are read-only (`pack` names the pack), and your lists (`pack` is null).
+`problems/sets.ts` holds the requests: writes go one after the other, and a read waits for the writes
+before it.
+
+- **Picker.** "All problems", the bundled sets, then your lists; the choice is the `set` parameter of
+  the hash. A picked set is read with `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows
+  its problems in its order, with its sections as title rows. The other filters apply inside it
+  (`inSet` in `filters.ts`), and "Clear filters" keeps it.
+- **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set.
+  One of your lists also has Rename and Delete (which asks first), and lists the problems no pack has
+  now, to take out. A bundled set offers no edit controls.
+- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the workspace's header: a
+  checkbox for each of your lists and "New list…". The list of sets does not say what each holds,
+  so it reads each of yours. It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past
+  either end and a click or scroll elsewhere close it.
+- **Reorder** (your lists only): drag a row, use its up and down buttons, or press Alt+Up and
+  Alt+Down anywhere on it. With other filters on, a move goes past the next problem shown. The move
+  shows at once (`moved` repeats the server's rule), then the set is read again, so a refused one
+  goes back.
+- **New list** is beside the picker, and shows the new list.
+
+## Roadmap
+
+`#/roadmap/<id>`, or the first roadmap of `GET /api/roadmaps` without an id: `screens/Roadmap.tsx`
+with its parts in `screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time the screen is
+opened, as no event announces a change of progress.
+
+- **Graph** (`Graph.tsx`), SVG: a node for each topic with its name and a bar of the share solved, a
+  done topic in the success colour, a line from each prerequisite. It is drawn in pixels and never
+  scaled: larger than its area, it scrolls there, and the page does not scroll sideways.
+- **Layout** (`layout.ts`, from the server's [layers and positions](catalog.md#roadmaps)): a layer is
+  a centred row. Four boxes fit beside the panel in the app's smallest window (800 px). A line bends
+  only between rows, and one that skips a layer crosses it in a free space between boxes; a property
+  test holds that no line runs through a box.
+- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from the workspace
+  restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
+  position, and Enter selects.
+- **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
+  status and difficulty (each opens the workspace; Up and Down move between them) and **Show in
+  Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the graph.
+
+Nothing is locked: every topic can be opened.
 
 ## Workspace
 
@@ -70,8 +117,8 @@ problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/draf
   problem's `images`. An image online is a link, any other shows its alternative text. Web links open outside the app;
   links within the text do nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
-- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state, the
-  timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
+- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
+  [Add to list](#problem-sets), the save state, the timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
@@ -168,9 +215,11 @@ shown against the machine they apply to.
   sandbox level and its layers, with `report` under "Full report".
 - **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from
   `GET /api/machine`, or that the machine was never calibrated, with a warning when it is not
-  `current`. Recalibrate follows `POST /api/machine/calibration`
-  ([api.md](api.md#calibration)), shows each step and how it ended (with the problems that were not
-  timed), and reads the machine again. Leaving the screen stops reading; the calibration goes on.
+  `current`. Recalibrate follows `POST /api/machine/calibration` with no body, which measures the
+  machine alone ([api.md](api.md#calibration)), shows each step and how it ended (that each problem
+  is timed on its next run, or, when it joined a calibration of every reference, how many were
+  timed and which were not), and reads the machine again. Leaving the screen stops reading; the
+  calibration goes on.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
 
@@ -204,8 +253,10 @@ test fails when it is stale. `openapi-typescript` needs the TypeScript 5 compile
 TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile.
 
 `docs/api/openapi.json` is generated by the server ([`api.md`](api.md#one-declaration)).
-`src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass `createMockApi().fetch` to `createApi`, and `npm run
-dev:mock` runs the app against it. A build leaves it out.
+`src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
+`createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it. It has one
+bundled set, a Blind 75 of its three problems, and keeps your lists until the page is reloaded. A
+build leaves it out.
 
 ## Tests
 
