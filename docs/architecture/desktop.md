@@ -178,6 +178,11 @@ the servers' logs are printed.
 
 ## Packages
 
+What a person does with the packages (which one to take, the commands, no FUSE, updates) is in the
+README's [Install](../../README.md#install) section, and the release notes carry a short form of it
+([RELEASING.md](../RELEASING.md#what-ci-does-on-the-tag)). This part is how they are made and what
+they need.
+
 `npm run package --prefix desktop` builds the UI, the release binary and the shell, then, with
 electron-builder ([`electron-builder.yml`](../../desktop/electron-builder.yml)), a .deb and an
 AppImage of this machine's architecture in `desktop/out/`. x86_64 and aarch64 are built, each on its own
@@ -281,9 +286,13 @@ The server that a command starts goes on after it, as with any install, and keep
 until it stops. A server left by a killed app loses the image instead
 ([#150](https://github.com/anydagorg/morecode/issues/150)).
 
-**Without FUSE** (no `fusermount3`), set `APPIMAGE_EXTRACT_AND_RUN=1` and `NO_CLEANUP=1`, in the MCP
-client's environment too. The image is then unpacked into `$TMPDIR` and left there (about 550 MB),
-as the server runs from those files. The .deb is the better choice on such a machine.
+**Without FUSE** (no `fusermount3`), the AppImage does not start: it prints `Cannot mount AppImage,
+please check your FUSE setup` and exits 127, and does not say what works. `fuse3` is the package
+that provides `fusermount3` (apt, dnf and pacman alike). Or run the app with
+`--appimage-extract-and-run`, and the command with `APPIMAGE_EXTRACT_AND_RUN=1` and `NO_CLEANUP=1`,
+in the MCP client's environment too. The image is then unpacked into `$TMPDIR` (`/tmp`) and left
+there (about 590 MB), as the server runs from those files. The .deb is the better choice on such a
+machine. All of it is in the README, for people who have only that.
 
 ### Trying them
 

@@ -410,8 +410,10 @@ class Publish(Repository):
         for line in sums:
             digest, name = line.split("  ")
             self.assertEqual(digest, hashlib.sha256((directory / name).read_bytes()).hexdigest())
+        # The changelog's section, then the install block, as every release has it.
         self.assertEqual(
-            Path(f"{self.gh_log}.notes").read_text(), "### Features\n\n- first (#1)\n"
+            Path(f"{self.gh_log}.notes").read_text(),
+            "### Features\n\n- first (#1)\n\n" + release_module().install_notes("0.1.0"),
         )
 
     def test_a_release_candidate_is_a_pre_release_with_manifests(self):
@@ -423,6 +425,9 @@ class Publish(Repository):
         self.assertIn("--prerelease", call)
         self.assertTrue(set(PAIRS) <= set(self.uploaded(call, directory)))
         Manifests.check(self, directory, "0.2.0-rc.1")
+        # A candidate has a Docker image of its version, and the install block says which.
+        notes = Path(f"{self.gh_log}.notes").read_text()
+        self.assertIn("ghcr.io/anydagorg/morecode:0.2.0-rc.1\n", notes)
 
     def test_refuses_a_missing_package_another_version_or_no_notes(self):
         directory = self.packages("0.1.0")
@@ -433,6 +438,47 @@ class Publish(Repository):
         (directory / "MoreCode-0.1.0-arm64.deb").unlink()
         self.assertIn("missing MoreCode-0.1.0-arm64.deb", self.release("publish", "v0.1.0", str(directory), ok=False))
         self.assertEqual(self.gh_calls(), [])
+
+
+class InstallNotes(unittest.TestCase):
+    """The install block under every GitHub Release's notes (see README.md, "Install")."""
+
+    NAME = re.compile(r"MoreCode-[^\s`)]+?\.(?:deb|AppImage)")
+
+    def text(self, version: str) -> str:
+        return release_module().install_notes(version)
+
+    def test_names_only_files_that_the_release_has(self):
+        for version in ("0.2.0", "1.0.0-rc.1", "0.2.0-nightly.20261211.2"):
+            named = set(self.NAME.findall(self.text(version)))
+            self.assertEqual(
+                named, {f"MoreCode-{version}-{end}" for end in ENDS}, version
+            )
+
+    def test_has_the_one_line_install_of_each_package_and_the_fuse_fallback(self):
+        text = self.text("0.2.0")
+        for line in (
+            "sudo apt install ./MoreCode-0.2.0-amd64.deb\n",
+            "chmod +x MoreCode-0.2.0-x86_64.AppImage && ./MoreCode-0.2.0-x86_64.AppImage\n",
+            "docker run -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:0.2.0\n",
+            "sha256sum -c SHA256SUMS --ignore-missing",
+            "--appimage-extract-and-run",
+            "fuse3",
+            "0.1.x has no\nupdater",
+        ):
+            self.assertIn(line, text)
+
+    def test_a_nightly_has_no_docker_image_to_name(self):
+        self.assertNotIn("docker", self.text("0.2.0-nightly.20261211").lower())
+
+    def test_links_the_readmes_install_section(self):
+        link = re.search(r"\]\((https://github\.com/anydagorg/morecode)#(\w+)\)", self.text("0.2.0"))
+        self.assertTrue(link, "no link to the README")
+        readme = (ROOT / "README.md").read_text()
+        self.assertRegex(readme, rf"(?m)^## {link[2].title()}$")
+        # What the block says without FUSE is in the README's section as well.
+        for command in ("--appimage-extract-and-run", "APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1", "fuse3"):
+            self.assertIn(command, readme)
 
 
 def release_module():
@@ -563,8 +609,10 @@ class NightlyPublish(Repository):
         self.assertEqual(
             self.notes(),
             f"A build of `develop` at `{sha}`. Not a release.\n\n"
-            "- chore: tidy (#3)\n- feat(ui): add a screen (#2)\n",
+            "- chore: tidy (#3)\n- feat(ui): add a screen (#2)\n\n"
+            + release_module().install_notes(self.VERSION),
         )
+        self.assertNotIn("docker", self.notes())
 
     def test_notes_start_after_the_previous_nightly_and_stop_at_the_target(self):
         self.git("tag", "0.2.0-nightly.20261211", "HEAD~1")
@@ -573,11 +621,14 @@ class NightlyPublish(Repository):
         self.commit("feat: after the build (#5)")
         self.publish(self.VERSION, target)
         self.assertIn(f"--target {target} ", self.gh_calls()[0])
-        self.assertEqual(
+        self.assertTrue(
+            self.notes().startswith(
+                f"A build of `develop` at `{target}`. Not a release.\n\n"
+                "- fix: late (#4)\n- chore: tidy (#3)\n\n## Install\n"
+            ),
             self.notes(),
-            f"A build of `develop` at `{target}`. Not a release.\n\n"
-            "- fix: late (#4)\n- chore: tidy (#3)\n",
         )
+        self.assertNotIn("feat: after the build", self.notes())
 
     def test_refuses_another_kind_of_version_a_tag_that_exists_and_a_missing_package(self):
         for version in ("v0.2.0", "0.2.0", "0.2.0-rc.1", f"v{self.VERSION}", "0.2.0-nightly.today"):
