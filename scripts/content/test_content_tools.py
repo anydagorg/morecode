@@ -3,10 +3,16 @@
 runtime/python/bin/python3 -I -B scripts/content/test_content_tools.py
 """
 
+import json
+import os
+import shutil
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -97,6 +103,155 @@ class Collect(unittest.TestCase):
         self.assertEqual(build_cases.spread([1, 2], 5), [1, 2])
 
 
+CONTENT = Path(__file__).resolve().parent
+JUDGE_DRIVER = CONTENT.parents[1] / "crates/morecode-judge/src/check/driver.py"
+
+
+def fixture(root: Path, meta: str, reference: str, recipe_source: str, check: str = "") -> Path:
+    """A pack "fixture" with the one problem "demo" and its recipe, under `root`."""
+    problem = root / "fixture/problems/demo"
+    problem.mkdir(parents=True)
+    (problem / "meta.toml").write_text(meta)
+    (problem / "reference.py").write_text(reference)
+    if check:
+        (problem / "check.py").write_text(check)
+    (root / "content/fixture").mkdir(parents=True)
+    (root / "content/fixture/demo.py").write_text(recipe_source)
+    return root / "fixture"
+
+
+def build_fixture(pack: Path, record: dict | None = None) -> str:
+    """build_cases.build on a fixture, with no upstream source but `record`."""
+    records = {"demo": record} if record else {}
+    with (
+        mock.patch.object(common, "RECIPES", pack.parent / "content"),
+        mock.patch.object(common, "lcd", lambda: records),
+        mock.patch.object(common, "neetcode_site", dict),
+        mock.patch.object(common, "openleetcode_dirs", dict),
+    ):
+        return build_cases.build(pack, "demo", sandbox=False)
+
+
+def stored(pack: Path) -> list[bytes]:
+    return [p.read_bytes() for p in sorted((pack / "problems/demo/tests").glob("*.json"))]
+
+
+class Builds(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def test_agreement_of_the_drafted_from_solution_alone_fails_the_build(self):
+        meta = (
+            'examples = [1]\n[signature]\nmethod = "f"\nreturns = "int"\n'
+            'params = [{ name = "x", type = "int" }]\n'
+        )
+        source = "class Solution:\n    def f(self, x):\n        return x\n"
+        text = "EXAMPLES = [[1]]\ndef valid(x):\n    return True\ndef large(rng):\n    yield [9]\n"
+        record = {"completion": source, "test": "", "problem_description": ""}
+        pack = fixture(self.root, meta, source, text)
+        with self.assertRaisesRegex(build_cases.BuildError, "add an ALTERNATIVE"):
+            build_fixture(pack, record)
+        self.assertEqual(stored(pack), [])
+
+        with (self.root / "content/fixture/demo.py").open("a") as f:
+            f.write(f"ALTERNATIVE = {source!r}\n")
+        self.assertIn("agreed: lcd, alternative", build_fixture(pack, record))
+
+    def test_two_builds_write_the_same_files_when_set_order_shows(self):
+        meta = (
+            'examples = [1]\n[signature]\nmethod = "f"\nreturns = "list[str]"\n'
+            'params = [{ name = "words", type = "list[str]" }]\n'
+            '[checker]\nkind = "unordered"\n'
+        )
+        source = "class Solution:\n    def f(self, words):\n        return list(set(words))\n"
+        text = (
+            "WORDS = [f'w{i}' for i in range(30)]\n"
+            "EXAMPLES = [[WORDS]]\n"
+            "SOURCES = {'lcd': None}\n"
+            f"ALTERNATIVE = {source!r}\n"
+            "def valid(words):\n    return True\n"
+            "def large(rng):\n    yield [list({w + '!' for w in WORDS})]\n"
+        )
+        pack = fixture(self.root, meta, source, text)
+        # The builder as it is started, but for the upstream sources, which need the network.
+        driver = self.root / "driver.py"
+        driver.write_text(
+            "import sys\n"
+            f"sys.path.insert(0, {str(CONTENT)!r})\n"
+            "from pathlib import Path\n"
+            "import build_cases, common\n"
+            f"common.RECIPES = Path({str(self.root / 'content')!r})\n"
+            "common.neetcode_site = dict\n"
+            "common.openleetcode_dirs = dict\n"
+            "sys.exit(build_cases.main())\n"
+        )
+        builds = []
+        for seed in ("1", "2"):
+            command = [sys.executable, "-I", "-B", str(driver), str(pack), "demo", "--no-sandbox"]
+            env = os.environ | {"PYTHONHASHSEED": seed}
+            done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=300)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            builds.append(stored(pack))
+        self.assertEqual(len(builds[0]), 2)
+        self.assertEqual(builds[0], builds[1])
+
+    def test_a_custom_expected_is_what_the_judge_derives(self):
+        meta = (
+            'examples = [1]\n[signature]\nmethod = "f"\nreturns = "int"\n'
+            'params = [{ name = "nums", type = "list[int]" }]\n'
+            '[checker]\nkind = "custom"\n'
+        )
+        source = (
+            "class Solution:\n"
+            "    def f(self, nums):\n"
+            "        kept = sorted(set(nums))\n"
+            "        nums[: len(kept)] = kept\n"
+            "        return len(kept)\n"
+        )
+        # Only right with the arguments in the judge's order, and a tuple is stored as a list.
+        check = (
+            "def expected(args, after, returned):\n"
+            "    return tuple(after[0][:returned])\n"
+            "def check(args, after, returned, expected):\n"
+            "    return None if after[0][:returned] == expected else 'wrong'\n"
+        )
+        text = (
+            "EXAMPLES = [[[1, 1, 2]]]\n"
+            "SOURCES = {'lcd': None}\n"
+            f"ALTERNATIVE = {source!r}\n"
+            "def valid(nums):\n    return True\n"
+            "def large(rng):\n    yield [[5, 5]]\n"
+        )
+        pack = fixture(self.root, meta, source, text, check)
+        build_fixture(pack)
+
+        judge = self.root / "judge"
+        judge.mkdir()
+        shutil.copy(JUDGE_DRIVER, judge / "driver.py")
+        (judge / "check.py").write_text(check)
+        request = {"args": [[1, 1, 2]], "after": [[1, 2, 2]], "returned": 2}
+        # The driver answers on file descriptor 3.
+        command = ["sh", "-c", 'exec "$@" 3>&1 1>&2', "sh", sys.executable, "-I", "-B"]
+        done = subprocess.run(
+            [*command, str(judge / "driver.py"), "expected"],
+            input=json.dumps(request),
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        derived = json.loads(done.stdout)["value"]
+        self.assertEqual(derived, [1, 2])
+        self.assertEqual(json.loads(stored(pack)[0])["expected"], derived)
+
+    def test_a_recipe_with_an_expected_of_its_own_is_refused(self):
+        path = self.root / "demo.py"
+        path.write_text("EXAMPLES = []\nvalid = large = expected = print\n")
+        with self.assertRaisesRegex(build_cases.BuildError, "check.py"):
+            build_cases.load_recipe(path)
+
+
 class CrossCheck(unittest.TestCase):
     meta = {"signature": {"params": [{"name": "nums", "type": "list[int]"}]}}
 
@@ -120,6 +275,22 @@ class CrossCheck(unittest.TestCase):
         )
         self.assertEqual((agreed, len(errors)), ([], 1))
         self.assertIn("ALTERNATIVE", errors[0])
+
+    def test_agreement_must_come_from_more_than_the_drafted_from_solution(self):
+        ok = [{"output": 1}]
+        for name in ("neetcode", "openleetcode", "alternative"):
+            results = {"lcd": ok, name: ok}
+            _, errors = build_cases.cross_check(self.meta, recipe(), None, [[[1]]], [1], results)
+            self.assertEqual(errors, [], name)
+        for skip, results in (
+            ({}, {"lcd": ok}),
+            ({"neetcode": "why"}, {"lcd": ok, "neetcode": ok}),
+        ):
+            agreed, errors = build_cases.cross_check(
+                self.meta, recipe(SKIP=skip), None, [[[1]]], [1], results
+            )
+            self.assertEqual(agreed, ["lcd"])
+            self.assertIn("add an ALTERNATIVE", errors[0])
 
     def test_checkers_apply(self):
         meta = {
@@ -247,9 +418,9 @@ class DesignRoundTripAndNodes(unittest.TestCase):
         got = build_cases.run(source, self.round_trip, [[["a"]]], sandbox=False)
         self.assertEqual(got[0]["output"], [])
         with self.assertRaisesRegex(build_cases.BuildError, "did not give it back"):
-            build_cases.expected_of(self.round_trip, recipe(), [["a"]], got[0])
+            build_cases.expected_of(self.round_trip, {}, [["a"]], got[0])
         right = {"output": ["a"], "after": None}
-        self.assertEqual(build_cases.expected_of(self.round_trip, recipe(), [["a"]], right), ["a"])
+        self.assertEqual(build_cases.expected_of(self.round_trip, {}, [["a"]], right), ["a"])
 
     def test_node_identity_runs_as_in_the_judge(self):
         meta = self.method("TreeNode in root", ("root", "TreeNode"), ("p", "TreeNode in root"))

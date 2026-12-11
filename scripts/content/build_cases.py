@@ -11,20 +11,23 @@ For each problem with a recipe, content/<pack>/<slug>.py:
    an earlier one are dropped, and openleetcode's and LeetCodeDataset's together are capped at
    LIMIT (default 40), spread over their sizes.
 2. Expected values come from the problem's reference.py: the return value, the named argument
-   after the call for `in-place`, or the recipe's expected() for `custom`.
+   after the call for `in-place`, or what check.py's expected() makes of the call for `custom`.
 3. Every case is cross-checked against the independent solutions: LeetCodeDataset's,
    NeetCode's, openleetcode's and the recipe's ALTERNATIVE, under the problem's checker. One that
-   disagrees fails the build unless the recipe's SKIP names it with a reason; at least one must
-   run and agree on every case. Upstream code runs inside bubblewrap with no network.
+   disagrees fails the build unless the recipe's SKIP names it with a reason; at least one other
+   than LeetCodeDataset's, which reference.py is drafted from, must agree on every case. Upstream
+   code runs inside bubblewrap with no network.
 4. The statement must not share a run of STATEMENT_RUN words with LeetCode's.
 
-Re-running writes the same files. Nothing here runs at app run time.
+Re-running writes the same files: the builder and the solutions run with PYTHONHASHSEED=0.
+Nothing here runs at app run time.
 """
 
 import argparse
 import copy
 import importlib.util
 import json
+import os
 import random
 import re
 import shutil
@@ -42,6 +45,8 @@ RUNNER = Path(__file__).resolve().parent / "runner.py"
 LIMIT = 40
 MAX_CASE_BYTES = 128 * 1024
 STATEMENT_RUN = 10
+# The upstream solution scaffold.py drafts reference.py from, so its agreement alone proves nothing.
+DRAFTED_FROM = "lcd"
 
 
 class BuildError(Exception):
@@ -63,6 +68,8 @@ def load_recipe(path: Path):
     for name in ("EXAMPLES", "valid", "large"):
         if not hasattr(module, name):
             raise BuildError(f"{path.name}: the recipe has no {name}")
+    if hasattr(module, "expected"):
+        raise BuildError(f"{path.name}: expected() belongs in the problem's check.py")
     return module
 
 
@@ -153,7 +160,8 @@ def run(
         "after": meta.get("checker", {}).get("kind") in ("in-place", "custom"),
         "harness": common.harness_spec(meta),
     }
-    command = [python(), "-I", "-B", str(RUNNER)]
+    # Not -I: it would ignore the hash seed.
+    command = [python(), "-P", "-s", "-B", str(RUNNER)]
     if sandbox:
         if not shutil.which("bwrap"):
             raise BuildError("bubblewrap (bwrap) is needed to run upstream code; or --no-sandbox")
@@ -164,7 +172,12 @@ def run(
         ] + command  # fmt: skip
     try:
         done = subprocess.run(
-            command, input=json.dumps(job), capture_output=True, text=True, timeout=timeout
+            command,
+            input=json.dumps(job),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=common.pinned_env(),
         )
     except subprocess.TimeoutExpired as error:
         raise BuildError(f"did not finish in {timeout} s") from error
@@ -174,7 +187,8 @@ def run(
     return [json.loads(line) for line in lines]
 
 
-def expected_of(meta: dict, recipe, args: list, result: dict):
+def expected_of(meta: dict, script: dict, args: list, result: dict):
+    """A case's `expected` from the reference's call. `script` is check.py's namespace."""
     checker = meta.get("checker", {})
     if "error" in result:
         raise BuildError(f"reference.py on {args!r:.100}: {result['error']}")
@@ -186,8 +200,13 @@ def expected_of(meta: dict, recipe, args: list, result: dict):
     if checker.get("kind") == "in-place":
         names = [p["name"] for p in meta["signature"]["params"]]
         return result["after"][names.index(checker["arg"])]
-    if checker.get("kind") == "custom" and hasattr(recipe, "expected"):
-        return recipe.expected(copy.deepcopy(args), result["output"], result["after"])
+    if checker.get("kind") == "custom" and "expected" in script:
+        # As the judge's check/driver.py calls it, and as strict JSON, which a case holds.
+        call = copy.deepcopy((args, result["after"], result["output"]))
+        try:
+            return json.loads(json.dumps(script["expected"](*call), allow_nan=False))
+        except Exception as error:
+            raise BuildError(f"check.py's expected() on {args!r:.100}: {error!r}") from error
     return result["output"]
 
 
@@ -228,8 +247,11 @@ def cross_check(meta, recipe, check, inputs, expected, results: dict[str, list[d
             errors.append(f"{name} disagrees on {len(wrong)} of {len(inputs)} cases: {shown}")
         else:
             agreed.append(name)
-    if not agreed and not errors:
-        errors.append("no independent solution: add an ALTERNATIVE to the recipe")
+    if not errors and not any(name != DRAFTED_FROM for name in agreed):
+        errors.append(
+            "no solution independent of reference.py agreed (it is drafted from "
+            "LeetCodeDataset's): add an ALTERNATIVE to the recipe"
+        )
     return agreed, errors
 
 
@@ -305,12 +327,14 @@ def build(pack: Path, slug: str, sandbox: bool) -> str:
     inputs = [args for _, args in collected.inputs]
 
     reference = run((problem / "reference.py").read_text(), meta, inputs, sandbox)
-    expected = [expected_of(meta, recipe, a, r) for a, r in zip(inputs, reference)]
+    custom = meta.get("checker", {}).get("kind") == "custom"
+    script: dict = {}
+    if custom:
+        exec((problem / "check.py").read_text(), script)
+    expected = [expected_of(meta, script, a, r) for a, r in zip(inputs, reference)]
     check = None
-    if meta.get("checker", {}).get("kind") == "custom":
-        namespace: dict = {}
-        exec((problem / "check.py").read_text(), namespace)
-        check = namespace["check"]
+    if custom:
+        check = script["check"]
         for n, (args, want, got) in enumerate(zip(inputs, expected, reference), 1):
             if (why := agrees(meta, check, args, want, got)) is not None:
                 raise BuildError(f"reference.py fails its own check.py on case {n}: {why}")
@@ -355,7 +379,16 @@ def build(pack: Path, slug: str, sandbox: bool) -> str:
     return f"{len(cases)} cases ({made}); {dropped}; agreed: {', '.join(agreed)}{note}"
 
 
+def pin_hashing() -> None:
+    """Restarts the builder with a fixed hash seed: a recipe's large() or a check.py may iterate
+    a set too, and the seed is read only when Python starts."""
+    if sys.flags.hash_randomization:
+        command = [sys.executable, "-P", "-s", "-B", *sys.argv]
+        os.execve(sys.executable, command, common.pinned_env())
+
+
 def main() -> int:
+    pin_hashing()
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("pack", help="the pack's name, under packs/")
     parser.add_argument("slugs", nargs="*", help="problems to build (default: every recipe)")
