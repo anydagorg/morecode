@@ -13,7 +13,8 @@
 ## The shell
 
 The main process and one small preload, and the page has no Node. `src/main.ts` and
-`src/preload.cts` are the files that import Electron, and the rest is tested without it.
+`src/preload.cts` are the files that import Electron, and the rest is tested without it. The updater
+(wave 3) goes in `src/updates/`; its design is in [`updates.md`](updates.md).
 
 | File | What |
 |---|---|
