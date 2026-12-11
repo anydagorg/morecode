@@ -54,8 +54,9 @@ pub fn reference(store: &Store, slug: &str) -> Result<Option<ReferenceTime>> {
     Ok(value.and_then(|value| serde_json::from_str(&value).ok()))
 }
 
-/// Keep a calibration, in one transaction. Reference times of problems it does not have stay:
-/// each says what it was measured on, so a stale one is never used.
+/// Keep a calibration, in one transaction. It replaces everything measured before: reference
+/// times of problems it does not have are forgotten, so each is timed again when it is next
+/// needed.
 pub fn save(store: &Store, calibration: &Calibration) -> Result<()> {
     let machine = Calibration {
         problems: BTreeMap::new(),
@@ -74,7 +75,7 @@ pub fn save(store: &Store, calibration: &Calibration) -> Result<()> {
         .iter()
         .map(|(key, value)| (key.as_str(), value.as_str()))
         .collect();
-    store.set_settings(&values)
+    store.set_settings_replacing(REFERENCE_KEY_PREFIX, &values)
 }
 
 /// Keep one problem's reference time, measured since the last calibration.

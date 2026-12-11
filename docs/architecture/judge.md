@@ -11,8 +11,9 @@ resolution and calibration. It knows nothing of HTTP or SQLite.
   `/box` writable), cgroup v2 limits delegated with `systemd-run --user --scope`, and rlimits. It is
   detected at start-up and falls back to rlimits with a visible warning. In Docker the container is
   the sandbox and each run gets its own uid.
-- **D7.** A time limit is a multiple of the reference solution's time on this machine, which a
-  calibration run measures. Submit reports the median of three timed runs.
+- **D7.** A time limit is a multiple of the reference solution's time on this machine. A
+  calibration run measures the machine; each reference is timed when it is first needed. Submit
+  reports the median of three timed runs.
 - Results travel on file descriptor 3, never stdout, so user `print`s cannot forge them.
 
 ## The bundled runtime
@@ -918,7 +919,9 @@ blocks while it runs, one process at a time, in the sandbox:
    warm up and then five times. `benchmark_ns` is the median call time and `speed_factor` is
    `155 ms / benchmark_ns`: 1 on the development machine, 2 on one twice as fast. A wrong answer
    from it fails the calibration.
-2. **Each problem's reference solution**, on all its cases, three times. A `ReferenceTime` is the
+2. **The reference solution of each of `problems`**, on all its cases, three times. With no
+   problems it measures the machine alone, which is all that decides whether a calibration is
+   current. A `ReferenceTime` is the
    median `runtime_ns` (the calls alone, as a submission's is counted) and the median
    `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
    the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
@@ -926,9 +929,10 @@ blocks while it runs, one process at a time, in the sandbox:
 
 A reference that fails is listed in `Calibrated::failed` and the others go on; a cancel, or a
 failing benchmark, ends the whole with an error and nothing to store.
-`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem, for
-one added or changed since (a user's pack). On the development machine the benchmark and the 18
-starter problems take 4.5 s.
+`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem,
+which is how a server times one when a run first needs it ([`api.md`](api.md#calibration)). On the
+development machine the benchmark takes about 1 s, and with the 18 starter problems 4.5 s: that
+second part grows with the catalog, so a server does it only on request.
 
 **Pinned runs.** Each timed run is pinned to one CPU, going through `control.cores` (or, with none,
 the calling thread's own CPUs) in the same order every time. Cores differ in speed: on the
