@@ -1,0 +1,11 @@
+title = "Valid Palindrome"
+difficulty = "Easy"
+topics = ["Two Pointers"]
+video = "https://www.youtube.com/watch?v=jJXJ16kPFWg"
+
+[signature]
+method = "isPalindrome"
+returns = "bool"
+params = [
+  { name = "s", type = "str" },
+]

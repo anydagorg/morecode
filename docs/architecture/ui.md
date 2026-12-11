@@ -1,0 +1,291 @@
+# UI
+
+`ui/`: React screens, themes and the API client. It does not touch the disk or run Python.
+
+## Decisions
+
+- **D5.** CodeMirror 6 is the editor; ruff gives diagnostics, formatting and quick fixes.
+- **D10.** React, TypeScript and Vite, with AnyDag's theme format (`themes/<name>/theme.json`) and its
+  Paper and Paper dark themes. Inter and Fira Code. Lucide icons at 1.8 stroke.
+- **D11.** Wave 1 includes hints, the solution article, the timer, stars, and the submissions history
+  as a tab in the workspace.
+- No colour literal in `ui/src` outside the theme files: use the `--mc-*` variables.
+- Offline: fonts and assets are bundled. Videos are links shown with their title.
+
+## Layout
+
+| Path | What it holds |
+|---|---|
+| `src/main.tsx` | Fonts, styles, the first theme, the hash router |
+| `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
+| `src/shell/` | The top bar, the error boundary, the loading, empty and error states, `useLoad` |
+| `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
+| `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
+| `src/theme/` | The theme loader and `ThemeProvider` |
+| `codegen/` | The type generator, a package of its own |
+| `scripts/` | The colour check, and tests that read files from outside `src/` |
+
+## Shell and screens
+
+The routes are in the URL hash (`#/problems`, `#/roadmap/<id>`, `#/wiki/<slug>`,
+`#/workspace/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
+`morecode://` without the server knowing any of them, and asset paths are relative.
+
+A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
+shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
+`useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
+what it returns (`Loading`, `ErrorState`, `EmptyState`).
+
+## Problems
+
+`screens/Problems.tsx` with its parts in `screens/problems/`. It asks `GET /api/problems` once, with
+no filter (and `GET /api/sets` for the [set picker](#problem-sets)), and filters in the page, so a
+keystroke needs no request. `problems/filters.ts` repeats the
+[server's search](catalog.md#search) rules, text included: change them together.
+
+- **Filters** are in the hash, named like the route's parameters
+  (`#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`),
+  and written with `replace`, so typing adds no history entry and Back from the workspace restores them.
+  The Problems link in the top bar clears them.
+- **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
+  included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
+  wrap.
+- **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
+  problem; a refused one goes back to what the server last confirmed, with a message.
+- **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
+  first goes back to the search); Enter opens the focused row, or the first one from the search.
+- A click anywhere else on a row opens `#/workspace/<slug>`.
+
+## Problem sets
+
+The packs' sets, which are read-only (`pack` names the pack), and your lists (`pack` is null).
+`problems/sets.ts` holds the requests: writes go one after the other, and a read waits for the writes
+before it.
+
+- **Picker.** "All problems", the bundled sets, then your lists; the choice is the `set` parameter of
+  the hash. A picked set is read with `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows
+  its problems in its order, with its sections as title rows. The other filters apply inside it
+  (`inSet` in `filters.ts`), and "Clear filters" keeps it.
+- **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set.
+  One of your lists also has Rename and Delete (which asks first), and lists the problems no pack has
+  now, to take out. A bundled set offers no edit controls.
+- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the workspace's header: a
+  checkbox for each of your lists and "New list…". The list of sets does not say what each holds,
+  so it reads each of yours. It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past
+  either end and a click or scroll elsewhere close it.
+- **Reorder** (your lists only): drag a row, use its up and down buttons, or press Alt+Up and
+  Alt+Down anywhere on it. With other filters on, a move goes past the next problem shown. The move
+  shows at once (`moved` repeats the server's rule), then the set is read again, so a refused one
+  goes back.
+- **New list** is beside the picker, and shows the new list.
+
+## Roadmap
+
+`#/roadmap/<id>`, or the first roadmap of `GET /api/roadmaps` without an id: `screens/Roadmap.tsx`
+with its parts in `screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time the screen is
+opened, as no event announces a change of progress.
+
+- **Graph** (`Graph.tsx`), SVG: a node for each topic with its name and a bar of the share solved, a
+  done topic in the success colour, a line from each prerequisite. It is drawn in pixels and never
+  scaled: larger than its area, it scrolls there, and the page does not scroll sideways.
+- **Layout** (`layout.ts`, from the server's [layers and positions](catalog.md#roadmaps)): a layer is
+  a centred row. Four boxes fit beside the panel in the app's smallest window (800 px). A line bends
+  only between rows, and one that skips a layer crosses it in a free space between boxes; a property
+  test holds that no line runs through a box.
+- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from the workspace
+  restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
+  position, and Enter selects.
+- **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
+  status and difficulty (each opens the workspace; Up and Down move between them), **Related
+  reading** and **Show in Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the
+  graph.
+- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, and is left out
+  where there are none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
+  fails, the roadmap is shown without it.
+
+Nothing is locked: every topic can be opened.
+
+## Workspace
+
+`#/workspace/<slug>`: `screens/Workspace.tsx` with its parts in `screens/workspace/`. It loads the
+problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/drafts/{slug}`,
+`/api/problems/{slug}/time`); a failure is an error state with Try again.
+
+- **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
+  move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
+  scrolls.
+- **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
+  [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept.
+  Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its `wiki`),
+  where there are any.
+- **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
+  whether written in the text or one of the [pack's](content.md#images), found by its path in the
+  problem's `images`. An image online is a link, any other shows its alternative text. A
+  [`wiki:` link](#wiki) opens that page in the app, and web links open outside it; any other link
+  does nothing, as the hash holds the app's route. The video is a link with the problem's title, and
+  plain text while the browser says it is offline.
+- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
+  [Add to list](#problem-sets), the save state, the timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
+  [console](#the-console) is under the editor.
+- **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
+  Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
+  300 lines under 16 ms.
+- **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
+  (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
+  from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
+
+### Run and Submit
+
+**Run** (Ctrl/Cmd+Enter) is `POST /api/runs`, **Submit** (Ctrl/Cmd+Shift+Enter) is
+`POST /api/submissions`, both with the editor's code. The shortcuts are caught on the window before
+the editor sees them, as CodeMirror would add a line. The run is followed with
+`GET /api/runs/{id}/events` ([api.md](api.md#events)).
+
+`runs.ts` keeps one `RunSession` for each problem for as long as the page lives, so leaving the
+problem neither stops the run nor loses its answer. Its `apply` is the whole state machine: `starting`,
+`queued` (with the place in the queue, from 1), `running`, `finished`. Two ways out of it:
+
+- `refused`: the run was never queued, or the server no longer has it. **Try again** runs the code
+  as it is then.
+- `lost`: the stream broke or ended before `finished` (an outage; the desktop app answers
+  `server_unreachable`). **Reconnect** reads it again from the first event, which `apply` takes
+  without repeating a case.
+
+While a run is under way Run and Submit are off, and **Cancel run** (`DELETE /api/runs/{id}`) is
+beside its progress. Pressed before the server has answered with an id, it is sent when it does.
+
+### The console
+
+`Console.tsx` is folded away until a run, with two views:
+
+- **Result:** the verdict, the cases passed, runtime and memory ("< 0.1 MB" for what the judge
+  counts as next to nothing), an accepted Submit's `ref_ratio` ("1.2× the reference"), a syntax or load error, anything printed outside the cases, and a tab
+  for each case (the first failing one is open). A case (`CaseView.tsx`) shows its input, output,
+  expected value, stdout, stderr and traceback; a wrong answer's message only where the two values
+  do not explain it (a custom checker, or no expected value), as the CLI does. **Diff** compares the
+  expected value with the output, one element to a line (`diff.ts`).
+- **Test cases** (`CasesEditor.tsx`): add, edit and delete the user's cases, one JSON value for each
+  parameter. There is no route to change a case, so an edit adds the new one and deletes the old one:
+  it moves to the end of the list.
+
+**Keep as test case** on a failing case that is not already one of the user's is
+`POST /api/problems/{slug}/cases` with `{submission, index}`, or with the values for a run that is
+not in the history. The next Run includes it. `customCases.ts` holds the list for the console and the
+Submissions tab.
+
+### The Submissions tab
+
+`Submissions.tsx` reads `GET /api/submissions?slug=` each time the tab is shown and when a run ends:
+the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when. Opening one
+(`GET /api/submissions/{id}`) shows a read-only line diff from its code to the draft as it is now,
+its error where no case ran, and its failing cases, which can be kept. Under the list, two bars
+compare the fastest accepted Submit with the reference solution on this machine (`ref_ratio`).
+
+### The draft is never dropped
+
+`drafts.ts` keeps one `DraftSaver` for each problem for as long as the page lives:
+
+- A change is sent 500 ms after the typing stops, one request at a time, and at once when the window
+  is hidden, the problem is left or the page closes.
+- A failed save is sent again after 1, 2, 4, then every 8 s, whether or not the problem is still on
+  screen; the header says "Not saved" with **Retry now**. A refusal that would only be repeated
+  (such as `too_large`) waits for the next edit.
+- What the server does not have yet is also kept in `localStorage` (`morecode.draft.<slug>`), for a
+  window closed before it could be sent. At the next visit it wins over the server's draft, unless
+  that draft was changed since by another client (the CLI, MCP). In the desktop app the page's origin
+  is always `morecode://app`; a browser on another port does not see it, and has only the request
+  sent as the page closed.
+- Reset is `DELETE /api/drafts/{slug}`, through the same queue. In the editor it can be undone.
+
+### The timer
+
+`Timer.tsx` counts while the problem is open and the window is visible (`visibilitychange`), and
+adds the seconds with `POST /api/problems/{slug}/time` every 10 s, when the window is hidden and when
+the problem is left. Seconds the server did not take go with the next send. A gap of more than 5 s
+between two ticks (the machine slept) is not counted.
+
+## Wiki
+
+`#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
+left and the open page on the right; below 760 px they take turns, and a page links back to **All
+pages**. The pages are read only.
+
+- **The list** (`WikiIndex.tsx`) is `GET /api/wiki`, asked once. A page is under each of its topics,
+  the topics by name, pages without one under "Other". The search filters in the page by the
+  [Problems](#problems) screen's rule (`nameMatcher` in `problems/filters.ts`), which is the
+  server's. Its keys are that screen's, but Up and Down are taken only from the search and the list,
+  as in a page they scroll it. The search text is kept while pages are read, not in the URL.
+- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#workspace) with its
+  `images`, the problems it walks through with their status (each opens the workspace), and the
+  pages that link to it. **Back** is there for the desktop app, which has no other button for it.
+- **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
+  `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
+  as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for
+  it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
+
+## Settings
+
+`screens/Settings.tsx` reads `GET /api/settings` and `GET /api/machine` together, so the limits are
+shown against the machine they apply to.
+
+- **Theme.** The cards are `system` and each folder in `themes/`. A pick applies at once and is saved
+  with `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal
+  is shown.
+- **Limits.** Workers and the memory budget are sliders whose ends are the machine's: workers from 1
+  to `cores`, the budget from `min_memory_budget_mb` to `max_memory_budget_mb`. A sentence says how
+  many runs at once and how much memory each gets. "Save limits" is off until a value changed, and
+  sends only the values that changed. A refusal from the server (422) is shown inline; nothing is
+  saved. The sliders cannot reach a value the server would refuse, but the server's check is the one
+  that counts (D8).
+- **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
+  sandbox level and its layers, with `report` under "Full report".
+- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from
+  `GET /api/machine`, or that the machine was never calibrated, with a warning when it is not
+  `current`. Recalibrate follows `POST /api/machine/calibration` with no body, which measures the
+  machine alone ([api.md](api.md#calibration)), shows each step and how it ended (that each problem
+  is timed on its next run, or, when it joined a calibration of every reference, how many were
+  timed and which were not), and reads the machine again. Leaving the screen stops reading; the
+  calibration goes on.
+
+Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
+
+## Themes
+
+The folders in the repository's `themes/` are bundled at build time; `paper` and `paper-dark` are
+AnyDag's files unchanged. `theme/vars.ts` flattens one onto `<html>` the way AnyDag does, as
+`--mc-*`: `color.successSoft` is `--mc-color-successSoft`, `ui.space.2` is `--mc-ui-space-2`, and
+the theme's own `var(--dag-…)` references are renamed. Components use only these variables.
+
+The choice is `system` (Paper or Paper dark, as the desktop is) or a theme's name. The shell takes it
+from `GET /api/settings`; a copy in `localStorage` avoids a flash on the next start. `useTheme()`
+gives `choice`, `theme` and `setChoice`, which changes the screen only: saving the setting is the
+caller's job.
+
+`scripts/check-colours.mjs`, part of `npm run lint`, rejects hex colours, colour functions and named
+colours in `src/`. A test rejects a `--mc-*` variable that some theme does not define.
+
+## API client
+
+`createApi()` gives `client` (openapi-fetch, typed by `schema.d.ts`) and `events(path, onEvent,
+signal, method)`, `method` being `GET` unless the route is posted; components get it from `useApi()`. `unwrap` turns a `{ code, message }` refusal into an
+`ApiError`. The UI holds no token: the server's cookie or Electron's protocol adds it.
+
+`events` reads server-sent events through `fetch` rather than `EventSource`, so the mock server can
+serve them and they work on a custom scheme. It does not reconnect: it resolves when the server
+closes the stream or the signal aborts, and rejects when the stream breaks.
+
+`npm run gen:api` regenerates `schema.d.ts` from `docs/api/openapi.json`; the file is committed and a
+test fails when it is stale. `openapi-typescript` needs the TypeScript 5 compiler API, which
+TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile.
+
+`docs/api/openapi.json` is generated by the server ([`api.md`](api.md#one-declaration)).
+`src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
+`createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it. It has one
+bundled set, a Blind 75 of its three problems, and keeps your lists until the page is reloaded. A
+build leaves it out.
+
+## Tests
+
+`npm run test` runs two groups, one after the other (`vite.config.ts`): every test file in parallel,
+then the `*.timing.test.tsx` files, one at a time. A test that holds a time budget measures the wall
+clock, so it goes in such a file: no other test file runs beside it.

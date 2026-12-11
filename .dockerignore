@@ -1,0 +1,16 @@
+# Only what the images are built from: nothing else of the checkout reaches the builder.
+*
+!Cargo.lock
+!Cargo.toml
+!LICENSE
+!crates
+!docker
+!packs
+!runtime.lock
+!rust-toolchain.toml
+!scripts/fetch-runtime.sh
+!themes
+!ui
+ui/node_modules
+ui/dist
+**/__pycache__

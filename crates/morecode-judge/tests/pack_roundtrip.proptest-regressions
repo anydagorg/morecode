@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc cc0510af5012a29b053c42956389a5544addab417e7100bc303e0ef9b9afa374 # shrinks to (ty, value) = (List(List(TreeNode)), List([List([TreeNode([Some(0), None])])]))

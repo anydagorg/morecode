@@ -1,0 +1,1 @@
+{"args": ["22"], "expected": ["aa", "ab", "ac", "ba", "bb", "bc", "ca", "cb", "cc"]}

@@ -2,7 +2,8 @@ target/
 node_modules/
 dist/
 out/
-runtime/
+/runtime
+/runtime-*/
 *.local
 .env
 .env.*
@@ -12,3 +13,6 @@ runtime/
 .dev-home/
 test-results/
 playwright-report/
+
+/.cache
+__pycache__/

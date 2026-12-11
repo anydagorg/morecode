@@ -1,0 +1,112 @@
+# The deep tier, every night and on demand: the hostile-solution corpus in every sandbox mode, and
+# every property test with many more cases on a random seed. Not a required check: `ci.yml` runs
+# the corpus in the full sandbox and the property tests with their own small counts.
+name: nightly
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # off the hour, when GitHub's queue is shorter
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: Cases for each property test
+        default: "10000"
+      seed:
+        description: Seed of a run to reproduce (empty for a random one)
+        default: ""
+  # A change to this workflow is tried before it reaches the night.
+  pull_request:
+    paths: [".github/workflows/nightly.yml"]
+
+concurrency:
+  group: nightly-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deep:
+    name: Deep run
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up the pinned Rust toolchain
+        run: rustup toolchain install # reads rust-toolchain.toml
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Cache the bundled runtime
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: runtime
+          key: runtime-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('runtime.lock', 'scripts/fetch-runtime.sh') }}
+
+      - name: Fetch the bundled runtime
+        run: scripts/fetch-runtime.sh
+
+      # As in ci.yml: every sandbox layer but the separate uid.
+      - name: Make the sandbox's layers available
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq bubblewrap
+          # Ubuntu 24.04 and later forbid unprivileged user namespaces through AppArmor.
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          # A systemd user manager for `systemd-run --user`, with cpu, memory and pids delegated.
+          sudo mkdir -p /etc/systemd/system/user@.service.d
+          printf '[Service]\nDelegate=cpu memory pids\n' |
+            sudo tee /etc/systemd/system/user@.service.d/delegate.conf >/dev/null
+          sudo systemctl daemon-reload
+          sudo loginctl enable-linger "$USER"
+          runtime="/run/user/$(id -u)"
+          for _ in $(seq 1 100); do [ -S "$runtime/systemd/private" ] && break; sleep 0.1; done
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+          echo "MORECODE_REQUIRE_SANDBOX=full" >> "$GITHUB_ENV"
+
+      - name: Run the hostile corpus in every sandbox mode
+        env:
+          MORECODE_HOSTILE: all
+        run: cargo test --locked -p morecode-judge --test hostile -- --nocapture
+
+      - name: Choose the seed
+        if: success() || failure()
+        env:
+          CASES: ${{ inputs.cases || '10000' }}
+          SEED: ${{ inputs.seed }}
+        run: |
+          seed="${SEED:-$(od -An -N4 -tu4 /dev/urandom | tr -d ' ')}"
+          {
+            echo "PROPTEST_CASES=$CASES"
+            echo "PROPTEST_RNG_SEED=$seed"
+            # Proptest allows 1,024 rejected inputs however many cases it is asked for, which a
+            # `prop_assume!` passes long before 10,000.
+            echo "PROPTEST_MAX_GLOBAL_REJECTS=$CASES"
+          } >> "$GITHUB_ENV"
+          echo "Property tests: $CASES cases, seed $seed" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Run the property tests
+        if: success() || failure()
+        run: cargo test --workspace --locked --no-fail-fast
+
+      - name: Say how to reproduce the failure
+        if: failure()
+        run: |
+          [ -n "${PROPTEST_RNG_SEED:-}" ] || exit 0
+          echo "::error::Reproduce with: PROPTEST_CASES=$PROPTEST_CASES PROPTEST_MAX_GLOBAL_REJECTS=$PROPTEST_CASES PROPTEST_RNG_SEED=$PROPTEST_RNG_SEED cargo test --workspace --locked --no-fail-fast" |
+            tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep the failing cases proptest saved
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: proptest-regressions
+          path: |
+            crates/**/*.proptest-regressions
+            crates/**/proptest-regressions/**
+          if-no-files-found: ignore

@@ -1,0 +1,11 @@
+title = "Jump Game II"
+difficulty = "Medium"
+topics = ["Greedy"]
+video = "https://www.youtube.com/watch?v=dJ7sWiOoK7g"
+
+[signature]
+method = "jump"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]

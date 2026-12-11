@@ -1,0 +1,15 @@
+title = "Clone Graph"
+difficulty = "Medium"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=mQeF6bN8hMk"
+
+[signature]
+method = "cloneGraph"
+returns = "GraphNode"
+params = [
+  { name = "node", type = "GraphNode" },
+]
+
+# A copy may list each node's neighbours in any order.
+[checker]
+kind = "custom"

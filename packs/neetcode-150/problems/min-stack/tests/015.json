@@ -1,0 +1,1 @@
+{"args": [[["push", 2], ["push", -2], ["top"], ["push", 2], ["pop"], ["top"], ["getMin"], ["getMin"], ["push", -1], ["getMin"], ["getMin"], ["pop"], ["push", -3], ["top"], ["pop"], ["top"], ["push", 2], ["getMin"], ["pop"], ["top"]]], "expected": [null, null, -2, null, null, -2, -2, -2, null, -2, -2, null, null, -3, null, -2, null, -2, null, -2]}

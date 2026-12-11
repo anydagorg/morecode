@@ -1,0 +1,160 @@
+/* The Roadmap screen. Colours come from the theme, as everywhere (see shell.css). */
+
+.mc-roadmap {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 30%, 340px);
+  /* One row, as high as the screen: the graph and the panel scroll, not the page. */
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+/* A graph larger than its area scrolls here, in both directions. */
+.mc-graph-view {
+  overflow: auto;
+}
+
+.mc-graph {
+  display: block;
+  margin: 0 auto;
+}
+
+.mc-edge {
+  fill: none;
+  stroke: var(--mc-color-muted);
+  stroke-width: var(--mc-metric-line-rule);
+}
+
+.mc-node {
+  cursor: pointer;
+}
+
+.mc-node-box {
+  fill: var(--mc-color-card);
+  stroke: var(--mc-color-outline);
+  stroke-width: var(--mc-metric-line-hair);
+}
+
+.mc-node-done .mc-node-box {
+  fill: var(--mc-color-successSoft);
+  stroke: var(--mc-color-success);
+}
+
+.mc-node[aria-current] .mc-node-box {
+  stroke: var(--mc-color-accent);
+  stroke-width: 2px;
+}
+
+.mc-node:not(.mc-node-done):hover .mc-node-box {
+  fill: var(--mc-color-paper100);
+}
+
+.mc-node text {
+  fill: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: var(--mc-ui-weight-strong);
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+.mc-node-track {
+  fill: var(--mc-color-paper200);
+}
+
+.mc-node-fill {
+  fill: var(--mc-color-success);
+}
+
+/* Positioned, so the rows' text for screen readers scrolls here and does not stretch the page. */
+.mc-topic {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-2);
+  overflow: auto;
+  padding: var(--mc-ui-space-3);
+  border-left: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  background: var(--mc-color-paper100);
+}
+
+.mc-topic h2 {
+  margin: 0;
+  font-size: var(--mc-ui-text-xl);
+  line-height: var(--mc-ui-leading-xl);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-topic h3 {
+  margin: 0;
+  font-size: var(--mc-ui-text-sm);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-topic p {
+  margin: 0;
+  color: var(--mc-color-slate);
+}
+
+.mc-topic ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-topic li {
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-topic li a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  min-height: var(--mc-ui-row-list);
+  padding: var(--mc-ui-space-1);
+  color: var(--mc-color-ink);
+  text-decoration: none;
+}
+
+.mc-topic li a:hover,
+.mc-topic li a:focus-visible {
+  background: var(--mc-color-card);
+}
+
+.mc-topic li svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+.mc-topic-title {
+  overflow-wrap: anywhere;
+}
+
+.mc-topic-show {
+  display: inline-flex;
+  flex: none;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  color: var(--mc-color-ink);
+  text-decoration: none;
+}
+
+.mc-topic-show .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+/* A browser narrower than the app's smallest window: the panel goes under the graph. */
+@media (max-width: 760px) {
+  .mc-roadmap {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+    height: auto;
+  }
+
+  .mc-topic {
+    border-top: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+    border-left: 0;
+  }
+}

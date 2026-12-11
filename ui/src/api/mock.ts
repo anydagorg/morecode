@@ -1,0 +1,907 @@
+/*
+ * The API without a server: a `fetch` for `createApi`, used by tests and by `npm run dev:mock`.
+ * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
+ */
+import type { Fetch, Schemas } from "./client";
+
+export type MockHandler = (
+  request: Request,
+  params: Record<string, string>,
+) => Response | Promise<Response>;
+
+export function json(body: unknown, status = 200): Response {
+  return Response.json(body, { status });
+}
+
+export function refuse(status: number, code: string, message: string): Response {
+  return json({ code, message } satisfies Schemas["Error"], status);
+}
+
+/** A finished event stream; each `data` is sent as JSON. */
+export function eventStream(events: readonly { event?: string; data: unknown }[]): Response {
+  const text = events
+    .map(
+      ({ event, data }) => `${event ? `event: ${event}\n` : ""}data: ${JSON.stringify(data)}\n\n`,
+    )
+    .join("");
+  return new Response(text, { headers: { "content-type": "text/event-stream" } });
+}
+
+function problems(): Schemas["ProblemSummary"][] {
+  return [
+    {
+      slug: "two-sum",
+      pack: "starter",
+      title: "Two Sum",
+      difficulty: "easy",
+      topics: ["Arrays & Hashing"],
+      status: "solved",
+      starred: false,
+      best_runtime_ns: 1_200_000,
+    },
+    {
+      slug: "longest-substring",
+      pack: "starter",
+      title: "Longest Substring Without Repeating Characters",
+      difficulty: "medium",
+      topics: ["Sliding Window"],
+      status: "attempted",
+      starred: true,
+      best_runtime_ns: null,
+    },
+    {
+      slug: "merge-k-sorted-lists",
+      pack: "starter",
+      title: "Merge k Sorted Lists",
+      difficulty: "hard",
+      topics: ["Linked List"],
+      status: "todo",
+      starred: false,
+      best_runtime_ns: null,
+    },
+  ];
+}
+
+function details(summary: Schemas["ProblemSummary"], method: string): Schemas["ProblemDetail"] {
+  return {
+    ...summary,
+    signature: {
+      class: "Solution",
+      method,
+      params: [{ name: "s", type: "str" }],
+      returns: "int",
+    },
+    design: null,
+    round_trip: null,
+    checker: { kind: "exact" },
+    limits: { time_factor: 3, memory_mb: 256 },
+    video: "https://example.org/videos/walkthrough",
+    statement: `Solve **${summary.title}**.\n\n## Constraints\n\n- \`0 <= len(s) <= 5 * 10^4\``,
+    hints: ["Think of a window.", "Slide it along."],
+    solution: "## Sliding window\n\nGrow the window one character at a time.",
+    starter: `class Solution:\n    def ${method}(self, s: str) -> int:\n        pass\n`,
+    examples: [
+      { number: 1, args: ["abcabcbb"], expected: 3 },
+      { number: 2, args: ["abba"], expected: 2 },
+    ],
+    images: {},
+    wiki: [],
+  };
+}
+
+/** A set as the mock keeps it: a pack's, which is read-only, or one of the user's. */
+export interface MockSet {
+  id: string;
+  /** Null for one of the user's. */
+  pack: string | null;
+  title: string;
+  description: string;
+  sections: { title: string | null; problems: string[] }[];
+}
+
+function sets(): MockSet[] {
+  return [
+    {
+      id: "blind-75",
+      pack: "starter",
+      title: "Blind 75",
+      description: "The 75 problems most interviews draw from.",
+      sections: [
+        { title: "Arrays & Hashing", problems: ["two-sum"] },
+        { title: "Linked List", problems: ["merge-k-sorted-lists"] },
+        { title: "Sliding Window", problems: ["longest-substring"] },
+      ],
+    },
+  ];
+}
+
+/** `GET /api/sets/{id}`: the set's problems with their progress, and what it adds up to. */
+function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["ProblemSet"] {
+  const tally = () => ({ total: 0, solved: 0 });
+  const counts: Schemas["SetCounts"] = {
+    total: 0,
+    solved: 0,
+    attempted: 0,
+    easy: tally(),
+    medium: tally(),
+    hard: tally(),
+  };
+  const missing: Schemas["MissingProblem"][] = [];
+  let position = 0;
+  const sections = set.sections.map(({ title, problems: slugs }) => {
+    const entries: Schemas["SetEntry"][] = [];
+    for (const slug of slugs) {
+      const problem = problems.find((p) => p.slug === slug);
+      if (problem) {
+        const solved = problem.status === "solved" ? 1 : 0;
+        counts.total += 1;
+        counts.solved += solved;
+        counts.attempted += problem.status === "attempted" ? 1 : 0;
+        counts[problem.difficulty].total += 1;
+        counts[problem.difficulty].solved += solved;
+        entries.push({ ...problem, position });
+      } else {
+        missing.push({ slug, position });
+      }
+      position += 1;
+    }
+    return { title, problems: entries };
+  });
+  const { id, pack, title, description } = set;
+  return { id, pack, title, description, counts, sections, missing };
+}
+
+/** The routes of the problem sets, refusing what the server refuses. */
+function setRoutes(data: {
+  problems: Schemas["ProblemSummary"][];
+  sets: MockSet[];
+}): [string, MockHandler][] {
+  let last = 0;
+  const forSet =
+    (answer: (set: MockSet, request: Request, slug: string) => Response | Promise<Response>) =>
+    (request: Request, { id = "", slug = "" }: Record<string, string>) => {
+      const set = data.sets.find((s) => s.id === id);
+      if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
+      return answer(set, request, slug);
+    };
+  /** A write: only to the user's, whose one section holds the problems. */
+  const forOwn = (
+    answer: (set: MockSet, slugs: string[], request: Request, slug: string) => Promise<Response>,
+  ) =>
+    forSet((set, request, slug) => {
+      const slugs = set.sections[0]?.problems;
+      if (set.pack !== null || !slugs) {
+        return refuse(422, "set_read_only", `\`${set.id}\` is a pack's set and is read-only`);
+      }
+      return answer(set, slugs, request, slug);
+    });
+  const view = (set: MockSet, status = 200) => json(viewSet(set, data.problems), status);
+  const untitled = () => refuse(422, "invalid_set", "a set needs a title");
+  const notInSet = (set: MockSet, slug: string) =>
+    refuse(404, "not_in_set", `the set \`${set.id}\` does not hold \`${slug}\``);
+
+  return [
+    [
+      "GET /api/sets",
+      () =>
+        json(
+          data.sets.map((set) => {
+            const { sections: _, missing: __, ...summary } = viewSet(set, data.problems);
+            return summary satisfies Schemas["SetSummary"];
+          }),
+        ),
+    ],
+    ["GET /api/sets/{id}", forSet((set) => view(set))],
+    [
+      "POST /api/sets",
+      async (request) => {
+        const { title, description = "" } = (await request.json()) as Schemas["NewSet"];
+        if (!title.trim()) return untitled();
+        last += 1;
+        const set: MockSet = {
+          id: `my-${last}`,
+          pack: null,
+          title: title.trim(),
+          description: description.trim(),
+          sections: [{ title: null, problems: [] }],
+        };
+        data.sets.push(set);
+        return view(set, 201);
+      },
+    ],
+    [
+      "PATCH /api/sets/{id}",
+      forOwn(async (set, _slugs, request) => {
+        const { title, description } = (await request.json()) as Schemas["SetUpdate"];
+        if (title != null && !title.trim()) return untitled();
+        if (title != null) set.title = title.trim();
+        if (description != null) set.description = description.trim();
+        return view(set);
+      }),
+    ],
+    [
+      "DELETE /api/sets/{id}",
+      forOwn(async (set) => {
+        data.sets.splice(data.sets.indexOf(set), 1);
+        return new Response(null, { status: 204 });
+      }),
+    ],
+    [
+      "PUT /api/sets/{id}/problems/{slug}",
+      forOwn(async (set, slugs, _request, slug) => {
+        if (!data.problems.some((p) => p.slug === slug)) {
+          return refuse(404, "unknown_problem", `there is no problem \`${slug}\``);
+        }
+        if (!slugs.includes(slug)) slugs.push(slug);
+        return view(set);
+      }),
+    ],
+    [
+      "PATCH /api/sets/{id}/problems/{slug}",
+      forOwn(async (set, slugs, request, slug) => {
+        const { position } = (await request.json()) as Schemas["SetMove"];
+        const from = slugs.indexOf(slug);
+        if (from < 0) return notInSet(set, slug);
+        slugs.splice(position, 0, ...slugs.splice(from, 1));
+        return view(set);
+      }),
+    ],
+    [
+      "DELETE /api/sets/{id}/problems/{slug}",
+      forOwn(async (set, slugs, _request, slug) => {
+        const from = slugs.indexOf(slug);
+        if (from < 0) return notInSet(set, slug);
+        slugs.splice(from, 1);
+        return view(set);
+      }),
+    ],
+  ];
+}
+
+/** `packs/neetcode-150/roadmaps/neetcode.toml`: each topic, then the ones it comes after. */
+const NEETCODE: readonly (readonly [string, ...string[]])[] = [
+  ["Arrays & Hashing"],
+  ["Two Pointers", "Arrays & Hashing"],
+  ["Stack", "Arrays & Hashing"],
+  ["Binary Search", "Two Pointers"],
+  ["Sliding Window", "Two Pointers"],
+  ["Linked List", "Two Pointers"],
+  ["Trees", "Binary Search", "Linked List"],
+  ["Tries", "Trees"],
+  ["Heap / Priority Queue", "Trees"],
+  ["Backtracking", "Trees"],
+  ["Intervals", "Heap / Priority Queue"],
+  ["Greedy", "Heap / Priority Queue"],
+  ["Advanced Graphs", "Heap / Priority Queue", "Graphs"],
+  ["Graphs", "Backtracking"],
+  ["1-D Dynamic Programming", "Backtracking"],
+  ["2-D Dynamic Programming", "Graphs", "1-D Dynamic Programming"],
+  ["Bit Manipulation", "1-D Dynamic Programming"],
+  ["Math & Geometry", "2-D Dynamic Programming", "Bit Manipulation"],
+];
+
+const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
+  id: "neetcode",
+  pack: "neetcode-150",
+  title: "NeetCode Roadmap",
+  description: "The topics of the NeetCode roadmap, each after the ones it builds on.",
+};
+
+/** The roadmap laid out with the progress on `problems`, as the server does it. */
+function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadmap"] {
+  const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
+  /** The longest path to a topic from one with no prerequisites. */
+  const layerOf = (name: string): number =>
+    Math.max(0, ...(after.get(name) ?? []).map((before) => layerOf(before) + 1));
+  const layers = NEETCODE.map(([name]) => layerOf(name));
+  const topics = NEETCODE.map(([name], at): Schemas["RoadmapTopic"] => {
+    const of = problems.filter((problem) => problem.topics.includes(name));
+    const tally = (list: typeof of) => ({
+      total: list.length,
+      solved: list.filter(({ status }) => status === "solved").length,
+    });
+    const { total, solved } = tally(of);
+    const layer = layers[at] ?? 0;
+    return {
+      name,
+      layer,
+      position: layers.slice(0, at).filter((other) => other === layer).length,
+      total,
+      solved,
+      attempted: of.filter(({ status }) => status === "attempted").length,
+      by_difficulty: {
+        easy: tally(of.filter(({ difficulty }) => difficulty === "easy")),
+        medium: tally(of.filter(({ difficulty }) => difficulty === "medium")),
+        hard: tally(of.filter(({ difficulty }) => difficulty === "hard")),
+      },
+      done: total > 0 && solved === total,
+      problems: of.map(({ slug, title, difficulty, status }) => ({
+        slug,
+        title,
+        difficulty,
+        status,
+      })),
+    };
+  });
+  return {
+    ...ROADMAP,
+    topics: topics.sort((a, b) => a.layer - b.layer || a.position - b.position),
+    edges: NEETCODE.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
+  };
+}
+
+/** A wiki page as the mock keeps it; its problems and backlinks are worked out on request. */
+type MockPage = Schemas["WikiPageSummary"] & {
+  /** The slugs of the problems it walks through. */
+  problems: string[];
+  markdown: string;
+  images: Record<string, string>;
+};
+
+const ARROWS =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16'%3E%3Cpath d='M0 8l12-6v12zM120 8l-12-6v12z'/%3E%3C/svg%3E";
+
+function wikiPages(): MockPage[] {
+  return [
+    {
+      slug: "hash-map-lookup",
+      pack: "starter",
+      title: "Hash map lookup",
+      topics: ["Arrays & Hashing"],
+      problems: [],
+      markdown:
+        "Remember what you have seen in a `dict`.\n\nWhen the input is sorted, [two pointers](wiki:two-pointers#traps) need no extra memory.",
+      images: {},
+    },
+    {
+      slug: "sliding-window",
+      pack: "starter",
+      title: "Sliding window",
+      topics: ["Sliding Window"],
+      problems: ["longest-substring"],
+      markdown:
+        "Keep a window over the input and slide it.\n\n## When to reach for it\n\nThe answer is a run of neighbours. It is [two pointers](wiki:two-pointers) going the same way.\n\n## Traps\n\nShrink the window until it is valid again, not just once.",
+      images: {},
+    },
+    {
+      slug: "two-pointers",
+      pack: "starter",
+      title: "Two pointers",
+      topics: ["Two Pointers"],
+      problems: ["two-sum"],
+      markdown:
+        "Walk a sorted list from both ends.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
+      images: { "arrows.svg": ARROWS },
+    },
+  ];
+}
+
+const pageSummary = ({ slug, pack, title, topics }: MockPage): Schemas["WikiPageSummary"] => ({
+  slug,
+  pack,
+  title,
+  topics,
+});
+
+/** A pack case that is no example, so only a Submit tries it. */
+const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
+
+type Judged = Omit<Schemas["SubmissionCase"], "index" | "input" | "stderr" | "time_ns"> & {
+  input: unknown[];
+  stdout: string;
+};
+
+/**
+ * The judge, as far as the screens can tell: `return 3` answers 3 to every case, `raise` raises,
+ * a `def` without its colon does not compile, `pass` answers `None`, and anything else is right.
+ */
+function judge(
+  code: string,
+  cases: readonly { name: string; input: unknown[]; expected: unknown }[],
+  mode: Schemas["Mode"],
+): { cases: Judged[]; syntax: Schemas["SyntaxError"] | null } {
+  const lines = code.split("\n");
+  const bad = lines.findIndex((line) => /^\s*def [^:]*$/.test(line));
+  if (bad >= 0) {
+    const syntax = {
+      type: "SyntaxError",
+      line: bad + 1,
+      column: null,
+      message: "expected ':'",
+      text: lines[bad] ?? null,
+    };
+    return { cases: [], syntax };
+  }
+  const returned = /^\s*return (-?\d+)\s*$/m.exec(code)?.[1];
+  const raises = /^\s*raise\b/m.test(code);
+  const judged: Judged[] = [];
+  for (const { name, input, expected } of cases) {
+    const output = raises
+      ? null
+      : returned !== undefined
+        ? Number(returned)
+        : /^\s*pass\s*$/m.test(code)
+          ? null
+          : (expected ?? 0);
+    const verdict = raises
+      ? "runtime_error"
+      : expected === null || output === expected
+        ? "accepted"
+        : "wrong_answer";
+    judged.push({
+      name,
+      input,
+      expected,
+      output,
+      verdict,
+      stdout: code.includes("print(") ? "seen\n" : "",
+      message: raises
+        ? 'Traceback (most recent call last):\n  File "solution.py", line 3\nValueError'
+        : null,
+    });
+    if (mode === "submit" && verdict !== "accepted") break;
+  }
+  return { cases: judged, syntax: null };
+}
+
+/** What ruff says about the one mistake the mock knows: an import that is never used. */
+function lint(code: string): Schemas["Lint"] {
+  const diagnostics: Schemas["Diagnostic"][] = [];
+  for (const found of code.matchAll(/^import (\w+)\n?/gm)) {
+    const [line, name = ""] = found;
+    if (new RegExp(`\\b${name}\\b`).test(code.replace(line, ""))) continue;
+    const from = found.index + "import ".length;
+    diagnostics.push({
+      code: "F401",
+      message: `\`${name}\` imported but unused`,
+      span: { from, to: from + name.length },
+      fix: {
+        message: `Remove unused import: \`${name}\``,
+        applicability: "safe",
+        edits: [{ span: { from: found.index, to: found.index + line.length }, insert: "" }],
+      },
+    });
+  }
+  return { diagnostics };
+}
+
+/** A machine with 8 cores and 16 GB, the limits the server would report for it. */
+function machine(): Schemas["Machine"] {
+  return {
+    cores: 8,
+    memory_mb: 16384,
+    cpu_limited_by_cgroup: false,
+    memory_limited_by_cgroup: false,
+    min_memory_budget_mb: 256,
+    max_memory_budget_mb: 12288,
+    workers: 4,
+    memory_budget_mb: 2048,
+    load: { used_workers: 0, reserved_mb: 0, queued: 0, running: 0 },
+    calibration: {
+      speed_factor: 1.25,
+      calibrated_at: Date.UTC(2026, 11, 1, 9, 30),
+      current: true,
+    },
+    sandbox: {
+      level: "full",
+      report: "bubblewrap: available\ncgroup v2: available\nrlimits: available",
+      layers: [
+        { name: "bubblewrap", available: true, detail: "new user, PID and network namespaces" },
+        { name: "cgroup v2", available: true, detail: "CPU and memory limits" },
+        { name: "rlimits", available: true, detail: "file and process limits" },
+      ],
+    },
+  };
+}
+
+/** `POST /api/machine/calibration`: a calibration that has already run when the stream is read. */
+function calibrate(data: { machine: Schemas["Machine"] }): Response {
+  const speed_factor = 1.5;
+  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true };
+  const events: Schemas["CalibrationEvent"][] = [
+    { event: "queued" },
+    { event: "progress", done: 0, total: 1, slug: null },
+    {
+      event: "finished",
+      outcome: "calibrated",
+      speed_factor,
+      timed: 0,
+      failed: [],
+      error: null,
+    },
+  ];
+  return eventStream(events.map((event) => ({ event: event.event, data: event })));
+}
+
+/** `PATCH /api/settings` as the server answers it: the same refusals for the same values. */
+function updateSettings(
+  data: { settings: Schemas["Settings"]; machine: Schemas["Machine"] },
+  request: Request,
+): Promise<Response> | Response {
+  return request.json().then((update: Schemas["SettingsUpdate"]) => {
+    const { cores, min_memory_budget_mb, max_memory_budget_mb } = data.machine;
+    if (update.workers != null && (update.workers < 1 || update.workers > cores)) {
+      return refuse(422, "invalid_workers", `Workers must be from 1 to the ${cores} cores here.`);
+    }
+    const budget = update.memory_budget_mb;
+    if (budget != null && (budget < min_memory_budget_mb || budget > max_memory_budget_mb)) {
+      return refuse(
+        422,
+        "invalid_memory_budget_mb",
+        `The memory budget must be from ${min_memory_budget_mb} to ${max_memory_budget_mb} MB here.`,
+      );
+    }
+    if (update.theme != null && !["system", "paper", "paper-dark"].includes(update.theme)) {
+      return refuse(422, "invalid_theme", `There is no theme called ${update.theme}.`);
+    }
+    if (update.workers != null) data.settings.workers = update.workers;
+    if (budget != null) data.settings.memory_budget_mb = budget;
+    if (update.theme != null) data.settings.theme = update.theme;
+    return json(data.settings);
+  });
+}
+
+/** Matches `/api/problems/{slug}` against a path, returning the parameters. */
+function match(pattern: string, path: string): Record<string, string> | null {
+  const wanted = pattern.split("/");
+  const got = path.split("/");
+  if (wanted.length !== got.length) return null;
+  const params: Record<string, string> = {};
+  for (const [i, part] of wanted.entries()) {
+    const value = got[i] ?? "";
+    if (part.startsWith("{") && value) params[part.slice(1, -1)] = decodeURIComponent(value);
+    else if (part !== value) return null;
+  }
+  return params;
+}
+
+export function createMockApi() {
+  /* Fresh on every call, and mutable: handlers that write change it. */
+  const data = {
+    problems: problems(),
+    wiki: wikiPages(),
+    /** The packs' sets, then the user's, oldest first. */
+    sets: sets(),
+    settings: { theme: "system", workers: 4, memory_budget_mb: 2048 } as Schemas["Settings"],
+    machine: machine(),
+    /** Saved drafts by slug; a problem without one shows its starter code. */
+    drafts: new Map<string, Schemas["Draft"]>(),
+    /** Seconds spent by slug. */
+    time: new Map<string, number>(),
+    /** The user's test cases by slug, oldest first. */
+    cases: new Map<string, Schemas["TestCase"][]>(),
+    /** Newest first. */
+    submissions: [] as Schemas["SubmissionDetail"][],
+  };
+  /** The events of each run, by its id. */
+  const runs = new Map<number, Schemas["RunEvent"][]>();
+  let lastCase = 0;
+  /** A route of one problem: 404 for a slug no pack has. */
+  const forProblem =
+    (
+      answer: (
+        problem: Schemas["ProblemSummary"],
+        request: Request,
+      ) => Response | Promise<Response>,
+    ): MockHandler =>
+    (request, { slug = "" }) => {
+      const problem = data.problems.find((p) => p.slug === slug);
+      if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
+      return answer(problem, request);
+    };
+  /** A problem's `wiki`: the pages of its topics and those that name it. */
+  const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) =>
+    data.wiki
+      .filter(
+        (page) => page.problems.includes(slug) || page.topics.some((one) => topics.includes(one)),
+      )
+      .map(pageSummary);
+  const detail = (problem: Schemas["ProblemSummary"]): Schemas["ProblemDetail"] => {
+    const base = details(
+      problem,
+      problem.slug.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()),
+    );
+    const wiki = pagesAbout(problem);
+    const [first] = wiki;
+    if (!first) return base;
+    const link = `[${first.title}](wiki:${first.slug})`;
+    return { ...base, wiki, statement: `${base.statement}\n\nNew to the pattern? Read ${link}.` };
+  };
+  const draftOf = (problem: Schemas["ProblemSummary"]): Schemas["Draft"] =>
+    data.drafts.get(problem.slug) ?? { code: detail(problem).starter, saved_at: null };
+  let saves = 0;
+  const star =
+    (starred: boolean): MockHandler =>
+    (_request, { slug = "" }) => {
+      const problem = data.problems.find((p) => p.slug === slug);
+      if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
+      problem.starred = starred;
+      return json({ slug, starred } satisfies Schemas["Star"]);
+    };
+  const casesOf = (slug: string) => data.cases.get(slug) ?? [];
+  /** Judges a Run or a Submit at once; its stream is ready when it is read. */
+  const queue =
+    (mode: Schemas["Mode"]): MockHandler =>
+    async (request) => {
+      const { slug, code } = (await request.json()) as Schemas["NewRun"];
+      const problem = data.problems.find((p) => p.slug === slug);
+      if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
+      const { examples } = detail(problem);
+      const packCase = ({ number, args, expected }: Schemas["Example"]) => ({
+        name: `pack:${number}`,
+        input: args,
+        expected,
+      });
+      const wanted =
+        mode === "submit"
+          ? [...examples, HIDDEN_CASE].map(packCase)
+          : [
+              ...examples.map(packCase),
+              ...casesOf(slug).map(({ id, input, expected }) => ({
+                name: `custom:${id}`,
+                input: input as unknown[],
+                expected,
+              })),
+            ];
+      const { cases, syntax } = judge(code, wanted, mode);
+      const failed = cases.findIndex(({ verdict }) => verdict !== "accepted");
+      const verdict = syntax ? "syntax_error" : (cases[failed]?.verdict ?? "accepted");
+      const passed = cases.filter((one) => one.verdict === "accepted").length;
+      const id = runs.size + 1;
+      const submission = data.submissions.length + 1;
+      const runtime_ns = syntax ? null : 38_000_000;
+      const ref_ratio = mode === "submit" && verdict === "accepted" ? 1.25 : null;
+      data.submissions.unshift({
+        id: submission,
+        slug,
+        language: "python",
+        mode,
+        code,
+        verdict,
+        passed,
+        total: wanted.length,
+        runtime_ns,
+        memory_kb: syntax ? null : 12_800,
+        ref_ratio,
+        error: syntax ? `SyntaxError on line ${syntax.line}: ${syntax.message}` : null,
+        created_at: Date.UTC(2026, 11, 1, 9, submission),
+        cases: cases.map(({ stdout: _, ...one }, index) => ({
+          ...one,
+          index,
+          stderr: null,
+          time_ns: 1_000_000,
+        })),
+      });
+      runs.set(id, [
+        { event: "queued", position: 0 },
+        { event: "started", total: wanted.length },
+        ...cases.map((one, index): Schemas["RunEvent"] => ({
+          ...one,
+          event: "case",
+          index,
+          output_truncated: false,
+          stderr: "",
+          time_ns: 1_000_000,
+        })),
+        {
+          event: "finished",
+          verdict,
+          passed,
+          total: wanted.length,
+          runtime_ns,
+          memory_bytes: syntax ? null : 12_800 * 1024,
+          ref_ratio,
+          cpu_time_ns: null,
+          wall_time_ns: null,
+          failed_case: failed < 0 ? null : failed,
+          error: null,
+          syntax_error: syntax,
+          stdout: "",
+          stderr: "",
+          submission,
+          record_error: null,
+        },
+      ]);
+      return json({ id, total: wanted.length, skipped: [] } satisfies Schemas["QueuedRun"], 202);
+    };
+  const routes = new Map<string, MockHandler>([
+    [
+      "GET /api/problems",
+      (request) => {
+        // Of the route's filters only `set`: the app does the others in the page.
+        const id = new URL(request.url).searchParams.get("set");
+        if (id === null) return json(data.problems);
+        const set = data.sets.find((s) => s.id === id);
+        if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
+        const slugs = set.sections.flatMap((section) => section.problems);
+        return json(slugs.flatMap((slug) => data.problems.find((p) => p.slug === slug) ?? []));
+      },
+    ],
+    ...setRoutes(data),
+    ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
+    [
+      "GET /api/roadmaps/{id}",
+      (_request, { id = "" }) =>
+        id === ROADMAP.id
+          ? json(roadmap(data.problems))
+          : refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``),
+    ],
+    ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
+    ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
+    [
+      "PUT /api/drafts/{slug}",
+      forProblem(async (problem, request) => {
+        const { code } = (await request.json()) as Schemas["Code"];
+        saves += 1;
+        data.drafts.set(problem.slug, { code, saved_at: saves });
+        return json(draftOf(problem));
+      }),
+    ],
+    [
+      "DELETE /api/drafts/{slug}",
+      forProblem((problem) => {
+        data.drafts.delete(problem.slug);
+        return json(draftOf(problem));
+      }),
+    ],
+    [
+      "GET /api/problems/{slug}/time",
+      forProblem((problem) => json({ seconds: data.time.get(problem.slug) ?? 0 })),
+    ],
+    [
+      "POST /api/problems/{slug}/time",
+      forProblem(async (problem, request) => {
+        const { seconds } = (await request.json()) as Schemas["AddTime"];
+        const total = (data.time.get(problem.slug) ?? 0) + seconds;
+        data.time.set(problem.slug, total);
+        return json({ seconds: total } satisfies Schemas["TimeSpent"]);
+      }),
+    ],
+    [
+      "POST /api/lint",
+      async (request) => json(lint(((await request.json()) as Schemas["Code"]).code)),
+    ],
+    [
+      "POST /api/format",
+      async (request) => {
+        const { code } = (await request.json()) as Schemas["Code"];
+        return json({ code: `${code.replace(/[ \t]+$/gm, "").trimEnd()}\n` });
+      },
+    ],
+    ["PUT /api/stars/{slug}", star(true)],
+    ["DELETE /api/stars/{slug}", star(false)],
+    ["GET /api/problems/{slug}/cases", forProblem(({ slug }) => json(casesOf(slug)))],
+    [
+      "POST /api/problems/{slug}/cases",
+      forProblem(async ({ slug }, request) => {
+        const body = (await request.json()) as Schemas["NewCase"];
+        let { input, expected = null } = body;
+        if (body.submission != null) {
+          const from = data.submissions.find(({ id }) => id === body.submission);
+          const kept = from?.cases[body.index ?? -1];
+          if (!kept) return refuse(404, "unknown_submission", "There is no such case");
+          input = kept.input as unknown[];
+          expected = kept.expected ?? null;
+        }
+        if (!input || input.some((value) => typeof value !== "string")) {
+          return refuse(422, "invalid_case", "invalid test case: s (str): not a string");
+        }
+        lastCase += 1;
+        const added: Schemas["TestCase"] = {
+          id: lastCase,
+          input,
+          expected,
+          origin: body.submission == null ? "typed" : "kept",
+          source_submission: body.submission ?? null,
+          created_at: Date.UTC(2026, 11, 1, 10, lastCase),
+        };
+        data.cases.set(slug, [...casesOf(slug), added]);
+        return json(added, 201);
+      }),
+    ],
+    [
+      "DELETE /api/problems/{slug}/cases/{id}",
+      (_request, { slug = "", id = "" }) => {
+        const left = casesOf(slug).filter((one) => String(one.id) !== id);
+        if (left.length === casesOf(slug).length) {
+          return refuse(404, "unknown_case", `There is no test case ${id}`);
+        }
+        data.cases.set(slug, left);
+        return new Response(null, { status: 204 });
+      },
+    ],
+    ["POST /api/runs", queue("run")],
+    ["POST /api/submissions", queue("submit")],
+    [
+      "GET /api/runs/{id}/events",
+      (_request, { id = "" }) => {
+        const events = runs.get(Number(id));
+        if (!events) return refuse(404, "unknown_run", `there is no run \`${id}\``);
+        return eventStream(events.map((event) => ({ event: event.event, data: event })));
+      },
+    ],
+    // A run of the mock has finished before it can be cancelled.
+    ["DELETE /api/runs/{id}", () => refuse(409, "run_finished", "That run has already finished")],
+    [
+      "GET /api/submissions",
+      (request) => {
+        const slug = new URL(request.url).searchParams.get("slug");
+        return json(
+          data.submissions
+            .filter((one) => slug === null || one.slug === slug)
+            .map(({ code: _, cases: __, ...one }) => one satisfies Schemas["Submission"]),
+        );
+      },
+    ],
+    [
+      "GET /api/submissions/{id}",
+      (_request, { id = "" }) => {
+        const found = data.submissions.find((one) => String(one.id) === id);
+        if (!found) return refuse(404, "unknown_submission", `there is no submission \`${id}\``);
+        return json(found);
+      },
+    ],
+    [
+      "GET /api/wiki",
+      (request) => {
+        const text = (new URL(request.url).searchParams.get("text") ?? "").trim().toLowerCase();
+        return json(
+          data.wiki
+            .filter(({ slug, title }) => slug.includes(text) || title.toLowerCase().includes(text))
+            .map(pageSummary),
+        );
+      },
+    ],
+    [
+      "GET /api/wiki/{slug}",
+      (_request, { slug = "" }) => {
+        const page = data.wiki.find((one) => one.slug === slug);
+        if (!page) return refuse(404, "unknown_page", `there is no wiki page \`${slug}\``);
+        const linksHere = new RegExp(`\\]\\(wiki:${page.slug}[)#]`);
+        return json({
+          ...pageSummary(page),
+          markdown: page.markdown,
+          images: page.images,
+          problems: page.problems.flatMap(
+            (named) => data.problems.find((one) => one.slug === named) ?? [],
+          ),
+          backlinks: data.wiki
+            .filter((other) => other !== page && linksHere.test(other.markdown))
+            .map(pageSummary),
+        } satisfies Schemas["WikiPage"]);
+      },
+    ],
+    ["GET /api/settings", () => json(data.settings)],
+    ["PATCH /api/settings", (request) => updateSettings(data, request)],
+    ["GET /api/machine", () => json(data.machine)],
+    ["POST /api/machine/calibration", () => calibrate(data)],
+  ]);
+  const requests: string[] = [];
+
+  const fetch: Fetch = async (request) => {
+    request.signal.throwIfAborted();
+    const path = new URL(request.url).pathname;
+    requests.push(`${request.method} ${path}`);
+    for (const [route, handler] of routes) {
+      const [method, pattern = ""] = route.split(" ");
+      if (method !== request.method) continue;
+      const params = match(pattern, path);
+      if (params) return handler(request, params);
+    }
+    return refuse(404, "not_found", `The mock server has no ${request.method} ${path}`);
+  };
+
+  return {
+    data,
+    /** Every request so far, as `GET /api/settings`. */
+    requests,
+    fetch,
+    /** Adds or replaces a route, e.g. `on("PUT /api/stars/{slug}", …)`. */
+    on(
+      route: `${"GET" | "POST" | "PUT" | "PATCH" | "DELETE"} /api/${string}`,
+      handler: MockHandler,
+    ) {
+      routes.set(route, handler);
+    },
+  };
+}

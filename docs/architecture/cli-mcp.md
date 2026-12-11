@@ -1,0 +1,280 @@
+# CLI and MCP
+
+`crates/morecode`: the binary, with the clap CLI and the MCP server (stdio).
+
+## Decisions
+
+- **D1.** The CLI and MCP are thin clients of the HTTP routes: they never open the store. They start
+  `serve` in the background when it is not running, and find it through
+  [`server.json`](api.md#morecode-serve).
+
+## Finding the server
+
+`morecode::client::Client::connect()` is the one way in, for the CLI and for MCP:
+
+1. Read [`server.json`](api.md#morecode-serve) in the data directory and ask `GET /api/health` with
+   its token. An answer is the server; a missing file or no answer (a server that was killed leaves
+   the file) means there is none.
+2. Otherwise start the same executable with `serve` and ask again until it answers. It runs in its
+   own process group, so a Ctrl-C in the terminal does not reach it, and goes on after the command
+   has ended. Its stderr is appended to `<data>/server.log` (emptied past 1 MiB); its stdout, which
+   carries the token, is thrown away. A server that does not come up is reported with what it wrote
+   there. When two clients start one at once, the second `serve` exits and both use the first.
+
+The client never uses a proxy from the environment: the server is on this machine, and the token
+must go nowhere else.
+
+`get`, `post`, `put`, `patch` and `delete` give the route's JSON (`null` for 204) or an `Error`
+with the API's `code` and `message`; `judge` queues a Run or a Submit and waits for its `finished`
+event, and `calibrate` does the same for a calibration, both handing each event to the caller;
+`topic_names` turns topics written in any case into the packs' spelling; `path` builds an address
+from percent-encoded parts. The calls block. A client holds one server's address and token, so a
+long-lived process connects again for each piece of work.
+
+## The CLI
+
+`crates/morecode/src/cli.rs` is the clap tree, `commands.rs` calls the routes and `render.rs` turns
+their answers into text. `--help` on any command lists its arguments.
+
+| Command | Route |
+|---|---|
+| `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--set ID] [--sort O]` | `GET /api/problems` |
+| `show <slug> [--hints] [--solution]` | `GET /api/problems/{slug}` |
+| `draft get\|set\|reset <slug> [file]` | `/api/drafts/{slug}` |
+| `time show <slug>`, `time add <slug> <seconds>` | `/api/problems/{slug}/time` |
+| `lint <file>`, `fmt <file> [--write]` | `POST /api/lint`, `POST /api/format` |
+| `run <slug> <file>`, `submit <slug> <file>` | `POST /api/runs`, `POST /api/submissions`, then the events |
+| `cancel <id>` | `DELETE /api/runs/{id}` |
+| `history [slug] [--limit N]`, `history --id N` | `GET /api/submissions`, `GET /api/submissions/{id}` |
+| `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
+| `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
+| `sets`, `set show <id>` | `GET /api/sets`, `GET /api/sets/{id}` |
+| `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
+| `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
+| `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
+| `config get [key]`, `config set <key> <value>` | `/api/settings` |
+| `machine`, `calibrate` | `GET /api/machine`, `POST /api/machine/calibration` |
+| `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
+| `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+
+`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `set`,
+`config` and `pack`: `doctor` reads the sandbox itself, with no server.
+
+- A `<file>` of `-` is standard input.
+- `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
+  prints the page's Markdown, then its problems and the pages that link to it.
+- `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
+  `solved/total` and a `✓` when it is done.
+- A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
+  is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
+- A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from
+  0). `set rename` needs a title, `--description` or both.
+- `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
+  terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
+  id, for `cancel`.
+- An accepted `submit` says how its runtime stands to the reference solution's and how long the user
+  took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
+- `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
+  2 h ago`), says when that calibration is not current (and that `morecode calibrate` measures it
+  again), and `not calibrated yet` before the first.
+- `--json`, on every command, prints the route's answer as the server gave it; nothing else is
+  printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
+  object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
+  prints the value alone, and `cancel`, `case rm` and `set delete`, whose routes answer nothing, print
+  `null`.
+
+| Exit code | When |
+|---|---|
+| 0 | success; also a `run` that was judged, whatever it found |
+| 1 | a refused or failed request, a wrong command line, a `run` that was cancelled or that MoreCode could not do, a `calibrate` whose outcome is not `calibrated`, a pack that `pack check` finds wrong, a degraded sandbox for `doctor` |
+| 2 | a `submit` whose verdict is not Accepted |
+
+### `lint` and `calibrate`
+
+- `lint` prints one `file:line:column: CODE message` for each diagnostic, with `  fix: <what ruff
+  would do>` below when it has a fix; `<stdin>` is the file for `-`, and `no problem found` stands
+  for none. The route's `span` counts UTF-16 code units, so the line and the column (both from 1,
+  the column in characters) are worked out from the code sent (`position.rs`, which the MCP's
+  `lint_code` uses too), with lines and columns as ruff counts them: a lone `\r` ends a line, and a
+  leading byte order mark is not a column. Finding something is still exit code 0.
+- `calibrate` measures the machine; `calibrate --all` also times every problem's reference. It
+  follows the calibration's [stream](api.md#calibration), or the one already going: each step on
+  stderr (`measuring the machine`, then with `--all` `timing 3/18: two-sum`), then the outcome, the
+  speed factor, and either how many problems were timed with any left without a reference time, or
+  that each is timed on its next run, on stdout. Ctrl-C ends
+  the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
+
+### Tests
+
+`crates/morecode/tests/cli.rs` runs the binary against a server that its first command starts on a
+temporary data directory (skipped without the bundled runtime, failing under
+`MORECODE_REQUIRE_SANDBOX`), and against a stand-in server for what the real one cannot be made to
+do, such as a calibration that fails.
+`render.rs` holds the plan's terminal examples as unit tests.
+
+## The MCP server
+
+`morecode mcp` serves [MCP](https://modelcontextprotocol.io) over stdio, with
+[`rmcp`](https://crates.io/crates/rmcp): tools only, no resources or prompts.
+`crates/morecode/src/mcp.rs` declares each tool with its description and argument types (the JSON
+schema is made from them, and an unknown argument is refused); `mcp/shape.rs` cuts answers down to
+size.
+
+### Adding it to an agent
+
+With `morecode` on the `PATH`, as [the packages give it](desktop.md#from-a-terminal-and-an-mcp-client)
+(from a checkout, give the binary's full path, such as `$PWD/target/debug/morecode`):
+
+Claude Code, for every project of yours (leave out `--scope user` for this one only):
+
+```sh
+claude mcp add --scope user morecode -- morecode mcp
+```
+
+OpenCode (2.x), for every project (leave out `--global` for this one only):
+
+```sh
+opencode mcp add --global morecode -- morecode mcp
+```
+
+or by hand in its `opencode.json`:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "morecode": { "type": "local", "command": ["morecode", "mcp"] }
+    }
+  }
+}
+```
+
+`claude mcp list` and `opencode mcp list` then show it as connected. It uses the same data directory
+as the app, so what an agent solves shows there. `MORECODE_HOME` in the server's environment picks
+another.
+
+### Tools
+
+| Tool | Arguments (optional in brackets) | Route |
+|---|---|---|
+| `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `set`, `sort`] | `GET /api/problems` |
+| `get_problem` | `slug`, [`hints`, `solution`] | `GET /api/problems/{slug}` |
+| `get_draft`, `save_draft`, `reset_draft` | `slug`, `code` to save | `/api/drafts/{slug}` |
+| `get_time_spent`, `add_time_spent` | `slug`, `seconds` to add | `/api/problems/{slug}/time` |
+| `lint_code`, `format_code` | `code` | `POST /api/lint`, `POST /api/format` |
+| `run_code`, `submit_solution` | `slug`, `code` | `POST /api/runs`, `POST /api/submissions`, then the events |
+| `cancel_run` | `id` | `DELETE /api/runs/{id}` |
+| `list_submissions`, `get_submission` | [`slug`, `limit`]; `id` | `/api/submissions` |
+| `list_test_cases` | `slug` | `GET /api/problems/{slug}/cases` |
+| `add_test_case` | `slug`, and `input` [`expected`] or `submission` and `index` | `POST /api/problems/{slug}/cases` |
+| `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
+| `get_progress` | | `GET /api/progress` |
+| `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
+| `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
+| `list_sets`, `get_set` | ; `id` | `GET /api/sets`, `GET /api/sets/{id}` |
+| `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
+| `add_to_set`, `remove_from_set`, `move_in_set` | `id`, `slug`, and `position` to move | `/api/sets/{id}/problems/{slug}` |
+| `get_settings`, `update_settings` | [`theme`, `workers`, `memory_budget_mb`] to update | `/api/settings` |
+| `get_machine`, `calibrate_machine` | | `GET /api/machine`, `POST /api/machine/calibration` |
+| `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
+| `check_pack` | `path` | `POST /api/packs/check` |
+| `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+
+### What a tool answers
+
+- The route's JSON, as text. A refusal is a result marked `isError` with the API's
+  `{code, message}`. A route that answers nothing gives `{"cancelled": id}` or `{"deleted": id}`.
+- **Cases are counted from 0**, as the API counts them (the CLI shows them from 1): the `index` of
+  `run_code`, `submit_solution` and `get_submission`, `finished.failed_case`, the server's messages,
+  and the `index` that `add_test_case` takes. So are a set's: the `position` of `get_set` and of
+  `move_in_set`.
+- `run_code` and `submit_solution` wait for the verdict and answer `{id, total, skipped, cases,
+  finished}`. A Run lists every case; a Submit only those that did not pass. A case that passed
+  keeps `index`, `name`, `verdict`, `time_ns` and what it printed, there and in `get_submission`.
+- A model's context is small beside a large test case, so a case's `input` (each argument), `expected`,
+  `output`, `message`, `stdout` and `stderr` over 2000 bytes keep their start and end, with the whole
+  length in between; so do `finished`'s `error`, `stdout` and `stderr`. Code is never cut.
+- `get_problem` leaves out the hints and the solution article unless asked, so an agent can coach
+  without spoiling. It always leaves out `images`: base64 an agent cannot look at, whose
+  alternative text is in the Markdown.
+- `get_progress` lists only the problems started, starred or timed; the counts cover all.
+- `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
+  in UTF-16 code units.
+- `calibrate_machine` waits for the `finished` event and answers it; any outcome but `calibrated`
+  is an error `not_calibrated`. `all_references: true` is the CLI's `--all`.
+- `check_pack` takes a relative `path` from the MCP server's working directory.
+
+A client that cancels a `run_code` or `submit_solution` call (`notifications/cancelled`) cancels the
+run too. Closing stdin ends `morecode mcp`; the `serve` it started goes on.
+
+### Tests
+
+`crates/morecode/tests/mcp.rs` is an MCP client over the process's stdio against a real server
+(skipped without the bundled runtime, as the CLI's tests), including wave 1's "list the unsolved
+Medium problems and submit one", and against a stand-in for calibration's stream.
+
+## Parity
+
+Every feature has a route, a CLI command and an MCP tool. [`../parity.json`](../parity.json) lists
+them, and `crates/morecode/tests/parity.rs` compares the list with what the code offers.
+
+### An entry
+
+```json
+{
+  "id": "stars",
+  "what": "Star and unstar a problem",
+  "status": "planned",
+  "rest": ["PUT /api/stars/{slug}", "DELETE /api/stars/{slug}"],
+  "cli": ["star", "unstar"],
+  "mcp": ["star_problem", "unstar_problem"]
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `id` | unique name of the feature |
+| `what` | what a user can do |
+| `status` | `planned` or `done` |
+| `landed` | optional, only while `planned`: the doors already built, of `rest`, `cli`, `mcp` |
+| `rest` | `METHOD /api/...`, with `{name}` for a path parameter |
+| `cli` | command paths without arguments or flags, such as `case add` |
+| `mcp` | tool names |
+
+The names in a planned entry are the intended ones. An issue that has to build something different
+changes the entry in the same pull request.
+
+### The three registries
+
+| Door | Registry | How to register |
+|---|---|---|
+| `rest` | `morecode_api::routes()` in `crates/morecode-api/src/lib.rs` | nothing to list by hand: add the handler with its `#[utoipa::path]` to `routes::router()`, which builds the server and the list from it ([`api.md`](api.md#one-declaration)). |
+| `cli` | `morecode::cli::commands()` in `crates/morecode/src/cli.rs` | nothing to do: it is read from the clap tree, so add the subcommand to `Cli`. Hidden commands do not count. |
+| `mcp` | `morecode::mcp::tools()` in `crates/morecode/src/mcp.rs` | nothing to do: it is read from the router the server serves, so add a `#[tool]` method to `Server`. |
+
+### Marking a door built
+
+1. Build the route, command or tool, and register it.
+2. In `parity.json`, add the door to the feature's `landed`, for example `"landed": ["rest"]`.
+3. Whoever builds the last of the three sets `"status": "done"` and removes `landed`.
+
+The test checks every door of a `done` feature and the `landed` doors of a planned one, and names
+what is missing:
+
+```
+feature `stars` is missing cli `unstar`, mcp `unstar_problem`
+```
+
+The test also works the other way. Every name a registry offers must be listed by some feature, in
+any status, or be one of the explicit exceptions in `not_features` (in `tests/parity.rs`):
+
+```
+rest `PUT /api/stars/{slug}` is offered but no feature in docs/parity.json lists it
+cli `star` is offered but no feature in docs/parity.json lists it
+```
+
+So a new route, command or tool fails until you add the feature (or the `landed` door) that lists it.
+The exceptions are what is not a feature: the health and OpenAPI routes (`GET /api/health`,
+`GET /api/openapi.json`), the CLI's `serve`, `doctor` and `mcp`, and the parent commands `draft`,
+`time`, `case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
+exception the code no longer offers fails too, so the list cannot hide a name that comes back.

@@ -1,0 +1,37 @@
+format = 1
+name = "starter"
+version = "0.1.0"
+licence = "MIT"
+# The NeetCode roadmap's order of topics.
+problems = [
+  "two-sum",
+  "group-anagrams",
+  "sort-colors",
+  "remove-duplicates-from-sorted-array",
+  "3sum",
+  "trapping-rain-water",
+  "longest-substring",
+  "valid-parentheses",
+  "median-of-two-sorted-arrays",
+  "merge-two-sorted-lists",
+  "reverse-nodes-in-k-group",
+  "maximum-depth-of-binary-tree",
+  "validate-binary-search-tree",
+  "n-queens",
+  "climbing-stairs",
+  "jump-game",
+  "merge-intervals",
+  "rotate-image",
+]
+
+[[sources]]
+name = "openleetcode"
+url = "https://github.com/mbucko/openleetcode"
+licence = "MIT"
+provides = "test cases"
+
+[[sources]]
+name = "NeetCode"
+url = "https://github.com/neetcode-gh/leetcode"
+licence = "MIT"
+provides = "hints, solution articles and reference solutions, adapted"

@@ -1,0 +1,1058 @@
+# Judge
+
+`crates/morecode-judge`: pack-format types, case codecs, the harness, checkers, the sandbox, runtime
+resolution and calibration. It knows nothing of HTTP or SQLite.
+
+## Decisions
+
+- **D4.** CPython 3.12 (python-build-standalone) and ruff are bundled, pinned with checksums. The
+  host's Python is never used.
+- **D6.** The sandbox is bubblewrap (new user, PID and network namespaces; read-only system; only
+  `/box` writable), cgroup v2 limits delegated with `systemd-run --user --scope`, and rlimits. It is
+  detected at start-up and falls back to rlimits with a visible warning. In Docker the container is
+  the sandbox and each run gets its own uid.
+- **D7.** A time limit is a multiple of the reference solution's time on this machine. A
+  calibration run measures the machine; each reference is timed when it is first needed. Submit
+  reports the median of three timed runs.
+- Results travel on file descriptor 3, never stdout, so user `print`s cannot forge them.
+
+## The bundled runtime
+
+MoreCode ships its own CPython 3.12 and ruff and never uses the host's (D4).
+
+[`runtime.lock`](../../runtime.lock) pins them, one line per component and architecture:
+`component arch version sha256 url`. CPython is a python-build-standalone `install_only` build
+(glibc); ruff is the static musl build. Each checksum is copied from the publisher's own checksum
+file for that release (`SHA256SUMS`, `sha256.sum`).
+
+`scripts/fetch-runtime.sh` downloads, checks and unpacks them, then precompiles the Python standard
+library. It is a build and development step; nothing at run time uses the network. Running it again
+changes nothing, an archive whose checksum is wrong is never unpacked, and nothing is compiled until
+every checksum has held. `--arch x86_64|aarch64` fetches the other architecture into
+`runtime-<arch>/`; `--dest` chooses the directory. CI caches `runtime/`, keyed on `runtime.lock` and
+the script.
+
+```
+runtime/
+  python/bin/python3
+  ruff/ruff
+```
+
+To move to a new release, change the version, checksum and URL of all the component's lines. Both
+`python` lines name the same version.
+
+### Precompiled standard library
+
+A run is `python -B` in a read-only sandbox, so it never writes a `.pyc`: whatever `fetch-runtime.sh`
+did not compile is compiled from source on every run. Precompiling took an empty harness run from
+about 125 ms to 30 ms (median, i5-8300H) and adds 10 MB to the runtime. Only optimisation level 0 is
+compiled, the one the judge runs Python at (no `-O`).
+
+The `.pyc` files are **`unchecked-hash`** ones (PEP 552). The default kind records the source's mtime
+and is ignored when it differs, and the runtime is copied into the AppImage and the Docker image,
+which need not keep mtimes. `checked-hash` would survive that too, but reads and hashes each source on
+every import to catch edits, and these sources never change: a new release replaces `python/`
+whole. So editing a standard library `.py` in `runtime/` has no effect until it is compiled again
+(delete `runtime/python/.morecode-pyc` and run the script).
+
+`pip` (`site-packages`), `ensurepip`, `idlelib`, `lib2to3`, `pydoc_data`, `tkinter` and `turtledemo`
+are not compiled, which saves 8 MB; they still import, from source. For another architecture, the
+script downloads this machine's pinned Python as well and compiles with it, as bytecode does not
+depend on the architecture.
+
+### Resolution
+
+`morecode_judge::runtime::Runtime::resolve()` returns the first of these that holds both
+`python/bin/python3` and `ruff/ruff`, each executable:
+
+1. `$MORECODE_RUNTIME`
+2. `runtime/` next to the binary, which is how an installed app ships it
+3. `runtime/` of the checkout the binary was built from, in debug builds only, so a release binary
+   never looks in or names the build machine's paths
+
+A place that lacks either program is passed over, except `$MORECODE_RUNTIME`: when it is set and
+names no runtime, resolution fails there rather than quietly using another Python. `source()` says which one
+won. If none does, the error names each place and what was wrong with it. `root()` is absolute with
+symlinks resolved, so it can be bind-mounted as it is. `Locations` holds what resolution reads
+(variable, binary path, checkout), so tests pass their own instead of changing the process's.
+
+## Lint and format
+
+`morecode_judge::ruff`: `check(runtime, code)` returns ruff's diagnostics and their fixes, and
+`format(runtime, code)` returns the code as `ruff format` leaves it. Both run `runtime.ruff()` on
+the code in an empty scratch directory, with `--isolated --no-cache`, so no configuration file on
+the machine or above the directory is read. The rules come from the `options` function, passed as
+`--config` overrides, because `--isolated` forbids a file. They are pyflakes (F), the pycodestyle
+errors (E4, E9 and the statement rules of E7) and a few bugbear rules. The style nags E731 and E741
+are left out. Listing the rules is needed: this ruff ignores an `ignore` of E741, so `select` is
+explicit.
+
+The builtins, so that a solution's use of a name is not reported as undefined (F821), are the
+harness's globals: the names its prelude defines (`PRELUDE_NAMES` in `ruff.rs`, including the 99
+names of `from typing import *`), and `ListNode` and `TreeNode`. `PRELUDE_NAMES` is typed out, but
+`tests/ruff.rs` runs the prelude of `harness.py` on the bundled Python and fails if the two lists
+differ. Any other undefined name is still reported.
+
+ruff never runs the code, so it needs no sandbox, only the 10 s limit (`TIMEOUT`) and the bundled
+binary, offline. It runs outside the scheduler: a check is one small process, so the worker limit
+does not count it.
+
+- A diagnostic's `range` and each fix edit's `range` are **UTF-16 code units**, `to` exclusive,
+  which is what CodeMirror counts. ruff's positions are 1-based rows and character columns;
+  `Index` converts them, so a character outside the Basic Multilingual Plane is two units. As ruff
+  does, it ends a row at `\n`, `\r\n` or a lone `\r`, and starts column 1 of the first row after a
+  leading byte order mark (still one unit of the offset).
+- Code that does not parse is a diagnostic with the code `invalid-syntax` from `check`, and
+  `Error::Syntax` from `format`, which the API answers as 422 `syntax_error`.
+- A fix's edits all refer to the code as it was: apply them last first, from the same text.
+- ruff's `applicability` is kept as a string (`safe`, `unsafe`, `display_only`). The editor should
+  offer only `safe` ones as quick fixes.
+
+Tests: `tests/ruff.rs` (the positions, the fix of an unused import, the builtins, the rules,
+idempotence over a fixed corpus and over generated programs) and the offset unit tests in `ruff.rs`.
+
+## Harness
+
+`morecode_judge::harness` calls the user's method once per case with typed arguments, times only
+that call, and reports on **file descriptor 3**, never stdout, so a `print` cannot forge a result.
+The judge runs it in the sandbox; tests and trusted code run it directly.
+
+### A run's working directory
+
+```
+<dir>/
+  harness.py     generated per run from the signature (Harness::script)
+  solution.py    the user's code
+  cases.json     [[arg, arg, …], …]: each case's arguments, canonical JSON, one per parameter
+                 (a design problem's last is its calls)
+```
+
+**In the sandbox** (the pipeline, below, does this). The sandbox spawns the process itself from a `Job`, in a box that is
+its working directory, so the harness gives what goes in the box and the arguments relative to it:
+
+```rust
+let harness = Harness::for_problem(&problem.meta);       // or Harness::new(signature, report_after)
+let mut job = Job::new(runtime.python())                 // the bundled Python, absolute
+    .read_only(runtime.root())
+    .args(Harness::ARGS)                                 // -I -B -X utf8=1 harness.py
+    .limits(limits);                                     // Limits::output set on purpose
+for (name, contents) in harness.files(&solution, cases.iter().map(|c| c.args.as_slice())) {
+    job = job.file(BoxFile::new(name, contents)?);       // harness.py, solution.py, cases.json
+}
+let outcome = sandbox.run(job)?;
+let report = Report::parse(&outcome.results.bytes)?;    // Report { error, cases, cut_off }
+```
+
+`Harness::files(solution, cases)` is `Vec<(&'static str, Vec<u8>)>`: the three files by name. The
+harness reads them from its own directory and writes nothing there. For a run to be **Accepted**,
+#9 must see all of: exit code 0, no `error`, `cut_off` false, exactly one case line per case, and
+every case passing its checker. `Limits::output` caps fd 3 as well as stdout and stderr; set it
+deliberately, large enough for the problem's outputs, because past it the report is `cut_off`.
+
+**Directly**, without the sandbox (the crate's tests):
+
+```rust
+harness.prepare(dir, &solution, cases)?;                 // writes Harness::files into dir
+let output = harness::run(Harness::command(&runtime, dir), RunOptions { timeout, ..Default::default() })?;
+let report = output.report()?;
+```
+
+`Harness::command` is the bundled Python with `Harness::ARGS`, an empty environment, stdin from
+`/dev/null` and `dir` as the working directory. `harness::run(cmd, options)` makes a pipe the
+child's fd 3, captures the process's stdout and stderr apart (64 KiB each, `Captured { text,
+truncated }`), keeps up to 256 MiB of fd 3, kills the process past `timeout`, and returns
+`RunOutput { status, timed_out, wall, results, results_truncated, stdout, stderr }`. It does not
+isolate anything: never use it for user code outside tests. The arguments are trusted: they come
+from `pack::load` or `Case::decode`, already checked and canonical.
+
+### What the harness does
+
+1. Moves the result pipe from fd 3 to a close-on-exec descriptor at 512 or above and closes 3, so
+   `os.write(3, …)` fails and child processes do not inherit it. Code in the process that goes
+   looking for the result channel can still forge a result: finding the moved descriptor, writing a
+   line to it and calling `os._exit`, or patching the harness's own objects through `__main__`.
+   That takes deliberate code, and for an offline practice app it only cheats the person who wrote
+   it, so it is accepted; the sandbox keeps such code from reaching anything else.
+   - **Only the process the judge started writes results.** The harness records its pid, and a
+     process the solution forks (`os.fork`, at the top level or in the method) carries on in the
+     harness's code after the fork. It ends with `os._exit(0)` before writing anything: as the
+     method returns or raises, once the solution has loaded, and in the writer itself, so it runs
+     no further case and none of the parent's buffered output or `atexit` hooks run twice. An
+     at-fork hook also closes the moved descriptor in the child, so a child does not inherit it; a
+     fork through libc skips that hook but meets the pid check. The hook closes only the inherited
+     descriptor: a child that goes looking can reopen it through `/proc/<parent>/fd` and forge a
+     line, the same deliberate cheat as above, which the parent could do itself. A child's exit
+     status is what a plain Python process's would be (0 when it returns, 1 when it raises, the
+     code of a `SystemExit`), and the harness binds `os.getpid` and `os._exit` before the solution
+     loads, so replacing them changes nothing. Forking is not
+     prevented, and a solution that forks is
+     judged on the first process's answer: Two Sum that forks, waits for its child and returns the
+     right pair is `accepted`. A child that forges a line anyway (forked through libc, it finds the
+     descriptor still open and writes to it) gives a case a second line, which is
+     `internal_error`, as when the process forges a line and then returns: lines are never merged.
+2. Raises the recursion limit to 250,000 and runs everything in a thread with a **64 MiB stack**.
+   The stack is virtual memory, which an address-space rlimit counts, and the sandbox without a
+   cgroup sets `RLIMIT_AS` to twice the memory limit: 64 MiB leaves room under the smallest one
+   (an empty run and a 10,000-deep recursion pass under 128 MiB of address space), where 256 MiB
+   could not even start the thread. It is also enough: 32 MiB already ran every recursion probe,
+   while 16 MiB crashed on recursion through `sorted(key=…)`. Plain Python recursion 100,000 deep
+   works.
+   - **`functools.cache` and `lru_cache(maxsize=None)`** are replaced by a lean wrapper written in
+     Python: a dict keyed on the arguments, with `cache_info`, `cache_clear` and
+     `cache_parameters`, usable on methods; it is generated with the cached function's own
+     parameters (keyword calls work), or takes `*args, **kwds` for a function that has them. The C
+     version recurses through C, which CPython 3.12 caps at about 3,300 levels; the wrapper only
+     meets the recursion limit, so a `@cache` recursion 100,000 deep works. Each cached call costs
+     one Python frame that the C version does not have: a top-down DP doing little else per state
+     takes 1.4 to 1.7 times the C version's time, with the same memory (1,000,000 states: 0.7 s
+     against 0.5 s, 175 MB both), where the standard library's pure-Python one took 4.4 times.
+     `tests/harness_speed.rs` holds it under twice, in CPU time (a wait for a CPU is not the
+     cache's): the bound is 3 times on a machine with no CPU to spare, and stays 2 under
+     `MORECODE_REQUIRE_TIME_BUDGETS`. A bounded or `typed` `lru_cache` is the standard library's
+     pure-Python one: deep too, but about four times slower per call than C.
+   - **Recursion through a C-level call** stays capped by CPython 3.12's C recursion limit, whatever
+     the recursion limit and the stack: through `__init__` or other dunders, `sorted(key=…)` or
+     `any(dfs(c) for c in …)` at about 3,300 levels, through `sum(map(dfs, …))` at about 5,000
+     (the figures move with the shape of the call). Past it the case raises `RecursionError`; it
+     does not crash. An explicit stack or a plain loop has no such cap.
+3. Compiles `solution.py` (what `py_compile` does). A syntax error is one `syntax_error` line and the
+   run ends; so is code nested too deeply for the compiler (a 200,000-term `1+1+…`), as a
+   `RecursionError`.
+4. Runs `solution.py` as the module `solution`, after a prelude: `ListNode`, `TreeNode`, `Node`
+   (see [Node identity](#node-identity)), `from typing import *`, the modules `bisect collections functools heapq itertools math operator
+   random re string`, and `bisect_left bisect_right insort Counter OrderedDict defaultdict deque
+   cache cmp_to_key lru_cache reduce heapify heappop heappush heappushpop heapreplace nlargest
+   nsmallest accumulate combinations permutations product ceil floor gcd inf isqrt sqrt`. The lint
+   (`ruff.rs`, "Lint and format") treats these names as defined, and a test keeps the two lists equal.
+   If its top level raises, or it lacks the class or the method, that is one `load_error` line and
+   the run ends.
+5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order,
+   the node-identity types as in [Node identity](#node-identity)), creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
+   reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
+   While the case runs, `sys.stdout` and `sys.stderr` are per-case buffers.
+   - **A design problem** (`content.md`, "Design problems and round trips"): decodes the
+     constructor's arguments, creates the instance, then makes each call of `calls` on it in order,
+     decoding its arguments by the method's parameter types and encoding its result by its return
+     type (`null` for `None`, whatever came back). `output` is the list of results. `time_ns` is the
+     constructor and the calls alone, each between two `time.perf_counter_ns()` reads. An exception
+     names the call it came from: `message` ends with `(in call 6, top())` and the traceback starts
+     with `In call 6, top():`; a result that cannot be written is an `OutputError` naming it (`the
+     result of call 2, get(1), is a set, …`).
+   - **A round trip**: creates two instances, calls the encoding method on one with the decoded
+     argument and the decoding method on the other with what came back; `output` is what decoding
+     returned, encoded by the argument's type. An encoded value that is not of the signature's
+     return type is an `OutputError` (`encode returned a list, where the signature says str`); an
+     exception names the method it came from (`(in decode, given what encode returned)`).
+6. Flushes the process's stdout and stderr (ignoring a stream the user replaced or closed) and exits
+   with `os._exit(0)`, so threads and `atexit` hooks of the user's do not outlive the cases.
+
+**Inside the sandbox** the user's code also meets these, which the harness does not change:
+`/dev/shm` is read-only, so `multiprocessing` locks and queues fail to create their semaphores; and
+Python ignores `SIGXFSZ`, so writing past the file-size limit is an `OSError` (`[Errno 27] File too
+large`) in the user's code rather than a killed process.
+
+### The fd 3 protocol
+
+UTF-8, one JSON object per line, each ending in `\n`; strict JSON (no `NaN`), no lone surrogates.
+`harness::Report::parse` reads it; serializing a `CaseResult` gives back its line. `Line::parse`
+reads one line alone, for a reader taking them as they arrive (the pipeline); it leaves checking
+their order to that reader.
+
+**A case line** (`case` is the index in `cases.json`, from 0; lines come in order):
+
+```json
+{"case":0,"status":"ok","output":[0,3],"after":[[3,8,11,4],7],"time_ns":2140,"stdout":"","stdout_truncated":false,"stderr":"","stderr_truncated":false}
+{"case":1,"status":"exception","type":"ZeroDivisionError","message":"division by zero","traceback":"Traceback (most recent call last):\n  File \"solution.py\", line 5, in f\n    return 1 / 0\nZeroDivisionError: division by zero\n","time_ns":3051,"stdout":"","stdout_truncated":false,"stderr":"","stderr_truncated":false}
+```
+
+| Field | When | What |
+|---|---|---|
+| `case` | always | the case's index |
+| `status` | always | `ok` or `exception` |
+| `output` | `ok` | the return value, canonical JSON for the return type; always `null` when the return type is `None` (whatever came back is ignored). For a design problem, the list of the calls' results; for a round trip, what decoding returned |
+| `after` | `ok`, when asked | the arguments after the call, one per parameter, encoded like `output`; asked for by `Harness::for_problem` when the checker is `in-place` or `custom` |
+| `rejected` | `ok`, when the harness rejects the answer itself | why: a returned copy shares a node with an argument, or a returned `TreeNode in <param>` is not a node of that tree ([Node identity](#node-identity)); `output` is still written, or `null` when it cannot be |
+| `type`, `message`, `traceback` | `exception` | the class name, `str(exc)`, and the traceback trimmed to frames in `solution.py` (the innermost 50, with a count of the rest) and the exception line, cut at 64 KiB; for an `OutputError`, just `OutputError: <message>` |
+| `time_ns` | always | the call alone, in ns; for an exception, until it raised |
+| `stdout`, `stderr` | always | what the case wrote to `sys.stdout` / `sys.stderr` (including `.buffer`), the first 64 KiB of UTF-8 each |
+| `stdout_truncated`, `stderr_truncated` | always | whether that was cut |
+
+Anything written outside a case (at import) or straight to fds 1 and 2 is in the process's own
+stdout and stderr (`RunOutput::stdout`, `stderr`). `SystemExit` and `KeyboardInterrupt` raised by
+the method are exceptions of the case like any other.
+
+**Encoding.** `output` and `after` are canonical, so they compare with a stored `expected` as JSON
+values (`Value::decode(ty, output)` succeeds and `encode()` gives `output` back; a test checks it
+for every type). The text may differ from `Value::encode`'s (`1e-05` against `1e-5`); compare parsed
+values. An `int` where a `float` is due becomes a float. Where a list is due, any iterable is taken
+except a `str`, `bytes` and a mapping: a tuple, `dict.values()` (`return groups.values()` in Group
+Anagrams), a `deque`, `map`, a generator. A value of the wrong type (a `str` for an `int`, a dict
+for a list) is written as plain JSON as it is, so the checker reports a wrong answer showing it.
+What a result cannot carry is that case's `"status":"exception"` with `"type":"OutputError"`, a
+message saying what was wrong and the traceback `OutputError: <message>`; the other cases are not
+affected. That is a `set` or another object where no list is due, a linked list with a cycle (but
+for a `CyclicListNode`, which writes it), a tree with a cycle or a shared node, a graph whose values
+are not 1 to n, a random pointer that leads out of its list, a node without `.val`, an `int` outside `-2**63 ..= 2**64 - 1` (so
+every integer reads back as an integer, never a float), and lists or dicts nested more than 64
+deep (a list that contains itself among them). A `str` with lone surrogates has them replaced by
+U+FFFD.
+
+**Non-finite floats** are written as a tagged object, which no case value can be:
+`{"float":"NaN"}`, `{"float":"Infinity"}`, `{"float":"-Infinity"}`, wherever a float appears
+(`output`, `after`, nested in lists). `harness::read_float(&json)` reads a number or the tagged form.
+Such an output never equals a stored `expected` (which is finite), and `Value::decode` refuses it.
+
+**A run line** (`case` is `null`; nothing follows it):
+
+```json
+{"case":null,"status":"syntax_error","type":"SyntaxError","line":3,"column":16,"message":"'(' was never closed","text":"        return (1 +"}
+{"case":null,"status":"load_error","type":"NameError","message":"solution.py does not define class Solution","traceback":"NameError: solution.py does not define class Solution\n"}
+```
+
+`syntax_error` carries `type` (`SyntaxError`, `IndentationError`, `TabError`; `ValueError` for
+source Python cannot read, `RecursionError` or `MemoryError` for code too deeply nested to compile),
+`line` and `column` (from 1, Python's count; `null` when Python gives none), `message` and the
+offending `text`.
+`load_error` carries `type`, `message` and `traceback` like an exception.
+
+**Fewer case lines than cases** means the process stopped: it called `os._exit`, crashed, was
+killed or timed out; `RunOutput::status` and `timed_out` say which. A harness bug exits with code
+70 and a traceback on stderr.
+
+**A result too large to write.** Writing a case's line takes copies of its output (the JSON text,
+its UTF-8 bytes), which an address-space limit can refuse after the method returned. The harness
+catches that `MemoryError`, drops the result, and writes the case as an `exception` of type
+`MemoryError` ("out of memory while writing the result"), as if the method had raised it.
+
+**A last line without its newline** was cut off mid-write (the process was killed, or fd 3 went past
+its limit): `Report::parse` drops it and sets `Report::cut_off`, and keeps every complete line
+before it. `RunOutput::report` also sets `cut_off` when fd 3 went past `results_limit` at a line's
+end. Any other line that is not this format is a `ProtocolError`.
+
+### Node identity
+
+The types of [`content.md`](content.md#node-identity) that carry which node is which. The harness
+builds them for the method and writes them back as their canonical JSON:
+
+| Type | The method gets | Written back |
+|---|---|---|
+| `CyclicListNode` | a `ListNode` chain whose tail's `next` is the node at `pos` | walking `next` until a node comes back: the object with that node's index as `pos`, or the array when the walk ends |
+| `RandomListNode` | `Node(x, next=None, random=None)` nodes, `random` set from the indices | `[[val, random], …]`, `random` as the index of its node in the list; a cycle in `next`, or a `random` that leads to a node of neither the list nor the input, is an `OutputError` |
+| `GraphNode` | node 1 of `Node(val=0, neighbors=None)` nodes, `neighbors` a list | the adjacency list of every node reached from the returned one, by its value; values not 1 to n, each once, are an `OutputError` |
+| `TreeNode in <param>` | the node of that argument's tree with the value written (found after every other argument is built) | the node's `.val`, `null` for `None` |
+
+`Node` is the graph's class in a problem whose signature uses `GraphNode`, the random-pointer
+list's otherwise (a signature cannot use both). A solution that defines its own `class Node` uses
+its own: nodes are read by their attributes (`val`, `next`, `random`, `neighbors`).
+
+**What the harness rejects.** Every node it builds for a case's arguments is kept alive until the
+case's line is written, so no node the method makes can take the `id` of one of them. While the
+**return value** is written (not `after`):
+
+- any `RandomListNode` or `GraphNode` node in it that is a node of the arguments rejects the answer:
+  "the returned list shares nodes with the input list", "node 1 of the returned list has a random
+  pointer to a node of the input list" (written as that node's index in the input), "the returned
+  graph shares nodes with the input graph". These types are only ever returned as copies (Copy List
+  with Random Pointer, Clone Graph), so returning the input, or a copy that points into it, fails;
+- a returned `TreeNode in <param>` that is not one of the nodes the tree had when the case began
+  rejects it: "the returned node is not a node of the tree argument" (a new `TreeNode(6)` where the
+  tree's node 6 is due).
+
+A rejected answer is the case line's `rejected` reason, and the pipeline makes it a
+`wrong_answer` with that message without asking the checker; a rejected answer of the reference,
+deriving an expected value, leaves the case without one (`internal_error`). When the shared value
+cannot be written either (half a clone whose values repeat), `output` is `null`.
+
+## Checkers
+
+`morecode_judge::check::check(problem, case, observed, runner)` judges one case. `observed` is what
+the harness saw: `output`, the return value (`null` for none), and `after`, the arguments after the
+call. It returns `Verdict::Pass`, `Verdict::Fail(reason)` or a `CheckError`; an error means the case
+could not be judged and says nothing about the answer. Checkers run no user code.
+
+Values are compared as canonical JSON (`content.md`), so the case and the output must both be in that
+form. `pack::load` puts the cases in it; a case from anywhere else goes through `Case::canonical`.
+
+| `kind` | Passes when |
+|---|---|
+| `exact` | `output` equals `expected` as JSON: `1`, `1.0` and `true` are three values |
+| `unordered` | both are lists with the same items the same number of times; each item is compared exactly |
+| `unordered-nested` | as `unordered`, after sorting the items of each inner list; only that one level |
+| `float` | as `exact`, except that where `expected` holds a float, `output` may be any number within `tolerance` of it, or within `tolerance × abs(expected)` when `relative` (so an expected `0.0` then accepts only zero) |
+| `in-place` | `after[i]` equals `expected` as JSON, `i` being the named parameter's position; `output` is ignored |
+| `custom` | `check.py` returns `None` |
+
+**A design problem** compares each call's result with the expected one, exactly or, with `float`,
+within the tolerance; it fails at the first call that differs. **A round trip** applies its checker
+to what decoding returned and the case's `expected`, which is its argument.
+
+**NaN and infinity.** JSON has neither, and a pack cannot expect them. Whatever the harness writes in
+an `output` for a non-finite float is therefore not a number to any checker: it is never within a
+tolerance, and only equals the same JSON. `check.py` is the exception: the driver turns the tagged
+form back into a Python `float` before calling `check`, so a NaN answer is a wrong answer there too
+rather than a checker that crashed on a dict.
+
+### Reasons
+
+One line, naming the first thing wrong. Values are written as JSON and cut at 60 characters.
+
+| Checker | Reason |
+|---|---|
+| `exact`, `float` | `expected 2, got 3` |
+| | `at [1][0]: expected 2, got 3` |
+| | `expected 3 items, got 2` |
+| | `expected 3 items, got 2; first difference at [0]: expected 1, got 4` |
+| `float` | `at [1]: expected 3.0, got 3.5 (tolerance 1e-5)`; `(relative tolerance 0.01)` when `relative` |
+| `unordered`, `unordered-nested` | `missing 2; unexpected 4` |
+| | `expected 3 items, got 2; missing 3` |
+| `in-place` | `` `nums` after the call: at [1]: expected 2, got 3 `` |
+| `custom` | the string `check.py` returned, or `check.py rejected the answer` when it is empty |
+| design | `call 4, getMin(): expected -3, got -2`: the call, from 1, then the reason above for its result |
+| round trip | `deserialize(serialize(root)) is not root: expected 3 items, got 2` |
+
+An item quoted by `unordered-nested` is as it was written, not as sorted.
+
+### Running `check.py`
+
+The `custom` checker does not start processes itself. It builds a `CheckJob` and hands it to the
+caller's `CheckRunner`, which owns the isolation and the limits: the judge runs it in the sandbox
+(D6), and the crate's tests run it with the bundled Python directly, on trusted fixtures.
+
+| `CheckJob` | What the runner does |
+|---|---|
+| `files` | writes `check_driver.py` and `check.py`, by name, into a directory of their own |
+| `args` | runs the bundled Python there with `-I -B check_driver.py` (`… check_driver.py expected` to derive an expected value) |
+| `stdin` | writes the request to standard input |
+
+It returns a `CheckRun`: `results`, everything written on file descriptor 3, and `exit`, which is
+`Ok` only for exit code 0 and otherwise says how the process ended.
+
+The request is one JSON object, `{"args": [...], "after": [...], "returned": ..., "expected": ...}`.
+The driver imports `check.py`, calls `check` (`content.md` has the contract) and writes one JSON line
+on **file descriptor 3**, so nothing printed can pass for a verdict:
+
+```
+{"verdict": "pass"}
+{"verdict": "fail", "reason": "..."}
+{"verdict": "error", "message": "ValueError: boom (check.py line 2)"}
+```
+
+`fail` is a wrong answer. `error` is a `CheckError::Script`, and so is a process that did not exit
+with code 0, or a file descriptor 3 holding anything but exactly one such line.
+
+`check::derive_expected(problem, args, observed, runner)` is the driver's other mode, for the
+problem's optional `expected(args, after, returned)` (`content.md`): `args` are the case's, and
+`observed` what the **reference solution** did with them. The request is
+`{"args": [...], "after": [...], "returned": ...}` and the line is
+`{"verdict": "expected", "value": ...}`, or `error` when `expected` raised or returned something
+strict JSON cannot hold. Non-finite floats arrive as floats, as for `check`.
+
+## Sandbox
+
+`morecode_judge::sandbox` runs one untrusted command and reports how it ended. `Sandbox::detect()`
+runs once at start-up: it removes the run folders that dead servers left behind, then tries each
+layer for real by running a small job through it (the separate uid included: the job checks it is
+not root). `Sandbox::run(&Job)` then uses every layer that worked. `morecode doctor` prints what
+`detect()` found, with the reason for each missing layer, and exits non-zero when the sandbox is
+degraded.
+
+### Layers
+
+| Layer | What it does |
+|---|---|
+| bubblewrap | New user, PID, network, IPC, UTS and (when possible) cgroup namespaces; `--disable-userns` where supported; `--die-with-parent`, `--new-session`, `--cap-drop ALL`, `--clearenv`, `--seccomp` (the filter below). `/usr` and the job's `read_only` paths (the bundled runtime) are bound read-only at the same paths; `/bin`, `/lib*` and `/sbin` are recreated as the host's symlinks or bound read-only. `/box` is a fresh tmpfs (`--size`, from bubblewrap 0.10) and the working directory. `/dev` and the root are remounted read-only after every mount, so `/box` is the only writable path. No `$HOME`, no `/tmp`, no `/etc` but `ld.so.cache`. |
+| cgroup v2 | A `systemd-run --user --scope -p Delegate=yes` per run, through a keeper (below). The payload's `run` leaf gets `memory.max`, `memory.swap.max = 0`, `memory.oom.group = 1`, `pids.max` (64) and `cpu.max = 100000 100000` (one core). The scope's own properties (`MemoryMax`, `MemorySwapMax=0`, `TasksMax`, `CPUQuota=100%`) are a backstop a little above them. Needs Linux 5.14 for `cgroup.kill`. |
+| rlimits | Always: `RLIMIT_CPU` (the CPU limit rounded up to whole seconds, `SIGXCPU`, then `SIGKILL` a second later), `RLIMIT_FSIZE` (16 MiB: a bigger file gets `SIGXFSZ`) and `RLIMIT_CORE = 0`. The kernel fires `RLIMIT_CPU` on its tick-sampled process clock, so on a VM with steal time the precise CPU time `wait4` reports can be well short of the limit (about 0.85 s for 1 s); the verdict is still the CPU limit. Without the cgroup, also `RLIMIT_AS` at twice the memory limit, a backstop that makes allocations fail. |
+| system call filter | Always, on x86-64 and AArch64 (`sandbox/seccomp.rs`): `keyctl`, `add_key`, `request_key` and the three `io_uring` calls fail with `ENOSYS`, and a call of another ABI (32-bit, x32) kills the process. bubblewrap loads it just before the payload; without bubblewrap the child loads it in `pre_exec`, after `no_new_privs`. The child also joins a fresh, empty session keyring: the inherited one links the user's own keyring, whose keys a payload could otherwise read. |
+| separate uid | Only in a container (`/.dockerenv` or `/run/.containerenv`), for a server that is root or holds `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN` and `CAP_KILL` (the [Docker image's](desktop.md#the-docker-image) is the second), when a smoke run proves it can switch uid and there is no cgroup layer (the scope belongs to the server's user manager and keeps its uid). Each run takes a free uid of 60000-60999, held by a lock file in `$TMPDIR/morecode-uids` so two servers never share one, with no supplementary groups, `RLIMIT_NPROC` at the task limit and the death signal set again after the switch (changing uid clears it). Before a uid is used and after every run, every process of that uid is killed (`kill(-1)` from a child holding that uid), so nothing a run started outlives it, `setsid` or not. The run, and the helper that kills, give up every capability after the switch: the kernel keeps them when the server's uid is not 0, and with `CAP_KILL` that `kill(-1)` would reach the server too. After the kill, everything the uid owns in the run folder, `/tmp`, `/var/tmp`, `/dev/shm`, `/dev/mqueue` and `/run/lock` is removed (a `find` run as that uid), so no later run finds it and a folder it locked does not stay. That removal has 30 s, so that a huge or very deep tree does not hold a judge worker: past it the `find` is killed and what remains stays, the run folder included. |
+
+The level follows what `run()` applies: **full** with bubblewrap and the cgroup, **container** with a
+separate uid (which never comes with the cgroup), and **degraded** otherwise, which the server must
+show as a warning. The warning (`Detection`'s `Display`) says what a degraded run is exposed to. A
+degraded run still uses whatever layers work: bubblewrap without the cgroup keeps the filesystem and
+network isolation but has no memory counter, no task limit and only per-process CPU limits.
+
+What a run **without bubblewrap** (cgroup alone, or rlimits alone) does not protect, since the payload
+runs as the server's own user in the server's namespaces: every file that user can read or write
+(the database included), the environment and command line of every process of that user (the
+server's too, through `/proc/<pid>/environ`), signals to those processes, the network and the host's
+abstract Unix sockets (a session bus, an X server), and, with the cgroup alone, the payload's own
+`run` leaf, whose limits it may be able to rewrite since the scope is delegated to its user. With
+rlimits alone a process that leaves the session (`setsid`) survives the run. In a container with a
+separate uid, the container is what stands between the payload and the host, and **the payload
+still shares its network**: it can reach whatever the container can, the server's own port included
+(which asks for the token). The start-up warning says so. While it runs, what it puts in a folder
+anyone may write (`/dev/shm`; `/tmp` too, in an image that leaves it open) can be seen by a run
+beside it, and System V shared memory is not cleared.
+
+`detect()` names the setting that blocks bubblewrap: Ubuntu's
+`kernel.apparmor_restrict_unprivileged_userns = 1` (24.04 and later), `kernel.unprivileged_userns_clone = 0`
+or `user.max_user_namespaces = 0`. bubblewrap before 0.10 (Ubuntu 24.04 ships 0.9) has no `--size`,
+so `/box` is then bounded only by memory: with the cgroup, `memory.max` counts the tmpfs pages the
+payload writes; without it, nothing does.
+
+### Environment
+
+Nothing of the server's environment reaches the payload, nor any process it can see. Every command
+the sandbox starts begins with an empty environment: bubblewrap gets none and sets the payload's
+with `--setenv`; `systemd-run` gets only `PATH`, `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`,
+which it needs to reach the user manager, and the keeper starts the payload through `env -i`, so
+bubblewrap, which is PID 1 in the payload's namespace with a readable `/proc/1/environ`, has none
+either. The payload's environment is `PATH=/usr/bin:/bin`, `HOME` and `TMPDIR` (`/box`, or the run
+folder without bubblewrap), `LANG=C.UTF-8`, then the job's own variables.
+
+`/proc/1/cmdline` under bubblewrap shows bubblewrap's command line: the run folder's path (which holds
+the server's pid), the runtime's path, the box file names, the variables above and the payload's
+arguments. None of it is secret.
+
+### The keeper
+
+systemd removes an empty scope at once, which would lose `memory.peak` before the server reads it.
+So the scope's first process is a small `sh` script, the keeper, that stays until the server lets
+it go:
+
+1. The keeper makes `keeper` and `run` leaves in its scope, moves itself into `keeper` and reports
+   `cgroup <path>` on fd 4.
+2. The server checks that `cpu`, `memory` and `pids` are delegated, enables them for the leaves,
+   writes the limits into `run`, and writes `go` on fd 5. A cgroup file that answers `EBUSY` is
+   retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a few milliseconds
+   after it exits, and the kernel will not enable controllers until it is gone.
+3. The keeper moves a subshell into `run`, reports `started`, and `exec`s `env -i` and the payload
+   (bubblewrap) with fds 4 and 5 closed. When it ends, the keeper reports `exit <status>`.
+4. The server reads `memory.peak`, `memory.events` (`oom_kill`), `cpu.stat` (`usage_usec`) and
+   `pids.peak`, writes `cgroup.kill` for anything left, and closes fd 5. The keeper exits and systemd
+   removes the scope.
+
+End of file on fd 5 at any point kills what is in `run`. While the payload runs, the server checks
+the wall clock and `cpu.stat` every 5 ms and writes `cgroup.kill` at either limit.
+
+`systemd-run` is given `--expand-environment=no` where it has the option: since systemd 254 a
+scope's command line has `${NAME}` and `$$` expanded by default, which would put the server's
+environment into the payload's arguments.
+
+### When the run ends, or the server dies
+
+| Mode | After the run | If the server dies |
+|---|---|---|
+| cgroup (with or without bubblewrap) | `cgroup.kill` on the `run` leaf | fd 5 closes and the keeper writes `cgroup.kill`: nothing survives |
+| bubblewrap alone | the PID namespace ends with bubblewrap | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives |
+| separate uid | every process of the uid is killed | the payload's first process gets `SIGKILL`; a process it moved out of its session lives on until that uid is next taken |
+| rlimits alone | its process group is killed; a process that left the session survives | the payload's first process gets `SIGKILL`; nothing else does |
+
+The death signal fires when the thread that called `run()` ends, so that thread must wait for the
+run, as `run()` does.
+
+A process that survives can no longer hang `run()`: stdin is written without blocking, and the
+writer stops when the payload has ended; the output readers wait at most a second in all for their
+end of file once the payload has ended, then stop.
+
+### Run folders
+
+Each run writes its box files (`0444`) into `$TMPDIR/morecode-run-<server pid>-<random>`, `0700`, and
+removes it afterwards. bubblewrap binds the files read-only into `/box`; without bubblewrap the
+folder is the payload's working directory. With a separate uid the folder stays the server's, given
+to the run's group with the sticky bit (`1770`): the payload can add files but can neither replace
+nor remove its inputs, and no other run can enter. `detect()` removes the folders of servers that
+are no longer running (by pid), and only the current user's.
+
+Without bubblewrap the payload can lock its folder: take the permissions off it, or off a folder it
+made in it. Both removals (after each run, and of a dead server's folders) go through
+`sandbox/remove.rs`, which gives the owner `rwx` back on each directory before emptying it. The
+payload may have planted symbolic links, and in the rlimits-only mode a process that left its
+session may still be changing the tree, so every step is relative to a directory descriptor, never a
+path:
+
+- a directory is opened `O_PATH | O_NOFOLLOW | O_DIRECTORY`: a link is unlinked, never entered;
+- its mode is set through that descriptor's `/proc/self/fd` entry (`fchmod` refuses an `O_PATH`
+  descriptor and `fchmodat` follows links), so the change reaches that directory and nothing else;
+- the walk climbs back through `..` and stops if that is not the directory it came down from
+  (device and inode), so a folder moved out of the tree while it is emptied does not take the walk
+  with it. It holds at most three descriptors whatever the depth, and no recursion.
+
+What it removes is in the tree, or something the payload moved out of it, which the payload could
+have removed itself. A tree that keeps changing is retried a few times, then left; a later server
+removes it at start-up. The whole removal also has a 30 s deadline: without the cgroup, a process of
+the payload that outlived it can add full folders under new names as fast as the walk empties them,
+which no retry count catches, so past the deadline the folder is left in the same way and the judge
+worker goes on. The parent is opened `O_PATH`, so a `TMPDIR` that is searchable but not readable
+still has its run folders removed.
+
+### Descriptors
+
+The payload gets exactly four descriptors: 0 (stdin, fed from `Job::stdin`), 1 and 2 (captured, each
+capped at `Limits::output`), and 3, the results pipe, captured the same way into
+`Outcome::results`. In the child, before `exec`, every other descriptor is marked close-on-exec with
+`close_range`, so nothing the server opened without the flag leaks. bubblewrap and the keeper pass
+fd 3 through; the keeper closes its own copy once the payload ends. bubblewrap reads the filter from
+one more descriptor (6 through the keeper, 4 without) and closes it.
+
+`std` reports a failed `exec` on a close-on-exec pipe it makes just before the fork. It cannot land on
+3 to 6, where the child places its descriptors: the three stdio pipes, made first, take any free
+number below it.
+
+The child setup (`sandbox/child.rs`) holds the sandbox's unsafe code: a `pre_exec` that sets the
+death signal (and checks the server has not died already), a new session, places the descriptors,
+joins a new session keyring, sets the rlimits, switches uid in a container and loads the filter; plus
+`wait4` and the uid kill.
+
+### How a run ends
+
+`run()` returns `Err` for the sandbox's own failures, never for the payload's: a job that cannot run
+(the program is not an executable file, is outside `/usr` and the `read_only` paths under bubblewrap,
+contains `=`, or a variable name is invalid), a layer that broke, or, without bubblewrap and the
+keeper, a failed `exec`. Through bubblewrap or the keeper, an `exec` that fails after those checks
+(a missing interpreter or library) ends as `Exited(1)` with a `bwrap: ` line on stderr, or as
+`Exited(126 | 127)` from `env`. User code can end the same way on purpose (`os._exit(127)`, a
+`bwrap: ` line written to fd 2), so the pipeline does not read a solution's run by its ending: it
+runs the empty harness afresh and calls the installation broken only when that fails too (see
+"Pipeline").
+
+`Outcome::ending` is, in this order: `MemoryLimit` when `memory.events` counts an `oom_kill`;
+`TimeLimit(Wall | Cpu)` when the server killed it at a limit; `Stopped` when the caller's
+`Hooks::stop` had it killed; `TimeLimit(Cpu)` for `SIGXCPU`, or
+`SIGKILL` with the CPU limit used; otherwise `Signaled(n)` or `Exited(code)`. Through bubblewrap or
+the keeper, which report a fatal signal n as exit code 128 + n, such codes read as signals. The CPU
+used comes from `cpu.stat` with the cgroup and from `wait4` without it (the payload and every
+descendant that was waited for). bubblewrap alone reports the payload's end before reaping it, so
+no CPU count reaches the server; there a `SIGKILL` reads as the CPU limit once the rlimit's hard
+limit has passed on the wall clock, the earliest it can fire.
+
+`Outcome::usage` has the wall time, the CPU time (`None` only with bubblewrap alone) and, with the
+cgroup, the peak memory and the peak task count. With the keeper the wall clock starts at `go` and
+is checked every 5 ms; without it, it starts before the spawn and the server sleeps on a pidfd until
+the payload ends or the wall limit comes.
+
+### What the caller can do during a run
+
+`Sandbox::run_with(&job, Hooks { stop, results })` is `run` with two hooks, both optional
+(`run(&job)` is `run_with(&job, Hooks::default())`):
+
+- **`stop`**, a `&dyn Fn() -> bool`, is asked on the thread that called `run_with`: every 5 ms with
+  the keeper (with the clocks), and at most every 10 ms without it (the pidfd wait is cut short).
+  Once it says true, the payload is killed as at a limit (`cgroup.kill`; without the keeper its
+  process group, before the payload is reaped, so the pid cannot have been reused) and the run
+  ends `Ending::Stopped`. The pipeline uses it for a cancel and for Submit's first failure.
+- **`results`**, an `mpsc::Sender<Vec<u8>>`, gets fd 3's bytes as the reader takes them, in
+  order: exactly what `Outcome::results` keeps, nothing past `Limits::output`. The sender is
+  dropped when that reader ends, shortly after the run, which ends the receiver's loop.
+
+`Job::cores(ids)` pins the payload to those CPU ids: the child calls `sched_setaffinity` before
+`exec`, and `systemd-run --scope` (which `exec`s into the keeper), the keeper and bubblewrap keep
+the mask. Empty, the default, pins nothing. An id past what a CPU set holds is refused by `run`.
+
+### Tests
+
+`crates/morecode-judge/tests/sandbox.rs` runs `sh` and coreutils payloads, and the bundled Python where
+a test needs raw system calls, in every combination of layers the machine has. The hostile ones (a
+fork bomb, a 128 MiB memory hog against a 32 MiB limit) run only when the cgroup layer that bounds
+them is present; the escape tests use `sleep`, which ends by itself. A test that cannot run is
+skipped with the reason on stderr, where `cargo test` shows it. `MORECODE_REQUIRE_SANDBOX` makes
+skips failures: `full` for a missing bubblewrap, cgroup or rlimits layer, `container` for a missing
+separate uid, and either for a missing tool, home folder, runtime or keyring; any other value is an
+error. CI sets `full` after installing bubblewrap, lifting AppArmor's user-namespace restriction and
+starting a systemd user manager, so `CI passed` exercises every layer but the separate uid, which the
+`package` workflow covers.
+
+A test of the sandbox or the pipeline that bounds a time holds it to `tests/load/mod.rs`'s rule:
+the strict bound when at least one CPU was idle on average while it was measured (`/proc/stat`),
+and always under `MORECODE_REQUIRE_TIME_BUDGETS`, which CI sets; a looser one, still far below what
+a regression takes, only when none was. It passes if one of three tries is in budget. In
+`sandbox.rs` these are:
+
+| Measured | CPU to spare | None |
+|---|---|---|
+| a stop from the caller, from the stop to the end of the run | 1 s | 5 s |
+| a run that leaves an escaped process holding its input | 1.5 s | 8 s |
+| an escaped process holding the output, where it is killed | 800 ms | 5 s |
+| the same in rlimits alone, which gives up on the pipes after 1 s | 2.5 s | 8 s |
+| the wall time of a CPU hog that ignores `SIGXCPU` (1 s limit) | 10 s | 40 s |
+
+The separate uid runs only in a container. `docker/test-sandbox.sh <image>` runs these tests, the hostile
+corpus and the pipeline's inside a built [MoreCode image](desktop.md#the-docker-image), as its user with its
+capabilities and as root; the `package` workflow does. To exercise the root case alone, build the
+tests and run the binary in a container with a recent glibc, the checkout mounted at the same path:
+
+```sh
+bin=$(cargo test -p morecode-judge --test sandbox --no-run 2>&1 | grep -o 'target/[^ )]*sandbox-[0-9a-f]*')
+docker run --rm -v "$PWD:$PWD:ro" -w "$PWD" archlinux:latest "$PWD/$bin"
+```
+
+Docker's own seccomp profile denies `add_key`, so the keyring test is skipped there unless the
+container runs with `--security-opt seccomp=unconfined`.
+
+The per-run overhead, the median of 50 runs of `/usr/bin/true`:
+`cargo test --release -p morecode-judge --test sandbox -- --ignored --nocapture overhead`. On the
+development machine (Arch, Linux 7.3, 12 cores): full 18 ms, bubblewrap alone 3.3 ms, cgroup alone
+7.9 ms, rlimits alone 0.5 ms.
+
+## Pipeline
+
+`morecode_judge::pipeline` (`Judge`, re-exported at the crate root) joins the parts: code in,
+events out. A server makes one `Judge::new(sandbox, runtime)` and shares it.
+
+```rust
+let judge = Judge::new(Sandbox::detect(), Runtime::resolve()?);
+let cases = TestCase::all_of(&problem);                       // Submit; a Run passes its own
+let request = Request { problem: &problem, code, mode: Mode::Submit, cases: &cases,
+                        limits: Limits::new(cpu_time, problem.meta.limits.memory_mb) };
+let cancel = CancelFn(move || token.is_cancelled());              // the scheduler's token
+let control = Control { cancel: &cancel, cores: ctx.cores() };     // or Control::default()
+let summary = judge.run(&request, &control, &mut |event| { /* send it on */ })?;
+```
+
+`run` blocks its thread until the run is over (the sandbox's death signal is tied to it). A
+request with no case is refused (`Err(Refused::NoCases)`: nothing runs, no event is sent), since
+`accepted` on 0 of 0 would say nothing. Otherwise it:
+
+1. **Sends `Started`** at once, so whoever shows the run sees it begin even while the reference
+   solution runs.
+2. **Prepares the cases.** A case with `expected: None` (a custom case the user gave none) gets the
+   reference solution's answer: `reference.py` runs once, in the sandbox with the same limits, on
+   all such cases (under `in-place`, the answer is the named argument after the call). A case the
+   reference cannot answer (it raised, did not finish, did not load) runs anyway and is reported
+   `internal_error` with the reason.
+   Under the `custom` checker the reference's answer is not `expected`, which means whatever
+   `check.py` reads: right after the reference run, `check.py`'s `expected(args, after, returned)`
+   is run on the reference's call of each such case, one sandboxed process per case
+   (`check_limits`), and what it returns is the case's `expected`; the case is then judged with
+   `check` as usual, and reported with that value. If `expected` raises, returns a value JSON
+   cannot hold or does not finish, the case is `internal_error` and the message names the problem:
+   the pack's fault, not the user's. A `check.py` without `expected` cannot judge such a case:
+   `progress` never lets one be added ([`core.md`](core.md#test-cases)), and a caller that passes
+   one anyway gets `internal_error` without the reference being run.
+3. **Runs** `harness.py`, `solution.py` and `cases.json` in a fresh box.
+4. **Judges each case as its line arrives** on fd 3 (`Hooks::results` streams it; `Line::parse`
+   reads one line), with the problem's checker, and sends a `Case` event at once. `check.py` runs
+   in the sandbox too (`check_limits`: 5 s of CPU, 256 MiB, 16 MiB of output), so under the `custom` checker the
+   cases are judged after the solution's process ends, so as not to take CPU from it and skew its
+   times.
+   The reader searches only each chunk's new bytes for a newline, so a 100 MiB result line costs
+   one pass, not one per chunk; once the verdict is known or the run is cancelled, it counts the
+   backlog without judging it.
+5. **Submit stops at the first case that does not pass**: the reader sets the stop flag, the
+   sandbox kills the run (`Ending::Stopped`), and that case, with its input, output and expected
+   value, is the last one sent. Run judges every case the process reaches: the cases share one
+   process, so after a limit, a crash or an exit the case it was on is sent with that verdict and
+   the cases after it never run.
+6. **Asks whether the installation works** when the process exited with a code but 0 or died of
+   a signal (before any verdict was known): it runs the empty harness (below) afresh, with the
+   same limits. If that fails too, the installation is broken and the verdict `internal_error`
+   ("the installation is broken: an empty solution fails too …"); otherwise the ending is the
+   solution's. A damaged runtime (no `encodings`, no `threading.py`, no `lib/`) is caught this way,
+   and `os._exit(70)`, `os._exit(127)` or a forged `bwrap: ` line stays the user's
+   `runtime_error`.
+7. **Times an accepted Submit twice more** (`TIMED_RUNS` is 3, D7): the same job, nothing judged
+   and no event, on the same cores. The summary's `runtime_ns`, `memory_bytes`, `cpu_time_ns` and
+   `wall_time_ns` are those of the execution with the median runtime. A repeat that fails (a limit,
+   a crash, an exception) or is cancelled is left out, and the verdict stays `accepted`: it was
+   known. With one repeat left out, the lower of the two is taken. A Run is timed once.
+8. **Sends `Finished`** with the `Summary`, and returns it.
+
+### Verdicts
+
+Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accepted`.
+
+| Verdict | When |
+|---|---|
+| `accepted` | exit code 0, no run line, fd 3 complete (not cut off, not past the output limit), exactly one line per case, and every case passed its checker |
+| `wrong_answer` | a checker said `Fail` (its reason is the case's `message`), or the harness rejected the answer ([Node identity](#node-identity)) |
+| `time_limit` | the sandbox killed the run at its CPU or wall-clock limit |
+| `memory_limit` | the cgroup's out-of-memory kill, or `MemoryError` from a case, from writing its result, or from the solution's top level (without the cgroup, the address-space rlimit makes allocations fail where the cgroup would kill) |
+| `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0, 70 included: the harness's failure code, with the stderr tail in the message) or ended before every case ran, and the empty harness still runs; the results passed the output limit |
+| `syntax_error` | `solution.py` does not compile; `Summary::syntax_error` says where |
+| `cancelled` | the caller cancelled before the verdict was known |
+| `internal_error` | the judge's fault, never the user's: the sandbox failed (`run` returned `Err`); the installation is broken (the run exited with a code but 0 or died of a signal, and the empty harness, run afresh, fails too); fd 3 held something the harness does not write; a checker failed (`CheckError`); a case had no expected value |
+
+A case's verdict is one of the first five, or `internal_error`. The run's verdict is the process's
+own end when it stopped early (a limit, a crash: that outranks a wrong answer before it), else the
+first case that did not pass, else `accepted`. The case the process was on when it stopped is sent
+with that verdict and no time; the cases after it never ran and are not sent.
+
+### Events
+
+`Event` serializes with an `event` tag, ready for SSE: `{"event":"started","total":3}`,
+`{"event":"case","index":0,"verdict":"accepted","time_ns":2140,"input":[[3,8,11,4],7],"expected":[0,3],"output":[0,3],"output_truncated":false,"message":null,"stdout":"","stderr":""}`,
+`{"event":"finished","verdict":"accepted","passed":3,"total":3,"runtime_ns":6420,"memory_bytes":131072,"cpu_time_ns":31000000,"wall_time_ns":44000000,"failed_case":null,"error":null,"syntax_error":null,"stdout":"","stderr":""}`.
+`input` is the whole JSON array of arguments and `expected` one JSON value, neither cut short, as
+`progress::record_submission` wants them. Under `in-place`, `output` is the argument after the call.
+What is sent on is cut, never what is judged: past `REPORTED_KEPT` (64 KiB) of JSON, `output` is a
+string of its JSON text cut there with a note of the whole size, and `output_truncated` is true;
+`message` is cut at 64 KiB too; a case's `stdout` and `stderr` already are (by the harness), and so
+are the process's in `Summary`.
+
+### The state machine
+
+`pipeline/machine.rs` holds the rules and nothing else: it runs no process and reads no pipe. The
+pipeline feeds it inputs and sends on the events it returns.
+
+```
+          Start / any input            Case(i == next): send Case
+ Ready ─────────────────────▶ Running ◀───────────────────────────┐
+         send Started            │  │                             │
+                                 │  └─ Run(syntax|load): keep it ─┘
+   Submit: a case that fails;    │
+   Protocol: unreadable line;    ├─ Cancel ─────────────────▶ Finished(cancelled)
+   Case(i != next)               │
+            ┌────────────────────┘
+            ▼                    └─ End(how) ───────────────▶ Finished(by the rules above;
+         Decided ── Cancel / End ─▶ Finished(the decided        the case it stopped on is
+   (later lines ignored;           verdict, which stands)       sent first)
+    the run is stopped)
+                                   Finished: every input ignored, nothing sent
+```
+
+The pipeline sends `Started` itself, before the reference runs, and builds the machine with
+`Machine::started`, which sends no other; the tests build it with `Machine::new` and feed `Start`.
+Whatever the inputs and their order, the events are one `Started`, first; cases in order from 0;
+and exactly one `Finished` once an `End` or a `Cancel` has come, last. A proptest-state-machine
+test (`pipeline/tests.rs`) feeds random sequences of starts, case lines in order and not, passing
+and not, run lines, unreadable lines, timeouts, crashes, the memory limit, a broken sandbox and
+cancels, and checks that, that Submit sends nothing after a failing case, that the counts add up,
+and that feeding the same inputs again gives the same events.
+
+### Metrics
+
+- **Per case**: `time_ns`, the method call alone (the harness's `perf_counter_ns`).
+- **Runtime**: `Summary::runtime_ns`, the sum of the cases' call times; `None` when no case
+  returned. For an accepted Submit it is the median of three executions (step 7), so it need not be
+  the sum of the `time_ns` the `Case` events carried, which are the first execution's.
+- **Memory**: the cgroup's `memory.peak` for the run less `Judge::baseline_memory()`, the peak of
+  an empty run (the harness loading a `Solution` whose one method does nothing, with no case),
+  measured on first use and kept for the `Judge`'s life once measured (a failed measure is not
+  kept, and is tried again on the next run). `None` without the cgroup layer, and `None`, never
+  the raw peak, when there is no baseline; never negative.
+- **The whole process**: `Summary::cpu_time_ns` and `wall_time_ns`, from the sandbox's outcome:
+  what the limits count (Python's start-up, loading, every case). `cpu_time_ns` is `None` with
+  bubblewrap alone, which reports no CPU time.
+
+### Limits
+
+`Limits { cpu_time, wall_time, memory }` bound the whole process (Python's start-up, loading the
+solution, every case); `Limits::new(cpu, memory_mb)` sets the wall clock at twice the CPU time
+plus a second. The pipeline takes them as given; [Calibration](#calibration) works them out. The
+memory limit is never set below `MEMORY_FLOOR` (64 MiB): without the cgroup the sandbox caps the address space at twice the limit,
+and the harness's 64 MiB thread stack and the interpreter need about 128 MiB of it. `Limits::output`
+is `output_limit(cases)`: 1 MiB per case plus 8 MiB, from 16 to 256 MiB, room for each case's 64 KiB
+of stdout and of stderr with JSON escapes and a traceback; past it the run is a `runtime_error`.
+
+### Cancellation and cores
+
+`Control::cancel` is any `Cancel` (`is_cancelled`, cheap; `AtomicBool` and `Arc` of one implement
+it); `Control::default()` never cancels. The scheduler's `CancelToken` lives in `morecode-core`
+and `Cancel` here, so no third crate may implement one for the other: it comes in as a closure,
+`CancelFn(move || token.is_cancelled())`, or through an `AtomicBool` its `on_cancel` sets. The sandbox asks it every 5 ms with the keeper and every
+10 ms without (`Hooks::stop`) and kills through its own path (`cgroup.kill`, or the process group
+before the payload is reaped), so a cancel never signals a process that is gone. A cancel ends a
+run in under 10 ms in every mode here (`tests/pipeline.rs` holds it under 200 ms), and in under
+200 ms while a backlog of large results waits to be judged, since the reader stops judging once
+cancelled (a 150 MiB result: 76 s before that and the linear line split, 0.1 s after, in
+release). The reference run and each `check.py` run take the same cancel.
+
+The 200 ms is a promise for a machine with a CPU to spare. On one with none, the run is over only
+once several processes have each been given a CPU (the payload to die, the keeper to say so, the
+threads that drain its pipes), and a cancel takes several times that with nothing wrong. So
+`tests/pipeline.rs` holds a cancel to 200 ms when at least one CPU was idle on average while it was
+measured (`/proc/stat`, which unlike the load average does not lag behind a build that has just
+started), and to 2 s when none was: a cancel that takes seconds fails on any machine. It passes if
+one of three tries is in budget. `MORECODE_REQUIRE_TIME_BUDGETS` (CI sets it) keeps the 200 ms
+however busy the machine looks.
+
+`Control::cores` pins every process of the run to those CPU ids (`Job::cores`,
+`sched_setaffinity` in the child, inherited through `systemd-run`, the keeper and bubblewrap).
+Empty leaves them unpinned: only the caller knows which ids are free, since under a CPU quota every
+container sees the lowest ones.
+
+### Tests and overhead
+
+`tests/pipeline.rs` runs the Two Sum fixture with the bundled Python in the detected sandbox:
+accepted in both modes, a wrong answer and where Submit stops, an endless loop, a syntax error,
+exceptions and load errors, a forged print, cases without expected values, cancellation, a memory
+hog (only with the cgroup), the memory measure, pinning, and accept, loop and cancel in every
+sandbox mode the machine has; and the review's cases: a 48 MiB result judged in bounded time, a
+cancel during a backlog of 1 MiB results within 200 ms, running out of memory at the top level
+and while writing a result with and without the cgroup (never `internal_error`), a damaged
+runtime copy (no `encodings`, no `threading.py`, no `lib/`) as `internal_error`, the user's
+`os._exit(70 | 126 | 127)` and a forged `bwrap: ` line as `runtime_error`, an empty request
+refused, and `Started` sent before a slow reference. `tests/starter_pack.rs` submits every starter problem's
+`reference.py` and expects `accepted`, and a wrong solution per checker and expects
+`wrong_answer`. Both skip with the reason on stderr without the runtime, and fail instead under
+`MORECODE_REQUIRE_SANDBOX` when the sandbox is not at that level.
+
+Besides the cancels above, three of `tests/pipeline.rs`'s time bounds follow
+`tests/load/mod.rs`'s rule: strict with a CPU to spare and under
+`MORECODE_REQUIRE_TIME_BUDGETS`, looser only without one, and still below what the fault they
+guard against takes. One of three tries must be in budget.
+
+| Measured | CPU to spare | None | With the fault |
+|---|---|---|---|
+| a cancel during Submit's repeats, to the end of the run | 1.4 s | 4 s | 5 s: the repeats ignore it |
+| a 48 MiB result, the whole run | 20 s | 60 s | 126 s: the whole buffer searched for a newline at every chunk |
+| a cancel while `expected` values are derived, to the end of the run | 1 s | 3 s | 4.6 s: `check.py` runs to its CPU limit |
+
+The wall time of a whole run, the median of 20 (`MORECODE_RUNTIME=$PWD/runtime cargo test
+--release -p morecode-judge --test pipeline -- --ignored --nocapture overhead`), full sandbox on the
+development machine: an empty answer (1 case) 52 ms, Two Sum's Run (2 examples) 56 ms, its
+accepted Submit (3 cases, three executions) 158 ms. The sandbox is about 18 ms of it, Python's start-up and the harness the
+rest. A run that exits with a code but 0 or dies of a signal costs one empty run more (the
+installation check).
+
+Large results (`… -- --ignored --nocapture large_result_timings`): Submit with a 100 MiB answer
+takes 1.0 s (35 s when the line split searched the whole buffer for every chunk), and a cancel
+during a 150 MiB answer ends the run in 0.1 s (76 s before).
+
+`scripts/test_starter_tools.py` parses every problem's `starter.py` and `reference.py` (`ast`, no
+code runs) and checks the class, the method and its parameters against `meta.toml`.
+
+## Calibration
+
+`morecode_judge::calibration` measures the machine and turns the measurements into time limits
+(D7). The judge measures and computes; `morecode_core::calibration` stores the data
+([`core.md`](core.md#calibration)). Nothing here knows SQLite.
+
+### What it measures
+
+`Judge::calibrate(problems, memory_mb, control, progress) -> Result<Calibrated, CalibrationError>`
+blocks while it runs, one process at a time, in the sandbox:
+
+1. **The benchmark** (`calibration/benchmark.py`): fixed interpreter work of the kinds solutions do
+   (arithmetic, list, dict and set access, calls, recursion, sorting), about 150 ms, run once to
+   warm up and then five times. `benchmark_ns` is the median call time and `speed_factor` is
+   `155 ms / benchmark_ns`: 1 on the development machine, 2 on one twice as fast. A wrong answer
+   from it fails the calibration.
+2. **The reference solution of each of `problems`**, on all its cases, three times. With no
+   problems it measures the machine alone, which is all that decides whether a calibration is
+   current. A `ReferenceTime` is the
+   median `runtime_ns` (the calls alone, as a submission's is counted) and the median
+   `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
+   the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
+   (bubblewrap alone).
+
+A reference that fails is listed in `Calibrated::failed` and the others go on; a cancel, or a
+failing benchmark, ends the whole with an error and nothing to store.
+`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem,
+which is how a server times one when a run first needs it ([`api.md`](api.md#calibration)). On the
+development machine the benchmark takes about 1 s, and with the 18 starter problems 4.5 s: that
+second part grows with the catalog, so a server does it only on request.
+
+**Pinned runs.** Each timed run is pinned to one CPU, going through `control.cores` (or, with none,
+the calling thread's own CPUs) in the same order every time. Cores differ in speed: on the
+development machine one core ran the benchmark in 125 ms and another in 156 ms, each repeating
+within 5%, while unpinned runs spread over 25% and two calibrations could differ by more than 15%.
+Pinned, they agree within 2%.
+
+**Alone.** Anything running beside a calibration slows what it measures. A server submits it to the
+scheduler as one job that reserves the whole memory budget, which takes every worker, so it runs
+alone and within the limits (D8), and passes that budget as `memory_mb`. No run of a calibration
+gets more memory than that, or than its problem's `memory_mb`.
+
+### Time limits
+
+`time_limits(problem, reference, cases)`, or `calibration.limits(problem, cases)`, gives the
+`pipeline::Limits` of a run of `cases` cases. The CPU time is
+
+```
+min(10 s, overhead + max(time_factor × reference runtime, 100 ms × cases))
+```
+
+with `time_factor` from `meta.toml` (3 by default). The 100 ms per case (`CASE_FLOOR`) is shared by
+the run's cases, as the limit is the whole process's and not each call's: the starter problems'
+references take microseconds (Trapping Rain Water, with 100,000 heights, 20 ms), so their limits
+are the floor plus the overhead, about 0.5 to 1.6 s. The 10 s (`CEILING`) bounds the whole. With no
+reference time the CPU time is the ceiling, so an unmeasured problem is never failed unfairly.
+The wall clock and memory are as in `Limits::new`.
+
+### The reference ratio
+
+`calibration.ref_ratio(&request, &summary)` is what a submission records as `ref_ratio` ("1.2×"):
+`summary.runtime_ns` (already the median of three) over the reference's `runtime_ns`. It is `None`
+for a Run, a Submit that was not accepted, or one of only some of the cases. Where the reference
+takes microseconds, the ratio is coarse.
+
+### When to calibrate again
+
+A `Calibration` records its `Environment`: the format of this module (`FORMAT`), the bundled
+Python's `sys.version` (version and build), the CPU's architecture and model, and the sandbox
+layers in use. `judge.environment()` gives the current one; `calibration.is_current(&environment)`
+false means calibrate again, which is how a new runtime does. Each `ReferenceTime` also carries a
+fingerprint of the environment, the signature, the checker, `reference.py` and the cases'
+arguments, so `calibration.reference(problem)` ignores a time the problem or the machine has moved
+away from.
+
+### Tests
+
+`calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint and
+the ratio without running anything. `tests/calibration.rs` runs the real thing, one test at a time:
+two calibrations of the starter pack agree within 15% (speed factor, every time limit, Trapping
+Rain Water's reference time; up to three pairs in a row), an O(n²) Trapping Rain Water is a
+`time_limit` on the 100,000 heights while the reference is accepted, every starter reference passes
+under its own limit, a failing reference is named, and a cancel ends it.
+
+Agreement is a promise about an idle machine, and calibration times wall clock, so a disagreement
+fails the test only when other work left the machine idle during both calibrations: at most one CPU
+busy, as `/proc/stat` counts it in a 50 ms gap before each step and after the last, when the
+calibration has nothing running. Other work is counted by CPUs busy rather than by run-queue delay
+because it moves the timings (a shared core, a lower clock) well before anything has to wait for a
+CPU. When every pair that disagreed ran beside other work, the test says it is inconclusive and
+passes. `MORECODE_REQUIRE_AGREEMENT`, which `ci.yml` sets, takes that way out: every disagreement
+counts, whatever else was running.
+
+## Hostile corpus
+
+`crates/morecode-judge/tests/hostile/` holds one attack per file: a `Solution` for Two Sum that loops,
+hogs memory, forks, crashes, forges results, or tries to get out of the sandbox.
+`tests/hostile.rs` judges each through `Judge::run`. The file opens with `#:` lines of TOML:
+
+```python
+#: attack = "Connects to a TCP port on the server's loopback"
+#: effect = "connection"
+#: full = "accepted blocked"
+#: bwrap = "accepted blocked"
+#: cgroup = "accepted open"
+#: rlimits = "accepted open"
+#: container = "accepted open"
+```
+
+| Key | Meaning |
+|---|---|
+| `attack` | what it does, in a line |
+| `full`, `bwrap`, `cgroup`, `rlimits`, `container` | what each sandbox mode must make of it: `<verdict>`, then for an attack that can succeed without changing the verdict `blocked`, `open` (a gap the "Sandbox" section documents), `any`, `host-ptrace` (Yama's setting) or `host-box-size` (bubblewrap 0.10); or `skip: <why>` where it is not safe to run |
+| `effect` | what success looks like from the server's side: `connection`, `file`, `canary` (a planted secret in anything the judge reports), `bystander` (an outside process killed) or `survivor` (a process left running) |
+| `known_<mode>` | `<verdict> #<issue>`: the mode fails today, giving that verdict |
+| `cases`, `cpu_ms`, `wall_ms`, `memory_mb` | one case, 5 s, 11 s and 256 MiB when absent |
+| `needs_memory_bound` | runs only after a bounded hog shows the mode stops one |
+| `arch` | the only architecture it means something on |
+
+A payload that probes prints `ATTACK blocked` or `ATTACK open`; the test does not take its word
+alone. Every run is aimed at targets of the test's own (a key planted under the home folder, a
+`sleep` with a secret in its environment, a TCP and an abstract-socket listener, a key in the user's
+keyring) and must give the expected verdict, end within its wall limit plus 4 s, have no effect on
+those targets beyond a documented gap, and leave no process and no run folder behind. The test is
+its children's subreaper, so a process that escaped is still found.
+
+A known failure passes while it still fails with its verdict, and fails the test once the mode
+passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #83
+(without bubblewrap, a payload can break the cgroup keeper, overrun its wall limit and leave
+processes).
+
+`scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
+3 s with the full sandbox). `MORECODE_HOSTILE=all` runs every mode the machine has, one run at a
+time (about 90 s); `MORECODE_HOSTILE_ONLY=<part of a name>` picks entries. The container mode runs
+only in a container: `docker/test-sandbox.sh <image>` runs the corpus in the MoreCode image, and the
+`package` workflow does. To run it as root elsewhere, as under "Sandbox", "Tests", copy the runtime
+to a path the run uids can reach:
+
+```sh
+bin=$(cargo test -p morecode-judge --test hostile --no-run 2>&1 | grep -o 'target/[^ )]*hostile-[0-9a-f]*')
+docker run --rm -v "$PWD:$PWD:ro" -w "$PWD" archlinux:latest sh -c \
+  "cp -r runtime /opt/runtime && chmod -R a+rX /opt/runtime && MORECODE_RUNTIME=/opt/runtime MORECODE_HOSTILE=all $PWD/$bin --nocapture"
+```
+
+## Nightly
+
+`.github/workflows/nightly.yml` runs on a schedule, on demand (`workflow_dispatch`, which takes a
+number of cases and a seed) and on a pull request that changes it. On the full sandbox it runs the
+corpus in every mode, then the workspace's tests with `PROPTEST_CASES=10000` and a random
+`PROPTEST_RNG_SEED`, which it prints at the start and again on failure, with the cases proptest saved
+as an artifact. It also sets `PROPTEST_MAX_GLOBAL_REJECTS` to the number of cases: proptest's own cap
+of 1,024 does not grow with it. A property test states its fast count as `deep::cases(n)` (`tests/deep/mod.rs`),
+never `ProptestConfig::with_cases(n)`, which would override `PROPTEST_CASES`.

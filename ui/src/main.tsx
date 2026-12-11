@@ -1,0 +1,36 @@
+import "@fontsource/inter/400.css";
+import "@fontsource/inter/500.css";
+import "@fontsource/inter/600.css";
+import "@fontsource/inter/700.css";
+import "@fontsource/fira-code/400.css";
+import "@fontsource/fira-code/500.css";
+import "./styles/shell.css";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { createHashRouter } from "react-router";
+import { App } from "./App";
+import { createApi, type Fetch } from "./api/client";
+import { routes } from "./routes";
+import { cachedChoice, resolveTheme, systemPrefersDark } from "./theme/themes";
+import { applyTheme } from "./theme/vars";
+
+/** `npm run dev:mock`. A build leaves the mock server out. */
+async function mockFetch(): Promise<Fetch | undefined> {
+  if (import.meta.env.MODE !== "mock") return undefined;
+  const { createMockApi } = await import("./api/mock");
+  return createMockApi().fetch;
+}
+
+async function start() {
+  const element = document.getElementById("root");
+  if (!element) throw new Error("index.html has no #root element");
+  applyTheme(resolveTheme(cachedChoice(), systemPrefersDark()));
+  const fetch = await mockFetch();
+  createRoot(element).render(
+    <StrictMode>
+      <App api={createApi(fetch ? { fetch } : {})} router={createHashRouter(routes)} />
+    </StrictMode>,
+  );
+}
+
+void start();

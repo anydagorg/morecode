@@ -1,0 +1,242 @@
+/* The settings screen. Colours come from the theme only (scripts/check-colours.mjs). */
+
+.mc-settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-5);
+  max-width: 760px;
+  margin: 0 auto;
+  padding: var(--mc-ui-space-5) var(--mc-ui-space-4);
+}
+
+.mc-settings-title {
+  margin: 0;
+  font-size: var(--mc-ui-text-title);
+  line-height: var(--mc-ui-leading-title);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-section h2,
+.mc-settings-subhead {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  margin: 0 0 var(--mc-ui-space-3);
+  font-size: var(--mc-ui-text-xl);
+  line-height: var(--mc-ui-leading-xl);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-subhead {
+  margin-top: var(--mc-ui-space-4);
+  font-size: var(--mc-ui-text-lg);
+  line-height: var(--mc-ui-leading-lg);
+}
+
+.mc-settings .lucide {
+  width: 18px;
+  height: 18px;
+  color: var(--mc-color-slate);
+}
+
+.mc-settings .mc-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.mc-settings-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.mc-settings-themes {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: var(--mc-ui-space-3);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mc-settings-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: var(--mc-ui-space-2);
+  row-gap: var(--mc-ui-space-1);
+  padding: var(--mc-ui-space-3);
+  border: 1px solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-card);
+  cursor: pointer;
+}
+
+.mc-settings-card:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-settings-card:has(input:checked) {
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+}
+
+.mc-settings-card input {
+  accent-color: var(--mc-color-accent);
+}
+
+.mc-settings-card-name {
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-card-note {
+  grid-column: 2;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+}
+
+.mc-settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-4);
+}
+
+.mc-settings-field {
+  display: grid;
+  grid-template-columns: 9rem 1fr 6.5rem;
+  align-items: center;
+  column-gap: var(--mc-ui-space-3);
+  row-gap: var(--mc-ui-space-1);
+}
+
+.mc-settings-field label {
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-field input[type="range"] {
+  accent-color: var(--mc-color-accent);
+  min-height: var(--mc-ui-control-md);
+}
+
+.mc-settings-field output {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-settings-hint {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+}
+
+.mc-settings-summary {
+  margin: 0;
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-paper100);
+}
+
+.mc-settings-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mc-settings-refusal {
+  margin: 0;
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  border: 1px solid var(--mc-color-dangerBorder);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-dangerSoft);
+  color: var(--mc-color-danger);
+}
+
+.mc-settings-facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--mc-ui-space-2) var(--mc-ui-space-4);
+  margin: 0;
+}
+
+.mc-settings-facts dt {
+  color: var(--mc-color-slate);
+}
+
+.mc-settings-facts dd {
+  margin: 0;
+}
+
+.mc-settings-muted {
+  color: var(--mc-color-slate);
+}
+
+.mc-settings-calibration {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mc-ui-space-2);
+}
+
+.mc-settings-calibration p,
+.mc-settings-untimed {
+  margin: 0;
+}
+
+.mc-settings-calibration progress {
+  accent-color: var(--mc-color-accent);
+}
+
+.mc-settings-stale {
+  color: var(--mc-color-danger);
+}
+
+.mc-settings-layers {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-1);
+}
+
+.mc-settings-on {
+  color: var(--mc-color-successText);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-off {
+  color: var(--mc-color-muted);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings details {
+  margin-top: var(--mc-ui-space-3);
+}
+
+.mc-settings-report {
+  overflow: auto;
+  padding: var(--mc-ui-space-3);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-paper100);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+  white-space: pre-wrap;
+}
+
+@media (max-width: 560px) {
+  .mc-settings-field {
+    grid-template-columns: 1fr auto;
+  }
+
+  .mc-settings-field label {
+    grid-column: 1 / -1;
+  }
+
+  .mc-settings-field input[type="range"] {
+    grid-column: 1;
+  }
+}

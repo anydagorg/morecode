@@ -1,0 +1,1 @@
+{"args": [["tops", "cat", "spot", "act", "pots", "dog"]], "expected": [["act", "cat"], ["dog"], ["pots", "spot", "tops"]]}

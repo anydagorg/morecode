@@ -13,7 +13,7 @@ and judge diagrams and the data layout, is the plan artifact linked from `AGENTS
 | D4 | Bundle CPython 3.12 (python-build-standalone) and ruff, pinned with checksums. Never depend on the host's Python. |
 | D5 | CodeMirror 6 for the editor. ruff gives diagnostics, formatting and quick fixes. |
 | D6 | Sandbox: bubblewrap (new user, PID and network namespaces; read-only system; only `/box` writable), cgroup v2 limits delegated with `systemd-run --user --scope`, and rlimits. Detected at start-up; falls back to rlimits with a visible warning. In Docker the container is the sandbox and each run gets its own uid. |
-| D7 | A time limit is a multiple of the reference solution's time on this machine. A calibration run measures the machine. Submit reports the median of three timed runs. |
+| D7 | A time limit is a multiple of the reference solution's time on this machine. A calibration run measures the machine; each problem's reference is timed by its first Run or Submit after that, and all of them at once only on request. Submit reports the median of three timed runs. |
 | D8 | Workers and a memory budget are a scheduler admission rule: a run starts only when a worker and its memory are free; a problem that needs more memory takes several slots. Neither setting can exceed what the machine has (in Docker, the container's limits); the server refuses higher values from every door. |
 | D9 | Wave 1 uses an 18-problem starter pack chosen to exercise every case format and checker. Tests from openleetcode, hints, articles and reference solutions from NeetCode, statements rewritten in our own words. The bulk import waits for wave 2. |
 | D10 | UI in React, TypeScript and Vite, with AnyDag's theme format (`themes/<name>/theme.json`) and its Paper and Paper dark themes. Inter and Fira Code. Icons are Lucide at 1.8 stroke. |
@@ -38,9 +38,10 @@ scripts/                checks.sh, fetch-runtime, release helpers
 
 ## Waves
 
-1. **Solve** (this milestone): the whole solve loop over the starter pack, from the app, the CLI and
-   MCP; AppImage, .deb and Docker. Ends with a local test and the `v0.1.0` release.
-2. **Learn**: the roadmap graph, problem sets, wiki, design-problem format, bulk import.
+1. **Solve** (done): the whole solve loop over the starter pack, from the app, the CLI and MCP;
+   AppImage, .deb and Docker. Ended with a local test of the script below; no release.
+2. **Learn** (this milestone): the roadmap graph, problem sets, wiki, design-problem format, bulk
+   import. Ends with a local test of the wave 1 and wave 2 features and the first release, `v0.1.0`.
 3. **Author**: the problem editor, generators, pack import and export, the theme editor.
 4. **Share**: more languages, self-hosting with accounts, multiplayer, the AnyDag module.
 

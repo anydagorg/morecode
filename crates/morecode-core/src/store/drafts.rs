@@ -1,0 +1,55 @@
+//! `drafts`: the code in the editor, per problem and language.
+
+use rusqlite::{OptionalExtension, params};
+
+use super::Store;
+use super::error::Result;
+
+/// A saved draft.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Draft {
+    pub slug: String,
+    pub language: String,
+    pub code: String,
+    /// Milliseconds since the Unix epoch.
+    pub updated_at: i64,
+}
+
+impl Store {
+    /// The draft of `slug` in `language`.
+    pub fn draft(&self, slug: &str, language: &str) -> Result<Option<Draft>> {
+        let mut stmt = self.conn.prepare_cached(
+            "SELECT slug, language, code, updated_at FROM drafts \
+             WHERE slug = ?1 AND language = ?2",
+        )?;
+        let draft = stmt
+            .query_row([slug, language], |row| {
+                Ok(Draft {
+                    slug: row.get(0)?,
+                    language: row.get(1)?,
+                    code: row.get(2)?,
+                    updated_at: row.get(3)?,
+                })
+            })
+            .optional()?;
+        Ok(draft)
+    }
+
+    /// Save the draft of `slug` in `language`, replacing the previous one.
+    pub fn save_draft(&self, slug: &str, language: &str, code: &str) -> Result<()> {
+        let mut stmt = self.conn.prepare_cached(
+            "INSERT OR REPLACE INTO drafts (slug, language, code, updated_at) \
+             VALUES (?1, ?2, ?3, ?4)",
+        )?;
+        stmt.execute(params![slug, language, code, self.now_ms()])?;
+        Ok(())
+    }
+
+    /// Delete a draft; returns whether there was one.
+    pub fn delete_draft(&self, slug: &str, language: &str) -> Result<bool> {
+        let mut stmt = self
+            .conn
+            .prepare_cached("DELETE FROM drafts WHERE slug = ?1 AND language = ?2")?;
+        Ok(stmt.execute([slug, language])? > 0)
+    }
+}

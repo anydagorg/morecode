@@ -1,0 +1,416 @@
+# Core
+
+`crates/morecode-core`: the store, progress, drafts, stars, custom cases, settings, the scheduler and
+machine resources. It knows nothing of HTTP, Python or the sandbox.
+
+## Decisions
+
+- **D3.** Progress, history, drafts, stars, custom cases and settings live in SQLite (`morecode.db`,
+  WAL). Index tables rebuild from the packs; user tables get versioned migrations and a daily backup
+  copy.
+- **D8.** Workers and a memory budget are a scheduler admission rule: a run starts only when a worker
+  and its memory are free, and a problem that needs more memory takes several slots. Neither setting
+  can exceed what the machine has (in Docker, the container's limits); the server refuses higher
+  values from every door.
+
+## The store
+
+Module `morecode_core::store`. All SQL in MoreCode lives here; everything else calls the typed
+functions on `Store`. The store has no route, command or tool of its own, so it adds nothing to
+`docs/parity.json`: the features built on it do.
+
+### Where the data lives
+
+`DataDir::from_env()`: `$MORECODE_HOME`, else `$XDG_DATA_HOME/morecode`, else
+`~/.local/share/morecode`. Empty variables count as unset. A relative `MORECODE_HOME` is an error
+(`StoreError::RelativeDataDir`); a relative `XDG_DATA_HOME` is ignored, as the XDG spec says. The
+store creates the data directory and `backups/` with mode `0700`; an existing one keeps its mode.
+
+```
+<data dir>/
+  morecode.db                              the database (WAL: also -wal and -shm while open)
+  packs/<pack>/                            the user's problem packs (see catalog.md)
+  backups/morecode-YYYY-MM-DD.db           daily copies of the user tables, newest 7 kept
+  backups/morecode-before-vN-YYYY-MM-DD-HHMMSS.db
+                                           the copy taken before migrating away from version N
+                                           (UTC; -2, -3… added if the name is taken)
+```
+
+### Tables
+
+Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in the column name.
+
+| Table | Kind | Columns |
+|---|---|---|
+| `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `error` (why no case ran: a syntax error, a sandbox failure), `created_at` |
+| `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr`, `message` (why it did not pass: the traceback, the checker's reason or the limit) |
+| `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
+| `drafts` | user | `slug`, `language`, `code`, `updated_at` |
+| `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
+| `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
+| `sets` | user | `id` (only grows), `title`, `description`, `created_at`: the user's own [sets](catalog.md#sets); the packs' are files |
+| `set_items` | user | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set |
+| `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics again, as a JSON array, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
+| `problem_topics` | index | `slug`, `topic` |
+| `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
+| `wiki_pages` | index | FTS5 over the wiki pages' `title`, with `slug`, `pack`, `title_folded` and `topic_list` kept unindexed beside it ([the wiki](catalog.md#the-wiki)) |
+
+**No user table refers to an index table**, so the index can be dropped and rebuilt at any time
+without touching user data. Verdicts are stored as the judge names them; the store does not
+interpret them. `Store::problems()` lists problems in display order: by pack, then `position`
+(the order of the pack's optional `problems = [...]` list in `pack.toml`, #3), then slug. Which
+settings exist, and their limits (D8), belong to the settings feature; `workers` and
+`memory_budget_mb` are described under [Resources and the scheduler](#resources-and-the-scheduler).
+`Store::set_settings` writes several keys in one transaction.
+
+`Store::submissions(slug, limit)` lists history **newest first**, of one problem or of all, at most
+`limit` rows (the newest). One problem's history reads `submissions_by_slug` and all of it reads
+the id, so neither scans nor sorts; a test checks both query plans.
+
+The problem list is the index joined with `progress` and the best submission, filtered and sorted
+([`catalog.md`](catalog.md#search)); only `Catalog::search` calls it, since it resolves a `set`
+filter. The catalog is what fills the
+index, and `DataDir::packs_dir()` (`<data dir>/packs`) is where it looks for the user's packs.
+
+### Opening
+
+`Store::open(dir)` (or `Store::open_with_clock(dir, clock)`), in this order:
+
+1. Refuse a database whose `user_version` is newer than `LATEST_VERSION`, without changing it
+   (`StoreError::SchemaTooNew`). A file that is not SQLite is refused the same way.
+2. `journal_mode = WAL`, `synchronous = FULL`, a 10 s busy timeout. SQLite's busy handler does
+   not cover the switch to WAL, so when several connections open a new database at once it is
+   retried on `SQLITE_BUSY` for up to the same 10 s.
+3. If an existing database needs migrating, write a fresh
+   `backups/morecode-before-vN-<date>-<HHMMSS>.db` (a new name every time: an existing copy is
+   never reused or overwritten), then run every pending migration and the `user_version` bump in
+   **one** write transaction, with foreign keys off; `PRAGMA foreign_key_check` runs after each
+   migration, inside the transaction, and a row left pointing nowhere rolls everything back
+   (`StoreError::ForeignKeyViolation`).
+4. `foreign_keys = ON`.
+5. If any index table is missing, or `index_meta.version` differs from the build's, drop them all
+   and create them empty. `OpenReport::index_recreated` tells the catalog to refill.
+
+`Store::open_report()` says what happened. A `Store` is one connection: `Send`, not `Sync`. Share it
+behind a mutex, or open one per thread; WAL lets them read while one writes, and writes wait for
+each other up to the busy timeout.
+
+### Migrations
+
+`crates/morecode-core/src/store/migrations/NNNN_*.sql`, listed in `migrations.rs`. Forward-only:
+to change a user table, append a migration; never edit or reorder a released one. No statement of
+a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`, `VACUUM`,
+`PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
+the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
+user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
+it; version 3 adds `sets` and `set_items`.
+
+Foreign keys are off while migrations run because SQLite cannot turn them off inside a
+transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
+drop `t`, rename `t_new` to `t`) would cascade the drop: dropping `submissions` would empty
+`submission_cases` and clear `progress.best_submission`. Use that recipe freely; the check after
+each migration catches a copy that lost rows.
+
+The index tables are not migrated. To change their layout, edit `index.rs` and bump
+`INDEX_VERSION`; every database rebuilds its index on the next open.
+
+### Backups
+
+`Store::daily_backup()` writes `backups/morecode-<today UTC>.db` unless it exists, then deletes
+every daily copy but today's and the newest 6 others (`KEEP_DAILY` is 7); today's is kept even if
+a wrong clock once left copies dated in the future. Files with any other name are left alone.
+[`serve` calls it](#when-serve-backs-up).
+
+Each copy is made with SQLite's online backup API in **one step**: one read transaction, so the
+copy is a consistent snapshot while other connections keep writing (WAL). Copying a few pages per
+step would restart after every write from another connection and, under steady writes, never
+finish. A busy or locked step is retried for up to the busy timeout, then the backup fails with
+`StoreError::BackupBusy` rather than hang.
+
+The copy goes into a `.partial` file of its own (`morecode-<pid>-<n>.partial`, so simultaneous
+backups never share one), is stripped of the index tables, switched to `journal_mode = DELETE`,
+vacuumed, checked with `PRAGMA quick_check` and synced, and only then hard-linked to its final name
+(renamed on a file system without hard links). Linking never replaces a file: when two
+`daily_backup()` calls race, one publishes today's copy and the other returns `None`.
+
+#### When `serve` backs up
+
+`morecode serve` calls `daily_backup()` once the store is open and the server listens, then checks
+again every hour, so a server left running writes the next day's copy within an hour of UTC
+midnight (of time awake: the timer does not count a suspended machine's). The copy is made beside
+the server, on tokio's blocking pool, and delays neither start-up nor requests. A failure is logged
+as a warning and the next check tries again.
+
+Before the first copy it calls `Store::remove_stale_partials()`, which deletes the partial files
+(and their `-journal`, `-wal` and `-shm`) that a crashed backup left: those whose process no longer
+runs, and those not written to for five minutes. Files with any other name are left alone.
+
+At start-up `serve` also logs the `OpenReport` on stderr: the schema version, a migration's two
+versions and the copy taken before it, whether the index was recreated, and the journal mode.
+
+`server::serve_with` takes a `Timing` (the store's clock and the check interval); `tests/backup.rs`
+in `morecode-api` moves a `ManualClock` over midnight under a running server.
+
+To restore: quit MoreCode; move `morecode.db`, `morecode.db-wal` and `morecode.db-shm` aside (to a
+folder of their own, not deleted: they are the newest data you have if the restore goes wrong);
+copy the backup to `morecode.db`; start MoreCode. The index is rebuilt from the packs.
+
+### Time
+
+Every timestamp the store writes comes from a `Clock`. `SystemClock` is the real one; tests pass a
+`ManualClock` and move it (`advance`, `advance_days`), which is how the daily backup is tested.
+Backup dates are UTC.
+
+### Testing against the store
+
+```rust
+let tmp = tempfile::TempDir::new()?;
+let clock = Arc::new(ManualClock::at(Date::new(2026, 12, 10).unwrap()));
+let store = Store::open_with_clock(DataDir::new(tmp.path()), clock.clone())?;
+```
+
+Never open the real data directory in a test.
+
+## Progress
+
+Module `morecode_core::progress`: the rules for what the user does; its SQL is in the store. Progress
+is keyed by slug, and a problem that leaves its pack keeps it, so only the functions that need the
+problem (starter code, signature) take the catalog or the `pack::Problem`.
+
+### Status and best submission
+
+Not started (`todo`) → `attempted` on the first Run or Submit, whatever its verdict → `solved` on the
+first accepted **Submit** (a Run tries only some cases). It never goes back. `solved_at` is the time
+of that first solve. Drafts, stars and the timer change no status.
+
+The verdict that passes is `progress::ACCEPTED` (`"accepted"`), for a submission and for one case.
+
+`best_submission` is the fastest accepted Submit by `runtime_ns`. A tie keeps the earlier one; a
+submission without a runtime counts as slower than any timed one.
+
+### One change, one statement
+
+`progress::record_submission` writes the submission, its cases and the progress in **one write
+transaction** (`Store::record_submission`). Stars and time spent are single upserts that name only
+their own column. So two connections cannot undo each other's changes; `Store::save_progress`,
+which replaces the whole row, is for tests and no feature calls it.
+
+### Test cases
+
+A custom case is checked against the problem's signature when it is added
+(`pack::Meta::canonical_case`: the arguments, a design problem's calls, and the checker's `expected`
+type) and stored in canonical form:
+`input` is the JSON array of arguments, `expected` one JSON value. Under the `custom` checker,
+`expected` is any JSON. A bad case is refused with every reason, and nothing is stored.
+
+A case may come without an `expected` value: the judge takes it from the reference solution. Under
+the `custom` checker that needs the problem's `check.py` to define `expected`
+([`content.md`](content.md#checkpy)); when it does not (`Problem::derives_expected`, a text check:
+core runs no Python), `add_case` and `keep_case` refuse a case without one (`CaseError::Invalid`,
+the reason naming the problem's checker).
+
+`keep_case` copies a failing case of a recorded Run or Submit, with the `expected` the run recorded,
+if any. That reads `submission_cases`, so whoever records a run writes each case's `input` as the
+whole JSON array of arguments and its `expected` (from the pack or the reference) as one JSON value,
+neither of them cut short.
+
+`run_cases(store, problem)` gives a Run its cases: the problem's examples in the order it names
+them, then the custom cases, oldest first. Each is a `RunCase` whose `source.name()` (`pack:3`,
+`custom:7`) is the name to record its result under. A custom case that no longer fits a changed
+problem (its signature, or a `check.py` that lost its `expected` while the case has no value) is not
+run: it is returned in `skipped` with the reason, and stays stored.
+
+### What the doors expose
+
+The [routes](api.md) are built on these; #23 (CLI) and #24 (MCP) add the other two doors. A route
+answers "unknown problem" itself (`Catalog::contains`) where the function takes only a slug.
+
+| `parity.json` feature | Functions in `progress` |
+|---|---|
+| `draft` | `load_draft` (the draft, else the starter), `save_draft`, `reset_draft` |
+| `run`, `submit` | `run_cases` (Run), `record_submission` (both) |
+| `history`, `submission` | `history`, `submission` |
+| `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
+| `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
+| `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
+| `time` | `add_time_spent`, `time_spent`, in whole seconds, saturating |
+
+## Calibration
+
+Module `morecode_core::calibration` keeps what the judge measured
+([`judge.md`](judge.md#calibration)) in the settings table. It runs nothing and computes no limit.
+
+| Setting | Value |
+|---|---|
+| `calibration` | the machine's part of `morecode_judge::calibration::Calibration`: `environment`, `benchmark_ns`, `speed_factor` |
+| `reference_time.<slug>` | that problem's `ReferenceTime`: `key`, `runtime_ns`, `overhead_ns` |
+
+`load(store)` puts them together (`None` without a readable `calibration`; an unreadable time is
+skipped), `save(store, &calibration)` writes all of them in one transaction,
+`save_reference(store, slug, &time)` adds one problem timed later, and `reference(store, slug)`
+reads one back, with or without a machine calibration. A save replaces everything measured
+before: the times of problems it does not have are removed in the same transaction, so a
+calibration of the machine alone leaves none, and each problem is timed afresh when next needed.
+These two kinds of key are not user settings: a settings door shows and sets only its own keys.
+
+`latest(store)` is the machine's part without the reference times, with when `save` wrote it
+(the `calibration` row's `updated_at`; timing one problem does not move it). `GET /api/machine`
+answers from it.
+
+When to calibrate, and what a run takes from it, is the server's:
+[`api.md`](api.md#calibration).
+
+## Resources and the scheduler
+
+Modules `morecode_core::resources` (what the machine has, the user's limits within it) and
+`morecode_core::scheduler` (the queue in front of them). Neither has a route, command or tool of
+its own: the `settings`, `machine`, `run` and `cancel` features in `docs/parity.json` are built on
+them (#16, #22, #27). Memory is in MB of 1024 × 1024 bytes throughout.
+
+### The machine
+
+`Machine::detect()` reads, from `/` (`Machine::detect_at(root)` from any other root, which is how
+the tests fake a container):
+
+| What | From | Limited by |
+|---|---|---|
+| CPU ids | `proc/self/status` `Cpus_allowed_list` (the affinity mask, so cpusets count), narrowed to `sys/devices/system/cpu/online` (the raw mask also lists offline CPUs and a VM's hotplug slots: `0-127` on a 4-CPU guest); if the two do not overlap at all, the mask alone. Without a mask, `available_parallelism` CPUs, the lowest online ids (else `0..n`) | cgroup v2 `cpu.max` (`quota period`, whole cores rounded down, at least 1); cgroup v1 `cpu/cpu.cfs_quota_us` ÷ `cpu.cfs_period_us`. The lowest ids are kept. |
+| Memory | `proc/meminfo` `MemTotal`; without it 1024 MB | cgroup v2 `memory.max`; cgroup v1 `memory/memory.limit_in_bytes` |
+
+cgroup v2 limits are read from the process's own cgroup (`proc/self/cgroup`, line `0::<path>`)
+and every parent up to `sys/fs/cgroup`, and the lowest wins; in a container with a cgroup
+namespace the path is `/`, so that is the container's limit. `max` means no limit; missing,
+unreadable or malformed files are skipped, so a host on cgroup v1, or none, simply has no cgroup
+limit beyond the v1 files above. cgroup v1 is read only at the controller's mount root
+(`sys/fs/cgroup/cpu/…`, `sys/fs/cgroup/memory/…`), which is the container's own cgroup inside a
+v1 container; a process in a nested v1 cgroup on a host is not limited by it. `cpu_limited_by_cgroup()`
+and `memory_limited_by_cgroup()` say whether a cgroup lowered the value, for the machine page.
+
+**Pinning:** `Machine::pins_runs()` is true only when the affinity mask leaves out online CPUs
+(`cpus_narrowed_by_affinity`, a cpuset) and no CPU quota applies. A CPU quota is a share of time, not a set of CPUs, so a quota-limited
+container keeps the lowest ids of its mask. Two containers on one host, each with `--cpus 2` and
+no cpuset, both assign runs to CPUs 0 and 1: pinning to the assigned cores would make them
+compete for the same two CPUs while the others idle.
+
+- `max_workers` = cores.
+- `max_memory_mb` = memory − 2048 (`SYSTEM_RESERVE_MB`), at least 1024 (`MIN_MAX_MEMORY_MB`),
+  but never more than the memory itself. A container limited to 2 GB gets 1024; to 4 GB, 2048.
+- `min_memory_mb` = 256 (`MIN_MEMORY_BUDGET_MB`), or `max_memory_mb` if lower.
+
+### Limits: `workers` and `memory_budget_mb`
+
+`Limits { workers, memory_budget_mb }`, stored as JSON numbers under the settings keys `workers`
+and `memory_budget_mb`. Defaults (`Machine::default_limits`): half the cores, at least 1; a
+quarter of the memory, within `min_memory_mb..=max_memory_mb`.
+
+`Machine::validate(current, LimitsUpdate)` is the one check every door uses. It refuses, with
+nothing changed, `workers` outside `1..=max_workers` (`LimitsError::Workers { value, min, max }`)
+and `memory_budget_mb` outside `min_memory_mb..=max_memory_mb`
+(`LimitsError::MemoryBudget { value, min, max }`); `LimitsError::field()` names the settings key.
+The API answers it with 422, the CLI and MCP print its message.
+
+`resources::load_limits(store, machine)` reads the stored values: unset or not a whole number means
+the default, and a value above (or below) what this machine allows is clamped, so a database moved
+from a bigger machine, or a container given less, still works. `resources::save_limits(store,
+machine, update)` validates against the stored limits and writes the fields the update sets, both
+or neither. The settings door uses `Scheduler::save_limits(store, update)` instead: it does the
+same and applies the result (`set_limits`) as one step, under a lock of its own, so two updates at
+once cannot store one and apply the other. It writes to the store, so it blocks: from async code,
+call it on a blocking thread. (`resources::save_limits` followed by `set_limits` is not safe to
+run twice at once.)
+
+### Slots
+
+Each worker brings `memory_budget_mb / workers` of memory. A run needing `memory_mb` takes
+`Limits::slots_for(memory_mb)` = `ceil(memory_mb × workers / memory_budget_mb)` slots, at least 1,
+and reserves `Limits::memory_of_slots(slots)` = `slots × memory_budget_mb / workers` (rounded
+down; never less than `memory_mb`). A run needs more slots than there are workers exactly when it
+needs more than the whole budget: `Scheduler::submit` refuses it (`SubmitError::TooBig`) instead
+of queueing it forever.
+
+### The scheduler
+
+`Scheduler::new(machine, limits)` (or `with_listener`). A job is a closure and the memory it needs:
+`submit(memory_mb, |ctx: &RunContext| …) -> Result<JobHandle, SubmitError>`. The scheduler knows
+nothing of what the job does; the runner (#9) passes the judge's work in.
+
+- **Ids.** `JobId` numbers jobs from 1, growing, never reused while the scheduler lives. It
+  travels as a plain number (`DELETE /api/runs/{id}`): `JobId::from(u64)`, `"7".parse::<JobId>()`
+  (decimal), `JobId::get()`, `u64::from(id)` and `Display`. A number the scheduler never gave,
+  or a job that has ended, is simply not found: `Scheduler::cancel` returns false,
+  `Scheduler::status` and `Scheduler::handle` return `None`.
+- **Outcomes.** Every job ends exactly once, as one of `Outcome::Finished` (its closure
+  returned), `Outcome::Cancelled(CancelReason::{Requested, TooBig { .. }, ShutDown})` (left the
+  queue, or was asked to stop and then returned) or `Outcome::Failed(Failure::{Panicked,
+  NoThread})` (its closure panicked, or no thread could be started for it and it never ran).
+  `Failed` wins over `Cancelled`: a cancelled job that panics failed. `Failed` is a MoreCode
+  bug or a machine out of resources, never the user's verdict; the runner reports it as an
+  internal error, not as a result.
+
+- **Admission, FIFO.** Only the head of the queue may start, and it starts when its slots fit:
+  used slots + its slots ≤ `workers`, reserved memory + its reservation ≤ `memory_budget_mb`, and
+  a free core for each slot. Nothing overtakes it, so a big job is never starved by small ones.
+- **Cores.** A starting job is assigned the lowest free CPU ids, one per slot
+  (`RunContext::cores`, `JobHandle::cores`, `JobStatus::Running { cores, .. }`); no two running
+  jobs share one. The scheduler pins nothing: the runner applies the assignment through the
+  sandbox, where the platform allows.
+- **Threads.** A started job runs on a `std` thread of its own (`morecode-run-<id>`), since a run
+  blocks on a child process. Its slots are freed when the closure returns or panics (the panic
+  hook prints the message; the outcome is `Failed(Panicked)`). If the thread cannot be spawned,
+  the job ends `Failed(NoThread)` at once and frees its slots, which may start the next job; a
+  long queue on a machine out of threads is failed in a loop, not by recursion. The state is
+  behind one `std` mutex held only for bookkeeping, never while a job runs, so every method
+  except `JobHandle::wait`/`wait_timeout` and `Scheduler::save_limits` returns at once and is
+  safe to call from tokio (`cancel` runs the job's cancel callbacks on the calling thread, which
+  must be quick).
+- **Events.** A `Listener` (`Arc<dyn Fn(&Event) + Send + Sync>`) hears every
+  `Event::Queued { id, position }` (on submit and whenever a job moves up),
+  `Event::Started { id, cores, reserved_mb }` and `Event::Ended { id, outcome }` (exactly one per
+  job, before its waiters wake), in order. It is called under the lock: it must not block (a
+  non-blocking channel send) or call the scheduler. A panic in it is caught and printed, and the
+  scheduler carries on as if it had returned. The job delivers its own results.
+- **Cancel.** Only through the scheduler: `Scheduler::cancel(id)` / `JobHandle::cancel()` (and
+  `shutdown`). The job's `CancelToken` (`RunContext::cancel_token`) can be observed but not
+  cancelled from outside the crate, and `JobHandle` has none, so there is no way to cancel a job
+  behind the scheduler's back. A waiting job leaves the queue and ends `Cancelled(Requested)` at
+  once (its closure is dropped, never run); a running job's token is cancelled
+  (`is_cancelled`, `wait_timeout`, or an `on_cancel` callback that, say, kills the process
+  group), it shows `Running { cancelling: true, .. }`, keeps its slots, and ends
+  `Cancelled(Requested)` when its closure returns.
+- **Cancel callbacks and the end of a job.** `on_cancel` callbacks run on the thread that
+  cancels, or at once if the token already is cancelled. When the closure returns, the job's
+  thread **closes** the token before the job ends: it waits for any callback already running,
+  drops every callback not run (so a result sender a callback captured is closed when the job
+  ends, not when the last handle goes) and runs none afterwards. So once a job has ended, none of
+  its callbacks is running or will run, and its slots are not reused while one is. A callback
+  must still tolerate running **while the closure finishes**: the cancel may come just after the
+  closure's child exited. For #9: the closure reaps the child, so a callback that kills by pid or
+  process group must not signal a pid that has been reaped (and may have been reused); share a
+  "reaped" flag under a lock with the closure, or signal through a pidfd. A callback must not
+  block for long (the job cannot end while it runs) and must not call the scheduler; a panic in
+  it is caught.
+- **Settings.** `Scheduler::save_limits(store, update)` stores and applies (see
+  [Limits](#limits-workers-and-memory_budget_mb)); `Scheduler::set_limits(limits)` only applies.
+  Either validates against the machine and applies to jobs that start afterwards, at once
+  (raising the limits starts the waiting jobs that now fit). Running jobs keep their slots, cores and memory even above the new
+  limits; new jobs wait until the running ones fit under them. Waiting jobs that now need more
+  than the budget end `Cancelled(TooBig { memory_mb, budget_mb })`.
+- **Shutdown.** `Scheduler::shutdown()` refuses new jobs (`SubmitError::ShutDown`), cancels the
+  waiting ones and asks the running ones to stop (`Cancelled(ShutDown)`); it does not wait.
+- **Looking.** `JobHandle::status()` (`Queued { position }`, `Running { .. }`, `Ended(outcome)`),
+  `Scheduler::status(id)` while the job is live, `Scheduler::snapshot()` (limits, used workers,
+  reserved memory, the queue, the running jobs with the limits each started under).
+
+`tests/scheduler.rs` holds a proptest state machine over the real scheduler: random submits,
+cancels, finishes, limit changes (often a raise to the most, while jobs wait) and a shutdown.
+Its jobs return only when the test lets them, even once cancelled, so it sees jobs while they
+are cancelling. A model says where each job is; after every step the test checks that each job
+is where the model says (a cancelled running job still holds its slots and shows `cancelling`),
+that jobs started in submission order, that whatever started did so within the limits of the
+moment (workers and memory), that cores are distinct, that the head waits only when it does not
+fit, and that every job that ended has exactly one `Ended` event, with the outcome the model
+expects, and the others none. These deliberate bugs each fail it on every run: freeing a running
+job's slots when it is cancelled, `shutdown` not cancelling running jobs, emitting `Ended` twice,
+and `set_limits` not starting the jobs that now fit. Spawn failure is injected through a
+`cfg(test)` hook in the module's unit tests, as is a stall between `save_limits`' store write and
+its apply.

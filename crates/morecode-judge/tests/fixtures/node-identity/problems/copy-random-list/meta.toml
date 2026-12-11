@@ -1,0 +1,8 @@
+title = "Copy a Random List"
+difficulty = "Medium"
+topics = ["Linked List"]
+
+[signature]
+method = "copyRandomList"
+returns = "RandomListNode"
+params = [{ name = "head", type = "RandomListNode" }]

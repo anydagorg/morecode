@@ -1,0 +1,669 @@
+//! What each command does: call the routes, then print the answer for a person or, with
+//! `--json`, as the server gave it.
+
+use std::fmt::Display;
+use std::io::{self, IsTerminal, Read, Write};
+use std::path::{self, Path};
+use std::process::ExitCode;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use morecode::cli::{Case, Command, Config, Draft, Filters, Pack, SetCommand, Time};
+use morecode::client::{self, Client, Judged, Judging, path};
+use serde_json::{Map, Value, json};
+
+use crate::render;
+
+/// The exit code of a refused or failed request.
+pub const FAILED: u8 = 1;
+/// The exit code of a submit whose verdict is not Accepted.
+const REJECTED: u8 = 2;
+
+/// Why a command stopped.
+#[derive(Debug, thiserror::Error)]
+pub enum Failure {
+    #[error(transparent)]
+    Server(#[from] client::Error),
+
+    /// Something wrong on this side: a file, an argument.
+    #[error("{0}")]
+    Local(String),
+}
+
+impl Failure {
+    /// As the API writes its errors.
+    pub fn to_json(&self) -> Value {
+        let code = match self {
+            Self::Server(error) => error.code(),
+            Self::Local(_) => "invalid_argument",
+        };
+        json!({"code": code, "message": self.to_string()})
+    }
+}
+
+/// Writes to stdout exactly `text`. A reader that has gone away, as `head` does, ends the command
+/// quietly.
+pub fn out(text: impl Display) {
+    let mut stdout = io::stdout().lock();
+    if write!(stdout, "{text}")
+        .and_then(|()| stdout.flush())
+        .is_err()
+    {
+        std::process::exit(0);
+    }
+}
+
+fn line(text: impl Display) {
+    out(format_args!("{text}\n"));
+}
+
+/// Progress and warnings, which are not part of the answer.
+fn note(text: impl Display) {
+    let _ = writeln!(io::stderr(), "{text}");
+}
+
+struct Session {
+    client: Client,
+    json: bool,
+}
+
+impl Session {
+    /// The server's answer as JSON, or the lines `human` makes of it.
+    fn show(&self, answer: &Value, human: impl FnOnce(&Value) -> String) {
+        if self.json {
+            print_json(answer);
+        } else {
+            line(human(answer));
+        }
+    }
+}
+
+/// Now, in milliseconds since the Unix epoch, as the server writes times.
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| since.as_millis() as i64)
+}
+
+fn print_json(value: &Value) {
+    line(format_args!("{value:#}"));
+}
+
+/// The contents of a file, or of stdin for `-`.
+fn code(file: &Path) -> Result<String, Failure> {
+    let read = if file == Path::new("-") {
+        let mut text = String::new();
+        io::stdin().read_to_string(&mut text).map(|_| text)
+    } else {
+        std::fs::read_to_string(file)
+    };
+    read.map_err(|error| Failure::Local(format!("cannot read {}: {error}", file.display())))
+}
+
+fn argument(name: &str, text: &str) -> Result<Value, Failure> {
+    serde_json::from_str(text)
+        .map_err(|error| Failure::Local(format!("{name} is not valid JSON: {error}")))
+}
+
+/// Does what a command other than `serve`, `doctor` and `mcp` asks.
+pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
+    // Read before connecting, so a wrong argument starts nothing.
+    let prepared = Prepared::of(&command)?;
+    let session = Session {
+        client: Client::connect()?,
+        json,
+    };
+    let client = &session.client;
+    match command {
+        Command::Serve { .. } | Command::Doctor | Command::Mcp => {
+            unreachable!("main handles these")
+        }
+        Command::Problems(filters) => problems(&session, filters)?,
+        Command::Show {
+            slug,
+            hints,
+            solution,
+        } => {
+            let problem = client.get(&path(&["problems", &slug]), &[])?;
+            session.show(&problem, |it| render::problem(it, hints, solution));
+        }
+        Command::Draft(command) => draft(&session, command, prepared)?,
+        Command::Time(command) => time(&session, command)?,
+        Command::Lint { file } => lint(&session, &file, &prepared.code())?,
+        Command::Fmt { file, write } => format(&session, &file, write, prepared.code())?,
+        Command::Run { slug, .. } => {
+            return judge(&session, Judging::Run, &slug, &prepared.code());
+        }
+        Command::Submit { slug, .. } => {
+            return judge(&session, Judging::Submit, &slug, &prepared.code());
+        }
+        Command::Cancel { id } => {
+            client.delete(&path(&["runs", &id.to_string()]))?;
+            session.show(&Value::Null, |_| format!("cancelled run {id}"));
+        }
+        Command::History { slug, id, limit } => history(&session, slug, id, limit)?,
+        Command::Case(command) => cases(&session, command, prepared)?,
+        Command::Progress => {
+            let progress = client.get(&path(&["progress"]), &[])?;
+            session.show(&progress, render::progress);
+        }
+        Command::Sets => {
+            let found = client.get(&path(&["sets"]), &[])?;
+            session.show(&found, render::sets);
+        }
+        Command::Set(command) => sets(&session, command)?,
+        Command::Roadmap { id: None } => {
+            let roadmaps = client.get(&path(&["roadmaps"]), &[])?;
+            session.show(&roadmaps, render::roadmaps);
+        }
+        Command::Roadmap { id: Some(id) } => {
+            let roadmap = client.get(&path(&["roadmaps", &id]), &[])?;
+            session.show(&roadmap, render::roadmap);
+        }
+        Command::Star { slug } => {
+            let star = client.put(&path(&["stars", &slug]), None)?;
+            session.show(&star, |_| format!("starred {slug}"));
+        }
+        Command::Unstar { slug } => {
+            let star = client.delete(&path(&["stars", &slug]))?;
+            session.show(&star, |_| format!("unstarred {slug}"));
+        }
+        Command::Config(command) => config(&session, command)?,
+        Command::Machine => {
+            let machine = client.get(&path(&["machine"]), &[])?;
+            session.show(&machine, |it| render::machine(it, now_ms()));
+        }
+        Command::Calibrate { all } => return calibrate(&session, all),
+        Command::Wiki { slug: None, text } => {
+            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
+            let pages = client.get(&path(&["wiki"]), &query)?;
+            session.show(&pages, render::wiki);
+        }
+        Command::Wiki {
+            slug: Some(slug), ..
+        } => {
+            let page = client.get(&path(&["wiki", &slug]), &[])?;
+            session.show(&page, render::wiki_page);
+        }
+        Command::New {
+            slug,
+            title,
+            difficulty,
+            topics,
+        } => {
+            let mut new = Map::new();
+            new.insert("slug".into(), slug.into());
+            new.insert("topics".into(), topics.into());
+            if let Some(title) = title {
+                new.insert("title".into(), title.into());
+            }
+            if let Some(difficulty) = difficulty {
+                new.insert("difficulty".into(), difficulty.as_str().into());
+            }
+            let created = client.post(&path(&["problems"]), &new.into())?;
+            session.show(&created, render::created);
+        }
+        Command::Pack(Pack::Check { path: directory }) => {
+            // The server may have another working directory.
+            let directory = path::absolute(&directory).map_err(|error| {
+                Failure::Local(format!("cannot read {}: {error}", directory.display()))
+            })?;
+            let name = directory.to_str().ok_or_else(|| {
+                Failure::Local(format!("{} is not valid UTF-8", directory.display()))
+            })?;
+            let report = client.post(&path(&["packs", "check"]), &json!({"path": name}))?;
+            session.show(&report, |it| render::pack_report(&directory, it));
+            if report["valid"] != true {
+                return Ok(ExitCode::from(FAILED));
+            }
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+/// What a command reads from this side: its code file, or the JSON of a case.
+#[derive(Default)]
+struct Prepared {
+    code: Option<String>,
+    case: Option<Value>,
+}
+
+impl Prepared {
+    fn of(command: &Command) -> Result<Self, Failure> {
+        let mut prepared = Self::default();
+        match command {
+            Command::Lint { file }
+            | Command::Fmt { file, .. }
+            | Command::Run { file, .. }
+            | Command::Submit { file, .. }
+            | Command::Draft(Draft::Set { file, .. }) => prepared.code = Some(code(file)?),
+            Command::Case(Case::Add {
+                input, expected, ..
+            }) => {
+                let input = argument("--input", input)?;
+                if !input.is_array() {
+                    return Err(Failure::Local(
+                        "--input is a JSON array with one value per parameter".to_owned(),
+                    ));
+                }
+                let mut case = Map::new();
+                case.insert("input".into(), input);
+                if let Some(expected) = expected {
+                    case.insert("expected".into(), argument("--expected", expected)?);
+                }
+                prepared.case = Some(case.into());
+            }
+            _ => {}
+        }
+        Ok(prepared)
+    }
+
+    fn code(self) -> String {
+        self.code.expect("read for every command that takes code")
+    }
+}
+
+fn problems(session: &Session, filters: Filters) -> Result<(), Failure> {
+    let topics = session.client.topic_names(&filters.topic)?;
+    let mut query: Vec<(&str, &str)> = Vec::new();
+    if let Some(text) = &filters.text {
+        query.push(("text", text));
+    }
+    query.extend(
+        filters
+            .difficulty
+            .iter()
+            .map(|it| ("difficulty", it.as_str())),
+    );
+    query.extend(topics.iter().map(|it| ("topic", it.as_str())));
+    query.extend(filters.status.iter().map(|it| ("status", it.as_str())));
+    if filters.starred {
+        query.push(("starred", "true"));
+    }
+    if let Some(set) = &filters.set {
+        query.push(("set", set));
+    }
+    if let Some(sort) = filters.sort {
+        query.push(("sort", sort.as_str()));
+    }
+    let found = session.client.get(&path(&["problems"]), &query)?;
+    session.show(&found, render::problems);
+    Ok(())
+}
+
+fn sets(session: &Session, command: SetCommand) -> Result<(), Failure> {
+    let client = &session.client;
+    match command {
+        SetCommand::Show { id } => {
+            let set = client.get(&path(&["sets", &id]), &[])?;
+            session.show(&set, render::set);
+        }
+        SetCommand::New { title, description } => {
+            let mut new = Map::new();
+            new.insert("title".into(), title.into());
+            if let Some(description) = description {
+                new.insert("description".into(), description.into());
+            }
+            let set = client.post(&path(&["sets"]), &new.into())?;
+            session.show(&set, |it| {
+                format!("made the set {}", it["id"].as_str().unwrap_or_default())
+            });
+        }
+        SetCommand::Rename {
+            id,
+            title,
+            description,
+        } => {
+            let mut change = Map::new();
+            if let Some(title) = title {
+                change.insert("title".into(), title.into());
+            }
+            if let Some(description) = description {
+                change.insert("description".into(), description.into());
+            }
+            let set = client.patch(&path(&["sets", &id]), &change.into())?;
+            session.show(&set, |_| format!("changed {id}"));
+        }
+        SetCommand::Delete { id } => {
+            client.delete(&path(&["sets", &id]))?;
+            session.show(&Value::Null, |_| format!("deleted {id}"));
+        }
+        SetCommand::Add { id, slug } => {
+            let set = client.put(&path(&["sets", &id, "problems", &slug]), None)?;
+            session.show(&set, |_| format!("{slug} is in {id}"));
+        }
+        SetCommand::Remove { id, slug } => {
+            let set = client.delete(&path(&["sets", &id, "problems", &slug]))?;
+            session.show(&set, |_| format!("took {slug} out of {id}"));
+        }
+        SetCommand::Move { id, slug, position } => {
+            // The server counts from 0; a person, and this command, from 1.
+            let set = client.patch(
+                &path(&["sets", &id, "problems", &slug]),
+                &json!({"position": position - 1}),
+            )?;
+            session.show(&set, render::set);
+        }
+    }
+    Ok(())
+}
+
+fn draft(session: &Session, command: Draft, prepared: Prepared) -> Result<(), Failure> {
+    let client = &session.client;
+    match command {
+        Draft::Get { slug } => {
+            let draft = client.get(&path(&["drafts", &slug]), &[])?;
+            if session.json {
+                print_json(&draft);
+            } else {
+                // The code exactly, so that redirecting it gives the file back.
+                out(draft["code"].as_str().unwrap_or_default());
+            }
+        }
+        Draft::Set { slug, .. } => {
+            let body = json!({"code": prepared.code()});
+            let draft = client.put(&path(&["drafts", &slug]), Some(&body))?;
+            session.show(&draft, |_| format!("saved the draft of {slug}"));
+        }
+        Draft::Reset { slug } => {
+            let draft = client.delete(&path(&["drafts", &slug]))?;
+            session.show(&draft, |_| format!("{slug} is back to its starter code"));
+        }
+    }
+    Ok(())
+}
+
+fn time(session: &Session, command: Time) -> Result<(), Failure> {
+    let client = &session.client;
+    let spent = match command {
+        Time::Show { slug } => client.get(&path(&["problems", &slug, "time"]), &[])?,
+        Time::Add { slug, seconds } => client.post(
+            &path(&["problems", &slug, "time"]),
+            &json!({"seconds": seconds}),
+        )?,
+    };
+    session.show(&spent, |it| {
+        render::clock(it["seconds"].as_u64().unwrap_or(0))
+    });
+    Ok(())
+}
+
+fn lint(session: &Session, file: &Path, code: &str) -> Result<(), Failure> {
+    let answer = session
+        .client
+        .post(&path(&["lint"]), &json!({"code": code}))?;
+    let name = if file == Path::new("-") {
+        "<stdin>".to_owned()
+    } else {
+        file.display().to_string()
+    };
+    session.show(&answer, |it| render::diagnostics(it, &name, code));
+    Ok(())
+}
+
+/// Follows a calibration, showing its steps on stderr and how it ended on stdout.
+fn calibrate(session: &Session, all: bool) -> Result<ExitCode, Failure> {
+    let quiet = session.json;
+    let terminal = io::stderr().is_terminal();
+    if !quiet {
+        note("calibrating (Ctrl-C stops following it, not the calibration)");
+    }
+    let finished = session.client.calibrate(all, |event| {
+        if quiet {
+            return;
+        }
+        match render::calibration_step(event) {
+            // One line that follows the calibration.
+            Some(step) if terminal => {
+                let _ = write!(io::stderr(), "\r\x1b[K{step}");
+            }
+            Some(step) => note(step),
+            None if terminal && event["event"] == "finished" => {
+                let _ = write!(io::stderr(), "\r\x1b[K");
+            }
+            None => {}
+        }
+    })?;
+    session.show(&finished, render::calibration);
+    Ok(if finished["outcome"] == "calibrated" {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(FAILED)
+    })
+}
+
+fn format(session: &Session, file: &Path, write: bool, code: String) -> Result<(), Failure> {
+    let answer = session
+        .client
+        .post(&path(&["format"]), &json!({"code": code}))?;
+    let formatted = answer["code"]
+        .as_str()
+        .ok_or_else(|| client::Error::Unexpected(format!("no formatted code: {answer}")))?;
+    let write = write && file != Path::new("-");
+    if write {
+        std::fs::write(file, formatted)
+            .map_err(|error| Failure::Local(format!("cannot write {}: {error}", file.display())))?;
+    }
+    if session.json {
+        print_json(&answer);
+    } else if write {
+        line(format_args!("formatted {}", file.display()));
+    } else {
+        out(formatted);
+    }
+    Ok(())
+}
+
+/// Runs or submits, showing each case as it ends on stderr and the result on stdout.
+fn judge(session: &Session, judging: Judging, slug: &str, code: &str) -> Result<ExitCode, Failure> {
+    let client = &session.client;
+    // For the parameters' names, and what a failing case has to say.
+    let problem = client.get(&path(&["problems", slug]), &[])?;
+    let quiet = session.json;
+    let terminal = io::stderr().is_terminal();
+    let mut total = 0;
+    let judged = client.judge(
+        judging,
+        slug,
+        code,
+        |queued| {
+            total = queued["total"].as_u64().unwrap_or(0);
+            if quiet {
+                return;
+            }
+            let id = &queued["id"];
+            note(format_args!("run {id} (morecode cancel {id} stops it)"));
+            for skipped in queued["skipped"].as_array().into_iter().flatten() {
+                note(format_args!(
+                    "your case #{} was left out: {}",
+                    skipped["id"],
+                    skipped["reason"].as_str().unwrap_or("it no longer fits")
+                ));
+            }
+        },
+        |event| {
+            if quiet {
+                return;
+            }
+            match event["event"].as_str() {
+                // Position 0 is next, and is sent for a run that starts at once too.
+                Some("queued") if event["position"].as_u64() > Some(0) => note(format_args!(
+                    "waiting for a worker, {} ahead",
+                    event["position"]
+                )),
+                Some("case") => {
+                    let case = render::case_progress(event);
+                    if terminal {
+                        // One line that follows the run.
+                        let _ = write!(io::stderr(), "\r\x1b[K{case}");
+                    } else {
+                        note(case);
+                    }
+                }
+                Some("finished") if terminal => {
+                    let _ = write!(io::stderr(), "\r\x1b[K");
+                }
+                _ => {}
+            }
+        },
+    )?;
+
+    let verdict = judged.finished["verdict"].as_str().unwrap_or_default();
+    if session.json {
+        let Judged {
+            queued,
+            cases,
+            finished,
+        } = &judged;
+        let mut result = queued.clone();
+        result["cases"] = cases.clone().into();
+        result["finished"] = finished.clone();
+        print_json(&result);
+    } else {
+        // How long it took the user, once they got there.
+        let spent = (judging == Judging::Submit && verdict == "accepted")
+            .then(|| client.get(&path(&["problems", slug, "time"]), &[]))
+            .and_then(Result::ok)
+            .and_then(|time| time["seconds"].as_u64())
+            .filter(|seconds| *seconds > 0);
+        line(render::result(slug, &problem, &judged, spent));
+        if let Some(error) = judged.finished["record_error"].as_str() {
+            note(format_args!("this run is not in the history: {error}"));
+        }
+    }
+    Ok(match (judging, verdict) {
+        (_, "accepted") => ExitCode::SUCCESS,
+        (Judging::Submit, _) => ExitCode::from(REJECTED),
+        // A Run that was judged did what was asked, whatever it found.
+        (Judging::Run, "cancelled" | "internal_error") => ExitCode::from(FAILED),
+        (Judging::Run, _) => ExitCode::SUCCESS,
+    })
+}
+
+fn history(
+    session: &Session,
+    slug: Option<String>,
+    id: Option<i64>,
+    limit: Option<u32>,
+) -> Result<(), Failure> {
+    let client = &session.client;
+    if let Some(id) = id {
+        let submission = client.get(&path(&["submissions", &id.to_string()]), &[])?;
+        // A problem that has left its pack keeps its history, without parameter names.
+        let slug = submission["slug"].as_str().unwrap_or_default();
+        let problem = client
+            .get(&path(&["problems", slug]), &[])
+            .unwrap_or_default();
+        session.show(&submission, |it| render::submission(it, &problem));
+        return Ok(());
+    }
+    let limit = limit.map(|limit| limit.to_string());
+    let mut query: Vec<(&str, &str)> = Vec::new();
+    if let Some(slug) = &slug {
+        query.push(("slug", slug));
+    }
+    if let Some(limit) = &limit {
+        query.push(("limit", limit));
+    }
+    let found = client.get(&path(&["submissions"]), &query)?;
+    session.show(&found, |it| render::history(it, now_ms()));
+    Ok(())
+}
+
+fn cases(session: &Session, command: Case, prepared: Prepared) -> Result<(), Failure> {
+    let client = &session.client;
+    match command {
+        Case::List { slug } => {
+            let found = client.get(&path(&["problems", &slug, "cases"]), &[])?;
+            let problem = client.get(&path(&["problems", &slug]), &[])?;
+            session.show(&found, |it| render::cases(it, &problem));
+        }
+        Case::Add { slug, .. } => {
+            let body = prepared.case.expect("read for `case add`");
+            let added = client.post(&path(&["problems", &slug, "cases"]), &body)?;
+            session.show(&added, |it| format!("added case #{}", it["id"]));
+        }
+        Case::Keep {
+            slug,
+            number,
+            submission,
+        } => {
+            let submission = match submission {
+                Some(id) => id,
+                None => client.get(&path(&["submissions"]), &[("slug", &slug), ("limit", "1")])?[0]
+                    ["id"]
+                    .as_i64()
+                    .ok_or_else(|| {
+                        Failure::Local(format!("there is no run of `{slug}` to keep a case from"))
+                    })?,
+            };
+            let kept = client
+                .post(
+                    &path(&["problems", &slug, "cases"]),
+                    &json!({"submission": submission, "index": number - 1}),
+                )
+                .map_err(|error| renumbered(error, number, submission))?;
+            session.show(&kept, |it| format!("kept as case #{}", it["id"]));
+        }
+        Case::Rm { slug, id } => {
+            client.delete(&path(&["problems", &slug, "cases", &id.to_string()]))?;
+            session.show(&Value::Null, |_| format!("deleted case #{id}"));
+        }
+    }
+    Ok(())
+}
+
+/// The server counts a run's cases from 0; a person, and this command, from 1.
+fn renumbered(error: client::Error, number: u32, run: i64) -> client::Error {
+    let client::Error::Refused {
+        status,
+        code,
+        message,
+    } = error
+    else {
+        return error;
+    };
+    let message = match code.as_str() {
+        "unknown_case" => format!("run #{run} has no case {number}"),
+        "case_passed" => format!("case {number} of run #{run} passed: only a failing one is kept"),
+        "case_without_input" => {
+            format!("case {number} of run #{run} was recorded without its input")
+        }
+        _ => message,
+    };
+    client::Error::Refused {
+        status,
+        code,
+        message,
+    }
+}
+
+fn config(session: &Session, command: Config) -> Result<(), Failure> {
+    let client = &session.client;
+    match command {
+        Config::Get { key: None } => {
+            let settings = client.get(&path(&["settings"]), &[])?;
+            session.show(&settings, render::settings);
+        }
+        Config::Get { key: Some(key) } => {
+            let settings = client.get(&path(&["settings"]), &[])?;
+            let value = settings
+                .get(&key)
+                .ok_or_else(|| Failure::Local(format!("there is no setting `{key}`")))?;
+            session.show(value, render::setting);
+        }
+        Config::Set { key, value } => {
+            // The server says what is allowed; a theme is a name even when it reads as JSON.
+            let value = match serde_json::from_str(&value) {
+                Ok(parsed) if key != "theme" => parsed,
+                _ => Value::String(value),
+            };
+            let mut change = Map::new();
+            change.insert(key.clone(), value);
+            let settings = client.patch(&path(&["settings"]), &change.into())?;
+            session.show(&settings, |it| {
+                format!("{key} = {}", render::setting(&it[&key]))
+            });
+        }
+    }
+    Ok(())
+}

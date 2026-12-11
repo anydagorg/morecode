@@ -1,0 +1,79 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createMemoryRouter, type RouteObject } from "react-router";
+import { expect, test, vi } from "vitest";
+import { App } from "./App";
+import { createApi } from "./api/client";
+import { createMockApi, refuse } from "./api/mock";
+import { routes } from "./routes";
+
+function Broken(): never {
+  throw new Error("the screen broke");
+}
+
+function open(path = "/", mock = createMockApi(), table: RouteObject[] = routes) {
+  const router = createMemoryRouter(table, { initialEntries: [path] });
+  const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
+  render(<App api={api} router={router} />);
+  return { mock, router };
+}
+
+const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
+const theme = () => document.documentElement.dataset.theme;
+
+test("opens on Problems, under the top bar", () => {
+  open();
+  expect(screen.getByText("MoreCode")).toBeTruthy();
+  expect(heading()).toBe("Problems");
+  const current = screen.getByRole("link", { current: "page" });
+  expect(current.textContent).toBe("Problems");
+});
+
+test("navigates between the screens", () => {
+  const { router } = open();
+  for (const name of ["Roadmap", "Workspace", "Settings", "Problems"]) {
+    fireEvent.click(screen.getByRole("link", { name }));
+    expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
+    expect(heading()).toBe(name);
+  }
+});
+
+test("takes a problem's slug into the workspace, and says so for an unknown screen", async () => {
+  const { router } = open("/workspace/two-sum");
+  expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
+  await act(() => router.navigate("/nowhere"));
+  expect(heading()).toBe("No such screen");
+});
+
+test("shows the theme saved in the mock server's settings", async () => {
+  const mock = createMockApi();
+  mock.data.settings.theme = "paper-dark";
+  open("/", mock);
+  await waitFor(() => expect(theme()).toBe("paper-dark"));
+  expect(mock.requests).toContain("GET /api/settings");
+});
+
+test("keeps working when the server refuses", async () => {
+  const mock = createMockApi();
+  const answer = vi.fn(() => refuse(500, "broken", "no"));
+  mock.on("GET /api/settings", answer);
+  open("/", mock);
+  await waitFor(() => expect(answer).toHaveBeenCalled());
+  expect(theme()).toBe("paper");
+  expect(heading()).toBe("Problems");
+});
+
+test("a screen that throws leaves the top bar, and navigating away recovers", () => {
+  const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  const [shell, ...rest] = routes;
+  if (!shell) throw new Error("no shell route");
+  const table = [
+    { ...shell, children: [{ path: "broken", element: <Broken /> }, ...(shell.children ?? [])] },
+    ...rest,
+  ] as RouteObject[];
+  open("/broken", createMockApi(), table);
+  expect(screen.getByRole("alert").textContent).toContain("the screen broke");
+  fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(heading()).toBe("Settings");
+  quiet.mockRestore();
+});

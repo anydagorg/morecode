@@ -1,0 +1,453 @@
+import { EditorView } from "@codemirror/view";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createMemoryRouter } from "react-router";
+import { expect, test } from "vitest";
+import { App } from "../App";
+import { createApi, type Schemas } from "../api/client";
+import { createMockApi, refuse } from "../api/mock";
+import { routes } from "../routes";
+
+const SOLUTION = (body: string) =>
+  `class Solution:\n    def longestSubstring(self, s: str) -> int:\n        ${body}\n`;
+
+async function open(mock = createMockApi()) {
+  const router = createMemoryRouter(routes, { initialEntries: ["/workspace/longest-substring"] });
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  await opened();
+  return { mock, router };
+}
+
+/** The tabs are drawn before the effect that makes the editor has run. */
+async function opened() {
+  await screen.findByRole("tablist");
+  await waitFor(() => view());
+}
+
+const click = (element: Element) => act(async () => fireEvent.click(element));
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const region = () => screen.getByRole("region", { name: "Console" });
+const inConsole = () => within(region());
+const view = () => {
+  const editor = document.querySelector<HTMLElement>(".cm-editor");
+  const found = editor && EditorView.findFromDOM(editor);
+  if (!found) throw new Error("There is no editor");
+  return found;
+};
+const code = () => view().state.doc.toString();
+const write = (text: string) =>
+  act(async () =>
+    view().dispatch({
+      changes: { from: 0, to: view().state.doc.length, insert: text },
+      userEvent: "input.type",
+    }),
+  );
+const settle = (check: () => void) => waitFor(check, { timeout: 3000 });
+const said = (text: string) => settle(() => expect(region().textContent).toContain(text));
+const caseTabs = () =>
+  inConsole()
+    .queryAllByRole("tab")
+    .map((tab) => tab.getAttribute("aria-label"));
+/** The value shown under `label` in the case on screen. */
+const shown = (label: string) =>
+  [...region().querySelectorAll("dt")].find((term) => term.textContent === label)
+    ?.nextElementSibling?.textContent;
+
+/** A stream the test writes to as it goes, as a run that takes its time. */
+function liveStream() {
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start: (made) => {
+      controller = made;
+    },
+  });
+  return {
+    response: () => new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    send: (event: Schemas["RunEvent"]) =>
+      act(async () => {
+        const text = `event: ${event.event}\ndata: ${JSON.stringify(event)}\n\n`;
+        controller.enqueue(new TextEncoder().encode(text));
+      }),
+    end: () => act(async () => controller.close()),
+    fail: () => act(async () => controller.error(new TypeError("network error"))),
+  };
+}
+
+const cancelled: Schemas["RunEvent"] = {
+  event: "finished",
+  verdict: "cancelled",
+  passed: 0,
+  total: 2,
+  runtime_ns: null,
+  memory_bytes: null,
+  cpu_time_ns: null,
+  wall_time_ns: null,
+  ref_ratio: null,
+  failed_case: null,
+  error: "the run was cancelled",
+  syntax_error: null,
+  stdout: "",
+  stderr: "",
+  submission: null,
+  record_error: null,
+};
+
+test("a failing Run shows the case, Keep adds it, and the next Run includes it", async () => {
+  const { mock } = await open();
+  await write(SOLUTION("print(s)\n        return 3"));
+  await click(button("Run"));
+  await said("Wrong answer");
+  expect(region().textContent).toContain("Run · 1 of 2 cases passed · 38 ms · 12.5 MB");
+  expect(caseTabs()).toEqual(["Case 1: Accepted", "Case 2: Wrong answer"]);
+  // The first failing case is the one shown.
+  expect(shown("Input")).toBe('s = "abba"');
+  expect(shown("Your output")).toBe("3");
+  expect(shown("Expected")).toBe("2");
+  expect(shown("Stdout")).toBe("seen\n");
+  // The two values say what is wrong; the checker's message would only repeat them.
+  expect(shown("Why")).toBeUndefined();
+
+  await click(inConsole().getByRole("button", { name: "Diff" }));
+  const diff = inConsole().getByRole("figure", { name: "Expected against your output" });
+  expect(diff.querySelector("del")?.textContent).toContain("2");
+  expect(diff.querySelector("ins")?.textContent).toContain("3");
+
+  await click(button("Keep as test case"));
+  await said("Kept in your test cases");
+  expect(mock.data.cases.get("longest-substring")).toMatchObject([
+    { input: ["abba"], expected: 2, origin: "kept", source_submission: 1 },
+  ]);
+  expect(button("Test cases (1)")).toBeTruthy();
+
+  await click(button("Run"));
+  await settle(() =>
+    expect(caseTabs()).toEqual([
+      "Case 1: Accepted",
+      "Case 2: Wrong answer",
+      "Case 3 (yours): Wrong answer",
+    ]),
+  );
+  await click(inConsole().getByRole("tab", { name: "Case 3 (yours): Wrong answer" }));
+  expect(shown("Input")).toBe('s = "abba"');
+  expect(region().textContent).toContain("This is one of your test cases.");
+
+  // The arrows move between the cases.
+  await act(async () =>
+    fireEvent.keyDown(inConsole().getByRole("tab", { selected: true }), { key: "ArrowRight" }),
+  );
+  expect(document.activeElement?.getAttribute("aria-label")).toBe("Case 1: Accepted");
+  expect(inConsole().queryByRole("button", { name: "Keep as test case" })).toBeNull();
+});
+
+test("Submit shows every case, runtime and memory, and the Submissions tab lists it", async () => {
+  await open();
+  await write(SOLUTION("return 3"));
+  await click(button("Run"));
+  await said("Wrong answer");
+  await write(SOLUTION("return len(s)"));
+  await click(button("Submit"));
+  await said("Submit · 3 of 3 cases passed · 38 ms · 12.5 MB · 1.3× the reference");
+  expect(region().textContent).toContain("Accepted");
+  expect(caseTabs()).toEqual(["Case 1: Accepted", "Case 2: Accepted", "Case 3: Accepted"]);
+  await write(SOLUTION("return 7"));
+
+  await click(screen.getByRole("tab", { name: "Submissions" }));
+  const panel = () => screen.getByRole("tabpanel", { name: "Submissions" });
+  await settle(() => expect(within(panel()).getAllByRole("row")).toHaveLength(3));
+  const rows = within(panel()).getAllByRole("row").slice(1);
+  expect(rows.map((row) => within(row).getByRole("button").getAttribute("aria-label"))).toEqual([
+    "Open Submit 2: Accepted",
+    "Open Run 1: Wrong answer",
+  ]);
+  expect(rows[0]?.textContent).toContain("3/3");
+  expect(rows[0]?.textContent).toContain("38 ms");
+  expect(rows[0]?.textContent).toContain("12.5 MB");
+  expect(rows[0]?.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-01T09:02:00.000Z");
+  const bars = within(panel()).getByRole("figure", {
+    name: "Your best run against the reference solution",
+  });
+  expect(bars.textContent).toContain("38 ms");
+  expect(bars.textContent).toContain("30 ms");
+  expect(bars.textContent).toContain("1.3×");
+
+  await click(within(panel()).getByRole("button", { name: "Open Run 1: Wrong answer" }));
+  const diff = await within(panel()).findByRole("figure", {
+    name: "This submission's code against your draft",
+  });
+  expect(diff.querySelector("del")?.textContent).toContain("return 3");
+  expect(diff.querySelector("ins")?.textContent).toContain("return 7");
+  expect(within(panel()).getByRole("region", { name: "Case 2" }).textContent).toContain("abba");
+  // The diff follows the draft.
+  await write(SOLUTION("return 3"));
+  expect(panel().textContent).toContain("It is the same as your draft.");
+
+  // A case can be kept from the history too.
+  await click(within(panel()).getByRole("button", { name: "Keep as test case" }));
+  await settle(() => expect(button("Test cases (1)")).toBeTruthy());
+  await click(within(panel()).getByRole("button", { name: "All submissions" }));
+  expect(within(panel()).getAllByRole("row")).toHaveLength(3);
+});
+
+test("Ctrl+Enter runs and Ctrl+Shift+Enter submits, from the editor, which adds no line", async () => {
+  const { mock } = await open();
+  await write(SOLUTION("return 3"));
+  const press = (shiftKey: boolean) =>
+    act(
+      async () =>
+        void fireEvent.keyDown(view().contentDOM, {
+          key: "Enter",
+          code: "Enter",
+          keyCode: 13,
+          ctrlKey: true,
+          shiftKey,
+        }),
+    );
+  await press(false);
+  await said("Run · 1 of 2");
+  await press(true);
+  await said("Submit · 1 of 3");
+  expect(code()).toBe(SOLUTION("return 3"));
+  expect(mock.requests.filter((r) => /^POST \/api\/(runs|submissions)$/.test(r))).toEqual([
+    "POST /api/runs",
+    "POST /api/submissions",
+  ]);
+});
+
+test("shows the place in the queue, the progress, and cancels", async () => {
+  const mock = createMockApi();
+  const stream = liveStream();
+  const deletes: string[] = [];
+  mock.on("POST /api/submissions", () =>
+    Response.json({ id: 9, total: 2, skipped: [] }, { status: 202 }),
+  );
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  mock.on("DELETE /api/runs/{id}", (_request, { id = "" }) => {
+    deletes.push(id);
+    return new Response(null, { status: 204 });
+  });
+  const { router } = await open(mock);
+  await click(button("Submit"));
+  await said("Starting…");
+  await stream.send({ event: "queued", position: 1 });
+  await said("Waiting in the queue, position 2");
+  expect((button("Run") as HTMLButtonElement).disabled).toBe(true);
+  expect((button("Submit") as HTMLButtonElement).disabled).toBe(true);
+
+  // Leaving the problem and coming back finds the run still followed.
+  await act(async () => void router.navigate("/problems"));
+  await screen.findByRole("table");
+  await stream.send({ event: "queued", position: 0 });
+  await act(async () => void router.navigate("/workspace/longest-substring"));
+  await opened();
+  await said("Waiting in the queue, position 1");
+
+  await stream.send({ event: "started", total: 2 });
+  await said("Running: 0 of 2 cases done");
+  await click(button("Cancel run"));
+  expect(deletes).toEqual(["9"]);
+  await stream.send(cancelled);
+  await stream.end();
+  await said("Cancelled");
+  expect(screen.queryByRole("button", { name: "Cancel run" })).toBeNull();
+  expect((button("Run") as HTMLButtonElement).disabled).toBe(false);
+});
+
+test("cancels a run that the server has not answered for yet", async () => {
+  const mock = createMockApi();
+  let answer!: (response: Response) => void;
+  mock.on(
+    "POST /api/runs",
+    () =>
+      new Promise<Response>((resolve) => {
+        answer = resolve;
+      }),
+  );
+  const stream = liveStream();
+  const deletes: string[] = [];
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  mock.on("DELETE /api/runs/{id}", (_request, { id = "" }) => {
+    deletes.push(id);
+    return new Response(null, { status: 204 });
+  });
+  await open(mock);
+  await click(button("Run"));
+  await click(button("Cancel run"));
+  expect(deletes).toEqual([]);
+  await act(async () => answer(Response.json({ id: 4, total: 2, skipped: [] }, { status: 202 })));
+  await settle(() => expect(deletes).toEqual(["4"]));
+});
+
+test("survives an outage: the code stays, the stream is read again", async () => {
+  const mock = createMockApi();
+  const working = createMockApi();
+  const down = () => refuse(503, "server_unreachable", "MoreCode is reconnecting to its server.");
+  mock.on("POST /api/runs", down);
+  await open(mock);
+  await write(SOLUTION("return 3"));
+  await click(button("Run"));
+  await said("MoreCode is reconnecting to its server.");
+
+  const stream = liveStream();
+  mock.on("POST /api/runs", (request) => working.fetch(request));
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  await click(inConsole().getByRole("button", { name: "Try again" }));
+  await stream.send({ event: "started", total: 2 });
+  await stream.fail();
+  await said("Lost touch with this run");
+
+  mock.on("GET /api/runs/{id}/events", down);
+  await click(button("Reconnect"));
+  await said("Lost touch with this run: MoreCode is reconnecting");
+
+  mock.on("GET /api/runs/{id}/events", (request) => working.fetch(request));
+  await click(button("Reconnect"));
+  await said("Wrong answer");
+  expect(caseTabs()).toHaveLength(2);
+  expect(code()).toBe(SOLUTION("return 3"));
+});
+
+test("a stream that ends early can be read again, and a forgotten run says where it went", async () => {
+  const mock = createMockApi();
+  const stream = liveStream();
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  await open(mock);
+  await click(button("Run"));
+  await stream.end();
+  await said("The server closed the stream before the run ended.");
+  mock.on("GET /api/runs/{id}/events", () => refuse(404, "unknown_run", "there is no run `1`"));
+  await click(button("Reconnect"));
+  await said("The server no longer has this run.");
+});
+
+test("shows a syntax error, and a traceback with the case that raised", async () => {
+  await open();
+  await write("class Solution:\n    def f(self\n");
+  await click(button("Submit"));
+  await said("SyntaxError on line 2: expected ':'");
+  expect(caseTabs()).toEqual([]);
+
+  await write(SOLUTION("raise ValueError"));
+  await click(button("Run"));
+  await said("Runtime error");
+  expect(shown("Error")).toContain("Traceback (most recent call last)");
+  expect(shown("Your output")).toBeUndefined();
+
+  await click(screen.getByRole("tab", { name: "Submissions" }));
+  const panel = screen.getByRole("tabpanel", { name: "Submissions" });
+  await click(await within(panel).findByRole("button", { name: "Open Submit 1: Syntax error" }));
+  await settle(() => expect(panel.textContent).toContain("SyntaxError on line 2"));
+});
+
+test("adds, edits and deletes test cases, and says what is wrong with one", async () => {
+  const { mock } = await open();
+  await click(button("Test cases"));
+  expect(region().textContent).toContain("No test case of yours yet.");
+  const field = (name: string) => region().querySelector(`textarea[name="${name}"]`) as Element;
+  const fill = (name: string, value: string) =>
+    act(async () => void fireEvent.change(field(name), { target: { value } }));
+  const cases = () => mock.data.cases.get("longest-substring") ?? [];
+
+  await fill("s", "abba");
+  await click(button("Add case"));
+  await said("s: write it as JSON");
+  await fill("s", "12");
+  await click(button("Add case"));
+  await said("invalid test case");
+  expect(cases()).toEqual([]);
+
+  await fill("s", '"abba"');
+  await fill("expected", "2");
+  await click(button("Add case"));
+  await settle(() => expect(cases()).toMatchObject([{ input: ["abba"], expected: 2 }]));
+  await settle(() => expect((field("s") as HTMLTextAreaElement).value).toBe(""));
+
+  await click(button("Edit test case 1"));
+  expect((field("s") as HTMLTextAreaElement).value).toBe('"abba"');
+  // Folding the console away and back reads the list again, and keeps what is being edited.
+  await click(button("Close the console"));
+  await click(button("Test cases (1)"));
+  expect(screen.getByRole("form", { name: "Edit test case 1" })).toBeTruthy();
+  await fill("s", '"tmmzuxt"');
+  await fill("expected", "");
+  await click(button("Save case"));
+  await settle(() => expect(cases()).toMatchObject([{ input: ["tmmzuxt"], expected: null }]));
+  expect(cases()).toHaveLength(1);
+
+  // An edit whose old case cannot be deleted adds the new one once, and says so.
+  mock.on("DELETE /api/problems/{slug}/cases/{id}", () =>
+    refuse(503, "server_unreachable", "gone"),
+  );
+  await click(button("Edit test case 1"));
+  await fill("s", '"au"');
+  await click(button("Save case"));
+  await said("Saved, but the old case is still there: gone");
+  expect(cases()).toHaveLength(2);
+  expect((field("s") as HTMLTextAreaElement).value).toBe("");
+
+  mock.on("DELETE /api/problems/{slug}/cases/{id}", (_request, { id = "" }) => {
+    mock.data.cases.set(
+      "longest-substring",
+      cases().filter((one) => String(one.id) !== id),
+    );
+    return new Response(null, { status: 204 });
+  });
+  await click(button("Delete test case 2"));
+  await click(await screen.findByRole("button", { name: "Delete test case 1" }));
+  await settle(() => expect(cases()).toEqual([]));
+});
+
+test("says why a problem's own checker refused an answer", async () => {
+  const mock = createMockApi();
+  const detail = await (await mock.fetch(new Request("http://mock/api/problems/two-sum"))).json();
+  mock.on("GET /api/problems/{slug}", () =>
+    Response.json({ ...detail, checker: { kind: "custom" } }),
+  );
+  const stream = liveStream();
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  await open(mock);
+  await click(button("Run"));
+  await stream.send({
+    event: "case",
+    index: 0,
+    name: "pack:1",
+    verdict: "wrong_answer",
+    time_ns: 1,
+    input: ["ab"],
+    expected: [1],
+    output: [2],
+    output_truncated: false,
+    message: "2 is not a queen's column",
+    stdout: "",
+    stderr: "",
+  });
+  await settle(() => expect(shown("Why")).toBe("2 is not a queen's column"));
+});
+
+test("names the call that went wrong in a design problem", async () => {
+  const mock = createMockApi();
+  const detail = await (await mock.fetch(new Request("http://mock/api/problems/two-sum"))).json();
+  mock.on("GET /api/problems/{slug}", () =>
+    Response.json({
+      ...detail,
+      design: [{ name: "getMin", returns: "int", params: [] }],
+    }),
+  );
+  const stream = liveStream();
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  await open(mock);
+  await click(button("Run"));
+  await stream.send({
+    event: "case",
+    index: 0,
+    name: "pack:1",
+    verdict: "wrong_answer",
+    time_ns: 1,
+    input: [[["push", -3], ["getMin"]]],
+    expected: [null, -3],
+    output: [null, -2],
+    output_truncated: false,
+    message: "call 2, getMin(): expected -3, got -2",
+    stdout: "",
+    stderr: "",
+  });
+  await settle(() => expect(shown("Why")).toBe("call 2, getMin(): expected -3, got -2"));
+});

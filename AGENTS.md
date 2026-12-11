@@ -6,8 +6,13 @@ Instructions for every agent working on MoreCode, and the short version of
 (`docs/architecture/<area>.md`, once it exists).
 
 - Plan artifact (mock, architecture, judge, data layout): https://claude.ai/artifact/UtG466Y5PtM44UnxbuDA7k
-- Wave 1 tracker (the issue DAG, kept up to date by the orchestrator): TRACKER_URL
-- Milestone: **Wave 1 · Solve**. We stop after wave 1, test locally, and release `v0.1.0`.
+- Wave 2 tracker (the issue DAG, kept up to date by the orchestrator): https://claude.ai/artifact/31uZbHAhiSLnjjVFXyiXg4
+- Milestone: **Wave 2 · Learn**: the roadmap graph, problem sets, the wiki, the design-problem format and
+  the bulk import of the Blind 75 and NeetCode 150. We stop after wave 2, test locally, and release
+  `v0.1.0`, the first release. Wave 1 (**Wave 1 · Solve**) is done, with no release of its own; its
+  tracker is https://claude.ai/artifact/3JgyNU3k2BHN8k4E7K6AQv.
+- Hardening that only matters with several machines or users waits in the **Hardening** milestone:
+  file such findings there instead of fixing them.
 
 ## Before you write any code
 
@@ -31,7 +36,7 @@ Instructions for every agent working on MoreCode, and the short version of
 ## Branches and pull requests
 
 - `develop` is the default branch and where every PR goes. `main` holds released code and changes
-  only through a PR from `release/X.Y.Z` or `hotfix/X.Y.Z`.
+  only through a PR from `release/X.Y.Z` or `hotfix/X.Y.Z` ([`docs/RELEASING.md`](docs/RELEASING.md)).
 - Branch from `develop`: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`, `chore/<slug>`,
   `refactor/<slug>`, `test/<slug>`, `ci/<slug>`, `build/<slug>`.
 - Commits and the **PR title** are Conventional Commits. Scopes follow the `area:` labels: `core`,
@@ -58,15 +63,14 @@ If you hit a problem that deserves its own issue (a bug outside your scope, a mi
 issue should have covered, a design question), **file it, do not fix it in passing**:
 
 ```
-gh issue create --repo anydagorg/morecode --title "<what>" --milestone "Wave 1 · Solve" \
+gh issue create --repo anydagorg/morecode --title "<what>" --milestone "Wave 2 · Learn" \
   --label "type: bug|type: feature" --label "area: <area>" --label "size: S|M|L" \
   --label "agent: light|standard|deep" --label "status: ready|status: triage" --body-file <file>
 ```
 
 Give it Why, Scope, Out of scope and Acceptance criteria. If it blocks your issue, record the
 relationship (`gh api -X POST repos/anydagorg/morecode/issues/<yours>/dependencies/blocked_by -F issue_id=<its database id>`)
-and stop. Add it to the project: `gh project item-add 1 --owner anydagorg --url <issue url>` (check the
-number with `gh project list --owner anydagorg`). **Name every issue you filed in your final report**;
+and stop. Add it to the project: `gh project item-add 2 --owner anydagorg --url <issue url>`. **Name every issue you filed in your final report**;
 the orchestrator adds it to the tracker and the queue.
 
 ## Your final report

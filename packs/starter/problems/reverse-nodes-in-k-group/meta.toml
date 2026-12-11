@@ -1,0 +1,11 @@
+title = "Reverse Nodes in k-Group"
+difficulty = "Hard"
+topics = ["Linked List"]
+
+[signature]
+method = "reverseKGroup"
+returns = "ListNode"
+params = [
+  { name = "head", type = "ListNode" },
+  { name = "k", type = "int" },
+]

@@ -1,0 +1,1 @@
+{"args": ["aabbcc", "abcabc"], "expected": true}

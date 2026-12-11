@@ -1,0 +1,68 @@
+# The AppImage and the .deb. `npm run package` builds what goes in them, then runs electron-builder
+# once for each: the AppImage has a launcher of its own (packaging/appimage-launcher.sh).
+appId: org.anydag.morecode
+productName: MoreCode
+copyright: MoreCode contributors, MIT licence
+directories:
+  output: out
+# The shell has no runtime dependencies and no native module.
+npmRebuild: false
+# The AppImage's static runtime. The default one (0.0.0) needs libfuse2 to mount, and on aarch64
+# `libz.so`, which only zlib's development package installs: it did not start on a clean Ubuntu.
+toolsets:
+  appimage: "1.0.3"
+files:
+  - dist
+  - package.json
+# The server, the bundled Python and ruff, and every pack, side by side in the resources
+# directory, where the binary looks for them. Copied whole: the runtime's `__pycache__` too.
+extraResources:
+  - from: ${env.MORECODE_PACKAGE_BIN}
+    to: morecode
+  - from: ../runtime
+    to: runtime
+  - from: ../packs
+    to: packs
+  - from: ../LICENSE
+    to: LICENSE
+  # The window's icon (BrowserWindow `icon`), read from the resources directory: outside the asar.
+  - from: build/icons/512x512.png
+    to: icon.png
+linux:
+  target:
+    - AppImage
+    - deb
+  executableName: morecode-desktop
+  # One PNG per size, named by it (build/icons, from build/icon.svg by scripts/icon.sh). The .deb
+  # installs them into hicolor and the AppImage takes the largest as its .DirIcon.
+  icon: build/icons
+  # The window's class matches the .desktop entry, so the shell ties the two together.
+  syncDesktopName: true
+  artifactName: ${productName}-${version}-${arch}.${ext}
+  category: Development
+  synopsis: Practise coding interview problems offline
+  description: >-
+    An offline desktop app for practising coding interview problems in Python, with a sandboxed
+    judge, history and progress.
+  maintainer: AnyDag <noreply@github.com>
+deb:
+  # electron-builder's own list, and the two libraries of Electron's that it leaves out.
+  depends:
+    - libgtk-3-0
+    - libnotify4
+    - libnss3
+    - libxss1
+    - libxtst6
+    - xdg-utils
+    - libatspi2.0-0
+    - libuuid1
+    - libsecret-1-0
+    - libgbm1
+    - libasound2t64 | libasound2
+  # The judge's sandbox: without it, runs have rlimits only and the app says so.
+  recommends:
+    - bubblewrap
+  # `morecode` on PATH: packaging/deb-bin holds a link to the binary, which finds its runtime and
+  # packs beside its real path. The link is a file of the package, so removing that removes it.
+  fpm:
+    - packaging/deb-bin/=/usr/bin

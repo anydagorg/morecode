@@ -1,0 +1,1 @@
+{"args": ["racecarabc"], "expected": [["r", "a", "c", "e", "c", "a", "r", "a", "b", "c"], ["r", "a", "c", "e", "c", "ara", "b", "c"], ["r", "a", "cec", "a", "r", "a", "b", "c"], ["r", "a", "cec", "ara", "b", "c"], ["r", "aceca", "r", "a", "b", "c"], ["racecar", "a", "b", "c"]]}

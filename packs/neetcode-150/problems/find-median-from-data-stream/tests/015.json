@@ -1,0 +1,1 @@
+{"args": [[["addNum", 2], ["addNum", -2], ["addNum", 0], ["findMedian"], ["addNum", 0], ["addNum", 2], ["findMedian"]]], "expected": [null, null, null, 0.0, null, null, 0.0]}

@@ -1,0 +1,225 @@
+{
+  "features": [
+    {
+      "id": "problems",
+      "what": "List, search and filter problems",
+      "status": "done",
+      "rest": ["GET /api/problems"],
+      "cli": ["problems"],
+      "mcp": ["list_problems"]
+    },
+    {
+      "id": "show",
+      "what": "Read a problem with its hints and solution",
+      "status": "done",
+      "rest": ["GET /api/problems/{slug}"],
+      "cli": ["show"],
+      "mcp": ["get_problem"]
+    },
+    {
+      "id": "draft",
+      "what": "Read and save the draft code of a problem, or reset it to the starter code",
+      "status": "done",
+      "rest": [
+        "GET /api/drafts/{slug}",
+        "PUT /api/drafts/{slug}",
+        "DELETE /api/drafts/{slug}"
+      ],
+      "cli": ["draft get", "draft set", "draft reset"],
+      "mcp": ["get_draft", "save_draft", "reset_draft"]
+    },
+    {
+      "id": "time",
+      "what": "Read and add the time spent on a problem",
+      "status": "done",
+      "rest": ["GET /api/problems/{slug}/time", "POST /api/problems/{slug}/time"],
+      "cli": ["time show", "time add"],
+      "mcp": ["get_time_spent", "add_time_spent"]
+    },
+    {
+      "id": "lint",
+      "what": "Lint Python code, with quick fixes",
+      "status": "done",
+      "rest": ["POST /api/lint"],
+      "cli": ["lint"],
+      "mcp": ["lint_code"]
+    },
+    {
+      "id": "format",
+      "what": "Format Python code",
+      "status": "done",
+      "rest": ["POST /api/format"],
+      "cli": ["fmt"],
+      "mcp": ["format_code"]
+    },
+    {
+      "id": "run",
+      "what": "Run code against the examples and your own cases",
+      "status": "done",
+      "rest": ["POST /api/runs", "GET /api/runs/{id}/events"],
+      "cli": ["run"],
+      "mcp": ["run_code"]
+    },
+    {
+      "id": "cancel",
+      "what": "Cancel a queued or running job",
+      "status": "done",
+      "rest": ["DELETE /api/runs/{id}"],
+      "cli": ["cancel"],
+      "mcp": ["cancel_run"]
+    },
+    {
+      "id": "submit",
+      "what": "Submit a solution against every case",
+      "status": "done",
+      "rest": ["POST /api/submissions"],
+      "cli": ["submit"],
+      "mcp": ["submit_solution"]
+    },
+    {
+      "id": "history",
+      "what": "List past submissions, of one problem or all",
+      "status": "done",
+      "rest": ["GET /api/submissions"],
+      "cli": ["history"],
+      "mcp": ["list_submissions"]
+    },
+    {
+      "id": "submission",
+      "what": "Read one submission with its code and cases",
+      "status": "done",
+      "rest": ["GET /api/submissions/{id}"],
+      "cli": ["history"],
+      "mcp": ["get_submission"]
+    },
+    {
+      "id": "cases",
+      "what": "List, add, keep and delete your own test cases",
+      "status": "done",
+      "rest": [
+        "GET /api/problems/{slug}/cases",
+        "POST /api/problems/{slug}/cases",
+        "DELETE /api/problems/{slug}/cases/{id}"
+      ],
+      "cli": ["case list", "case add", "case keep", "case rm"],
+      "mcp": ["list_test_cases", "add_test_case", "delete_test_case"]
+    },
+    {
+      "id": "progress",
+      "what": "See what is solved, attempted and not started",
+      "status": "done",
+      "rest": ["GET /api/progress"],
+      "cli": ["progress"],
+      "mcp": ["get_progress"]
+    },
+    {
+      "id": "roadmap",
+      "what": "See a topic graph and the progress on each topic",
+      "status": "done",
+      "rest": ["GET /api/roadmaps", "GET /api/roadmaps/{id}"],
+      "cli": ["roadmap"],
+      "mcp": ["list_roadmaps", "get_roadmap"]
+    },
+    {
+      "id": "stars",
+      "what": "Star and unstar a problem",
+      "status": "done",
+      "rest": ["PUT /api/stars/{slug}", "DELETE /api/stars/{slug}"],
+      "cli": ["star", "unstar"],
+      "mcp": ["star_problem", "unstar_problem"]
+    },
+    {
+      "id": "sets",
+      "what": "List the problem sets and read one with your progress on it",
+      "status": "done",
+      "rest": ["GET /api/sets", "GET /api/sets/{id}"],
+      "cli": ["sets", "set show"],
+      "mcp": ["list_sets", "get_set"]
+    },
+    {
+      "id": "own-sets",
+      "what": "Make, rename, describe and delete your own sets, and add, move and remove their problems",
+      "status": "done",
+      "rest": [
+        "POST /api/sets",
+        "PATCH /api/sets/{id}",
+        "DELETE /api/sets/{id}",
+        "PUT /api/sets/{id}/problems/{slug}",
+        "PATCH /api/sets/{id}/problems/{slug}",
+        "DELETE /api/sets/{id}/problems/{slug}"
+      ],
+      "cli": [
+        "set new",
+        "set rename",
+        "set delete",
+        "set add",
+        "set move",
+        "set remove"
+      ],
+      "mcp": [
+        "create_set",
+        "update_set",
+        "delete_set",
+        "add_to_set",
+        "move_in_set",
+        "remove_from_set"
+      ]
+    },
+    {
+      "id": "settings",
+      "what": "Read and change the theme, workers and memory budget",
+      "status": "done",
+      "rest": ["GET /api/settings", "PATCH /api/settings"],
+      "cli": ["config get", "config set"],
+      "mcp": ["get_settings", "update_settings"]
+    },
+    {
+      "id": "machine",
+      "what": "See the machine's resources, limits, sandbox layers and speed",
+      "status": "done",
+      "rest": ["GET /api/machine"],
+      "cli": ["machine"],
+      "mcp": ["get_machine"]
+    },
+    {
+      "id": "calibrate",
+      "what": "Measure the machine's speed again, optionally timing every reference",
+      "status": "done",
+      "rest": ["POST /api/machine/calibration"],
+      "cli": ["calibrate"],
+      "mcp": ["calibrate_machine"]
+    },
+    {
+      "id": "new-problem",
+      "what": "Create a problem from a template",
+      "status": "done",
+      "rest": ["POST /api/problems"],
+      "cli": ["new"],
+      "mcp": ["create_problem"]
+    },
+    {
+      "id": "pack-check",
+      "what": "Validate a problem pack",
+      "status": "done",
+      "rest": ["POST /api/packs/check"],
+      "cli": ["pack check"],
+      "mcp": ["check_pack"]
+    },
+    {
+      "id": "wiki",
+      "what": "List the wiki's pages, and search them by title",
+      "status": "done",
+      "rest": ["GET /api/wiki"],
+      "cli": ["wiki"],
+      "mcp": ["list_wiki_pages"]
+    },
+    {
+      "id": "wiki-page",
+      "what": "Read a wiki page with its problems and the pages that link to it",
+      "status": "done",
+      "rest": ["GET /api/wiki/{slug}"],
+      "cli": ["wiki"],
+      "mcp": ["get_wiki_page"]
+    }
+  ]
+}

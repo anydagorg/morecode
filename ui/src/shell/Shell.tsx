@@ -1,0 +1,75 @@
+import { BookOpen, Code, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
+import { Suspense, useEffect } from "react";
+import { NavLink, Outlet, useLocation } from "react-router";
+import { unwrap } from "../api/client";
+import { useApi } from "../api/context";
+import { useTheme } from "../theme/ThemeProvider";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { Mark } from "./Mark";
+import { Loading } from "./states";
+
+/** Takes the theme from the settings. Without an answer, the one on screen stays. */
+function useSavedTheme() {
+  const api = useApi();
+  const { adopt } = useTheme();
+  useEffect(() => {
+    const controller = new AbortController();
+    api.client
+      .GET("/api/settings", { signal: controller.signal })
+      .then((result) => {
+        if (!controller.signal.aborted) adopt(unwrap(result).theme);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [api, adopt]);
+}
+
+function TopBar() {
+  return (
+    <header className="mc-topbar">
+      <span className="mc-brand">
+        <Mark />
+        MoreCode
+      </span>
+      <nav className="mc-nav" aria-label="Main">
+        <NavLink to="/problems">
+          <List aria-hidden="true" />
+          Problems
+        </NavLink>
+        <NavLink to="/roadmap">
+          <RouteIcon aria-hidden="true" />
+          Roadmap
+        </NavLink>
+        <NavLink to="/wiki">
+          <BookOpen aria-hidden="true" />
+          Wiki
+        </NavLink>
+        <NavLink to="/workspace">
+          <Code aria-hidden="true" />
+          Workspace
+        </NavLink>
+        <NavLink to="/settings">
+          <SlidersHorizontal aria-hidden="true" />
+          Settings
+        </NavLink>
+      </nav>
+    </header>
+  );
+}
+
+export function Shell() {
+  useSavedTheme();
+  const { pathname } = useLocation();
+  return (
+    <div className="mc-app">
+      <TopBar />
+      <main className="mc-main">
+        <ErrorBoundary resetKey={pathname}>
+          <Suspense fallback={<Loading />}>
+            <Outlet />
+          </Suspense>
+        </ErrorBoundary>
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,378 @@
+//! The command line. Every command calls an HTTP route; none reads the store.
+
+use std::net::{IpAddr, Ipv4Addr};
+use std::path::PathBuf;
+
+use clap::{Args, CommandFactory, Parser, Subcommand, ValueEnum};
+
+/// Practise coding interview problems offline.
+#[derive(Parser)]
+#[command(
+    version,
+    after_help = "Commands start `morecode serve` in the background when it is not running.\n\
+                  Exit codes: 0 success, 1 a refused or failed request, 2 a submit that was not \
+                  Accepted."
+)]
+pub struct Cli {
+    /// Print the server's answer as JSON.
+    #[arg(long, global = true)]
+    pub json: bool,
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+#[derive(Subcommand)]
+pub enum Command {
+    /// Serve the app and its API, until stopped.
+    Serve {
+        /// The port; 0 picks a free one.
+        #[arg(long, default_value_t = 0)]
+        port: u16,
+        /// The address to listen on.
+        #[arg(long, default_value_t = IpAddr::V4(Ipv4Addr::LOCALHOST))]
+        host: IpAddr,
+        /// Allow an address that other machines can reach (for Docker).
+        #[arg(long)]
+        allow_remote: bool,
+    },
+    /// Check this machine: which sandbox layers work, and why the others do not.
+    Doctor,
+    /// Give an agent every feature: an MCP server on standard input and output.
+    Mcp,
+    /// List, search and filter problems.
+    Problems(Filters),
+    /// Read a problem, with its hints and solution.
+    Show {
+        slug: String,
+        /// Show the hints too.
+        #[arg(long)]
+        hints: bool,
+        /// Show the solution article too.
+        #[arg(long)]
+        solution: bool,
+    },
+    /// Read, save or reset the draft code of a problem.
+    #[command(subcommand)]
+    Draft(Draft),
+    /// Read or add the time spent on a problem.
+    #[command(subcommand)]
+    Time(Time),
+    /// Lint Python code.
+    Lint {
+        /// The file, or `-` for standard input.
+        file: PathBuf,
+    },
+    /// Format Python code.
+    Fmt {
+        /// The file, or `-` for standard input.
+        file: PathBuf,
+        /// Write the result back to the file instead of printing it.
+        #[arg(long)]
+        write: bool,
+    },
+    /// Run code against the examples and your own cases.
+    Run {
+        slug: String,
+        /// The file, or `-` for standard input.
+        file: PathBuf,
+    },
+    /// Submit a solution against every case.
+    Submit {
+        slug: String,
+        /// The file, or `-` for standard input.
+        file: PathBuf,
+    },
+    /// Cancel a queued or running job.
+    Cancel {
+        /// The id `run` or `submit` printed.
+        id: u64,
+    },
+    /// List past runs and submits, or read one.
+    History {
+        /// Only this problem's.
+        slug: Option<String>,
+        /// Read one, with its code and cases.
+        #[arg(long, conflicts_with_all = ["slug", "limit"])]
+        id: Option<i64>,
+        /// The newest this many; 100 when left out.
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// List, add, keep and delete your own test cases.
+    #[command(subcommand)]
+    Case(Case),
+    /// See what is solved, attempted and not started.
+    Progress,
+    /// List the problem sets, the packs' and yours, with your progress.
+    Sets,
+    /// Read a set, or make and change your own.
+    #[command(subcommand)]
+    Set(SetCommand),
+    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each.
+    Roadmap {
+        /// The roadmap to see, such as `neetcode`.
+        id: Option<String>,
+    },
+    /// Star a problem.
+    Star { slug: String },
+    /// Unstar a problem.
+    Unstar { slug: String },
+    /// Read or change the settings.
+    #[command(subcommand)]
+    Config(Config),
+    /// See the machine's resources, limits and sandbox layers.
+    Machine,
+    /// Measure the machine's speed again, and wait for it.
+    ///
+    /// Each problem's reference solution, which sets its time limit, is then timed on its next
+    /// run. Ctrl-C stops following the calibration, which goes on in the server.
+    Calibrate {
+        /// Time every problem's reference solution now too (minutes on a large catalog).
+        #[arg(long)]
+        all: bool,
+    },
+    /// Create a problem from a template, in your `local` pack.
+    New {
+        /// Lowercase words joined by hyphens.
+        slug: String,
+        /// Made from the slug when left out.
+        #[arg(long)]
+        title: Option<String>,
+        /// `easy` when left out.
+        #[arg(long, ignore_case = true)]
+        difficulty: Option<Difficulty>,
+        /// Repeat for several.
+        #[arg(long = "topic")]
+        topics: Vec<String>,
+    },
+    /// Work with problem packs.
+    #[command(subcommand)]
+    Pack(Pack),
+    /// List the wiki's pages, or read one.
+    Wiki {
+        /// The page to read; left out, every page is listed.
+        slug: Option<String>,
+        /// List only the pages with these words in the title, or this part of the slug.
+        #[arg(long, conflicts_with = "slug")]
+        text: Option<String>,
+    },
+}
+
+/// Every filter must pass; repeat one to allow any of several.
+#[derive(Args)]
+pub struct Filters {
+    /// Words of the title, or part of the slug.
+    pub text: Option<String>,
+    #[arg(long, ignore_case = true)]
+    pub difficulty: Vec<Difficulty>,
+    /// A topic's name, in any case.
+    #[arg(long)]
+    pub topic: Vec<String>,
+    #[arg(long, ignore_case = true)]
+    pub status: Vec<Status>,
+    /// Only the starred ones.
+    #[arg(long)]
+    pub starred: bool,
+    /// Only a set's problems, by its id (`morecode sets`).
+    #[arg(long)]
+    pub set: Option<String>,
+    /// By the set's order with `--set`, else by the pack's order, when left out.
+    #[arg(long)]
+    pub sort: Option<Sort>,
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Difficulty {
+    Easy,
+    Medium,
+    Hard,
+}
+
+impl Difficulty {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Easy => "easy",
+            Self::Medium => "medium",
+            Self::Hard => "hard",
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Status {
+    /// Not started.
+    Todo,
+    Attempted,
+    Solved,
+}
+
+impl Status {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Todo => "todo",
+            Self::Attempted => "attempted",
+            Self::Solved => "solved",
+        }
+    }
+}
+
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Sort {
+    Pack,
+    Title,
+    Difficulty,
+    /// The order of `--set`.
+    Set,
+}
+
+impl Sort {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Pack => "pack",
+            Self::Title => "title",
+            Self::Difficulty => "difficulty",
+            Self::Set => "set",
+        }
+    }
+}
+
+#[derive(Subcommand)]
+pub enum SetCommand {
+    /// Read a set: its problems in order, with your progress on each.
+    Show {
+        /// The id `morecode sets` prints.
+        id: String,
+    },
+    /// Make a set of your own.
+    New {
+        title: String,
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Rename or describe one of your sets.
+    Rename {
+        id: String,
+        /// The new title.
+        #[arg(required_unless_present = "description")]
+        title: Option<String>,
+        #[arg(long)]
+        description: Option<String>,
+    },
+    /// Delete one of your sets.
+    Delete { id: String },
+    /// Add a problem to the end of one of your sets.
+    Add { id: String, slug: String },
+    /// Take a problem out of one of your sets.
+    Remove { id: String, slug: String },
+    /// Move a problem within one of your sets.
+    Move {
+        id: String,
+        slug: String,
+        /// The number it gets, as `set show` counts from 1.
+        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
+        position: u32,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum Draft {
+    /// Print the draft, or the starter code when there is none.
+    Get { slug: String },
+    /// Save a file as the draft.
+    Set {
+        slug: String,
+        /// The file, or `-` for standard input.
+        file: PathBuf,
+    },
+    /// Throw the draft away and go back to the starter code.
+    Reset { slug: String },
+}
+
+#[derive(Subcommand)]
+pub enum Time {
+    /// Print the time spent.
+    Show { slug: String },
+    /// Add time spent.
+    Add { slug: String, seconds: u64 },
+}
+
+#[derive(Subcommand)]
+pub enum Case {
+    /// List your cases of a problem.
+    List { slug: String },
+    /// Add a case.
+    Add {
+        slug: String,
+        /// A JSON array with one value per parameter, such as `[[2,7], 9]`.
+        #[arg(long)]
+        input: String,
+        /// The right answer as JSON; left out, a Run asks the reference solution.
+        #[arg(long)]
+        expected: Option<String>,
+    },
+    /// Keep a failing case of a run as one of yours.
+    Keep {
+        slug: String,
+        /// The case's number, as `run`, `submit` and `history` print it.
+        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
+        number: u32,
+        /// The run it is in; the newest of the problem when left out.
+        #[arg(long)]
+        submission: Option<i64>,
+    },
+    /// Delete one of your cases.
+    Rm {
+        slug: String,
+        /// The id `case list` prints.
+        id: i64,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum Config {
+    /// Print every setting, or one.
+    Get { key: Option<String> },
+    /// Change a setting: `theme`, `workers` or `memory_budget_mb`.
+    Set { key: String, value: String },
+}
+
+#[derive(Subcommand)]
+pub enum Pack {
+    /// Validate a pack's directory.
+    Check { path: PathBuf },
+}
+
+/// Every visible command path, such as `show` or `case add`, read from the clap tree.
+pub fn commands() -> Vec<String> {
+    paths(&Cli::command())
+}
+
+fn paths(command: &clap::Command) -> Vec<String> {
+    let mut found = Vec::new();
+    for sub in command.get_subcommands().filter(|sub| !sub.is_hide_set()) {
+        let name = sub.get_name();
+        found.push(name.to_owned());
+        found.extend(paths(sub).into_iter().map(|rest| format!("{name} {rest}")));
+    }
+    found
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_command_tree_is_consistent() {
+        Cli::command().debug_assert();
+    }
+
+    #[test]
+    fn nested_commands_are_listed_by_their_full_path_and_hidden_ones_are_not() {
+        let tree = clap::Command::new("morecode")
+            .subcommand(clap::Command::new("show"))
+            .subcommand(clap::Command::new("case").subcommand(clap::Command::new("add")))
+            .subcommand(clap::Command::new("secret").hide(true));
+
+        assert_eq!(paths(&tree), ["show", "case", "case add"]);
+    }
+}

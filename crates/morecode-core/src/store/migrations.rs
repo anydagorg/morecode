@@ -1,0 +1,473 @@
+//! Forward-only, versioned migrations of the user tables.
+//!
+//! The version is SQLite's `user_version`. Every pending migration runs in one write transaction
+//! together with the version bump, so a failure leaves the database exactly as it was. A database
+//! whose version is newer than [`LATEST_VERSION`] is refused before anything touches it.
+//!
+//! Foreign keys are off while migrations run, so that SQLite's recipe for changing a table
+//! (create the new one, copy the rows, drop the old one, rename) does not cascade the drop into
+//! the rows that refer to it. Instead `PRAGMA foreign_key_check` runs after each migration, inside
+//! the transaction: any row left pointing nowhere rolls the whole migration back.
+//!
+//! To change the user tables, append a migration: never edit or reorder a released one.
+
+use std::path::Path;
+
+use rusqlite::{Connection, Transaction, TransactionBehavior};
+
+use super::error::{Result, StoreError};
+
+pub(crate) struct Migration {
+    pub(crate) version: i64,
+    pub(crate) sql: &'static str,
+}
+
+pub(crate) const MIGRATIONS: &[Migration] = &[
+    Migration {
+        version: 1,
+        sql: include_str!("migrations/0001_user_tables.sql"),
+    },
+    Migration {
+        version: 2,
+        sql: include_str!("migrations/0002_case_message.sql"),
+    },
+    Migration {
+        version: 3,
+        sql: include_str!("migrations/0003_sets.sql"),
+    },
+];
+
+/// The schema version this build writes.
+pub const LATEST_VERSION: i64 = MIGRATIONS.len() as i64;
+
+pub(crate) fn user_version(conn: &Connection) -> Result<i64> {
+    Ok(conn.pragma_query_value(None, "user_version", |row| row.get(0))?)
+}
+
+pub(crate) fn refuse_newer(found: i64, path: &Path) -> Result<()> {
+    if found > LATEST_VERSION {
+        return Err(StoreError::SchemaTooNew {
+            path: path.to_owned(),
+            found,
+            supported: LATEST_VERSION,
+        });
+    }
+    Ok(())
+}
+
+/// Bring the database to [`LATEST_VERSION`]; returns the version it started at.
+pub(crate) fn migrate(conn: &Connection, path: &Path) -> Result<i64> {
+    migrate_with(conn, path, MIGRATIONS)
+}
+
+pub(crate) fn migrate_with(
+    conn: &Connection,
+    path: &Path,
+    migrations: &[Migration],
+) -> Result<i64> {
+    let latest = migrations.last().map_or(0, |last| last.version);
+    let found = user_version(conn)?;
+    if found == latest {
+        return Ok(found);
+    }
+    // Only outside a transaction does this pragma take effect.
+    let enforced: bool = conn.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
+    conn.pragma_update(None, "foreign_keys", false)?;
+    let migrated = run_pending(conn, path, migrations, latest);
+    let restored = if enforced {
+        conn.pragma_update(None, "foreign_keys", true)
+    } else {
+        Ok(())
+    };
+    let found = migrated?;
+    restored?;
+    Ok(found)
+}
+
+fn run_pending(
+    conn: &Connection,
+    path: &Path,
+    migrations: &[Migration],
+    latest: i64,
+) -> Result<i64> {
+    // Take the write lock, then read the version again: another process may have migrated.
+    let tx = Transaction::new_unchecked(conn, TransactionBehavior::Immediate)?;
+    let found = user_version(&tx)?;
+    if found > latest {
+        return Err(StoreError::SchemaTooNew {
+            path: path.to_owned(),
+            found,
+            supported: latest,
+        });
+    }
+    for migration in migrations.iter().filter(|m| m.version > found) {
+        tx.execute_batch(migration.sql)?;
+        check_foreign_keys(&tx, migration.version)?;
+        tx.pragma_update(None, "user_version", migration.version)?;
+    }
+    tx.commit()?;
+    Ok(found)
+}
+
+/// Fail if any row refers to a row that does not exist.
+fn check_foreign_keys(conn: &Connection, version: i64) -> Result<()> {
+    let mut stmt = conn.prepare("PRAGMA foreign_key_check")?;
+    let broken: Vec<(String, Option<i64>, String)> = stmt
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let Some((table, rowid, parent)) = broken.first() else {
+        return Ok(());
+    };
+    let row = rowid.map_or_else(|| "a row".to_owned(), |id| format!("row {id}"));
+    let mut detail = format!("{row} of {table} refers to a missing {parent} row");
+    if broken.len() > 1 {
+        detail.push_str(&format!(", and {} more", broken.len() - 1));
+    }
+    Err(StoreError::ForeignKeyViolation { version, detail })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tables(conn: &Connection) -> Vec<String> {
+        let mut stmt = conn
+            .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name")
+            .unwrap();
+        stmt.query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn versions_count_up_from_one() {
+        for (at, migration) in MIGRATIONS.iter().enumerate() {
+            assert_eq!(migration.version, at as i64 + 1);
+        }
+    }
+
+    /// The statements a migration may not run: the runner owns the transaction, the version and
+    /// the pragmas.
+    const FORBIDDEN: &[&str] = &[
+        "BEGIN",
+        "COMMIT",
+        "END",
+        "ROLLBACK",
+        "SAVEPOINT",
+        "RELEASE",
+        "VACUUM",
+        "PRAGMA",
+        "ATTACH",
+        "DETACH",
+    ];
+
+    /// The words and semicolons of `sql`, upper-cased, without comments or quoted text.
+    fn tokens(sql: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        let mut chars = sql.chars().peekable();
+        while let Some(c) = chars.next() {
+            match c {
+                '-' if chars.peek() == Some(&'-') => {
+                    chars.by_ref().find(|&c| c == '\n');
+                }
+                '/' if chars.peek() == Some(&'*') => {
+                    chars.next();
+                    let mut last = ' ';
+                    for c in chars.by_ref() {
+                        if last == '*' && c == '/' {
+                            break;
+                        }
+                        last = c;
+                    }
+                }
+                '\'' | '"' | '`' => {
+                    chars.by_ref().find(|&end| end == c);
+                }
+                '[' => {
+                    chars.by_ref().find(|&end| end == ']');
+                }
+                ';' => out.push(";".to_owned()),
+                c if c.is_ascii_alphabetic() || c == '_' => {
+                    let mut word = c.to_ascii_uppercase().to_string();
+                    while let Some(&next) = chars.peek() {
+                        if !(next.is_ascii_alphanumeric() || next == '_') {
+                            break;
+                        }
+                        word.push(next.to_ascii_uppercase());
+                        chars.next();
+                    }
+                    out.push(word);
+                }
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// The first statement of `sql` that starts with a forbidden word. A trigger's
+    /// `BEGIN … END` body (with any `CASE … END` in it) is part of its `CREATE TRIGGER`.
+    fn forbidden_statement(sql: &str) -> Option<String> {
+        let (mut first, mut is_trigger, mut in_body, mut cases) = (None::<String>, false, false, 0);
+        for token in tokens(sql) {
+            match (first.as_deref(), token.as_str()) {
+                (_, ";") if !in_body => (first, is_trigger) = (None, false),
+                (None, word) if FORBIDDEN.contains(&word) => return Some(token),
+                (None, ";") => {}
+                (None, _) => first = Some(token),
+                (Some("CREATE"), "TRIGGER") => is_trigger = true,
+                (_, "BEGIN") if is_trigger && !in_body => in_body = true,
+                (_, "CASE") if in_body => cases += 1,
+                (_, "END") if in_body && cases > 0 => cases -= 1,
+                (_, "END") if in_body => in_body = false,
+                _ => {}
+            }
+        }
+        None
+    }
+
+    #[test]
+    fn migrations_do_not_manage_their_own_transaction_version_or_pragmas() {
+        for migration in MIGRATIONS {
+            assert_eq!(
+                forbidden_statement(migration.sql),
+                None,
+                "migration {}",
+                migration.version
+            );
+        }
+    }
+
+    #[test]
+    fn the_migration_rule_allows_triggers_and_catches_transaction_control() {
+        let trigger = "
+            CREATE TABLE t (x INTEGER); -- BEGIN in a comment
+            CREATE TRIGGER t_touch AFTER UPDATE ON t BEGIN
+                UPDATE t SET x = CASE WHEN new.x > 0 THEN 1 ELSE 0 END WHERE x = 'END; BEGIN';
+                DELETE FROM t WHERE x IS NULL;
+            END;
+            CREATE INDEX t_by_x ON t (x);
+        ";
+        assert_eq!(forbidden_statement(trigger), None);
+        for (sql, word) in [
+            ("BEGIN; CREATE TABLE t (x);", "BEGIN"),
+            ("CREATE TABLE t (x); COMMIT;", "COMMIT"),
+            ("CREATE TABLE t (x);\n  end transaction;", "END"),
+            ("SAVEPOINT a; RELEASE a;", "SAVEPOINT"),
+            (
+                "CREATE TABLE t (x); /* note */ PRAGMA user_version = 3;",
+                "PRAGMA",
+            ),
+            (
+                "CREATE TRIGGER g AFTER INSERT ON t BEGIN SELECT 1; END; VACUUM;",
+                "VACUUM",
+            ),
+            ("ROLLBACK", "ROLLBACK"),
+        ] {
+            assert_eq!(forbidden_statement(sql).as_deref(), Some(word), "{sql}");
+        }
+    }
+
+    #[test]
+    fn a_failing_migration_changes_nothing() {
+        let conn = Connection::open_in_memory().unwrap();
+        let good = Migration {
+            version: 1,
+            sql: "CREATE TABLE a (x INTEGER);",
+        };
+        let bad = Migration {
+            version: 2,
+            sql: "CREATE TABLE b (x INTEGER); THIS IS NOT SQL;",
+        };
+        assert!(migrate_with(&conn, Path::new(":memory:"), &[good, bad]).is_err());
+        assert_eq!(user_version(&conn).unwrap(), 0);
+        assert!(tables(&conn).is_empty());
+    }
+
+    #[test]
+    fn pending_migrations_run_in_order_from_the_current_version() {
+        let conn = Connection::open_in_memory().unwrap();
+        let first = [Migration {
+            version: 1,
+            sql: "CREATE TABLE a (x INTEGER);",
+        }];
+        assert_eq!(migrate_with(&conn, Path::new("db"), &first).unwrap(), 0);
+        let both = [
+            Migration {
+                version: 1,
+                sql: "THIS WOULD FAIL IF IT RAN AGAIN;",
+            },
+            Migration {
+                version: 2,
+                sql: "ALTER TABLE a ADD COLUMN y INTEGER;",
+            },
+        ];
+        assert_eq!(migrate_with(&conn, Path::new("db"), &both).unwrap(), 1);
+        assert_eq!(user_version(&conn).unwrap(), 2);
+    }
+
+    /// The documented SQLite recipe to change a table: create the new one, copy, drop, rename.
+    const REBUILD_SUBMISSIONS: &str = "
+        CREATE TABLE submissions_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT NOT NULL, language TEXT NOT NULL,
+            mode TEXT NOT NULL, code TEXT NOT NULL, verdict TEXT NOT NULL, passed INTEGER NOT NULL,
+            total INTEGER NOT NULL, runtime_ns INTEGER, memory_kb INTEGER, ref_ratio REAL,
+            error TEXT, created_at INTEGER NOT NULL, rebuilt INTEGER NOT NULL DEFAULT 1
+        );
+        INSERT INTO submissions_new (id, slug, language, mode, code, verdict, passed, total,
+            runtime_ns, memory_kb, ref_ratio, error, created_at)
+        SELECT id, slug, language, mode, code, verdict, passed, total,
+            runtime_ns, memory_kb, ref_ratio, error, created_at FROM submissions;
+        DROP TABLE submissions;
+        ALTER TABLE submissions_new RENAME TO submissions;
+        CREATE INDEX submissions_by_slug ON submissions (slug, id);
+    ";
+
+    fn count(conn: &Connection, sql: &str) -> i64 {
+        conn.query_row(sql, [], |row| row.get(0)).unwrap()
+    }
+
+    /// A store at the latest version with one submission, its case, and progress pointing at it.
+    fn store_with_history() -> (tempfile::TempDir, crate::store::Store, i64) {
+        use crate::store::{CaseResult, DataDir, Mode, NewSubmission, Progress, Status, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        let id = store
+            .insert_submission(
+                &NewSubmission {
+                    slug: "a".into(),
+                    language: "python".into(),
+                    mode: Mode::Submit,
+                    code: "pass".into(),
+                    verdict: "accepted".into(),
+                    passed: 1,
+                    total: 1,
+                    runtime_ns: None,
+                    memory_kb: None,
+                    ref_ratio: None,
+                    error: None,
+                },
+                &[CaseResult {
+                    name: "1".into(),
+                    verdict: "accepted".into(),
+                    ..CaseResult::default()
+                }],
+            )
+            .unwrap();
+        store
+            .save_progress(&Progress {
+                status: Status::Solved,
+                best_submission: Some(id),
+                ..Progress::new("a")
+            })
+            .unwrap();
+        (tmp, store, id)
+    }
+
+    #[test]
+    fn a_table_rebuild_keeps_the_rows_that_refer_to_it() {
+        let (_tmp, store, id) = store_with_history();
+        let conn = &store.conn;
+        let rebuild = Migration {
+            version: LATEST_VERSION + 1,
+            sql: REBUILD_SUBMISSIONS,
+        };
+        let all: Vec<Migration> = MIGRATIONS
+            .iter()
+            .map(|m| Migration {
+                version: m.version,
+                sql: m.sql,
+            })
+            .chain([rebuild])
+            .collect();
+        assert_eq!(
+            migrate_with(conn, Path::new("db"), &all).unwrap(),
+            LATEST_VERSION
+        );
+        assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 1);
+        assert_eq!(
+            count(
+                conn,
+                "SELECT best_submission FROM progress WHERE slug = 'a'"
+            ),
+            id
+        );
+        assert_eq!(count(conn, "SELECT rebuilt FROM submissions"), 1);
+        assert_eq!(
+            count(conn, "PRAGMA foreign_keys"),
+            1,
+            "foreign keys are on again"
+        );
+        // And they still hold: deleting the submission cascades as before.
+        conn.execute("DELETE FROM submissions", []).unwrap();
+        assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 0);
+    }
+
+    #[test]
+    fn a_migration_that_breaks_a_foreign_key_is_rolled_back() {
+        let (_tmp, store, _id) = store_with_history();
+        let conn = &store.conn;
+        // The store has run every real migration, so only the one added here is pending.
+        let next = LATEST_VERSION + 1;
+        let breaking = [Migration {
+            version: next,
+            sql: "DELETE FROM submissions;",
+        }];
+        let err = migrate_with(conn, Path::new("db"), &breaking).unwrap_err();
+        assert!(
+            matches!(err, StoreError::ForeignKeyViolation { version, .. } if version == next),
+            "{err}"
+        );
+        assert_eq!(user_version(conn).unwrap(), LATEST_VERSION);
+        assert_eq!(count(conn, "SELECT count(*) FROM submissions"), 1);
+        assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 1);
+        assert_eq!(count(conn, "PRAGMA foreign_keys"), 1);
+    }
+
+    #[test]
+    fn a_database_from_before_case_messages_opens_and_its_cases_have_none() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..1]).unwrap();
+        conn.execute_batch(
+            "INSERT INTO submissions (id, slug, language, mode, code, verdict, passed, total, \
+                 created_at) \
+             VALUES (1, 'a', 'python', 'submit', 'pass', 'runtime_error', 0, 1, 0);
+             INSERT INTO submission_cases (submission, case_index, name, verdict, stderr) \
+             VALUES (1, 0, 'pack:1', 'runtime_error', 'printed');",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Store::open(dir).unwrap();
+        assert_eq!(store.open_report().from_version, 1);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert!(store.open_report().pre_migration_backup.is_some());
+        let cases = store.submission_cases(1).unwrap();
+        assert_eq!(cases.len(), 1);
+        assert_eq!(cases[0].stderr.as_deref(), Some("printed"));
+        assert_eq!(cases[0].message, None);
+    }
+
+    #[test]
+    fn a_newer_database_is_refused() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "user_version", 9).unwrap();
+        let only = [Migration {
+            version: 1,
+            sql: "CREATE TABLE a (x INTEGER);",
+        }];
+        let err = migrate_with(&conn, Path::new("db"), &only).unwrap_err();
+        assert!(matches!(
+            err,
+            StoreError::SchemaTooNew {
+                found: 9,
+                supported: 1,
+                ..
+            }
+        ));
+        assert!(tables(&conn).is_empty());
+    }
+}
