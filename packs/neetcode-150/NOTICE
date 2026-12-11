@@ -45,7 +45,7 @@ commit 92556571dc26bfd5dc3b3d6fbda45a8edf117f27
 
 Used for: the hints (hints.md), solution articles (solution.md) and reference solutions
 (reference.py), adapted: shortened, rewritten and in places corrected; the topic names and video
-links; reference solutions, to cross-check every case.
+links; the problem lists of sets/ and their order; reference solutions, to cross-check every case.
 
 MIT License
 
