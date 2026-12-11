@@ -43,12 +43,34 @@ In both, hidden entries and plain files are ignored.
 
 ### Reload and the index
 
-`Catalog::reload` hashes each pack's `pack.toml` and `problems/` tree (hidden entries apart), reads
+`Catalog::reload` hashes each pack's `pack.toml`, `problems/` and `roadmaps/` trees (hidden entries
+apart), reads
 again only the packs that are new or whose hash changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
 database whose index was dropped is filled again too. Each row's `hash` is of that problem's files.
 Nothing watches the disk: whoever changes a pack calls `reload`. Progress, history and stars are
 kept for a problem that disappears.
+
+### Roadmaps
+
+A pack's [`roadmaps/`](content.md#roadmaps) are topic graphs. The valid ones load with the pack and
+are kept in memory; the index holds nothing of them. An id is unique across packs, like a slug: the
+first pack to have it wins, and the other is a diagnostic. So is a roadmap that is broken (a cycle,
+an unknown prerequisite, a repeated name, …), which is left out while the rest of its pack loads.
+
+`Catalog::roadmaps()` lists them in the order the packs loaded: id, pack, title, description and
+the number of topics. `Catalog::roadmap(&store, id)` lays one out, so that every door draws and
+prints the same shape:
+
+- Each topic has a `layer`, the length of the longest path to it from a topic with no
+  prerequisites, and a `position` in that layer, from 0, in the file's order. Topics come by layer,
+  then position; `edges` are (prerequisite, topic) pairs.
+- A topic's problems are every loaded problem, of any pack, whose `topics` names it exactly, in
+  `Sort::Pack` order, with the user's status on each.
+- It counts them: `total`, `solved`, `attempted` (submitted, not solved), and `total` and `solved`
+  per difficulty. It is `done` when it has at least one problem and all are solved.
+
+Nothing is locked: a topic is open whatever its prerequisites.
 
 ### Search
 

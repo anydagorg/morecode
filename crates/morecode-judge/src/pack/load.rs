@@ -10,6 +10,7 @@ use super::case::Case;
 use super::image::{image_references, locate_image};
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
+use super::roadmap::{RoadmapFile, load_roadmaps};
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
 use super::{
     CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SOLUTION_FILE,
@@ -40,6 +41,8 @@ pub struct Pack {
     /// Every problem, in the pack's display order: those listed in `pack.toml`'s `problems`, in
     /// that order, then the rest sorted by slug.
     pub problems: Vec<Problem>,
+    /// The topic graphs of `roadmaps/`, by id.
+    pub roadmaps: Vec<RoadmapFile>,
 }
 
 /// A valid problem, read in full.
@@ -127,6 +130,7 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
         loader.order(manifest, slugs);
     }
     let mut diagnostics = loader.diagnostics;
+    let roadmaps = load_roadmaps(dir, &mut diagnostics);
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
     else {
@@ -143,7 +147,12 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
             (None, None) => a.slug.cmp(&b.slug),
         }
     });
-    Ok((Pack { manifest, problems }, diagnostics))
+    let pack = Pack {
+        manifest,
+        problems,
+        roadmaps,
+    };
+    Ok((pack, diagnostics))
 }
 
 /// Reads and validates one problem of the pack in `dir`, `problems/<slug>/`, without reading the
@@ -539,7 +548,7 @@ impl Loader<'_> {
 }
 
 /// A TOML error as one line: `line L, column C: message`.
-fn toml_reason(text: &str, error: &toml::de::Error) -> String {
+pub(super) fn toml_reason(text: &str, error: &toml::de::Error) -> String {
     let message = error.message().trim();
     match error.span() {
         Some(span) => {

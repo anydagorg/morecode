@@ -145,6 +145,7 @@ and a test keeps it valid.
     check.py                   only with the `custom` checker
     tests/001.json, 002.json…  one case per file
     tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
+  roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
 ```
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
@@ -588,6 +589,37 @@ class Solution:
 
 `meta.toml` and `pack.toml` are the two shown above; `solution.md` is in the fixture.
 
+### Roadmaps
+
+`roadmaps/<id>.toml` is a graph of topics, optional like the directory itself. The id is the file's
+name, a slug, and unique across packs ([catalog](catalog.md#roadmaps)). `pack::validate` checks each
+file.
+
+```toml
+title = "NeetCode Roadmap"
+description = "The topics of the NeetCode roadmap, each after the ones it builds on."
+
+[[topics]]
+name = "Arrays & Hashing"
+
+[[topics]]
+name = "Two Pointers"
+after = ["Arrays & Hashing"]
+```
+
+| Key | Required | What |
+|---|---|---|
+| `title` | yes | not empty |
+| `description` | yes | a sentence about it |
+| `[[topics]]` | at least one | the topics; their order is the order within a layer |
+| `name` | yes | the topic exactly as problems' `topics` name it; unique in the roadmap |
+| `after` | no | the topics to know first: names of this roadmap, each once |
+
+The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
+in the problems of any pack. A topic with no problem is allowed.
+
+`packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 18 topics and 21 edges.
+
 ### Validation
 
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
@@ -605,10 +637,10 @@ problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums,
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
 ```
 
-`pack::load(dir)` returns the whole `Pack` (the manifest, and the problems in the pack's order, with
-hints split and cases read in canonical form) or the same list of diagnostics.
+`pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
+hints split and cases read in canonical form, and the roadmaps) or the same list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem, and the diagnostics of what
+`pack::load_partial(dir)` returns the `Pack` with every valid problem and roadmap, and the diagnostics of what
 it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be read, which leaves no
 pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 [catalog](catalog.md) uses both.
@@ -624,6 +656,7 @@ pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
 | `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
+| `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers` |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |

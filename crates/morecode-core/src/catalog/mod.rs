@@ -9,6 +9,7 @@
 
 mod hash;
 mod locations;
+mod roadmap;
 mod scaffold;
 
 use std::collections::BTreeMap;
@@ -22,6 +23,7 @@ use morecode_judge::pack::{self, Case, Checker, Design, Limits, RoundTrip, Signa
 
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
+pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, Tally, TopicView};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 
 use crate::store::{IndexProblem, Store, StoreError};
@@ -121,12 +123,13 @@ struct ReadPack {
     name: String,
     /// The valid problems in the pack's order; `position` is set when they are indexed.
     problems: Vec<IndexProblem>,
+    roadmaps: Vec<pack::RoadmapFile>,
     diagnostics: Vec<pack::Diagnostic>,
 }
 
 impl ReadPack {
     fn read(dir: PathBuf, hash: u64) -> Self {
-        let (name, problems, diagnostics) = match pack::load_partial(&dir) {
+        let (name, problems, roadmaps, diagnostics) = match pack::load_partial(&dir) {
             Ok((pack, diagnostics)) => {
                 let name = pack.manifest.name;
                 let problems = pack
@@ -134,15 +137,16 @@ impl ReadPack {
                     .into_iter()
                     .map(|problem| index_row(&dir, &name, problem))
                     .collect();
-                (name, problems, diagnostics)
+                (name, problems, pack.roadmaps, diagnostics)
             }
-            Err(diagnostics) => (String::new(), Vec::new(), diagnostics),
+            Err(diagnostics) => (String::new(), Vec::new(), Vec::new(), diagnostics),
         };
         Self {
             dir,
             hash,
             name,
             problems,
+            roadmaps,
             diagnostics,
         }
     }
@@ -190,6 +194,8 @@ pub struct Catalog {
     packs: Vec<ReadPack>,
     /// Every listed slug, and where it comes from.
     slugs: BTreeMap<String, Origin>,
+    /// The listed roadmaps, in the order their packs were loaded.
+    roadmaps: Vec<roadmap::Listed>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -200,6 +206,7 @@ impl Catalog {
             dirs,
             packs: Vec::new(),
             slugs: BTreeMap::new(),
+            roadmaps: Vec::new(),
             diagnostics: Vec::new(),
         };
         catalog.reload(store)?;
@@ -236,6 +243,7 @@ impl Catalog {
         let mut slugs = BTreeMap::new();
         let mut taken_by: BTreeMap<&str, &str> = BTreeMap::new();
         let mut rows = Vec::new();
+        let mut roadmaps = Vec::new();
         for pack in &packs {
             let mut report = |path: PathBuf, reason: String| {
                 diagnostics.push(Diagnostic {
@@ -258,6 +266,7 @@ impl Catalog {
             for found in &pack.diagnostics {
                 report(found.path.clone(), found.reason.clone());
             }
+            roadmap::list(&mut roadmaps, &pack.name, &pack.roadmaps, &mut report);
             for (position, problem) in (0..).zip(&pack.problems) {
                 if let Some(owner) = taken_by.get(problem.slug.as_str()) {
                     report(
@@ -290,6 +299,7 @@ impl Catalog {
 
         self.packs = packs;
         self.slugs = slugs;
+        self.roadmaps = roadmaps;
         self.diagnostics = diagnostics;
         Ok(Reload {
             read,
