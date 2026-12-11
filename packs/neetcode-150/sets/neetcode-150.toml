@@ -28,6 +28,7 @@ problems = [
 title = "Stack"
 problems = [
   "valid-parentheses",
+  "min-stack",
   "evaluate-reverse-polish-notation",
   "generate-parentheses",
   "daily-temperatures",
@@ -43,6 +44,7 @@ problems = [
   "koko-eating-bananas",
   "find-minimum-in-rotated-sorted-array",
   "search-in-rotated-sorted-array",
+  "time-based-key-value-store",
   "median-of-two-sorted-arrays",
 ]
 
@@ -64,8 +66,10 @@ problems = [
   "merge-two-sorted-lists",
   "reorder-list",
   "remove-nth-node-from-end-of-list",
+  "copy-list-with-random-pointer",
   "add-two-numbers",
   "find-the-duplicate-number",
+  "lru-cache",
   "merge-k-sorted-lists",
   "reverse-nodes-in-k-group",
 ]
@@ -97,10 +101,12 @@ problems = [
 [[sections]]
 title = "Heap / Priority Queue"
 problems = [
+  "kth-largest-element-in-a-stream",
   "last-stone-weight",
   "k-closest-points-to-origin",
   "kth-largest-element-in-an-array",
   "task-scheduler",
+  "design-twitter",
 ]
 
 [[sections]]
@@ -224,4 +230,5 @@ problems = [
   "plus-one",
   "powx-n",
   "multiply-strings",
+  "detect-squares",
 ]
