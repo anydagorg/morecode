@@ -698,9 +698,11 @@ fn calibrate_reads_the_stream_to_its_end() {
     });
     let (mut mcp, _) = Mcp::start(&home);
 
+    let end = json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 2, "failed": [], "error": null});
+    assert_eq!(mcp.ok("calibrate_machine", json!({})), end);
     assert_eq!(
-        mcp.ok("calibrate_machine", json!({})),
-        json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 2, "failed": [], "error": null})
+        mcp.ok("calibrate_machine", json!({"all_references": true})),
+        end
     );
     mcp.close();
 }

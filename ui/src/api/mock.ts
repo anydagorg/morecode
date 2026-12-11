@@ -446,13 +446,12 @@ function calibrate(data: { machine: Schemas["Machine"] }): Response {
   data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true };
   const events: Schemas["CalibrationEvent"][] = [
     { event: "queued" },
-    { event: "progress", done: 0, total: 4, slug: null },
-    { event: "progress", done: 1, total: 4, slug: "two-sum" },
+    { event: "progress", done: 0, total: 1, slug: null },
     {
       event: "finished",
       outcome: "calibrated",
       speed_factor,
-      timed: 3,
+      timed: 0,
       failed: [],
       error: null,
     },

@@ -250,6 +250,15 @@ struct Submission {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct Calibrate {
+    /// Time every problem's reference solution now too. Takes minutes on a large catalog; for
+    /// checking a pack.
+    #[serde(default)]
+    all_references: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct NewCase {
     /// The problem, such as `two-sum`.
     slug: String,
@@ -840,17 +849,21 @@ impl Server {
     }
 
     #[tool(
-        description = "Measure the machine's speed again, which sets the time limits, and wait \
-                       for it: it runs alone, after the runs before it, and takes a while. Only \
-                       needed when verdicts of time limit look wrong.",
+        description = "Measure the machine's speed again and wait for it: it runs alone, after \
+                       the runs before it. Each problem's reference solution, which sets its time \
+                       limit, is then timed again on its next run. Only needed when verdicts of \
+                       time limit look wrong.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,
             open_world_hint = false
         )
     )]
-    async fn calibrate_machine(&self) -> CallToolResult {
-        match blocking(|client| client.calibrate(|_| {})).await {
+    async fn calibrate_machine(
+        &self,
+        Parameters(Calibrate { all_references }): Parameters<Calibrate>,
+    ) -> CallToolResult {
+        match blocking(move |client| client.calibrate(all_references, |_| {})).await {
             Ok(mut end) => {
                 if let Some(fields) = end.as_object_mut() {
                     fields.remove("event");

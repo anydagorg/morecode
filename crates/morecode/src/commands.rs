@@ -172,7 +172,7 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let machine = client.get(&path(&["machine"]), &[])?;
             session.show(&machine, |it| render::machine(it, now_ms()));
         }
-        Command::Calibrate => return calibrate(&session),
+        Command::Calibrate { all } => return calibrate(&session, all),
         Command::New {
             slug,
             title,
@@ -390,13 +390,13 @@ fn lint(session: &Session, file: &Path, code: &str) -> Result<(), Failure> {
 }
 
 /// Follows a calibration, showing its steps on stderr and how it ended on stdout.
-fn calibrate(session: &Session) -> Result<ExitCode, Failure> {
+fn calibrate(session: &Session, all: bool) -> Result<ExitCode, Failure> {
     let quiet = session.json;
     let terminal = io::stderr().is_terminal();
     if !quiet {
         note("calibrating (Ctrl-C stops following it, not the calibration)");
     }
-    let finished = session.client.calibrate(|event| {
+    let finished = session.client.calibrate(all, |event| {
         if quiet {
             return;
         }
