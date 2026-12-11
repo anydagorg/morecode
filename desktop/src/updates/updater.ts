@@ -23,6 +23,7 @@ import type { AppAdapter } from "electron-updater/out/AppAdapter.js";
 import type { CheckResult, RestartResult, UpdateSettings, UpdateState } from "../bridge.ts";
 import type { UpdatesPort } from "./port.ts";
 import {
+  appImageRun,
   type Choice,
   choose,
   DEB_RESOURCES,
@@ -602,6 +603,7 @@ export function observeInstall(options: {
     packaged,
     appImage,
     appImageFolderWritable,
+    appImageRun: appImageRun(env, resources),
     resources,
     debVersion,
     pkexec: existsSync("/usr/bin/pkexec"),

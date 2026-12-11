@@ -31,7 +31,8 @@ beforeEach(() => {
   program = join(dir, "new app");
   writeFileSync(
     program,
-    `#!/bin/sh\nprintf '%s\\n' "$@" >'${started}'\nls /proc/$$/fd >'${started}.fds'\n`,
+    `#!/bin/sh\nprintf '%s\\n' "$@" >'${started}'\nls /proc/$$/fd >'${started}.fds'\n` +
+      `printf '%s' "\${APPIMAGE_EXTRACT_AND_RUN-unset}" >'${started}.env'\n`,
   );
   chmodSync(program, 0o755);
 });
@@ -46,7 +47,7 @@ function run(
   stdio: StdioOptions = "ignore",
 ): Promise<void> {
   return new Promise((done, fail) => {
-    const child = spawn(command.program, command.args, { stdio });
+    const child = spawn(command.program, command.args, { stdio, env: command.env });
     child.once("error", fail);
     child.once("close", () => done());
   });
@@ -72,6 +73,34 @@ describe("relaunchCommand", () => {
     // No process of that number: nothing to wait for.
     await run(relaunchCommand({ pid: 2 ** 22 + 1, execPath: program, args: ARGS }));
     expect(readFileSync(started, "utf8")).toBe(`${ARGS.join("\n")}\n`);
+  });
+
+  it("has the environment this app has, and what it is given besides", () => {
+    const plain = relaunchCommand({ pid: 42, execPath: program, args: [] });
+    expect(plain.env).toEqual(process.env);
+    const given = relaunchCommand({
+      pid: 42,
+      execPath: program,
+      args: [],
+      env: { APPIMAGE_EXTRACT_AND_RUN: "1" },
+    });
+    expect(given.env).toEqual({ ...process.env, APPIMAGE_EXTRACT_AND_RUN: "1" });
+  });
+
+  it("starts the program with that environment (an AppImage run with --appimage-extract-and-run)", async () => {
+    await run(
+      relaunchCommand({
+        pid: 2 ** 22 + 1,
+        execPath: program,
+        args: [],
+        env: { APPIMAGE_EXTRACT_AND_RUN: "1" },
+      }),
+    );
+    expect(readFileSync(`${started}.env`, "utf8")).toBe("1");
+    await run(relaunchCommand({ pid: 2 ** 22 + 1, execPath: program, args: [] }));
+    expect(readFileSync(`${started}.env`, "utf8")).toBe(
+      process.env.APPIMAGE_EXTRACT_AND_RUN ?? "unset",
+    );
   });
 
   it("hands on no descriptor of this process", async () => {

@@ -14,6 +14,8 @@ export interface InstallFacts {
   readonly appImage: string | undefined;
   /** Whether the user can write the folder that `$APPIMAGE` is in. */
   readonly appImageFolderWritable: boolean;
+  /** How the AppImage's runtime started this run: `appImageRun`. */
+  readonly appImageRun: AppImageRun;
   /** Electron's `process.resourcesPath`. */
   readonly resources: string;
   /** The version `dpkg-query -W morecode-desktop` names, or null. */
@@ -25,9 +27,47 @@ export interface InstallFacts {
 }
 
 export type InstallKind =
-  | { readonly kind: "appimage"; readonly file: string }
+  | {
+      readonly kind: "appimage";
+      readonly file: string;
+      /** Run with `--appimage-extract-and-run`: the new file must be started the same way. */
+      readonly extracted: boolean;
+    }
   | { readonly kind: "deb" }
   | { readonly kind: "unsupported"; readonly reason: string };
+
+/** How the AppImage's runtime started the app: mounted, or unpacked into the temporary folder. */
+export type AppImageRun = "mounted" | "extracted" | "unknown";
+
+/**
+ * The runtime of an AppImage run with `--appimage-extract-and-run` (or `APPIMAGE_EXTRACT_AND_RUN`)
+ * unpacks the image into `${TMPDIR:-/tmp}/appimage_extracted_<md5 of the file>` and sets `$APPDIR`
+ * to that folder, where a mount is `/tmp/.mount_<random>` (type2-runtime's `runtime.c`). It takes
+ * the argument before the app sees its own arguments, and sets no variable for it.
+ *
+ * `$APPDIR` with no part named like an unpacked image is a mount. One that has must be
+ * exactly what the runtime makes and hold this app's resources, or the answer is `unknown`, and the
+ * updater is not offered rather than guessing how the new file must be started.
+ */
+export function appImageRun(
+  env: Readonly<Record<string, string | undefined>>,
+  resources: string,
+): AppImageRun {
+  const appDir = env.APPDIR ?? "";
+  if (!appDir.split("/").some((part) => part.startsWith("appimage_extracted_"))) return "mounted";
+  const folder = `${env.TMPDIR ?? "/tmp"}/appimage_extracted_`;
+  const exact = appDir.startsWith(folder) && /^[0-9a-f]{32}$/.test(appDir.slice(folder.length));
+  return exact && resources.startsWith(`${appDir}/`) ? "extracted" : "unknown";
+}
+
+/**
+ * What the new AppImage needs in its environment to start the way this one did: the runtime took
+ * `--appimage-extract-and-run` out of the arguments, and the variable that does the same is not
+ * set by it.
+ */
+export function relaunchEnv(kind: InstallKind): Record<string, string> {
+  return kind.kind === "appimage" && kind.extracted ? { APPIMAGE_EXTRACT_AND_RUN: "1" } : {};
+}
 
 /** Where the .deb installs the app's resources. */
 export const DEB_RESOURCES = "/opt/MoreCode/resources";
@@ -41,9 +81,20 @@ export function installKind(facts: InstallFacts): InstallKind {
     if (!facts.appImage.startsWith("/")) {
       return { kind: "unsupported", reason: "$APPIMAGE is not an absolute path" };
     }
-    return facts.appImageFolderWritable
-      ? { kind: "appimage", file: facts.appImage }
-      : { kind: "unsupported", reason: "the AppImage's folder is read-only" };
+    if (!facts.appImageFolderWritable) {
+      return { kind: "unsupported", reason: "the AppImage's folder is read-only" };
+    }
+    if (facts.appImageRun === "unknown") {
+      return {
+        kind: "unsupported",
+        reason: "it is not clear whether this AppImage was mounted or unpacked",
+      };
+    }
+    return {
+      kind: "appimage",
+      file: facts.appImage,
+      extracted: facts.appImageRun === "extracted",
+    };
   }
   // fpm writes a prerelease's `-` as `~` in the .deb's version.
   const installed = facts.debVersion?.replaceAll("~", "-");

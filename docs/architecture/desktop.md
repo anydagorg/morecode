@@ -371,7 +371,7 @@ updater ([updates.md](updates.md#tests-all-offline)):
 
 ```sh
 npm run package --prefix desktop     # the current packages, if desktop/out has none
-desktop/scripts/update-smoke.sh      # builds the 99.0.0 ones, then runs the three cases below
+desktop/scripts/update-smoke.sh      # builds the 99.0.0 ones, then runs the four cases below
 ```
 
 It builds the same app again as version `99.0.0` into `desktop/out/99.0.0/`
@@ -386,6 +386,7 @@ debugging port: Playwright's launcher would not survive the app's restart.
 | Case | Runs as | Checks |
 |---|---|---|
 | `appimage` | the user | with `MORECODE_UPDATES=off` the feed sees no request. Then the AppImage, mounted through FUSE, solves Two Sum, shows **Restart to update**, and on the click: the old file is gone, the new one has another inode, the name of `99.0.0` and the served bytes, `~/.local/bin/morecode` points at it, and the app comes back on `99.0.0` with a new server from the new image |
+| `appimage-extracted` | the user | the same on a machine with no `fusermount3` (removed from the container; the plain AppImage exits 127), run with `--appimage-extract-and-run` ([#242](https://github.com/anydagorg/morecode/issues/242)): the server runs from `/tmp/appimage_extracted_<md5>`, and after the click the new AppImage replaces the old, **comes back unpacked** (`APPIMAGE_EXTRACT_AND_RUN=1`, the new file's own folder, nothing mounted), and the `morecode` link works as README's has it |
 | `deb` | the user, with a stand-in `pkexec` | off, as above. A dismissed dialog (exit 126): one `pkexec` call with the `apt-get` command, the app and its server still running, `dpkg-query` unchanged, **Restart to update** still there. Then a granted one, which runs the command through `sudo -n` (allowed only for `/usr/bin/apt-get`): installed, and the app comes back on `99.0.0` |
 | `deb-root` | root | `apt-get` runs with no `pkexec` (the stand-in is never called), installed, back on `99.0.0` |
 
@@ -394,8 +395,9 @@ judges, the solved problem in its history, `NoNewPrivs: 0` (see
 [starting the new version](updates.md#starting-the-new-version)), and, after its own first check, `idle` with the
 feed asked again and nothing offered.
 
-The AppImage is **mounted**, not extracted, as on a user's machine, so the container gets
-`/dev/fuse` and `SYS_ADMIN`; the script stops without `/dev/fuse`. `pkexec` is a script of the
+The `appimage` case is **mounted**, as on a user's machine, so the container gets `/dev/fuse` and
+`SYS_ADMIN`; the script stops without `/dev/fuse`. `appimage-extracted` runs after it, once the
+script has deleted `fusermount3` from the container (nothing after it needs FUSE). `pkexec` is a script of the
 container's, since a container has no polkit and no password dialog, which is what this cannot try
 (the dialog is tried by hand on a desktop, [the .deb issue](https://github.com/anydagorg/morecode/issues/219)).
 Like the others, it needs packages built on the oldest distribution they are for (Ubuntu 22.04

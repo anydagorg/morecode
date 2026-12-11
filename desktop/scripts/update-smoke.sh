@@ -60,6 +60,14 @@ PKEXEC
     cd /repo/desktop
     as_tester() { su tester -c "timeout 600 xvfb-run -a node scripts/update-smoke.mjs $1"; }
     as_tester appimage
+    # A machine without FUSE: nothing for an AppImage to mount itself with, as README.md's "Without
+    # FUSE" says. Nothing after this needs it (the .deb does not), and the container is thrown away.
+    for name in fusermount3 fusermount; do
+      while path="$(command -v "$name")" && [ -n "$path" ]; do
+        rm -f "$(readlink -f "$path")" "$path"
+      done
+    done
+    as_tester appimage-extracted
     as_tester deb
     # The .deb as it was, for root's turn.
     apt-get install -y -qq --allow-downgrades /repo/desktop/out/*.deb >/dev/null
