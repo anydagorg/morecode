@@ -48,6 +48,8 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
 | `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
+| `sets` | user | `id` (only grows), `title`, `description`, `created_at`: the user's own [sets](catalog.md#sets); the packs' are files |
+| `set_items` | user | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics again, as a JSON array, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic` |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
@@ -64,8 +66,9 @@ settings exist, and their limits (D8), belong to the settings feature; `workers`
 `limit` rows (the newest). One problem's history reads `submissions_by_slug` and all of it reads
 the id, so neither scans nor sorts; a test checks both query plans.
 
-`Store::search_problems(query)` is the problem list: the index joined with `progress` and the best
-submission, filtered and sorted ([`catalog.md`](catalog.md#search)). The catalog is what fills the
+The problem list is the index joined with `progress` and the best submission, filtered and sorted
+([`catalog.md`](catalog.md#search)); only `Catalog::search` calls it, since it resolves a `set`
+filter. The catalog is what fills the
 index, and `DataDir::packs_dir()` (`<data dir>/packs`) is where it looks for the user's packs.
 
 ### Opening
@@ -99,7 +102,7 @@ a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `R
 `PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
 the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
 user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
-it.
+it; version 3 adds `sets` and `set_items`.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,

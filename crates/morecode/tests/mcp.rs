@@ -706,3 +706,70 @@ fn calibrate_reads_the_stream_to_its_end() {
     );
     mcp.close();
 }
+
+#[test]
+fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    // A pack's set: each new problem makes the server read the packs again.
+    mcp.ok("create_problem", json!({"slug": "mine"}));
+    let sets = home.path().join("packs/local/sets");
+    std::fs::create_dir_all(&sets).unwrap();
+    std::fs::write(
+        sets.join("fixture.toml"),
+        "title = \"Fixture\"\ndescription = \"\"\nproblems = [\"two-sum\", \"mine\"]\n",
+    )
+    .unwrap();
+    mcp.ok("create_problem", json!({"slug": "mine-too"}));
+
+    let made = mcp.ok("create_set", json!({"title": "Wrong twice"}));
+    assert_eq!(made["id"], "my-1");
+    for slug in ["two-sum", "3sum", "climbing-stairs"] {
+        mcp.ok("add_to_set", json!({"id": "my-1", "slug": slug}));
+    }
+    mcp.ok(
+        "move_in_set",
+        json!({"id": "my-1", "slug": "climbing-stairs", "position": 0}),
+    );
+    mcp.ok("remove_from_set", json!({"id": "my-1", "slug": "3sum"}));
+    mcp.ok("update_set", json!({"id": "my-1", "description": "again"}));
+    let set = mcp.ok("get_set", json!({"id": "my-1"}));
+    assert_eq!(set["title"], "Wrong twice");
+    assert_eq!(set["description"], "again");
+    let order: Vec<&str> = slugs(&set["sections"][0]["problems"]);
+    assert_eq!(order, ["climbing-stairs", "two-sum"]);
+    let found = mcp.ok("list_problems", json!({"set": "my-1"}));
+    assert_eq!(slugs(&found), ["climbing-stairs", "two-sum"]);
+
+    let all = mcp.ok("list_sets", json!({}));
+    let all = all.as_array().unwrap();
+    let of = |id: &str| all.iter().find(|set| set["id"] == id).unwrap();
+    assert_eq!(of("fixture")["pack"], "local");
+    assert_eq!(of("my-1")["pack"], Value::Null);
+
+    for (tool, arguments) in [
+        ("update_set", json!({"id": "fixture", "title": "Mine"})),
+        ("delete_set", json!({"id": "fixture"})),
+        ("add_to_set", json!({"id": "fixture", "slug": "3sum"})),
+        ("remove_from_set", json!({"id": "fixture", "slug": "mine"})),
+        (
+            "move_in_set",
+            json!({"id": "fixture", "slug": "mine", "position": 0}),
+        ),
+    ] {
+        let refused = mcp.refused(tool, arguments);
+        assert_eq!(refused["code"], "set_read_only", "{tool}: {refused}");
+        assert!(
+            refused["message"].as_str().unwrap().contains("read-only"),
+            "{refused}"
+        );
+    }
+
+    mcp.ok("delete_set", json!({"id": "my-1"}));
+    let refused = mcp.refused("get_set", json!({"id": "my-1"}));
+    assert_eq!(refused["code"], "unknown_set");
+    mcp.close();
+}

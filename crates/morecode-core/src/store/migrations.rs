@@ -31,6 +31,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         version: 2,
         sql: include_str!("migrations/0002_case_message.sql"),
     },
+    Migration {
+        version: 3,
+        sql: include_str!("migrations/0003_sets.sql"),
+    },
 ];
 
 /// The schema version this build writes.

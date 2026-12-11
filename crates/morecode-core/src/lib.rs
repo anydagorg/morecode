@@ -7,4 +7,5 @@ pub mod catalog;
 pub mod progress;
 pub mod resources;
 pub mod scheduler;
+pub mod sets;
 pub mod store;

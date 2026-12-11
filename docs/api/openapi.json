@@ -386,15 +386,26 @@
             }
           },
           {
+            "name": "set",
+            "in": "query",
+            "description": "Only the problems of this set, by id.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "sort",
             "in": "query",
+            "description": "The set's order when `set` is given, else `pack`.",
             "required": false,
             "schema": {
               "type": "string",
               "enum": [
                 "pack",
                 "title",
-                "difficulty"
+                "difficulty",
+                "set"
               ]
             }
           }
@@ -863,6 +874,298 @@
               "text/event-stream": {
                 "schema": {
                   "$ref": "#/components/schemas/RunEvent"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/sets": {
+      "get": {
+        "tags": [
+          "sets"
+        ],
+        "summary": "List the problem sets, the packs' and yours, with your progress",
+        "operationId": "listSets",
+        "responses": {
+          "200": {
+            "description": "The packs' sets, then yours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SetSummary"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sets"
+        ],
+        "summary": "Make a set of your own",
+        "operationId": "createSet",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewSet"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new, empty set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemSet"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/sets/{id}": {
+      "get": {
+        "tags": [
+          "sets"
+        ],
+        "summary": "Read a set with your progress on each problem",
+        "operationId": "getSet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemSet"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sets"
+        ],
+        "summary": "Delete one of your sets",
+        "operationId": "deleteSet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "sets"
+        ],
+        "summary": "Rename or describe one of your sets",
+        "operationId": "updateSet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemSet"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/sets/{id}/problems/{slug}": {
+      "put": {
+        "tags": [
+          "sets"
+        ],
+        "summary": "Add a problem to the end of one of your sets",
+        "operationId": "addToSet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemSet"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sets"
+        ],
+        "summary": "Take a problem out of one of your sets",
+        "operationId": "removeFromSet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemSet"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "sets"
+        ],
+        "summary": "Move a problem within one of your sets",
+        "operationId": "moveInSet",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemSet"
                 }
               }
             }
@@ -1858,6 +2161,23 @@
           }
         }
       },
+      "MissingProblem": {
+        "type": "object",
+        "description": "A problem of one of your sets that no pack has now.",
+        "required": [
+          "position",
+          "slug"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
       "Mode": {
         "type": "string",
         "enum": [
@@ -1946,6 +2266,21 @@
             "description": "The Python code to run."
           },
           "slug": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NewSet": {
+        "type": "object",
+        "required": [
+          "title"
+        ],
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "title": {
             "type": "string"
           }
         },
@@ -2175,6 +2510,35 @@
             "type": "string"
           }
         }
+      },
+      "ProblemSet": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/SetSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "sections",
+              "missing"
+            ],
+            "properties": {
+              "missing": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/MissingProblem"
+                }
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/SetSection"
+                },
+                "description": "The problems in the set's order."
+              }
+            }
+          }
+        ]
       },
       "ProblemSummary": {
         "type": "object",
@@ -2627,6 +2991,167 @@
           "container",
           "degraded"
         ]
+      },
+      "SetCounts": {
+        "type": "object",
+        "description": "A set's progress, over the problems a pack has now.",
+        "required": [
+          "total",
+          "solved",
+          "attempted",
+          "easy",
+          "medium",
+          "hard"
+        ],
+        "properties": {
+          "attempted": {
+            "type": "integer",
+            "description": "Tried and not solved.",
+            "minimum": 0
+          },
+          "easy": {
+            "$ref": "#/components/schemas/SetTally"
+          },
+          "hard": {
+            "$ref": "#/components/schemas/SetTally"
+          },
+          "medium": {
+            "$ref": "#/components/schemas/SetTally"
+          },
+          "solved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SetEntry": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/ProblemSummary"
+          },
+          {
+            "type": "object",
+            "required": [
+              "position"
+            ],
+            "properties": {
+              "position": {
+                "type": "integer",
+                "description": "Its number in the set, from 0, across the sections.",
+                "minimum": 0
+              }
+            }
+          }
+        ]
+      },
+      "SetMove": {
+        "type": "object",
+        "required": [
+          "position"
+        ],
+        "properties": {
+          "position": {
+            "type": "integer",
+            "description": "Where it goes, counted from 0; past the end is the end.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "SetSection": {
+        "type": "object",
+        "required": [
+          "title",
+          "problems"
+        ],
+        "properties": {
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetEntry"
+            }
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Null for the one section of a set without sections."
+          }
+        }
+      },
+      "SetSummary": {
+        "type": "object",
+        "required": [
+          "id",
+          "pack",
+          "title",
+          "description",
+          "counts"
+        ],
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/SetCounts"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string",
+            "description": "A pack's set is named by its file (`blind-75`), one of yours `my-<number>`."
+          },
+          "pack": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The pack it comes from, which makes it read-only; null for one of yours."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "SetTally": {
+        "type": "object",
+        "description": "How many of a set's problems of one difficulty there are, and how many are solved.",
+        "required": [
+          "total",
+          "solved"
+        ],
+        "properties": {
+          "solved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "SetUpdate": {
+        "type": "object",
+        "description": "What is left out stays as it is.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
       },
       "Settings": {
         "type": "object",
