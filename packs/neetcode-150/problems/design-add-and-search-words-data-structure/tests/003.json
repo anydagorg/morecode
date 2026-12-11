@@ -1,0 +1,1 @@
+{"args": [[["addWord", "sun"], ["addWord", "sit"], ["search", "s.t"], ["search", "..n"], ["search", "s.m"]]], "expected": [null, null, true, true, false]}

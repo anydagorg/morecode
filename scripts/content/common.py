@@ -219,8 +219,86 @@ def encode(ty: str, value):
     raise TypeError(f"expected {ty}, got {value!r:.80}")
 
 
-def canonical(ty: str, value):
-    """A case value in canonical form: decoded and encoded again."""
+# The types and problems only the judge's harness can run (see runner.py); `decode` and `encode`
+# above do not take them.
+NODE_IDENTITY = ("CyclicListNode", "RandomListNode", "GraphNode", "TreeNode in ")
+
+
+def arg_types(meta: dict) -> list:
+    """The type of each of a case's arguments. A design problem's last one, its calls, is given
+    as `{method: [type of each parameter]}`."""
+    types = [p["type"] for p in meta["signature"]["params"]]
+    if "design" in meta:
+        methods = meta["design"]["methods"]
+        types.append({m["name"]: [p["type"] for p in m.get("params", [])] for m in methods})
+    return types
+
+
+def harness_spec(meta: dict) -> dict | None:
+    """What the judge's harness needs to run the problem, or None for a plain method call."""
+    signature = meta["signature"]
+    params = signature["params"]
+    methods = meta.get("design", {}).get("methods", [])
+    names = [p["type"] for p in params] + [signature["returns"]]
+    special = "design" in meta or "round_trip" in meta
+    if not special and not any(kind in name for name in names for kind in NODE_IDENTITY):
+        return None
+
+    def spec(ty: str):
+        if ty == "None":
+            return None
+        if ty.startswith("list["):
+            return {"list": spec(ty[5:-1])}
+        if ty.startswith("TreeNode in "):
+            return {"node_in": [p["name"] for p in params].index(ty[len("TreeNode in ") :])}
+        return ty
+
+    design = {
+        m["name"]: {
+            "params": [spec(p["type"]) for p in m.get("params", [])],
+            "returns": spec(m["returns"]),
+        }
+        for m in methods
+    }
+    return {
+        "class": signature.get("class", "Solution"),
+        "method": signature["method"],
+        "params": [spec(p["type"]) for p in params],
+        "returns": spec(signature["returns"]),
+        "after": meta.get("checker", {}).get("kind") in ("in-place", "custom"),
+        "design": design if "design" in meta else None,
+        "decode": meta.get("round_trip", {}).get("decode"),
+    }
+
+
+def canonical(ty, value):
+    """A case value in canonical form, or TypeError. `ty` is a type name or a design's calls."""
+    if isinstance(ty, dict):
+        calls = []
+        for name, *args in value:
+            if name not in ty or len(args) != len(ty[name]):
+                raise TypeError(f"no method {name!r} taking {len(args)} arguments")
+            calls.append([name, *map(canonical, ty[name], args)])
+        return calls
+    if ty.startswith("TreeNode in "):
+        return canonical("int", value)
+    if ty == "CyclicListNode":
+        cyclic = isinstance(value, dict)
+        values = canonical("list[int]", value["values"] if cyclic else value)
+        pos = value["pos"] if cyclic else -1
+        if not -1 <= pos < len(values):
+            raise TypeError(f"pos {pos} is not a node of the list")
+        return values if pos == -1 else {"values": values, "pos": pos}
+    if ty == "GraphNode":
+        graph = canonical("list[list[int]]", value)
+        if any(not 1 <= v <= len(graph) for neighbors in graph for v in neighbors):
+            raise TypeError("a neighbour is not a node of the graph")
+        return graph
+    if ty == "RandomListNode":
+        for _, random in value:
+            if random is not None and not 0 <= random < len(value):
+                raise TypeError(f"random {random} is not a node of the list")
+        return [[canonical("int", v), random] for v, random in value]
     return encode(ty, decode(ty, value))
 
 

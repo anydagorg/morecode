@@ -1,0 +1,14 @@
+title = "Encode and Decode Strings"
+difficulty = "Medium"
+topics = ["Arrays & Hashing"]
+video = "https://www.youtube.com/watch?v=B1k_sxOSgv8"
+
+[signature]
+method = "encode"
+returns = "str"
+params = [
+  { name = "strs", type = "list[str]" },
+]
+
+[round_trip]
+decode = "decode"
