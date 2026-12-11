@@ -1,11 +1,13 @@
 //! Every bundled content pack (each directory of `packs/` but `starter`, which
 //! `scripts/check-starter.py` covers until the judge runs packs) is valid, and each of its
 //! reference solutions passes every one of its cases through the harness and the checkers.
+//! The wiki pages of every bundled pack are checked too: their Python compiles.
 //!
 //! The references are the pack's own, trusted code, so they run without a sandbox, with the
 //! bundled Python (`scripts/fetch-runtime.sh`). How the cases are built is in
 //! `docs/architecture/content.md`, "Building packs".
 
+use std::collections::BTreeMap;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -13,19 +15,49 @@ use std::time::Duration;
 
 use morecode_judge::check::{CheckJob, CheckRun, CheckRunner, Observed, Verdict, check};
 use morecode_judge::harness::{Harness, Outcome, RunOptions, run};
-use morecode_judge::pack::{self, Problem};
+use morecode_judge::pack::{self, Difficulty, Problem, WikiPage};
 use morecode_judge::runtime::Runtime;
+use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 use serde_json::Value as Json;
 
-/// The packs under test: every directory of `packs/` except `starter`, by name.
-fn content_packs() -> Vec<PathBuf> {
+/// The topics of NeetCode's roadmap, each of which has one wiki page.
+const ROADMAP: [&str; 18] = [
+    "Arrays & Hashing",
+    "Two Pointers",
+    "Stack",
+    "Binary Search",
+    "Sliding Window",
+    "Linked List",
+    "Trees",
+    "Tries",
+    "Heap / Priority Queue",
+    "Backtracking",
+    "Intervals",
+    "Greedy",
+    "Advanced Graphs",
+    "Graphs",
+    "1-D Dynamic Programming",
+    "2-D Dynamic Programming",
+    "Bit Manipulation",
+    "Math & Geometry",
+];
+
+/// Every directory of `packs/`, by name.
+fn all_packs() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let mut packs: Vec<PathBuf> = std::fs::read_dir(&root)
         .expect("the repository's packs/")
         .map(|entry| entry.expect("a packs/ entry").path())
-        .filter(|path| path.is_dir() && !path.ends_with("starter"))
+        .filter(|path| path.is_dir())
         .collect();
     packs.sort();
+    packs
+}
+
+/// The packs whose references are run here: all but `starter`.
+fn content_packs() -> Vec<PathBuf> {
+    let mut packs = all_packs();
+    packs.retain(|path| !path.ends_with("starter"));
     packs
 }
 
@@ -158,4 +190,193 @@ fn a_wrong_expected_value_is_caught() {
     let failures = run_reference(&runtime, &problem);
     assert_eq!(failures.len(), 1, "{failures:#?}");
     assert!(failures[0].contains("case 1:"), "{failures:#?}");
+}
+
+fn wiki_pages() -> Vec<WikiPage> {
+    let mut pages = Vec::new();
+    for dir in all_packs() {
+        let (found, diagnostics) = pack::load_wiki(&dir);
+        assert!(
+            diagnostics.is_empty(),
+            "{}: {diagnostics:#?}",
+            dir.display()
+        );
+        pages.extend(found);
+    }
+    pages
+}
+
+/// The text of every code block fenced as `python`.
+fn python_blocks(markdown: &str) -> Vec<String> {
+    let mut blocks = Vec::new();
+    let mut open: Option<String> = None;
+    for event in Parser::new(markdown) {
+        match event {
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
+                if info.split_whitespace().next() == Some("python") =>
+            {
+                open = Some(String::new());
+            }
+            Event::Text(text) => {
+                if let Some(block) = &mut open {
+                    block.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::CodeBlock) => blocks.extend(open.take()),
+            _ => {}
+        }
+    }
+    blocks
+}
+
+/// What the bundled Python's `compile()` refuses of `blocks`, given as (name, source) pairs.
+fn compile_errors(runtime: &Runtime, blocks: &[(String, String)]) -> String {
+    const COMPILE: &str = "
+import json, sys
+for name, source in json.load(sys.stdin):
+    try:
+        compile(source, name, 'exec')
+    except SyntaxError as error:
+        print(f'{name}, line {error.lineno}: {error.msg}')
+";
+    let mut child = Command::new(runtime.python())
+        .args(["-I", "-B", "-c", COMPILE])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the bundled Python runs");
+    let json = serde_json::to_vec(blocks).expect("the blocks as JSON");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(&json)
+        .expect("Python reads the blocks");
+    let output = child.wait_with_output().expect("Python finishes");
+    assert!(output.status.success(), "{}", output.status);
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+#[test]
+fn every_python_block_of_a_wiki_page_compiles() {
+    let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
+    let mut blocks = Vec::new();
+    for page in wiki_pages() {
+        for (n, source) in python_blocks(&page.body).into_iter().enumerate() {
+            blocks.push((format!("{}.md, python block {}", page.slug, n + 1), source));
+        }
+    }
+    assert!(!blocks.is_empty(), "no wiki page has a python block");
+    let errors = compile_errors(&runtime, &blocks);
+    assert!(errors.is_empty(), "{errors}");
+}
+
+/// The test above can fail: a block that is not Python is named.
+#[test]
+fn a_python_block_that_does_not_compile_is_caught() {
+    let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
+    let markdown = "```python\nx = 1\n```\n\n```\nnot python\n```\n\n```python\nreturn x\n```\n";
+    let blocks: Vec<(String, String)> = python_blocks(markdown)
+        .into_iter()
+        .enumerate()
+        .map(|(n, source)| (format!("block {}", n + 1), source))
+        .collect();
+    assert_eq!(blocks.len(), 2);
+    let errors = compile_errors(&runtime, &blocks);
+    assert_eq!(errors, "block 2, line 1: 'return' outside function\n");
+}
+
+/// The anchor GitHub gives a heading: lowercase, punctuation dropped, a hyphen per space.
+fn anchor(heading: &str) -> String {
+    heading
+        .to_lowercase()
+        .chars()
+        .filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_'))
+        .map(|c| if c == ' ' { '-' } else { c })
+        .collect()
+}
+
+fn anchors(markdown: &str) -> Vec<String> {
+    let mut found = Vec::new();
+    let mut open: Option<String> = None;
+    for event in Parser::new(markdown) {
+        match event {
+            Event::Start(Tag::Heading { .. }) => open = Some(String::new()),
+            Event::Text(text) | Event::Code(text) => {
+                if let Some(heading) = &mut open {
+                    heading.push_str(&text);
+                }
+            }
+            Event::End(TagEnd::Heading(_)) => found.extend(open.take().map(|h| anchor(&h))),
+            _ => {}
+        }
+    }
+    found
+}
+
+/// The catalog checks that a linked page exists, not that it has the section named.
+#[test]
+fn every_wiki_link_to_a_section_names_a_heading_of_its_page() {
+    let pages = wiki_pages();
+    let headings: BTreeMap<&str, Vec<String>> = pages
+        .iter()
+        .map(|page| (page.slug.as_str(), anchors(&page.body)))
+        .collect();
+    for page in &pages {
+        for event in Parser::new(&page.body) {
+            let Event::Start(Tag::Link { dest_url, .. }) = event else {
+                continue;
+            };
+            let Some(target) = dest_url.strip_prefix(pack::WIKI_SCHEME) else {
+                continue;
+            };
+            if let Some((slug, section)) = target.split_once('#') {
+                assert!(
+                    headings
+                        .get(slug)
+                        .is_some_and(|h| h.iter().any(|a| a == section)),
+                    "{}.md links to `{dest_url}`, a section that does not exist",
+                    page.slug
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn each_roadmap_topic_has_one_page_and_lists_its_problems_easiest_first() {
+    let pages = wiki_pages();
+    for topic in ROADMAP {
+        let about: Vec<&str> = pages
+            .iter()
+            .filter(|page| page.topics.iter().any(|t| t == topic))
+            .map(|page| page.slug.as_str())
+            .collect();
+        assert_eq!(about.len(), 1, "{topic}: {about:?}");
+    }
+    let mut difficulties = BTreeMap::new();
+    for dir in all_packs() {
+        let pack = pack::load(&dir).unwrap_or_else(|d| panic!("{}: {d:#?}", dir.display()));
+        for problem in pack.problems {
+            let rank = match problem.meta.difficulty {
+                Difficulty::Easy => 0,
+                Difficulty::Medium => 1,
+                Difficulty::Hard => 2,
+            };
+            difficulties.insert(problem.slug, rank);
+        }
+    }
+    for page in &pages {
+        let ranks: Vec<u8> = page
+            .problems
+            .iter()
+            .map(|slug| difficulties[slug.as_str()])
+            .collect();
+        assert!(
+            ranks.is_sorted(),
+            "{}.md: problems are not from easiest to hardest: {:?}",
+            page.slug,
+            page.problems
+        );
+    }
 }
