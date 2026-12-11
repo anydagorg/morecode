@@ -94,7 +94,9 @@ test("boxes never overlap, stay inside, and each line joins its two without cros
       expect(crossed(drawn)).toEqual([]);
     }),
   );
-});
+  // Each run is a few milliseconds alone, but the UI suite runs beside it: under load a run of
+  // the full 100 took about 9 s, past Vitest's 5 s default. This is the test's own budget (#188).
+}, 30_000);
 
 test("four topics in a row fit the app's smallest window beside the panel", () => {
   const four = Array.from({ length: 4 }, (_, position) => ({
