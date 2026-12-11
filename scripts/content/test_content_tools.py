@@ -133,7 +133,9 @@ class CrossCheck(unittest.TestCase):
 
 
 class Runner(unittest.TestCase):
-    meta = {"signature": {"method": "f", "returns": "int", "params": [{"name": "x", "type": "int"}]}}
+    meta = {
+        "signature": {"method": "f", "returns": "int", "params": [{"name": "x", "type": "int"}]}
+    }
 
     def test_prints_do_not_reach_the_results(self):
         source = (
@@ -165,6 +167,111 @@ class Runner(unittest.TestCase):
         )
         got = build_cases.run(source, self.meta, [[20_000]], sandbox=False)
         self.assertEqual(got, [{"output": 40_000, "after": None}])
+
+
+class DesignRoundTripAndNodes(unittest.TestCase):
+    design = {
+        "signature": {"class": "Bag", "method": "__init__", "params": [], "returns": "None"},
+        "design": {
+            "methods": [
+                {"name": "add", "params": [{"name": "x", "type": "int"}], "returns": "None"},
+                {"name": "mean", "returns": "float"},
+            ]
+        },
+    }
+    round_trip = {
+        "signature": {
+            "method": "pack",
+            "returns": "str",
+            "params": [{"name": "strs", "type": "list[str]"}],
+        },
+        "round_trip": {"decode": "unpack"},
+    }
+
+    @staticmethod
+    def method(returns: str, *params: tuple[str, str]) -> dict:
+        return {
+            "signature": {
+                "method": "f",
+                "returns": returns,
+                "params": [{"name": n, "type": t} for n, t in params],
+            }
+        }
+
+    def test_calls_are_canonical_and_checked_against_the_methods(self):
+        r = recipe(EXAMPLES=[[[["add", 1], ["mean"]]]], valid=lambda calls: True)
+        r.large = lambda rng: iter([[[["add", 2]]]])
+        found = build_cases.collect(r, common.arg_types(self.design), {}, "demo")
+        self.assertEqual([args for _, args in found.inputs][0], [[["add", 1], ["mean"]]])
+        calls = common.arg_types(self.design)[0]
+        for bad in ([["drop"]], [["add"]], [["add", "x"]]):
+            with self.assertRaises(TypeError):
+                common.canonical(calls, bad)
+
+    def test_node_identity_values_are_canonical(self):
+        acyclic = {"values": [1, 2], "pos": -1}
+        self.assertEqual(common.canonical("CyclicListNode", acyclic), [1, 2])
+        cyclic = {"pos": 0, "values": [1, 2]}
+        self.assertEqual(
+            list(common.canonical("CyclicListNode", cyclic).items()),
+            [("values", [1, 2]), ("pos", 0)],
+        )
+        self.assertEqual(common.canonical("GraphNode", [[2], [1]]), [[2], [1]])
+        self.assertEqual(common.canonical("TreeNode in root", 5), 5)
+        for ty, bad in (
+            ("CyclicListNode", {"values": [1], "pos": 1}),
+            ("GraphNode", [[2]]),
+            ("RandomListNode", [[1, 1]]),
+        ):
+            with self.assertRaises(TypeError):
+                common.canonical(ty, bad)
+
+    def test_a_design_case_is_one_instance_and_its_calls(self):
+        source = (
+            "class Bag:\n"
+            "    def __init__(self):\n        self.items = []\n"
+            "    def add(self, x):\n        self.items.append(x)\n        return 'ignored'\n"
+            "    def mean(self):\n        return sum(self.items) // len(self.items)\n"
+        )
+        inputs = [[[["add", 2], ["add", 4], ["mean"]]], [[["mean"]]]]
+        first, second = build_cases.run(source, self.design, inputs, sandbox=False)
+        self.assertEqual(first["output"], [None, None, 3.0])
+        self.assertIn("ZeroDivisionError", second["error"])
+
+    def test_a_round_trip_decodes_with_another_instance(self):
+        source = (
+            "class Solution:\n"
+            "    def pack(self, strs):\n        self.kept = strs\n        return ''\n"
+            "    def unpack(self, data):\n        return getattr(self, 'kept', [])\n"
+        )
+        got = build_cases.run(source, self.round_trip, [[["a"]]], sandbox=False)
+        self.assertEqual(got[0]["output"], [])
+        with self.assertRaisesRegex(build_cases.BuildError, "did not give it back"):
+            build_cases.expected_of(self.round_trip, recipe(), [["a"]], got[0])
+        right = {"output": ["a"], "after": None}
+        self.assertEqual(build_cases.expected_of(self.round_trip, recipe(), [["a"]], right), ["a"])
+
+    def test_node_identity_runs_as_in_the_judge(self):
+        meta = self.method("TreeNode in root", ("root", "TreeNode"), ("p", "TreeNode in root"))
+        source = "class Solution:\n    def f(self, root, p):\n        return p\n"
+        self.assertEqual(build_cases.run(source, meta, [[[2, 1, 3], 3]], False)[0]["output"], 3)
+        source = "class Solution:\n    def f(self, root, p):\n        return TreeNode(p.val)\n"
+        got = build_cases.run(source, meta, [[[2, 1, 3], 3]], False)[0]
+        self.assertIn("not a node of the tree", got["error"])
+
+        meta = self.method("GraphNode", ("node", "GraphNode"))
+        source = "class Solution:\n    def f(self, node):\n        return node\n"
+        got = build_cases.run(source, meta, [[[[2], [1]]]], False)[0]
+        self.assertIn("shares nodes", got["error"])
+        source = (
+            "class Solution:\n"
+            "    def f(self, node):\n"
+            "        a, b = Node(1), Node(2)\n"
+            "        a.neighbors, b.neighbors = [b], [a]\n"
+            "        return a\n"
+        )
+        got = build_cases.run(source, meta, [[[[2], [1]]]], False)[0]
+        self.assertEqual(got["output"], [[2], [1]])
 
 
 class Statements(unittest.TestCase):

@@ -1,0 +1,1 @@
+{"args": [[["set", "a", "x1", 1], ["set", "b", "y1", 2], ["set", "a", "x2", 4], ["get", "a", 3], ["get", "b", 3], ["get", "a", 100], ["get", "c", 100]]], "expected": [null, null, null, "x1", "y1", "x2", ""]}

@@ -67,8 +67,7 @@ sources.
 
 The Blind 75 first, then the rest of the NeetCode 150, each in the roadmap's order of topics
 (`pack.toml`'s `problems`). A problem already in the starter pack is not repeated, since a slug is
-unique across packs and the starter pack wins. `NOTICE` credits the three sources. Design and
-node-identity problems (Min Stack, Linked List Cycle, …) wait for the format to support them.
+unique across packs and the starter pack wins. `NOTICE` credits the three sources.
 
 ### A problem, step by step
 
@@ -104,18 +103,26 @@ node-identity problems (Min Stack, Linked List Cycle, …) wait for the format t
    | `ALTERNATIVE` | no | a second solution of our own, as source text, for problems no upstream solves |
    | `expected(args, returned, after)` | no | `custom` only: the `expected` that `check.py` reads; by default what the reference returned |
 
+   For a [design problem](#design-problems-and-round-trips) the arguments are the constructor's,
+   then the calls, so `valid(calls)` and `[calls]` in `EXAMPLES` for a constructor with none.
+   `scaffold.py` only knows single methods of plain types: the other problems' files are written by
+   hand, as upstream has almost no inputs for them (their cases are the recipe's).
+
 4. **Build the cases.** `build_cases.py <pack> [slug…]` takes, in order, the examples, `CASES`,
    openleetcode's cases, LeetCodeDataset's inputs (parsed from the `candidate(...)` calls of its
    tests) and `large(rng)`. It makes each argument canonical and drops inputs that fail `valid`
    (LeetCodeDataset's generated inputs often break the constraints) or repeat an earlier one.
    openleetcode's and LeetCodeDataset's inputs together are capped at `LIMIT`, spread evenly over
    their sizes. LeetCodeDataset's outputs are never used: `expected` is computed by `reference.py`
-   (the return value, the argument after the call for `in-place`, or `expected()`).
+   (the return value, the argument after the call for `in-place`, or `expected()`; the argument
+   itself for a round trip, which the reference must give back).
 5. **Cross-check.** Every case is run again through each independent solution (LeetCodeDataset's,
    NeetCode's, openleetcode's and `ALTERNATIVE`) and judged with the problem's checker, or its
    `check.py`. A solution that disagrees on any case fails the build unless `SKIP` names it, and at
    least one must agree on every case. Upstream code runs under bubblewrap with no network
-   (`--no-sandbox` runs it directly). The build also fails when `problem.md`'s prose (its examples'
+   (`--no-sandbox` runs it directly). Design problems, round trips and the
+   [node-identity](#node-identity) types run through the judge's own harness, so a case is built
+   and an answer read exactly as the judge does it. The build also fails when `problem.md`'s prose (its examples'
    layout aside) shares a run of 10 words with LeetCode's statement. Re-running writes byte-identical files.
 6. **Verify through the judge.** `crates/morecode-judge/tests/content_packs.rs` validates every
    pack of `packs/` except `starter`, then runs each reference on all of its cases through the

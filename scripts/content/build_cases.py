@@ -76,7 +76,7 @@ def spread(items: list, count: int) -> list:
     return [items[round(i * step)] for i in range(count)]
 
 
-def collect(recipe, types: list[str], upstream: dict[str, list[list]], slug: str) -> Collected:
+def collect(recipe, types: list, upstream: dict[str, list[list]], slug: str) -> Collected:
     """Every input of the problem, labelled with where it came from."""
     found = Collected()
     seen: set[str] = set()
@@ -151,6 +151,7 @@ def run(
         "inputs": inputs,
         # The arguments after the call, only for the checkers that read them (as in the judge).
         "after": meta.get("checker", {}).get("kind") in ("in-place", "custom"),
+        "harness": common.harness_spec(meta),
     }
     command = [python(), "-I", "-B", str(RUNNER)]
     if sandbox:
@@ -177,6 +178,11 @@ def expected_of(meta: dict, recipe, args: list, result: dict):
     checker = meta.get("checker", {})
     if "error" in result:
         raise BuildError(f"reference.py on {args!r:.100}: {result['error']}")
+    if "round_trip" in meta:
+        # The expected value of a round trip is the argument itself, whatever the reference gave.
+        if not matches(checker, result["output"], args[0]):
+            raise BuildError(f"reference.py on {args!r:.100}: decoding did not give it back")
+        return args[0]
     if checker.get("kind") == "in-place":
         names = [p["name"] for p in meta["signature"]["params"]]
         return result["after"][names.index(checker["arg"])]
@@ -281,7 +287,7 @@ def build(pack: Path, slug: str, sandbox: bool) -> str:
     recipe = load_recipe(common.RECIPES / pack.name / f"{slug}.py")
     meta = common.meta(problem)
     params = meta["signature"]["params"]
-    types = [p["type"] for p in params]
+    types = common.arg_types(meta)
     sources = getattr(recipe, "SOURCES", {})
     record = common.lcd().get(sources.get("lcd", slug)) if sources.get("lcd", slug) else None
     upstream = {"lcd": common.lcd_inputs(record["test"]) if record else []}
