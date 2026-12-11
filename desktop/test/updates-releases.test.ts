@@ -244,11 +244,23 @@ describe("the channel rule, for any release list", () => {
           const built = build(list);
           const choice = choose(built, { running, channel, manifest: MANIFEST });
           if (!choice) return;
-          const picked = built.find((r) => r.tag === choice.tag);
-          expect(picked && allowed(picked, channel)).toBe(true);
+          // Two releases may share a tag (seed 917099889): the pick is right if one of them is allowed.
+          expect(built.some((r) => r.tag === choice.tag && allowed(r, channel))).toBe(true);
           if (channel === "stable") expect(prerelease(choice.version)).toBeNull();
         },
       ),
+      {
+        examples: [
+          [
+            "0.0.0-rc.1",
+            [
+              { version: "2.0.2", v: true, draft: false, marked: false, manifest: null },
+              { version: "2.0.2", v: true, draft: false, marked: false, manifest: MANIFEST },
+            ],
+            "stable",
+          ],
+        ],
+      },
     );
   });
 
