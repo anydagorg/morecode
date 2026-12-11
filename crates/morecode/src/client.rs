@@ -25,8 +25,8 @@ const LOG_LIMIT: u64 = 1 << 20;
 /// How long a server may take to answer after it was started.
 const START: Duration = Duration::from_secs(60);
 
-/// How long to go on asking after our server has exited: it does so at once when another client
-/// started one first, and that one may still be on its way up.
+/// How long to go on asking after our server has exited: it does so when another one holds the
+/// data directory, which may be slow to answer.
 const AFTER_EXIT: Duration = Duration::from_secs(5);
 
 /// How long a server may take to say it is up.

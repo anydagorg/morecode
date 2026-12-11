@@ -31,7 +31,7 @@ In the [data directory](core.md#where-the-data-lives):
 | File | What |
 |---|---|
 | `server.json` | `{"host": "127.0.0.1", "port": 41234, "pid": 4321, "token": "…"}`, mode `0600`, replaced atomically. `host` is where to connect (loopback when the server listens on every address). A server that was killed leaves it behind. |
-| `server.lock` | locked for as long as the server runs, so there is **one server per data directory**, and with it one queue. A second `serve` exits naming the first one's pid and address, and touches nothing. |
+| `server.lock` | locked for as long as the server runs, so there is **one server per data directory**, and with it one queue. A second `serve` exits naming the first one's pid and address, and touches nothing. It does so at once when the first one answers. When nothing answers (the first is starting, stopping, or was just killed: the kernel closes its port before its lock), it tries the lock again for up to 12 s. |
 
 A client reads `server.json` (`morecode_api::server::ServerInfo::read(data)`, with
 `default_data_dir()`) and asks `GET /api/health`; no answer means there is no server.

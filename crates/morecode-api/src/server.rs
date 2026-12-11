@@ -2,11 +2,12 @@
 //! how to reach.
 
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
-use std::io::{self, Write};
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::io::{self, Read, Write};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream};
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use morecode_core::catalog::PackDirs;
@@ -27,6 +28,13 @@ const LOCK_FILE: &str = "server.lock";
 
 /// How long a stopping server waits for connections to close and runs to end.
 const GRACE: Duration = Duration::from_secs(5);
+
+/// How long a new server waits for the lock while its holder does not answer: one that is
+/// starting, stopping or just killed. A stopping server can hold it for twice `GRACE`.
+const CLAIM_WAIT: Duration = Duration::from_secs(12);
+
+/// How long the lock's holder has to answer before the lock is tried again.
+const PROBE: Duration = Duration::from_secs(1);
 
 /// What `server.json` holds. It is written with mode `0600`: the token opens everything.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -150,8 +158,25 @@ fn io_error(action: &'static str) -> impl FnOnce(io::Error) -> ServeError {
     move |source| ServeError::Io { action, source }
 }
 
+/// Whether a server answers where `info` says. Any answer will do, so no token is sent. A
+/// connection is not enough: a server that is being killed can still accept one.
+fn answers(info: &ServerInfo) -> bool {
+    let address = SocketAddr::new(info.host, info.port);
+    let Ok(mut stream) = TcpStream::connect_timeout(&address, PROBE) else {
+        return false;
+    };
+    let request = format!("GET /api/health HTTP/1.1\r\nHost: {address}\r\n\r\n");
+    stream.set_read_timeout(Some(PROBE)).is_ok()
+        && stream.write_all(request.as_bytes()).is_ok()
+        && matches!(stream.read(&mut [0]), Ok(1))
+}
+
 /// Takes the data directory for this server; the lock lasts as long as the file stays open.
-fn claim(data: &Path) -> Result<File, ServeError> {
+///
+/// A held lock is refused at once when its holder answers. Otherwise it may be about to be
+/// released, as the kernel closes a killed server's port before its lock, so it is tried again for
+/// up to `wait`.
+fn claim(data: &Path, wait: Duration) -> Result<File, ServeError> {
     // As the store would make it: only this user's.
     DirBuilder::new()
         .recursive(true)
@@ -165,12 +190,20 @@ fn claim(data: &Path) -> Result<File, ServeError> {
         .mode(0o600)
         .open(data.join(LOCK_FILE))
         .map_err(io_error("open the server's lock"))?;
-    match lock.try_lock() {
-        Ok(()) => Ok(lock),
-        Err(TryLockError::WouldBlock) => Err(ServeError::AlreadyRunning(
-            ServerInfo::read(data).ok().flatten(),
-        )),
-        Err(TryLockError::Error(error)) => Err(io_error("lock the data directory")(error)),
+    let deadline = Instant::now() + wait;
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return Ok(lock),
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(error)) => {
+                return Err(io_error("lock the data directory")(error));
+            }
+        }
+        let holder = ServerInfo::read(data).ok().flatten();
+        if holder.as_ref().is_some_and(answers) || Instant::now() >= deadline {
+            return Err(ServeError::AlreadyRunning(holder));
+        }
+        thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -221,7 +254,7 @@ pub fn serve_with(
 
     let data = DataDir::new(&config.data);
     // Taken before the store is opened: a second server touches nothing.
-    let _lock = claim(&config.data)?;
+    let _lock = claim(&config.data, CLAIM_WAIT)?;
     let packs = PackDirs::resolve(&data)?;
     let state = AppState::with_clock(data, packs, Machine::detect(), judge, timing.clock)?;
     backups::log_opened(state.open_report());
@@ -301,5 +334,57 @@ async fn run(
         Ok(Err(panic)) => Err(io_error("serve")(io::Error::other(panic))),
         // A client that never closes its connection does not keep the server up.
         Err(_) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::net::TcpListener;
+
+    use tempfile::TempDir;
+
+    use super::*;
+
+    /// A held lock in `data`, with a `server.json` that names `listener`.
+    fn held(data: &Path, listener: &TcpListener) -> File {
+        let lock = claim(data, Duration::ZERO).unwrap();
+        let info = ServerInfo {
+            host: Ipv4Addr::LOCALHOST.into(),
+            port: listener.local_addr().unwrap().port(),
+            pid: std::process::id(),
+            token: String::new(),
+        };
+        info.write(data).unwrap();
+        lock
+    }
+
+    #[test]
+    fn a_lock_whose_holder_answers_is_refused_without_waiting() {
+        let data = TempDir::new().unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let _lock = held(data.path(), &listener);
+        thread::spawn(move || {
+            for mut stream in listener.incoming().map_while(Result::ok) {
+                let _ = stream.read(&mut [0; 1024]);
+                let _ = stream.write_all(b"HTTP/1.1 401 Unauthorized\r\n\r\n");
+            }
+        });
+
+        let asked = Instant::now();
+        let refused = claim(data.path(), Duration::from_secs(60));
+        assert!(matches!(refused, Err(ServeError::AlreadyRunning(Some(_)))));
+        assert!(asked.elapsed() < Duration::from_secs(30));
+    }
+
+    #[test]
+    fn a_lock_that_stays_held_is_refused_after_the_wait() {
+        let data = TempDir::new().unwrap();
+        let _lock = claim(data.path(), Duration::ZERO).unwrap();
+
+        let wait = Duration::from_millis(100);
+        let asked = Instant::now();
+        let refused = claim(data.path(), wait);
+        assert!(matches!(refused, Err(ServeError::AlreadyRunning(None))));
+        assert!(asked.elapsed() >= wait);
     }
 }
