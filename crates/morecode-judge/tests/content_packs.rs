@@ -20,28 +20,6 @@ use morecode_judge::runtime::Runtime;
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 use serde_json::Value as Json;
 
-/// The topics of NeetCode's roadmap, each of which has one wiki page.
-const ROADMAP: [&str; 18] = [
-    "Arrays & Hashing",
-    "Two Pointers",
-    "Stack",
-    "Binary Search",
-    "Sliding Window",
-    "Linked List",
-    "Trees",
-    "Tries",
-    "Heap / Priority Queue",
-    "Backtracking",
-    "Intervals",
-    "Greedy",
-    "Advanced Graphs",
-    "Graphs",
-    "1-D Dynamic Programming",
-    "2-D Dynamic Programming",
-    "Bit Manipulation",
-    "Math & Geometry",
-];
-
 /// Every directory of `packs/`, by name.
 fn all_packs() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
@@ -353,17 +331,13 @@ fn every_wiki_link_to_a_section_names_a_heading_of_its_page() {
 #[test]
 fn each_roadmap_topic_has_one_page_and_lists_its_problems_easiest_first() {
     let pages = wiki_pages();
-    for topic in ROADMAP {
-        let about: Vec<&str> = pages
-            .iter()
-            .filter(|page| page.topics.iter().any(|t| t == topic))
-            .map(|page| page.slug.as_str())
-            .collect();
-        assert_eq!(about.len(), 1, "{topic}: {about:?}");
-    }
     let mut difficulties = BTreeMap::new();
+    let mut topics = Vec::new();
     for dir in all_packs() {
         let pack = pack::load(&dir).unwrap_or_else(|d| panic!("{}: {d:#?}", dir.display()));
+        for file in pack.roadmaps {
+            topics.extend(file.roadmap.topics.into_iter().map(|topic| topic.name));
+        }
         for problem in pack.problems {
             let rank = match problem.meta.difficulty {
                 Difficulty::Easy => 0,
@@ -372,6 +346,15 @@ fn each_roadmap_topic_has_one_page_and_lists_its_problems_easiest_first() {
             };
             difficulties.insert(problem.slug, rank);
         }
+    }
+    assert!(!topics.is_empty(), "no pack has a roadmap");
+    for topic in &topics {
+        let about: Vec<&str> = pages
+            .iter()
+            .filter(|page| page.topics.contains(topic))
+            .map(|page| page.slug.as_str())
+            .collect();
+        assert_eq!(about.len(), 1, "{topic}: {about:?}");
     }
     for page in &pages {
         let ranks: Vec<u8> = page

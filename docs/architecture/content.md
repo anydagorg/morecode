@@ -88,7 +88,7 @@ hardest, so a new problem of a topic is added to that list by hand. The pages ar
 words.
 
 `crates/morecode-judge/tests/content_packs.rs` compiles every fenced `python` block with the bundled
-Python, and checks that each topic has one page, that each page's problems are in order of
+Python, and checks that each topic of the roadmap has one page, that each page's problems are in order of
 difficulty and that a link to a `#section` names a heading. Compiling does not run a template.
 
 ### A problem, step by step
