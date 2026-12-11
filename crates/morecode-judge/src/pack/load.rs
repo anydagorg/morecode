@@ -13,6 +13,7 @@ use super::meta::{Checker, Meta};
 use super::roadmap::{RoadmapFile, load_roadmaps};
 use super::set::ProblemSet;
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
+use super::wiki::{WikiPage, load_wiki};
 use super::{
     CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SETS_DIR,
     SOLUTION_FILE, STARTER_FILE, STATEMENT_FILE, TESTS_DIR,
@@ -42,6 +43,8 @@ pub struct Pack {
     /// Every problem, in the pack's display order: those listed in `pack.toml`'s `problems`, in
     /// that order, then the rest sorted by slug.
     pub problems: Vec<Problem>,
+    /// Every valid page of `wiki/`, by slug; empty without the directory.
+    pub wiki: Vec<WikiPage>,
     /// The valid sets of `sets/`, by id. What they name is not checked: it may be in another
     /// pack.
     pub sets: Vec<ProblemSet>,
@@ -115,8 +118,9 @@ pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
     }
 }
 
-/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem and set, and
-/// the [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no diagnostics is
+/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, wiki page
+/// and set, and the [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no
+/// diagnostics is
 /// exactly what [`load`] returns.
 ///
 /// Fails, with every diagnostic, when there is no usable pack at all: `pack.toml` is missing or
@@ -135,6 +139,8 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     }
     let sets = loader.sets();
     let mut diagnostics = loader.diagnostics;
+    let (wiki, wrong_pages) = load_wiki(dir);
+    diagnostics.extend(wrong_pages);
     let roadmaps = load_roadmaps(dir, &mut diagnostics);
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
@@ -155,6 +161,7 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     let pack = Pack {
         manifest,
         problems,
+        wiki,
         sets,
         roadmaps,
     };
@@ -253,7 +260,7 @@ impl Loader<'_> {
         let manifest = match Manifest::parse(&text) {
             Ok(manifest) => manifest,
             Err(e) => {
-                self.report(path, toml_reason(&text, &e));
+                self.report(path, toml_reason(&text, &e, 0));
                 return None;
             }
         };
@@ -313,7 +320,7 @@ impl Loader<'_> {
             let set = match ProblemSet::parse(id, &text) {
                 Ok(set) => set,
                 Err(e) => {
-                    self.report(&path, toml_reason(&text, &e));
+                    self.report(&path, toml_reason(&text, &e, 0));
                     continue;
                 }
             };
@@ -367,7 +374,7 @@ impl Loader<'_> {
             .and_then(|text| match Meta::parse(&text) {
                 Ok(meta) => Some(meta),
                 Err(e) => {
-                    self.report(&meta_path, toml_reason(&text, &e));
+                    self.report(&meta_path, toml_reason(&text, &e, 0));
                     None
                 }
             });
@@ -590,13 +597,14 @@ impl Loader<'_> {
     }
 }
 
-/// A TOML error as one line: `line L, column C: message`.
-pub(super) fn toml_reason(text: &str, error: &toml::de::Error) -> String {
+/// A TOML error as one line: `line L, column C: message`. `skipped` is how many lines of the file
+/// come before `text`.
+pub(super) fn toml_reason(text: &str, error: &toml::de::Error, skipped: usize) -> String {
     let message = error.message().trim();
     match error.span() {
         Some(span) => {
             let before = &text[..span.start.min(text.len())];
-            let line = before.matches('\n').count() + 1;
+            let line = before.matches('\n').count() + 1 + skipped;
             let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
             format!("line {line}, column {column}: {message}")
         }

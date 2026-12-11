@@ -903,6 +903,58 @@ fn a_wrong_command_line_is_exit_code_1_and_help_is_0() {
 }
 
 #[test]
+fn the_wiki_is_listed_searched_and_read() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The judge's example pack, as a user pack: two pages that link to each other.
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+
+    assert_eq!(
+        home.ok(&["wiki"]),
+        "  hash-map-lookup  Hash map lookup  Arrays & Hashing\n  \
+         two-pointers     Two pointers     Two Pointers\n"
+    );
+    assert_eq!(
+        home.ok(&["wiki", "--text", "point"]),
+        "  two-pointers  Two pointers  Two Pointers\n"
+    );
+    contains(
+        &home.ok(&["wiki", "--text", "nothing"]),
+        &["no wiki page matches"],
+    );
+    assert_eq!(home.json(&["wiki"])[0]["slug"], "hash-map-lookup");
+
+    let shown = home.ok(&["wiki", "two-pointers"]);
+    contains(
+        &shown,
+        &[
+            "Two pointers (two-pointers)\nTwo Pointers\n\nWalk a sorted list",
+            "(wiki:hash-map-lookup)",
+            "\n\nProblems\n  ·  two-sum  Easy\n",
+            "\n\nLinked from\n  hash-map-lookup  Hash map lookup",
+        ],
+    );
+    let page = home.json(&["wiki", "two-pointers"]);
+    assert_eq!(page["problems"][0]["status"], "todo");
+    assert_eq!(page["backlinks"][0]["slug"], "hash-map-lookup");
+    contains(
+        &home.ok(&["show", "two-sum"]),
+        &["Wiki: hash-map-lookup, two-pointers"],
+    );
+
+    contains(
+        &home.refused(&["wiki", "nope"]),
+        &["morecode: there is no wiki page `nope`"],
+    );
+    let refused: Value = serde_json::from_str(&home.refused(&["wiki", "nope", "--json"])).unwrap();
+    assert_eq!(refused["code"], "unknown_page");
+}
+
+#[test]
 fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
     if !has_runtime() {
         return;

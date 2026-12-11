@@ -160,13 +160,14 @@ and a test keeps it valid.
     check.py                   only with the `custom` checker
     tests/001.json, 002.json…  one case per file
     tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
+  wiki/<slug>.md               optional: notes linked from problems and topics
   sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
   roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
 ```
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
 pack's directory name equals its `name`; each problem's directory name is its slug. Hidden entries
-(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/`, `tests/` and `sets/` are
+(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/`, `tests/`, `wiki/` and `sets/` are
 not part of the pack and are ignored.
 
 ### `pack.toml`
@@ -521,9 +522,11 @@ directory or in one below it; a problem cannot show another's.
   same hint.
 - The app has light and dark themes and does not recolour an image, so draw on an opaque background.
 
+[Wiki pages](#wiki-pages) follow the same rules, with `wiki/` for the problem's directory.
+
 `pack::image_references(markdown)` lists the paths a text shows (code blocks, code spans and raw HTML
-apart) and `pack::read_image(problem_dir, path)` reads one, or says why it cannot be shown. The API
-sends them with the problem ([`api.md`](api.md#routes)).
+apart) and `pack::read_image(dir, path)` reads one, or says why it cannot be shown. The API
+sends them with the problem or page ([`api.md`](api.md#routes)).
 
 ### Example: the whole `two-sum` problem
 
@@ -605,6 +608,35 @@ class Solution:
 
 `meta.toml` and `pack.toml` are the two shown above; `solution.md` is in the fixture.
 
+### Wiki pages
+
+`wiki/<slug>.md` is a page of notes: what a pattern is, when to reach for it, a template, the traps.
+The directory is optional and holds only such files; the file's name is the page's slug. A page is
+TOML front matter between two `+++` lines, then Markdown:
+
+```markdown
++++
+title = "Two pointers"
+topics = ["Two Pointers"]    # the topics it explains, named exactly as problems name them
+problems = ["two-sum"]       # optional: problems it walks through, by slug
++++
+
+Walk a sorted list from both ends. On an unsorted one, a [hash map](wiki:hash-map-lookup) does the
+same work without sorting.
+```
+
+- `title` and `topics` are required; `topics` may be empty. Unknown keys are errors.
+- The Markdown is not empty and has no level-1 heading (the title is shown above it).
+- **A link to another page is `[text](wiki:<slug>)`**, with an optional `#section` after the slug.
+  The same form works in a problem's `problem.md`, `hints.md` and `solution.md`. A link shown inside
+  code is not a link.
+- A page shows [images](#images) as a problem does, by their path from `wiki/`: `wiki/` or one below
+  it holds them.
+- Whether the problems and pages named exist is not checked by `pack::validate`, because they may be
+  in another pack: the [catalog](catalog.md#the-wiki) reports those once every pack has loaded.
+
+The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/).
+
 ### `sets/<id>.toml`
 
 A problem set the pack ships, read-only in the app: a list of problems to work through, such as the
@@ -681,10 +713,11 @@ problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected i
 ```
 
 `pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
-hints split and cases read in canonical form, the sets and the roadmaps) or the same list of diagnostics.
+hints split and cases read in canonical form, the wiki pages, the sets and the roadmaps) or the same
+list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem, set and roadmap, and the
-diagnostics of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be
+`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
+the diagnostics of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be
 read, which leaves no pack.
 `pack::load_problem(dir, slug)` reads one problem and no other file. The
 [catalog](catalog.md) uses both.
@@ -705,4 +738,5 @@ read, which leaves no pack.
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
+| `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

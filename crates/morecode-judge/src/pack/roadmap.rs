@@ -208,7 +208,7 @@ pub(super) fn load_roadmaps(root: &Path, diagnostics: &mut Vec<Diagnostic>) -> V
                     report(&path, reason);
                 }
             }
-            Err(error) => report(&path, toml_reason(&text, &error)),
+            Err(error) => report(&path, toml_reason(&text, &error, 0)),
         }
     }
     roadmaps

@@ -85,6 +85,7 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
       { number: 2, args: ["abba"], expected: 2 },
     ],
     images: {},
+    wiki: [],
   };
 }
 

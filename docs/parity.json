@@ -204,6 +204,22 @@
       "rest": ["POST /api/packs/check"],
       "cli": ["pack check"],
       "mcp": ["check_pack"]
+    },
+    {
+      "id": "wiki",
+      "what": "List the wiki's pages, and search them by title",
+      "status": "done",
+      "rest": ["GET /api/wiki"],
+      "cli": ["wiki"],
+      "mcp": ["list_wiki_pages"]
+    },
+    {
+      "id": "wiki-page",
+      "what": "Read a wiki page with its problems and the pages that link to it",
+      "status": "done",
+      "rest": ["GET /api/wiki/{slug}"],
+      "cli": ["wiki"],
+      "mcp": ["get_wiki_page"]
     }
   ]
 }

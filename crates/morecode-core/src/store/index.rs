@@ -1,4 +1,5 @@
-//! The index tables: `problems`, `problem_topics` and the FTS5 table `problems_fts`.
+//! The index tables: `problems`, `problem_topics` and the FTS5 tables `problems_fts` and
+//! `wiki_pages` ([`super::wiki`]).
 //!
 //! They are a cache of the packs, so they are not migrated: when any of them is missing or was
 //! made by a different layout ([`INDEX_VERSION`]), all of them are dropped and created empty, and
@@ -13,13 +14,14 @@ use super::error::Result;
 use super::search::fold;
 
 /// The layout of the index tables. Bump it to rebuild them on the next open.
-const INDEX_VERSION: i64 = 3;
+const INDEX_VERSION: i64 = 4;
 
 const OBJECTS: &[(&str, &str)] = &[
     ("table", "index_meta"),
     ("table", "problems"),
     ("table", "problem_topics"),
     ("table", "problems_fts"),
+    ("table", "wiki_pages"),
     ("index", "problems_by_pack"),
     ("index", "problem_topics_by_topic"),
     ("trigger", "problems_fts_insert"),
@@ -32,6 +34,7 @@ DROP TABLE IF EXISTS index_meta;
 DROP TABLE IF EXISTS problem_topics;
 DROP TABLE IF EXISTS problems_fts;
 DROP TABLE IF EXISTS problems;
+DROP TABLE IF EXISTS wiki_pages;
 ";
 
 const CREATE: &str = "
@@ -66,6 +69,10 @@ CREATE TRIGGER problems_fts_update AFTER UPDATE ON problems BEGIN
     DELETE FROM problems_fts WHERE rowid = old.rowid;
     INSERT INTO problems_fts (rowid, title, slug) VALUES (new.rowid, new.title, new.slug);
 END;
+CREATE VIRTUAL TABLE wiki_pages USING fts5 (
+    slug UNINDEXED, pack UNINDEXED, title, title_folded UNINDEXED, topic_list UNINDEXED,
+    tokenize = 'unicode61 remove_diacritics 2'
+);
 CREATE TABLE index_meta (version INTEGER NOT NULL);
 ";
 

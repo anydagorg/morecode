@@ -688,7 +688,7 @@ fn an_image_path_that_leaves_the_problem_is_refused() {
     ] {
         assert_eq!(
             pack::read_image(&problem, reference),
-            Err("leaves the problem's directory".to_owned()),
+            Err("leaves its directory".to_owned()),
             "{reference}"
         );
     }
@@ -722,7 +722,7 @@ fn an_image_path_that_leaves_the_problem_is_refused() {
     let (_tmp, dir, _) = with_markdown("problem.md", "![t](<../two-sum/x.png>)");
     assert_eq!(
         reasons_for(&pack::validate(&dir), "problems/two-sum/problem.md"),
-        ["image `../two-sum/x.png`: leaves the problem's directory"]
+        ["image `../two-sum/x.png`: leaves its directory"]
     );
 }
 

@@ -55,11 +55,14 @@ their answers into text. `--help` on any command lists its arguments.
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine`, `calibrate` | `GET /api/machine`, `POST /api/machine/calibration` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
+| `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 
 `serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `set`,
 `config` and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
+- `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
+  prints the page's Markdown, then its problems and the pages that link to it.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
   `solved/total` and a `✓` when it is done.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
@@ -175,6 +178,7 @@ another.
 | `get_machine`, `calibrate_machine` | | `GET /api/machine`, `POST /api/machine/calibration` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |
+| `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 
 ### What a tool answers
 

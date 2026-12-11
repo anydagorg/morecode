@@ -1,4 +1,5 @@
-//! The images a problem's Markdown shows: files inside the problem's own directory.
+//! The images a pack's Markdown shows: files inside the problem's own directory, or inside `wiki/`
+//! for a page.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -20,7 +21,7 @@ const TYPES: [(&str, &str); 6] = [
     ("svg", "image/svg+xml"),
 ];
 
-/// An image read from a problem's directory.
+/// An image read from a problem's directory or from `wiki/`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image {
     /// From the file's extension: `image/png`, …
@@ -53,9 +54,10 @@ pub fn image_references(markdown: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Reads the image `reference` of the problem in `problem_dir`, or says why it cannot be shown.
-pub fn read_image(problem_dir: &Path, reference: &str) -> Result<Image, String> {
-    let (path, media_type) = locate_image(problem_dir, reference)?;
+/// Reads the image `reference` of the Markdown in `dir`, a problem's directory or `wiki/`, or says
+/// why it cannot be shown.
+pub fn read_image(dir: &Path, reference: &str) -> Result<Image, String> {
+    let (path, media_type) = locate_image(dir, reference)?;
     let mut bytes = Vec::new();
     // Bounded again here: the file may have grown since it was looked at.
     fs::File::open(path)
@@ -68,13 +70,10 @@ pub fn read_image(problem_dir: &Path, reference: &str) -> Result<Image, String> 
 }
 
 /// The file `reference` names and its media type, without reading it.
-pub(super) fn locate_image(
-    problem_dir: &Path,
-    reference: &str,
-) -> Result<(PathBuf, &'static str), String> {
+pub(super) fn locate_image(dir: &Path, reference: &str) -> Result<(PathBuf, &'static str), String> {
     let relative = reference.strip_prefix("./").unwrap_or(reference);
     if relative.starts_with('/') || relative.split('/').any(|part| part == "..") {
-        return Err("leaves the problem's directory".to_owned());
+        return Err("leaves its directory".to_owned());
     }
     // A narrow alphabet, so the path in the Markdown is the same string wherever it is read: no
     // percent-encoding, no backslashes. No part starts with a dot: hidden files are not in a pack.
@@ -108,10 +107,10 @@ pub(super) fn locate_image(
             _ => format!("cannot read: {e}"),
         })
     };
-    let path = resolve(&problem_dir.join(relative))?;
+    let path = resolve(&dir.join(relative))?;
     // A symbolic link may point anywhere.
-    if !path.starts_with(resolve(problem_dir)?) {
-        return Err("leaves the problem's directory".to_owned());
+    if !path.starts_with(resolve(dir)?) {
+        return Err("leaves its directory".to_owned());
     }
     let meta = fs::metadata(&path).map_err(|e| format!("cannot read: {e}"))?;
     // Only a regular file is read: reading a pipe would block.
@@ -122,6 +121,16 @@ pub(super) fn locate_image(
         return Err(too_big());
     }
     Ok((path, media_type))
+}
+
+/// Whether `name` ends as an image's does.
+pub(super) fn is_image_name(name: &str) -> bool {
+    let extension = Path::new(name).extension().and_then(|e| e.to_str());
+    extension.is_some_and(|extension| {
+        TYPES
+            .iter()
+            .any(|(known, _)| extension.eq_ignore_ascii_case(known))
+    })
 }
 
 fn too_big() -> String {

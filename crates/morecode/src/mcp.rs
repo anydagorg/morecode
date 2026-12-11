@@ -173,6 +173,20 @@ struct Filters {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct WikiFilter {
+    /// Words of the title, or part of the slug.
+    text: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Page {
+    /// The wiki page, such as `sliding-window`.
+    slug: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Slug {
     /// The problem, such as `two-sum`.
     slug: String,
@@ -417,6 +431,41 @@ impl Server {
                 }
             }
             Ok(problem)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List the wiki's pages of notes on patterns and topics: each has its slug, \
+                       title and the topics it explains. `get_problem` names a problem's pages \
+                       in `wiki`.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_wiki_pages(
+        &self,
+        Parameters(WikiFilter { text }): Parameters<WikiFilter>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
+            client.get(&path(&["wiki"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Read one wiki page: its Markdown, topics, the problems it walks through \
+                       with their status, and the pages that link to it. A `wiki:<slug>` link in \
+                       the Markdown is another page.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_wiki_page(&self, Parameters(Page { slug }): Parameters<Page>) -> CallToolResult {
+        call(move |client| {
+            let mut page = client.get(&path(&["wiki", &slug]), &[])?;
+            if let Some(fields) = page.as_object_mut() {
+                // As of `get_problem`: base64 an agent cannot look at.
+                fields.remove("images");
+            }
+            Ok(page)
         })
         .await
     }

@@ -15,6 +15,7 @@
 //!     check.py                 only with the `custom` checker
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
 //!     *.png, *.svg, …          optional images the Markdown shows, by relative path
+//!   wiki/<slug>.md             optional: WikiPage, notes linked from problems and topics
 //!   sets/<id>.toml             optional problem sets: title, description, slugs from any pack
 //!   roadmaps/<id>.toml         optional topic graphs: Roadmap
 //! ```
@@ -37,6 +38,7 @@ mod set;
 mod statement;
 mod types;
 mod value;
+mod wiki;
 
 pub use case::{Case, CaseInput, TypedCase};
 pub use design::{
@@ -54,6 +56,7 @@ pub use set::{OWN_SET_PREFIX, ProblemSet, SetSection, is_own_set_id};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};
 pub use value::{DecodeError, Value};
+pub use wiki::{WIKI_DIR, WIKI_SCHEME, WikiPage, load_wiki, load_wiki_page, wiki_links};
 
 /// `pack.toml`.
 pub const PACK_FILE: &str = "pack.toml";

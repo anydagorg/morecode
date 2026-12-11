@@ -69,6 +69,17 @@ pub(crate) fn fold(text: &str) -> String {
     text.chars().flat_map(char::to_lowercase).collect()
 }
 
+/// What the title conditions of a search take: the text as titles are compared (`NULL` when it
+/// filters nothing), and its words as an FTS5 query.
+pub(super) fn text_parameters(text: Option<&str>) -> (Option<String>, String) {
+    let text = text.map(str::trim).filter(|text| !text.is_empty());
+    // `""` is an empty phrase, which matches nothing: text without a word has no FTS match.
+    let words = text
+        .and_then(fts_query)
+        .unwrap_or_else(|| "\"\"".to_owned());
+    (text.map(fold), words)
+}
+
 /// A `NULL` parameter switches its filter off, so one statement serves every query.
 const SEARCH: &str = "
 SELECT p.slug, p.pack, p.title, p.difficulty, p.topic_list,
@@ -134,20 +145,12 @@ impl Store {
         query: &SearchQuery,
         within: Option<&[String]>,
     ) -> Result<Vec<ProblemSummary>> {
-        let text = query
-            .text
-            .as_deref()
-            .map(str::trim)
-            .filter(|text| !text.is_empty());
-        // `""` is an empty phrase, which matches nothing: text without a word has no FTS match.
-        let words = text
-            .and_then(fts_query)
-            .unwrap_or_else(|| "\"\"".to_owned());
+        let (text, words) = text_parameters(query.text.as_deref());
         let mut stmt = self.conn.prepare_cached(&search_sql(query.sort))?;
         let mut rows: Vec<ProblemSummary> = stmt
             .query_map(
                 named_params! {
-                    ":text": text.map(fold),
+                    ":text": text,
                     ":words": words,
                     ":difficulties": json_set(query.difficulties.iter().map(|d| d.as_str())),
                     ":topics": json_set(query.topics.iter().map(String::as_str)),

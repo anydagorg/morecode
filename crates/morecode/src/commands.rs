@@ -173,6 +173,17 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&machine, |it| render::machine(it, now_ms()));
         }
         Command::Calibrate { all } => return calibrate(&session, all),
+        Command::Wiki { slug: None, text } => {
+            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
+            let pages = client.get(&path(&["wiki"]), &query)?;
+            session.show(&pages, render::wiki);
+        }
+        Command::Wiki {
+            slug: Some(slug), ..
+        } => {
+            let page = client.get(&path(&["wiki", &slug]), &[])?;
+            session.show(&page, render::wiki_page);
+        }
         Command::New {
             slug,
             title,

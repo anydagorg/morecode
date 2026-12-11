@@ -148,6 +148,14 @@ pub enum Command {
     /// Work with problem packs.
     #[command(subcommand)]
     Pack(Pack),
+    /// List the wiki's pages, or read one.
+    Wiki {
+        /// The page to read; left out, every page is listed.
+        slug: Option<String>,
+        /// List only the pages with these words in the title, or this part of the slug.
+        #[arg(long, conflicts_with = "slug")]
+        text: Option<String>,
+    },
 }
 
 /// Every filter must pass; repeat one to allow any of several.

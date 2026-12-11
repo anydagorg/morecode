@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 
+use super::wiki::WikiPageSummary;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
 
@@ -298,6 +299,19 @@ pub(crate) struct ProblemDetail {
     /// The pack images the statement, hints and solution show, each a `data:` URL, by the path as
     /// the Markdown writes it.
     images: BTreeMap<String, String>,
+    /// The wiki pages that explain one of its topics or walk through it.
+    wiki: Vec<WikiPageSummary>,
+}
+
+/// Each image as a `data:` URL, by the same path.
+pub(super) fn data_urls(images: BTreeMap<String, pack::Image>) -> BTreeMap<String, String> {
+    images
+        .into_iter()
+        .map(|(path, image)| {
+            let data = BASE64.encode(image.bytes);
+            (path, format!("data:{};base64,{data}", image.media_type))
+        })
+        .collect()
 }
 
 impl From<Detail> for ProblemDetail {
@@ -347,14 +361,8 @@ impl From<Detail> for ProblemDetail {
                     expected: example.case.expected,
                 })
                 .collect(),
-            images: of
-                .images
-                .into_iter()
-                .map(|(path, image)| {
-                    let data = BASE64.encode(image.bytes);
-                    (path, format!("data:{};base64,{data}", image.media_type))
-                })
-                .collect(),
+            images: data_urls(of.images),
+            wiki: of.wiki.into_iter().map(Into::into).collect(),
         }
     }
 }
