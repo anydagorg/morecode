@@ -112,7 +112,9 @@ async function installed() {
   await until("the window", () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
   );
-  await page.getByText("Two Sum").first().waitFor();
+  // The list is virtual and holds every bundled problem, so Two Sum is found by searching.
+  await page.getByRole("searchbox", { name: "Search problems" }).fill("Two Sum");
+  await page.getByRole("link", { name: "Two Sum", exact: true }).waitFor();
   const server = serverInfo();
   const exe = readlinkSync(`/proc/${server.pid}/exe`);
   assert.match(exe, /\/resources\/morecode$/, "the server is not the package's own");
