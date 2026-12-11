@@ -1,24 +1,44 @@
 /** The Electron main process: one window onto the server that this data directory has. */
 import { readFileSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   app,
   BrowserWindow,
   ipcMain,
   Menu,
+  powerMonitor,
   protocol,
   screen,
+  session,
   shell,
   WebContentsView,
 } from "electron";
+import { AppImageUpdater } from "electron-updater";
+import { getAppCacheDir } from "electron-updater/out/AppAdapter.js";
+import {
+  ElectronHttpExecutor,
+  NET_SESSION_NAME,
+} from "electron-updater/out/electronHttpExecutor.js";
 import { Connection, type State } from "./connection.ts";
 import { APP_URL, isApp, isExternal } from "./links.ts";
 import { dataDir, serverBinary, windowIcon } from "./paths.ts";
 import { proxy } from "./proxy.ts";
-import { ensureServer, healthy } from "./server.ts";
+import { busy, ensureServer, healthy } from "./server.ts";
 import { RETRY_URL, type Status, statusPage } from "./status-page.ts";
+import { replaceAppImage } from "./updates/appimage.ts";
 import { serveUpdates } from "./updates/ipc.ts";
-import { notBuiltYet } from "./updates/port.ts";
+import { installKind } from "./updates/releases.ts";
+import { SETTINGS_FILE } from "./updates/settings.ts";
+import {
+  allowedUrl,
+  engineApp,
+  feedFrom,
+  GITHUB,
+  observeInstall,
+  prepare,
+  Updater,
+} from "./updates/updater.ts";
 import { MINIMUM, restore } from "./window-state.ts";
 
 const CHECK_EVERY = 2000;
@@ -31,6 +51,9 @@ let ready = false;
 /** Whether the window holds the app's page, rather than nothing or a refusal. */
 let loaded = false;
 let quitting = false;
+/** The new AppImage that Restart to update installed: the app starts it once it has quit. */
+let relaunchInto: string | null = null;
+let updater: Updater | null = null;
 
 const userFile = (name: string) => join(app.getPath("userData"), name);
 
@@ -112,6 +135,64 @@ function savedState(): unknown {
   }
 }
 
+/**
+ * The updater (docs/architecture/updates.md). Its settings are read first: with updates off, it
+ * makes no request and no electron-updater.
+ */
+function startUpdates(): Updater {
+  const version = app.getVersion();
+  const kind = installKind(
+    observeInstall({
+      env: process.env,
+      packaged: app.isPackaged,
+      resources: process.resourcesPath,
+      version,
+    }),
+  );
+  // The .deb is found, and its install comes with its own issue (deb.ts, through pkexec).
+  const unsupported =
+    kind.kind === "unsupported"
+      ? kind.reason
+      : kind.kind === "deb"
+        ? "updating the .deb is not built yet"
+        : null;
+  let feed = GITHUB;
+  try {
+    feed = feedFrom(process.env);
+  } catch {
+    // The updater says why it is unsupported.
+  }
+  // electron-updater's own session: a request, a redirect included, goes only to `https` or to
+  // the test feed.
+  const net = session.fromPartition(NET_SESSION_NAME, { cache: false });
+  net.webRequest.onBeforeRequest((details, callback) => {
+    callback({ cancel: !allowedUrl(details.url, feed) });
+  });
+  const cache = getAppCacheDir();
+  return new Updater({
+    version,
+    arch: process.arch,
+    env: process.env,
+    settingsFile: userFile(SETTINGS_FILE),
+    logFile: userFile("updates.log"),
+    unsupported,
+    cache,
+    engine: () =>
+      prepare(
+        new AppImageUpdater(null, engineApp({ version, userData: app.getPath("userData"), cache })),
+        new ElectronHttpExecutor(),
+      ),
+    fetch: (url, init) => net.fetch(url, init),
+    busy: () => busy(connection.server),
+    install: async (file) => {
+      if (kind.kind !== "appimage") return { outcome: "failed", message: "nothing to install" };
+      relaunchInto = replaceAppImage(file, kind.file, join(homedir(), ".local/bin/morecode"));
+      app.quit();
+      return { outcome: "relaunch" };
+    },
+  });
+}
+
 function createWindow(): void {
   const { maximized, ...bounds } = restore(
     savedState(),
@@ -144,7 +225,10 @@ function createWindow(): void {
 
   const fallback = setTimeout(() => created.show(), SHOW_ANYWAY);
   created.once("ready-to-show", () => created.show());
-  created.once("show", () => clearTimeout(fallback));
+  created.once("show", () => {
+    clearTimeout(fallback);
+    updater?.start();
+  });
   created.on("resize", () => cover && stretch(cover, created));
   created.on("close", () => {
     const state = { ...created.getNormalBounds(), maximized: created.isMaximized() };
@@ -208,7 +292,13 @@ function start(): void {
     quitting = true;
     // A launch from here on is a new app, not a nudge to this closing one.
     app.releaseSingleInstanceLock();
-    void connection.close().finally(() => app.exit(0));
+    updater?.stop();
+    void connection.close().finally(() => {
+      // The new AppImage starts once this app has stopped its server and let go of the lock: with
+      // the same arguments, on its own file.
+      if (relaunchInto) app.relaunch({ execPath: relaunchInto });
+      app.exit(0);
+    });
   });
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.on(signal, () => app.quit());
 
@@ -219,9 +309,11 @@ function start(): void {
     Menu.setApplicationMenu(
       Menu.buildFromTemplate([{ role: "fileMenu" }, { role: "editMenu" }, { role: "viewMenu" }]),
     );
-    serveUpdates(ipcMain, notBuiltYet(), () =>
+    updater = startUpdates();
+    serveUpdates(ipcMain, updater, () =>
       window && !window.isDestroyed() ? window.webContents : null,
     );
+    powerMonitor.on("resume", () => updater?.resumed());
     createWindow();
     ready = true;
     render(connection.state);

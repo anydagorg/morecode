@@ -35,6 +35,7 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
 | Choosing a release | `desktop/src/updates/releases.ts`, pure | the GitHub release list, semver, the channel rule |
 | The state machine | `desktop/src/updates/state.ts`, pure `apply(state, event)` | the states below |
 | The updater | `desktop/src/updates/updater.ts` | electron-updater, the timers, the queue check |
+| The AppImage install | `desktop/src/updates/appimage.ts` | `$APPIMAGE`, the `morecode` link |
 | The .deb install | `desktop/src/updates/deb.ts` | `pkexec`, `apt-get` |
 | The bridge | `desktop/src/bridge.ts` (types, channel names), `desktop/src/preload.cts` | IPC only |
 | The UI's copy of the bridge | `ui/src/shell/desktop.ts`, with `useDesktop()` | the types, nothing of Electron |
@@ -45,7 +46,11 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
 
 `main.ts` and `preload.cts` are the only files that import `electron`. `updater.ts` is handed
 electron-updater's updater and an app adapter by `main.ts`, so it is tested in Node without
-Electron, like the rest of `desktop/src`.
+Electron, like the rest of `desktop/src`. electron-updater is given an app adapter of ours
+(`engineApp`) and Electron's HTTP client (Node's in the tests). Its `app-update.yml`, which
+electron-builder writes only for an app that publishes with it, is written by the shell into
+electron-updater's cache folder (`~/.cache/morecode-desktop-updater/`), where it names that folder.
+Its `pending/` holds a download.
 
 ## Which kind of install
 
@@ -62,6 +67,8 @@ The shell decides once, at start-up:
 
 It does not use electron-updater's own guess (`resources/package-type`), as `package.mjs` builds the
 AppImage from the .deb's unpacked folder. It makes the `AppImageUpdater` or the `DebUpdater` itself.
+Until `deb.ts` is there, the .deb is found and then answered `unsupported` ("updating the .deb is
+not built yet"), with no request.
 
 `process.arch` picks the manifest: `x64` reads `latest-linux.yml`, `arm64` reads
 `latest-linux-arm64.yml` (electron-updater's own names), and anything else is `unsupported`.
@@ -104,7 +111,8 @@ and picks the version. electron-updater then reads that release's manifest and d
 5. electron-updater gets the generic provider at
    `https://github.com/anydagorg/morecode/releases/download/<tag>/`, `autoDownload` on,
    `autoInstallOnAppQuit` off, `allowDowngrade` off and `disableDifferentialDownload` on. Its
-   `channel` is never set, as setting it turns `allowDowngrade` on.
+   `channel` is never set, as setting it turns `allowDowngrade` on. A manifest whose version is not
+   its tag's is a failed check.
 
 **Why not electron-updater's GitHub provider as it is.** Its choice of release (electron-updater
 6.8.11, `GitHubProvider.getLatestVersion`) cannot express the channels. With `allowPrerelease` and a
@@ -193,10 +201,11 @@ rc until the release, then takes the next minor's nightlies. That is what the rc
    single-instance lock. electron-updater's own `quitAndInstall(…, true)` starts the new file
    before it quits, and that would race the lock: the new app would see this one, hand over and
    exit. So the shell installs without electron-updater's relaunch, and relaunches itself from
-   `will-quit` (`app.relaunch({ execPath: <new file> })`). If the old
+   `will-quit` (`app.relaunch({ execPath: <new file> })`, with the same arguments). If the old
    name held a version (`MoreCode-0.2.0-x86_64.AppImage`), the new file takes the new name and the
-   old one is removed. On `appimage-filename-updated` the shell also points `~/.local/bin/morecode`
-   at the new file, when that is a link to the old one
+   old one is removed. The new file is copied beside the old one and renamed into place, so no one
+   sees half a file; the running app keeps the old inode. The shell then also points
+   `~/.local/bin/morecode` at the new file, when that is a link to the old one
    ([the CLI link](desktop.md#from-a-terminal-and-an-mcp-client)), and leaves any other file alone.
 3. **.deb:** see [below](#the-deb-and-pkexec). On success the app relaunches (`app.relaunch()`, then
    the usual quit).
@@ -434,10 +443,12 @@ CI job that talks to GitHub for updates.
     `apt-get` failure land in `error`, and 0 relaunches.
   - The which-kind table, and the classifier of silent errors.
 - **A fake feed** (`desktop/test/fake-feed.ts`): an HTTP server on 127.0.0.1 that answers the release
-  list and serves a release's files and manifests. The manifests are written by `release.py
-  manifest`, the same code as a release. Through `MORECODE_UPDATE_FEED`, the real electron-updater
-  checks and downloads from it in Node, with a fake app adapter: an update is found, downloaded and
-  `ready`; a wrong sha512 is an `error`; with the toggle off the server sees no request.
+  list and serves a release's files and manifests, at GitHub's own paths
+  (`/repos/anydagorg/morecode/releases`, `/anydagorg/morecode/releases/download/<tag>/<file>`).
+  The manifests are written by `release.py manifest`, the same code as a release. Through
+  `MORECODE_UPDATE_FEED`, the real electron-updater checks and downloads from it in Node, with a
+  fake app adapter: an update is found, downloaded and `ready`; a wrong sha512 is an `error`; with
+  the toggle off the server sees no request.
 - **The bridge:** a test that `ui/src/shell/desktop.ts` and `desktop/src/bridge.ts` are the same, and
   that a handler refuses another frame and a malformed argument.
 - **UI (Vitest):** the button in each state with a fake bridge, none without one; the Settings

@@ -5,7 +5,8 @@ productName: MoreCode
 copyright: MoreCode contributors, MIT licence
 directories:
   output: out
-# The shell has no runtime dependencies and no native module.
+# The shell has no native module. Its runtime dependencies (electron-updater, semver) are plain
+# JavaScript, which electron-builder copies into the asar beside dist/.
 npmRebuild: false
 # The AppImage's static runtime. The default one (0.0.0) needs libfuse2 to mount, and on aarch64
 # `libz.so`, which only zlib's development package installs: it did not start on a clean Ubuntu.

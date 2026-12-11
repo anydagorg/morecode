@@ -5,11 +5,20 @@
  */
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ensureServer, healthy, type Options, readServerInfo, type Server } from "../src/server.ts";
+import {
+  busy,
+  ensureServer,
+  healthy,
+  type Options,
+  readServerInfo,
+  type Server,
+} from "../src/server.ts";
 import { image } from "./image.ts";
 
 const repository = resolve(import.meta.dirname, "../..");
@@ -141,5 +150,52 @@ describe.skipIf(!present && !process.env.MORECODE_REQUIRE_SANDBOX)("a real serve
     const silent = join(root, "silent");
     writeFileSync(silent, "#!/bin/sh\nexec sleep 60\n", { mode: 0o755 });
     await expect(ensure({ binary: silent, timeoutMs: 300 })).rejects.toThrow("did not answer");
+  });
+});
+
+describe("whether a run is going", () => {
+  /** A stand-in for `GET /api/machine`, which answers only the right token. */
+  async function machine(answer: (auth: string | undefined) => [number, unknown]) {
+    const server = createServer((req, res) => {
+      const [status, body] =
+        req.url === "/api/machine" ? answer(req.headers.authorization) : [404, null];
+      res.writeHead(status, { "content-type": "application/json" });
+      res.end(JSON.stringify(body));
+    });
+    await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+    const { port } = server.address() as AddressInfo;
+    const info = { host: "127.0.0.1", port, pid: process.pid, token: "t" };
+    return { info, close: () => new Promise<void>((done) => server.close(() => done())) };
+  }
+
+  it("asks the server's load: a run going or queued is busy", async () => {
+    let load = { used_workers: 0, reserved_mb: 0, queued: 0, running: 0 };
+    const seen: (string | undefined)[] = [];
+    const { info, close } = await machine((auth) => {
+      seen.push(auth);
+      return [200, { cores: 4, load }];
+    });
+    try {
+      expect(await busy(info)).toBe(false);
+      load = { ...load, running: 1 };
+      expect(await busy(info)).toBe(true);
+      load = { ...load, running: 0, queued: 2 };
+      expect(await busy(info)).toBe(true);
+      expect(seen).toEqual(["Bearer t", "Bearer t", "Bearer t"]);
+    } finally {
+      await close();
+    }
+  });
+
+  it("is not busy with no server, or one that does not answer", async () => {
+    expect(await busy(null)).toBe(false);
+    const { info, close } = await machine(() => [500, { code: "internal" }]);
+    try {
+      expect(await busy(info)).toBe(false);
+    } finally {
+      await close();
+    }
+    // Closed: nothing listens there any more.
+    expect(await busy(info)).toBe(false);
   });
 });

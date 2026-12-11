@@ -46,7 +46,8 @@ exec '${real}' "$@"
 `,
   { mode: 0o755 },
 );
-const env = { ...process.env, MORECODE_HOME: home, MORECODE_BIN: binary };
+// Updates are off: nothing here may go online.
+const env = { ...process.env, MORECODE_HOME: home, MORECODE_BIN: binary, MORECODE_UPDATES: "off" };
 const profile = `--user-data-dir=${join(root, "profile")}`;
 const args = packaged
   ? [profile, ...(process.env.MORECODE_APP_ARGS?.split(" ").filter(Boolean) ?? [])]
@@ -101,6 +102,7 @@ async function bridged(page) {
       appVersion,
       stop: typeof stop,
       state: await updates.state(),
+      settings: await updates.settings(),
       malformed: await updates.setSettings("nightly").then(
         () => "answered",
         () => "refused",
@@ -112,6 +114,7 @@ async function bridged(page) {
   assert.equal(seen.appVersion, version);
   assert.equal(seen.stop, "function");
   assert.equal(seen.malformed, "refused");
+  assert.deepEqual(seen.settings, { enabled: false, channel: "stable", forcedOff: true });
   // A checkout has nothing to update. A package may.
   if (packaged) assert.equal(typeof seen.state.kind, "string");
   else assert.equal(seen.state.kind, "unsupported");
