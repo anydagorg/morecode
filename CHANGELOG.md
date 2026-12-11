@@ -2,6 +2,17 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.1.1
+
+### Fixes
+
+- **catalog:** read only the index of bundled packs at start-up (#202)
+- **cli-mcp:** wait for the lock of a server that no longer answers (#203)
+- **content:** require an independent cross-check, pin the hash seed, derive custom expected as the judge does (#201)
+- **content:** the review nits left over from #160 (#208)
+- **judge:** use the cgroup layer without the cpu controller (#205)
+- **judge:** sample peak memory before Linux 5.19 (#209)
+
 ## 0.1.0
 
 ### Features

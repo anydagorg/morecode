@@ -58,8 +58,9 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 
 Wave 2's packs are built by `scripts/content/`, from three sources: openleetcode (MIT), NeetCode
 (MIT) and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
-(Apache-2.0). Each is pinned in `scripts/content/common.py` at a commit or revision, with
-checksums, and downloaded into `.cache/content/` (git-ignored). Building is a development step that
+(Apache-2.0). Each is pinned in `scripts/content/common.py` at a commit or revision, with a SHA-256
+of each download (for the two GitHub repositories, of GitHub's tarball of the commit), and
+downloaded into `.cache/content/` (git-ignored). Building is a development step that
 needs the network once; the packs it writes are plain files, and nothing at run time reads the
 sources.
 
@@ -119,10 +120,9 @@ difficulty and that a link to a `#section` names a heading. Compiling does not r
    | `large(rng)` | yes | inputs at the top of the constraints from a seeded `random.Random`, each case under 128 KiB (about 10,000 numbers, enough to tell O(n²) from O(n log n)) |
    | `CASES` | no | inputs of our own, for edges no source covers |
    | `LIMIT` | no | how many openleetcode and LeetCodeDataset inputs to keep (default 40) |
-   | `SOURCES` | no | `lcd`, `openleetcode` or `neetcode` names when they differ from the slug's |
+   | `SOURCES` | no | `lcd`, `openleetcode` or `neetcode` names when they differ from the slug's: the LeetCode slug, the problem's directory, the file under `python/`. `None` drops that source; a name that does not exist fails the build |
    | `SKIP` | no | `{name: reason}`: an upstream solution that is wrong or answers something else |
    | `ALTERNATIVE` | no | a second solution of our own, as source text, for problems no upstream solves |
-   | `expected(args, returned, after)` | no | `custom` only: the `expected` that `check.py` reads; by default what the reference returned |
 
    For a [design problem](#design-problems-and-round-trips) the arguments are the constructor's,
    then the calls, so `valid(calls)` and `[calls]` in `EXAMPLES` for a constructor with none.
@@ -135,20 +135,29 @@ difficulty and that a link to a `#section` names a heading. Compiling does not r
    (LeetCodeDataset's generated inputs often break the constraints) or repeat an earlier one.
    openleetcode's and LeetCodeDataset's inputs together are capped at `LIMIT`, spread evenly over
    their sizes. LeetCodeDataset's outputs are never used: `expected` is computed by `reference.py`
-   (the return value, the argument after the call for `in-place`, or `expected()`; the argument
+   (the return value, the argument after the call for `in-place`, or, for `custom`, what
+   `check.py`'s `expected(args, after, returned)` makes of the call, as the judge does; the argument
    itself for a round trip, which the reference must give back).
 5. **Cross-check.** Every case is run again through each independent solution (LeetCodeDataset's,
    NeetCode's, openleetcode's and `ALTERNATIVE`) and judged with the problem's checker, or its
    `check.py`. A solution that disagrees on any case fails the build unless `SKIP` names it, and at
-   least one must agree on every case. Upstream code runs under bubblewrap with no network
+   least one of NeetCode's, openleetcode's or `ALTERNATIVE` must agree on every case:
+   `reference.py` is drafted from LeetCodeDataset's, so that one agreeing alone proves nothing.
+   openleetcode's linked-list solutions take and return plain lists, not `ListNode`, so they fail
+   every case: such a recipe names `openleetcode` in `SKIP` and says so. Upstream solutions find
+   more already imported than the judge's prelude gives, but a built-in's name means the built-in.
+   Upstream code runs under bubblewrap with no network
    (`--no-sandbox` runs it directly). Design problems, round trips and the
    [node-identity](#node-identity) types run through the judge's own harness, so a case is built
    and an answer read exactly as the judge does it. The build also fails when `problem.md`'s prose (its examples'
-   layout aside) shares a run of 10 words with LeetCode's statement. Re-running writes byte-identical files.
+   layout aside) shares a run of 10 words with LeetCode's statement. Re-running writes byte-identical
+   files: the builder restarts itself, and runs each solution, with `PYTHONHASHSEED=0`, so a set of
+   strings iterates the same every time.
 6. **Verify through the judge.** `crates/morecode-judge/tests/content_packs.rs` validates every
    pack of `packs/` except `starter`, then runs each reference on all of its cases through the
-   `Harness` and `check`. It is part of `cargo test`; the build script needs the sources, the test
-   does not.
+   `Harness` and `check`. It also fails when a `custom` problem's `check.py`, in any pack, has no
+   `expected`, without which a custom case needs an expected value typed in. It is part of
+   `cargo test`; the build script needs the sources, the test does not.
 
 `scripts/content/test_content_tools.py`, run by `scripts/checks.sh`, tests the tools without the
 network.
@@ -732,14 +741,18 @@ list of diagnostics.
 `pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
 the diagnostics of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be
 read, which leaves no pack.
+`pack::load_index(dir)` is the same, reading of each problem only `meta.toml`, `problem.md`,
+`hints.md` and `solution.md` (`INDEX_FILES`) and checking only those, not their images, so its time
+does not grow with the cases; its problems are `ProblemIndex`es.
 `pack::load_problem(dir, slug)` reads one problem and no other file. The
-[catalog](catalog.md) uses both.
+[catalog](catalog.md#what-loads) loads bundled packs with `load_index` and user packs with
+`load_partial`, and reads a problem it uses with `load_problem`.
 
 ### Public API (`morecode_judge::pack`)
 
 | Item | What |
 |---|---|
-| `load`, `validate`, `load_partial`, `load_problem`, `Pack`, `Problem`, `Diagnostic` | read a pack, its valid part or one problem; list what is wrong |
+| `load`, `validate`, `load_partial`, `load_index`, `load_problem`, `Pack`, `Problem`, `ProblemIndex`, `INDEX_FILES`, `Diagnostic` | read a pack, its valid part, what a list of it needs or one problem; list what is wrong |
 | `Manifest`, `Source`, `FORMAT` | `pack.toml` |
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |

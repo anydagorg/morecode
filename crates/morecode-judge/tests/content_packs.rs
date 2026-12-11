@@ -177,6 +177,24 @@ fn a_wrong_expected_value_is_caught() {
     assert!(failures[0].contains("case 1:"), "{failures:#?}");
 }
 
+/// Without `check.py`'s `expected`, a custom case saved with no expected value is refused.
+#[test]
+fn every_custom_check_derives_expected() {
+    let mut missing = Vec::new();
+    for dir in all_packs() {
+        let pack = pack::load(&dir).unwrap_or_else(|d| panic!("{}: {d:#?}", dir.display()));
+        for problem in pack.problems {
+            if !problem.derives_expected() {
+                missing.push(problem.slug);
+            }
+        }
+    }
+    assert!(
+        missing.is_empty(),
+        "check.py has no `def expected(args, after, returned)`: {missing:?}"
+    );
+}
+
 fn wiki_pages() -> Vec<WikiPage> {
     let mut pages = Vec::new();
     for dir in all_packs() {

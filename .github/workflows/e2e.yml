@@ -130,7 +130,7 @@ jobs:
           compression-level: 0
           retention-days: 1
 
-  # Apart from the build: 22.04 does not give its user the cpu controller that the sandbox needs.
+  # Apart from the build: the AppImage is made on 22.04 and tried on a newer system.
   appimage:
     name: e2e (AppImage)
     needs: appimage-build

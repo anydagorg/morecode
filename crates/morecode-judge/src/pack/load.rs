@@ -35,14 +35,15 @@ impl fmt::Display for Diagnostic {
     }
 }
 
-/// A valid pack, read in full.
+/// A valid pack: with every problem read in full ([`load`]), or as far as a list of them needs
+/// ([`load_index`]).
 #[derive(Debug, Clone, PartialEq)]
-pub struct Pack {
+pub struct Pack<P = Problem> {
     /// `pack.toml`.
     pub manifest: Manifest,
     /// Every problem, in the pack's display order: those listed in `pack.toml`'s `problems`, in
     /// that order, then the rest sorted by slug.
-    pub problems: Vec<Problem>,
+    pub problems: Vec<P>,
     /// Every valid page of `wiki/`, by slug; empty without the directory.
     pub wiki: Vec<WikiPage>,
     /// The valid sets of `sets/`, by id. What they name is not checked: it may be in another
@@ -77,6 +78,45 @@ pub struct Problem {
     /// the `custom` checker, `expected` is as written.
     pub cases: Vec<Case>,
 }
+
+/// What a list of problems needs of one: its `meta.toml` and Markdown, without its code, checker,
+/// images or cases.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProblemIndex {
+    /// The directory name under `problems/`.
+    pub slug: String,
+    /// `meta.toml`.
+    pub meta: Meta,
+    /// `problem.md`.
+    pub statement: String,
+    /// `hints.md`, one entry per `## Hint N`, trimmed.
+    pub hints: Vec<String>,
+    /// `solution.md`.
+    pub solution: String,
+}
+
+impl Pack {
+    /// The pack as [`load_index`] gives it.
+    pub fn into_index(self) -> Pack<ProblemIndex> {
+        let index = |problem: Problem| ProblemIndex {
+            slug: problem.slug,
+            meta: problem.meta,
+            statement: problem.statement,
+            hints: problem.hints,
+            solution: problem.solution,
+        };
+        Pack {
+            manifest: self.manifest,
+            problems: self.problems.into_iter().map(index).collect(),
+            wiki: self.wiki,
+            sets: self.sets,
+            roadmaps: self.roadmaps,
+        }
+    }
+}
+
+/// The files of a problem that [`load_index`] reads.
+pub const INDEX_FILES: [&str; 4] = [META_FILE, STATEMENT_FILE, HINTS_FILE, SOLUTION_FILE];
 
 impl Problem {
     /// The numbers of the cases shown as examples: `meta.examples`, or the first three.
@@ -126,6 +166,38 @@ pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
 /// Fails, with every diagnostic, when there is no usable pack at all: `pack.toml` is missing or
 /// wrong, or `problems/` cannot be read.
 pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnostic>> {
+    read_pack(dir, Loader::problem)
+}
+
+/// [`load_partial`] reading of each problem only its [`INDEX_FILES`], so that its time does not
+/// grow with the cases. Only what is in those files is checked: a problem whose code, checker,
+/// images or cases are wrong is listed all the same, and [`load_problem`] refuses it.
+pub fn load_index(dir: &Path) -> Result<(Pack<ProblemIndex>, Vec<Diagnostic>), Vec<Diagnostic>> {
+    read_pack(dir, Loader::index)
+}
+
+/// A problem as one of the loaders reads it.
+trait Slugged {
+    fn slug(&self) -> &str;
+}
+
+impl Slugged for Problem {
+    fn slug(&self) -> &str {
+        &self.slug
+    }
+}
+
+impl Slugged for ProblemIndex {
+    fn slug(&self) -> &str {
+        &self.slug
+    }
+}
+
+/// Reads the pack in `dir`, each problem with `problem`.
+fn read_pack<'a, P: Slugged>(
+    dir: &'a Path,
+    problem: fn(&mut Loader<'a>, &Path, String) -> Option<P>,
+) -> Result<(Pack<P>, Vec<Diagnostic>), Vec<Diagnostic>> {
     let mut loader = Loader {
         root: dir,
         diagnostics: Vec::new(),
@@ -133,7 +205,7 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     let manifest = loader.manifest();
     // Whatever is wrong with `pack.toml` makes the whole pack unusable.
     let manifest_is_sound = loader.diagnostics.is_empty();
-    let found = loader.problems();
+    let found = loader.problems(problem);
     if let (Some(manifest), Some((slugs, _))) = (&manifest, &found) {
         loader.order(manifest, slugs);
     }
@@ -150,12 +222,12 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     let rank = |slug: &str| manifest.problems.iter().position(|s| s == slug);
     problems.sort_by(|a, b| {
         // Listed problems first, in their listed order; then the rest by slug.
-        let (ra, rb) = (rank(&a.slug), rank(&b.slug));
+        let (ra, rb) = (rank(a.slug()), rank(b.slug()));
         match (ra, rb) {
             (Some(x), Some(y)) => x.cmp(&y),
             (Some(_), None) => std::cmp::Ordering::Less,
             (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => a.slug.cmp(&b.slug),
+            (None, None) => a.slug().cmp(b.slug()),
         }
     });
     let pack = Pack {
@@ -191,6 +263,14 @@ pub fn load_problem(dir: &Path, slug: &str) -> Result<Problem, Vec<Diagnostic>> 
 struct Loader<'a> {
     root: &'a Path,
     diagnostics: Vec<Diagnostic>,
+}
+
+/// A problem's [`INDEX_FILES`], each `None` when it is missing or cannot be parsed.
+struct Texts {
+    meta: Option<Meta>,
+    statement: Option<String>,
+    hints: Option<Vec<String>>,
+    solution: Option<String>,
 }
 
 impl Loader<'_> {
@@ -335,9 +415,12 @@ impl Loader<'_> {
         sets
     }
 
-    /// Reads `problems/`: the names of its problem directories (valid or not), and every valid
-    /// problem. `None` when it cannot be read.
-    fn problems(&mut self) -> Option<(BTreeSet<String>, Vec<Problem>)> {
+    /// Reads `problems/`: the names of its problem directories (valid or not), and every problem
+    /// that `problem` finds valid. `None` when it cannot be read.
+    fn problems<P>(
+        &mut self,
+        problem: fn(&mut Self, &Path, String) -> Option<P>,
+    ) -> Option<(BTreeSet<String>, Vec<P>)> {
         let dir = Path::new(PROBLEMS_DIR);
         let names = self.list(dir)?;
         if names.is_empty() {
@@ -359,15 +442,14 @@ impl Loader<'_> {
                 );
             } else {
                 slugs.insert(name.clone());
-                problems.extend(self.problem(&path, name));
+                problems.extend(problem(self, &path, name));
             }
         }
         Some((slugs, problems))
     }
 
-    fn problem(&mut self, dir: &Path, slug: String) -> Option<Problem> {
-        let before = self.diagnostics.len();
-
+    /// Reads and checks the [`INDEX_FILES`] of the problem in `dir`, but not their images.
+    fn texts(&mut self, dir: &Path) -> Texts {
         let meta_path = dir.join(META_FILE);
         let meta = self
             .read(&meta_path)
@@ -410,6 +492,42 @@ impl Loader<'_> {
         if solution.as_deref().is_some_and(|s| s.trim().is_empty()) {
             self.report(&solution_path, "is empty");
         }
+
+        Texts {
+            meta,
+            statement,
+            hints,
+            solution,
+        }
+    }
+
+    fn index(&mut self, dir: &Path, slug: String) -> Option<ProblemIndex> {
+        let before = self.diagnostics.len();
+        let texts = self.texts(dir);
+        if self.diagnostics.len() > before {
+            return None;
+        }
+        Some(ProblemIndex {
+            slug,
+            meta: texts.meta?,
+            statement: texts.statement?,
+            hints: texts.hints?,
+            solution: texts.solution?,
+        })
+    }
+
+    fn problem(&mut self, dir: &Path, slug: String) -> Option<Problem> {
+        let before = self.diagnostics.len();
+        let Texts {
+            meta,
+            statement,
+            hints,
+            solution,
+        } = self.texts(dir);
+        let meta_path = dir.join(META_FILE);
+        let statement_path = dir.join(STATEMENT_FILE);
+        let hints_path = dir.join(HINTS_FILE);
+        let solution_path = dir.join(SOLUTION_FILE);
 
         self.images(dir, &statement_path, statement.as_deref());
         self.images(dir, &hints_path, hints.iter().flatten().map(String::as_str));

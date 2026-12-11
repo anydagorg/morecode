@@ -11,20 +11,23 @@ For each problem with a recipe, content/<pack>/<slug>.py:
    an earlier one are dropped, and openleetcode's and LeetCodeDataset's together are capped at
    LIMIT (default 40), spread over their sizes.
 2. Expected values come from the problem's reference.py: the return value, the named argument
-   after the call for `in-place`, or the recipe's expected() for `custom`.
+   after the call for `in-place`, or what check.py's expected() makes of the call for `custom`.
 3. Every case is cross-checked against the independent solutions: LeetCodeDataset's,
    NeetCode's, openleetcode's and the recipe's ALTERNATIVE, under the problem's checker. One that
-   disagrees fails the build unless the recipe's SKIP names it with a reason; at least one must
-   run and agree on every case. Upstream code runs inside bubblewrap with no network.
+   disagrees fails the build unless the recipe's SKIP names it with a reason; at least one other
+   than LeetCodeDataset's, which reference.py is drafted from, must agree on every case. Upstream
+   code runs inside bubblewrap with no network.
 4. The statement must not share a run of STATEMENT_RUN words with LeetCode's.
 
-Re-running writes the same files. Nothing here runs at app run time.
+Re-running writes the same files: the builder and the solutions run with PYTHONHASHSEED=0.
+Nothing here runs at app run time.
 """
 
 import argparse
 import copy
 import importlib.util
 import json
+import os
 import random
 import re
 import shutil
@@ -42,6 +45,8 @@ RUNNER = Path(__file__).resolve().parent / "runner.py"
 LIMIT = 40
 MAX_CASE_BYTES = 128 * 1024
 STATEMENT_RUN = 10
+# The upstream solution scaffold.py drafts reference.py from, so its agreement alone proves nothing.
+DRAFTED_FROM = "lcd"
 
 
 class BuildError(Exception):
@@ -63,6 +68,8 @@ def load_recipe(path: Path):
     for name in ("EXAMPLES", "valid", "large"):
         if not hasattr(module, name):
             raise BuildError(f"{path.name}: the recipe has no {name}")
+    if hasattr(module, "expected"):
+        raise BuildError(f"{path.name}: expected() belongs in the problem's check.py")
     return module
 
 
@@ -153,7 +160,8 @@ def run(
         "after": meta.get("checker", {}).get("kind") in ("in-place", "custom"),
         "harness": common.harness_spec(meta),
     }
-    command = [python(), "-I", "-B", str(RUNNER)]
+    # Not -I: it would ignore the hash seed.
+    command = [python(), "-P", "-s", "-B", str(RUNNER)]
     if sandbox:
         if not shutil.which("bwrap"):
             raise BuildError("bubblewrap (bwrap) is needed to run upstream code; or --no-sandbox")
@@ -164,7 +172,12 @@ def run(
         ] + command  # fmt: skip
     try:
         done = subprocess.run(
-            command, input=json.dumps(job), capture_output=True, text=True, timeout=timeout
+            command,
+            input=json.dumps(job),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=common.pinned_env(),
         )
     except subprocess.TimeoutExpired as error:
         raise BuildError(f"did not finish in {timeout} s") from error
@@ -174,7 +187,8 @@ def run(
     return [json.loads(line) for line in lines]
 
 
-def expected_of(meta: dict, recipe, args: list, result: dict):
+def expected_of(meta: dict, script: dict, args: list, result: dict):
+    """A case's `expected` from the reference's call. `script` is check.py's namespace."""
     checker = meta.get("checker", {})
     if "error" in result:
         raise BuildError(f"reference.py on {args!r:.100}: {result['error']}")
@@ -186,8 +200,13 @@ def expected_of(meta: dict, recipe, args: list, result: dict):
     if checker.get("kind") == "in-place":
         names = [p["name"] for p in meta["signature"]["params"]]
         return result["after"][names.index(checker["arg"])]
-    if checker.get("kind") == "custom" and hasattr(recipe, "expected"):
-        return recipe.expected(copy.deepcopy(args), result["output"], result["after"])
+    if checker.get("kind") == "custom" and "expected" in script:
+        # As the judge's check/driver.py calls it, and as strict JSON, which a case holds.
+        call = copy.deepcopy((args, result["after"], result["output"]))
+        try:
+            return json.loads(json.dumps(script["expected"](*call), allow_nan=False))
+        except Exception as error:
+            raise BuildError(f"check.py's expected() on {args!r:.100}: {error!r}") from error
     return result["output"]
 
 
@@ -228,8 +247,11 @@ def cross_check(meta, recipe, check, inputs, expected, results: dict[str, list[d
             errors.append(f"{name} disagrees on {len(wrong)} of {len(inputs)} cases: {shown}")
         else:
             agreed.append(name)
-    if not agreed and not errors:
-        errors.append("no independent solution: add an ALTERNATIVE to the recipe")
+    if not errors and not any(name != DRAFTED_FROM for name in agreed):
+        errors.append(
+            "no solution independent of reference.py agreed (it is drafted from "
+            "LeetCodeDataset's): add an ALTERNATIVE to the recipe"
+        )
     return agreed, errors
 
 
@@ -261,20 +283,57 @@ def shared_run(ours: str, theirs: str) -> list[str]:
     return a[end - best : end]
 
 
-def independents(slug: str, recipe, record: dict | None) -> dict[str, str]:
-    """The source of every independent solution, by name."""
+@dataclass
+class Upstream:
+    """Where a problem is in each source; None where the source does not have it."""
+
+    record: dict | None  # LeetCodeDataset's
+    openleetcode: str | None  # its directory
+    neetcode: Path | None  # its solution file
+
+
+def locate(slug: str, recipe) -> Upstream:
+    """The problem in each source, under the slug's name or the recipe's SOURCES. A name SOURCES
+    gives must exist; None there drops that source, and only that one."""
     sources = getattr(recipe, "SOURCES", {})
-    found = {}
-    if record:
-        found["lcd"] = record["completion"]
-    site = common.neetcode_site().get(sources.get("lcd", slug))
-    if sources.get("neetcode") or site:
-        path = common.neetcode() / "python" / sources.get("neetcode", f"{site['code']}.py")
-        if path.exists():
-            found["neetcode"] = path.read_text()
+    if unknown := set(sources) - {"lcd", "openleetcode", "neetcode"}:
+        raise BuildError(f"SOURCES has no source named {', '.join(sorted(unknown))}")
+
+    def missing(name: str) -> BuildError:
+        return BuildError(f"SOURCES[{name!r}]: there is no {sources[name]!r}")
+
+    lcd = sources.get("lcd", slug)
+    record = common.lcd().get(lcd) if lcd else None
+    if "lcd" in sources and lcd is not None and record is None:
+        raise missing("lcd")
+
     directory = sources.get("openleetcode", common.openleetcode_dirs().get(common.squash(slug)))
-    if directory:
-        path = common.openleetcode() / directory / "python/solution_expected.py"
+    named = sources.get("openleetcode")
+    if named is not None and named not in common.openleetcode_dirs().values():
+        raise missing("openleetcode")
+
+    path = None
+    if "neetcode" in sources:
+        if sources["neetcode"] is not None:
+            path = common.neetcode() / "python" / sources["neetcode"]
+            if not path.is_file():
+                raise missing("neetcode")
+    elif site := common.neetcode_site().get(lcd or slug):
+        # NeetCode lists problems it has no Python solution for.
+        path = common.neetcode() / "python" / f"{site['code']}.py"
+        path = path if path.is_file() else None
+    return Upstream(record, directory, path)
+
+
+def independents(recipe, found_in: Upstream) -> dict[str, str]:
+    """The source of every independent solution, by name."""
+    found = {}
+    if found_in.record:
+        found["lcd"] = found_in.record["completion"]
+    if found_in.neetcode:
+        found["neetcode"] = found_in.neetcode.read_text()
+    if found_in.openleetcode:
+        path = common.openleetcode() / found_in.openleetcode / "python/solution_expected.py"
         if path.exists():
             found["openleetcode"] = path.read_text()
     if hasattr(recipe, "ALTERNATIVE"):
@@ -288,12 +347,11 @@ def build(pack: Path, slug: str, sandbox: bool) -> str:
     meta = common.meta(problem)
     params = meta["signature"]["params"]
     types = common.arg_types(meta)
-    sources = getattr(recipe, "SOURCES", {})
-    record = common.lcd().get(sources.get("lcd", slug)) if sources.get("lcd", slug) else None
+    found_in = locate(slug, recipe)
+    record = found_in.record
     upstream = {"lcd": common.lcd_inputs(record["test"]) if record else []}
-    directory = sources.get("openleetcode", common.openleetcode_dirs().get(common.squash(slug)))
-    if directory:
-        upstream["openleetcode"] = common.openleetcode_inputs(directory, len(params))
+    if found_in.openleetcode:
+        upstream["openleetcode"] = common.openleetcode_inputs(found_in.openleetcode, len(params))
 
     examples = meta.get("examples", [1, 2, 3])
     if examples != list(range(1, len(recipe.EXAMPLES) + 1)):
@@ -305,18 +363,20 @@ def build(pack: Path, slug: str, sandbox: bool) -> str:
     inputs = [args for _, args in collected.inputs]
 
     reference = run((problem / "reference.py").read_text(), meta, inputs, sandbox)
-    expected = [expected_of(meta, recipe, a, r) for a, r in zip(inputs, reference)]
+    custom = meta.get("checker", {}).get("kind") == "custom"
+    script: dict = {}
+    if custom:
+        exec((problem / "check.py").read_text(), script)
+    expected = [expected_of(meta, script, a, r) for a, r in zip(inputs, reference)]
     check = None
-    if meta.get("checker", {}).get("kind") == "custom":
-        namespace: dict = {}
-        exec((problem / "check.py").read_text(), namespace)
-        check = namespace["check"]
+    if custom:
+        check = script["check"]
         for n, (args, want, got) in enumerate(zip(inputs, expected, reference), 1):
             if (why := agrees(meta, check, args, want, got)) is not None:
                 raise BuildError(f"reference.py fails its own check.py on case {n}: {why}")
 
     results: dict[str, list[dict] | str] = {}
-    for name, source in independents(slug, recipe, record).items():
+    for name, source in independents(recipe, found_in).items():
         if name in getattr(recipe, "SKIP", {}):
             continue
         try:
@@ -355,7 +415,16 @@ def build(pack: Path, slug: str, sandbox: bool) -> str:
     return f"{len(cases)} cases ({made}); {dropped}; agreed: {', '.join(agreed)}{note}"
 
 
+def pin_hashing() -> None:
+    """Restarts the builder with a fixed hash seed: a recipe's large() or a check.py may iterate
+    a set too, and the seed is read only when Python starts."""
+    if sys.flags.hash_randomization:
+        command = [sys.executable, "-P", "-s", "-B", *sys.argv]
+        os.execve(sys.executable, command, common.pinned_env())
+
+
 def main() -> int:
+    pin_hashing()
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("pack", help="the pack's name, under packs/")
     parser.add_argument("slugs", nargs="*", help="problems to build (default: every recipe)")

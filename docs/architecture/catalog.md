@@ -36,6 +36,13 @@ In both, hidden entries and plain files are ignored.
   by directory name.
 - An invalid problem is left out; the rest of its pack loads. A pack with an unusable `pack.toml`
   or no readable `problems/` is left out whole.
+- Of a **bundled** pack's problems, only what the index needs is read and checked:
+  `meta.toml`, `problem.md`, `hints.md` and `solution.md` (`pack::load_index`), so that
+  [start-up](#start-up) does not grow with the cases. Their code, checker, images and cases are read
+  when the problem is used; one that is wrong there is listed, and using it is
+  `CatalogError::Unloadable`. CI validates the bundled packs in full (`morecode-judge`'s
+  `starter_pack` and `content_packs` tests), and `morecode pack check` does it for any pack.
+- A **user** pack is read and checked in full, so that what the user broke is reported at the load.
 - A slug is unique across packs, because progress is kept by slug. The first pack to have it wins,
   so `starter` always does; the other problem is skipped.
 - The name `starter` is reserved: any other pack that takes it is skipped whole.
@@ -45,13 +52,32 @@ In both, hidden entries and plain files are ignored.
 
 ### Reload and the index
 
-`Catalog::reload` hashes each pack's `pack.toml`, `problems/`, `wiki/`, `sets/` and `roadmaps/` trees
-(hidden entries apart), reads again only the packs that are new or whose hash changed, and forgets
-those that are gone. The index
+`Catalog::reload` hashes what a load reads of each pack: `pack.toml` and the `problems/`, `wiki/`,
+`sets/` and `roadmaps/` trees (hidden entries apart); of a bundled pack's `problems/`, the names
+there and each one's four index files. It reads again only the packs that are new or whose hash
+changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
-database whose index was dropped is filled again too. Each row's `hash` is of that problem's files.
+database whose index was dropped is filled again too. Each row's `hash` is of that problem's files
+as far as its pack's load reads them.
 Nothing watches the disk: whoever changes a pack calls `reload`. Progress, history and stars are
 kept for a problem that disappears.
+
+### Start-up
+
+The server loads the catalog before it answers, and the plan's budget for a cold start of the app,
+to the problem list on screen, is 1.5 s. Release builds, medians, on a 2015 desktop (i7-6700, SATA
+SSD), with a new data directory; a second start differs by under 60 ms. "Every case" is the load
+before bundled packs were read as an index:
+
+| Problems | `serve` until it answers: every case | index | App until the list shows: every case | index |
+|---|---|---|---|---|
+| 152 (the bundled packs) | 901 ms | 106 ms | 1364 ms | 583 ms |
+| 300 | 1640 ms | 127 ms | 2116 ms | 578 ms |
+| 500 | | 164 ms | | |
+
+The 300 and 500 are the bundled problems and renamed copies of them.
+`tests/catalog_load_performance.rs` holds the load of 500 generated bundled problems under 250 ms in
+a release build (about 50 ms on that desktop; reading every case takes about 0.9 s), which CI runs.
 
 ### The wiki
 
@@ -162,7 +188,9 @@ video link, statement, hints, solution, starter code, the examples (the cases `m
 else the first three) and the [images](content.md#images) the Markdown shows. `Catalog::problem(slug)` returns the whole `pack::Problem`, with the reference
 solution, `check.py` and every case, for the judge. Both give `None` for an unknown slug, and both
 read the files at the time of the call (the catalog keeps no problem text in memory), so an edit
-shows before the next reload, and a problem that no longer loads is `CatalogError::Unloadable`.
+shows before the next reload, and a problem that does not load (its files changed, or it is a
+bundled one with something wrong that the [index load](#what-loads) does not read) is
+`CatalogError::Unloadable`.
 
 ### A new problem
 

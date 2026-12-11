@@ -85,11 +85,6 @@ def large(rng):
     yield [connected(rng, 100, 1500)]
 
 
-def expected(args, returned, after):
-    """The graph itself, as check.py's expected() derives it."""
-    return args[0]
-
-
 # A second solution of our own: every node first, then every list of neighbours.
 ALTERNATIVE = """
 class Solution:
