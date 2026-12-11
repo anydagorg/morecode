@@ -305,10 +305,54 @@ def write_manifests(version: str, directory: Path) -> list[Path]:
 
 # The GitHub Release
 
+INSTALL_GUIDE = "https://github.com/anydagorg/morecode#install"
+IMAGE = "ghcr.io/anydagorg/morecode"
+
+
+def install_notes(version: str) -> str:
+    """The "Install" block under the notes of every GitHub Release, nightlies included: which file to
+    take, the one line that installs it, and the README's "Install" section. The one template that
+    all of them come from, so they do not drift apart. The file names are `packages`'."""
+    appimage, deb, arm_appimage, arm_deb = (
+        f"MoreCode-{version}-{end}" for ends in MANIFESTS.values() for end in ends
+    )
+    # A nightly has no Docker image, as RELEASING.md says.
+    docker = "" if NIGHTLY.fullmatch(version) else f"""
+**Docker**, in a browser and with no desktop app:
+
+```sh
+docker run -p 127.0.0.1:4400:4400 -v morecode:/data {IMAGE}:{version}
+```
+"""
+    return f"""## Install
+
+**Ubuntu, Debian and other systems with `apt`** (the one to take on Ubuntu 24.04 and later): download
+`{deb}` (`{arm_deb}` on arm64) and run
+
+```sh
+sudo apt install ./{deb}
+```
+
+**Any other Linux:** download `{appimage}` (`{arm_appimage}` on arm64) and run
+
+```sh
+chmod +x {appimage} && ./{appimage}
+```
+
+If it says `Cannot mount AppImage`, install `fuse3`, or run it with `--appimage-extract-and-run`.
+The `morecode` command from an AppImage, and the command without FUSE, are in the guide below.
+{docker}
+`SHA256SUMS` checks the downloads: `sha256sum -c SHA256SUMS --ignore-missing`. MoreCode 0.1.x has no
+updater: install this version by hand once, and from then on the app updates itself.
+
+[Install guide: the `morecode` command, no FUSE and updates]({INSTALL_GUIDE})
+"""
+
 
 def create_release(version: str, directory: Path, notes: str, command: list[str]) -> None:
     """Checksums the version's packages in `directory`, writes their manifests, and runs `command`,
-    a `gh release create` still without its notes and files."""
+    a `gh release create` still without its notes and files. The notes are `notes`, then the
+    install block."""
     assets = packages(version, directory)
     sums = directory / "SHA256SUMS"
     lines = [f"{digest(asset, 'sha256').hex()}  {asset.name}\n" for asset in assets]
@@ -317,7 +361,7 @@ def create_release(version: str, directory: Path, notes: str, command: list[str]
 
     with tempfile.TemporaryDirectory() as temporary:
         file = Path(temporary) / "notes.md"
-        file.write_text(notes, encoding="utf-8")
+        file.write_text(f"{notes}\n{install_notes(version)}", encoding="utf-8")
         command = [*command, "--notes-file", str(file)]
         command += [str(asset) for asset in [*assets, sums, *manifests]]
         gh(command)

@@ -24,8 +24,9 @@ desktop`, into `desktop/out/`):
 - [ ] A problem set shows its progress, and a list of your own can be made.
 - [ ] A wiki page opens from a problem.
 - [ ] A design problem can be submitted and is Accepted.
-- [ ] For 0.2.0, the notes start by telling 0.1.x users to install it by hand once, as 0.1.x has no
-      updater.
+- [ ] For 0.2.0, the install block of the notes tells 0.1.x users to install it by hand once, as
+      0.1.x has no updater (the template says so; read it on the draft's page after the tag).
+- [ ] The README's "Install" section still matches the packages (names, commands, the FUSE fallback).
 
 ## The steps
 
@@ -65,8 +66,13 @@ desktop`, into `desktop/out/`):
 2. pushes `ghcr.io/anydagorg/morecode:X.Y.Z` (both architectures), and `latest`;
 3. creates the GitHub Release: the two AppImages, the two .debs, `SHA256SUMS` (of those four) and
    the update manifests `latest-linux.yml` (x86_64) and `latest-linux-arm64.yml`, with the version's
-   section of `CHANGELOG.md` as its notes. The app's updater reads the manifests
-   ([updates.md](architecture/updates.md#release-assets-and-manifests)).
+   section of `CHANGELOG.md` as its notes, and under it an **Install** block: which file to take,
+   its one-line install, the FUSE fallback and a link to the README's
+   [Install](../README.md#install). The block is one template, `install_notes` in
+   `scripts/release.py`, for every release, release candidate and nightly (a nightly's has no Docker
+   line), so the notes cannot drift from the packages' names; the README's section is written by hand,
+   and a test of the template fails when the README loses the commands it relies on. The app's updater
+   reads the manifests ([updates.md](architecture/updates.md#release-assets-and-manifests)).
 
 A version with a `-` (`1.2.3-rc.1`) goes through the same steps, becomes a GitHub pre-release and
 does not move `latest`.
@@ -98,7 +104,8 @@ has commits that the newest nightly does not, and publishes the packages as a Gi
 the app's Nightly channel ([updates.md](architecture/updates.md#nightly-builds)). Nobody cuts it, and
 **a nightly is not a release**:
 
-- no section of `CHANGELOG.md`: its notes are the commit subjects since the previous nightly;
+- no section of `CHANGELOG.md`: its notes are the commit subjects since the previous nightly, then
+  the same Install block as a release's;
 - no Docker image, and neither Docker's `latest` nor GitHub's "latest release" moves;
 - its tag has no `v` (`0.2.0-nightly.20261211`, then `.2`, `.3` for more of the same day), so the
   rule that makes `v*` tags immutable does not hold it;
