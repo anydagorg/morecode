@@ -32,6 +32,7 @@ The main process and one small preload, and the page has no Node. `src/main.ts` 
 | `updates/state.ts` | the updater's state machine, `apply(machine, event)` |
 | `updates/updater.ts` | the updater: the checks and their timers, electron-updater, Restart to update |
 | `updates/appimage.ts` | an AppImage update: the new file in the old one's place, and the `morecode` link |
+| `updates/deb.ts` | a .deb update: its sha512 checked again, then one `apt-get` through `pkexec` |
 
 Only one app runs per Electron profile; a second launch brings the first one's window forward.
 
@@ -247,6 +248,28 @@ claude mcp add --scope user morecode -- morecode mcp
 
 A client that does not have your `PATH` takes the full path, `/usr/bin/morecode` or
 `/home/<you>/.local/bin/morecode`.
+
+### How the .deb updates
+
+The app updates itself from 0.2.0 on ([updates.md](updates.md)). An install from the .deb is
+recognised by its resources in `/opt/MoreCode/resources`, `dpkg-query -W morecode-desktop` naming
+the running version, and `/usr/bin/pkexec`; without `pkexec` the Settings say updates are
+unavailable. The new .deb downloads in the background, as the AppImage does. **Restart to update**
+then:
+
+1. copies it into a new folder of `$TMPDIR` (`/tmp`) that only you can write, and checks its sha512
+   against the release's manifest once more;
+2. runs `pkexec --disable-internal-agent /usr/bin/apt-get install -y <that copy>`, once. The system's
+   password dialog names `/usr/bin/apt-get`, not MoreCode: there is no polkit policy of ours.
+   `apt-get` also installs a dependency that the new version added;
+3. on success, quits as any quit does (stopping the server it started) and starts
+   `/opt/MoreCode/morecode-desktop` again, now the new version.
+
+Cancelling the dialog changes nothing: the app goes on, and **Restart to update** stays. When the
+dialog cannot be shown (no polkit agent, or you may not administer the machine) or `apt-get` fails,
+the button shows why, and the release page has the .deb to install by hand
+(`sudo apt install ./MoreCode-*.deb`). Run as root, as in a container, the app calls `apt-get`
+itself.
 
 **How the AppImage does it.** Its runtime leaves the name it was run by in `$ARGV0`.
 [`appimage-launcher.sh`](../../desktop/packaging/appimage-launcher.sh) stands where AppRun expects the

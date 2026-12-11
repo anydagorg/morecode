@@ -17,8 +17,8 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
-import type { AppUpdater, CancellationToken, ProgressInfo } from "electron-updater";
+import { basename, dirname, join } from "node:path";
+import type { AppUpdater, CancellationToken, ProgressInfo, UpdateInfo } from "electron-updater";
 import type { AppAdapter } from "electron-updater/out/AppAdapter.js";
 import type { CheckResult, RestartResult, UpdateSettings, UpdateState } from "../bridge.ts";
 import type { UpdatesPort } from "./port.ts";
@@ -202,6 +202,29 @@ export function prepare<T extends AppUpdater>(engine: T, http: unknown): T {
   return engine;
 }
 
+/** A downloaded update, whose sha512 electron-updater has matched against the manifest. */
+export interface Downloaded {
+  readonly file: string;
+  readonly version: string;
+  /** The release's tag. */
+  readonly tag: string;
+  /** The manifest's sha512 of the file, base64: the .deb's install checks it again. */
+  readonly sha512: string;
+}
+
+/** The manifest's sha512 of a file that electron-updater downloaded, or null. */
+export function sha512For(info: UpdateInfo, file: string): string | null {
+  const name = basename(file);
+  const entry = info.files.find((each) => {
+    try {
+      return basename(decodeURIComponent(new URL(each.url, "http://feed/").pathname)) === name;
+    } catch {
+      return false;
+    }
+  });
+  return entry?.sha512 ?? null;
+}
+
 /** What `install` did with a downloaded update. */
 export type InstallOutcome =
   | { readonly outcome: "relaunch" }
@@ -228,8 +251,8 @@ export interface Options {
   readonly fetch: (url: string, init: RequestInit) => Promise<Response>;
   /** Whether a run is going or queued. */
   readonly busy: () => Promise<boolean>;
-  /** Installs the downloaded file, and on success has the app relaunch on it. */
-  readonly install: (file: string, version: string) => Promise<InstallOutcome>;
+  /** Installs the downloaded update, and on success has the app relaunch on it. */
+  readonly install: (update: Downloaded) => Promise<InstallOutcome>;
   readonly now?: () => Date;
 }
 
@@ -251,8 +274,8 @@ export class Updater implements UpdatesPort {
    */
   #downloaded: Promise<void> = Promise.resolve();
   #checking: Promise<CheckResult> | null = null;
-  /** The downloaded file, once `ready`. */
-  #file: string | null = null;
+  /** The downloaded update, once `ready`. */
+  #ready: Downloaded | null = null;
   #timers: NodeJS.Timeout[] = [];
 
   constructor(options: Options) {
@@ -321,8 +344,8 @@ export class Updater implements UpdatesPort {
 
   async restart(): Promise<RestartResult> {
     const state = this.#machine.state;
-    const file = this.#file;
-    if (state.kind !== "ready" || file === null) {
+    const update = this.#ready;
+    if (state.kind !== "ready" || update === null) {
       return { ok: false, reason: "failed", message: "No update is ready to install" };
     }
     if (await this.#options.busy()) {
@@ -336,7 +359,7 @@ export class Updater implements UpdatesPort {
     this.#emit({ type: "restart" });
     let done: InstallOutcome;
     try {
-      done = await this.#options.install(file, state.version);
+      done = await this.#options.install(update);
     } catch (error) {
       done = { outcome: "failed", message: firstLine(error) };
     }
@@ -390,7 +413,7 @@ export class Updater implements UpdatesPort {
     const state = this.#machine.state;
     if (state === before) return;
     if (state.kind !== "ready" && state.kind !== "installing" && state.kind !== "error") {
-      this.#file = null;
+      this.#ready = null;
     }
     for (const listener of this.#listeners) listener(state);
   }
@@ -420,7 +443,7 @@ export class Updater implements UpdatesPort {
 
   /** Deletes a pending download, which no channel now offers or the toggle turned off. */
   #drop(): void {
-    this.#file = null;
+    this.#ready = null;
     rmSync(join(this.#options.cache, CACHE_NAME, "pending"), { recursive: true, force: true });
   }
 
@@ -491,7 +514,7 @@ export class Updater implements UpdatesPort {
         () => {},
       );
       this.#emit({ type: "download-started" });
-      void this.#follow(result.downloadPromise, generation);
+      void this.#follow(result.downloadPromise, generation, choice.tag, result.updateInfo);
       return answer();
     } catch (error) {
       if (!current()) return answer();
@@ -511,14 +534,21 @@ export class Updater implements UpdatesPort {
     return { ok: true, state: this.#machine.state };
   }
 
-  async #follow(download: Promise<unknown[]>, generation: number): Promise<void> {
+  async #follow(
+    download: Promise<unknown[]>,
+    generation: number,
+    tag: string,
+    info: UpdateInfo,
+  ): Promise<void> {
     const current = () => generation === this.#generation;
     try {
       const [file] = await download;
       if (!current()) return;
       this.#download = null;
       if (typeof file !== "string") throw new Error("electron-updater gave no file");
-      this.#file = file;
+      const sha512 = sha512For(info, file);
+      if (sha512 === null) throw new Error(`the manifest gives no sha512 for ${basename(file)}`);
+      this.#ready = { file, version: info.version, tag, sha512 };
       this.#emit({ type: "downloaded" });
     } catch (error) {
       if (!current()) return;

@@ -102,7 +102,7 @@ function rig(
       ),
     fetch: (url, init) => fetch(url, init),
     busy: async () => busy,
-    install: async (file): Promise<InstallOutcome> => {
+    install: async ({ file }): Promise<InstallOutcome> => {
       installed.push(replaceAppImage(file, appImage, link));
       return { outcome: "relaunch" };
     },
