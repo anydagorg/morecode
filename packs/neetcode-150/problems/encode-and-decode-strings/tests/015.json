@@ -1,0 +1,1 @@
+{"args": [["line\nbreak", "tab\there", "\r\n", "\u0000"]], "expected": ["line\nbreak", "tab\there", "\r\n", "\u0000"]}

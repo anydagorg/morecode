@@ -10,6 +10,7 @@ problems = [
   "group-anagrams",
   "top-k-frequent-elements",
   "product-of-array-except-self",
+  "encode-and-decode-strings",
   "longest-consecutive-sequence",
 ]
 
@@ -50,6 +51,7 @@ problems = [
   "merge-two-sorted-lists",
   "reorder-list",
   "remove-nth-node-from-end-of-list",
+  "linked-list-cycle",
   "merge-k-sorted-lists",
 ]
 
@@ -60,17 +62,27 @@ problems = [
   "maximum-depth-of-binary-tree",
   "same-tree",
   "subtree-of-another-tree",
+  "lowest-common-ancestor-of-a-binary-search-tree",
   "binary-tree-level-order-traversal",
   "validate-binary-search-tree",
   "kth-smallest-element-in-a-bst",
   "construct-binary-tree-from-preorder-and-inorder-traversal",
   "binary-tree-maximum-path-sum",
+  "serialize-and-deserialize-binary-tree",
 ]
 
 [[sections]]
 title = "Tries"
 problems = [
+  "implement-trie-prefix-tree",
+  "design-add-and-search-words-data-structure",
   "word-search-ii",
+]
+
+[[sections]]
+title = "Heap / Priority Queue"
+problems = [
+  "find-median-from-data-stream",
 ]
 
 [[sections]]
@@ -101,6 +113,7 @@ problems = [
 title = "Graphs"
 problems = [
   "number-of-islands",
+  "clone-graph",
   "pacific-atlantic-water-flow",
   "course-schedule",
   "number-of-connected-components-in-an-undirected-graph",

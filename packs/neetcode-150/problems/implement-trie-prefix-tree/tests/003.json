@@ -1,0 +1,1 @@
+{"args": [[["insert", "cat"], ["insert", "car"], ["startsWith", "ca"], ["search", "cab"], ["search", "cars"]]], "expected": [null, null, true, false, false]}

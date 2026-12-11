@@ -1,0 +1,1 @@
+{"args": [[["insert", "river"], ["search", "river"], ["search", "riv"], ["startsWith", "riv"], ["insert", "riv"], ["search", "riv"]]], "expected": [null, true, false, true, null, true]}

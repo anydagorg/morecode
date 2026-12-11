@@ -1,0 +1,1 @@
+{"args": [[["addWord", "lamp"], ["addWord", "limp"], ["search", "lamp"], ["search", "l.mp"], ["search", "lam"], ["search", ".a.p"]]], "expected": [null, null, true, true, false, true]}
