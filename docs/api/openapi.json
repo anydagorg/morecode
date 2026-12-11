@@ -3,7 +3,7 @@
   "info": {
     "title": "MoreCode API",
     "description": "The one door into MoreCode: the UI, the CLI and the MCP server all use it. Every request needs the per-launch token, as `Authorization: Bearer <token>` (it is in `server.json` in the data directory) or as the cookie the browser gets from `/?token=<token>`. Every error is `{ code, message }`.",
-    "version": "0.1.0"
+    "version": "0.1.1"
   },
   "paths": {
     "/api/drafts/{slug}": {
