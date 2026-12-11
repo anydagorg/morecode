@@ -6,7 +6,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import {
   type ClientRequest,
   createServer,
@@ -52,6 +52,8 @@ export interface ReleaseOptions {
   readonly damaged?: boolean;
   /** Leave the manifests out, as 0.1.x releases have none. */
   readonly noManifests?: boolean;
+  /** A folder of built packages (scripts/update-smoke.sh): those in it are served as they are. */
+  readonly from?: string;
 }
 
 export interface FakeFeed {
@@ -111,6 +113,11 @@ export async function fakeFeed(dir: string): Promise<FakeFeed> {
       const folder = join(dir, tag);
       mkdirSync(folder, { recursive: true });
       for (const name of PACKAGES(version)) {
+        const built = options.from && join(options.from, name);
+        if (built && existsSync(built)) {
+          copyFileSync(built, join(folder, name));
+          continue;
+        }
         const head = name.endsWith(".AppImage") ? `#!/bin/sh\necho ${version}\n` : "";
         writeFileSync(join(folder, name), Buffer.concat([Buffer.from(head), randomBytes(65_536)]), {
           mode: 0o755,

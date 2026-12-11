@@ -198,15 +198,30 @@ rc until the release, then takes the next minor's nightlies. That is what the rc
    any quit does, and the new file starts **after** that, once this app has released its
    single-instance lock. electron-updater's own `quitAndInstall(…, true)` starts the new file
    before it quits, and that would race the lock: the new app would see this one, hand over and
-   exit. So the shell installs without electron-updater's relaunch, and relaunches itself from
-   `will-quit` (`app.relaunch({ execPath: <new file> })`, with the same arguments). If the old
+   exit. So the shell installs without electron-updater's relaunch, and starts the new file itself
+   from `will-quit` ([how](#starting-the-new-version)), with the same arguments. If the old
    name held a version (`MoreCode-0.2.0-x86_64.AppImage`), the new file takes the new name and the
    old one is removed. The new file is copied beside the old one and renamed into place, so no one
    sees half a file; the running app keeps the old inode. The shell then also points
    `~/.local/bin/morecode` at the new file, when that is a link to the old one
    ([the CLI link](desktop.md#from-a-terminal-and-an-mcp-client)), and leaves any other file alone.
-3. **.deb:** see [below](#the-deb-and-pkexec). On success the app relaunches (`app.relaunch()`, then
-   the usual quit).
+3. **.deb:** see [below](#the-deb-and-pkexec). On success the app quits as above, and starts
+   `/opt/MoreCode/morecode-desktop` again.
+
+### Starting the new version
+
+Not with Electron's `app.relaunch`, which the packaged apps showed to be wrong
+([#237](https://github.com/anydagorg/morecode/issues/237)): on Linux its relauncher process sets
+`no_new_privs`, and the new app inherits it. A setuid program then gets nothing from its bit, so
+the new AppImage could not mount itself (the setuid `fusermount`) and the app closed for good, and a
+new .deb app could not ask for its next update (the setuid `pkexec`).
+
+`updates/relaunch.ts` starts it from the app's own process instead, in `will-quit` once the server
+is stopped and the lock released: a detached `/bin/bash` that waits for the app's pid to end (at most
+10 s), then `exec`s the new file with `process.argv.slice(1)`, the arguments this app had, and the
+environment it has, but none of its file descriptors (a debugging port it listens on, or the
+AppImage's keepalive pipe, would be held by the new app). The program and its arguments are
+positional parameters of the script and are never parsed by a shell. The update smoke test checks that what comes back has `NoNewPrivs: 0`.
 
 A server that the CLI, MCP or a person started keeps running the old version until it stops. The
 app uses it, as it uses any server it finds ([desktop.md](desktop.md#the-server)), so the page it
@@ -232,8 +247,8 @@ dialog waits for the user. The copy is removed afterwards, whatever the outcome;
 download stays in its cache.
 
 `apt-get` installs the missing dependencies that `dpkg -i` would leave broken. The new files
-replace the running ones, which keep their old inodes, so the app goes on until it relaunches:
-`app.relaunch()` from `will-quit`, on the same `/opt/MoreCode/morecode-desktop`, after the usual
+replace the running ones, which keep their old inodes, so the app goes on until it starts again
+([how](#starting-the-new-version)) on the same `/opt/MoreCode/morecode-desktop`, after the usual
 quit stopped the server it started. Run as root (a container), it calls `apt-get` directly, and its
 126 or 127 are `apt-get`'s failures, not a cancel.
 
@@ -472,12 +487,14 @@ CI job that talks to GitHub for updates.
   that a handler refuses another frame and a malformed argument.
 - **UI (Vitest):** the button in each state with a fake bridge, none without one; the Settings
   section, its toggle and channel; neither in the mock API.
-- **The update smoke test** (`desktop/scripts/update-smoke.mjs`, in `package.yml` after
-  `package-smoke.sh`, in the same offline container): the built AppImage is served by the fake feed
-  as version `99.0.0`. The app is started with `MORECODE_UPDATE_FEED` set, shows **Restart to
-  update**, and after the click its file is replaced and it starts again. The `morecode` link
-  follows it. The .deb is installed, then updated the same way as root. A stand-in `pkexec` that
-  exits 126 leaves it running, unchanged, with one invocation.
+- **The update smoke test** (`desktop/scripts/update-smoke.sh` and `update-smoke.mjs`, in
+  `package.yml` after `package-smoke.sh`; [desktop.md](desktop.md#trying-the-updates)): the built
+  packages update themselves, in an offline container, to the same build as `99.0.0`, which the fake
+  feed serves with manifests from `release.py manifest`. The AppImage's file is replaced (new inode,
+  new name) and the `morecode` link follows it; the .deb, as a user and as root, is installed by
+  `apt-get`; and each comes back as `99.0.0` with its own server and the user's history. A stand-in
+  `pkexec` that exits 126 leaves the .deb app running, unchanged, with one invocation. With
+  `MORECODE_UPDATES=off` the feed sees no request.
 - `scripts/e2e.sh`, `npm run smoke` and `package-smoke.sh` set `MORECODE_UPDATES=off`. The e2e runs
   already have no network, and an extracted AppImage is `unsupported` anyway.
 - The `release.py` tests (`scripts/test_release.py`) cover `manifest`, the nightly version and the

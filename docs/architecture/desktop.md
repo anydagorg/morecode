@@ -33,6 +33,7 @@ The main process and one small preload, and the page has no Node. `src/main.ts` 
 | `updates/updater.ts` | the updater: the checks and their timers, electron-updater, Restart to update |
 | `updates/appimage.ts` | an AppImage update: the new file in the old one's place, and the `morecode` link |
 | `updates/deb.ts` | a .deb update: its sha512 checked again, then one `apt-get` through `pkexec` |
+| `updates/relaunch.ts` | starting the new version once the app has quit, [not with `app.relaunch`](updates.md#starting-the-new-version) |
 
 Only one app runs per Electron profile; a second launch brings the first one's window forward.
 
@@ -263,7 +264,8 @@ then:
    password dialog names `/usr/bin/apt-get`, not MoreCode: there is no polkit policy of ours.
    `apt-get` also installs a dependency that the new version added;
 3. on success, quits as any quit does (stopping the server it started) and starts
-   `/opt/MoreCode/morecode-desktop` again, now the new version.
+   `/opt/MoreCode/morecode-desktop` again, now the new version
+   ([how](updates.md#starting-the-new-version)).
 
 Cancelling the dialog changes nothing: the app goes on, and **Restart to update** stays. When the
 dialog cannot be shown (no polkit agent, or you may not administer the machine) or `apt-get` fails,
@@ -292,6 +294,44 @@ Two Sum, and it goes through the rest of the smoke test; the AppImage opens and 
 ([`cli-smoke.mjs`](../../desktop/scripts/cli-smoke.mjs)), and `apt remove` must leave no file of the
 .deb's. The container has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's
 own mount is tried there.
+
+### Trying the updates
+
+`desktop/scripts/update-smoke.sh` updates the real packages on a clean Ubuntu 24.04 container, on a
+virtual display, with no network once the packages are in it. It is `package-smoke.sh` for the
+updater ([updates.md](updates.md#tests-all-offline)):
+
+```sh
+npm run package --prefix desktop     # the current packages, if desktop/out has none
+desktop/scripts/update-smoke.sh      # builds the 99.0.0 ones, then runs the three cases below
+```
+
+It builds the same app again as version `99.0.0` into `desktop/out/99.0.0/`
+(`MORECODE_PACKAGE_VERSION`, with the binary the first build made), so what is installed is the
+real package and what it updates to is a real, newer one. Only the app's own version is bumped: the
+server inside it still reports the current one. The fake feed of the unit tests
+(`desktop/test/fake-feed.ts`) serves them as GitHub does, with manifests written by
+`release.py manifest`, and the app is pointed at it with `MORECODE_UPDATE_FEED`. Each case has a
+home of its own and starts the app as a person would, then drives its window over Chromium's
+debugging port: Playwright's launcher would not survive the app's restart.
+
+| Case | Runs as | Checks |
+|---|---|---|
+| `appimage` | the user | with `MORECODE_UPDATES=off` the feed sees no request. Then the AppImage, mounted through FUSE, solves Two Sum, shows **Restart to update**, and on the click: the old file is gone, the new one has another inode, the name of `99.0.0` and the served bytes, `~/.local/bin/morecode` points at it, and the app comes back on `99.0.0` with a new server from the new image |
+| `deb` | the user, with a stand-in `pkexec` | off, as above. A dismissed dialog (exit 126): one `pkexec` call with the `apt-get` command, the app and its server still running, `dpkg-query` unchanged, **Restart to update** still there. Then a granted one, which runs the command through `sudo -n` (allowed only for `/usr/bin/apt-get`): installed, and the app comes back on `99.0.0` |
+| `deb-root` | root | `apt-get` runs with no `pkexec` (the stand-in is never called), installed, back on `99.0.0` |
+
+What comes back is the same in each: the new version in the bridge, a new server that answers and
+judges, the solved problem in its history, `NoNewPrivs: 0` (see
+[starting the new version](updates.md#starting-the-new-version)), and, after its own first check, `idle` with the
+feed asked again and nothing offered.
+
+The AppImage is **mounted**, not extracted, as on a user's machine, so the container gets
+`/dev/fuse` and `SYS_ADMIN`; the script stops without `/dev/fuse`. `pkexec` is a script of the
+container's, since a container has no polkit and no password dialog, which is what this cannot try
+(the dialog is tried by hand on a desktop, [the .deb issue](https://github.com/anydagorg/morecode/issues/219)).
+Like the others, it needs packages built on the oldest distribution they are for (Ubuntu 22.04
+runs them in CI).
 
 ## The Docker image
 
@@ -344,7 +384,8 @@ hostile corpus inside it. Both also take `CONTAINER_ENGINE=podman`.
 
 [`package.yml`](../../.github/workflows/package.yml) runs on pull requests that touch packaging or
 the sandbox, on `release/*` and `hotfix/*`, and on `v*` tags; it is not a required check. For x86_64
-and aarch64 it builds and tries both packages (kept as artifacts for 14 days) and the image. Only a
+and aarch64 it builds and tries both packages, and [updates them](#trying-the-updates) (kept as
+artifacts for 14 days), and builds the image. Only a
 `v*` tag pushes images: `ghcr.io/anydagorg/morecode:<version>` for both architectures, and `latest`
 unless the version is a pre-release. The tag then creates the GitHub Release with the packages and
 their checksums ([releasing](../RELEASING.md)).
