@@ -16,7 +16,8 @@ use super::{Ending, Job, Limits, Sandbox};
 pub enum Layer {
     /// Namespaces and a read-only filesystem with `/box` the only writable path.
     Bubblewrap,
-    /// Memory, task and CPU limits, and the counters, from a delegated cgroup v2 scope.
+    /// Memory and task limits, the counters and, where `cpu` is delegated, one core, from a
+    /// delegated cgroup v2 scope.
     Cgroup,
     /// CPU seconds, file size and no core dumps.
     Rlimits,
@@ -48,6 +49,8 @@ pub struct LayerStatus {
     pub layer: Layer,
     pub available: bool,
     pub detail: String,
+    /// What an available layer goes without here, named in the sandbox's mode too.
+    pub lacks: Option<&'static str>,
 }
 
 /// How well the sandbox isolates, from the layers that work.
@@ -95,6 +98,7 @@ impl Detection {
             if status.layer == layer && status.available {
                 status.available = false;
                 status.detail = "turned off for this sandbox".into();
+                status.lacks = None;
             }
         }
     }
@@ -113,7 +117,11 @@ impl fmt::Display for Detection {
                  (files, other processes' environments) and reach local sockets"
             }
         };
-        writeln!(f, "sandbox: {level}")?;
+        write!(f, "sandbox: {level}")?;
+        for lacks in self.layers.iter().filter_map(|status| status.lacks) {
+            write!(f, "; {lacks}")?;
+        }
+        writeln!(f)?;
         for status in &self.layers {
             let mark = if status.available { "yes" } else { "no " };
             writeln!(f, "  {:<13} {mark}  {}", status.layer.name(), status.detail)?;
@@ -156,14 +164,10 @@ pub(super) fn detect() -> Sandbox {
                 systemd: Some(systemd.clone()),
                 ..rlimits_only.clone()
             };
-            match smoke(&alone) {
-                Ok(()) => {
+            match smoke_cgroup(&alone) {
+                Ok(cpu) => {
                     sandbox.systemd = Some(systemd);
-                    status(
-                        Layer::Cgroup,
-                        true,
-                        "systemd-run --user scope with cpu, memory and pids delegated".into(),
-                    )
+                    cgroup_status(cpu)
                 }
                 Err(said) => status(Layer::Cgroup, false, format!("the scope failed: {said}")),
             }
@@ -232,6 +236,23 @@ fn status(layer: Layer, available: bool, detail: String) -> LayerStatus {
         layer,
         available,
         detail,
+        lacks: None,
+    }
+}
+
+/// The working cgroup layer, with or without the `cpu` controller.
+fn cgroup_status(cpu: bool) -> LayerStatus {
+    if cpu {
+        let detail = "systemd-run --user scope with cpu, memory and pids delegated";
+        return status(Layer::Cgroup, true, detail.into());
+    }
+    let detail = "systemd-run --user scope with memory and pids delegated, but not cpu";
+    LayerStatus {
+        lacks: Some(
+            "no cpu controller, so the cgroup does not hold a run to one core (its CPU time is \
+             still limited)",
+        ),
+        ..status(Layer::Cgroup, true, detail.into())
     }
 }
 
@@ -255,7 +276,19 @@ fn systemd() -> Result<Systemd, String> {
 
 /// Runs a trivial job through `sandbox`; the error is what went wrong, in a line.
 fn smoke(sandbox: &Sandbox) -> Result<(), String> {
-    smoke_with(sandbox, "exit 0")
+    smoke_with(sandbox, "exit 0").map(drop)
+}
+
+/// Runs a job through the cgroup layer that reads the controllers of the cgroup it is in: whether
+/// `cpu` is one of them.
+fn smoke_cgroup(sandbox: &Sandbox) -> Result<bool, String> {
+    let said = smoke_with(
+        sandbox,
+        r#"read -r own < /proc/self/cgroup &&
+           read -r controllers < "/sys/fs/cgroup${own#0::}/cgroup.controllers" &&
+           echo "$controllers""#,
+    )?;
+    Ok(said.split_whitespace().any(|c| c == "cpu"))
 }
 
 /// Runs a job that succeeds only if neither its real nor its effective uid is root.
@@ -268,9 +301,11 @@ fn smoke_uid(sandbox: &Sandbox) -> Result<(), String> {
            done
            exit 1"#,
     )
+    .map(drop)
 }
 
-fn smoke_with(sandbox: &Sandbox, script: &str) -> Result<(), String> {
+/// Runs `script` through `sandbox`; what it printed, when it succeeds.
+fn smoke_with(sandbox: &Sandbox, script: &str) -> Result<String, String> {
     let limits = Limits {
         memory: 64 << 20,
         cpu_time: Duration::from_secs(2),
@@ -279,7 +314,9 @@ fn smoke_with(sandbox: &Sandbox, script: &str) -> Result<(), String> {
     };
     let job = Job::new("/bin/sh").args(["-c", script]).limits(limits);
     match sandbox.run(&job) {
-        Ok(outcome) if outcome.ending == Ending::Exited(0) => Ok(()),
+        Ok(outcome) if outcome.ending == Ending::Exited(0) => {
+            Ok(String::from_utf8_lossy(&outcome.stdout.bytes).into_owned())
+        }
         Ok(outcome) => {
             let said = String::from_utf8_lossy(&outcome.stderr.bytes);
             Err(format!("{:?}: {}", outcome.ending, first_line(&said)))
@@ -310,4 +347,45 @@ fn userns_reason(said: &str) -> String {
         "bubblewrap failed"
     };
     format!("{setting}: {said}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn detection(cpu: bool) -> Detection {
+        Detection {
+            layers: vec![
+                status(Layer::Bubblewrap, true, "bubblewrap".into()),
+                cgroup_status(cpu),
+                status(Layer::Rlimits, true, "rlimits".into()),
+                status(Layer::SeparateUid, false, "not in a container".into()),
+            ],
+        }
+    }
+
+    #[test]
+    fn a_missing_cpu_controller_is_named_in_the_mode_and_the_layer() {
+        let without = detection(false);
+        assert_eq!(without.level(), Level::Full);
+        let report = without.to_string();
+        let mode = report.lines().next().unwrap();
+        assert!(
+            mode.starts_with("sandbox: full; no cpu controller"),
+            "{mode}"
+        );
+        let layer = &without.layer(Layer::Cgroup).detail;
+        assert!(layer.ends_with("but not cpu"), "{layer}");
+
+        let with = detection(true).to_string();
+        assert_eq!(with.lines().next(), Some("sandbox: full"));
+    }
+
+    #[test]
+    fn a_layer_turned_off_lacks_nothing() {
+        let mut detection = detection(false);
+        detection.disable(Layer::Cgroup);
+        let report = detection.to_string();
+        assert!(!report.contains("cpu controller"), "{report}");
+    }
 }
