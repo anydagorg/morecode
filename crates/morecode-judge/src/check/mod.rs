@@ -6,12 +6,15 @@
 //!
 //! Values are compared as canonical JSON (see [`Value::encode`](crate::pack::Value::encode)): the
 //! case must be in canonical form, as [`pack::load`](crate::pack::load) stores it, and so must the
-//! output. The `custom` checker runs the problem's `check.py` through a [`CheckRunner`], which
+//! output. A design problem's results are compared call by call, and the reason names the call
+//! that went wrong; a round trip's decoded value is compared with its argument. The `custom`
+//! checker runs the problem's `check.py` through a [`CheckRunner`], which
 //! decides how the process is isolated; nothing here runs user code. The rules are in
 //! `docs/architecture/judge.md`.
 
 mod compare;
 mod custom;
+mod design;
 
 use std::fmt;
 use std::io;
@@ -90,6 +93,10 @@ pub fn check(
 ) -> Result<Verdict, CheckError> {
     let expected = &case.expected;
     let output = observed.output;
+    if problem.meta.design.is_some() {
+        let reason = design::calls(&problem.meta, &case.args, expected, output);
+        return Ok(reason.map_or(Verdict::Pass, Verdict::Fail));
+    }
     let reason = match &problem.meta.checker {
         Checker::Exact => compare::exact(expected, output),
         Checker::Unordered => compare::unordered(expected, output),
@@ -115,6 +122,10 @@ pub fn check(
                 .ok_or_else(|| CheckError::Unjudgeable("the problem has no check.py".to_owned()))?;
             return custom::run(script, case, observed, runner);
         }
+    };
+    let reason = match problem.meta.round_trip {
+        Some(_) => design::round_trip(&problem.meta, reason),
+        None => reason,
     };
     Ok(reason.map_or(Verdict::Pass, Verdict::Fail))
 }

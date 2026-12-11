@@ -4,7 +4,7 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
@@ -39,10 +39,12 @@ impl Drop for Server {
 }
 
 fn start(home: &Path) -> Server {
-    let mut child = morecode(home, &["serve"])
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
+    start_with(&mut morecode(home, &["serve"]), home)
+}
+
+/// Starts `serve`, a `serve` command on `home`, and waits for it to be listening.
+fn start_with(serve: &mut Command, home: &Path) -> Server {
+    let mut child = serve.stdout(Stdio::piped()).spawn().unwrap();
     let mut line = String::new();
     BufReader::new(child.stdout.take().unwrap())
         .read_line(&mut line)
@@ -273,4 +275,73 @@ fn an_address_others_can_reach_needs_allow_remote() {
         .unwrap();
     failed(refused, "--allow-remote");
     assert_eq!(ServerInfo::read(tmp.path()).unwrap(), None);
+}
+
+/// A bundled pack of `count` problems, each a copy of Two Sum.
+fn generated_pack(packs: &Path, count: usize) {
+    let two_sum =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/starter/problems/two-sum");
+    let files: Vec<(PathBuf, Vec<u8>)> = ["", "tests"]
+        .into_iter()
+        .flat_map(|sub| std::fs::read_dir(two_sum.join(sub)).unwrap())
+        .map(|entry| entry.unwrap().path())
+        .filter(|path| path.is_file())
+        .map(|path| {
+            let name = path.strip_prefix(&two_sum).unwrap().to_owned();
+            (name, std::fs::read(path).unwrap())
+        })
+        .collect();
+    let slugs: Vec<String> = (0..count).map(|n| format!("problem-{n}")).collect();
+    for slug in &slugs {
+        let problem = packs.join("starter/problems").join(slug);
+        std::fs::create_dir_all(problem.join("tests")).unwrap();
+        for (name, bytes) in &files {
+            std::fs::write(problem.join(name), bytes).unwrap();
+        }
+    }
+    let manifest = format!(
+        "format = 1\nname = \"starter\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
+         problems = {slugs:?}\n"
+    );
+    std::fs::write(packs.join("starter/pack.toml"), manifest).unwrap();
+}
+
+#[test]
+fn a_run_sent_as_a_large_catalog_starts_does_not_wait_for_every_reference() {
+    if !has_runtime() {
+        return;
+    }
+    let tmp = TempDir::new().unwrap();
+    let packs = tmp.path().join("packs");
+    generated_pack(&packs, 500);
+    let home = tmp.path().join("home");
+    let server = start_with(
+        morecode(&home, &["serve"]).env("MORECODE_PACKS", &packs),
+        &home,
+    );
+    let health = answer(
+        &server.info,
+        "GET /api/health",
+        "",
+        Some(&server.info.token),
+    );
+    assert!(health.contains("\"problems\":500"), "{health}");
+
+    let body = r#"{"slug":"problem-250","code":"class Solution:\n    def twoSum(self, nums, target):\n        seen = {}\n        for i, x in enumerate(nums):\n            if target - x in seen:\n                return [seen[target - x], i]\n            seen[x] = i\n"}"#;
+    let sent = Instant::now();
+    let id = queue(&server.info, "/api/runs", body);
+    let events = answer(
+        &server.info,
+        &format!("GET /api/runs/{id}/events"),
+        "",
+        Some(&server.info.token),
+    );
+    let took = sent.elapsed();
+    assert!(events.contains("\"verdict\":\"accepted\""), "{events}");
+    // The promise is for a machine with nothing else to do, which CI says it is; elsewhere the
+    // bound is only far below the time 500 references take.
+    let strict = std::env::var_os("MORECODE_REQUIRE_TIME_BUDGETS").is_some_and(|v| !v.is_empty());
+    let budget = Duration::from_secs(if strict { 5 } else { 20 });
+    eprintln!("the first Run of a 500-problem catalog took {took:.1?}");
+    assert!(took < budget, "{took:?}");
 }

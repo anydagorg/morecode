@@ -10,7 +10,9 @@
 
 mod hash;
 mod locations;
+mod roadmap;
 mod scaffold;
+mod sets;
 mod wiki;
 
 use std::collections::BTreeMap;
@@ -20,11 +22,14 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use morecode_judge::pack::{self, Case, Checker, Limits, Signature};
+use morecode_judge::pack::{self, Case, Checker, Design, Limits, RoundTrip, Signature};
 
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status, WikiSummary};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
+pub use morecode_judge::pack::SetSection;
+pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, Tally, TopicView};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
+pub use sets::PackSet;
 
 use crate::store::{IndexProblem, Store, StoreError};
 
@@ -73,7 +78,12 @@ pub struct Example {
 pub struct ProblemDetail {
     /// The list's view of it, with the user's progress.
     pub summary: ProblemSummary,
+    /// The method; a design problem's constructor; a round trip's encoding method.
     pub signature: Signature,
+    /// A design problem's methods, which its cases call after the constructor.
+    pub design: Option<Design>,
+    /// A round trip's decoding method.
+    pub round_trip: Option<RoundTrip>,
     pub checker: Checker,
     pub limits: Limits,
     /// A link, shown with the title and never fetched.
@@ -115,6 +125,10 @@ pub enum CatalogError {
     #[error(transparent)]
     Store(#[from] StoreError),
 
+    /// No pack and none of the user's sets has this id.
+    #[error("there is no set `{0}`")]
+    UnknownSet(String),
+
     /// The problem's files changed after the catalog read them, and it no longer loads.
     #[error(
         "problem `{slug}` in {} no longer loads ({}); reload the catalog",
@@ -151,6 +165,9 @@ struct ReadPack {
     pages: Vec<wiki::ReadPage>,
     /// The `wiki:` links of the valid problems.
     links: Vec<wiki::ProblemLink>,
+    /// The valid sets, with every problem they name, known or not.
+    sets: Vec<pack::ProblemSet>,
+    roadmaps: Vec<pack::RoadmapFile>,
     diagnostics: Vec<pack::Diagnostic>,
 }
 
@@ -163,6 +180,8 @@ impl ReadPack {
             problems: Vec::new(),
             pages: Vec::new(),
             links: Vec::new(),
+            sets: Vec::new(),
+            roadmaps: Vec::new(),
             diagnostics: Vec::new(),
         };
         match pack::load_partial(&read.dir) {
@@ -175,6 +194,8 @@ impl ReadPack {
                     .map(|problem| index_row(&read.dir, &read.name, problem))
                     .collect();
                 read.pages = pack.wiki.into_iter().map(Into::into).collect();
+                read.sets = pack.sets;
+                read.roadmaps = pack.roadmaps;
                 read.diagnostics = diagnostics;
             }
             Err(diagnostics) => read.diagnostics = diagnostics,
@@ -227,6 +248,10 @@ pub struct Catalog {
     /// Every listed slug, and where it comes from.
     slugs: BTreeMap<String, Origin>,
     wiki: wiki::Wiki,
+    /// The packs' sets, resolved against `slugs`.
+    sets: Vec<PackSet>,
+    /// The listed roadmaps, in the order their packs were loaded.
+    roadmaps: Vec<roadmap::Listed>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -238,6 +263,8 @@ impl Catalog {
             packs: Vec::new(),
             slugs: BTreeMap::new(),
             wiki: wiki::Wiki::default(),
+            sets: Vec::new(),
+            roadmaps: Vec::new(),
             diagnostics: Vec::new(),
         };
         catalog.reload(store)?;
@@ -274,7 +301,8 @@ impl Catalog {
         let mut slugs = BTreeMap::new();
         let mut taken_by: BTreeMap<&str, &str> = BTreeMap::new();
         let mut rows = Vec::new();
-        let mut sources = Vec::new();
+        let mut kept = Vec::new();
+        let mut roadmaps = Vec::new();
         for pack in &packs {
             let mut report = |path: PathBuf, reason: String| {
                 diagnostics.push(Diagnostic {
@@ -294,15 +322,11 @@ impl Catalog {
                 );
                 continue;
             }
-            sources.push(wiki::Source {
-                dir: &pack.dir,
-                pack: &pack.name,
-                pages: &pack.pages,
-                links: &pack.links,
-            });
+            kept.push(pack);
             for found in &pack.diagnostics {
                 report(found.path.clone(), found.reason.clone());
             }
+            roadmap::list(&mut roadmaps, &pack.name, &pack.roadmaps, &mut report);
             for (position, problem) in (0..).zip(&pack.problems) {
                 if let Some(owner) = taken_by.get(problem.slug.as_str()) {
                     report(
@@ -333,10 +357,29 @@ impl Catalog {
             store.replace_index(&rows)?;
         }
         // References are resolved now that every pack has said what it has.
+        let sources: Vec<wiki::Source<'_>> = kept
+            .iter()
+            .map(|pack| wiki::Source {
+                dir: &pack.dir,
+                pack: &pack.name,
+                pages: &pack.pages,
+                links: &pack.links,
+            })
+            .collect();
         let (wiki, found) = wiki::Wiki::gather(&sources, &slugs);
         diagnostics.extend(found);
         // Pack by pack, as they were loaded; what is not about one pack comes first.
         diagnostics.sort_by_key(|found| packs.iter().position(|pack| pack.dir == found.pack_dir));
+        // After the sort: what is wrong with the sets comes last.
+        let sets = sets::resolve(
+            kept.into_iter().map(|pack| sets::Source {
+                dir: &pack.dir,
+                pack: &pack.name,
+                sets: &pack.sets,
+            }),
+            |slug| slugs.contains_key(slug),
+            &mut diagnostics,
+        );
         let pages = wiki.summaries();
         if store.search_wiki(None)? != pages {
             store.replace_wiki_index(&pages)?;
@@ -347,6 +390,8 @@ impl Catalog {
         self.packs = packs;
         self.slugs = slugs;
         self.wiki = wiki;
+        self.sets = sets;
+        self.roadmaps = roadmaps;
         self.diagnostics = diagnostics;
         Ok(Reload {
             read,
@@ -354,7 +399,8 @@ impl Catalog {
         })
     }
 
-    /// Everything the last load left out, pack by pack in the order they were loaded.
+    /// Everything the last load left out: pack by pack in the order they were loaded, then what
+    /// was wrong with their sets.
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
     }
@@ -384,13 +430,31 @@ impl Catalog {
         self.slugs.is_empty()
     }
 
-    /// The problems that pass `query`, with the user's progress on each.
+    /// The sets the packs ship, in the order their packs loaded, then by id.
+    pub fn pack_sets(&self) -> &[PackSet] {
+        &self.sets
+    }
+
+    /// The pack's set `id`; `None` when no pack has it.
+    pub fn pack_set(&self, id: &str) -> Option<&PackSet> {
+        self.sets.iter().find(|set| set.id == id)
+    }
+
+    /// The problems that pass `query`, with the user's progress on each. A `set` filter names a
+    /// pack's set or one of the user's.
     pub fn search(
         &self,
         store: &Store,
         query: &SearchQuery,
-    ) -> Result<Vec<ProblemSummary>, StoreError> {
-        store.search_problems(query)
+    ) -> Result<Vec<ProblemSummary>, CatalogError> {
+        let within = match &query.set {
+            Some(id) => Some(
+                crate::sets::slugs(self, store, id)?
+                    .ok_or_else(|| CatalogError::UnknownSet(id.clone()))?,
+            ),
+            None => None,
+        };
+        Ok(store.search_problems(query, within.as_deref())?)
     }
 
     /// The wiki pages whose name passes `text`, by the rules of [`SearchQuery::text`], in the
@@ -416,7 +480,7 @@ impl Catalog {
             BTreeMap::new()
         } else {
             store
-                .search_problems(&SearchQuery::default())?
+                .search_problems(&SearchQuery::default(), None)?
                 .into_iter()
                 .map(|problem| (problem.slug.clone(), problem))
                 .collect()
@@ -493,6 +557,8 @@ impl Catalog {
                 best_runtime_ns,
             },
             signature: problem.meta.signature,
+            design: problem.meta.design,
+            round_trip: problem.meta.round_trip,
             checker: problem.meta.checker,
             limits: problem.meta.limits,
             video: problem.meta.video,

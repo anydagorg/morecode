@@ -71,6 +71,8 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
       params: [{ name: "s", type: "str" }],
       returns: "int",
     },
+    design: null,
+    round_trip: null,
     checker: { kind: "exact" },
     limits: { time_factor: 3, memory_mb: 256 },
     video: "https://example.org/videos/walkthrough",
@@ -84,6 +86,247 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
     ],
     images: {},
     wiki: [],
+  };
+}
+
+/** A set as the mock keeps it: a pack's, which is read-only, or one of the user's. */
+export interface MockSet {
+  id: string;
+  /** Null for one of the user's. */
+  pack: string | null;
+  title: string;
+  description: string;
+  sections: { title: string | null; problems: string[] }[];
+}
+
+function sets(): MockSet[] {
+  return [
+    {
+      id: "blind-75",
+      pack: "starter",
+      title: "Blind 75",
+      description: "The 75 problems most interviews draw from.",
+      sections: [
+        { title: "Arrays & Hashing", problems: ["two-sum"] },
+        { title: "Linked List", problems: ["merge-k-sorted-lists"] },
+        { title: "Sliding Window", problems: ["longest-substring"] },
+      ],
+    },
+  ];
+}
+
+/** `GET /api/sets/{id}`: the set's problems with their progress, and what it adds up to. */
+function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["ProblemSet"] {
+  const tally = () => ({ total: 0, solved: 0 });
+  const counts: Schemas["SetCounts"] = {
+    total: 0,
+    solved: 0,
+    attempted: 0,
+    easy: tally(),
+    medium: tally(),
+    hard: tally(),
+  };
+  const missing: Schemas["MissingProblem"][] = [];
+  let position = 0;
+  const sections = set.sections.map(({ title, problems: slugs }) => {
+    const entries: Schemas["SetEntry"][] = [];
+    for (const slug of slugs) {
+      const problem = problems.find((p) => p.slug === slug);
+      if (problem) {
+        const solved = problem.status === "solved" ? 1 : 0;
+        counts.total += 1;
+        counts.solved += solved;
+        counts.attempted += problem.status === "attempted" ? 1 : 0;
+        counts[problem.difficulty].total += 1;
+        counts[problem.difficulty].solved += solved;
+        entries.push({ ...problem, position });
+      } else {
+        missing.push({ slug, position });
+      }
+      position += 1;
+    }
+    return { title, problems: entries };
+  });
+  const { id, pack, title, description } = set;
+  return { id, pack, title, description, counts, sections, missing };
+}
+
+/** The routes of the problem sets, refusing what the server refuses. */
+function setRoutes(data: {
+  problems: Schemas["ProblemSummary"][];
+  sets: MockSet[];
+}): [string, MockHandler][] {
+  let last = 0;
+  const forSet =
+    (answer: (set: MockSet, request: Request, slug: string) => Response | Promise<Response>) =>
+    (request: Request, { id = "", slug = "" }: Record<string, string>) => {
+      const set = data.sets.find((s) => s.id === id);
+      if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
+      return answer(set, request, slug);
+    };
+  /** A write: only to the user's, whose one section holds the problems. */
+  const forOwn = (
+    answer: (set: MockSet, slugs: string[], request: Request, slug: string) => Promise<Response>,
+  ) =>
+    forSet((set, request, slug) => {
+      const slugs = set.sections[0]?.problems;
+      if (set.pack !== null || !slugs) {
+        return refuse(422, "set_read_only", `\`${set.id}\` is a pack's set and is read-only`);
+      }
+      return answer(set, slugs, request, slug);
+    });
+  const view = (set: MockSet, status = 200) => json(viewSet(set, data.problems), status);
+  const untitled = () => refuse(422, "invalid_set", "a set needs a title");
+  const notInSet = (set: MockSet, slug: string) =>
+    refuse(404, "not_in_set", `the set \`${set.id}\` does not hold \`${slug}\``);
+
+  return [
+    [
+      "GET /api/sets",
+      () =>
+        json(
+          data.sets.map((set) => {
+            const { sections: _, missing: __, ...summary } = viewSet(set, data.problems);
+            return summary satisfies Schemas["SetSummary"];
+          }),
+        ),
+    ],
+    ["GET /api/sets/{id}", forSet((set) => view(set))],
+    [
+      "POST /api/sets",
+      async (request) => {
+        const { title, description = "" } = (await request.json()) as Schemas["NewSet"];
+        if (!title.trim()) return untitled();
+        last += 1;
+        const set: MockSet = {
+          id: `my-${last}`,
+          pack: null,
+          title: title.trim(),
+          description: description.trim(),
+          sections: [{ title: null, problems: [] }],
+        };
+        data.sets.push(set);
+        return view(set, 201);
+      },
+    ],
+    [
+      "PATCH /api/sets/{id}",
+      forOwn(async (set, _slugs, request) => {
+        const { title, description } = (await request.json()) as Schemas["SetUpdate"];
+        if (title != null && !title.trim()) return untitled();
+        if (title != null) set.title = title.trim();
+        if (description != null) set.description = description.trim();
+        return view(set);
+      }),
+    ],
+    [
+      "DELETE /api/sets/{id}",
+      forOwn(async (set) => {
+        data.sets.splice(data.sets.indexOf(set), 1);
+        return new Response(null, { status: 204 });
+      }),
+    ],
+    [
+      "PUT /api/sets/{id}/problems/{slug}",
+      forOwn(async (set, slugs, _request, slug) => {
+        if (!data.problems.some((p) => p.slug === slug)) {
+          return refuse(404, "unknown_problem", `there is no problem \`${slug}\``);
+        }
+        if (!slugs.includes(slug)) slugs.push(slug);
+        return view(set);
+      }),
+    ],
+    [
+      "PATCH /api/sets/{id}/problems/{slug}",
+      forOwn(async (set, slugs, request, slug) => {
+        const { position } = (await request.json()) as Schemas["SetMove"];
+        const from = slugs.indexOf(slug);
+        if (from < 0) return notInSet(set, slug);
+        slugs.splice(position, 0, ...slugs.splice(from, 1));
+        return view(set);
+      }),
+    ],
+    [
+      "DELETE /api/sets/{id}/problems/{slug}",
+      forOwn(async (set, slugs, _request, slug) => {
+        const from = slugs.indexOf(slug);
+        if (from < 0) return notInSet(set, slug);
+        slugs.splice(from, 1);
+        return view(set);
+      }),
+    ],
+  ];
+}
+
+/** `packs/neetcode-150/roadmaps/neetcode.toml`: each topic, then the ones it comes after. */
+const NEETCODE: readonly (readonly [string, ...string[]])[] = [
+  ["Arrays & Hashing"],
+  ["Two Pointers", "Arrays & Hashing"],
+  ["Stack", "Arrays & Hashing"],
+  ["Binary Search", "Two Pointers"],
+  ["Sliding Window", "Two Pointers"],
+  ["Linked List", "Two Pointers"],
+  ["Trees", "Binary Search", "Linked List"],
+  ["Tries", "Trees"],
+  ["Heap / Priority Queue", "Trees"],
+  ["Backtracking", "Trees"],
+  ["Intervals", "Heap / Priority Queue"],
+  ["Greedy", "Heap / Priority Queue"],
+  ["Advanced Graphs", "Heap / Priority Queue", "Graphs"],
+  ["Graphs", "Backtracking"],
+  ["1-D Dynamic Programming", "Backtracking"],
+  ["2-D Dynamic Programming", "Graphs", "1-D Dynamic Programming"],
+  ["Bit Manipulation", "1-D Dynamic Programming"],
+  ["Math & Geometry", "2-D Dynamic Programming", "Bit Manipulation"],
+];
+
+const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
+  id: "neetcode",
+  pack: "neetcode-150",
+  title: "NeetCode Roadmap",
+  description: "The topics of the NeetCode roadmap, each after the ones it builds on.",
+};
+
+/** The roadmap laid out with the progress on `problems`, as the server does it. */
+function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadmap"] {
+  const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
+  /** The longest path to a topic from one with no prerequisites. */
+  const layerOf = (name: string): number =>
+    Math.max(0, ...(after.get(name) ?? []).map((before) => layerOf(before) + 1));
+  const layers = NEETCODE.map(([name]) => layerOf(name));
+  const topics = NEETCODE.map(([name], at): Schemas["RoadmapTopic"] => {
+    const of = problems.filter((problem) => problem.topics.includes(name));
+    const tally = (list: typeof of) => ({
+      total: list.length,
+      solved: list.filter(({ status }) => status === "solved").length,
+    });
+    const { total, solved } = tally(of);
+    const layer = layers[at] ?? 0;
+    return {
+      name,
+      layer,
+      position: layers.slice(0, at).filter((other) => other === layer).length,
+      total,
+      solved,
+      attempted: of.filter(({ status }) => status === "attempted").length,
+      by_difficulty: {
+        easy: tally(of.filter(({ difficulty }) => difficulty === "easy")),
+        medium: tally(of.filter(({ difficulty }) => difficulty === "medium")),
+        hard: tally(of.filter(({ difficulty }) => difficulty === "hard")),
+      },
+      done: total > 0 && solved === total,
+      problems: of.map(({ slug, title, difficulty, status }) => ({
+        slug,
+        title,
+        difficulty,
+        status,
+      })),
+    };
+  });
+  return {
+    ...ROADMAP,
+    topics: topics.sort((a, b) => a.layer - b.layer || a.position - b.position),
+    edges: NEETCODE.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
   };
 }
 
@@ -257,13 +500,12 @@ function calibrate(data: { machine: Schemas["Machine"] }): Response {
   data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true };
   const events: Schemas["CalibrationEvent"][] = [
     { event: "queued" },
-    { event: "progress", done: 0, total: 4, slug: null },
-    { event: "progress", done: 1, total: 4, slug: "two-sum" },
+    { event: "progress", done: 0, total: 1, slug: null },
     {
       event: "finished",
       outcome: "calibrated",
       speed_factor,
-      timed: 3,
+      timed: 0,
       failed: [],
       error: null,
     },
@@ -318,6 +560,8 @@ export function createMockApi() {
   const data = {
     problems: problems(),
     wiki: wikiPages(),
+    /** The packs' sets, then the user's, oldest first. */
+    sets: sets(),
     settings: { theme: "system", workers: 4, memory_budget_mb: 2048 } as Schemas["Settings"],
     machine: machine(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
@@ -461,7 +705,27 @@ export function createMockApi() {
       return json({ id, total: wanted.length, skipped: [] } satisfies Schemas["QueuedRun"], 202);
     };
   const routes = new Map<string, MockHandler>([
-    ["GET /api/problems", () => json(data.problems)],
+    [
+      "GET /api/problems",
+      (request) => {
+        // Of the route's filters only `set`: the app does the others in the page.
+        const id = new URL(request.url).searchParams.get("set");
+        if (id === null) return json(data.problems);
+        const set = data.sets.find((s) => s.id === id);
+        if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
+        const slugs = set.sections.flatMap((section) => section.problems);
+        return json(slugs.flatMap((slug) => data.problems.find((p) => p.slug === slug) ?? []));
+      },
+    ],
+    ...setRoutes(data),
+    ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
+    [
+      "GET /api/roadmaps/{id}",
+      (_request, { id = "" }) =>
+        id === ROADMAP.id
+          ? json(roadmap(data.problems))
+          : refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``),
+    ],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
     [

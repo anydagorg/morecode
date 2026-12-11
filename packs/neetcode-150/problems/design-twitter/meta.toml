@@ -1,0 +1,18 @@
+title = "Design Twitter"
+difficulty = "Medium"
+topics = ["Heap / Priority Queue"]
+video = "https://www.youtube.com/watch?v=pNichitDD2E"
+
+[signature]
+class = "Twitter"
+method = "__init__"
+params = []
+returns = "None"
+
+[design]
+methods = [
+  { name = "postTweet", params = [{ name = "userId", type = "int" }, { name = "tweetId", type = "int" }], returns = "None" },
+  { name = "getNewsFeed", params = [{ name = "userId", type = "int" }], returns = "list[int]" },
+  { name = "follow", params = [{ name = "followerId", type = "int" }, { name = "followeeId", type = "int" }], returns = "None" },
+  { name = "unfollow", params = [{ name = "followerId", type = "int" }, { name = "followeeId", type = "int" }], returns = "None" },
+]

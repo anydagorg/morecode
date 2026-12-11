@@ -1,0 +1,195 @@
+/* Problem sets and your lists. Colours come from the theme, as everywhere (see shell.css). */
+
+.mc-popover {
+  position: fixed;
+  z-index: var(--mc-ui-layer-popover);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--mc-ui-space-1);
+  width: 280px;
+  max-height: 45vh;
+  overflow: auto;
+  padding: var(--mc-ui-space-2);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-card);
+  box-shadow: var(--mc-ui-elevation-overlay);
+}
+
+.mc-list-error {
+  color: var(--mc-color-dangerText);
+}
+
+.mc-popover-note {
+  margin: 0;
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  color: var(--mc-color-slate);
+}
+
+.mc-popover-list,
+.mc-popover-new {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  min-height: var(--mc-ui-control-md);
+  padding: 0 var(--mc-ui-space-2);
+  border-radius: var(--mc-ui-radius-control);
+  cursor: pointer;
+}
+
+.mc-popover-new {
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.mc-popover-list:hover,
+.mc-popover-new:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-popover-list span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.mc-popover-new .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-list-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-list-form input {
+  min-width: 0;
+  min-height: var(--mc-ui-control-md);
+  padding: var(--mc-ui-space-1) 10px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
+}
+
+.mc-popover .mc-list-form input {
+  flex: 1 1 100%;
+}
+
+.mc-popover .mc-list-error {
+  margin: 0;
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+}
+
+.mc-set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-1);
+}
+
+.mc-set-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-1) var(--mc-ui-space-3);
+}
+
+.mc-set progress {
+  width: 120px;
+  height: 6px;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-paper200);
+}
+
+.mc-set progress::-webkit-progress-bar {
+  background: var(--mc-color-paper200);
+}
+
+.mc-set progress::-webkit-progress-value {
+  background: var(--mc-color-success);
+}
+
+.mc-set progress::-moz-progress-bar {
+  background: var(--mc-color-success);
+}
+
+.mc-set-gap {
+  flex: 1;
+}
+
+.mc-set-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-set-action .lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.mc-set-danger {
+  border-color: var(--mc-color-dangerBorder);
+  color: var(--mc-color-dangerText);
+}
+
+.mc-set-note,
+.mc-set .mc-list-error {
+  margin: 0;
+}
+
+.mc-set-note {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-set-missing {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-1) var(--mc-ui-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-set-missing li {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mc-icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mc-ui-control-sm);
+  height: var(--mc-ui-control-sm);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-muted);
+  cursor: pointer;
+}
+
+.mc-icon-button:hover {
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+}
+
+.mc-icon-button .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-icon-button[aria-disabled="true"] {
+  opacity: 0.35;
+  cursor: default;
+}

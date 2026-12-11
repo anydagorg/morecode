@@ -38,7 +38,7 @@ their answers into text. `--help` on any command lists its arguments.
 
 | Command | Route |
 |---|---|
-| `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--sort O]` | `GET /api/problems` |
+| `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--set ID] [--sort O]` | `GET /api/problems` |
 | `show <slug> [--hints] [--solution]` | `GET /api/problems/{slug}` |
 | `draft get\|set\|reset <slug> [file]` | `/api/drafts/{slug}` |
 | `time show <slug>`, `time add <slug> <seconds>` | `/api/problems/{slug}/time` |
@@ -48,19 +48,27 @@ their answers into text. `--help` on any command lists its arguments.
 | `history [slug] [--limit N]`, `history --id N` | `GET /api/submissions`, `GET /api/submissions/{id}` |
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
+| `sets`, `set show <id>` | `GET /api/sets`, `GET /api/sets/{id}` |
+| `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
+| `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
+| `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine`, `calibrate` | `GET /api/machine`, `POST /api/machine/calibration` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 | `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 
-`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `config`
-and `pack`: `doctor` reads the sandbox itself, with no server.
+`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `set`,
+`config` and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
   prints the page's Markdown, then its problems and the pages that link to it.
+- `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
+  `solved/total` and a `✓` when it is done.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
+- A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from
+  0). `set rename` needs a title, `--description` or both.
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
   terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
   id, for `cancel`.
@@ -72,7 +80,8 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
-  prints the value alone, and `cancel` and `case rm`, whose routes answer nothing, print `null`.
+  prints the value alone, and `cancel`, `case rm` and `set delete`, whose routes answer nothing, print
+  `null`.
 
 | Exit code | When |
 |---|---|
@@ -88,9 +97,11 @@ and `pack`: `doctor` reads the sandbox itself, with no server.
   the column in characters) are worked out from the code sent (`position.rs`, which the MCP's
   `lint_code` uses too), with lines and columns as ruff counts them: a lone `\r` ends a line, and a
   leading byte order mark is not a column. Finding something is still exit code 0.
-- `calibrate` follows the calibration's [stream](api.md#calibration), or the one already going:
-  each step on stderr (`timing 3/18: two-sum`, after the benchmark of the machine), then the
-  outcome, the speed factor and any problem left without a reference time on stdout. Ctrl-C ends
+- `calibrate` measures the machine; `calibrate --all` also times every problem's reference. It
+  follows the calibration's [stream](api.md#calibration), or the one already going: each step on
+  stderr (`measuring the machine`, then with `--all` `timing 3/18: two-sum`), then the outcome, the
+  speed factor, and either how many problems were timed with any left without a reference time, or
+  that each is timed on its next run, on stdout. Ctrl-C ends
   the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
@@ -146,7 +157,7 @@ another.
 
 | Tool | Arguments (optional in brackets) | Route |
 |---|---|---|
-| `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `sort`] | `GET /api/problems` |
+| `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `set`, `sort`] | `GET /api/problems` |
 | `get_problem` | `slug`, [`hints`, `solution`] | `GET /api/problems/{slug}` |
 | `get_draft`, `save_draft`, `reset_draft` | `slug`, `code` to save | `/api/drafts/{slug}` |
 | `get_time_spent`, `add_time_spent` | `slug`, `seconds` to add | `/api/problems/{slug}/time` |
@@ -158,7 +169,11 @@ another.
 | `add_test_case` | `slug`, and `input` [`expected`] or `submission` and `index` | `POST /api/problems/{slug}/cases` |
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
 | `get_progress` | | `GET /api/progress` |
+| `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
+| `list_sets`, `get_set` | ; `id` | `GET /api/sets`, `GET /api/sets/{id}` |
+| `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
+| `add_to_set`, `remove_from_set`, `move_in_set` | `id`, `slug`, and `position` to move | `/api/sets/{id}/problems/{slug}` |
 | `get_settings`, `update_settings` | [`theme`, `workers`, `memory_budget_mb`] to update | `/api/settings` |
 | `get_machine`, `calibrate_machine` | | `GET /api/machine`, `POST /api/machine/calibration` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
@@ -171,7 +186,8 @@ another.
   `{code, message}`. A route that answers nothing gives `{"cancelled": id}` or `{"deleted": id}`.
 - **Cases are counted from 0**, as the API counts them (the CLI shows them from 1): the `index` of
   `run_code`, `submit_solution` and `get_submission`, `finished.failed_case`, the server's messages,
-  and the `index` that `add_test_case` takes.
+  and the `index` that `add_test_case` takes. So are a set's: the `position` of `get_set` and of
+  `move_in_set`.
 - `run_code` and `submit_solution` wait for the verdict and answer `{id, total, skipped, cases,
   finished}`. A Run lists every case; a Submit only those that did not pass. A case that passed
   keeps `index`, `name`, `verdict`, `time_ns` and what it printed, there and in `get_submission`.
@@ -185,7 +201,7 @@ another.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
 - `calibrate_machine` waits for the `finished` event and answers it; any outcome but `calibrated`
-  is an error `not_calibrated`.
+  is an error `not_calibrated`. `all_references: true` is the CLI's `--all`.
 - `check_pack` takes a relative `path` from the MCP server's working directory.
 
 A client that cancels a `run_code` or `submit_solution` call (`notifications/cancelled`) cancels the

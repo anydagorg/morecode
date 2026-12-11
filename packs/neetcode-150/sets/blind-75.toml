@@ -1,0 +1,154 @@
+title = "Blind 75"
+description = "The interview problems most people work through first, by roadmap topic."
+
+[[sections]]
+title = "Arrays & Hashing"
+problems = [
+  "contains-duplicate",
+  "valid-anagram",
+  "two-sum",
+  "group-anagrams",
+  "top-k-frequent-elements",
+  "product-of-array-except-self",
+  "longest-consecutive-sequence",
+]
+
+[[sections]]
+title = "Two Pointers"
+problems = [
+  "valid-palindrome",
+  "3sum",
+  "container-with-most-water",
+]
+
+[[sections]]
+title = "Stack"
+problems = [
+  "valid-parentheses",
+]
+
+[[sections]]
+title = "Binary Search"
+problems = [
+  "find-minimum-in-rotated-sorted-array",
+  "search-in-rotated-sorted-array",
+]
+
+[[sections]]
+title = "Sliding Window"
+problems = [
+  "best-time-to-buy-and-sell-stock",
+  "longest-substring",
+  "longest-repeating-character-replacement",
+  "minimum-window-substring",
+]
+
+[[sections]]
+title = "Linked List"
+problems = [
+  "reverse-linked-list",
+  "merge-two-sorted-lists",
+  "reorder-list",
+  "remove-nth-node-from-end-of-list",
+  "merge-k-sorted-lists",
+]
+
+[[sections]]
+title = "Trees"
+problems = [
+  "invert-binary-tree",
+  "maximum-depth-of-binary-tree",
+  "same-tree",
+  "subtree-of-another-tree",
+  "binary-tree-level-order-traversal",
+  "validate-binary-search-tree",
+  "kth-smallest-element-in-a-bst",
+  "construct-binary-tree-from-preorder-and-inorder-traversal",
+  "binary-tree-maximum-path-sum",
+]
+
+[[sections]]
+title = "Tries"
+problems = [
+  "word-search-ii",
+]
+
+[[sections]]
+title = "Backtracking"
+problems = [
+  "combination-sum",
+  "word-search",
+]
+
+[[sections]]
+title = "Intervals"
+problems = [
+  "insert-interval",
+  "merge-intervals",
+  "non-overlapping-intervals",
+  "meeting-rooms",
+  "meeting-rooms-ii",
+]
+
+[[sections]]
+title = "Greedy"
+problems = [
+  "maximum-subarray",
+  "jump-game",
+]
+
+[[sections]]
+title = "Graphs"
+problems = [
+  "number-of-islands",
+  "pacific-atlantic-water-flow",
+  "course-schedule",
+  "number-of-connected-components-in-an-undirected-graph",
+  "graph-valid-tree",
+]
+
+[[sections]]
+title = "1-D Dynamic Programming"
+problems = [
+  "climbing-stairs",
+  "house-robber",
+  "house-robber-ii",
+  "longest-palindromic-substring",
+  "palindromic-substrings",
+  "decode-ways",
+  "coin-change",
+  "maximum-product-subarray",
+  "word-break",
+  "longest-increasing-subsequence",
+]
+
+[[sections]]
+title = "Advanced Graphs"
+problems = [
+  "alien-dictionary",
+]
+
+[[sections]]
+title = "2-D Dynamic Programming"
+problems = [
+  "unique-paths",
+  "longest-common-subsequence",
+]
+
+[[sections]]
+title = "Bit Manipulation"
+problems = [
+  "number-of-1-bits",
+  "counting-bits",
+  "reverse-bits",
+  "missing-number",
+  "sum-of-two-integers",
+]
+
+[[sections]]
+title = "Math & Geometry"
+problems = [
+  "rotate-image",
+  "spiral-matrix",
+  "set-matrix-zeroes",
+]

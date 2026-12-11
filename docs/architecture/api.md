@@ -59,11 +59,11 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 400 | `invalid_body` (not JSON), `invalid_query` |
 | 401 | `unauthorized` |
 | 403 | `cross_origin` |
-| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_route`, `not_found` |
+| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_set`, `not_in_set`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished` |
 | 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `syntax_error` (format of code that does not parse) |
+| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `syntax_error` (format of code that does not parse) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -77,11 +77,22 @@ The list, with every request and response, is [`../api/openapi.json`](../api/ope
 at `/api/openapi.json`. What is worth saying beyond it:
 
 - `GET /api/problems`: repeat `difficulty`, `topic` or `status` to allow any of several. Status is
-  `todo` (not started), `attempted` or `solved`.
+  `todo` (not started), `attempted` or `solved`. `set=<id>` keeps a [set's](catalog.md#sets)
+  problems, in its order unless `sort` says otherwise; `sort=set` without `set` is 400
+  `invalid_query`.
+- `/api/sets`: `GET` lists the sets with their counts, `POST` `{title, description?}` makes one of
+  your own (201). `GET`, `PATCH` `{title?, description?}` and `DELETE` (204) on `/api/sets/{id}`;
+  `PUT`, `PATCH` `{position}` (from 0) and `DELETE` on `/api/sets/{id}/problems/{slug}` add, move
+  and remove. Every write but delete answers the whole set. `pack` is `null` on your own sets; on a
+  set with a pack, every write is 422 `set_read_only`.
 - `GET /api/problems/{slug}`: `statement`, `hints` and `solution` are the pack's Markdown unchanged,
   and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
   `morecode://` alike, behind the token, with nothing more to fetch.
+- `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
+  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and
+  `problems`, and `edges` as `{from, to}` topic names, `from` the prerequisite. An id no pack has is
+  404 `unknown_roadmap`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it.
@@ -105,7 +116,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.
-- `POST /api/machine/calibration` takes no body and answers with a [stream](#calibration).
+- `POST /api/machine/calibration` takes an optional `{references}` (`on_first_use`, the default,
+  or `all`) and answers with a [stream](#calibration).
 
 ### One declaration
 
@@ -163,9 +175,12 @@ its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` giv
 
 The [judge measures](judge.md#calibration), [core keeps](core.md#calibration), and
 `src/calibration.rs` says when. A calibration is one scheduler job that reserves the whole memory
-budget, so it takes every worker and runs alone. It times the reference of every problem the catalog
-lists and saves the result; a cancelled or failed one saves nothing. There is **at most one** queued
-or running: asking again follows it.
+budget, so it takes every worker and runs alone. It measures the machine's speed and saves it,
+which forgets every reference time kept before; a cancelled or failed one saves nothing. It times
+no reference unless asked for `all`, which times that of every problem the catalog lists: minutes
+on a large catalog, during which runs wait, so it is for pack authors and unattended runs. Asking
+while a calibration that does at least as much is queued or running follows it; asking for `all`
+while one of the machine alone is going queues a second one behind it.
 
 - **At start-up**, when there is no stored calibration or it is from another machine, runtime or
   sandbox (`AppState::calibrate_if_needed`). It is queued before the first request is taken, so a
@@ -174,15 +189,16 @@ or running: asking again follows it.
 - **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
   `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
   benchmark) and one `finished` (`outcome` `calibrated`, `cancelled` or `failed`, `speed_factor`,
-  `timed`, `failed` with each untimed problem's `slug` and `reason`, `error`). Each reader gets the
+  `timed`, `failed` with each untimed problem's `slug` and `reason`, `error`). Without `all` there
+  is one step, `timed` is 0 and `failed` is empty. Each reader gets the
   state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
   the calibration.
 
 **A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
-time (a user's pack, a changed problem, a calibration that did not finish) is timed first, inside
-the run's own job, and the time is kept. Such a timing may share the machine with other runs, which
-only makes its limit more generous until the next calibration. A reference that cannot be timed
-leaves the 10 s ceiling and no ratio, and is tried again by the next run.
+time (its first run since the last calibration, or since it or the machine changed) is timed first,
+inside the run's own job, and the time is kept for the next run. Such a timing may share the machine
+with other runs, which only makes its limit more generous until the next calibration. A reference
+that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
 
 ## The store, and not blocking
 

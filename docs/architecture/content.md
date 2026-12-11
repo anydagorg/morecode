@@ -67,8 +67,15 @@ sources.
 
 The Blind 75 first, then the rest of the NeetCode 150, each in the roadmap's order of topics
 (`pack.toml`'s `problems`). A problem already in the starter pack is not repeated, since a slug is
-unique across packs and the starter pack wins. `NOTICE` credits the three sources. Design and
-node-identity problems (Min Stack, Linked List Cycle, …) wait for the format to support them.
+unique across packs and the starter pack wins. `NOTICE` credits the three sources.
+
+The pack ships the two [sets](#setsidtoml) it is built around, `sets/blind-75.toml` and
+`sets/neetcode-150.toml`, which include the starter pack's problems. Each has one section per
+roadmap topic it has a problem of, in the roadmap's order (by layer, then the file's order, as
+[`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml) lays them out), and
+within a section the order of NeetCode's list (`.problemSiteData.json` at the pinned commit).
+**A new problem of the pack is added to its sets and to `pack.toml`'s `problems`**;
+`crates/morecode-core/tests/bundled_sets.rs` fails until it is.
 
 ### A problem, step by step
 
@@ -104,18 +111,26 @@ node-identity problems (Min Stack, Linked List Cycle, …) wait for the format t
    | `ALTERNATIVE` | no | a second solution of our own, as source text, for problems no upstream solves |
    | `expected(args, returned, after)` | no | `custom` only: the `expected` that `check.py` reads; by default what the reference returned |
 
+   For a [design problem](#design-problems-and-round-trips) the arguments are the constructor's,
+   then the calls, so `valid(calls)` and `[calls]` in `EXAMPLES` for a constructor with none.
+   `scaffold.py` only knows single methods of plain types: the other problems' files are written by
+   hand, as upstream has almost no inputs for them (their cases are the recipe's).
+
 4. **Build the cases.** `build_cases.py <pack> [slug…]` takes, in order, the examples, `CASES`,
    openleetcode's cases, LeetCodeDataset's inputs (parsed from the `candidate(...)` calls of its
    tests) and `large(rng)`. It makes each argument canonical and drops inputs that fail `valid`
    (LeetCodeDataset's generated inputs often break the constraints) or repeat an earlier one.
    openleetcode's and LeetCodeDataset's inputs together are capped at `LIMIT`, spread evenly over
    their sizes. LeetCodeDataset's outputs are never used: `expected` is computed by `reference.py`
-   (the return value, the argument after the call for `in-place`, or `expected()`).
+   (the return value, the argument after the call for `in-place`, or `expected()`; the argument
+   itself for a round trip, which the reference must give back).
 5. **Cross-check.** Every case is run again through each independent solution (LeetCodeDataset's,
    NeetCode's, openleetcode's and `ALTERNATIVE`) and judged with the problem's checker, or its
    `check.py`. A solution that disagrees on any case fails the build unless `SKIP` names it, and at
    least one must agree on every case. Upstream code runs under bubblewrap with no network
-   (`--no-sandbox` runs it directly). The build also fails when `problem.md`'s prose (its examples'
+   (`--no-sandbox` runs it directly). Design problems, round trips and the
+   [node-identity](#node-identity) types run through the judge's own harness, so a case is built
+   and an answer read exactly as the judge does it. The build also fails when `problem.md`'s prose (its examples'
    layout aside) shares a run of 10 words with LeetCode's statement. Re-running writes byte-identical files.
 6. **Verify through the judge.** `crates/morecode-judge/tests/content_packs.rs` validates every
    pack of `packs/` except `starter`, then runs each reference on all of its cases through the
@@ -146,11 +161,13 @@ and a test keeps it valid.
     tests/001.json, 002.json…  one case per file
     tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
   wiki/<slug>.md               optional: notes linked from problems and topics
+  sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
+  roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
 ```
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
 pack's directory name equals its `name`; each problem's directory name is its slug. Hidden entries
-(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/`, `tests/` and `wiki/` are
+(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/`, `tests/`, `wiki/` and `sets/` are
 not part of the pack and are ignored.
 
 ### `pack.toml`
@@ -320,6 +337,87 @@ How each checker compares, and the reasons it gives, are in [`judge.md`](judge.m
   the call); with `custom`, any JSON, given to `check.py` as is.
 - `pack::load` stores each case in canonical form (`Case::canonical`): `args` and `expected` are
   re-encoded, except `expected` under `custom`, which stays exactly as written.
+
+### Design problems and round trips
+
+Some problems are not one method called once. A **design problem** (Min Stack, LRU Cache, Implement
+Trie) is a class that each case drives through a sequence of calls; a **round trip** (Encode and
+Decode Strings, Serialize and Deserialize Binary Tree) is a pair of methods where one undoes the
+other. Both are pack format 1: a `meta.toml` adds one table, `[design]` or `[round_trip]` (never
+both), and `[signature]` keeps its keys with the meaning below. A pack without either table is read
+exactly as before.
+
+**A design problem.** `[signature]` is the class's constructor, and `[design]` lists the methods a
+call may name:
+
+```toml
+[signature]
+class = "LRUCache"
+method = "__init__"                        # always: the constructor
+params = [{ name = "capacity", type = "int" }]
+returns = "None"                           # always
+
+[design]
+methods = [
+  { name = "get", params = [{ name = "key", type = "int" }], returns = "int" },
+  { name = "put", params = [{ name = "key", type = "int" }, { name = "value", type = "int" }], returns = "None" },
+]
+```
+
+- Each method has a `name`, `params` (left out: none) and `returns`, with the types above; `None`
+  means its result is not checked. Names are Python identifiers, each once, and not dunders.
+- A case's `args` are the constructor's arguments, then **`calls`**: the calls in order, each a
+  list of the method's name and its arguments. `expected` is the list of results, one per call:
+  the method's return value, `null` for a method that returns `None`.
+
+  ```json
+  {"args": [2, [["put", 1, 1], ["put", 2, 2], ["get", 1], ["put", 3, 3], ["get", 2]]], "expected": [null, null, 1, null, -1]}
+  ```
+
+- Each case builds one instance and makes its calls on it; the time is that of the constructor and
+  the calls. The checker is `exact` or `float` (with a method that returns a float), applied to
+  each call's result; the reason for a wrong answer names the first call whose result is wrong
+  (`call 4, getMin(): expected -3, got -2`).
+- Validation reports a call by its place: `args[1] (`calls`): at [3][0]: unknown method `peek`
+  (expected push, pop, top or getMin)`, `at [2]: push takes 1 argument (val), found 0`,
+  `at [2][1]: argument `val` (int): expected int, found a string`, and a result likewise:
+  `expected (one result per call): at [3]: the result of getMin (int): expected int, found null`.
+- `reference.py` and `starter.py` define the class with `def __init__(` and every method.
+- What a case's inputs are, by name and type, is `Meta::case_inputs`: the constructor's parameters
+  and `calls` (shown as `list[call]`). The API, the CLI and the app show a design case with these
+  names; a custom case is typed the same way.
+
+**A round trip.** `[signature]` is the encoding method, which takes one parameter; `[round_trip]`
+names the decoding one, which takes what the encoding returns and returns a value of the
+parameter's type:
+
+```toml
+[signature]
+class = "Codec"
+method = "serialize"
+params = [{ name = "root", type = "TreeNode" }]
+returns = "str"
+
+[round_trip]
+decode = "deserialize"
+```
+
+- A case is `{"args": [x], "expected": x}`: `expected` must equal the argument (a finding says so
+  otherwise), and a custom case may leave it out.
+- The judge encodes `x` with one instance of the class and decodes the result with another, so the
+  encoded value must carry everything; it must also be of the declared type (`serialize` returning
+  the tree itself is a runtime error saying so). The checker (`exact`, `unordered`,
+  `unordered-nested` or `float`) compares what decoding returned with `x`, and a reason reads
+  `deserialize(serialize(root)) is not root: expected 3 items, got 2`.
+- `reference.py` and `starter.py` define both methods.
+
+Neither takes the types that carry [node identity](#node-identity) (`CyclicListNode`,
+`RandomListNode`, `GraphNode`, `TreeNode in <param>`), in the signature or in a method: the harness
+checks node identity only for a single method's arguments and return, so `Meta::errors` refuses
+them (`parameter `graph` of `add` is `GraphNode`, which carries node identity: …`). `ListNode` and
+`TreeNode` are fine (Serialize and Deserialize Binary Tree is a round trip of a `TreeNode`).
+
+The example pack has one of each: `min-stack` and `encode-and-decode-strings`.
 
 ### Markdown and Python files
 
@@ -539,6 +637,64 @@ same work without sorting.
 
 The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/).
 
+### `sets/<id>.toml`
+
+A problem set the pack ships, read-only in the app: a list of problems to work through, such as the
+Blind 75. `sets/` is optional. The file's name without `.toml` is the set's `id`, a slug; the form
+`my-<number>` is refused, since it names the user's own sets.
+
+```toml
+title = "Blind 75"
+description = "The 75 problems people work through first."
+
+[[sections]]
+title = "Arrays & Hashing"
+problems = ["two-sum", "group-anagrams"]
+
+[[sections]]
+title = "Trees"
+problems = ["maximum-depth-of-binary-tree"]
+```
+
+A set without sections writes `problems = [...]` instead; it has `problems` or `[[sections]]`, never
+both. `title` and `description` are required, `title` is not empty, nothing else is allowed, a
+section has a title and at least one problem, and a set names a slug only once.
+
+A slug may name a problem of **any** pack (the Blind 75 spans `starter` and `neetcode-150`), so
+`pack::validate` checks only its form. The [catalog](catalog.md#sets) resolves the names once every
+pack has loaded: a slug no pack has is a diagnostic and is left out.
+
+### Roadmaps
+
+`roadmaps/<id>.toml` is a graph of topics, optional like the directory itself. The id is the file's
+name, a slug, and unique across packs ([catalog](catalog.md#roadmaps)). `pack::validate` checks each
+file.
+
+```toml
+title = "NeetCode Roadmap"
+description = "The topics of the NeetCode roadmap, each after the ones it builds on."
+
+[[topics]]
+name = "Arrays & Hashing"
+
+[[topics]]
+name = "Two Pointers"
+after = ["Arrays & Hashing"]
+```
+
+| Key | Required | What |
+|---|---|---|
+| `title` | yes | not empty |
+| `description` | yes | a sentence about it |
+| `[[topics]]` | at least one | the topics; their order is the order within a layer |
+| `name` | yes | the topic exactly as problems' `topics` name it; unique in the roadmap |
+| `after` | no | the topics to know first: names of this roadmap, each once |
+
+The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
+in the problems of any pack. A topic with no problem is allowed.
+
+`packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 18 topics and 21 edges.
+
 ### Validation
 
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
@@ -556,12 +712,14 @@ problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums,
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
 ```
 
-`pack::load(dir)` returns the whole `Pack` (the manifest, and the problems in the pack's order, with
-hints split, cases read in canonical form and the wiki pages) or the same list of diagnostics.
+`pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
+hints split and cases read in canonical form, the wiki pages, the sets and the roadmaps) or the same
+list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem and page, and the diagnostics of what
-it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be read, which leaves no
-pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
+`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
+the diagnostics of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be
+read, which leaves no pack.
+`pack::load_problem(dir, slug)` reads one problem and no other file. The
 [catalog](catalog.md) uses both.
 
 ### Public API (`morecode_judge::pack`)
@@ -573,9 +731,12 @@ pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
-| `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
+| `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
+| `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
+| `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers` |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
+| `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

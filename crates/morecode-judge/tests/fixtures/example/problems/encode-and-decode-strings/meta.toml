@@ -1,0 +1,14 @@
+title = "Encode and Decode Strings"
+difficulty = "Medium"
+topics = ["Arrays & Hashing"]
+
+# A round trip: the signature is the encoding method, and `decode` undoes it. Each case checks that
+# decoding the encoded argument gives it back.
+[signature]
+class = "Solution"
+method = "encode"
+params = [{ name = "strs", type = "list[str]" }]
+returns = "str"
+
+[round_trip]
+decode = "decode"

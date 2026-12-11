@@ -1,0 +1,16 @@
+title = "Time Based Key-Value Store"
+difficulty = "Medium"
+topics = ["Binary Search"]
+video = "https://www.youtube.com/watch?v=fu2cD_6E8Hw"
+
+[signature]
+class = "TimeMap"
+method = "__init__"
+params = []
+returns = "None"
+
+[design]
+methods = [
+  { name = "set", params = [{ name = "key", type = "str" }, { name = "value", type = "str" }, { name = "timestamp", type = "int" }], returns = "None" },
+  { name = "get", params = [{ name = "key", type = "str" }, { name = "timestamp", type = "int" }], returns = "str" },
+]

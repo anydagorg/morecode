@@ -107,6 +107,20 @@ impl Home {
         self
     }
 
+    /// Adds the checkout's NeetCode roadmap, in a user pack with no problems of its own. Before
+    /// the first command, which starts the server.
+    fn with_the_neetcode_roadmap(self) -> Self {
+        let pack = self.path().join("packs/learn");
+        std::fs::create_dir_all(pack.join("problems")).unwrap();
+        std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
+        let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+        std::fs::write(pack.join("pack.toml"), manifest).unwrap();
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../packs/neetcode-150/roadmaps/neetcode.toml");
+        std::fs::copy(shipped, pack.join("roadmaps/neetcode.toml")).unwrap();
+        self
+    }
+
     fn path(&self) -> &Path {
         self.dir.path()
     }
@@ -286,6 +300,38 @@ fn problems_are_filtered_listed_and_shown() {
     );
     let refused: Value = serde_json::from_str(&home.refused(&["star", "nope", "--json"])).unwrap();
     assert_eq!(refused["code"], "unknown_problem");
+}
+
+#[test]
+fn the_roadmap_is_listed_and_printed_layer_by_layer() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_roadmap();
+
+    contains(
+        &home.ok(&["roadmap"]),
+        &["neetcode", "NeetCode Roadmap", "18 topics"],
+    );
+    let shown = home.ok(&["roadmap", "neetcode"]);
+    contains(
+        &shown,
+        &["layer 0", "Arrays & Hashing", "layer 7", "Math & Geometry"],
+    );
+    let arrays = shown
+        .lines()
+        .find(|l| l.contains("Arrays & Hashing"))
+        .unwrap();
+    assert!(
+        arrays.starts_with("  ·") && arrays.ends_with("0/3"),
+        "{arrays:?}"
+    );
+    assert!(shown.find("layer 0").unwrap() < shown.find("layer 7").unwrap());
+
+    let json = home.json(&["roadmap", "neetcode"]);
+    assert_eq!(json["topics"].as_array().unwrap().len(), 18);
+    assert_eq!(home.json(&["roadmap"])[0]["id"], "neetcode");
+    contains(&home.refused(&["roadmap", "nowhere"]), &["nowhere"]);
 }
 
 #[test]
@@ -488,6 +534,7 @@ fn a_run_is_cancelled_from_another_terminal() {
     for (command, exit) in [("submit", 2), ("run", 1)] {
         let mut going = Command::new(env!("CARGO_BIN_EXE_morecode"))
             .env("MORECODE_HOME", home.path())
+            .env("MORECODE_PACKS", &home.packs)
             .args([command, "two-sum", &asleep])
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -659,7 +706,7 @@ fn calibrate_shows_its_progress_and_its_end() {
     }
     let home = Home::new();
 
-    let output = home.output(&["calibrate"]);
+    let output = home.output(&["calibrate", "--all"]);
     assert_eq!(output.status.code(), Some(0), "{output:?}");
     contains(
         &stderr(&output),
@@ -673,6 +720,11 @@ fn calibrate_shows_its_progress_and_its_end() {
     let end = home.json(&["calibrate"]);
     assert_eq!(end["outcome"], "calibrated", "{end}");
     assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
+    assert_eq!(end["timed"], 0, "the machine alone");
+    contains(
+        &home.ok(&["calibrate"]),
+        &["each problem is timed on its next run"],
+    );
 }
 
 #[test]
@@ -683,7 +735,9 @@ fn interrupting_calibrate_leaves_the_calibration_going() {
     let home = Home::new();
     let mut following = Command::new(env!("CARGO_BIN_EXE_morecode"))
         .env("MORECODE_HOME", home.path())
-        .arg("calibrate")
+        .env("MORECODE_PACKS", &home.packs)
+        // Long enough to be interrupted; it queues behind the start-up calibration.
+        .args(["calibrate", "--all"])
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         // A group of its own, so that the signal reaches it as a terminal's Ctrl-C would.
@@ -706,13 +760,12 @@ fn interrupting_calibrate_leaves_the_calibration_going() {
     let ended = following.wait().unwrap();
     assert_eq!(ended.code(), None, "ended by the signal: {ended:?}");
 
-    // `calibrate` joined the server's start-up calibration, and nothing asks for another, so the
-    // end the server logs is the end of the one that was followed.
+    // Only the calibration that was followed times problems, so this is its end.
     let log = home.path().join("server.log");
     let deadline = Instant::now() + Duration::from_secs(180);
     while !std::fs::read_to_string(&log)
         .unwrap()
-        .contains("morecode: calibrated ")
+        .contains("morecode: calibrated 18 problems")
     {
         assert!(Instant::now() < deadline, "it was not finished");
         thread::sleep(Duration::from_millis(100));
@@ -899,4 +952,72 @@ fn the_wiki_is_listed_searched_and_read() {
     );
     let refused: Value = serde_json::from_str(&home.refused(&["wiki", "nope", "--json"])).unwrap();
     assert_eq!(refused["code"], "unknown_page");
+}
+
+#[test]
+fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // A pack's set: each `new` makes the server read the packs again.
+    home.ok(&["new", "mine"]);
+    let sets = home.path().join("packs/local/sets");
+    std::fs::create_dir_all(&sets).unwrap();
+    std::fs::write(
+        sets.join("fixture.toml"),
+        "title = \"Fixture\"\ndescription = \"Two packs.\"\n\
+         [[sections]]\ntitle = \"First\"\nproblems = [\"two-sum\", \"mine\"]\n",
+    )
+    .unwrap();
+    home.ok(&["new", "mine-too"]);
+
+    contains(
+        &home.ok(&["set", "new", "Redo on Friday", "--description", "later"]),
+        &["made the set my-1"],
+    );
+    for slug in ["two-sum", "3sum", "climbing-stairs"] {
+        home.ok(&["set", "add", "my-1", slug]);
+    }
+    // Positions are counted from 1 here.
+    home.ok(&["set", "move", "my-1", "climbing-stairs", "1"]);
+    home.ok(&["set", "remove", "my-1", "3sum"]);
+    home.ok(&["set", "rename", "my-1", "Friday"]);
+    let shown = home.ok(&["set", "show", "my-1"]);
+    contains(
+        &shown,
+        &["Friday  (my-1, yours)", "later", "0/2 solved", "Easy 0/2"],
+    );
+    let at = |slug: &str| shown.find(slug).unwrap_or_else(|| panic!("{shown}"));
+    assert!(at("climbing-stairs") < at("two-sum"), "{shown}");
+    contains(&shown, &["1  ·  climbing-stairs", "2  ·  two-sum"]);
+    let json = home.json(&["set", "show", "my-1"]);
+    assert_eq!(
+        json["sections"][0]["problems"][0]["slug"],
+        "climbing-stairs"
+    );
+
+    let listed = home.ok(&["sets"]);
+    contains(&listed, &["fixture", "Fixture", "local", "my-1", "yours"]);
+    contains(
+        &home.ok(&["set", "show", "fixture"]),
+        &["First", "two-sum", "mine"],
+    );
+    let found = home.json(&["problems", "--set", "my-1"]);
+    assert_eq!(found[0]["slug"], "climbing-stairs");
+    assert_eq!(found.as_array().unwrap().len(), 2);
+
+    for args in [
+        &["set", "rename", "fixture", "Mine"][..],
+        &["set", "delete", "fixture"],
+        &["set", "add", "fixture", "3sum"],
+        &["set", "remove", "fixture", "mine"],
+        &["set", "move", "fixture", "mine", "1"],
+    ] {
+        contains(&home.refused(args), &["`fixture`", "read-only"]);
+    }
+    contains(&home.refused(&["set", "show", "nope"]), &["no set `nope`"]);
+
+    home.ok(&["set", "delete", "my-1"]);
+    contains(&home.refused(&["set", "show", "my-1"]), &["no set `my-1`"]);
 }

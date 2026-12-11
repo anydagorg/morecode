@@ -7,7 +7,7 @@ use std::path::{self, Path};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use morecode::cli::{Case, Command, Config, Draft, Filters, Pack, Time};
+use morecode::cli::{Case, Command, Config, Draft, Filters, Pack, SetCommand, Time};
 use morecode::client::{self, Client, Judged, Judging, path};
 use serde_json::{Map, Value, json};
 
@@ -146,6 +146,19 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let progress = client.get(&path(&["progress"]), &[])?;
             session.show(&progress, render::progress);
         }
+        Command::Sets => {
+            let found = client.get(&path(&["sets"]), &[])?;
+            session.show(&found, render::sets);
+        }
+        Command::Set(command) => sets(&session, command)?,
+        Command::Roadmap { id: None } => {
+            let roadmaps = client.get(&path(&["roadmaps"]), &[])?;
+            session.show(&roadmaps, render::roadmaps);
+        }
+        Command::Roadmap { id: Some(id) } => {
+            let roadmap = client.get(&path(&["roadmaps", &id]), &[])?;
+            session.show(&roadmap, render::roadmap);
+        }
         Command::Star { slug } => {
             let star = client.put(&path(&["stars", &slug]), None)?;
             session.show(&star, |_| format!("starred {slug}"));
@@ -159,7 +172,7 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let machine = client.get(&path(&["machine"]), &[])?;
             session.show(&machine, |it| render::machine(it, now_ms()));
         }
-        Command::Calibrate => return calibrate(&session),
+        Command::Calibrate { all } => return calibrate(&session, all),
         Command::Wiki { slug: None, text } => {
             let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
             let pages = client.get(&path(&["wiki"]), &query)?;
@@ -266,11 +279,71 @@ fn problems(session: &Session, filters: Filters) -> Result<(), Failure> {
     if filters.starred {
         query.push(("starred", "true"));
     }
+    if let Some(set) = &filters.set {
+        query.push(("set", set));
+    }
     if let Some(sort) = filters.sort {
         query.push(("sort", sort.as_str()));
     }
     let found = session.client.get(&path(&["problems"]), &query)?;
     session.show(&found, render::problems);
+    Ok(())
+}
+
+fn sets(session: &Session, command: SetCommand) -> Result<(), Failure> {
+    let client = &session.client;
+    match command {
+        SetCommand::Show { id } => {
+            let set = client.get(&path(&["sets", &id]), &[])?;
+            session.show(&set, render::set);
+        }
+        SetCommand::New { title, description } => {
+            let mut new = Map::new();
+            new.insert("title".into(), title.into());
+            if let Some(description) = description {
+                new.insert("description".into(), description.into());
+            }
+            let set = client.post(&path(&["sets"]), &new.into())?;
+            session.show(&set, |it| {
+                format!("made the set {}", it["id"].as_str().unwrap_or_default())
+            });
+        }
+        SetCommand::Rename {
+            id,
+            title,
+            description,
+        } => {
+            let mut change = Map::new();
+            if let Some(title) = title {
+                change.insert("title".into(), title.into());
+            }
+            if let Some(description) = description {
+                change.insert("description".into(), description.into());
+            }
+            let set = client.patch(&path(&["sets", &id]), &change.into())?;
+            session.show(&set, |_| format!("changed {id}"));
+        }
+        SetCommand::Delete { id } => {
+            client.delete(&path(&["sets", &id]))?;
+            session.show(&Value::Null, |_| format!("deleted {id}"));
+        }
+        SetCommand::Add { id, slug } => {
+            let set = client.put(&path(&["sets", &id, "problems", &slug]), None)?;
+            session.show(&set, |_| format!("{slug} is in {id}"));
+        }
+        SetCommand::Remove { id, slug } => {
+            let set = client.delete(&path(&["sets", &id, "problems", &slug]))?;
+            session.show(&set, |_| format!("took {slug} out of {id}"));
+        }
+        SetCommand::Move { id, slug, position } => {
+            // The server counts from 0; a person, and this command, from 1.
+            let set = client.patch(
+                &path(&["sets", &id, "problems", &slug]),
+                &json!({"position": position - 1}),
+            )?;
+            session.show(&set, render::set);
+        }
+    }
     Ok(())
 }
 
@@ -328,13 +401,13 @@ fn lint(session: &Session, file: &Path, code: &str) -> Result<(), Failure> {
 }
 
 /// Follows a calibration, showing its steps on stderr and how it ended on stdout.
-fn calibrate(session: &Session) -> Result<ExitCode, Failure> {
+fn calibrate(session: &Session, all: bool) -> Result<ExitCode, Failure> {
     let quiet = session.json;
     let terminal = io::stderr().is_terminal();
     if !quiet {
         note("calibrating (Ctrl-C stops following it, not the calibration)");
     }
-    let finished = session.client.calibrate(|event| {
+    let finished = session.client.calibrate(all, |event| {
         if quiet {
             return;
         }

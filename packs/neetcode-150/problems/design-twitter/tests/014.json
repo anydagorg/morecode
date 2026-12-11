@@ -1,0 +1,1 @@
+{"args": [[["postTweet", 1, 1164], ["follow", 1, 2], ["postTweet", 1, 3085], ["postTweet", 1, 2306], ["follow", 1, 2], ["postTweet", 2, 1597], ["follow", 2, 1], ["getNewsFeed", 2], ["getNewsFeed", 1], ["postTweet", 1, 2032]]], "expected": [null, null, null, null, null, null, null, [1597, 2306, 3085, 1164], [1597, 2306, 3085, 1164], null]}

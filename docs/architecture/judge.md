@@ -11,8 +11,9 @@ resolution and calibration. It knows nothing of HTTP or SQLite.
   `/box` writable), cgroup v2 limits delegated with `systemd-run --user --scope`, and rlimits. It is
   detected at start-up and falls back to rlimits with a visible warning. In Docker the container is
   the sandbox and each run gets its own uid.
-- **D7.** A time limit is a multiple of the reference solution's time on this machine, which a
-  calibration run measures. Submit reports the median of three timed runs.
+- **D7.** A time limit is a multiple of the reference solution's time on this machine. A
+  calibration run measures the machine; each reference is timed when it is first needed. Submit
+  reports the median of three timed runs.
 - Results travel on file descriptor 3, never stdout, so user `print`s cannot forge them.
 
 ## The bundled runtime
@@ -123,6 +124,7 @@ The judge runs it in the sandbox; tests and trusted code run it directly.
   harness.py     generated per run from the signature (Harness::script)
   solution.py    the user's code
   cases.json     [[arg, arg, …], …]: each case's arguments, canonical JSON, one per parameter
+                 (a design problem's last is its calls)
 ```
 
 **In the sandbox** (the pipeline, below, does this). The sandbox spawns the process itself from a `Job`, in a box that is
@@ -228,6 +230,19 @@ from `pack::load` or `Case::decode`, already checked and canonical.
    the node-identity types as in [Node identity](#node-identity)), creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
    reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
    While the case runs, `sys.stdout` and `sys.stderr` are per-case buffers.
+   - **A design problem** (`content.md`, "Design problems and round trips"): decodes the
+     constructor's arguments, creates the instance, then makes each call of `calls` on it in order,
+     decoding its arguments by the method's parameter types and encoding its result by its return
+     type (`null` for `None`, whatever came back). `output` is the list of results. `time_ns` is the
+     constructor and the calls alone, each between two `time.perf_counter_ns()` reads. An exception
+     names the call it came from: `message` ends with `(in call 6, top())` and the traceback starts
+     with `In call 6, top():`; a result that cannot be written is an `OutputError` naming it (`the
+     result of call 2, get(1), is a set, …`).
+   - **A round trip**: creates two instances, calls the encoding method on one with the decoded
+     argument and the decoding method on the other with what came back; `output` is what decoding
+     returned, encoded by the argument's type. An encoded value that is not of the signature's
+     return type is an `OutputError` (`encode returned a list, where the signature says str`); an
+     exception names the method it came from (`(in decode, given what encode returned)`).
 6. Flushes the process's stdout and stderr (ignoring a stream the user replaced or closed) and exits
    with `os._exit(0)`, so threads and `atexit` hooks of the user's do not outlive the cases.
 
@@ -254,7 +269,7 @@ their order to that reader.
 |---|---|---|
 | `case` | always | the case's index |
 | `status` | always | `ok` or `exception` |
-| `output` | `ok` | the return value, canonical JSON for the return type; always `null` when the return type is `None` (whatever came back is ignored) |
+| `output` | `ok` | the return value, canonical JSON for the return type; always `null` when the return type is `None` (whatever came back is ignored). For a design problem, the list of the calls' results; for a round trip, what decoding returned |
 | `after` | `ok`, when asked | the arguments after the call, one per parameter, encoded like `output`; asked for by `Harness::for_problem` when the checker is `in-place` or `custom` |
 | `rejected` | `ok`, when the harness rejects the answer itself | why: a returned copy shares a node with an argument, or a returned `TreeNode in <param>` is not a node of that tree ([Node identity](#node-identity)); `output` is still written, or `null` when it cannot be |
 | `type`, `message`, `traceback` | `exception` | the class name, `str(exc)`, and the traceback trimmed to frames in `solution.py` (the innermost 50, with a count of the rest) and the exception line, cut at 64 KiB; for an `OutputError`, just `OutputError: <message>` |
@@ -367,6 +382,10 @@ form. `pack::load` puts the cases in it; a case from anywhere else goes through 
 | `in-place` | `after[i]` equals `expected` as JSON, `i` being the named parameter's position; `output` is ignored |
 | `custom` | `check.py` returns `None` |
 
+**A design problem** compares each call's result with the expected one, exactly or, with `float`,
+within the tolerance; it fails at the first call that differs. **A round trip** applies its checker
+to what decoding returned and the case's `expected`, which is its argument.
+
 **NaN and infinity.** JSON has neither, and a pack cannot expect them. Whatever the harness writes in
 an `output` for a non-finite float is therefore not a number to any checker: it is never within a
 tolerance, and only equals the same JSON. `check.py` is the exception: the driver turns the tagged
@@ -388,6 +407,8 @@ One line, naming the first thing wrong. Values are written as JSON and cut at 60
 | | `expected 3 items, got 2; missing 3` |
 | `in-place` | `` `nums` after the call: at [1]: expected 2, got 3 `` |
 | `custom` | the string `check.py` returned, or `check.py rejected the answer` when it is empty |
+| design | `call 4, getMin(): expected -3, got -2`: the call, from 1, then the reason above for its result |
+| round trip | `deserialize(serialize(root)) is not root: expected 3 items, got 2` |
 
 An item quoted by `unordered-nested` is as it was written, not as sorted.
 
@@ -898,7 +919,9 @@ blocks while it runs, one process at a time, in the sandbox:
    warm up and then five times. `benchmark_ns` is the median call time and `speed_factor` is
    `155 ms / benchmark_ns`: 1 on the development machine, 2 on one twice as fast. A wrong answer
    from it fails the calibration.
-2. **Each problem's reference solution**, on all its cases, three times. A `ReferenceTime` is the
+2. **The reference solution of each of `problems`**, on all its cases, three times. With no
+   problems it measures the machine alone, which is all that decides whether a calibration is
+   current. A `ReferenceTime` is the
    median `runtime_ns` (the calls alone, as a submission's is counted) and the median
    `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
    the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
@@ -906,9 +929,10 @@ blocks while it runs, one process at a time, in the sandbox:
 
 A reference that fails is listed in `Calibrated::failed` and the others go on; a cancel, or a
 failing benchmark, ends the whole with an error and nothing to store.
-`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem, for
-one added or changed since (a user's pack). On the development machine the benchmark and the 18
-starter problems take 4.5 s.
+`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem,
+which is how a server times one when a run first needs it ([`api.md`](api.md#calibration)). On the
+development machine the benchmark takes about 1 s, and with the 18 starter problems 4.5 s: that
+second part grows with the catalog, so a server does it only on request.
 
 **Pinned runs.** Each timed run is pinned to one CPU, going through `control.cores` (or, with none,
 the calling thread's own CPUs) in the same order every time. Cores differ in speed: on the
