@@ -1,0 +1,16 @@
+title = "LRU Cache"
+difficulty = "Medium"
+topics = ["Linked List"]
+video = "https://www.youtube.com/watch?v=7ABFKPK2hD4"
+
+[signature]
+class = "LRUCache"
+method = "__init__"
+params = [{ name = "capacity", type = "int" }]
+returns = "None"
+
+[design]
+methods = [
+  { name = "get", params = [{ name = "key", type = "int" }], returns = "int" },
+  { name = "put", params = [{ name = "key", type = "int" }, { name = "value", type = "int" }], returns = "None" },
+]

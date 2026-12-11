@@ -1,0 +1,1 @@
+{"args": [[["set", "k", "first", 1], ["set", "k", "last", 10000000], ["get", "k", 9999999], ["get", "k", 10000000], ["get", "k", 1]]], "expected": [null, null, "first", "last", "first"]}

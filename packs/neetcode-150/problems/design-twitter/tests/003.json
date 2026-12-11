@@ -1,0 +1,1 @@
+{"args": [[["getNewsFeed", 7], ["follow", 7, 8], ["getNewsFeed", 7], ["unfollow", 7, 9], ["postTweet", 8, 5], ["getNewsFeed", 7]]], "expected": [[], null, [], null, null, [5]]}
