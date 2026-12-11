@@ -70,6 +70,14 @@ The Blind 75 first, then the rest of the NeetCode 150, each in the roadmap's ord
 unique across packs and the starter pack wins. `NOTICE` credits the three sources. Design and
 node-identity problems (Min Stack, Linked List Cycle, …) wait for the format to support them.
 
+The pack ships the two [sets](#setsidtoml) it is built around, `sets/blind-75.toml` and
+`sets/neetcode-150.toml`, which include the starter pack's problems. Each has one section per
+roadmap topic it has a problem of, in the roadmap's order (by layer, then the file's order, as
+[`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml) lays them out), and
+within a section the order of NeetCode's list (`.problemSiteData.json` at the pinned commit).
+**A new problem of the pack is added to its sets and to `pack.toml`'s `problems`**;
+`crates/morecode-core/tests/bundled_sets.rs` fails until it is.
+
 ### A problem, step by step
 
 1. **Scaffold.** `scaffold.py <pack> <slug>…` writes what can be derived without judgement:
