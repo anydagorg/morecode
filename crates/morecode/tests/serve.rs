@@ -1,8 +1,9 @@
 //! `morecode serve` as a process: `server.json`, the token over a real socket, one server per data
 //! directory, and stopping.
 
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::TcpStream;
+use std::fs::File;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
@@ -181,6 +182,65 @@ fn serve_writes_a_private_server_json_and_stops_cleanly_with_a_run_going() {
     assert!(status.success(), "{status}");
     assert!(stopping.elapsed() < Duration::from_secs(10));
     assert_eq!(ServerInfo::read(&home).unwrap(), None);
+}
+
+/// The test stands for a server that holds the data directory and no longer answers: first one
+/// that was killed, whose port the kernel closes before its lock, then one that is stopping, which
+/// removes `server.json` first.
+#[test]
+fn serve_waits_for_the_lock_of_a_server_that_does_not_answer() {
+    if !has_runtime() {
+        return;
+    }
+    let tmp = TempDir::new().unwrap();
+    let home = tmp.path();
+    let lock = File::create(home.join("server.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let dying = TcpListener::bind("127.0.0.1:0").unwrap();
+    dying.set_nonblocking(true).unwrap();
+    let old = ServerInfo {
+        host: "127.0.0.1".parse().unwrap(),
+        port: dying.local_addr().unwrap().port(),
+        pid: std::process::id(),
+        token: "old".to_owned(),
+    };
+    std::fs::write(
+        home.join("server.json"),
+        serde_json::to_string(&old).unwrap(),
+    )
+    .unwrap();
+
+    let child = morecode(home, &["serve"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Owns the child from here, so a failed assertion kills it.
+    let mut server = Server { child, info: old };
+
+    // It asks whether the holder is there, and gets a connection that says nothing.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        match dying.accept() {
+            Ok(_) => break,
+            Err(error) => assert_eq!(error.kind(), ErrorKind::WouldBlock),
+        }
+        assert_eq!(server.child.try_wait().unwrap(), None, "serve gave up");
+        assert!(Instant::now() < deadline, "serve did not ask");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    drop(dying);
+    std::fs::remove_file(home.join("server.json")).unwrap();
+    std::thread::sleep(Duration::from_millis(500));
+    assert_eq!(server.child.try_wait().unwrap(), None, "serve gave up");
+
+    drop(lock);
+    let mut line = String::new();
+    BufReader::new(server.child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    assert!(line.starts_with("MoreCode is serving "), "{line}");
+    let info = ServerInfo::read(home).unwrap().expect("server.json");
+    assert_eq!(info.pid, server.child.id());
 }
 
 #[test]
