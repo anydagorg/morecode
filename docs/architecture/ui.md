@@ -96,8 +96,12 @@ opened, as no event announces a change of progress.
   restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.
 - **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
-  status and difficulty (each opens the workspace; Up and Down move between them) and **Show in
-  Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the graph.
+  status and difficulty (each opens the workspace; Up and Down move between them), **Related
+  reading** and **Show in Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the
+  graph.
+- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, and is left out
+  where there are none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
+  fails, the roadmap is shown without it.
 
 Nothing is locked: every topic can be opened.
 

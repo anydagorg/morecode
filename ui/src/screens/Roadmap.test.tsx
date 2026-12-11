@@ -25,7 +25,9 @@ const node = (name: string) =>
   screen.getByRole("link", { name: new RegExp(`^${name}, \\d+ of \\d+ solved$`) });
 const panel = () => screen.getByRole("complementary", { name: "Topic" });
 const heading = () => within(panel()).getByRole("heading", { level: 2 }).textContent;
-const problemLinks = () => within(within(panel()).getByRole("list")).getAllByRole("link");
+const problemLinks = () =>
+  within(within(panel()).getByRole("list", { name: "Problems" })).getAllByRole("link");
+const reading = () => within(panel()).queryByRole("list", { name: "Related reading" });
 
 test("draws the NeetCode roadmap's 18 topics and 21 edges, in layers", async () => {
   const { location } = await open();
@@ -122,6 +124,34 @@ test("Show in Problems opens the Problems screen filtered by the topic", async (
     "Arrays & Hashing",
   );
   expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
+});
+
+test("lists the topic's wiki pages, read once, and one click opens a page", async () => {
+  const { location, mock } = await open();
+  await click(node("Sliding Window"));
+  await waitFor(() => expect(reading()).toBeTruthy());
+  // A topic no page explains has no heading either.
+  await click(node("Trees"));
+  expect(reading()).toBeNull();
+  expect(panel().textContent).not.toContain("Related reading");
+  await click(node("Two Pointers"));
+  const links = within(reading() as HTMLElement).getAllByRole("link");
+  expect(links.map((link) => link.textContent)).toEqual(["Two pointers"]);
+  expect(mock.requests.filter((one) => one === "GET /api/wiki")).toHaveLength(1);
+
+  await click(links[0] as Element);
+  expect(location()).toBe("/wiki/two-pointers");
+  expect(await screen.findByRole("heading", { level: 1, name: "Two pointers" })).toBeTruthy();
+});
+
+test("shows the roadmap without the pages when the wiki cannot be read", async () => {
+  const mock = createMockApi();
+  mock.on("GET /api/wiki", () => refuse(500, "broken", "no wiki"));
+  await open("/roadmap?topic=Two+Pointers", mock);
+  await waitFor(() => expect(mock.requests).toContain("GET /api/wiki"));
+  expect(heading()).toBe("Two Pointers");
+  expect(reading()).toBeNull();
+  expect(screen.queryByRole("alert")).toBeNull();
 });
 
 test("reads the progress again each time the screen is shown", async () => {

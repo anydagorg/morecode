@@ -1,14 +1,15 @@
-import { List } from "lucide-react";
+import { BookOpen, List } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { DIFFICULTIES, filterParams, NO_FILTERS, STATUSES } from "../problems/filters";
 import { STATUS_ICONS, workspacePath } from "../problems/ProblemTable";
+import { wikiPath } from "../wiki/links";
 
 type Roadmap = Schemas["Roadmap"];
 type Topic = Schemas["RoadmapTopic"];
 
-/** Up and Down move through the problems, as through the rows of the Problems screen. */
+/** Up and Down move through a list's links, as through the rows of the Problems screen. */
 function moveFocus(event: KeyboardEvent<HTMLElement>) {
   const step = event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
   if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -18,8 +19,17 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   next?.focus();
 }
 
-/** The selected topic's problems; before one is selected, what the roadmap is. */
-export function TopicPanel({ roadmap, topic }: { roadmap: Roadmap; topic: Topic | undefined }) {
+/** The selected topic's problems and wiki pages; before one is selected, what the roadmap is. */
+export function TopicPanel({
+  roadmap,
+  topic,
+  pages,
+}: {
+  roadmap: Roadmap;
+  topic: Topic | undefined;
+  /** Every wiki page; the topic's are the ones that name it. */
+  pages: readonly Schemas["WikiPageSummary"][];
+}) {
   if (!topic) {
     return (
       <aside className="mc-topic" aria-label="Topic">
@@ -31,6 +41,7 @@ export function TopicPanel({ roadmap, topic }: { roadmap: Roadmap; topic: Topic 
   }
   const after = roadmap.edges.filter((edge) => edge.to === topic.name).map((edge) => edge.from);
   const search = filterParams({ ...NO_FILTERS, topic: topic.name });
+  const reading = pages.filter((page) => page.topics.includes(topic.name));
   return (
     <aside className="mc-topic" aria-label="Topic">
       <h2>{topic.name}</h2>
@@ -41,7 +52,7 @@ export function TopicPanel({ roadmap, topic }: { roadmap: Roadmap; topic: Topic 
       {topic.problems.length === 0 ? (
         <p>No problem has this topic yet.</p>
       ) : (
-        <ul onKeyDown={moveFocus}>
+        <ul aria-label="Problems" onKeyDown={moveFocus}>
           {topic.problems.map((problem) => {
             const Status = STATUS_ICONS[problem.status];
             return (
@@ -60,6 +71,21 @@ export function TopicPanel({ roadmap, topic }: { roadmap: Roadmap; topic: Topic 
             );
           })}
         </ul>
+      )}
+      {reading.length > 0 && (
+        <>
+          <h3 id="mc-topic-reading">Related reading</h3>
+          <ul aria-labelledby="mc-topic-reading" onKeyDown={moveFocus}>
+            {reading.map((page) => (
+              <li key={page.slug}>
+                <Link to={wikiPath(page.slug)}>
+                  <BookOpen aria-hidden="true" />
+                  <span className="mc-topic-title">{page.title}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <Link
         className="mc-button mc-topic-show"
