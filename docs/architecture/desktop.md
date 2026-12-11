@@ -26,7 +26,12 @@ The main process and one small preload, and the page has no Node. `src/main.ts` 
 | `status-page.ts` | what covers the window without a server |
 | `window-state.ts`, `links.ts`, `paths.ts` | the window's place, which links leave, where things are |
 | `bridge.ts`, `preload.cts` | [the bridge](#the-bridge): its types and channels, and what the page gets |
-| `updates/ipc.ts`, `updates/port.ts` | the bridge's handlers, and what answers them |
+| `updates/ipc.ts`, `updates/port.ts` | the bridge's handlers, and the type of what answers them |
+| `updates/settings.ts` | `updates.json`: the toggle and the channel, and `MORECODE_UPDATES=off` |
+| `updates/releases.ts` | which kind of install this is, and the channel rule over the release list |
+| `updates/state.ts` | the updater's state machine, `apply(machine, event)` |
+| `updates/updater.ts` | the updater: the checks and their timers, electron-updater, Restart to update |
+| `updates/appimage.ts` | an AppImage update: the new file in the old one's place, and the `morecode` link |
 
 Only one app runs per Electron profile; a second launch brings the first one's window forward.
 
@@ -69,8 +74,8 @@ after a change, `cp desktop/src/bridge.ts ui/src/shell/desktop.ts`. The design i
 
 A sandboxed preload cannot require a file of ours, so `preload.cts` repeats the channel names, typed
 as `bridge.ts` has them. The main process answers only the main frame of its own window on
-`morecode://app/`, and checks every argument. `updates/port.ts` has what answers: until the updater
-is there, `unsupported` ("not built yet").
+`morecode://app/`, and checks every argument. The updater answers them: `updates/updater.ts`, made
+by `main.ts` ([updates.md](updates.md)).
 
 ### `morecode://`
 
@@ -183,7 +188,8 @@ resources/                  Electron's process.resourcesPath
   morecode                  the server, with the UI embedded
   runtime/python, ruff      as scripts/fetch-runtime.sh left it, `__pycache__` and `.pyc` included
   packs/                    every pack of the checkout's packs/
-  app.asar                  the shell: package.json and dist/ (no runtime npm dependencies)
+  app.asar                  the shell: package.json, dist/ and its runtime dependencies
+                            (electron-updater, semver: plain JavaScript)
 ```
 
 The three sit side by side, where the binary [looks for them](judge.md#resolution). Without the
