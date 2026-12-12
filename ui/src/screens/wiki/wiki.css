@@ -277,6 +277,11 @@
   gap: var(--mc-ui-space-2);
 }
 
+/* A long title wraps: the status and the difficulty keep their width. */
+.mc-wiki-problems li > span {
+  flex: none;
+}
+
 .mc-wiki-problems .lucide {
   display: block;
   width: 16px;
