@@ -1,8 +1,9 @@
-import { BookOpen, Code, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
+import { BookOpen, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
 import { Suspense, useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { listView } from "../screens/problems/listView";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Mark } from "./Mark";
@@ -27,6 +28,9 @@ function useSavedTheme() {
 }
 
 function TopBar() {
+  const { pathname } = useLocation();
+  // A problem is open under Problems: the tab returns to the list as it was left.
+  const list = pathname.startsWith("/problems/") ? listView() : undefined;
   return (
     <header className="mc-topbar">
       <span className="mc-brand">
@@ -34,7 +38,7 @@ function TopBar() {
         MoreCode
       </span>
       <nav className="mc-nav" aria-label="Main">
-        <NavLink to="/problems">
+        <NavLink to={list ? { pathname: list.pathname, search: list.search } : "/problems"}>
           <List aria-hidden="true" />
           Problems
         </NavLink>
@@ -45,10 +49,6 @@ function TopBar() {
         <NavLink to="/wiki">
           <BookOpen aria-hidden="true" />
           Wiki
-        </NavLink>
-        <NavLink to="/workspace">
-          <Code aria-hidden="true" />
-          Workspace
         </NavLink>
         <NavLink to="/settings">
           <SlidersHorizontal aria-hidden="true" />
