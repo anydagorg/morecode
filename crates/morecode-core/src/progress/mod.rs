@@ -9,7 +9,9 @@
 mod cases;
 
 use crate::catalog::{Catalog, CatalogError};
-use crate::store::{CaseResult, Mode, NewSubmission, Progress, Result, Store, Submission};
+use crate::store::{
+    CaseResult, Mode, NewSubmission, Progress, Result, SolveTime, Store, Submission,
+};
 
 pub use cases::{
     CaseError, CaseSource, RunCase, RunCases, SkippedCase, add_case, custom_cases, delete_case,
@@ -65,6 +67,28 @@ pub struct SubmissionDetail {
 /// Past Runs and Submits, newest first: of `slug`, or of every problem; at most `limit`.
 pub fn history(store: &Store, slug: Option<&str>, limit: Option<u32>) -> Result<Vec<Submission>> {
     store.submissions(slug, limit)
+}
+
+/// Every solve time of a problem, oldest first, with the best one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SolveTimes {
+    /// The accepted Submits that carried a time, in the order they were recorded.
+    pub times: Vec<SolveTime>,
+    /// The smallest time; on a tie, the earliest. `None` when no submission carried one.
+    pub best: Option<SolveTime>,
+}
+
+/// How long each accepted Submit of `slug` took, oldest first, and the best one.
+///
+/// A submission without a time adds none, and a Run or a verdict that is not Accepted stores no
+/// time at all: the store keeps a solve time only for an accepted Submit.
+pub fn solve_times(store: &Store, slug: &str) -> Result<SolveTimes> {
+    let times = store.solve_times(slug)?;
+    let best = times
+        .iter()
+        .min_by_key(|time| (time.seconds, time.submission))
+        .cloned();
+    Ok(SolveTimes { times, best })
 }
 
 /// One Run or Submit with its code and cases.

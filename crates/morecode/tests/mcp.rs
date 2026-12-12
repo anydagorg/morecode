@@ -479,6 +479,74 @@ fn run_history_and_cases_are_one_loop() {
 }
 
 #[test]
+fn submit_solution_takes_a_solve_time_and_get_solve_times_reads_it() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let two_sum = json!({"slug": "two-sum"});
+    let times = |mcp: &mut Mcp| mcp.ok("get_solve_times", two_sum.clone());
+
+    assert_eq!(times(&mut mcp), json!({"times": [], "best": null}));
+
+    // A failed Submit's time is dropped.
+    let failed = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": FIRST_TWO, "elapsed_seconds": 300}),
+    );
+    assert_eq!(failed["finished"]["verdict"], "wrong_answer");
+    assert_eq!(times(&mut mcp), json!({"times": [], "best": null}));
+
+    let slow = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 300}),
+    );
+    let slow = slow["finished"]["submission"].as_i64().unwrap();
+    let fast = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 120}),
+    );
+    let fast = fast["finished"]["submission"].as_i64().unwrap();
+    let same = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 120}),
+    );
+    let same = same["finished"]["submission"].as_i64().unwrap();
+
+    let found = times(&mut mcp);
+    let recorded: Vec<(i64, u64)> = found["times"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|time| {
+            (
+                time["submission"].as_i64().unwrap(),
+                time["seconds"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(recorded, [(slow, 300), (fast, 120), (same, 120)]);
+    assert_eq!(found["best"]["submission"], fast, "the earliest of a tie");
+    assert_eq!(
+        mcp.ok("get_submission", json!({"id": fast}))["solve_time_seconds"],
+        120,
+        "the submission answers it too"
+    );
+
+    let refused = mcp.refused(
+        "submit_solution",
+        json!({
+            "slug": "two-sum",
+            "code": TWO_SUM,
+            "elapsed_seconds": 7 * 24 * 60 * 60 + 1,
+        }),
+    );
+    assert_eq!(refused["code"], "invalid_body");
+    mcp.close();
+}
+
+#[test]
 fn drafts_time_stars_settings_the_machine_and_packs() {
     if !has_runtime() {
         return;

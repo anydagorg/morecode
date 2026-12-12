@@ -523,6 +523,56 @@ fn run_submit_history_and_cases_are_one_loop() {
 }
 
 #[test]
+fn submit_takes_a_solve_time_and_solve_times_reads_it_oldest_first() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_roomy_time_limits("two-sum");
+    let right = home.file("right.py", TWO_SUM);
+    let wrong = home.file("wrong.py", FIRST_TWO);
+    let times = |home: &Home| home.json(&["solve-times", "two-sum"]);
+
+    assert_eq!(
+        home.ok(&["solve-times", "two-sum"]),
+        "  no accepted submission carried a time\n"
+    );
+    // A time with a verdict that is not Accepted is dropped.
+    home.exits(2, &["submit", "two-sum", &wrong, "--elapsed", "300"]);
+    assert_eq!(times(&home), json!({"times": [], "best": null}));
+
+    let slow = home.json(&["submit", "two-sum", &right, "--elapsed", "300"]);
+    let slow = slow["finished"]["submission"].as_i64().unwrap();
+    let fast = home.json(&["submit", "two-sum", &right, "--elapsed", "120"]);
+    let fast = fast["finished"]["submission"].as_i64().unwrap();
+    let same = home.json(&["submit", "two-sum", &right, "--elapsed", "120"]);
+    let same = same["finished"]["submission"].as_i64().unwrap();
+
+    let found = times(&home);
+    let recorded: Vec<(i64, u64)> = found["times"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|time| {
+            (
+                time["submission"].as_i64().unwrap(),
+                time["seconds"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(recorded, [(slow, 300), (fast, 120), (same, 120)]);
+    assert_eq!(found["best"]["submission"], fast, "the earliest of a tie");
+
+    contains(
+        &home.ok(&["solve-times", "two-sum"]),
+        &["#", "05:00", "02:00", "best"],
+    );
+    contains(
+        &home.refused(&["solve-times", "nope"]),
+        &["there is no problem `nope`"],
+    );
+}
+
+#[test]
 fn a_run_is_cancelled_from_another_terminal() {
     if !has_runtime() {
         return;

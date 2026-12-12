@@ -42,7 +42,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 
 | Table | Kind | Columns |
 |---|---|---|
-| `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `error` (why no case ran: a syntax error, a sandbox failure), `created_at` |
+| `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `error` (why no case ran: a syntax error, a sandbox failure), `solve_time_seconds` (an accepted Submit's elapsed time; `NULL` otherwise), `created_at` |
 | `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr`, `message` (why it did not pass: the traceback, the checker's reason or the limit) |
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
@@ -56,8 +56,9 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `wiki_pages` | index | FTS5 over the wiki pages' `title`, with `slug`, `pack`, `title_folded` and `topic_list` kept unindexed beside it ([the wiki](catalog.md#the-wiki)) |
 
 **No user table refers to an index table**, so the index can be dropped and rebuilt at any time
-without touching user data. Verdicts are stored as the judge names them; the store does not
-interpret them. `Store::problems()` lists problems in display order: by pack, then `position`
+without touching user data. Verdicts are stored as the judge names them; the store interprets none
+but `accepted`, to decide whether a submission keeps its solve time. `Store::problems()` lists
+problems in display order: by pack, then `position`
 (the order of the pack's optional `problems = [...]` list in `pack.toml`, #3), then slug. Which
 settings exist, and their limits (D8), belong to the settings feature; `workers` and
 `memory_budget_mb` are described under [Resources and the scheduler](#resources-and-the-scheduler).
@@ -103,7 +104,9 @@ a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `R
 `PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
 the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
 user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
-it; version 3 adds `sets` and `set_items`.
+it; version 3 adds `sets` and `set_items`; version 4 adds `submissions.solve_time_seconds`, which
+stays `NULL` for a submission recorded before it and for every submission that is not an accepted
+Submit.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -188,6 +191,18 @@ The verdict that passes is `progress::ACCEPTED` (`"accepted"`), for a submission
 `best_submission` is the fastest accepted Submit by `runtime_ns`. A tie keeps the earlier one; a
 submission without a runtime counts as slower than any timed one.
 
+### Solve times
+
+A submission may carry the workspace timer's elapsed seconds (`elapsed_seconds`). The store keeps
+them in `submissions.solve_time_seconds` **only when it is an accepted Submit**; a Run, and a
+submission with any other verdict, stores `NULL`. The timer's rule, that an Accepted submission
+stops it, is [#253](https://github.com/anydagorg/morecode/issues/253); this issue only keeps what
+it sends. A time over a week is refused, as a timer left running rather than a solve.
+
+`progress::solve_times` reads a problem's times **oldest first**: each with its submission id, its
+seconds and when it was recorded, and `best`, the smallest time (the earliest of a tie). A
+submission recorded without a time adds none.
+
 ### One change, one statement
 
 `progress::record_submission` writes the submission, its cases and the progress in **one write
@@ -230,6 +245,7 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `draft` | `load_draft` (the draft, else the starter), `save_draft`, `reset_draft` |
 | `run`, `submit` | `run_cases` (Run), `record_submission` (both) |
 | `history`, `submission` | `history`, `submission` |
+| `solve-times` | `solve_times` |
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |

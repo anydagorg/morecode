@@ -81,7 +81,12 @@ pub enum Command {
         slug: String,
         /// The file, or `-` for standard input.
         file: PathBuf,
+        /// The workspace timer's elapsed seconds, kept if the submission is accepted.
+        #[arg(long, value_name = "SECONDS")]
+        elapsed: Option<u64>,
     },
+    /// Show how long each accepted submission took, oldest first.
+    SolveTimes { slug: String },
     /// Cancel a queued or running job.
     Cancel {
         /// The id `run` or `submit` printed.
