@@ -447,6 +447,7 @@ impl<'a> Machine<'a> {
             passed: self.passed,
             total: u32::try_from(self.cases.len()).unwrap_or(u32::MAX),
             runtime_ns: self.runtime_ns,
+            fastest_runtime_ns: self.runtime_ns,
             memory_bytes,
             cpu_time_ns: nanos(cpu_time),
             wall_time_ns: nanos(wall_time),

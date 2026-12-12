@@ -41,6 +41,9 @@ test("the top bar opens the list of pages, grouped by topic", async () => {
       .getAllByRole("heading", { level: 2 })
       .map((one) => one.textContent),
   ).toEqual(["Arrays & Hashing", "Sliding Window", "Two Pointers"]);
+  for (const one of within(index()).getAllByRole("heading", { level: 2 })) {
+    expect(one.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
   expect(titles()).toEqual(["Hash map lookup", "Sliding window", "Two pointers"]);
 });
 
@@ -100,7 +103,18 @@ test("shows a page with its image, its problems and the pages that link to it", 
   ]);
 
   await click(problems.getByRole("link", { name: "Two Sum" }));
-  expect(at()).toBe("/workspace/two-sum");
+  expect(at()).toBe("/problems/two-sum");
+});
+
+test("the browser's Back returns to the page a problem was opened from", async () => {
+  const { router, at } = open("/wiki/two-pointers");
+  await heading("Two pointers");
+  const problems = within(article().getByRole("region", { name: "Problems" }));
+  await click(problems.getByRole("link", { name: "Two Sum" }));
+  expect(at()).toBe("/problems/two-sum");
+  await act(() => router.navigate(-1));
+  expect(await heading("Two pointers")).toBeTruthy();
+  expect(at()).toBe("/wiki/two-pointers");
 });
 
 test("a wiki link in a page opens the page at its section", async () => {
@@ -166,10 +180,27 @@ test("a problem shows its main topic first, in its topics and in its related pag
     "Two Pointers",
     "Arrays & Hashing",
   ]);
+  // The main topic, `topics[0]`, is the one with the accent; the others keep the quiet pill.
+  expect(pills[1]?.classList).toContain("mc-pill-main");
+  expect(pills[2]?.classList).not.toContain("mc-pill-main");
+  for (const pill of pills.slice(1)) {
+    expect(pill.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
+});
+
+test("a problem with no topic has only its difficulty pill", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = [];
+  }
+  open("/workspace/two-sum", mock);
+  await heading("Two Sum");
+  const pills = Array.from(document.querySelectorAll(".mc-ws-pills .mc-pill"));
+  expect(pills.map((pill) => pill.textContent)).toEqual(["Easy"]);
 });
 
 test("a problem lists its related pages, and one click opens one", async () => {
-  const { at } = open("/workspace/two-sum");
+  const { at } = open("/problems/two-sum");
   const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
   expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Hash map lookup",
@@ -184,7 +215,7 @@ test("a problem lists its related pages, and one click opens one", async () => {
 });
 
 test("a problem without a page has no related reading", async () => {
-  open("/workspace/merge-k-sorted-lists");
+  open("/problems/merge-k-sorted-lists");
   await heading("Merge k Sorted Lists");
   expect(screen.queryByRole("navigation", { name: "Related reading" })).toBeNull();
 });
@@ -208,7 +239,7 @@ test.each(["Question", "Hints", "Solution"])(
         solution: tab === "Solution" ? link : "",
       }),
     );
-    await act(() => router.navigate("/workspace/longest-substring"));
+    await act(() => router.navigate("/problems/longest-substring"));
     await heading(LONGEST);
     await click(screen.getByRole("tab", { name: tab }));
     if (tab === "Hints") await click(screen.getByText("Hint 1"));

@@ -11,7 +11,7 @@ const SOLUTION = (body: string) =>
   `class Solution:\n    def longestSubstring(self, s: str) -> int:\n        ${body}\n`;
 
 async function open(mock = createMockApi()) {
-  const router = createMemoryRouter(routes, { initialEntries: ["/workspace/longest-substring"] });
+  const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   await opened();
   return { mock, router };
@@ -238,7 +238,7 @@ test("shows the place in the queue, the progress, and cancels", async () => {
   await act(async () => void router.navigate("/problems"));
   await screen.findByRole("table");
   await stream.send({ event: "queued", position: 0 });
-  await act(async () => void router.navigate("/workspace/longest-substring"));
+  await act(async () => void router.navigate("/problems/longest-substring"));
   await opened();
   await said("Waiting in the queue, position 1");
 

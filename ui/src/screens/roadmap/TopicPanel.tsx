@@ -2,8 +2,9 @@ import { BookOpen, List } from "lucide-react";
 import type { KeyboardEvent } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
+import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES, filterParams, NO_FILTERS, STATUSES } from "../problems/filters";
-import { STATUS_ICONS, workspacePath } from "../problems/ProblemTable";
+import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { wikiPath } from "../wiki/links";
 
 type Roadmap = Schemas["Roadmap"];
@@ -48,7 +49,10 @@ export function TopicPanel({
   const reading = pages.filter((page) => page.topics.includes(topic.name));
   return (
     <aside className="mc-topic" aria-label="Topic">
-      <h2>{topic.name}</h2>
+      <h2>
+        <TopicIcon topic={topic.name} size={18} />
+        {topic.name}
+      </h2>
       <p>
         {topic.solved} of {topic.total} solved
         {after.length > 0 && ` · after ${after.join(", ")}`}
@@ -61,7 +65,7 @@ export function TopicPanel({
             const Status = STATUS_ICONS[problem.status];
             return (
               <li key={problem.slug}>
-                <Link to={workspacePath(problem.slug)}>
+                <Link to={problemPath(problem.slug)}>
                   <span className={`mc-status-${problem.status}`} title={STATUSES[problem.status]}>
                     <Status aria-hidden="true" />
                     <span className="mc-sr-only">{STATUSES[problem.status]}</span>

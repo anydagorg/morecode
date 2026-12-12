@@ -5,8 +5,9 @@ import { ApiError, type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { EmptyState, ErrorState, Loading } from "../../shell/states";
 import { useLoad } from "../../shell/useLoad";
+import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES, STATUSES } from "../problems/filters";
-import { STATUS_ICONS, workspacePath } from "../problems/ProblemTable";
+import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { Markdown } from "../workspace/Markdown";
 import { findSection, wikiPath } from "./links";
 
@@ -48,7 +49,7 @@ function Problems({ problems }: { problems: Page["problems"] }) {
                 <Status aria-hidden="true" />
                 <span className="mc-sr-only">{STATUSES[problem.status]}</span>
               </span>
-              <Link to={workspacePath(problem.slug)}>{problem.title}</Link>
+              <Link to={problemPath(problem.slug)}>{problem.title}</Link>
               <span className={`mc-difficulty-${problem.difficulty}`}>
                 {DIFFICULTIES[problem.difficulty]}
               </span>
@@ -119,6 +120,7 @@ export function WikiPage({ slug }: { slug: string }) {
         <p className="mc-ws-pills">
           {page.topics.map((topic) => (
             <span key={topic} className="mc-pill">
+              <TopicIcon topic={topic} size={15} />
               {topic}
             </span>
           ))}

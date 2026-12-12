@@ -27,6 +27,9 @@
 }
 
 .mc-wiki-index h2 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   margin: var(--mc-ui-space-2) 0 var(--mc-ui-space-1);
   color: var(--mc-color-slate);
   font-size: var(--mc-ui-text-sm);

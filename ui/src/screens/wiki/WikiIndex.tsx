@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import type { Schemas } from "../../api/client";
+import { TopicIcon } from "../../topics/TopicIcon";
 import { nameMatcher, nameOf } from "../problems/filters";
 import { wikiPath } from "./links";
 
@@ -92,7 +93,10 @@ export function WikiIndex({ pages }: { pages: readonly Page[] }) {
       <div ref={list}>
         {groups.map(([topic, group]) => (
           <section key={topic} aria-label={topic}>
-            <h2>{topic}</h2>
+            <h2>
+              <TopicIcon topic={topic} size={15} />
+              {topic}
+            </h2>
             <ul>
               {group.map((page) => (
                 <li key={page.slug}>

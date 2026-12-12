@@ -17,7 +17,7 @@ test("typing in a 300-line file takes under 16 ms a keystroke", async () => {
     ].join("\n"),
   ).join("\n");
   mock.data.drafts.set("longest-substring", { code: lines, saved_at: 1 });
-  const router = createMemoryRouter(routes, { initialEntries: ["/workspace/longest-substring"] });
+  const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   // The tabs are drawn before the effect that makes the editor has run.
   await screen.findByRole("tablist");

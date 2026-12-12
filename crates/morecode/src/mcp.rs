@@ -84,7 +84,9 @@ async fn call(
 /// run too.
 async fn judge(
     judging: Judging,
-    Solution { slug, code }: Solution,
+    slug: String,
+    code: String,
+    elapsed_seconds: Option<u64>,
     context: RequestContext<RoleServer>,
 ) -> CallToolResult {
     let (queued, id) = oneshot::channel();
@@ -92,7 +94,7 @@ async fn judge(
         let started = |answer: &Value| {
             let _ = queued.send(answer["id"].as_u64());
         };
-        client.judge(judging, &slug, &code, started, |_| {})
+        client.judge(judging, &slug, &code, elapsed_seconds, started, |_| {})
     }));
     let judged = tokio::select! {
         judged = &mut judged => judged,
@@ -223,6 +225,17 @@ struct Solution {
     /// problem's class with its constructor and the `design` methods; a round trip's with its
     /// two methods).
     code: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SubmitSolution {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// The whole Python file, as `run_code` takes it.
+    code: String,
+    /// The workspace timer's elapsed seconds. Kept only when the submission is accepted.
+    elapsed_seconds: Option<u64>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -524,6 +537,17 @@ impl Server {
     }
 
     #[tool(
+        description = "Read how long each accepted submission of a problem took, oldest first, \
+                       with the best one. Each has its `submission` id, `seconds` and \
+                       `created_at` (milliseconds since the Unix epoch); `best` is the smallest, \
+                       the earliest on a tie, and null when none carried a time.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_solve_times(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| client.get(&path(&["problems", &slug, "solve-times"]), &[])).await
+    }
+
+    #[tool(
         description = "Add seconds to the time spent on a problem; answers the new total.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
@@ -576,25 +600,33 @@ impl Server {
         Parameters(solution): Parameters<Solution>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        judge(Judging::Run, solution, context).await
+        judge(Judging::Run, solution.slug, solution.code, None, context).await
     }
 
     #[tool(
         description = "Submit a solution against every case of the problem and wait for the \
                        verdict; this is what marks it solved. It stops at the first case that \
-                       fails. Answers the run's `id`, the failing cases in `cases` (`index` from \
-                       0; empty when accepted) and the summary in `finished` (`verdict`, \
-                       `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: an \
-                       accepted one's runtime over the reference solution's, 1.2 being 1.2 \
+                       fails. `elapsed_seconds` is the workspace timer's elapsed time, kept only \
+                       when the verdict is accepted. Answers the run's `id`, the failing cases in \
+                       `cases` (`index` from 0; empty when accepted) and the summary in `finished` \
+                       (`verdict`, `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: \
+                       an accepted one's runtime over the reference solution's, 1.2 being 1.2 \
                        times as long). Long values are cut.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     async fn submit_solution(
         &self,
-        Parameters(solution): Parameters<Solution>,
+        Parameters(solution): Parameters<SubmitSolution>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        judge(Judging::Submit, solution, context).await
+        judge(
+            Judging::Submit,
+            solution.slug,
+            solution.code,
+            solution.elapsed_seconds,
+            context,
+        )
+        .await
     }
 
     #[tool(
@@ -897,7 +929,10 @@ impl Server {
                        which sandbox layers protect it, and its speed in `calibration` \
                        (`speed_factor`, 2 being twice the speed the time limits were designed \
                        on; `calibrated_at` in milliseconds since the Unix epoch; `current`, \
-                       false when measured on another setup; null before the first one).",
+                       false when measured on another setup; `other_work.busy`, true when other \
+                       work kept the machine busy meanwhile, so the speed reads slower than the \
+                       machine is and it is measured again at the next start; null before the \
+                       first one).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_machine(&self) -> CallToolResult {
@@ -908,7 +943,12 @@ impl Server {
         description = "Measure the machine's speed again and wait for it: it runs alone, after \
                        the runs before it. Each problem's reference solution, which sets its time \
                        limit, is then timed again on its next run. Only needed when verdicts of \
-                       time limit look wrong.",
+                       time limit look wrong. Call it while nothing else keeps the machine busy. \
+                       Two answers concern a busy machine. The error `machine_busy`: this one was \
+                       not kept, and the earlier one, made on an idle machine, stays with its \
+                       reference times. A success with `other_work.busy` true: there was no such \
+                       earlier one, so this one is kept, reads slower than the machine is, and is \
+                       measured again at the next start.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,
@@ -924,10 +964,10 @@ impl Server {
                 if let Some(fields) = end.as_object_mut() {
                     fields.remove("event");
                 }
-                if end["outcome"] == "calibrated" {
-                    answer(&end)
-                } else {
-                    refusal("not_calibrated", &end)
+                match end["outcome"].as_str() {
+                    Some("calibrated") => answer(&end),
+                    Some("busy") => refusal("machine_busy", &end),
+                    _ => refusal("not_calibrated", &end),
                 }
             }
             Err(error) => reply(Err(error)),

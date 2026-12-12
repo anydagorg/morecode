@@ -42,6 +42,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(problems::list, problems::create))
         .routes(routes!(problems::get_one))
         .routes(routes!(problems::time, problems::add_time))
+        .routes(routes!(problems::solve_times))
         .routes(routes!(problems::check_pack))
         .routes(routes!(wiki::list))
         .routes(routes!(wiki::get_one))

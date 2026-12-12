@@ -37,6 +37,14 @@
       "mcp": ["get_time_spent", "add_time_spent"]
     },
     {
+      "id": "solve-times",
+      "what": "See how long each accepted submission of a problem took, with the best",
+      "status": "done",
+      "rest": ["GET /api/problems/{slug}/solve-times"],
+      "cli": ["solve-times"],
+      "mcp": ["get_solve_times"]
+    },
+    {
       "id": "lint",
       "what": "Lint Python code, with quick fixes",
       "status": "done",

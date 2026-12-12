@@ -255,6 +255,9 @@ pub(crate) struct Work {
     pub cases: Vec<TestCase>,
     /// Each case's name in the history (`pack:3`, `custom:7`), in the order of `cases`.
     pub names: Vec<String>,
+    /// The workspace timer's elapsed seconds, from a Submit; the store keeps it only when the
+    /// verdict is Accepted and the mode is Submit.
+    pub elapsed_seconds: Option<u64>,
     /// Whether to pin the run to the cores the scheduler gives it.
     pub pin: bool,
 }
@@ -345,6 +348,7 @@ impl Work {
             memory_kb: summary.memory_bytes.map(|bytes| bytes / 1024),
             ref_ratio,
             error: summary.error.clone(),
+            elapsed_seconds: self.elapsed_seconds,
         };
         let recorded = self
             .stores

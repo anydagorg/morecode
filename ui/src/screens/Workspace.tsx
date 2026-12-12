@@ -1,9 +1,8 @@
-import { Code } from "lucide-react";
 import { useCallback } from "react";
-import { Link, useParams } from "react-router";
+import { Navigate, useParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { EmptyState, ErrorState, Loading } from "../shell/states";
+import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { CodePane } from "./workspace/CodePane";
 import { draftSaver } from "./workspace/drafts";
@@ -16,15 +15,8 @@ import "./workspace/console.css";
 
 export function Workspace() {
   const { slug } = useParams();
-  if (!slug) {
-    return (
-      <EmptyState icon={Code} title="Workspace">
-        <p>
-          Pick a problem from <Link to="/problems">Problems</Link> to work on it.
-        </p>
-      </EmptyState>
-    );
-  }
+  // The route always has one; the old address without one is sent to the list.
+  if (!slug) return <Navigate to="/problems" replace />;
   // Another problem starts afresh: its editor, its tabs and its timer.
   return <ProblemWorkspace key={slug} slug={slug} />;
 }
