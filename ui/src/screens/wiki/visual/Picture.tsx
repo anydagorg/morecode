@@ -23,15 +23,18 @@ type Kind<K extends Picture["kind"]> = Extract<Picture, { kind: K }>;
 
 /** The room of a picture that has not been measured: where there is no layout. */
 const UNMEASURED = 440;
+/** The figure's padding, in which the name of a pointer at the end of a row may reach. */
+const GUTTER = 16;
 
-/** The width of the element, kept as it changes. */
+/** The width of the element without its gutters, kept as it changes. */
 function useWidth() {
   const ref = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(UNMEASURED);
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
-    const measure = () => setWidth(element.clientWidth || UNMEASURED);
+    const measure = () =>
+      setWidth(element.clientWidth ? element.clientWidth - 2 * GUTTER : UNMEASURED);
     measure();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(measure);
@@ -45,7 +48,12 @@ function useWidth() {
 export function PictureView({ picture, all }: { picture: Picture; all: readonly Picture[] }) {
   const [ref, width] = useWidth();
   return (
-    <div ref={ref} className="mc-picture" aria-hidden="true">
+    <div
+      ref={ref}
+      className="mc-picture"
+      style={{ marginInline: -GUTTER, paddingInline: GUTTER }}
+      aria-hidden="true"
+    >
       {draw(picture, all, width)}
     </div>
   );
