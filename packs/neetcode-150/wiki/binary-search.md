@@ -13,54 +13,39 @@ problems = [
 ]
 +++
 
-Halve the range that can still hold the answer. It needs an order, not a sorted list: any yes/no
-question that is false up to some point and true from there on will do.
+Ask one question in the middle, and throw away the half that can't hold the answer. Then do the same
+with the half that is left.
 
-## Signals
+![Three searches that all look for the first yes after a row of no](visuals/three-rows-of-questions.json)
 
-- The input is sorted, or sorted and then rotated.
-- The statement asks for O(log n).
-- "The smallest speed (capacity, size) that is enough": you can check a candidate quickly, and a
-  larger one is never worse. Search over the **answers**.
+## What does your problem ask?
 
-## Template
+- Where a value is in a sorted list, or where it would go:
+  [Find a boundary](wiki:find-a-boundary)
+- The same in a list that was sorted, and then cut and swapped:
+  [Rotated arrays](wiki:rotated-arrays)
+- The smallest number that is enough, or the largest that still fits:
+  [Search on the answer](wiki:search-on-the-answer)
 
-```python
-def first_true(low: int, high: int, ok) -> int:
-    """The smallest x in [low, high] with ok(x), or high when none below it has."""
-    while low < high:
-        middle = (low + high) // 2
-        if ok(middle):
-            high = middle
-        else:
-            low = middle + 1
-    return low
+## Why it is fast
 
+Every question halves what is left. A million items are down to one after 20 questions, and a
+billion after 30: **O(log n) time, O(1) space**.
 
-def find(nums: list[int], target: int) -> int:
-    low, high = 0, len(nums) - 1
-    while low <= high:
-        middle = (low + high) // 2
-        if nums[middle] == target:
-            return middle
-        if nums[middle] < target:
-            low = middle + 1
-        else:
-            high = middle - 1
-    return -1
-```
+## Three steps, every time
 
-In a plain sorted list, [`bisect`](wiki:python-for-interviews#heapq-and-bisect) does this for you.
+Most mistakes are one place too far or too short. They go away when you say what `low` and `high`
+mean, and keep it true:
 
-## Cost
+1. **The range.** The answer is always between `low` and `high`, both included. Check that this is
+   true at the start. Can the answer be past the end?
+2. **The question.** A yes or a no in the middle must say on which side the answer is.
+3. **The cut.** If the middle can still be the answer, keep it. If not, go past it. Each cut must
+   make the range smaller, or the loop never ends.
 
-**O(log n) steps, O(1) space.** When each check scans the input, searching the answers is
-O(n log m), where m is the size of the answer range.
+## When it does not work
 
-## Common mistakes
-
-- Mixing the two shapes: `low < high` goes with `high = middle`; `low <= high` goes with
-  `middle - 1` and `middle + 1`.
-- `low = middle` with a rounded-down middle loops for ever on a range of two.
-- Bounds that miss the answer. Check what the smallest and largest candidates really are.
-- In a rotated list, deciding which half is sorted with `<` where a half of one element needs `<=`.
+It needs a question that is no up to some place and yes from there on. In a list without any order,
+a look at the middle says nothing about the two sides. Sorting only to search once costs O(n log n),
+more than going over the list. To ask many times whether a value is there, use a
+[set](wiki:look-up-what-you-need).

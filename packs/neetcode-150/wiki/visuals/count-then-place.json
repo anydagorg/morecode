@@ -1,0 +1,7 @@
+{
+  "caption": "The 2 most frequent numbers. Count each one, then put it in the box of its count. Read the boxes from the end: 7, then 3, in green.",
+  "columns": [
+    {"title": "1. Count", "pictures": [{"kind": "array", "cells": ["7", "3", "7", "5", "3", "7"]}, {"kind": "row", "cells": ["3", "2", "1"], "names": ["7", "3", "5"], "top": "times", "below": "number"}]},
+    {"title": "2. Place by count", "pictures": [{"kind": "row", "cells": ["", "5", "3", "7", "", "", ""], "names": ["0", "1", "2", "3", "4", "5", "6"], "top": "number", "below": "times", "marks": {"2": "done", "3": "done"}}]}
+  ]
+}

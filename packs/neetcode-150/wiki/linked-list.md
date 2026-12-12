@@ -17,58 +17,39 @@ problems = [
 ]
 +++
 
-A chain of nodes, each knowing only the next one. The work is re-pointing `next` without losing the
-rest of the chain. In MoreCode, `ListNode(val, next)` is already defined for your solution.
+Each node knows only the next one. Nodes never move: you change which one a node points to, and
+must not lose the rest of the list while you do it.
 
-## Signals
+![Reversing a list, walking it at two speeds, and merging two lists](visuals/three-list-moves.json)
 
-- The input is a `ListNode`: reverse, merge, split or reorder it in place.
-- You need the middle, the k-th node from the end, or to detect a loop, in one pass and O(1) space.
-- A list of indices where `nums[i]` says where to go next is a linked list too.
+## What does your problem ask?
 
-## Template
+- A list, or a part of it, turned around: [Reversing](wiki:linked-list-reversing)
+- The middle, a place counted from the end, or whether the list goes round in a loop:
+  [Fast and slow](wiki:linked-list-fast-and-slow)
+- One list made from several, or a change that can hit the first node:
+  [Merging with a dummy node](wiki:merging-with-a-dummy-node)
 
-```python
-def reverse(head):
-    previous = None
-    while head:
-        head.next, previous, head = previous, head, head.next
-    return previous
+## In the code
 
+`ListNode(val, next)` is already defined for your solution. The last node's `next` is `None`, and an
+empty list is `None` too.
 
-def middle(head):
-    slow = fast = head
-    while fast and fast.next:
-        slow, fast = slow.next, fast.next.next
-    return slow  # the second of the two middles when the length is even
+- Before you write to `node.next`, keep the node it points to, if you still need it.
+- Ask `while node` when you use the node, and `while node and node.next` when you use the one after.
+- Try it by hand with no node, with one, and with two. Most mistakes show there.
 
+## With a dictionary beside it
 
-def merge(a, b):
-    dummy = tail = ListNode(0)
-    while a and b:
-        if a.val <= b.val:
-            tail.next, a = a, a.next
-        else:
-            tail.next, b = b, b.next
-        tail = tail.next
-    tail.next = a or b
-    return dummy.next
-```
+You can't jump to a node in the middle, you have to walk: O(n). A dictionary that leads to the nodes
+makes it O(1).
 
-A **dummy node** before the head removes the special case for changing the head. For the k-th node
-from the end, start one pointer k steps ahead of another.
-
-**Loops:** if `slow` and `fast` meet, there is a cycle. Moving one of them back to the start and
-stepping both once at a time makes them meet where the cycle begins.
+- *LRU Cache*: the dictionary finds a key's node, and the list keeps the keys in the order they were
+  used. With a link to the node before it as well, a node comes out of the middle by joining its two
+  neighbours. Then it goes back in at the end.
+- *Copy List With Random Pointer*: first copy each node, and keep old node → new node. On a second
+  walk, every link can be looked up, even one to a node further on.
 
 ## Cost
 
-**O(n) time, O(1) space.** Merging k lists of n nodes in total is O(n log k), with a
-[heap](wiki:heap-priority-queue) or by merging in pairs.
-
-## Common mistakes
-
-- Overwriting `next` before saving it.
-- Losing the head: return `dummy.next`, not the node you started walking with.
-- Leaving the old `next` on the last node after splitting, which makes a cycle.
-- Not testing the empty list, one node and two nodes.
+A walk is **O(n) time**. Changing links needs no copy, so it is O(1) space.

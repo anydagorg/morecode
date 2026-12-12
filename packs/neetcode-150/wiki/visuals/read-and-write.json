@@ -1,0 +1,16 @@
+{
+  "code": "def squeeze(nums):\n    write = 1\n    for read in range(1, len(nums)):\n        if nums[read] != nums[write - 1]:\n            nums[write] = nums[read]\n            write += 1\n    return write",
+  "steps": [
+    {"say": "Keep one of each value, without a second list. The first, `2`, always stays. Green is what you keep, and `write` is the next free place.", "lines": [2], "picture": {"kind": "array", "cells": ["2", "2", "5", "5", "5", "7", "9"], "pointers": {"write": 1}, "marks": {"0": "done"}}},
+    {"say": "Read `2`. It is equal to the last value kept, so leave it out: only `read` moves on.", "lines": [3, 4], "picture": {"kind": "array", "cells": ["2", "2", "5", "5", "5", "7", "9"], "pointers": {"write": 1, "read": 1}, "marks": {"0": "done", "1": "now"}}},
+    {"say": "Read `5`. The last value kept is `2`, so this one is new.", "lines": [3, 4], "picture": {"kind": "array", "cells": ["2", "2", "5", "5", "5", "7", "9"], "pointers": {"write": 1, "read": 2}, "marks": {"0": "done", "2": "now"}}},
+    {"say": "Write `5` over the `2` at `write`, and move `write` on. That `2` was read already, so nothing is lost.", "lines": [5, 6], "picture": {"kind": "array", "cells": ["2", "5", "5", "5", "5", "7", "9"], "pointers": {"write": 2, "read": 2}, "marks": {"0": "done", "1": "done", "2": "now"}}},
+    {"say": "Read `5`. It is equal to the last value kept, so leave it out: only `read` moves on.", "lines": [3, 4], "picture": {"kind": "array", "cells": ["2", "5", "5", "5", "5", "7", "9"], "pointers": {"write": 2, "read": 3}, "marks": {"0": "done", "1": "done", "3": "now"}}},
+    {"say": "Read `5`. It is equal to the last value kept, so leave it out: only `read` moves on.", "lines": [3, 4], "picture": {"kind": "array", "cells": ["2", "5", "5", "5", "5", "7", "9"], "pointers": {"write": 2, "read": 4}, "marks": {"0": "done", "1": "done", "4": "now"}}},
+    {"say": "Read `7`. The last value kept is `5`, so this one is new.", "lines": [3, 4], "picture": {"kind": "array", "cells": ["2", "5", "5", "5", "5", "7", "9"], "pointers": {"write": 2, "read": 5}, "marks": {"0": "done", "1": "done", "5": "now"}}},
+    {"say": "Write `7` over the `5` at `write`, and move `write` on. That `5` was read already, so nothing is lost.", "lines": [5, 6], "picture": {"kind": "array", "cells": ["2", "5", "7", "5", "5", "7", "9"], "pointers": {"write": 3, "read": 5}, "marks": {"0": "done", "1": "done", "2": "done", "5": "now"}}},
+    {"say": "Read `9`. The last value kept is `7`, so this one is new.", "lines": [3, 4], "picture": {"kind": "array", "cells": ["2", "5", "7", "5", "5", "7", "9"], "pointers": {"write": 3, "read": 6}, "marks": {"0": "done", "1": "done", "2": "done", "6": "now"}}},
+    {"say": "Write `9` over the `5` at `write`, and move `write` on. That `5` was read already, so nothing is lost.", "lines": [5, 6], "picture": {"kind": "array", "cells": ["2", "5", "7", "9", "5", "7", "9"], "pointers": {"write": 4, "read": 6}, "marks": {"0": "done", "1": "done", "2": "done", "3": "done", "6": "now"}}},
+    {"say": "The first 4 places, in green, are the answer: 2, 5, 7 and 9. What comes after them is left over and does not count.", "lines": [7], "picture": {"kind": "array", "cells": ["2", "5", "7", "9", "5", "7", "9"], "marks": {"0": "done", "1": "done", "2": "done", "3": "done"}}}
+  ]
+}

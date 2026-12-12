@@ -16,59 +16,38 @@ problems = [
 ]
 +++
 
-Trade memory for time: keep what you have seen in a `set` or a `dict`, so that "have I met this
-before?" costs one lookup instead of another pass over the list.
+A list finds an item by its place. A dictionary finds it by its key: the key itself says where to
+look. So "have I met this before?" takes one lookup, not a walk over the list.
 
-## Signals
+![Looking for a repeat by comparing every pair, and by remembering what came before](visuals/every-pair.json)
 
-- You are about to compare every element with every other one.
-- The statement talks about duplicates, counts, frequencies, anagrams or pairs.
-- Items that "belong together" need grouping: find a key that is equal exactly when they do.
-- Each answer depends on everything before (or after) a position: build prefix sums or products.
+## What does your problem ask?
 
-## Template
+- Whether something came by before, or where the partner of an item is:
+  [Look up what you need](wiki:look-up-what-you-need)
+- How often things occur, or which of them belong together:
+  [Counting and grouping](wiki:counting-and-grouping)
+- The sum or the product of everything before a place, or of a stretch:
+  [Prefix sums](wiki:prefix-sums)
 
-```python
-from collections import Counter, defaultdict
+## Why it is fast
 
+`x in nums` goes over a list item by item, so it is O(n). A `set` and a `dict` work out from the key
+where it would be kept, and look only there. That takes O(1) on average, however many keys there
+are. One pass with a lookup for each item is then **O(n) time**. The price is memory: O(n) space for
+what you keep. See [Big-O at a glance](wiki:big-o#dict-and-set).
 
-def first_pair(nums: list[int], target: int) -> tuple[int, int] | None:
-    seen: dict[int, int] = {}  # value -> index
-    for i, x in enumerate(nums):
-        if target - x in seen:
-            return seen[target - x], i
-        seen[x] = i
-    return None
+## What can be a key
 
+A key must be something that can't change: a number, a string, or a `tuple` of those. A list can't
+be one, so write `tuple(row)`. A tuple also joins several facts into one key, such as `(row,
+digit)`.
 
-def group_by(items: list[str], key) -> list[list[str]]:
-    groups: defaultdict = defaultdict(list)
-    for item in items:
-        groups[key(item)].append(item)
-    return list(groups.values())
+## When it does not work
 
+A dictionary only finds what is **equal** to the key. It can't find the nearest value, or the next
+larger one. For those you need an order: [binary search](wiki:binary-search) in a sorted list, or a
+[monotonic stack](wiki:monotonic-stack).
 
-def most_common_values(nums: list[int], k: int) -> list[int]:
-    return [value for value, _ in Counter(nums).most_common(k)]
-
-
-def prefix_sums(nums: list[int]) -> list[int]:
-    totals = [0]
-    for x in nums:
-        totals.append(totals[-1] + x)
-    return totals  # sum(nums[i:j]) == totals[j] - totals[i]
-```
-
-## Cost
-
-One pass with average O(1) lookups: **O(n) time, O(n) space**. Grouping adds the cost of building
-each key (O(k log k) when you sort a word of length k). See [Big-O](wiki:big-o#dict-and-set).
-
-## Common mistakes
-
-- Storing an element before looking for its partner, so it pairs with itself.
-- Using a list as a key: use a `tuple` or a string.
-- `x in some_list` inside a loop, which brings back the O(n²) you were avoiding.
-- `[[0] * 3] * 3` makes three references to one row.
-
-If the input is already sorted and memory matters, try [two pointers](wiki:two-pointers).
+When the list is sorted already, [two pointers](wiki:two-pointers) find a pair with no extra memory.
+Sorting it yourself is O(n log n), and the items lose their old places.

@@ -21,7 +21,8 @@ at both.
 - A rule uses both, such as "the largest minus the smallest is at most 5". Keep one line for each.
 
 For a sum or a count, a [fixed window](wiki:fixed-window) with one number is enough. For the next
-larger value of each item, with no window, use a [stack](wiki:stack): it is this line with one end.
+larger value of each item, with no window, use a [stack](wiki:monotonic-stack): it is this line with
+one end.
 
 ## Template
 

@@ -82,9 +82,10 @@ pinned commit).
 #### Its wiki
 
 `packs/neetcode-150/wiki/` explains the roadmap's 18 topics. Each has an overview; a *written* topic
-also has a [page](#wiki-pages) for each of its techniques. Sliding Window, Trees and 1-D Dynamic
-Programming are written, and are the pattern for the others, whose overview is still one page that
-holds everything. Two general pages, `big-o` and `python-for-interviews`, have no topic.
+also has a [page](#wiki-pages) for each of its techniques. Written so far: Arrays & Hashing, Two
+Pointers, Stack, Binary Search, Linked List, Sliding Window, Trees and 1-D Dynamic Programming. The
+overview of any other topic is still one page that holds everything. Two general pages, `big-o` and
+`python-for-interviews`, have no topic.
 
 An overview's `problems` are the bundled problems whose main topic it is (the starter pack's
 included), from easiest to hardest, so a new problem of a topic is added to that list by hand, and to

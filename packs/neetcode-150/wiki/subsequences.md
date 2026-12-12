@@ -57,7 +57,7 @@ def best_product(nums: list[int]) -> int:
 
 `longest_rising` is a faster form of the animation. A run with a smaller end is easier to go on
 from, so keep only the smallest end for each length. Those ends are sorted, so
-[binary search](wiki:binary-search) finds the place of `x`.
+[binary search](wiki:find-a-boundary) finds the place of `x`.
 
 ## Cost
 

@@ -1,0 +1,6 @@
+{
+  "caption": "Each total is the sum of the numbers before that place. The stretch in the frame adds up to 18, in green, minus 5, in blue: 13. That is everything up to its end, without what came before it.",
+  "columns": [
+    {"pictures": [{"kind": "array", "cells": ["4", "1", "6", "2", "5", "3"], "window": {"first": 2, "last": 4}}, {"kind": "row", "cells": ["0", "4", "5", "11", "13", "18", "21"], "names": ["0", "1", "2", "3", "4", "5", "6"], "top": "total", "below": "numbers added", "marks": {"2": "open", "5": "done"}, "arrows": [{"from": "2", "to": "5", "label": "13"}]}]}
+  ]
+}
