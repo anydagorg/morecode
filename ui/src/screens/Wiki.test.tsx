@@ -160,6 +160,25 @@ test("offers to try again when the list or a page fails", async () => {
   await waitFor(() => expect(document.body.textContent).toContain("Could not open the page"));
 });
 
+test("a problem shows its main topic first, in its topics and in its related pages", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = ["Two Pointers", "Arrays & Hashing"];
+  }
+  open("/workspace/two-sum", mock);
+  const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
+  expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Two pointers",
+    "Hash map lookup",
+  ]);
+  const pills = Array.from(document.querySelectorAll(".mc-ws-pills .mc-pill"));
+  expect(pills.map((pill) => pill.textContent)).toEqual([
+    "Easy",
+    "Two Pointers",
+    "Arrays & Hashing",
+  ]);
+});
+
 test("a problem lists its related pages, and one click opens one", async () => {
   const { at } = open("/problems/two-sum");
   const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));

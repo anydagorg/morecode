@@ -85,10 +85,10 @@ fn a_problem_has_the_pages_of_its_topics_and_those_that_name_it() {
     assert_eq!(catalog.diagnostics(), []);
 
     let detail = catalog.get(&world.store, "windowed").unwrap().unwrap();
-    // By title; a topic is matched exactly.
-    assert_eq!(slugs(&detail.wiki), ["walk", "window"]);
+    // Its main topic's page, then the one that names it; a topic is matched exactly.
+    assert_eq!(slugs(&detail.wiki), ["window", "walk"]);
     assert_eq!(
-        detail.wiki[1],
+        detail.wiki[0],
         WikiSummary {
             slug: "window".into(),
             pack: "local".into(),
@@ -98,6 +98,40 @@ fn a_problem_has_the_pages_of_its_topics_and_those_that_name_it() {
     );
     let detail = catalog.get(&world.store, "sum").unwrap().unwrap();
     assert_eq!(slugs(&detail.wiki), ["walk"]);
+}
+
+#[test]
+fn the_pages_of_the_main_topic_come_first() {
+    let world = World::new();
+    let both = |slug: &str, topics: [&str; 2]| Spec {
+        topics: topics.map(Into::into).to_vec(),
+        ..spec(slug, slug)
+    };
+    let pack = write_pack(
+        &world.user(),
+        "local",
+        &[
+            both("tree", ["Trees", "Math"]),
+            both("sum", ["Math", "Trees"]),
+        ],
+    );
+    write_page(&pack, "a-walk", "A walk", &[], &["tree", "sum"], "x");
+    write_page(&pack, "maths", "Maths", &["Math"], &[], "x");
+    write_page(&pack, "roots", "Roots", &["Trees"], &[], "x");
+    write_page(&pack, "shapes", "Shapes", &["Math", "Trees"], &[], "x");
+    write_page(&pack, "zigzag", "Zigzag", &["Trees"], &[], "x");
+    let catalog = world.load();
+    let about = |slug| catalog.get(&world.store, slug).unwrap().unwrap().wiki;
+
+    // Each group by title.
+    assert_eq!(
+        slugs(&about("tree")),
+        ["roots", "shapes", "zigzag", "a-walk", "maths"]
+    );
+    assert_eq!(
+        slugs(&about("sum")),
+        ["maths", "shapes", "a-walk", "roots", "zigzag"]
+    );
 }
 
 #[test]

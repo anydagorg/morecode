@@ -19,7 +19,11 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   next?.focus();
 }
 
-/** The selected topic's problems and wiki pages; before one is selected, what the roadmap is. */
+/**
+ * The problems whose main topic is the selected one, and its wiki pages; before one is selected, what
+ * the roadmap is. "Show in Problems" may list more: its filter finds a problem under any of its
+ * topics.
+ */
 export function TopicPanel({
   roadmap,
   topic,
@@ -50,7 +54,7 @@ export function TopicPanel({
         {after.length > 0 && ` · after ${after.join(", ")}`}
       </p>
       {topic.problems.length === 0 ? (
-        <p>No problem has this topic yet.</p>
+        <p>No problem has this as its main topic yet.</p>
       ) : (
         <ul aria-label="Problems" onKeyDown={moveFocus}>
           {topic.problems.map((problem) => {

@@ -65,7 +65,9 @@ pub(crate) struct RoadmapTopic {
     /// Every problem is solved, and there is at least one. Topics after one that is not done are
     /// open all the same.
     done: bool,
-    /// Every problem with this topic, by pack and then the pack's order.
+    /// Every problem whose main topic (the first of its `topics`) this is, by pack and then the
+    /// pack's order. The counts are of these; the `topic` filter of `GET /api/problems` also finds
+    /// the problems that have it as another topic.
     problems: Vec<RoadmapProblem>,
 }
 

@@ -72,9 +72,10 @@ unique across packs and the starter pack wins. `NOTICE` credits the three source
 
 The pack ships the two [sets](#setsidtoml) it is built around, `sets/blind-75.toml` and
 `sets/neetcode-150.toml`, which include the starter pack's problems. Each has one section per
-roadmap topic it has a problem of, in the roadmap's order (by layer, then the file's order, as
-[`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml) lays them out), and
-within a section the order of NeetCode's list (`.problemSiteData.json` at the pinned commit).
+roadmap topic that is the main topic of one of its problems, in the roadmap's order (by layer, then
+the file's order, as [`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml)
+lays them out), and within a section the order of NeetCode's list (`.problemSiteData.json` at the
+pinned commit).
 **A new problem of the pack is added to its sets and to `pack.toml`'s `problems`**;
 `crates/morecode-core/tests/bundled_sets.rs` fails until it is.
 
@@ -83,9 +84,9 @@ within a section the order of NeetCode's list (`.problemSiteData.json` at the pi
 `packs/neetcode-150/wiki/` has one [page](#wiki-pages) for each of the roadmap's 18 topics, and two
 general ones, `big-o` and `python-for-interviews`, with no topics. A topic page says what the
 pattern is, the signals that call for it, a Python template, its cost and the common mistakes. Its
-`problems` are the bundled problems of the topic (the starter pack's included) from easiest to
-hardest, so a new problem of a topic is added to that list by hand. The pages are written in our own
-words.
+`problems` are the bundled problems whose main topic it is (the starter pack's included) from
+easiest to hardest, so a new problem of a topic is added to that list by hand. The pages are written
+in our own words.
 
 `crates/morecode-judge/tests/content_packs.rs` compiles every fenced `python` block with the bundled
 Python, and checks that each topic of the roadmap has one page, that each page's problems are in order of
@@ -94,8 +95,8 @@ difficulty and that a link to a `#section` names a heading. Compiling does not r
 ### A problem, step by step
 
 1. **Scaffold.** `scaffold.py <pack> <slug>…` writes what can be derived without judgement:
-   `meta.toml` (title, difficulty, NeetCode's topic, the video link, the signature parsed from
-   LeetCodeDataset's starter code, and a checker guess), `starter.py`, and drafts of
+   `meta.toml` (title, difficulty, NeetCode's topic as the main one, the video link, the signature
+   parsed from LeetCodeDataset's starter code, and a checker guess), `starter.py`, and drafts of
    `reference.py`, `hints.md` (NeetCode's hints) and `solution.md` (NeetCode's article, Python
    only). It also writes a recipe skeleton, and stages what the author works from in
    `.cache/content/staging/<slug>/`, never committed: LeetCode's statement (for the constraints,
@@ -217,7 +218,7 @@ sorted by slug; without it, every problem is sorted by slug.
 ```toml
 title = "Two Sum"
 difficulty = "Easy"                        # Easy | Medium | Hard
-topics = ["Arrays & Hashing"]              # the starter pack uses NeetCode's roadmap names
+topics = ["Arrays & Hashing"]              # the main topic first (see Topics)
 video = "https://example.org/videos/two-sum"   # optional; shown as a link, never fetched
 examples = [1, 2]                          # optional; case numbers shown as examples (default: the first three)
 
@@ -240,6 +241,16 @@ memory_mb = 256
 
 Unknown keys are errors, so a typo cannot pass silently. That includes a key that belongs to another
 checker kind: `kind = "exact"` with `tolerance = 0.5` is an error.
+
+#### Topics
+
+**The first of `topics` is the problem's main topic**, and the others follow: the topics of its other
+approaches, or of a second method it needs. Their order is kept and shown everywhere. A topic named
+twice is an error; a problem may have none. The bundled packs use NeetCode's roadmap names.
+
+- The [roadmap](catalog.md#roadmaps) lists and counts a problem under its main topic only.
+- The topic filter finds it under any of them.
+- Its [related reading](catalog.md#the-wiki) has the pages of its main topic first.
 
 #### Types
 
@@ -713,7 +724,8 @@ after = ["Arrays & Hashing"]
 | `after` | no | the topics to know first: names of this roadmap, each once |
 
 The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
-in the problems of any pack. A topic with no problem is allowed.
+in the problems of any pack, each under its [main topic](#topics). A topic with no problem is
+allowed.
 
 `packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 18 topics and 21 edges.
 
