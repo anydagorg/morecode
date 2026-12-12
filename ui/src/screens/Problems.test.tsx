@@ -7,9 +7,11 @@ import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
 import { thousand } from "../test/problems";
 
-async function open(path = "/problems", mock = createMockApi()) {
+async function open(path = "/problems", mock = createMockApi(), reactStrictMode = false) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />, {
+    reactStrictMode,
+  });
   await screen.findByRole("table");
   const location = () => router.state.location.pathname + router.state.location.search;
   return { mock, router, location };
@@ -42,6 +44,20 @@ test("shows each problem with its status, difficulty, topic and best runtime", a
   }
   expect(starOf(TWO).getAttribute("aria-pressed")).toBe("false");
   expect(starOf(LONGEST).getAttribute("aria-pressed")).toBe("true");
+});
+
+test("shows the main topic first, and finds a problem under any of its topics", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = ["Two Pointers", "Arrays & Hashing"];
+  }
+  await open("/problems", mock);
+  const row = screen.getByRole("row", { name: /Two Sum/ });
+  expect(within(row).getByText("Two Pointers, Arrays & Hashing")).toBeTruthy();
+  for (const topic of ["Two Pointers", "Arrays & Hashing"]) {
+    await choose("Topic", topic);
+    expect(titles()).toEqual([TWO]);
+  }
 });
 
 test("filters by text, difficulty, topic, status and star, and keeps them in the URL", async () => {
@@ -120,11 +136,48 @@ test("takes a refused star back and says why", async () => {
   expect(starOf(TWO).getAttribute("aria-pressed")).toBe("false");
 });
 
-test("a click on a row opens its workspace", async () => {
+test("a click on a row opens its problem", async () => {
   const { location } = await open();
   await click(screen.getByText("Sliding Window", { selector: "td" }));
-  expect(location()).toBe("/workspace/longest-substring");
+  expect(location()).toBe("/problems/longest-substring");
 });
+
+// The dev server runs in strict mode, which runs each effect twice as a screen opens.
+test.each([
+  ["", false],
+  [", in strict mode", true],
+])(
+  "Problems from a problem returns to the filtered list where it was left%s",
+  async (_, strict) => {
+    const mock = createMockApi();
+    mock.data.problems = thousand();
+    const { location } = await open("/problems", mock, strict);
+    await click(chip("Medium"));
+    expect(location()).toBe("/problems?difficulty=medium");
+
+    const view = () => document.querySelector<HTMLDivElement>(".mc-table-view");
+    const box = view();
+    if (!box) throw new Error("There is no table view");
+    await act(async () => {
+      box.scrollTop = 900;
+      fireEvent.scroll(box);
+    });
+    expect(box.scrollTop).toBe(900);
+
+    const first = document.querySelector<HTMLAnchorElement>(".mc-row .mc-title");
+    if (!first) throw new Error("No row is in view");
+    const slug = decodeURIComponent(first.getAttribute("href")?.split("/").pop() ?? "");
+    await click(first);
+    expect(location()).toBe(`/problems/${slug}`);
+
+    // The top bar's Problems goes back to the same list, at the same place.
+    await click(screen.getByRole("link", { name: "Problems" }));
+    await screen.findByRole("table");
+    expect(location()).toBe("/problems?difficulty=medium");
+    expect(chip("Medium").getAttribute("aria-pressed")).toBe("true");
+    expect(view()?.scrollTop).toBe(900);
+  },
+);
 
 test("/ goes to the search, the arrows through the rows, Enter opens", async () => {
   const { location } = await open();
@@ -147,7 +200,7 @@ test("/ goes to the search, the arrows through the rows, Enter opens", async () 
   // A focused title is a link, so the browser's Enter opens it; from the search it is the first.
   await type("merge");
   await press("Enter");
-  expect(location()).toBe("/workspace/merge-k-sorted-lists");
+  expect(location()).toBe("/problems/merge-k-sorted-lists");
 });
 
 test("leaves the keys of a select to the select", async () => {
@@ -176,7 +229,7 @@ test("the arrows reach rows that are not drawn yet", async () => {
   await open("/problems", mock);
   searchBox().focus();
   for (let i = 0; i < 60; i += 1) await press("ArrowDown");
-  expect(document.activeElement?.getAttribute("href")).toBe("/workspace/problem-59");
+  expect(document.activeElement?.getAttribute("href")).toBe("/problems/problem-59");
 });
 
 test("an arrow pressed the moment the table is drawn already moves the focus", async () => {
@@ -193,5 +246,5 @@ test("an arrow pressed the moment the table is drawn already moves the focus", a
     });
     watch.observe(document.body, { childList: true, subtree: true });
   });
-  expect(focusedHref).toBe("/workspace/two-sum");
+  expect(focusedHref).toBe("/problems/two-sum");
 });

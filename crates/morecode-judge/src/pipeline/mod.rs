@@ -361,6 +361,10 @@ pub struct Summary {
     /// sum of the [`CaseReport::time_ns`] sent, which are the first's; `memory_bytes`,
     /// `cpu_time_ns` and `wall_time_ns` are those of the same execution.
     pub runtime_ns: Option<u64>,
+    /// The fastest of those executions' call times: what a reference ratio compares, as a
+    /// reference time is the fastest of its runs too ([`crate::calibration::Calibration::ref_ratio`]).
+    /// `runtime_ns` for any other run.
+    pub fastest_runtime_ns: Option<u64>,
     /// Peak memory of the run less the empty harness's ([`Judge::baseline_memory`]), in bytes;
     /// `None` without the sandbox's cgroup layer, when the empty run's could not be measured, or
     /// for a run that ended before it was read.
@@ -578,6 +582,7 @@ impl Judge {
             let median = &runs[(runs.len() - 1) / 2];
             let ns = |time: Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
             summary.runtime_ns = Some(median.runtime_ns);
+            summary.fastest_runtime_ns = Some(runs[0].runtime_ns);
             summary.memory_bytes = median.memory_bytes;
             summary.cpu_time_ns = median.cpu_time.map(ns);
             summary.wall_time_ns = Some(ns(median.wall_time));
@@ -1019,13 +1024,6 @@ pub(crate) struct Timing {
 pub(crate) enum Untimed {
     Cancelled,
     Failed(String),
-}
-
-/// The middle value (the lower of the two for an even count); 0 of nothing.
-pub(crate) fn median(mut values: Vec<u64>) -> u64 {
-    values.sort_unstable();
-    let middle = values.len().saturating_sub(1) / 2;
-    values.get(middle).copied().unwrap_or(0)
 }
 
 /// The sandbox's limits for a run of `cases` cases.

@@ -335,6 +335,32 @@ fn the_roadmap_is_listed_and_printed_layer_by_layer() {
 }
 
 #[test]
+fn a_problem_of_two_topics_keeps_their_order_and_counts_under_the_first() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_roadmap();
+    let arrays = "Arrays & Hashing";
+    let total = |topic: &str| -> u64 {
+        let shown = home.ok(&["roadmap", "neetcode"]);
+        let line = shown.lines().find(|l| l.contains(topic)).expect(topic);
+        line.rsplit('/').next().unwrap().parse().unwrap()
+    };
+    let before = (total("Trees"), total(arrays));
+    home.ok(&["new", "two-ways", "--topic", "Trees", "--topic", arrays]);
+
+    contains(
+        &home.ok(&["show", "two-ways"]),
+        &["Easy · Trees, Arrays & Hashing"],
+    );
+    for topic in ["trees", "arrays & hashing"] {
+        let found = home.json(&["problems", "two-ways", "--topic", topic]);
+        assert_eq!(found[0]["topics"], json!(["Trees", arrays]), "{topic}");
+    }
+    assert_eq!((total("Trees"), total(arrays)), (before.0 + 1, before.1));
+}
+
+#[test]
 fn drafts_and_time_are_kept() {
     if !has_runtime() {
         return;
@@ -523,6 +549,56 @@ fn run_submit_history_and_cases_are_one_loop() {
 }
 
 #[test]
+fn submit_takes_a_solve_time_and_solve_times_reads_it_oldest_first() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_roomy_time_limits("two-sum");
+    let right = home.file("right.py", TWO_SUM);
+    let wrong = home.file("wrong.py", FIRST_TWO);
+    let times = |home: &Home| home.json(&["solve-times", "two-sum"]);
+
+    assert_eq!(
+        home.ok(&["solve-times", "two-sum"]),
+        "  no accepted submission carried a time\n"
+    );
+    // A time with a verdict that is not Accepted is dropped.
+    home.exits(2, &["submit", "two-sum", &wrong, "--elapsed", "300"]);
+    assert_eq!(times(&home), json!({"times": [], "best": null}));
+
+    let slow = home.json(&["submit", "two-sum", &right, "--elapsed", "300"]);
+    let slow = slow["finished"]["submission"].as_i64().unwrap();
+    let fast = home.json(&["submit", "two-sum", &right, "--elapsed", "120"]);
+    let fast = fast["finished"]["submission"].as_i64().unwrap();
+    let same = home.json(&["submit", "two-sum", &right, "--elapsed", "120"]);
+    let same = same["finished"]["submission"].as_i64().unwrap();
+
+    let found = times(&home);
+    let recorded: Vec<(i64, u64)> = found["times"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|time| {
+            (
+                time["submission"].as_i64().unwrap(),
+                time["seconds"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(recorded, [(slow, 300), (fast, 120), (same, 120)]);
+    assert_eq!(found["best"]["submission"], fast, "the earliest of a tie");
+
+    contains(
+        &home.ok(&["solve-times", "two-sum"]),
+        &["#", "05:00", "02:00", "best"],
+    );
+    contains(
+        &home.refused(&["solve-times", "nope"]),
+        &["there is no problem `nope`"],
+    );
+}
+
+#[test]
 fn a_run_is_cancelled_from_another_terminal() {
     if !has_runtime() {
         return;
@@ -706,25 +782,38 @@ fn calibrate_shows_its_progress_and_its_end() {
     }
     let home = Home::new();
 
+    // Made while other work kept the machine busy, a calibration is not kept in place of an
+    // earlier one that was not (#107), here the start-up's or the one before it.
+    let refused = |output: &Output| {
+        let shown = stdout(output);
+        let refused = shown.contains("CPUs busy while it measured") && shown.contains("not kept");
+        assert_eq!(output.status.code(), Some(i32::from(refused)), "{output:?}");
+        refused
+    };
     let output = home.output(&["calibrate", "--all"]);
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
     contains(
         &stderr(&output),
         &["Ctrl-C stops following it", "  timing ", "/18: "],
     );
-    contains(
-        &stdout(&output),
-        &["  calibrated   speed factor ", "18 problems timed"],
-    );
+    let shown = if refused(&output) {
+        ["  busy   speed factor ", "was not kept"]
+    } else {
+        ["  calibrated   speed factor ", "18 problems timed"]
+    };
+    contains(&stdout(&output), &shown);
 
-    let end = home.json(&["calibrate"]);
-    assert_eq!(end["outcome"], "calibrated", "{end}");
+    let output = home.output(&["calibrate", "--json"]);
+    let end: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    let kept = !refused(&output);
+    let outcome = if kept { "calibrated" } else { "busy" };
+    assert_eq!(end["outcome"], outcome, "{end}");
     assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
     assert_eq!(end["timed"], 0, "the machine alone");
-    contains(
-        &home.ok(&["calibrate"]),
-        &["each problem is timed on its next run"],
-    );
+    let output = home.output(&["calibrate"]);
+    if !refused(&output) {
+        let shown = stdout(&output);
+        contains(&shown, &["each problem is timed on its next run"]);
+    }
 }
 
 #[test]
@@ -760,12 +849,13 @@ fn interrupting_calibrate_leaves_the_calibration_going() {
     let ended = following.wait().unwrap();
     assert_eq!(ended.code(), None, "ended by the signal: {ended:?}");
 
-    // Only the calibration that was followed times problems, so this is its end.
+    // Only the calibration that was followed times problems, so this is its end; or it was not
+    // kept in place of the start-up's, as the machine was busy (the start-up's never is refused).
     let log = home.path().join("server.log");
     let deadline = Instant::now() + Duration::from_secs(180);
-    while !std::fs::read_to_string(&log)
-        .unwrap()
-        .contains("morecode: calibrated 18 problems")
+    while !["morecode: calibrated 18 problems", "was not kept"]
+        .iter()
+        .any(|end| std::fs::read_to_string(&log).unwrap().contains(end))
     {
         assert!(Instant::now() < deadline, "it was not finished");
         thread::sleep(Duration::from_millis(100));

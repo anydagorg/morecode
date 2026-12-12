@@ -8,7 +8,7 @@
 - **D10.** React, TypeScript and Vite, with AnyDag's theme format (`themes/<name>/theme.json`) and its
   Paper and Paper dark themes. Inter and Fira Code. Lucide icons at 1.8 stroke.
 - **D11.** Wave 1 includes hints, the solution article, the timer, stars, and the submissions history
-  as a tab in the workspace.
+  as a tab on the problem page.
 - No colour literal in `ui/src` outside the theme files: use the `--mc-*` variables.
 - Offline: fonts and assets are bundled. Videos are links shown with their title.
 
@@ -27,9 +27,11 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/problems`, `#/roadmap/<id>`, `#/wiki/<slug>`,
-`#/workspace/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
-`morecode://` without the server knowing any of them, and asset paths are relative.
+The routes are in the URL hash (`#/problems`, `#/problems/<slug>`, `#/roadmap/<id>`,
+`#/wiki/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
+`morecode://` without the server knowing any of them, and asset paths are relative. A problem is
+opened under Problems, which stays current; the old `#/workspace/<slug>` redirects to it, and
+`#/workspace` to the list.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -60,7 +62,7 @@ programs' environments, local sockets) and links to Settings, whose "Full report
 appears in two places:
 
 - on the [Problems](#problems) screen, above the filters;
-- in the [workspace](#workspace), under the header with Run and Submit, above the editor.
+- on [a problem](#a-problem), under the header with Run and Submit, above the editor.
 
 `Shell` wraps the screens in `SandboxNoticeProvider`, which asks `GET /api/machine` once and keeps
 the level, so a screen does not ask again. The notice is a named region (`Sandbox warning`) with its
@@ -83,8 +85,11 @@ keystroke needs no request. `problems/filters.ts` repeats the
 
 - **Filters** are in the hash, named like the route's parameters
   (`#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`),
-  and written with `replace`, so typing adds no history entry and Back from the workspace restores them.
-  The Problems link in the top bar clears them.
+  and written with `replace`, so typing adds no history entry and Back from a problem restores them.
+  From the list, the Problems link in the top bar clears them; from a problem, it returns to the list
+  as it was left, filters and scroll position included (`problems/listView.ts`).
+- **Topics** are shown in the order the server gives, the main one first, here and in a problem's
+  Question tab. The topic filter finds a problem under any of them.
 - **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
   included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
   wrap.
@@ -92,7 +97,7 @@ keystroke needs no request. `problems/filters.ts` repeats the
   problem; a refused one goes back to what the server last confirmed, with a message.
 - **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
-- A click anywhere else on a row opens `#/workspace/<slug>`.
+- A click anywhere else on a row opens `#/problems/<slug>`.
 
 ## Problem sets
 
@@ -107,7 +112,7 @@ before it.
 - **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set.
   One of your lists also has Rename and Delete (which asks first), and lists the problems no pack has
   now, to take out. A bundled set offers no edit controls.
-- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the workspace's header: a
+- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the problem page's header: a
   checkbox for each of your lists and "New list…". The list of sets does not say what each holds,
   so it reads each of yours. It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past
   either end and a click or scroll elsewhere close it.
@@ -130,24 +135,26 @@ opened, as no event announces a change of progress.
   a centred row. Four boxes fit beside the panel in the app's smallest window (800 px). A line bends
   only between rows, and one that skips a layer crosses it in a free space between boxes; a property
   test holds that no line runs through a box.
-- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from the workspace
+- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from a problem
   restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.
 - **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
-  status and difficulty (each opens the workspace; Up and Down move between them), **Related
+  status and difficulty (each opens a problem; Up and Down move between them), **Related
   reading** and **Show in Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the
-  graph.
+  graph. The panel lists and counts the problems whose [main topic](content.md#topics) it is; Show in
+  Problems filters by any topic, so it can list more, and nothing says the two are equal.
 - **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, and is left out
   where there are none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
   fails, the roadmap is shown without it.
 
 Nothing is locked: every topic can be opened.
 
-## Workspace
+## A problem
 
-`#/workspace/<slug>`: `screens/Workspace.tsx` with its parts in `screens/workspace/`. It loads the
-problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/drafts/{slug}`,
-`/api/problems/{slug}/time`); a failure is an error state with Try again.
+`#/problems/<slug>`: `screens/Workspace.tsx` (its layout keeps the name) with its parts in
+`screens/workspace/`. It loads the problem, its draft and its time together
+(`GET /api/problems/{slug}`, `/api/drafts/{slug}`, `/api/problems/{slug}/time`); a failure is an
+error state with Try again.
 
 - **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
   move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
@@ -253,8 +260,8 @@ pages**. The pages are read only.
   [Problems](#problems) screen's rule (`nameMatcher` in `problems/filters.ts`), which is the
   server's. Its keys are that screen's, but Up and Down are taken only from the search and the list,
   as in a page they scroll it. The search text is kept while pages are read, not in the URL.
-- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#workspace) with its
-  `images`, the problems it walks through with their status (each opens the workspace), and the
+- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#a-problem) with its
+  `images`, the problems it walks through with their status (each opens a problem), and the
   pages that link to it. **Back** is there for the desktop app, which has no other button for it.
 - **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
   `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
@@ -277,13 +284,14 @@ shown against the machine they apply to.
   that counts (D8).
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
-- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from
-  `GET /api/machine`, or that the machine was never calibrated, with a warning when it is not
-  `current`. Recalibrate follows `POST /api/machine/calibration` with no body, which measures the
-  machine alone ([api.md](api.md#calibration)), shows each step and how it ended (that each problem
-  is timed on its next run, or, when it joined a calibration of every reference, how many were
-  timed and which were not), and reads the machine again. Leaving the screen stops reading; the
-  calibration goes on.
+- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from `GET
+  /api/machine`, or that the machine was never calibrated, with a warning when it is not `current`
+  and another when `other_work.busy` says it was made on a busy machine. Recalibrate follows `POST
+  /api/machine/calibration` with no body, which measures the machine alone
+  ([api.md](api.md#calibration)), shows each step and how it ended (that each problem is timed on
+  its next run, or, when it joined a calibration of every reference, how many were timed and which
+  were not, or why it was not kept), and reads the machine again: a busy calibration that was kept
+  is then warned of once, in the rows. Leaving the screen stops reading; the calibration goes on.
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
   (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
   running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,

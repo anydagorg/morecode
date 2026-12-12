@@ -79,7 +79,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/problems`: repeat `difficulty`, `topic` or `status` to allow any of several. Status is
   `todo` (not started), `attempted` or `solved`. `set=<id>` keeps a [set's](catalog.md#sets)
   problems, in its order unless `sort` says otherwise; `sort=set` without `set` is 400
-  `invalid_query`.
+  `invalid_query`. `topic` finds a problem under any of its `topics`, whose first is the
+  [main one](content.md#topics).
 - `/api/sets`: `GET` lists the sets with their counts, `POST` `{title, description?}` makes one of
   your own (201). `GET`, `PATCH` `{title?, description?}` and `DELETE` (204) on `/api/sets/{id}`;
   `PUT`, `PATCH` `{position}` (from 0) and `DELETE` on `/api/sets/{id}/problems/{slug}` add, move
@@ -90,12 +91,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
   `morecode://` alike, behind the token, with nothing more to fetch.
 - `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
-  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and
-  `problems`, and `edges` as `{from, to}` topic names, `from` the prerequisite. An id no pack has is
-  404 `unknown_roadmap`.
+  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and `problems`
+  (those whose main topic it is), and `edges` as `{from, to}` topic names, `from` the prerequisite.
+  An id no pack has is 404 `unknown_roadmap`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
-  those that name it.
+  those that name it, the main topic's first.
 - `GET /api/wiki` (with `text`, a title filter) and `GET /api/wiki/{slug}`: the index, and one page
   with its `markdown`, `problems` (each as the list gives it, status included), `backlinks` and
   `images` (as a problem's). A
@@ -108,11 +109,18 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `GET /api/submissions/{id}` has.
 - `GET /api/machine`: `calibration` is the stored [calibration](#calibration), `null` on a machine
   never calibrated: `speed_factor` (1 is the machine the limits were designed on, 2 one twice as
-  fast), `calibrated_at` (milliseconds since the Unix epoch) and `current`, `false` when it was
-  measured with another runtime, processor or sandbox (the next start redoes it). The route only
-  reads; it never starts a calibration.
+  fast), `calibrated_at` (milliseconds since the Unix epoch), `current`, `false` when it was
+  measured with another runtime, processor or sandbox (the next start redoes it), and `other_work`
+  (`busy_cpus` of `cpus`, the CPUs MoreCode may use or its CPU quota, and `busy` when that was more
+  than about a third of what the calibration's own runs left of them: the next start redoes it too;
+  `null` where the machine cannot say). The route only reads; it never starts a calibration.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
+- `GET /api/problems/{slug}/solve-times`: how long each accepted Submit of the problem took,
+  oldest first: `times` is a list of `{submission, seconds, created_at}` and `best` is the smallest
+  (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
+  optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
+  A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.
@@ -168,8 +176,10 @@ may follow one run. The server keeps finished runs' events for the last 64 runs 
 A finished run is written with `progress::record_submission` before `finished` is sent, so a client
 that reads `submission` can use it at once. A **cancelled** run is not recorded, nor is one that
 never reached the judge. Input and expected value are kept whole, so a failing case can be kept.
-An accepted Submit also records `ref_ratio`, its runtime over the reference solution's, which
-its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give.
+An accepted Submit also records `ref_ratio`, its fastest runtime over the reference solution's, which
+its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give. A Submit that
+carried `elapsed_seconds` records it too, as `solve_time_seconds`, but only when the verdict is
+Accepted; a Submit with another verdict, and every Run, drops it.
 
 ## Calibration
 
@@ -182,14 +192,19 @@ on a large catalog, during which runs wait, so it is for pack authors and unatte
 while a calibration that does at least as much is queued or running follows it; asking for `all`
 while one of the machine alone is going queues a second one behind it.
 
-- **At start-up**, when there is no stored calibration or it is from another machine, runtime or
-  sandbox (`AppState::calibrate_if_needed`). It is queued before the first request is taken, so a
-  run sent meanwhile waits for it (`queued`, then `started`). It is a job like a run, so it takes a
+A calibration made while other work kept the machine busy ([judge.md](judge.md#on-a-busy-machine))
+is saved only when there is no current calibration made on an idle machine to keep instead; when
+there is, it ends `busy`, saves nothing and forgets no reference time. A busy one that was kept is redone at the next start.
+
+- **At start-up**, when there is no stored calibration, it is from another machine, runtime or
+  sandbox, or it was made on a busy machine (`AppState::calibrate_if_needed`). It is queued before
+  the first request is taken, so a run sent meanwhile waits for it (`queued`, then `started`). It is a job like a run, so it takes a
   job id, and shows in `/api/machine`'s `load`.
 - **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
   `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
-  benchmark) and one `finished` (`outcome` `calibrated`, `cancelled` or `failed`, `speed_factor`,
-  `timed`, `failed` with each untimed problem's `slug` and `reason`, `error`). Without `all` there
+  benchmark) and one `finished` (`outcome` `calibrated`, `busy` (measured on a busy
+  machine and not kept), `cancelled` or `failed`, `speed_factor` as measured, `timed`, `failed` with
+  each untimed problem's `slug` and `reason`, `other_work` as in `GET /api/machine`, `error`). Without `all` there
   is one step, `timed` is 0 and `failed` is empty. Each reader gets the
   state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
   the calibration.
@@ -197,8 +212,9 @@ while one of the machine alone is going queues a second one behind it.
 **A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
 time (its first run since the last calibration, or since it or the machine changed) is timed first,
 inside the run's own job, and the time is kept for the next run. Such a timing may share the machine
-with other runs, which only makes its limit more generous until the next calibration. A reference
-that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
+with other runs or other programs. When they kept it busy the time is kept, as a limit that is too
+generous is better than the ceiling, but marked so, and the problem's next run times it again
+([judge.md](judge.md#on-a-busy-machine)). A reference that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
 
 ## The store, and not blocking
 

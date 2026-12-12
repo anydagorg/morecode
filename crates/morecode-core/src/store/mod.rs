@@ -4,7 +4,7 @@
 //!
 //! | Tables | Functions |
 //! |---|---|
-//! | `submissions`, `submission_cases` | [`Store::insert_submission`], [`Store::submission`], [`Store::submissions`], [`Store::submission_cases`] |
+//! | `submissions`, `submission_cases` | [`Store::insert_submission`], [`Store::submission`], [`Store::submissions`], [`Store::submission_cases`], [`Store::solve_times`] |
 //! | `progress` | [`Store::progress`], [`Store::all_progress`], [`Store::save_progress`], [`Store::set_starred`], [`Store::starred`], [`Store::add_time_spent`] |
 //! | `submissions`, `submission_cases` and `progress` together | [`Store::record_submission`] |
 //! | `drafts` | [`Store::draft`], [`Store::save_draft`], [`Store::delete_draft`] |
@@ -100,7 +100,9 @@ pub use paths::DataDir;
 pub use progress::{Progress, Status};
 pub use search::{ProblemSummary, SearchQuery, Sort};
 pub use sets::{SetChange, StoredSet};
-pub use submissions::{CaseResult, Mode, NewSubmission, Submission};
+pub use submissions::{
+    CaseResult, MAX_SOLVE_TIME_SECONDS, Mode, NewSubmission, SolveTime, Submission,
+};
 pub use wiki::WikiSummary;
 
 pub(crate) use search::fold;

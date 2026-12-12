@@ -3,7 +3,7 @@ import type { KeyboardEvent } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { DIFFICULTIES, filterParams, NO_FILTERS, STATUSES } from "../problems/filters";
-import { STATUS_ICONS, workspacePath } from "../problems/ProblemTable";
+import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { wikiPath } from "../wiki/links";
 
 type Roadmap = Schemas["Roadmap"];
@@ -19,7 +19,11 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
   next?.focus();
 }
 
-/** The selected topic's problems and wiki pages; before one is selected, what the roadmap is. */
+/**
+ * The problems whose main topic is the selected one, and its wiki pages; before one is selected, what
+ * the roadmap is. "Show in Problems" may list more: its filter finds a problem under any of its
+ * topics.
+ */
 export function TopicPanel({
   roadmap,
   topic,
@@ -50,14 +54,14 @@ export function TopicPanel({
         {after.length > 0 && ` · after ${after.join(", ")}`}
       </p>
       {topic.problems.length === 0 ? (
-        <p>No problem has this topic yet.</p>
+        <p>No problem has this as its main topic yet.</p>
       ) : (
         <ul aria-label="Problems" onKeyDown={moveFocus}>
           {topic.problems.map((problem) => {
             const Status = STATUS_ICONS[problem.status];
             return (
               <li key={problem.slug}>
-                <Link to={workspacePath(problem.slug)}>
+                <Link to={problemPath(problem.slug)}>
                   <span className={`mc-status-${problem.status}`} title={STATUSES[problem.status]}>
                     <Status aria-hidden="true" />
                     <span className="mc-sr-only">{STATUSES[problem.status]}</span>

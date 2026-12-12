@@ -357,7 +357,7 @@
           {
             "name": "topic",
             "in": "query",
-            "description": "Topic names, exactly.",
+            "description": "Topic names, exactly. A problem passes under any of its topics, the main one or not.",
             "required": false,
             "schema": {
               "type": "array",
@@ -604,6 +604,40 @@
         "responses": {
           "204": {
             "description": "Deleted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/problems/{slug}/solve-times": {
+      "get": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Read how long each accepted submission took, oldest first, with the best",
+        "operationId": "getSolveTimes",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The times and the best",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolveTimes"
+                }
+              }
+            }
           },
           "default": {
             "$ref": "#/components/responses/Error"
@@ -1512,6 +1546,7 @@
           "speed_factor",
           "timed",
           "failed",
+          "other_work",
           "error"
         ],
         "properties": {
@@ -1529,6 +1564,17 @@
             },
             "description": "The problems that have none."
           },
+          "other_work": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OtherWork",
+                "description": "What other work did while it measured; `null` when nothing was measured or the machine\ncould not say."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "outcome": {
             "$ref": "#/components/schemas/CalibrationOutcome"
           },
@@ -1538,7 +1584,7 @@
               "null"
             ],
             "format": "double",
-            "description": "1 is the machine the limits were designed on, 2 one twice as fast."
+            "description": "What it measured: 1 is the machine the limits were designed on, 2 one twice as fast."
           },
           "timed": {
             "type": "integer",
@@ -1626,6 +1672,7 @@
         "description": "How a calibration ended.",
         "enum": [
           "calibrated",
+          "busy",
           "cancelled",
           "failed"
         ]
@@ -2214,7 +2261,8 @@
         "required": [
           "speed_factor",
           "calibrated_at",
-          "current"
+          "current",
+          "other_work"
         ],
         "properties": {
           "calibrated_at": {
@@ -2225,6 +2273,17 @@
           "current": {
             "type": "boolean",
             "description": "Whether it was measured on this runtime, processor and sandbox. One that was not is\nredone at the next start."
+          },
+          "other_work": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OtherWork",
+                "description": "What other work did while it was measured; `null` where the machine could not say."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "speed_factor": {
             "type": "number",
@@ -2345,7 +2404,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The main topic first; each once."
           }
         },
         "additionalProperties": false
@@ -2360,6 +2420,15 @@
           "code": {
             "type": "string",
             "description": "The Python code to run."
+          },
+          "elapsed_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The workspace timer's elapsed seconds. Kept only for an accepted Submit; ignored for a\nRun.",
+            "minimum": 0
           },
           "slug": {
             "type": "string"
@@ -2388,6 +2457,31 @@
           "typed",
           "kept"
         ]
+      },
+      "OtherWork": {
+        "type": "object",
+        "description": "What other work did while a calibration measured.",
+        "required": [
+          "busy_cpus",
+          "cpus",
+          "busy"
+        ],
+        "properties": {
+          "busy": {
+            "type": "boolean",
+            "description": "Whether that made the machine busy: other work kept more than about a third of what the\ncalibration's own runs left of those CPUs busy. Such a calibration is likely slower than\nthe machine, so its time limits are looser than they should be. It is measured again at\nthe next start, and it never replaces one made on an idle machine."
+          },
+          "busy_cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPUs work other than the calibration's own runs kept busy, on average, while\nthose runs ran."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "The CPUs MoreCode may use: those it may run on, or its cgroup's CPU quota where that is\nless (1.5 for `docker run --cpus=1.5`)."
+          }
+        }
       },
       "PackPath": {
         "type": "object",
@@ -2551,7 +2645,7 @@
                 "items": {
                   "$ref": "#/components/schemas/WikiPageSummary"
                 },
-                "description": "The wiki pages that explain one of its topics or walk through it."
+                "description": "The wiki pages that explain one of its topics or walk through it, those of its main topic\nfirst."
               }
             }
           }
@@ -2710,7 +2804,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The main topic first, then the others, in the pack's order."
           }
         }
       },
@@ -2968,7 +3063,7 @@
             "items": {
               "$ref": "#/components/schemas/RoadmapProblem"
             },
-            "description": "Every problem with this topic, by pack and then the pack's order."
+            "description": "Every problem whose main topic (the first of its `topics`) this is, by pack and then the\npack's order. The counts are of these; the `topic` filter of `GET /api/problems` also finds\nthe problems that have it as another topic."
           },
           "solved": {
             "type": "integer",
@@ -3395,6 +3490,59 @@
           }
         }
       },
+      "SolveTime": {
+        "type": "object",
+        "required": [
+          "submission",
+          "seconds",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds since the Unix epoch."
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the accepted Submit took, in whole seconds.",
+            "minimum": 0
+          },
+          "submission": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The submission's id in the history."
+          }
+        }
+      },
+      "SolveTimes": {
+        "type": "object",
+        "required": [
+          "times",
+          "best"
+        ],
+        "properties": {
+          "best": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SolveTime",
+                "description": "The smallest time; on a tie, the earliest. `null` when the problem has none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolveTime"
+            },
+            "description": "Oldest first."
+          }
+        }
+      },
       "Span": {
         "type": "object",
         "description": "A range of the code in UTF-16 code units, as CodeMirror counts them. `to` is exclusive.",
@@ -3450,6 +3598,7 @@
           "runtime_ns",
           "memory_kb",
           "ref_ratio",
+          "solve_time_seconds",
           "error",
           "created_at"
         ],
@@ -3507,6 +3656,15 @@
           },
           "slug": {
             "type": "string"
+          },
+          "solve_time_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long an accepted Submit took, in whole seconds; `null` for a Run, another verdict, or\na submission recorded without a time.",
+            "minimum": 0
           },
           "total": {
             "type": "integer",

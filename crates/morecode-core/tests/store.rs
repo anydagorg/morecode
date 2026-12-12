@@ -48,6 +48,7 @@ fn submission(slug: &str, verdict: &str) -> NewSubmission {
         memory_kb: Some(9_216),
         ref_ratio: Some(1.5),
         error: None,
+        elapsed_seconds: None,
     }
 }
 
@@ -657,7 +658,7 @@ fn the_index_is_replaced_whole_and_searched_by_title() {
                 "two-sum",
                 "Two Sum",
                 Difficulty::Easy,
-                &["hash-map", "array", "array"],
+                &["hash-map", "array"],
             ),
             problem(
                 "longest-substring",
@@ -669,7 +670,7 @@ fn the_index_is_replaced_whole_and_searched_by_title() {
         ])
         .unwrap();
     let two = store.problem("two-sum").unwrap().unwrap();
-    assert_eq!(two.topics, ["array", "hash-map"]);
+    assert_eq!(two.topics, ["hash-map", "array"], "in the order given");
     assert_eq!(two.difficulty, Difficulty::Easy);
     let slugs: Vec<_> = store
         .problems()
@@ -683,6 +684,7 @@ fn the_index_is_replaced_whole_and_searched_by_title() {
         "equal positions fall back to the slug"
     );
     assert_eq!(store.problems().unwrap()[0].topics, ["sliding-window"]);
+    assert_eq!(store.problems().unwrap()[2], two);
 
     assert_eq!(
         store.search_titles("long sub").unwrap(),
@@ -1042,6 +1044,7 @@ fn new_submission() -> impl Strategy<Value = NewSubmission> {
                     memory_kb,
                     ref_ratio,
                     error,
+                    elapsed_seconds: None,
                 }
             },
         )

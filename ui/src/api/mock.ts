@@ -295,7 +295,7 @@ function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadm
     Math.max(0, ...(after.get(name) ?? []).map((before) => layerOf(before) + 1));
   const layers = NEETCODE.map(([name]) => layerOf(name));
   const topics = NEETCODE.map(([name], at): Schemas["RoadmapTopic"] => {
-    const of = problems.filter((problem) => problem.topics.includes(name));
+    const of = problems.filter((problem) => problem.topics[0] === name);
     const tally = (list: typeof of) => ({
       total: list.length,
       solved: list.filter(({ status }) => status === "solved").length,
@@ -518,6 +518,7 @@ function machine(): Schemas["Machine"] {
       speed_factor: 1.25,
       calibrated_at: Date.UTC(2026, 11, 1, 9, 30),
       current: true,
+      other_work: { busy_cpus: 0.3, cpus: 8, busy: false },
     },
     sandbox: sandbox("full"),
   };
@@ -526,7 +527,8 @@ function machine(): Schemas["Machine"] {
 /** `POST /api/machine/calibration`: a calibration that has already run when the stream is read. */
 function calibrate(data: { machine: Schemas["Machine"] }): Response {
   const speed_factor = 1.5;
-  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true };
+  const other_work = { busy_cpus: 0.2, cpus: 8, busy: false };
+  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true, other_work };
   const events: Schemas["CalibrationEvent"][] = [
     { event: "queued" },
     { event: "progress", done: 0, total: 1, slug: null },
@@ -536,6 +538,7 @@ function calibrate(data: { machine: Schemas["Machine"] }): Response {
       speed_factor,
       timed: 0,
       failed: [],
+      other_work,
       error: null,
     },
   ];
@@ -618,13 +621,16 @@ export function createMockApi() {
       if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
       return answer(problem, request);
     };
-  /** A problem's `wiki`: the pages of its topics and those that name it. */
-  const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) =>
-    data.wiki
+  /** A problem's `wiki`: the pages of its topics, the main one's first, and those that name it. */
+  const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) => {
+    const [main = ""] = topics;
+    return data.wiki
       .filter(
         (page) => page.problems.includes(slug) || page.topics.some((one) => topics.includes(one)),
       )
+      .sort((a, b) => Number(b.topics.includes(main)) - Number(a.topics.includes(main)))
       .map(pageSummary);
+  };
   const detail = (problem: Schemas["ProblemSummary"]): Schemas["ProblemDetail"] => {
     const base = details(
       problem,
@@ -652,7 +658,7 @@ export function createMockApi() {
   const queue =
     (mode: Schemas["Mode"]): MockHandler =>
     async (request) => {
-      const { slug, code } = (await request.json()) as Schemas["NewRun"];
+      const { slug, code, elapsed_seconds } = (await request.json()) as Schemas["NewRun"];
       const problem = data.problems.find((p) => p.slug === slug);
       if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
       const { examples } = detail(problem);
@@ -693,6 +699,8 @@ export function createMockApi() {
         memory_kb: syntax ? null : 12_800,
         ref_ratio,
         error: syntax ? `SyntaxError on line ${syntax.line}: ${syntax.message}` : null,
+        solve_time_seconds:
+          mode === "submit" && verdict === "accepted" ? (elapsed_seconds ?? null) : null,
         created_at: Date.UTC(2026, 11, 1, 9, submission),
         cases: cases.map(({ stdout: _, ...one }, index) => ({
           ...one,

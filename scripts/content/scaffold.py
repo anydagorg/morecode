@@ -4,9 +4,9 @@
     runtime/python/bin/python3 -I -B scripts/content/scaffold.py neetcode-150 contains-duplicate …
 
 For each LeetCode slug it writes, under packs/<pack>/problems/<slug>/ and never over an existing
-file: meta.toml (title, difficulty, NeetCode's topic, the video link, the signature parsed from
-LeetCodeDataset's starter code, a checker guess), starter.py, and drafts of reference.py,
-hints.md and solution.md; and the recipe content/<pack>/<slug>.py to fill in.
+file: meta.toml (title, difficulty, NeetCode's topic as the main one, the video link, the signature
+parsed from LeetCodeDataset's starter code, a checker guess), starter.py, and drafts of
+reference.py, hints.md and solution.md; and the recipe content/<pack>/<slug>.py to fill in.
 
 It also copies what the author works from to .cache/content/staging/<slug>/ (git-ignored, never
 committed): LeetCode's statement (to read, not to copy: problem.md is written in our own words),

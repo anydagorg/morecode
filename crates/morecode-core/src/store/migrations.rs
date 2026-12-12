@@ -35,6 +35,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         version: 3,
         sql: include_str!("migrations/0003_sets.sql"),
     },
+    Migration {
+        version: 4,
+        sql: include_str!("migrations/0004_solve_times.sql"),
+    },
 ];
 
 /// The schema version this build writes.
@@ -346,6 +350,7 @@ mod tests {
                     memory_kb: None,
                     ref_ratio: None,
                     error: None,
+                    elapsed_seconds: None,
                 },
                 &[CaseResult {
                     name: "1".into(),
@@ -422,6 +427,66 @@ mod tests {
         assert_eq!(count(conn, "SELECT count(*) FROM submissions"), 1);
         assert_eq!(count(conn, "SELECT count(*) FROM submission_cases"), 1);
         assert_eq!(count(conn, "PRAGMA foreign_keys"), 1);
+    }
+
+    /// A 0.2.0 store is at version 3. It opens, and every user table keeps its data; the new
+    /// solve time is NULL for the submission recorded before it existed.
+    #[test]
+    fn a_database_from_0_2_0_opens_and_keeps_its_data() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..3]).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), 3);
+        conn.execute_batch(
+            "INSERT INTO submissions (id, slug, language, mode, code, verdict, passed, total, \
+                 runtime_ns, memory_kb, ref_ratio, error, created_at) \
+             VALUES (1, 'a', 'python', 'submit', 'pass', 'accepted', 1, 1, 100, 10, 1.2, NULL, 42);
+             INSERT INTO submission_cases (submission, case_index, name, verdict, time_ns) \
+             VALUES (1, 0, 'pack:1', 'accepted', 5);
+             INSERT INTO progress (slug, status, starred, best_submission, solved_at, \
+                 time_spent_ms) \
+             VALUES ('a', 'solved', 1, 1, 42, 90000);
+             INSERT INTO drafts (slug, language, code, updated_at) VALUES ('a', 'python', 'x', 43);
+             INSERT INTO custom_cases (id, slug, input, expected, origin, source_submission, \
+                 created_at) \
+             VALUES (1, 'a', '[1]', '2', 'typed', NULL, 44);
+             INSERT INTO settings (key, value, updated_at) VALUES ('theme', '\"paper\"', 45);
+             INSERT INTO sets (id, title, description, created_at) \
+             VALUES (1, 'Mine', 'mine to keep', 46);
+             INSERT INTO set_items (set_id, slug, position) VALUES (1, 'a', 0);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Store::open(dir).unwrap();
+        assert_eq!(store.open_report().from_version, 3);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert!(store.open_report().pre_migration_backup.is_some());
+
+        let submission = store.submission(1).unwrap().unwrap();
+        assert_eq!(submission.verdict, "accepted");
+        assert_eq!(submission.runtime_ns, Some(100));
+        assert_eq!(submission.created_at, 42);
+        assert_eq!(
+            submission.solve_time_seconds, None,
+            "the column did not exist when it was recorded"
+        );
+        assert_eq!(store.submission_cases(1).unwrap().len(), 1);
+        let progress = store.progress("a").unwrap().unwrap();
+        assert_eq!(
+            (progress.best_submission, progress.time_spent_ms),
+            (Some(1), 90_000)
+        );
+        assert_eq!(store.draft("a", "python").unwrap().unwrap().code, "x");
+        assert_eq!(store.custom_cases("a").unwrap().len(), 1);
+        assert_eq!(
+            store.settings().unwrap(),
+            [("theme".to_owned(), "\"paper\"".to_owned())]
+        );
+        assert_eq!(store.user_sets().unwrap().len(), 1);
+        assert_eq!(store.set_items(1).unwrap(), ["a"]);
     }
 
     #[test]

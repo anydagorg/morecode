@@ -57,8 +57,8 @@ In both, hidden entries and plain files are ignored.
 there and each one's four index files. It reads again only the packs that are new or whose hash
 changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
-database whose index was dropped is filled again too. Each row's `hash` is of that problem's files
-as far as its pack's load reads them.
+database whose index was dropped is filled again too, and so is one an older version wrote with the
+topics sorted. Each row's `hash` is of that problem's files as far as its pack's load reads them.
 Nothing watches the disk: whoever changes a pack calls `reload`. Progress, history and stars are
 kept for a problem that disappears.
 
@@ -99,7 +99,8 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
   it. It reads the page's file at the time of the call, as `get` does a problem's; a page that no
   longer loads is `CatalogError::UnloadablePage`. The problems and backlinks follow the last load.
 - **A problem's `wiki`** (in `ProblemDetail`) is the pages whose `topics` include one of the
-  problem's, named exactly, or whose `problems` name it.
+  problem's, named exactly, or whose `problems` name it: those of its [main
+  topic](content.md#topics) first, then the others, each group in the index's order.
 
 ### Roadmaps
 
@@ -115,24 +116,29 @@ prints the same shape:
 - Each topic has a `layer`, the length of the longest path to it from a topic with no
   prerequisites, and a `position` in that layer, from 0, in the file's order. Topics come by layer,
   then position; `edges` are (prerequisite, topic) pairs.
-- A topic's problems are every loaded problem, of any pack, whose `topics` names it exactly, in
-  `Sort::Pack` order, with the user's status on each.
+- A topic's problems are every loaded problem, of any pack, whose [main topic](content.md#topics) (the
+  first of its `topics`) it is, named exactly, in `Sort::Pack` order, with the user's status on each.
+  A problem is therefore under one topic at most, and solving it moves one count. One whose main
+  topic is not in the roadmap is not on it, whatever its other topics.
 - It counts them: `total`, `solved`, `attempted` (submitted, not solved), and `total` and `solved`
   per difficulty. It is `done` when it has at least one problem and all are solved.
+
+The [topic filter](#search) is wider: it finds a problem under any of its topics, so it can list more
+than a topic counts here.
 
 Nothing is locked: a topic is open whatever its prerequisites.
 
 ### Search
 
 `Catalog::search(&store, &SearchQuery)` returns `ProblemSummary`s: slug, pack, title, difficulty,
-topics, status, starred and the best submission's runtime. A problem is listed when it passes every
-filter; an empty set or `None` filters nothing.
+topics (in the pack's order, the main one first), status, starred and the best submission's runtime.
+A problem is listed when it passes every filter; an empty set or `None` filters nothing.
 
 | Filter | Passes when |
 |---|---|
 | `text` | the title contains it, ignoring case; or the slug does; or every word of it starts a word of the title, ignoring case and accents (FTS5). Surrounding white space is ignored |
 | `difficulties` | the problem has any of them |
-| `topics` | the problem has at least one of them, named exactly |
+| `topics` | the problem has at least one of them, its main topic or another, named exactly |
 | `statuses` | its status is any of them; `Todo` is "not started", including problems with no progress row |
 | `starred` | `Some(true)`: starred; `Some(false)`: not starred |
 | `set` | the problem is in the [set](#sets) of that id; a set with no problem lists nothing, and an unknown id is `CatalogError::UnknownSet` |
@@ -197,6 +203,6 @@ bundled one with something wrong that the [index load](#what-loads) does not rea
 `create_problem(user_packs, &NewProblem)` writes a small valid problem (add up a list) to
 `<data dir>/packs/local/problems/<slug>/`, creating the `local` pack if needed, for the user to edit.
 The files are written aside under a hidden name and renamed into place, so a failure leaves nothing.
-It refuses a slug over 80 characters or that is not a slug, an empty title or topic, and a directory
-that exists; whether another pack has the slug is the caller's check (`Catalog::contains`), as is
-the `reload` that lists it.
+It refuses a slug over 80 characters or that is not a slug, an empty title or topic, a repeated
+topic, and a directory that exists; whether another pack has the slug is the caller's check
+(`Catalog::contains`), as is the `reload` that lists it.
