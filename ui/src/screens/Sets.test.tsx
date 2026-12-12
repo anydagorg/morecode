@@ -220,9 +220,9 @@ test("a long list draws only the rows in view, and a moved row stays drawn and f
     act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key, altKey }));
   const focused = () => document.activeElement?.getAttribute("href");
   for (let i = 0; i < 40; i += 1) await press("ArrowDown");
-  expect(focused()).toBe("/workspace/problem-39");
+  expect(focused()).toBe("/problems/problem-39");
   for (let i = 0; i < 15; i += 1) await press("ArrowDown", true);
-  expect(focused()).toBe("/workspace/problem-39");
+  expect(focused()).toBe("/problems/problem-39");
   expect(document.querySelectorAll(".mc-row").length).toBeLessThan(60);
   await waitFor(() => expect(held(mock)?.indexOf("problem-39")).toBe(54));
 }, 20_000);
@@ -352,9 +352,9 @@ test("takes a refused tick back and says why", async () => {
   expect(box("Friday").checked).toBe(false);
 });
 
-test("from the workspace, a problem added to a new list is in that list", async () => {
+test("from a problem, one added to a new list is in that list", async () => {
   const mock = createMockApi();
-  show("/workspace/longest-substring", mock);
+  show("/problems/longest-substring", mock);
   await click(await screen.findByRole("button", { name: "Add to list" }));
   await click(await screen.findByRole("button", { name: "New list…" }));
   await name("Redo on Friday");
