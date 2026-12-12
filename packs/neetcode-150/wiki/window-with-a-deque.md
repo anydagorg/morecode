@@ -7,7 +7,7 @@ problems = ["sliding-window-maximum"]
 
 To know the largest value of a moving window, keep a line of the values that can still become the
 largest. A new value sends away every smaller one before it: they will leave the window sooner, so
-they can never win again.
+they can no longer win.
 
 ![The largest value of each window of three, with the values that wait for their turn](visuals/block-maximum.json)
 
@@ -63,7 +63,7 @@ once. Space is O(k): the line is never longer than the window.
 
 - Keeping values and using `<=` in `push`. Two equal values must both wait, or the first `pop`
   removes the second one too. With indices, as in the animation, `<=` is fine.
-- Looking for what went out at the back. The oldest value is always in front.
+- Looking at the back for the value that goes out. The oldest of those that wait is always in front.
 - Reading an answer before the first window is full.
 - Using a heap. It works, but values that left stay in it until they reach the top, and it is
   slower: O(n log n).
