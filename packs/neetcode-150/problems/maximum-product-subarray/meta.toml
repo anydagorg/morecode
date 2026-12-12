@@ -1,0 +1,11 @@
+title = "Maximum Product Subarray"
+difficulty = "Medium"
+topics = ["1-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=lXVy6YWFcRM"
+
+[signature]
+method = "maxProduct"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]

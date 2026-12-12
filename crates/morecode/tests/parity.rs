@@ -1,4 +1,5 @@
-//! Every feature in `docs/parity.json` has its route, command and tool.
+//! Every feature in `docs/parity.json` has its route, command and tool, unless it is one that only
+//! the desktop app has.
 
 use std::collections::HashSet;
 
@@ -8,6 +9,17 @@ use serde::Deserialize;
 #[serde(deny_unknown_fields)]
 struct Parity {
     features: Vec<Feature>,
+    #[serde(default)]
+    desktop_only: Vec<DesktopOnly>,
+}
+
+/// What only the desktop app does, so it has no route, command or tool.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DesktopOnly {
+    id: String,
+    what: String,
+    why: String,
 }
 
 #[derive(Deserialize)]
@@ -128,6 +140,19 @@ fn malformed(parity: &Parity) -> Vec<String> {
             ));
         }
     }
+    for entry in &parity.desktop_only {
+        let id = &entry.id;
+        if id.is_empty() || entry.what.is_empty() || entry.why.is_empty() {
+            problems.push(format!(
+                "desktop_only `{id}` needs an `id`, a `what` and a `why`"
+            ));
+        }
+        if !ids.insert(id) {
+            problems.push(format!(
+                "desktop_only `{id}` is listed twice, or is also a feature"
+            ));
+        }
+    }
     problems
 }
 
@@ -164,7 +189,7 @@ fn not_features(door: Door) -> &'static [&'static str] {
     match door {
         Door::Rest => &["GET /api/health", "GET /api/openapi.json"],
         Door::Cli => &[
-            "serve", "doctor", "mcp", "draft", "time", "case", "config", "pack",
+            "serve", "doctor", "mcp", "draft", "time", "case", "set", "config", "pack",
         ],
         Door::Mcp => &[],
     }
@@ -322,4 +347,64 @@ fn an_offered_route_command_or_tool_no_feature_lists_is_named() {
             "mcp `forgotten_tool` is offered but no feature in docs/parity.json lists it",
         ]
     );
+}
+
+fn with_desktop_only(entries: &str) -> Result<Parity, serde_json::Error> {
+    serde_json::from_str(&format!(
+        r#"{{"features": [{{"id": "draft", "what": "Draft code", "status": "done",
+            "rest": ["GET /api/drafts/{{slug}}"], "cli": ["draft get"], "mcp": ["get_draft"]}}],
+            "desktop_only": [{entries}]}}"#
+    ))
+}
+
+#[test]
+fn a_desktop_only_entry_needs_no_door() {
+    let parity =
+        with_desktop_only(r#"{"id": "updates", "what": "Update", "why": "The shell's"}"#).unwrap();
+
+    assert!(malformed(&parity).is_empty());
+}
+
+#[test]
+fn a_desktop_only_entry_with_an_empty_field_is_named() {
+    for entry in [
+        r#"{"id": "", "what": "Update", "why": "The shell's"}"#,
+        r#"{"id": "updates", "what": "", "why": "The shell's"}"#,
+        r#"{"id": "updates", "what": "Update", "why": ""}"#,
+    ] {
+        let problems = malformed(&with_desktop_only(entry).unwrap());
+
+        assert_eq!(problems.len(), 1, "{entry}: {problems:?}");
+        assert!(problems[0].contains("needs an `id`, a `what` and a `why`"));
+    }
+}
+
+#[test]
+fn a_desktop_only_id_that_is_a_feature_or_listed_twice_is_named() {
+    let entry = |id: &str| format!(r#"{{"id": "{id}", "what": "Update", "why": "The shell's"}}"#);
+
+    for (entries, id) in [
+        (entry("draft"), "draft"),
+        (
+            format!("{}, {}", entry("updates"), entry("updates")),
+            "updates",
+        ),
+    ] {
+        assert_eq!(
+            malformed(&with_desktop_only(&entries).unwrap()),
+            [format!(
+                "desktop_only `{id}` is listed twice, or is also a feature"
+            )]
+        );
+    }
+}
+
+#[test]
+fn a_desktop_only_entry_has_exactly_its_three_fields() {
+    for entry in [
+        r#"{"id": "updates", "what": "Update"}"#,
+        r#"{"id": "updates", "what": "Update", "why": "The shell's", "rest": []}"#,
+    ] {
+        assert!(with_desktop_only(entry).is_err(), "{entry}");
+    }
 }

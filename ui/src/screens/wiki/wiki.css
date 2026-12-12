@@ -1,0 +1,149 @@
+/* The Wiki screen. Colours come from the theme, as everywhere (see shell.css). */
+
+.mc-wiki {
+  display: grid;
+  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+.mc-wiki-index,
+.mc-wiki-page {
+  min-width: 0;
+  overflow: auto;
+}
+
+.mc-wiki-index {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-2);
+  padding: var(--mc-ui-space-3);
+  border-right: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+}
+
+/* `.mc-search` grows along a row; here it is in a column. */
+.mc-wiki-index .mc-search {
+  flex: none;
+}
+
+.mc-wiki-index h2 {
+  margin: var(--mc-ui-space-2) 0 var(--mc-ui-space-1);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: 500;
+}
+
+.mc-wiki-index ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-wiki-index li a {
+  display: block;
+  padding: 3px var(--mc-ui-space-2);
+  border-radius: var(--mc-ui-radius-control);
+  color: var(--mc-color-ink);
+  text-decoration: none;
+}
+
+.mc-wiki-index li a:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-wiki-index li a[aria-current="page"] {
+  background: var(--mc-color-accentSoft);
+}
+
+.mc-wiki-index > p {
+  margin: 0;
+}
+
+.mc-wiki-page {
+  position: relative;
+  padding: var(--mc-ui-space-3) var(--mc-ui-space-5) var(--mc-ui-space-5);
+  font-size: var(--mc-ui-text-lg);
+  line-height: var(--mc-ui-leading-lg);
+  overflow-wrap: anywhere;
+}
+
+/* A comfortable line to read, whatever the window's width. */
+.mc-wiki-page > * {
+  max-width: 80ch;
+}
+
+.mc-wiki-page > section {
+  margin-top: var(--mc-ui-space-4);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-wiki-page > section h2 {
+  margin: var(--mc-ui-space-3) 0 var(--mc-ui-space-2);
+  font-size: var(--mc-ui-text-xl);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-wiki-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-3);
+  margin: 0 0 var(--mc-ui-space-2);
+  font-size: var(--mc-ui-text-md);
+}
+
+.mc-wiki-nav:empty {
+  display: none;
+}
+
+.mc-wiki-nav .mc-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-wiki-nav .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-wiki-all {
+  display: none;
+}
+
+.mc-wiki-problems {
+  padding: 0;
+  list-style: none;
+}
+
+.mc-wiki-problems li {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+}
+
+.mc-wiki-problems .lucide {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
+/* Narrow, the list and a page take turns. */
+@media (max-width: 759px) {
+  .mc-wiki {
+    display: block;
+    height: auto;
+  }
+
+  .mc-wiki-index {
+    border-right: 0;
+  }
+
+  .mc-wiki-open .mc-wiki-index,
+  .mc-wiki:not(.mc-wiki-open) .mc-wiki-page {
+    display: none;
+  }
+
+  .mc-wiki-all {
+    display: inline;
+  }
+}

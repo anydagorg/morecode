@@ -18,7 +18,7 @@
 |---|---|
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
-| `src/shell/` | The top bar, the error boundary, the loading, empty and error states, `useLoad` |
+| `src/shell/` | The top bar and its [update button](#the-update-button), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
 | `src/theme/` | The theme loader and `ThemeProvider` |
@@ -27,32 +27,121 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/problems`, `#/workspace/<slug>`, `#/settings`), so one build works
-from `morecode serve` and from Electron's `morecode://` without the server knowing any of them, and
-asset paths are relative. Roadmap is a disabled button until wave 2.
+The routes are in the URL hash (`#/problems`, `#/roadmap/<id>`, `#/wiki/<slug>`,
+`#/workspace/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
+`morecode://` without the server knowing any of them, and asset paths are relative.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
 `useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
 what it returns (`Loading`, `ErrorState`, `EmptyState`).
 
+## The update button
+
+`shell/UpdateButton.tsx`, the last item of the top bar, at its right end. It shows what the
+[bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`. What each state looks like
+is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and so do `unsupported`,
+`disabled`, `idle` and `checking`.
+
+- The download starts by itself, so in `available` and `downloading` the button does nothing. It is
+  `aria-disabled`, not `disabled`, so the keyboard can still reach its name.
+- A refused restart (`busy`, `cancelled`, `failed`) is said beside the button for 5 s. The text is
+  kept apart from the state, so it survives `ready` → `installing` → `ready`, whichever of the answer
+  and the change arrives first.
+- It takes only the width the navigation leaves: a long error is cut, with the whole of it in the
+  tooltip. At 900 px and below, which covers the app's smallest width (800 px), it is an icon only,
+  its text hidden from the eye but not from a screen reader, and a refused restart is said under it.
+
+## The sandbox notice
+
+`shell/SandboxNotice.tsx`. When the sandbox is `degraded` ([D6](../plan.md): only the
+resource limits hold), a warning says what a run can reach (the files this user can read, other
+programs' environments, local sockets) and links to Settings, whose "Full report" is the report. It
+appears in two places:
+
+- on the [Problems](#problems) screen, above the filters;
+- in the [workspace](#workspace), under the header with Run and Submit, above the editor.
+
+`Shell` wraps the screens in `SandboxNoticeProvider`, which asks `GET /api/machine` once and keeps
+the level, so a screen does not ask again. The notice is a named region (`Sandbox warning`) with its
+words and an icon, so it does not rely on colour, and its colours are the theme's `warning*`
+variables.
+
+- **Once per session.** The close button dismisses it everywhere: the provider remembers it for as
+  long as the page lives, so it stays away on the other screen too, and a reload shows it again.
+- **Only when degraded.** `full` and `container` show nothing, and so does a failed or missing
+  answer: the level is then not known, and a notice that may be false is worse than none.
+- `npm run dev:mock` shows it with `?sandbox=degraded` before the `#`
+  (`http://localhost:5173/?sandbox=degraded#/problems`); `?sandbox=container` shows the other level.
+
 ## Problems
 
 `screens/Problems.tsx` with its parts in `screens/problems/`. It asks `GET /api/problems` once, with
-no filter, and filters in the page, so a keystroke needs no request. `problems/filters.ts` repeats the
+no filter (and `GET /api/sets` for the [set picker](#problem-sets)), and filters in the page, so a
+keystroke needs no request. `problems/filters.ts` repeats the
 [server's search](catalog.md#search) rules, text included: change them together.
 
 - **Filters** are in the hash, named like the route's parameters
-  (`#/problems?text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`), and
-  written with `replace`, so typing adds no history entry and Back from the workspace restores them.
+  (`#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`),
+  and written with `replace`, so typing adds no history entry and Back from the workspace restores them.
   The Problems link in the top bar clears them.
-- **The table draws only the rows in view**, each the theme's `ui.row.list` high; a test holds a
-  keystroke over 1,000 problems under 16 ms. A row must therefore never wrap.
+- **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
+  included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
+  wrap.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message.
 - **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/workspace/<slug>`.
+
+## Problem sets
+
+The packs' sets, which are read-only (`pack` names the pack), and your lists (`pack` is null).
+`problems/sets.ts` holds the requests: writes go one after the other, and a read waits for the writes
+before it.
+
+- **Picker.** "All problems", the bundled sets, then your lists; the choice is the `set` parameter of
+  the hash. A picked set is read with `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows
+  its problems in its order, with its sections as title rows. The other filters apply inside it
+  (`inSet` in `filters.ts`), and "Clear filters" keeps it.
+- **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set.
+  One of your lists also has Rename and Delete (which asks first), and lists the problems no pack has
+  now, to take out. A bundled set offers no edit controls.
+- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the workspace's header: a
+  checkbox for each of your lists and "New list…". The list of sets does not say what each holds,
+  so it reads each of yours. It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past
+  either end and a click or scroll elsewhere close it.
+- **Reorder** (your lists only): drag a row, use its up and down buttons, or press Alt+Up and
+  Alt+Down anywhere on it. With other filters on, a move goes past the next problem shown. The move
+  shows at once (`moved` repeats the server's rule), then the set is read again, so a refused one
+  goes back.
+- **New list** is beside the picker, and shows the new list.
+
+## Roadmap
+
+`#/roadmap/<id>`, or the first roadmap of `GET /api/roadmaps` without an id: `screens/Roadmap.tsx`
+with its parts in `screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time the screen is
+opened, as no event announces a change of progress.
+
+- **Graph** (`Graph.tsx`), SVG: a node for each topic with its name and a bar of the share solved, a
+  done topic in the success colour, a line from each prerequisite. It is drawn in pixels and never
+  scaled: larger than its area, it scrolls there, and the page does not scroll sideways.
+- **Layout** (`layout.ts`, from the server's [layers and positions](catalog.md#roadmaps)): a layer is
+  a centred row. Four boxes fit beside the panel in the app's smallest window (800 px). A line bends
+  only between rows, and one that skips a layer crosses it in a free space between boxes; a property
+  test holds that no line runs through a box.
+- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from the workspace
+  restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
+  position, and Enter selects.
+- **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
+  status and difficulty (each opens the workspace; Up and Down move between them), **Related
+  reading** and **Show in Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the
+  graph.
+- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, and is left out
+  where there are none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
+  fails, the roadmap is shown without it.
+
+Nothing is locked: every topic can be opened.
 
 ## Workspace
 
@@ -65,12 +154,16 @@ problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/draf
   scrolls.
 - **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
   [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept.
+  Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its `wiki`),
+  where there are any.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
-  an image online is a link, any other shows its alternative text. Web links open outside the app;
-  links within the text do nothing, as the hash holds the app's route. The video is a link with the
-  problem's title, and plain text while the browser says it is offline.
-- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state, the
-  timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
+  whether written in the text or one of the [pack's](content.md#images), found by its path in the
+  problem's `images`. An image online is a link, any other shows its alternative text. A
+  [`wiki:` link](#wiki) opens that page in the app, and web links open outside it; any other link
+  does nothing, as the hash holds the app's route. The video is a link with the problem's title, and
+  plain text while the browser says it is offline.
+- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
+  [Add to list](#problem-sets), the save state, the timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
@@ -149,6 +242,25 @@ adds the seconds with `POST /api/problems/{slug}/time` every 10 s, when the wind
 the problem is left. Seconds the server did not take go with the next send. A gap of more than 5 s
 between two ticks (the machine slept) is not counted.
 
+## Wiki
+
+`#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
+left and the open page on the right; below 760 px they take turns, and a page links back to **All
+pages**. The pages are read only.
+
+- **The list** (`WikiIndex.tsx`) is `GET /api/wiki`, asked once. A page is under each of its topics,
+  the topics by name, pages without one under "Other". The search filters in the page by the
+  [Problems](#problems) screen's rule (`nameMatcher` in `problems/filters.ts`), which is the
+  server's. Its keys are that screen's, but Up and Down are taken only from the search and the list,
+  as in a page they scroll it. The search text is kept while pages are read, not in the URL.
+- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#workspace) with its
+  `images`, the problems it walks through with their status (each opens the workspace), and the
+  pages that link to it. **Back** is there for the desktop app, which has no other button for it.
+- **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
+  `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
+  as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for
+  it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
+
 ## Settings
 
 `screens/Settings.tsx` reads `GET /api/settings` and `GET /api/machine` together, so the limits are
@@ -167,9 +279,19 @@ shown against the machine they apply to.
   sandbox level and its layers, with `report` under "Full report".
 - **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from
   `GET /api/machine`, or that the machine was never calibrated, with a warning when it is not
-  `current`. Recalibrate follows `POST /api/machine/calibration`
-  ([api.md](api.md#calibration)), shows each step and how it ended (with the problems that were not
-  timed), and reads the machine again. Leaving the screen stops reading; the calibration goes on.
+  `current`. Recalibrate follows `POST /api/machine/calibration` with no body, which measures the
+  machine alone ([api.md](api.md#calibration)), shows each step and how it ended (that each problem
+  is timed on its next run, or, when it joined a calibration of every reference, how many were
+  timed and which were not), and reads the machine again. Leaving the screen stops reading; the
+  calibration goes on.
+- **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
+  (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
+  running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,
+  or why updates are unavailable). The check toggle and the channel (Stable or Nightly) call
+  `setSettings` and show what the shell answers. With `forcedOff` (`MORECODE_UPDATES=off`) the toggle
+  reads off and cannot be changed, and says why. **Check now** calls `check()` and shows its answer,
+  or why the check failed, and is off unless the state allows a check. The section subscribes to
+  `onState` and stops when it leaves the screen.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
 
@@ -203,8 +325,11 @@ test fails when it is stale. `openapi-typescript` needs the TypeScript 5 compile
 TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile.
 
 `docs/api/openapi.json` is generated by the server ([`api.md`](api.md#one-declaration)).
-`src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass `createMockApi().fetch` to `createApi`, and `npm run
-dev:mock` runs the app against it. A build leaves it out.
+`src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
+`createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it
+(`sandbox(level)` builds the machine's sandbox for a test, or for `?sandbox=` in the URL). It has one
+bundled set, a Blind 75 of its three problems, and keeps your lists until the page is reloaded. A
+build leaves it out.
 
 ## Tests
 

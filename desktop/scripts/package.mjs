@@ -4,6 +4,8 @@
  *
  * The packages run where the binary does, so build them on the oldest distribution they are for.
  * MORECODE_PACKAGE_BIN names a release binary built elsewhere, which is then not built here.
+ * MORECODE_PACKAGE_VERSION builds the app under another version into out/<version>/, beside the
+ * packages, which are left alone: the update smoke test's newer version (update-smoke.sh).
  */
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readdirSync, renameSync, rmSync } from "node:fs";
@@ -29,6 +31,14 @@ for (const dir of [join(root, "ui"), desktop]) {
   if (!existsSync(join(dir, "node_modules"))) run("npm", ["ci"], dir);
 }
 
+const version = process.env.MORECODE_PACKAGE_VERSION;
+if (version && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
+  console.error(`package: MORECODE_PACKAGE_VERSION is not a version: ${version}`);
+  process.exit(1);
+}
+const output = version ? `out/${version}` : "out";
+const out = join(desktop, output);
+
 let binary = process.env.MORECODE_PACKAGE_BIN;
 if (!binary) {
   // The UI first: a release build embeds it.
@@ -39,13 +49,23 @@ if (!binary) {
 
 // Nothing left of an earlier build gets into this one.
 rmSync(join(desktop, "dist"), { recursive: true, force: true });
-rmSync(join(desktop, "out"), { recursive: true, force: true });
+rmSync(out, { recursive: true, force: true });
 run("npm", ["run", "build"], desktop);
 
 function electronBuilder(...args) {
   run(
     "npx",
-    ["electron-builder", "--linux", ...args, "--publish", "never", ...process.argv.slice(2)],
+    [
+      "electron-builder",
+      "--linux",
+      ...args,
+      "--publish",
+      "never",
+      ...(version
+        ? [`-c.directories.output=${output}`, `-c.extraMetadata.version=${version}`]
+        : []),
+      ...process.argv.slice(2),
+    ],
     desktop,
     {
       // electron-builder reads it as a path from desktop/, even when it starts with `/`.
@@ -57,13 +77,14 @@ function electronBuilder(...args) {
 electronBuilder("deb");
 
 // A source that electron-builder cannot find is only a warning to it.
-const out = join(desktop, "out");
 const unpacked = readdirSync(out).filter((name) => /^linux.*unpacked$/.test(name));
 const parts = [
   "morecode",
   "runtime/python/bin/python3",
   "runtime/ruff/ruff",
-  "packs/starter/pack.toml",
+  ...readdirSync(join(root, "packs"), { withFileTypes: true })
+    .filter((pack) => pack.isDirectory())
+    .map((pack) => `packs/${pack.name}/pack.toml`),
   "icon.png",
 ];
 const missing = unpacked.flatMap((dir) =>

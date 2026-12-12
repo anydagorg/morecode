@@ -1,0 +1,108 @@
+# Changelog
+
+Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
+
+## 0.2.0
+
+### Features
+
+- **ci:** publish electron-updater manifests with every release (#223)
+- **desktop:** add the preload bridge, its types and parity's desktop-only list (#224)
+- **desktop:** add the updater: settings, the channel rule, the state machine and AppImage updates (#230)
+- **desktop:** install a .deb update through pkexec (#232)
+- **ui:** add the Updates section to the Settings screen (#225)
+- **ui:** add the update button to the top bar (#229)
+
+### Fixes
+
+- **ci:** regenerate the API types when the release sets the version (#222)
+- **desktop:** give the .deb's server the full sandbox on Ubuntu 24.04 (#244)
+- **desktop:** start the new AppImage unpacked when the old one ran with --appimage-extract-and-run (#245)
+- **ui:** warn on Problems and in the workspace when the sandbox is degraded (#241)
+
+## 0.1.1
+
+### Fixes
+
+- **catalog:** read only the index of bundled packs at start-up (#202)
+- **cli-mcp:** wait for the lock of a server that no longer answers (#203)
+- **content:** require an independent cross-check, pin the hash seed, derive custom expected as the judge does (#201)
+- **content:** the review nits left over from #160 (#208)
+- **judge:** use the cgroup layer without the cpu controller (#205)
+- **judge:** sample peak memory before Linux 5.19 (#209)
+
+## 0.1.0
+
+### Features
+
+- **api:** serve the HTTP API with SSE run events (#89)
+- **catalog:** load packs, index them, search and filter (#41)
+- **catalog:** load every bundled pack, not only starter (#171)
+- **catalog:** add roadmaps, the topic graph with progress per topic (#177)
+- **catalog:** add problem sets, the packs' own and yours (#181)
+- **catalog:** add wiki pages linked from problems and topics (#179)
+- **cli-mcp:** add the CLI, with a command for every feature (#99)
+- **cli-mcp:** add the MCP server, with a tool for every feature (#106)
+- **cli-mcp:** show the reference ratio and machine speed (#112)
+- **content:** define pack format v1 (#33)
+- **content:** add the 18-problem starter pack (#39)
+- **content:** build packs from openleetcode, NeetCode and LeetCodeDataset, cross-checked (#59)
+- **content:** ship the images a statement shows in the pack (#170)
+- **content:** add NeetCode 150 batch 6 (greedy and bits) (#74)
+- **content:** add NeetCode 150 batch 1 (arrays, windows, stacks) (#76)
+- **content:** add Blind 75 batch 4 (dynamic programming) (#66)
+- **content:** add NeetCode 150 batch 3 (backtracking, graphs) (#78)
+- **content:** add Blind 75 batch 3 (tries, backtracking, graphs, intervals) (#65)
+- **content:** add NeetCode 150 batch 2 (binary search, lists, trees, heaps) (#75)
+- **content:** add Blind 75 batch 2 (linked list and trees) (#64)
+- **content:** add Blind 75 batch 1 (arrays, two pointers, sliding window, binary search) (#61)
+- **content:** add Blind 75 batch 5 (greedy, math, bits) (#60)
+- **content:** add NeetCode 150 batch 5 (2-D dynamic programming) (#79)
+- **content:** add NeetCode 150 batch 4 (advanced graphs, 1-D DP, math) (#77)
+- **content:** add the Blind 75 and NeetCode 150 sets, and order the pack by them (#187)
+- **content:** add the NeetCode 150 design and random-pointer problems (#192)
+- **content:** add the Blind 75 design and node-identity problems (#191)
+- **content:** add wiki pages for the NeetCode roadmap topics (#193)
+- **core:** add the SQLite store with migrations and backups (#35)
+- **core:** keep progress, drafts, stars and custom cases (#46)
+- **core:** add machine limits and the run scheduler (#43)
+- **core:** run the daily store backup from serve (#100)
+- **core:** report the machine's speed and last calibration (#108)
+- **desktop:** add the Electron shell that spawns morecode serve (#105)
+- **desktop:** package the AppImage, the .deb and the Docker image (#135)
+- **desktop:** give the packages and the window the MoreCode icon (#149)
+- **desktop:** put a morecode command on PATH from both packages (#151)
+- **judge:** fetch and resolve the bundled Python 3.12 and ruff (#32)
+- **judge:** add the output checkers (#38)
+- **judge:** add the Python harness, case codecs and the fd 3 protocol (#40)
+- **judge:** add the sandbox with bubblewrap, cgroup v2 and rlimits (#37)
+- **judge:** add the Run and Submit pipeline (#63)
+- **judge:** derive a custom checker's expected value from the reference (#82)
+- **judge:** calibrate the machine and derive time limits (#86)
+- **judge:** calibrate from serve and use the calibrated limits for runs (#101)
+- **judge:** carry node identity in pack cases (cycles, random pointers, graphs, tree nodes) (#173)
+- **judge:** calibrate the machine only and time references on first use (#174)
+- **judge:** design problems and round trips in the pack format (#172)
+- **progress:** keep a failing case's message in the history (#95)
+- **ui:** add the shell with themes, navigation and the API client (#36)
+- **ui:** add the settings screen (#94)
+- **ui:** add the Problems screen with search, filters and stars (#96)
+- **ui:** add the Roadmap screen, the topic graph with progress per topic (#186)
+- **ui:** add problem sets, their progress and your own lists (#185)
+- **ui:** add the wiki screen and links to it from the workspace (#184)
+- **workspace:** lint and format with the bundled ruff (#102)
+- **workspace:** add the problem workspace with editor, timer and draft autosave (#110)
+- **workspace:** add Run and Submit, the console, kept cases and the Submissions tab (#127)
+
+### Fixes
+
+- **cli-mcp:** follow the lint and calibration routes that landed (#130)
+- **cli-mcp:** send a request with no body as Content-Length: 0 (#142)
+- **cli-mcp:** say that a stale calibration is measured again (#148)
+- **desktop:** keep the AppImage mounted for the server of a killed app (#159)
+- **judge:** define the harness prelude's names for the lint (#118)
+- **judge:** let only the harness's own process write results (#119)
+- **judge:** remove a run folder the payload locked (#121)
+- **judge:** place lint spans right after a BOM and lone CR endings (#146)
+- **ui:** attach the Problems arrow keys before the rows are drawn (#128)
+- **ui:** wait for the loaded Settings screen in its tests (#144)

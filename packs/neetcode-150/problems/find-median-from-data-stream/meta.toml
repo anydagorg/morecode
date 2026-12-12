@@ -1,0 +1,19 @@
+title = "Find Median From Data Stream"
+difficulty = "Hard"
+topics = ["Heap / Priority Queue"]
+video = "https://www.youtube.com/watch?v=itmhHWaHupI"
+
+[signature]
+class = "MedianFinder"
+method = "__init__"
+params = []
+returns = "None"
+
+[design]
+methods = [
+  { name = "addNum", params = [{ name = "num", type = "int" }], returns = "None" },
+  { name = "findMedian", returns = "float" },
+]
+
+[checker]
+kind = "float"

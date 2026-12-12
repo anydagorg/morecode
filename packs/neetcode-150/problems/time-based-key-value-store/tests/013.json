@@ -1,0 +1,1 @@
+{"args": [[["set", "u", "k3", 3], ["get", "u", 3], ["get", "u", 2], ["set", "u", "t6", 5], ["get", "u", 1], ["set", "u", "qr", 6], ["get", "u", 2], ["set", "u", "u", 8], ["set", "u", "5", 10], ["get", "u", 3]]], "expected": [null, "k3", "", null, "", null, "", null, null, "k3"]}

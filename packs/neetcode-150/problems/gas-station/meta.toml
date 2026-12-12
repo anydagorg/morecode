@@ -1,0 +1,12 @@
+title = "Gas Station"
+difficulty = "Medium"
+topics = ["Greedy"]
+video = "https://www.youtube.com/watch?v=lJwbPZGo05A"
+
+[signature]
+method = "canCompleteCircuit"
+returns = "int"
+params = [
+  { name = "gas", type = "list[int]" },
+  { name = "cost", type = "list[int]" },
+]

@@ -1,0 +1,1 @@
+{"args": [[["insert", "app"], ["search", "apple"], ["startsWith", "apple"], ["insert", "apple"], ["search", "apple"], ["search", "app"]]], "expected": [null, false, false, null, true, true]}

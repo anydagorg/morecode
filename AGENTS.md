@@ -6,8 +6,14 @@ Instructions for every agent working on MoreCode, and the short version of
 (`docs/architecture/<area>.md`, once it exists).
 
 - Plan artifact (mock, architecture, judge, data layout): https://claude.ai/artifact/UtG466Y5PtM44UnxbuDA7k
-- Wave 1 tracker (the issue DAG, kept up to date by the orchestrator): https://claude.ai/artifact/3JgyNU3k2BHN8k4E7K6AQv
-- Milestone: **Wave 1 · Solve**. We stop after wave 1, test locally, and release `v0.1.0`.
+- Wave 2 tracker (the issue DAG, kept up to date by the orchestrator): https://claude.ai/artifact/31uZbHAhiSLnjjVFXyiXg4
+- Milestone: **Wave 3 · Update**: the desktop app updates itself, on a Stable or Nightly channel, and
+  `develop` gets nightly prereleases ([`docs/architecture/updates.md`](docs/architecture/updates.md)).
+  It ships in `0.2.0`. Waves 1 (**Wave 1 · Solve**, tracker
+  https://claude.ai/artifact/3JgyNU3k2BHN8k4E7K6AQv) and 2 (**Wave 2 · Learn**) are done, and
+  `v0.1.0` is released.
+- Hardening that only matters with several machines or users waits in the **Hardening** milestone:
+  file such findings there instead of fixing them.
 
 ## Before you write any code
 
@@ -31,7 +37,7 @@ Instructions for every agent working on MoreCode, and the short version of
 ## Branches and pull requests
 
 - `develop` is the default branch and where every PR goes. `main` holds released code and changes
-  only through a PR from `release/X.Y.Z` or `hotfix/X.Y.Z`.
+  only through a PR from `release/X.Y.Z` or `hotfix/X.Y.Z` ([`docs/RELEASING.md`](docs/RELEASING.md)).
 - Branch from `develop`: `feat/<issue>-<slug>`, `fix/<issue>-<slug>`, `docs/<slug>`, `chore/<slug>`,
   `refactor/<slug>`, `test/<slug>`, `ci/<slug>`, `build/<slug>`.
 - Commits and the **PR title** are Conventional Commits. Scopes follow the `area:` labels: `core`,
@@ -58,7 +64,7 @@ If you hit a problem that deserves its own issue (a bug outside your scope, a mi
 issue should have covered, a design question), **file it, do not fix it in passing**:
 
 ```
-gh issue create --repo anydagorg/morecode --title "<what>" --milestone "Wave 1 · Solve" \
+gh issue create --repo anydagorg/morecode --title "<what>" --milestone "Wave 3 · Update" \
   --label "type: bug|type: feature" --label "area: <area>" --label "size: S|M|L" \
   --label "agent: light|standard|deep" --label "status: ready|status: triage" --body-file <file>
 ```

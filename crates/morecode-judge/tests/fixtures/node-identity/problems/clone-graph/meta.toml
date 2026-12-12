@@ -1,0 +1,8 @@
+title = "Clone a Graph"
+difficulty = "Medium"
+topics = ["Graphs"]
+
+[signature]
+method = "cloneGraph"
+returns = "GraphNode"
+params = [{ name = "node", type = "GraphNode" }]

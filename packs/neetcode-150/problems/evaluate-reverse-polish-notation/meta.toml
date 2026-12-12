@@ -1,0 +1,11 @@
+title = "Evaluate Reverse Polish Notation"
+difficulty = "Medium"
+topics = ["Stack"]
+video = "https://www.youtube.com/watch?v=iu0082c4HDE"
+
+[signature]
+method = "evalRPN"
+returns = "int"
+params = [
+  { name = "tokens", type = "list[str]" },
+]

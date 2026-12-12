@@ -1,0 +1,122 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createMemoryRouter } from "react-router";
+import { expect, test } from "vitest";
+import { App } from "../App";
+import { createApi, type Schemas } from "../api/client";
+import { createMockApi, refuse, sandbox } from "../api/mock";
+import { routes } from "../routes";
+
+async function open(
+  path: string,
+  level: Schemas["Sandbox"]["level"] | "unknown",
+  ready: () => Promise<unknown>,
+) {
+  const mock = createMockApi();
+  if (level === "unknown") {
+    mock.on("GET /api/machine", () => refuse(500, "internal", "The machine could not be read"));
+  } else {
+    mock.data.machine.sandbox = sandbox(level);
+  }
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  await ready();
+  // The level is read beside the screen: wait until the machine has been asked about.
+  await waitFor(() => expect(mock.requests).toContain("GET /api/machine"));
+  return { mock, router };
+}
+
+const problems = (level: Schemas["Sandbox"]["level"] | "unknown") =>
+  open("/problems", level, () => screen.findByRole("table"));
+const workspace = (level: Schemas["Sandbox"]["level"] | "unknown") =>
+  open("/workspace/longest-substring", level, () => screen.findByRole("tablist"));
+
+const notice = () => screen.queryByRole("region", { name: "Sandbox warning" });
+const shown = () => screen.findByRole("region", { name: "Sandbox warning" });
+const dismiss = () =>
+  act(async () =>
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss the sandbox warning" })),
+  );
+/** What the screens do after the machine's answer has had time to arrive. */
+const settled = () => act(async () => void (await new Promise((done) => setTimeout(done, 20))));
+
+test("a degraded sandbox is said on the Problems screen, with what a run can reach", async () => {
+  await problems("degraded");
+  const region = await shown();
+  expect(region.textContent).toContain("The sandbox is degraded");
+  expect(region.textContent).toContain("read the files this user can read");
+  expect(region.textContent).toContain("reach local sockets");
+  // A link to the report, not the report itself.
+  const link = screen.getByRole("link", { name: "See the sandbox report in Settings" });
+  expect(link.getAttribute("href")).toBe("/settings");
+});
+
+test("a degraded sandbox is said in the workspace, beside Run and Submit", async () => {
+  await workspace("degraded");
+  const region = await shown();
+  const bar = screen.getByRole("button", { name: "Submit" }).parentElement;
+  // Right under the buttons, and above the editor.
+  expect(bar?.nextElementSibling).toBe(region);
+  const editor = document.querySelector(".cm-editor") as Node;
+  expect(region.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test.each(["full", "container"] as const)(
+  "a %s sandbox shows no notice on Problems",
+  async (level) => {
+    await problems(level);
+    await settled();
+    expect(notice()).toBeNull();
+  },
+);
+
+test.each(["full", "container"] as const)(
+  "a %s sandbox shows no notice in the workspace",
+  async (level) => {
+    await workspace(level);
+    await settled();
+    expect(notice()).toBeNull();
+  },
+);
+
+test("with no answer about the machine there is no notice", async () => {
+  await problems("unknown");
+  await settled();
+  expect(notice()).toBeNull();
+  expect(screen.getByRole("table")).toBeTruthy();
+});
+
+test("dismissing it removes it, and it stays away on the other screen", async () => {
+  const { router } = await problems("degraded");
+  await shown();
+  await dismiss();
+  expect(notice()).toBeNull();
+
+  await act(async () => void (await router.navigate("/workspace/longest-substring")));
+  await screen.findByRole("tablist");
+  await settled();
+  expect(notice()).toBeNull();
+
+  await act(async () => void (await router.navigate("/problems")));
+  await screen.findByRole("table");
+  await settled();
+  expect(notice()).toBeNull();
+});
+
+test("it follows you from the Problems screen to the workspace until it is dismissed", async () => {
+  const { router } = await problems("degraded");
+  await shown();
+  await act(async () => void (await router.navigate("/workspace/longest-substring")));
+  await screen.findByRole("tablist");
+  expect(await shown()).toBeTruthy();
+  expect(screen.getAllByRole("region", { name: "Sandbox warning" })).toHaveLength(1);
+});
+
+test("the link opens Settings, which has the report", async () => {
+  const { router } = await problems("degraded");
+  await shown();
+  await act(async () =>
+    fireEvent.click(screen.getByRole("link", { name: "See the sandbox report in Settings" })),
+  );
+  await waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+  expect(await screen.findByText("Full report")).toBeTruthy();
+});

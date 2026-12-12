@@ -2,11 +2,13 @@ import { Cpu, Palette, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { type FormEvent, useCallback, useState } from "react";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { useDesktop } from "../shell/desktop";
 import { EmptyState, ErrorState } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { useTheme } from "../theme/ThemeProvider";
 import { SYSTEM, themes } from "../theme/themes";
 import { Speed } from "./settings/Speed";
+import { Updates } from "./settings/Updates";
 import "./Settings.css";
 
 type Settings = Schemas["Settings"];
@@ -75,6 +77,8 @@ export function Settings() {
 function Loaded({ initial }: { initial: Data }) {
   const api = useApi();
   const theme = useTheme();
+  // Only the desktop shell has updates: in a browser, Docker or the mock API there is no section.
+  const desktop = useDesktop();
   const [settings, setSettings] = useState(initial.settings);
   const [machine, setMachine] = useState(initial.machine);
   const [themeError, setThemeError] = useState<string | null>(null);
@@ -156,6 +160,8 @@ function Loaded({ initial }: { initial: Data }) {
       />
 
       <ThisMachine machine={machine} onCalibrated={readMachine} />
+
+      {desktop && <Updates bridge={desktop} />}
     </div>
   );
 }

@@ -54,6 +54,114 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   submitting its cases with their `expected` left out must be accepted with the derived values equal
   to the stored ones.
 
+## Building packs
+
+Wave 2's packs are built by `scripts/content/`, from three sources: openleetcode (MIT), NeetCode
+(MIT) and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
+(Apache-2.0). Each is pinned in `scripts/content/common.py` at a commit or revision, with a SHA-256
+of each download (for the two GitHub repositories, of GitHub's tarball of the commit), and
+downloaded into `.cache/content/` (git-ignored). Building is a development step that
+needs the network once; the packs it writes are plain files, and nothing at run time reads the
+sources.
+
+### `packs/neetcode-150/`
+
+The Blind 75 first, then the rest of the NeetCode 150, each in the roadmap's order of topics
+(`pack.toml`'s `problems`). A problem already in the starter pack is not repeated, since a slug is
+unique across packs and the starter pack wins. `NOTICE` credits the three sources.
+
+The pack ships the two [sets](#setsidtoml) it is built around, `sets/blind-75.toml` and
+`sets/neetcode-150.toml`, which include the starter pack's problems. Each has one section per
+roadmap topic it has a problem of, in the roadmap's order (by layer, then the file's order, as
+[`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml) lays them out), and
+within a section the order of NeetCode's list (`.problemSiteData.json` at the pinned commit).
+**A new problem of the pack is added to its sets and to `pack.toml`'s `problems`**;
+`crates/morecode-core/tests/bundled_sets.rs` fails until it is.
+
+#### Its wiki
+
+`packs/neetcode-150/wiki/` has one [page](#wiki-pages) for each of the roadmap's 18 topics, and two
+general ones, `big-o` and `python-for-interviews`, with no topics. A topic page says what the
+pattern is, the signals that call for it, a Python template, its cost and the common mistakes. Its
+`problems` are the bundled problems of the topic (the starter pack's included) from easiest to
+hardest, so a new problem of a topic is added to that list by hand. The pages are written in our own
+words.
+
+`crates/morecode-judge/tests/content_packs.rs` compiles every fenced `python` block with the bundled
+Python, and checks that each topic of the roadmap has one page, that each page's problems are in order of
+difficulty and that a link to a `#section` names a heading. Compiling does not run a template.
+
+### A problem, step by step
+
+1. **Scaffold.** `scaffold.py <pack> <slug>…` writes what can be derived without judgement:
+   `meta.toml` (title, difficulty, NeetCode's topic, the video link, the signature parsed from
+   LeetCodeDataset's starter code, and a checker guess), `starter.py`, and drafts of
+   `reference.py`, `hints.md` (NeetCode's hints) and `solution.md` (NeetCode's article, Python
+   only). It also writes a recipe skeleton, and stages what the author works from in
+   `.cache/content/staging/<slug>/`, never committed: LeetCode's statement (for the constraints,
+   never to copy), openleetcode's statement and cases, NeetCode's article and hints, and every
+   upstream solution. NeetCode names its articles by slugs of its own;
+   `content/neetcode-names.toml` maps the NeetCode 150's LeetCode slugs to them. A file that
+   exists is never overwritten.
+2. **Write.** The author writes `problem.md` in our own words with examples of their own (adapting
+   openleetcode's statement where there is one), checks the checker (`custom` with a `check.py`
+   where several answers are right), and shortens the hints and the article. They make the
+   reference typed, in `list[int]` style, and fill in the recipe.
+   The reference is the answer the constraints are
+   sized for (for Longest Increasing Subsequence, n ≤ 2500, the O(n²) DP), not necessarily the
+   fastest one: the time limit is a multiple of its time (D7), so a faster reference would fail the
+   classic answer.
+3. **Recipe.** `content/<pack>/<slug>.py` describes the inputs:
+
+   | Name | Required | What |
+   |---|---|---|
+   | `EXAMPLES` | yes | the statement's examples, as JSON argument lists: cases 1 to n, and `meta.toml`'s `examples` must say so when n is not 3 |
+   | `valid(*args)` | yes | the constraints of `problem.md`; arguments are JSON (a `ListNode` or `TreeNode` is its list) |
+   | `large(rng)` | yes | inputs at the top of the constraints from a seeded `random.Random`, each case under 128 KiB (about 10,000 numbers, enough to tell O(n²) from O(n log n)) |
+   | `CASES` | no | inputs of our own, for edges no source covers |
+   | `LIMIT` | no | how many openleetcode and LeetCodeDataset inputs to keep (default 40) |
+   | `SOURCES` | no | `lcd`, `openleetcode` or `neetcode` names when they differ from the slug's: the LeetCode slug, the problem's directory, the file under `python/`. `None` drops that source; a name that does not exist fails the build |
+   | `SKIP` | no | `{name: reason}`: an upstream solution that is wrong or answers something else |
+   | `ALTERNATIVE` | no | a second solution of our own, as source text, for problems no upstream solves |
+
+   For a [design problem](#design-problems-and-round-trips) the arguments are the constructor's,
+   then the calls, so `valid(calls)` and `[calls]` in `EXAMPLES` for a constructor with none.
+   `scaffold.py` only knows single methods of plain types: the other problems' files are written by
+   hand, as upstream has almost no inputs for them (their cases are the recipe's).
+
+4. **Build the cases.** `build_cases.py <pack> [slug…]` takes, in order, the examples, `CASES`,
+   openleetcode's cases, LeetCodeDataset's inputs (parsed from the `candidate(...)` calls of its
+   tests) and `large(rng)`. It makes each argument canonical and drops inputs that fail `valid`
+   (LeetCodeDataset's generated inputs often break the constraints) or repeat an earlier one.
+   openleetcode's and LeetCodeDataset's inputs together are capped at `LIMIT`, spread evenly over
+   their sizes. LeetCodeDataset's outputs are never used: `expected` is computed by `reference.py`
+   (the return value, the argument after the call for `in-place`, or, for `custom`, what
+   `check.py`'s `expected(args, after, returned)` makes of the call, as the judge does; the argument
+   itself for a round trip, which the reference must give back).
+5. **Cross-check.** Every case is run again through each independent solution (LeetCodeDataset's,
+   NeetCode's, openleetcode's and `ALTERNATIVE`) and judged with the problem's checker, or its
+   `check.py`. A solution that disagrees on any case fails the build unless `SKIP` names it, and at
+   least one of NeetCode's, openleetcode's or `ALTERNATIVE` must agree on every case:
+   `reference.py` is drafted from LeetCodeDataset's, so that one agreeing alone proves nothing.
+   openleetcode's linked-list solutions take and return plain lists, not `ListNode`, so they fail
+   every case: such a recipe names `openleetcode` in `SKIP` and says so. Upstream solutions find
+   more already imported than the judge's prelude gives, but a built-in's name means the built-in.
+   Upstream code runs under bubblewrap with no network
+   (`--no-sandbox` runs it directly). Design problems, round trips and the
+   [node-identity](#node-identity) types run through the judge's own harness, so a case is built
+   and an answer read exactly as the judge does it. The build also fails when `problem.md`'s prose (its examples'
+   layout aside) shares a run of 10 words with LeetCode's statement. Re-running writes byte-identical
+   files: the builder restarts itself, and runs each solution, with `PYTHONHASHSEED=0`, so a set of
+   strings iterates the same every time.
+6. **Verify through the judge.** `crates/morecode-judge/tests/content_packs.rs` validates every
+   pack of `packs/` except `starter`, then runs each reference on all of its cases through the
+   `Harness` and `check`. It also fails when a `custom` problem's `check.py`, in any pack, has no
+   `expected`, without which a custom case needs an expected value typed in. It is part of
+   `cargo test`; the build script needs the sources, the test does not.
+
+`scripts/content/test_content_tools.py`, run by `scripts/checks.sh`, tests the tools without the
+network.
+
 ## Pack format v1
 
 A pack is a directory of plain files. `morecode-judge::pack` holds the types, reads a pack with
@@ -73,12 +181,16 @@ and a test keeps it valid.
     starter.py                 what the editor starts with
     check.py                   only with the `custom` checker
     tests/001.json, 002.json…  one case per file
+    tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
+  wiki/<slug>.md               optional: notes linked from problems and topics
+  sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
+  roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
 ```
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
 pack's directory name equals its `name`; each problem's directory name is its slug. Hidden entries
-(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/` and `tests/` are not part of
-the pack and are ignored.
+(a name starting with `.`, such as `.DS_Store` or `.git`) in `problems/`, `tests/`, `wiki/` and `sets/` are
+not part of the pack and are ignored.
 
 ### `pack.toml`
 
@@ -132,8 +244,10 @@ checker kind: `kind = "exact"` with `tolerance = 0.5` is an error.
 #### Types
 
 ```
-value  := int | float | bool | str | ListNode | TreeNode | list[value]
-return := value | None
+value  := int | float | bool | str | ListNode | TreeNode
+        | CyclicListNode | RandomListNode | GraphNode | list[value]
+param  := value | TreeNode in <param>
+return := param | None
 ```
 
 | Type | JSON in a case | Notes |
@@ -145,17 +259,72 @@ return := value | None
 | `list[T]` | `[…]` | nests: `list[list[int]]`, `list[ListNode]` |
 | `ListNode` | `[1, 2, 3]` | the values from head to tail; `[]` is `None` |
 | `TreeNode` | `[1, null, 2, 3]` | level order, `null` for a missing child; `[]` is `None`; trailing `null`s are dropped |
+| `CyclicListNode` | `{"values": [3, 2, 0, -4], "pos": 1}` | a `ListNode` whose tail links back to the node at index `pos`; `[1, 2]` (or `"pos": -1`) has no cycle |
+| `RandomListNode` | `[[7, null], [13, 0]]` | `[val, random]` per node, head to tail; `random` is the index of the node it points to, or `null`; `[]` is `None` |
+| `GraphNode` | `[[2, 4], [1, 3], [2, 4], [1, 3]]` | an adjacency list: entry `i` (from 1) lists the values of node `i`'s neighbours, in order, and node `i`'s value is `i`; the method gets node 1; `[]` is `None` |
+| `TreeNode in <param>` | `5` | a node of the `TreeNode` parameter `<param>`, written as its value: exactly one of that tree's nodes has it |
 | `None` | | return type only, for in-place methods |
 
 A tree's root cannot be `null`, and a missing node has no children written: every present node opens
 two child slots, every entry fills one, and an entry with no open slot is an error. Trailing `null`s
 are allowed and dropped on reading, before that check: `[1, null, null, null]` is the tree `[1]`.
 
+#### Node identity
+
+Four problems of NeetCode 150 depend on which node is which, not only on the values: Linked List
+Cycle, Copy List with Random Pointer, Clone Graph and Lowest Common Ancestor of a BST. The last four
+types above carry that, each inside its own argument, so a case is still `args` and `expected`.
+
+- **`CyclicListNode`** is a `ListNode` whose tail may link back to an earlier node, as LeetCode's
+  `head` with `pos`. `pos` is `-1` or an index of `values`; an empty list has no cycle. Only this
+  type takes a cycle: a plain `ListNode` stays acyclic, so no other problem's reference meets one.
+- **`RandomListNode`** is a linked list whose nodes also have `random`. Every `random` is `null` or
+  an index of the list (`0` to `len - 1`).
+- **`GraphNode`** is a graph given by its node 1. Every neighbour is a value from 1 to the number of
+  nodes, and every node must be reachable from node 1 (the method gets nothing else). Edges may be
+  one-way, repeated or self-loops; Clone Graph's cases are undirected, simple and connected.
+  A returned graph must start at the copy of node 1, and its neighbour lists are compared in
+  order under `exact`. A clone of an undirected graph need not keep that order, so Clone Graph
+  itself uses a `custom` checker that compares each node's neighbours as a set (the fixture keeps
+  `exact`, as its reference keeps the order).
+- **`TreeNode in <param>`** is a node of another argument: `<param>` names a parameter of type
+  `TreeNode`, and the value written must be that of exactly one node of the tree given in the same
+  case. As the return type, the method returns a node of that tree, and `expected` is its value.
+  It is a parameter's or the return's type, never inside a `list[…]`.
+
+`RandomListNode` and `GraphNode` are both the class `Node` to the solution, as on LeetCode, so one
+signature cannot use both. A **returned** value of either is a copy: the harness rejects it, as a
+wrong answer, when it shares a node with an argument, and a returned `TreeNode in <param>` when it
+is not a node of that tree ([`judge.md`](judge.md#node-identity)). In Python, a solution gets
+`ListNode` for `CyclicListNode`, `Node(x, next=None, random=None)` for `RandomListNode`,
+`Node(val=0, neighbors=None)` for `GraphNode`, and the `TreeNode` itself for `TreeNode in <param>`.
+
+```toml
+# Lowest Common Ancestor of a BST
+[signature]
+method = "lowestCommonAncestor"
+returns = "TreeNode in root"
+params = [
+  { name = "root", type = "TreeNode" },
+  { name = "p", type = "TreeNode in root" },
+  { name = "q", type = "TreeNode in root" },
+]
+```
+
+```json
+{"args": [[6, 2, 8, 0, 4, 7, 9, null, null, 3, 5], 2, 8], "expected": 6}
+```
+
+The fixture pack [`crates/morecode-judge/tests/fixtures/node-identity/`](../../crates/morecode-judge/tests/fixtures/node-identity/)
+has a problem per type, and `tests/node_identity.rs` runs their references through the judge.
+
 **Canonical form.** A value may be written more than one way; it has one canonical form, which is
 what `Value::encode` writes and what `pack::load` stores:
 
 - a `float` has a fractional part or an exponent: `[1, 2]` as `list[float]` is `[1.0, 2.0]`;
-- a `TreeNode` has no trailing `null`s: `[1, 2, null]` is `[1, 2]`.
+- a `TreeNode` has no trailing `null`s: `[1, 2, null]` is `[1, 2]`;
+- a `CyclicListNode` without a cycle is the array of its values: `{"values": [1, 2], "pos": -1}` is
+  `[1, 2]`, and one with a cycle is the object, `values` then `pos`.
 
 So a harness's output can be compared with a stored `expected` as JSON. Reading any spelling and
 writing it gives the canonical form, and writing a value and reading it back gives the same value
@@ -190,6 +359,87 @@ How each checker compares, and the reasons it gives, are in [`judge.md`](judge.m
   the call); with `custom`, any JSON, given to `check.py` as is.
 - `pack::load` stores each case in canonical form (`Case::canonical`): `args` and `expected` are
   re-encoded, except `expected` under `custom`, which stays exactly as written.
+
+### Design problems and round trips
+
+Some problems are not one method called once. A **design problem** (Min Stack, LRU Cache, Implement
+Trie) is a class that each case drives through a sequence of calls; a **round trip** (Encode and
+Decode Strings, Serialize and Deserialize Binary Tree) is a pair of methods where one undoes the
+other. Both are pack format 1: a `meta.toml` adds one table, `[design]` or `[round_trip]` (never
+both), and `[signature]` keeps its keys with the meaning below. A pack without either table is read
+exactly as before.
+
+**A design problem.** `[signature]` is the class's constructor, and `[design]` lists the methods a
+call may name:
+
+```toml
+[signature]
+class = "LRUCache"
+method = "__init__"                        # always: the constructor
+params = [{ name = "capacity", type = "int" }]
+returns = "None"                           # always
+
+[design]
+methods = [
+  { name = "get", params = [{ name = "key", type = "int" }], returns = "int" },
+  { name = "put", params = [{ name = "key", type = "int" }, { name = "value", type = "int" }], returns = "None" },
+]
+```
+
+- Each method has a `name`, `params` (left out: none) and `returns`, with the types above; `None`
+  means its result is not checked. Names are Python identifiers, each once, and not dunders.
+- A case's `args` are the constructor's arguments, then **`calls`**: the calls in order, each a
+  list of the method's name and its arguments. `expected` is the list of results, one per call:
+  the method's return value, `null` for a method that returns `None`.
+
+  ```json
+  {"args": [2, [["put", 1, 1], ["put", 2, 2], ["get", 1], ["put", 3, 3], ["get", 2]]], "expected": [null, null, 1, null, -1]}
+  ```
+
+- Each case builds one instance and makes its calls on it; the time is that of the constructor and
+  the calls. The checker is `exact` or `float` (with a method that returns a float), applied to
+  each call's result; the reason for a wrong answer names the first call whose result is wrong
+  (`call 4, getMin(): expected -3, got -2`).
+- Validation reports a call by its place: `args[1] (`calls`): at [3][0]: unknown method `peek`
+  (expected push, pop, top or getMin)`, `at [2]: push takes 1 argument (val), found 0`,
+  `at [2][1]: argument `val` (int): expected int, found a string`, and a result likewise:
+  `expected (one result per call): at [3]: the result of getMin (int): expected int, found null`.
+- `reference.py` and `starter.py` define the class with `def __init__(` and every method.
+- What a case's inputs are, by name and type, is `Meta::case_inputs`: the constructor's parameters
+  and `calls` (shown as `list[call]`). The API, the CLI and the app show a design case with these
+  names; a custom case is typed the same way.
+
+**A round trip.** `[signature]` is the encoding method, which takes one parameter; `[round_trip]`
+names the decoding one, which takes what the encoding returns and returns a value of the
+parameter's type:
+
+```toml
+[signature]
+class = "Codec"
+method = "serialize"
+params = [{ name = "root", type = "TreeNode" }]
+returns = "str"
+
+[round_trip]
+decode = "deserialize"
+```
+
+- A case is `{"args": [x], "expected": x}`: `expected` must equal the argument (a finding says so
+  otherwise), and a custom case may leave it out.
+- The judge encodes `x` with one instance of the class and decodes the result with another, so the
+  encoded value must carry everything; it must also be of the declared type (`serialize` returning
+  the tree itself is a runtime error saying so). The checker (`exact`, `unordered`,
+  `unordered-nested` or `float`) compares what decoding returned with `x`, and a reason reads
+  `deserialize(serialize(root)) is not root: expected 3 items, got 2`.
+- `reference.py` and `starter.py` define both methods.
+
+Neither takes the types that carry [node identity](#node-identity) (`CyclicListNode`,
+`RandomListNode`, `GraphNode`, `TreeNode in <param>`), in the signature or in a method: the harness
+checks node identity only for a single method's arguments and return, so `Meta::errors` refuses
+them (`parameter `graph` of `add` is `GraphNode`, which carries node identity: …`). `ListNode` and
+`TreeNode` are fine (Serialize and Deserialize Binary Tree is a round trip of a `TreeNode`).
+
+The example pack has one of each: `min-stack` and `encode-and-decode-strings`.
 
 ### Markdown and Python files
 
@@ -232,7 +482,8 @@ def expected(args, after, returned):   # optional
 
 Every value is plain Python decoded from canonical JSON: `int`, `float`, `bool`, `str`, `None`,
 `list` and `dict`. A `ListNode` is the list of its values and a `TreeNode` its level-order list, as
-in a case file: `check.py` never sees node objects. A float JSON cannot hold (a NaN or an infinity
+in a case file, and so are the node-identity types (a `CyclicListNode` with a cycle is a `dict`, a
+`TreeNode in <param>` an `int`): `check.py` never sees node objects. A float JSON cannot hold (a NaN or an infinity
 the method returned) arrives as that `float`; NaN compares unequal to everything, so test with
 `math.isclose` or `math.isnan` rather than `abs(a - b) > tol`, which a NaN passes.
 
@@ -275,6 +526,29 @@ def expected(args, after, returned):
 `check.py` may import the standard library, not other files of the pack. It runs with the bundled
 Python, apart from the user's code, in a process of its own for each call of either function; it may
 `print`, which is ignored. How the judge runs it is in [`judge.md`](judge.md#checkers).
+
+### Images
+
+`problem.md`, `hints.md` and `solution.md` show an image of the pack by its path from the problem's
+directory: `![the tree](tree.png)`, or `![the walk](images/walk.svg)`. The files live in that
+directory or in one below it; a problem cannot show another's.
+
+- **Types:** `png`, `jpg`, `jpeg`, `gif`, `webp` and `svg`, told by the extension.
+- **Size:** at most 1 MiB (1048576 bytes, `MAX_IMAGE_BYTES`) for each image.
+- **Path:** letters, digits, `-`, `_` and `.` in parts joined by `/`, with an optional leading `./`.
+  No part starts with a dot, so there is no `..`, no hidden file and nothing percent-encoded. A path
+  that leaves the problem's directory is refused, through a symbolic link too.
+- A `data:` URL is shown as it is. An `http:` or `https:` image is never fetched: the app shows it as
+  a link.
+- A hint is shown on its own, so a reference-style image (`![t][ref]`) needs its `[ref]:` line in the
+  same hint.
+- The app has light and dark themes and does not recolour an image, so draw on an opaque background.
+
+[Wiki pages](#wiki-pages) follow the same rules, with `wiki/` for the problem's directory.
+
+`pack::image_references(markdown)` lists the paths a text shows (code blocks, code spans and raw HTML
+apart) and `pack::read_image(dir, path)` reads one, or says why it cannot be shown. The API
+sends them with the problem or page ([`api.md`](api.md#routes)).
 
 ### Example: the whole `two-sum` problem
 
@@ -356,38 +630,139 @@ class Solution:
 
 `meta.toml` and `pack.toml` are the two shown above; `solution.md` is in the fixture.
 
+### Wiki pages
+
+`wiki/<slug>.md` is a page of notes: what a pattern is, when to reach for it, a template, the traps.
+The directory is optional and holds only such files; the file's name is the page's slug. A page is
+TOML front matter between two `+++` lines, then Markdown:
+
+```markdown
++++
+title = "Two pointers"
+topics = ["Two Pointers"]    # the topics it explains, named exactly as problems name them
+problems = ["two-sum"]       # optional: problems it walks through, by slug
++++
+
+Walk a sorted list from both ends. On an unsorted one, a [hash map](wiki:hash-map-lookup) does the
+same work without sorting.
+```
+
+- `title` and `topics` are required; `topics` may be empty. Unknown keys are errors.
+- The Markdown is not empty and has no level-1 heading (the title is shown above it).
+- **A link to another page is `[text](wiki:<slug>)`**, with an optional `#section` after the slug.
+  The same form works in a problem's `problem.md`, `hints.md` and `solution.md`. A link shown inside
+  code is not a link.
+- A page shows [images](#images) as a problem does, by their path from `wiki/`: `wiki/` or one below
+  it holds them.
+- Whether the problems and pages named exist is not checked by `pack::validate`, because they may be
+  in another pack: the [catalog](catalog.md#the-wiki) reports those once every pack has loaded.
+
+The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/).
+
+### `sets/<id>.toml`
+
+A problem set the pack ships, read-only in the app: a list of problems to work through, such as the
+Blind 75. `sets/` is optional. The file's name without `.toml` is the set's `id`, a slug; the form
+`my-<number>` is refused, since it names the user's own sets.
+
+```toml
+title = "Blind 75"
+description = "The 75 problems people work through first."
+
+[[sections]]
+title = "Arrays & Hashing"
+problems = ["two-sum", "group-anagrams"]
+
+[[sections]]
+title = "Trees"
+problems = ["maximum-depth-of-binary-tree"]
+```
+
+A set without sections writes `problems = [...]` instead; it has `problems` or `[[sections]]`, never
+both. `title` and `description` are required, `title` is not empty, nothing else is allowed, a
+section has a title and at least one problem, and a set names a slug only once.
+
+A slug may name a problem of **any** pack (the Blind 75 spans `starter` and `neetcode-150`), so
+`pack::validate` checks only its form. The [catalog](catalog.md#sets) resolves the names once every
+pack has loaded: a slug no pack has is a diagnostic and is left out.
+
+### Roadmaps
+
+`roadmaps/<id>.toml` is a graph of topics, optional like the directory itself. The id is the file's
+name, a slug, and unique across packs ([catalog](catalog.md#roadmaps)). `pack::validate` checks each
+file.
+
+```toml
+title = "NeetCode Roadmap"
+description = "The topics of the NeetCode roadmap, each after the ones it builds on."
+
+[[topics]]
+name = "Arrays & Hashing"
+
+[[topics]]
+name = "Two Pointers"
+after = ["Arrays & Hashing"]
+```
+
+| Key | Required | What |
+|---|---|---|
+| `title` | yes | not empty |
+| `description` | yes | a sentence about it |
+| `[[topics]]` | at least one | the topics; their order is the order within a layer |
+| `name` | yes | the topic exactly as problems' `topics` name it; unique in the roadmap |
+| `after` | no | the topics to know first: names of this roadmap, each once |
+
+The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
+in the problems of any pack. A topic with no problem is allowed.
+
+`packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 18 topics and 21 edges.
+
 ### Validation
 
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
 path; each `Diagnostic` has a `path` relative to the pack and a one-line `reason`. Within a case
 file, each argument and `expected` that does not match its type is a finding of its own, at the
-first place in that value where it goes wrong:
+first place in that value where it goes wrong. An image that is missing, too large, of another type
+or outside the problem's directory is a finding of the Markdown file that names it:
 
 ```
 pack.toml: name `example` differs from the pack's directory name `other`
 problems/two-sum/hints.md: missing
-problems/two-sum/meta.toml: line 13, column 29: unknown type `integer` (expected int, float, bool, str, ListNode, TreeNode or list[T])
+problems/two-sum/problem.md: image `tree.png`: missing
+problems/two-sum/meta.toml: line 13, column 29: unknown type `integer` (expected int, float, bool, str, ListNode, TreeNode, CyclicListNode, RandomListNode, GraphNode, list[T] or TreeNode in <param>)
 problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums, target)
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
 ```
 
-`pack::load(dir)` returns the whole `Pack` (the manifest, and the problems in the pack's order, with
-hints split and cases read in canonical form) or the same list of diagnostics.
+`pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
+hints split and cases read in canonical form, the wiki pages, the sets and the roadmaps) or the same
+list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem, and the diagnostics of what
-it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be read, which leaves no
-pack. `pack::load_problem(dir, slug)` reads one problem and no other file. The
-[catalog](catalog.md) uses both.
+`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
+the diagnostics of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be
+read, which leaves no pack.
+`pack::load_index(dir)` is the same, reading of each problem only `meta.toml`, `problem.md`,
+`hints.md` and `solution.md` (`INDEX_FILES`) and checking only those, not their images, so its time
+does not grow with the cases; its problems are `ProblemIndex`es.
+`pack::load_problem(dir, slug)` reads one problem and no other file. The
+[catalog](catalog.md#what-loads) loads bundled packs with `load_index` and user packs with
+`load_partial`, and reads a problem it uses with `load_problem`.
 
 ### Public API (`morecode_judge::pack`)
 
 | Item | What |
 |---|---|
-| `load`, `validate`, `load_partial`, `load_problem`, `Pack`, `Problem`, `Diagnostic` | read a pack, its valid part or one problem; list what is wrong |
+| `load`, `validate`, `load_partial`, `load_index`, `load_problem`, `Pack`, `Problem`, `ProblemIndex`, `INDEX_FILES`, `Diagnostic` | read a pack, its valid part, what a list of it needs or one problem; list what is wrong |
 | `Manifest`, `Source`, `FORMAT` | `pack.toml` |
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
-| `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it |
+| `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
+| `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
+| `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers` |
+| `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
+| `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
+| `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
+| `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

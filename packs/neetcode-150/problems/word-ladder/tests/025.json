@@ -1,0 +1,1 @@
+{"args": ["cat", "dog", ["bat", "rat", "hat", "hot", "dot", "dog"]], "expected": 5}

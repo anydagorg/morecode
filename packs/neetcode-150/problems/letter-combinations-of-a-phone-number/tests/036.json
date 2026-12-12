@@ -1,0 +1,1 @@
+{"args": ["888"], "expected": ["ttt", "ttu", "ttv", "tut", "tuu", "tuv", "tvt", "tvu", "tvv", "utt", "utu", "utv", "uut", "uuu", "uuv", "uvt", "uvu", "uvv", "vtt", "vtu", "vtv", "vut", "vuu", "vuv", "vvt", "vvu", "vvv"]}

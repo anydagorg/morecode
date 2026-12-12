@@ -1,0 +1,1 @@
+{"args": [[["addWord", "apple"], ["search", "app"], ["search", "appl."], ["search", "app.."], ["addWord", "app"], ["search", "app"], ["search", "..p"]]], "expected": [null, false, true, true, null, true, true]}

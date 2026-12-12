@@ -1,0 +1,11 @@
+title = "Product of Array Except Self"
+difficulty = "Medium"
+topics = ["Arrays & Hashing"]
+video = "https://www.youtube.com/watch?v=bNvIQI2wAjk"
+
+[signature]
+method = "productExceptSelf"
+returns = "list[int]"
+params = [
+  { name = "nums", type = "list[int]" },
+]

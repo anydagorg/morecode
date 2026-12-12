@@ -11,7 +11,9 @@
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
 //! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
-//! | the index joined with `progress` and `submissions` | [`Store::search_problems`] |
+//! | `wiki_pages` (index) | [`Store::replace_wiki_index`], [`Store::search_wiki`] |
+//! | `sets`, `set_items` | [`Store::create_set`], [`Store::user_sets`], [`Store::user_set`], [`Store::update_set`], [`Store::delete_set`], [`Store::set_items`], [`Store::add_set_item`], [`Store::remove_set_item`], [`Store::move_set_item`] |
+//! | the index joined with `progress` and `submissions` | [`Catalog::search`](crate::catalog::Catalog::search) |
 //!
 //! The user tables are migrated ([`migrations`]); the index tables are recreated when missing
 //! (`index`); backups are in [`backup`]. See `docs/architecture/core.md`.
@@ -83,8 +85,10 @@ pub mod migrations;
 mod paths;
 mod progress;
 mod search;
+mod sets;
 mod settings;
 mod submissions;
+mod wiki;
 
 pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
@@ -95,7 +99,11 @@ pub use migrations::LATEST_VERSION;
 pub use paths::DataDir;
 pub use progress::{Progress, Status};
 pub use search::{ProblemSummary, SearchQuery, Sort};
+pub use sets::{SetChange, StoredSet};
 pub use submissions::{CaseResult, Mode, NewSubmission, Submission};
+pub use wiki::WikiSummary;
+
+pub(crate) use search::fold;
 
 /// How long a write waits for another connection's write lock before failing.
 const BUSY_TIMEOUT: Duration = Duration::from_secs(10);

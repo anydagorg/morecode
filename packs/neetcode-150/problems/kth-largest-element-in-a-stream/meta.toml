@@ -1,0 +1,15 @@
+title = "Kth Largest Element In a Stream"
+difficulty = "Easy"
+topics = ["Heap / Priority Queue"]
+video = "https://www.youtube.com/watch?v=hOjcdrqMoQ8"
+
+[signature]
+class = "KthLargest"
+method = "__init__"
+params = [{ name = "k", type = "int" }, { name = "nums", type = "list[int]" }]
+returns = "None"
+
+[design]
+methods = [
+  { name = "add", params = [{ name = "val", type = "int" }], returns = "int" },
+]

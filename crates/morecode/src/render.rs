@@ -153,11 +153,13 @@ fn failing(case: &Value, problem: &Value) -> String {
     if !case["expected"].is_null() {
         let _ = write!(shown, "   expected {}", short(&case["expected"]));
     }
-    // A wrong answer is explained by the two values, unless the problem's own checker judged it
-    // or there is nothing to compare with.
+    // A wrong answer is explained by the two values, unless the problem's own checker judged it,
+    // there is nothing to compare with, or it is a design problem, whose reason names the call
+    // that went wrong in a sequence too long to compare by eye.
     let explains = verdict_code != "wrong_answer"
         || case["expected"].is_null()
-        || problem["checker"]["kind"] == "custom";
+        || problem["checker"]["kind"] == "custom"
+        || !problem["design"].is_null();
     if explains && let Some(message) = case["message"].as_str() {
         shown.push_str(&indented(message));
     }
@@ -313,11 +315,95 @@ pub fn progress(progress: &Value) -> String {
     shown
 }
 
-pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
-    let signature = &problem["signature"];
-    let params: Vec<String> = items(&signature["params"])
-        .map(|param| format!("{}: {}", text(&param["name"]), text(&param["type"])))
+pub fn roadmaps(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|roadmap| {
+            vec![
+                text(&roadmap["id"]).to_owned(),
+                text(&roadmap["title"]).to_owned(),
+                format!("{} topics", roadmap["topics"]),
+            ]
+        })
         .collect();
+    if rows.is_empty() {
+        "  there is no roadmap".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+/// The topics layer by layer, in the order the server gives them, with a ✓ on each one done.
+pub fn roadmap(roadmap: &Value) -> String {
+    let rows: Vec<_> = items(&roadmap["topics"])
+        .map(|topic| {
+            vec![
+                if topic["done"] == true { "✓" } else { "·" }.to_owned(),
+                text(&topic["name"]).to_owned(),
+                format!("{}/{}", topic["solved"], topic["total"]),
+            ]
+        })
+        .collect();
+    let mut shown = format!("  {}", text(&roadmap["title"]));
+    let mut layer = None;
+    for (topic, line) in items(&roadmap["topics"]).zip(table(&rows).lines()) {
+        if layer != topic["layer"].as_u64() {
+            layer = topic["layer"].as_u64();
+            let _ = write!(shown, "\n\n  layer {}", topic["layer"]);
+        }
+        let _ = write!(shown, "\n{line}");
+    }
+    shown
+}
+
+/// `nums: list[int], target: int`.
+fn parameters(params: &Value) -> Vec<String> {
+    items(params)
+        .map(|param| format!("{}: {}", text(&param["name"]), text(&param["type"])))
+        .collect()
+}
+
+/// What the user writes: `Solution.twoSum(nums: list[int], target: int) -> list[int]`; a design
+/// problem's constructor and the methods its calls name; a round trip's two methods.
+fn interface(problem: &Value) -> String {
+    let signature = &problem["signature"];
+    let class = text(&signature["class"]);
+    let mut params = parameters(&signature["params"]);
+    if let Some(methods) = problem["design"].as_array() {
+        // The last input is the calls, not a parameter of the constructor.
+        params.pop();
+        let calls = items(&signature["params"])
+            .last()
+            .map_or("calls", |param| text(&param["name"]));
+        let mut shown = format!(
+            "{class}({}), then the calls in `{calls}`, each one of:",
+            params.join(", ")
+        );
+        for method in methods {
+            let _ = write!(
+                shown,
+                "\n  {}({}) -> {}",
+                text(&method["name"]),
+                parameters(&method["params"]).join(", "),
+                text(&method["returns"])
+            );
+        }
+        return shown;
+    }
+    let method = text(&signature["method"]);
+    let returns = text(&signature["returns"]);
+    let mut shown = format!("{class}.{method}({}) -> {returns}", params.join(", "));
+    if let Some(decode) = problem["round_trip"]["decode"].as_str() {
+        let given = items(&signature["params"]).next();
+        let (name, ty) = given.map_or(("x", ""), |p| (text(&p["name"]), text(&p["type"])));
+        let _ = write!(
+            shown,
+            "\n{class}.{decode}(data: {returns}) -> {ty}, so that {decode}({method}({name})) == {name}"
+        );
+    }
+    shown
+}
+
+pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     let topics: Vec<&str> = items(&problem["topics"]).map(text).collect();
     let mut facts = vec![capitalised(text(&problem["difficulty"]))];
     if !topics.is_empty() {
@@ -331,14 +417,11 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
         facts.push("starred".to_owned());
     }
     let mut shown = format!(
-        "{} ({})\n{}\n{}.{}({}) -> {}\n\n{}",
+        "{} ({})\n{}\n{}\n\n{}",
         text(&problem["title"]),
         text(&problem["slug"]),
         facts.join(" · "),
-        text(&signature["class"]),
-        text(&signature["method"]),
-        params.join(", "),
-        text(&signature["returns"]),
+        interface(problem),
         text(&problem["statement"]).trim_end(),
     );
     if let Some(video) = problem["video"].as_str() {
@@ -353,6 +436,12 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     if solution {
         let _ = write!(shown, "\n\n{}", text(&problem["solution"]).trim_end());
     }
+    let pages: Vec<&str> = items(&problem["wiki"])
+        .map(|page| text(&page["slug"]))
+        .collect();
+    if !pages.is_empty() {
+        let _ = write!(shown, "\n\nWiki: {}", pages.join(", "));
+    }
     let mut more = Vec::new();
     if !hints && count > 0 {
         more.push(format!("--hints shows {count}"));
@@ -362,6 +451,45 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     }
     if !more.is_empty() {
         let _ = write!(shown, "\n\n({})", more.join(", "));
+    }
+    shown
+}
+
+/// One line a page: its slug, title and topics.
+fn pages(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|page| {
+            let topics: Vec<&str> = items(&page["topics"]).map(text).collect();
+            vec![
+                text(&page["slug"]).to_owned(),
+                text(&page["title"]).to_owned(),
+                topics.join(", "),
+            ]
+        })
+        .collect();
+    table(&rows)
+}
+
+pub fn wiki(found: &Value) -> String {
+    if items(found).next().is_none() {
+        "  no wiki page matches".to_owned()
+    } else {
+        pages(found)
+    }
+}
+
+pub fn wiki_page(page: &Value) -> String {
+    let mut shown = format!("{} ({})", text(&page["title"]), text(&page["slug"]));
+    let topics: Vec<&str> = items(&page["topics"]).map(text).collect();
+    if !topics.is_empty() {
+        let _ = write!(shown, "\n{}", topics.join(", "));
+    }
+    let _ = write!(shown, "\n\n{}", text(&page["markdown"]).trim_end());
+    if items(&page["problems"]).next().is_some() {
+        let _ = write!(shown, "\n\nProblems\n{}", problems(&page["problems"]));
+    }
+    if items(&page["backlinks"]).next().is_some() {
+        let _ = write!(shown, "\n\nLinked from\n{}", pages(&page["backlinks"]));
     }
     shown
 }
@@ -524,11 +652,16 @@ pub fn calibration(finished: &Value) -> String {
     let mut shown = format!("  {}", text(&finished["outcome"]));
     if let Some(speed) = finished["speed_factor"].as_f64() {
         let timed = finished["timed"].as_u64().unwrap_or(0);
-        let _ = write!(
-            shown,
-            "   speed factor {speed:.2}   {timed} problem{} timed",
-            if timed == 1 { "" } else { "s" },
-        );
+        let _ = write!(shown, "   speed factor {speed:.2}");
+        if timed == 0 && items(&finished["failed"]).next().is_none() {
+            shown.push_str("\n  each problem is timed on its next run");
+        } else {
+            let _ = write!(
+                shown,
+                "   {timed} problem{} timed",
+                if timed == 1 { "" } else { "s" },
+            );
+        }
     }
     if let Some(error) = finished["error"].as_str() {
         let _ = write!(shown, "\n  {}", error.trim_end());
@@ -592,6 +725,98 @@ pub fn pack_report(directory: &Path, report: &Value) -> String {
     shown
 }
 
+/// `3/75 solved`, with those tried when there are any.
+fn done(counts: &Value) -> String {
+    let mut done = format!("{}/{} solved", counts["solved"], counts["total"]);
+    if counts["attempted"].as_u64() > Some(0) {
+        let _ = write!(done, ", {} tried", counts["attempted"]);
+    }
+    done
+}
+
+/// Where a set comes from: the pack whose it is, or the user.
+fn owner(set: &Value) -> &str {
+    set["pack"].as_str().unwrap_or("yours")
+}
+
+pub fn sets(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|set| {
+            vec![
+                text(&set["id"]).to_owned(),
+                text(&set["title"]).to_owned(),
+                done(&set["counts"]),
+                owner(set).to_owned(),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no sets; make one with `morecode set new <title>`".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+pub fn set(set: &Value) -> String {
+    let counts = &set["counts"];
+    let mut shown = format!(
+        "  {}  ({}, {})",
+        text(&set["title"]),
+        text(&set["id"]),
+        owner(set)
+    );
+    for line in text(&set["description"]).lines() {
+        let _ = write!(shown, "\n  {line}");
+    }
+    let _ = write!(shown, "\n  {}", done(counts));
+    for difficulty in ["easy", "medium", "hard"] {
+        let of = &counts[difficulty];
+        if of["total"].as_u64() > Some(0) {
+            let _ = write!(
+                shown,
+                "   {} {}/{}",
+                capitalised(difficulty),
+                of["solved"],
+                of["total"]
+            );
+        }
+    }
+    // One table, so the columns line up across the sections.
+    let numbered = |problem: &Value| {
+        let mut row = vec![format!(
+            "{:>3}",
+            problem["position"].as_u64().unwrap_or(0) + 1
+        )];
+        row.extend(listed(problem));
+        row
+    };
+    let rows: Vec<_> = items(&set["sections"])
+        .flat_map(|section| items(&section["problems"]))
+        .map(numbered)
+        .collect();
+    let lines = table(&rows);
+    let mut lines = lines.lines();
+    for section in items(&set["sections"]) {
+        if let Some(title) = section["title"].as_str() {
+            let _ = write!(shown, "\n\n  {title}");
+        } else {
+            shown.push('\n');
+        }
+        for line in lines.by_ref().take(items(&section["problems"]).count()) {
+            let _ = write!(shown, "\n{line}");
+        }
+    }
+    for missing in items(&set["missing"]) {
+        let _ = write!(
+            shown,
+            "\n  {} (number {}) is in no pack now",
+            text(&missing["slug"]),
+            missing["position"].as_u64().unwrap_or(0) + 1
+        );
+    }
+    shown.trim_end().to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -600,6 +825,57 @@ mod tests {
 
     fn substring() -> Value {
         json!({"signature": {"params": [{"name": "s", "type": "str"}]}, "checker": {"kind": "exact"}})
+    }
+
+    #[test]
+    fn a_set_is_numbered_from_one_across_its_sections() {
+        let problem = |position: u64, slug: &str, status: &str| {
+            json!({"position": position, "slug": slug, "difficulty": "easy",
+                   "status": status, "starred": false, "best_runtime_ns": null})
+        };
+        let shown = set(&json!({
+            "id": "demo", "pack": "starter", "title": "Demo", "description": "Two parts.",
+            "counts": {"total": 3, "solved": 1, "attempted": 1,
+                       "easy": {"total": 3, "solved": 1}, "medium": {"total": 0, "solved": 0},
+                       "hard": {"total": 0, "solved": 0}},
+            "sections": [
+                {"title": "Arrays", "problems": [problem(0, "two-sum", "solved")]},
+                {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
+                                                problem(3, "bst", "todo")]},
+            ],
+            "missing": [{"position": 2, "slug": "gone"}],
+        }));
+
+        assert_eq!(
+            shown,
+            "  Demo  (demo, starter)\n  Two parts.\n  1/3 solved, 1 tried   Easy 1/3\n\n  \
+             Arrays\n    1  ✓  two-sum  Easy\n\n  \
+             Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy\n  \
+             gone (number 3) is in no pack now"
+        );
+    }
+
+    #[test]
+    fn a_roadmap_reads_layer_by_layer() {
+        let topic = |name: &str, layer: u64, solved: u64, total: u64| {
+            json!({"name": name, "layer": layer, "solved": solved, "total": total,
+                   "done": total > 0 && solved == total})
+        };
+        let found = json!({"title": "NeetCode Roadmap", "topics": [
+            topic("Arrays & Hashing", 0, 2, 2),
+            topic("Two Pointers", 1, 1, 4),
+            topic("Stack", 1, 0, 0),
+        ]});
+
+        assert_eq!(
+            roadmap(&found),
+            "  NeetCode Roadmap\n\n  \
+             layer 0\n  \
+             ✓  Arrays & Hashing  2/2\n\n  \
+             layer 1\n  \
+             ·  Two Pointers      1/4\n  \
+             ·  Stack             0/0"
+        );
     }
 
     /// The plan's `morecode run longest-substring sol.py`.
@@ -625,6 +901,23 @@ mod tests {
             "  Wrong answer  3/4 cases   38 ms\n  \
              case 4  s = \"abba\"   got 3   expected 2\n  \
              keep it: morecode case keep longest-substring 4"
+        );
+    }
+
+    #[test]
+    fn a_design_problems_wrong_answer_names_the_call() {
+        let problem = json!({"signature": {"params": [{"name": "calls", "type": "list[call]"}]},
+                             "checker": {"kind": "exact"},
+                             "design": [{"name": "getMin", "returns": "int", "params": []}]});
+        let case = json!({"index": 0, "name": "pack:1", "verdict": "wrong_answer",
+                          "input": [[["push", -3], ["getMin"]]], "output": [null, -2],
+                          "expected": [null, -3], "message": "call 2, getMin(): expected -3, got -2",
+                          "stdout": "", "stderr": ""});
+
+        assert!(
+            failing(&case, &problem).ends_with("call 2, getMin(): expected -3, got -2"),
+            "{}",
+            failing(&case, &problem)
         );
     }
 
@@ -793,10 +1086,51 @@ mod tests {
         );
         assert_eq!(
             calibration(
+                &json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 0,
+                                "failed": [], "error": null})
+            ),
+            "  calibrated   speed factor 1.50\n  each problem is timed on its next run"
+        );
+        assert_eq!(
+            calibration(
                 &json!({"outcome": "failed", "speed_factor": null, "timed": 0,
                                 "failed": [], "error": "the benchmark failed"})
             ),
             "  failed\n  the benchmark failed"
+        );
+    }
+
+    #[test]
+    fn a_problem_shows_what_the_user_writes() {
+        let param = |name: &str, ty: &str| json!({"name": name, "type": ty});
+        let method = json!({"signature": {"class": "Solution", "method": "twoSum",
+            "params": [param("nums", "list[int]"), param("target", "int")], "returns": "list[int]"}});
+        assert_eq!(
+            interface(&method),
+            "Solution.twoSum(nums: list[int], target: int) -> list[int]"
+        );
+        let design = json!({
+            "signature": {"class": "LRUCache", "method": "__init__",
+                "params": [param("capacity", "int"), param("calls", "list[call]")], "returns": "None"},
+            "design": [
+                {"name": "get", "params": [param("key", "int")], "returns": "int"},
+                {"name": "put", "params": [param("key", "int"), param("value", "int")], "returns": "None"},
+            ],
+        });
+        assert_eq!(
+            interface(&design),
+            "LRUCache(capacity: int), then the calls in `calls`, each one of:\n  \
+             get(key: int) -> int\n  put(key: int, value: int) -> None"
+        );
+        let round_trip = json!({
+            "signature": {"class": "Codec", "method": "serialize",
+                "params": [param("root", "TreeNode")], "returns": "str"},
+            "round_trip": {"decode": "deserialize"},
+        });
+        assert_eq!(
+            interface(&round_trip),
+            "Codec.serialize(root: TreeNode) -> str\nCodec.deserialize(data: str) -> TreeNode, so \
+             that deserialize(serialize(root)) == root"
         );
     }
 }

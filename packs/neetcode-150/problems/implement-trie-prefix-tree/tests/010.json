@@ -1,0 +1,1 @@
+{"args": [[["insert", "zyxwvutsrqponmlkjihgfedcba"], ["startsWith", "zyx"], ["search", "zyx"], ["startsWith", "a"]]], "expected": [null, true, false, false]}

@@ -1,0 +1,11 @@
+title = "Invert Binary Tree"
+difficulty = "Easy"
+topics = ["Trees"]
+video = "https://www.youtube.com/watch?v=OnSn2XEQ4MY"
+
+[signature]
+method = "invertTree"
+returns = "TreeNode"
+params = [
+  { name = "root", type = "TreeNode" },
+]

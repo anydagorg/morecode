@@ -126,8 +126,27 @@ const UNLOCKED_DIR: RawMode = 0o755;
 /// environment reaches the scope, and the keeper clears even these for the payload.
 const SYSTEMD_ENVIRONMENT: [&str; 3] = ["PATH", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"];
 
-/// The controllers the `run` leaf needs.
-const CONTROLLERS: [&str; 3] = ["cpu", "memory", "pids"];
+/// The controllers a run cannot do without: they are its memory and task limits.
+const REQUIRED: [&str; 2] = ["memory", "pids"];
+
+/// Enabled too when the scope has it, to hold a run to one core. systemd before 252 does not
+/// delegate it to user managers (Ubuntu 22.04 has 249), and a run's CPU time is limited without
+/// it: the server reads `cpu.stat`, which every cgroup has, and `RLIMIT_CPU` is always set.
+const CPU: &str = "cpu";
+
+/// The controllers to enable for the `run` leaf, of those the scope has (its
+/// `cgroup.controllers`). The error is the required ones it lacks.
+fn controllers(delegated: &str) -> Result<Vec<&'static str>, Vec<&'static str>> {
+    let has = |wanted: &str| delegated.split_whitespace().any(|c| c == wanted);
+    let missing: Vec<_> = REQUIRED.into_iter().filter(|c| !has(c)).collect();
+    if !missing.is_empty() {
+        return Err(missing);
+    }
+    Ok(REQUIRED
+        .into_iter()
+        .chain(has(CPU).then_some(CPU))
+        .collect())
+}
 
 /// What the keeper reported.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -296,6 +315,10 @@ pub(super) struct Stats {
     pub(super) oom_kills: u64,
 }
 
+/// How often a run is looked at where its peak memory has to be sampled: memory moves much
+/// faster than the limits need watching.
+const MEMORY_TICK: Duration = Duration::from_millis(1);
+
 /// One run's scope and its `run` leaf, limits written, and the line that lets the keeper go.
 ///
 /// Dropping it kills the whole scope, and removes the payload's cgroups once it is empty, on a
@@ -303,8 +326,7 @@ pub(super) struct Stats {
 pub(super) struct Run {
     scope: Arc<Scope>,
     go: PipeWriter,
-    /// The most tasks seen by [`sample`](Self::sample), for kernels without `pids.peak`.
-    most_tasks: u64,
+    seen: Seen,
 }
 
 /// What the server holds of a run's scope.
@@ -321,17 +343,129 @@ struct Scope {
     events: Held,
     /// The scope's `cgroup.freeze`, only to make systemd read `cgroup.events` again.
     freeze: Held,
-    /// The `run` leaf's counters.
+    counters: Counters,
+    /// The scope and its two leaves, whose modes systemd needs back to remove them.
+    dirs: [Held; 3],
+}
+
+/// What a run used: the `run` leaf's counters, and the scope's, which still count once the payload
+/// turns the controllers off for `run`. Held as [`Scope`] holds the rest.
+struct Counters {
     cpu: Held,
     tasks: Held,
     peak_tasks: Option<Held>,
-    peak_memory: Option<Held>,
+    memory: Memory,
     memory_events: Held,
-    /// The scope's, which still count once the payload turns the controllers off for `run`.
-    scope_peak_memory: Option<Held>,
     scope_memory_events: Held,
-    /// The scope and its two leaves, whose modes systemd needs back to remove them.
-    dirs: [Held; 3],
+}
+
+/// How a run's peak memory is measured: one number of the `run` leaf, and the scope's, read when
+/// the leaf has it no more.
+enum Memory {
+    /// `memory.peak`, from Linux 5.19.
+    Peak([Held; 2]),
+    /// Before it (Ubuntu 22.04's 5.15 kernel), the most `memory.current` seen while watching: a
+    /// lower bound, as what is taken and given back between two looks is missed.
+    Sampled([Held; 2]),
+}
+
+/// The most [`Run::sample`] saw of what the kernel keeps no peak of.
+#[derive(Debug, Default)]
+struct Seen {
+    /// For kernels without `pids.peak`.
+    tasks: u64,
+    /// For kernels without `memory.peak`.
+    memory: u64,
+}
+
+impl Counters {
+    fn hold(leaf: &Dir, scope: &Dir) -> io::Result<Self> {
+        let both = |file: &str| {
+            Ok::<_, io::Error>([
+                leaf.hold(file, OFlags::RDONLY)?,
+                scope.hold(file, OFlags::RDONLY)?,
+            ])
+        };
+        Ok(Self {
+            cpu: leaf.hold("cpu.stat", OFlags::RDONLY)?,
+            tasks: leaf.hold("pids.current", OFlags::RDONLY)?,
+            peak_tasks: leaf
+                .has("pids.peak")
+                .then(|| leaf.hold("pids.peak", OFlags::RDONLY))
+                .transpose()?,
+            memory: if leaf.has("memory.peak") {
+                Memory::Peak(both("memory.peak")?)
+            } else {
+                Memory::Sampled(both("memory.current")?)
+            },
+            memory_events: leaf.hold("memory.events", OFlags::RDONLY)?,
+            scope_memory_events: scope.hold("memory.events", OFlags::RDONLY)?,
+        })
+    }
+
+    fn held(&self) -> impl Iterator<Item = &Held> {
+        let (Memory::Peak(memory) | Memory::Sampled(memory)) = &self.memory;
+        [&self.cpu, &self.tasks]
+            .into_iter()
+            .chain(&self.peak_tasks)
+            .chain(memory)
+            .chain([&self.memory_events, &self.scope_memory_events])
+    }
+
+    /// How long to wait between two looks, where the caller would wait `usual`.
+    fn tick(&self, usual: Duration) -> Duration {
+        match self.memory {
+            Memory::Peak(_) => usual,
+            Memory::Sampled(_) => usual.min(MEMORY_TICK),
+        }
+    }
+
+    /// The CPU time used so far, all the run's processes together.
+    fn cpu(&self) -> Option<Duration> {
+        let stat = self.cpu.read().ok()?;
+        key(&stat, "usage_usec").map(Duration::from_micros)
+    }
+
+    /// Notes the current number of tasks, and the memory where there is no `memory.peak`.
+    fn sample(&self, seen: &mut Seen) {
+        if let Some(current) = number(&self.tasks) {
+            seen.tasks = seen.tasks.max(current);
+        }
+        self.sample_memory(seen);
+    }
+
+    fn sample_memory(&self, seen: &mut Seen) {
+        if let Memory::Sampled(current) = &self.memory
+            && let Some(current) = current.iter().find_map(number)
+        {
+            seen.memory = seen.memory.max(current);
+        }
+    }
+
+    fn stats(&self, seen: &mut Seen) -> Stats {
+        // One last look: what the payload used is partly still counted, however short its run.
+        self.sample_memory(seen);
+        Stats {
+            peak_memory: match &self.memory {
+                Memory::Peak(peak) => peak.iter().find_map(number),
+                // Nothing seen is no measurement, not a run that used no memory.
+                Memory::Sampled(_) => Some(seen.memory).filter(|&most| most > 0),
+            },
+            cpu: self.cpu(),
+            peak_tasks: self
+                .peak_tasks
+                .as_ref()
+                .and_then(number)
+                .or(Some(seen.tasks)),
+            // Either cgroup's: with the controllers off for `run`, the scope's backstop is the
+            // limit, and its counts are the only ones left.
+            oom_kills: [&self.memory_events, &self.scope_memory_events]
+                .into_iter()
+                .filter_map(|held| key(&held.read().ok()?, "oom_kill"))
+                .max()
+                .unwrap_or(0),
+        }
+    }
 }
 
 impl Run {
@@ -350,17 +484,13 @@ impl Run {
         }
         let scope = Dir::open(scope)?;
         let delegated = scope.read("cgroup.controllers")?;
-        let missing: Vec<_> = CONTROLLERS
-            .into_iter()
-            .filter(|wanted| !delegated.split_whitespace().any(|c| c == *wanted))
-            .collect();
-        if !missing.is_empty() {
-            return Err(io::Error::other(format!(
+        let enabled = controllers(&delegated).map_err(|missing| {
+            io::Error::other(format!(
                 "the scope has no {} controller delegated (it has: {})",
                 missing.join(", "),
                 delegated.trim()
-            )));
-        }
+            ))
+        })?;
         for needed in ["cgroup.kill", "cgroup.events", "cgroup.freeze"] {
             if !scope.has(needed) {
                 return Err(io::Error::other(format!(
@@ -368,9 +498,11 @@ impl Run {
                 )));
             }
         }
-        scope.write("cgroup.subtree_control", "+cpu +memory +pids")?;
+        let enable: Vec<_> = enabled.iter().map(|c| format!("+{c}")).collect();
+        scope.write("cgroup.subtree_control", &enable.join(" "))?;
         let leaf = scope.child("run")?;
-        for needed in ["memory.max", "pids.max", "cpu.max"] {
+        let cpu = enabled.contains(&CPU).then_some("cpu.max");
+        for needed in ["memory.max", "pids.max"].into_iter().chain(cpu) {
             if !leaf.has(needed) {
                 return Err(io::Error::other(format!("the cgroup has no {needed}")));
             }
@@ -385,29 +517,26 @@ impl Run {
             leaf.write("memory.oom.group", "1")?;
         }
         leaf.write("pids.max", &limits.tasks.to_string())?;
-        leaf.write("cpu.max", ONE_CORE)?;
-        let optional = |file: &str| leaf.has(file).then(|| leaf.hold(file, OFlags::RDONLY));
+        if let Some(cpu) = cpu {
+            leaf.write(cpu, ONE_CORE)?;
+        }
         let scope = Scope {
             kill: scope.hold("cgroup.kill", OFlags::WRONLY)?,
             events: scope.hold("cgroup.events", OFlags::RDONLY)?,
             freeze: scope.hold("cgroup.freeze", OFlags::WRONLY)?,
-            cpu: leaf.hold("cpu.stat", OFlags::RDONLY)?,
-            tasks: leaf.hold("pids.current", OFlags::RDONLY)?,
-            peak_tasks: optional("pids.peak").transpose()?,
-            peak_memory: optional("memory.peak").transpose()?,
-            memory_events: leaf.hold("memory.events", OFlags::RDONLY)?,
-            scope_peak_memory: scope
-                .has("memory.peak")
-                .then(|| scope.hold("memory.peak", OFlags::RDONLY))
-                .transpose()?,
-            scope_memory_events: scope.hold("memory.events", OFlags::RDONLY)?,
+            counters: Counters::hold(&leaf, &scope)?,
             dirs: [scope.child("keeper")?.held()?, leaf.held()?, scope.held()?],
         };
         Ok(Self {
             scope: Arc::new(scope),
             go,
-            most_tasks: 0,
+            seen: Seen::default(),
         })
+    }
+
+    /// How long to wait between two looks at the run, where the caller would wait `usual`.
+    pub(super) fn tick(&self, usual: Duration) -> Duration {
+        self.scope.counters.tick(usual)
     }
 
     /// Lets the keeper start the payload.
@@ -427,42 +556,15 @@ impl Run {
         self.scope.wait_until_empty(wait)
     }
 
-    /// The CPU time the payload has used so far, all its processes together.
-    pub(super) fn cpu(&self) -> Option<Duration> {
-        let stat = self.scope.cpu.read().ok()?;
-        key(&stat, "usage_usec").map(Duration::from_micros)
-    }
-
-    /// Notes the current number of tasks, and returns the CPU time used so far.
+    /// Notes the current number of tasks, and the memory where there is no `memory.peak`, and
+    /// returns the CPU time used so far.
     pub(super) fn sample(&mut self) -> Option<Duration> {
-        if let Some(current) = number(&self.scope.tasks) {
-            self.most_tasks = self.most_tasks.max(current);
-        }
-        self.cpu()
+        self.scope.counters.sample(&mut self.seen);
+        self.scope.counters.cpu()
     }
 
-    pub(super) fn stats(&self) -> Stats {
-        let scope = &self.scope;
-        Stats {
-            peak_memory: scope
-                .peak_memory
-                .as_ref()
-                .and_then(number)
-                .or_else(|| scope.scope_peak_memory.as_ref().and_then(number)),
-            cpu: self.cpu(),
-            peak_tasks: scope
-                .peak_tasks
-                .as_ref()
-                .and_then(number)
-                .or(Some(self.most_tasks)),
-            // Either cgroup's: with the controllers off for `run`, the scope's backstop is the
-            // limit, and its counts are the only ones left.
-            oom_kills: [&scope.memory_events, &scope.scope_memory_events]
-                .into_iter()
-                .filter_map(|held| key(&held.read().ok()?, "oom_kill"))
-                .max()
-                .unwrap_or(0),
-        }
+    pub(super) fn stats(&mut self) -> Stats {
+        self.scope.counters.stats(&mut self.seen)
     }
 }
 
@@ -649,20 +751,10 @@ impl Scope {
     /// scope's last change of `cgroup.events` (it could not read it then): freezing and thawing
     /// the scope changes it again.
     fn restore(&self) {
-        let held = [
-            &self.kill,
-            &self.events,
-            &self.freeze,
-            &self.cpu,
-            &self.tasks,
-        ]
-        .into_iter()
-        .chain(&self.peak_tasks)
-        .chain(&self.peak_memory)
-        .chain([&self.memory_events])
-        .chain(&self.scope_peak_memory)
-        .chain([&self.scope_memory_events])
-        .chain(&self.dirs);
+        let held = [&self.kill, &self.events, &self.freeze]
+            .into_iter()
+            .chain(self.counters.held())
+            .chain(&self.dirs);
         let mut changed = false;
         for held in held {
             changed |= held.restore();
@@ -1064,7 +1156,54 @@ fn key(text: &str, name: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    use proptest::prelude::*;
+
     use super::*;
+
+    #[test]
+    fn ubuntu_22_04s_delegation_is_used_without_cpu() {
+        assert_eq!(controllers("memory pids\n"), Ok(vec!["memory", "pids"]));
+        assert_eq!(
+            controllers("cpuset cpu io memory pids\n"),
+            Ok(vec!["memory", "pids", "cpu"])
+        );
+        // `cpuset` is not `cpu`.
+        assert_eq!(
+            controllers("cpuset memory pids"),
+            Ok(vec!["memory", "pids"])
+        );
+        assert_eq!(controllers("cpu pids"), Err(vec!["memory"]));
+        assert_eq!(controllers(""), Err(vec!["memory", "pids"]));
+    }
+
+    proptest! {
+        #[test]
+        fn a_scope_is_refused_only_without_memory_or_pids(
+            delegated in proptest::sample::subsequence(
+                vec!["cpuset", "cpu", "io", "memory", "hugetlb", "pids", "rdma", "misc"],
+                0..=8,
+            )
+            .prop_shuffle(),
+        ) {
+            let has = |c: &str| delegated.contains(&c);
+            match controllers(&delegated.join(" ")) {
+                Ok(enabled) => {
+                    prop_assert!(has("memory") && has("pids"));
+                    prop_assert!(enabled.contains(&"memory") && enabled.contains(&"pids"));
+                    prop_assert_eq!(enabled.contains(&"cpu"), has("cpu"));
+                    // Nothing the scope lacks is written to `cgroup.subtree_control`.
+                    prop_assert!(enabled.iter().all(|c| has(c)), "{:?}", enabled);
+                }
+                Err(missing) => {
+                    prop_assert!(!missing.is_empty());
+                    for c in REQUIRED {
+                        prop_assert_eq!(missing.contains(&c), !has(c));
+                    }
+                    prop_assert!(!missing.contains(&CPU));
+                }
+            }
+        }
+    }
 
     #[test]
     fn the_keepers_reports_are_parsed_and_anything_else_ends_them() {
@@ -1187,6 +1326,124 @@ mod tests {
         assert_eq!(key(stat, "usage"), None);
         let events = "low 0\nhigh 0\nmax 4\noom 2\noom_kill 1\noom_group_kill 1\n";
         assert_eq!(key(events, "oom_kill"), Some(1));
+    }
+
+    /// Folders standing in for a `run` leaf and its scope, and the counters held in them.
+    struct Fake {
+        leaf: tempfile::TempDir,
+        scope: tempfile::TempDir,
+        counters: Counters,
+        seen: Seen,
+    }
+
+    impl Fake {
+        fn new(peak: Option<u64>) -> Self {
+            let [leaf, scope] = [(); 2].map(|()| tempfile::tempdir().unwrap());
+            for dir in [&leaf, &scope] {
+                for file in [
+                    "cpu.stat",
+                    "pids.current",
+                    "memory.events",
+                    "memory.current",
+                ] {
+                    fs::write(dir.path().join(file), "").unwrap();
+                }
+                if let Some(peak) = peak {
+                    fs::write(dir.path().join("memory.peak"), format!("{peak}\n")).unwrap();
+                }
+            }
+            let open = |dir: &tempfile::TempDir| Dir::open(dir.path()).unwrap();
+            let counters = Counters::hold(&open(&leaf), &open(&scope)).unwrap();
+            Self {
+                leaf,
+                scope,
+                counters,
+                seen: Seen::default(),
+            }
+        }
+
+        fn sample(&mut self) {
+            self.counters.sample(&mut self.seen);
+        }
+
+        fn peak_memory(&mut self) -> Option<u64> {
+            self.counters.stats(&mut self.seen).peak_memory
+        }
+    }
+
+    /// Writes `dir`'s `memory.current`, in place as the server holds it open: empty for `None`, a
+    /// file that gives no number.
+    fn set_current(dir: &tempfile::TempDir, current: Option<u64>) {
+        let text = current.map_or_else(String::new, |current| format!("{current}\n"));
+        fs::write(dir.path().join("memory.current"), text).unwrap();
+    }
+
+    #[test]
+    fn memory_is_sampled_only_without_memory_peak() {
+        let with = Fake::new(Some(0)).counters;
+        assert!(matches!(with.memory, Memory::Peak(_)));
+        assert_eq!(
+            with.tick(Duration::from_millis(5)),
+            Duration::from_millis(5)
+        );
+        let without = Fake::new(None).counters;
+        assert!(matches!(without.memory, Memory::Sampled(_)));
+        assert_eq!(without.tick(Duration::from_millis(5)), MEMORY_TICK);
+        assert_eq!(without.tick(Duration::ZERO), Duration::ZERO);
+    }
+
+    #[test]
+    fn a_run_with_nothing_seen_has_no_peak() {
+        let mut run = Fake::new(None);
+        run.sample();
+        assert_eq!(run.peak_memory(), None);
+        set_current(&run.leaf, Some(0));
+        run.sample();
+        assert_eq!(run.peak_memory(), None);
+    }
+
+    #[test]
+    fn the_scopes_memory_is_sampled_where_the_leafs_is_gone() {
+        let mut run = Fake::new(None);
+        set_current(&run.scope, Some(7));
+        set_current(&run.leaf, Some(5));
+        run.sample();
+        assert_eq!(run.peak_memory(), Some(5));
+        // The payload turned the controllers off for `run`.
+        set_current(&run.leaf, None);
+        run.sample();
+        assert_eq!(run.peak_memory(), Some(7));
+    }
+
+    proptest! {
+        /// The sampled peak is the most any look saw, the last one at the end included.
+        #[test]
+        fn the_sampled_peak_is_the_most_seen(
+            looks in proptest::collection::vec(proptest::option::of(0..1_u64 << 40), 0..20),
+            at_end in proptest::option::of(0..1_u64 << 40),
+        ) {
+            let mut run = Fake::new(None);
+            for current in &looks {
+                set_current(&run.leaf, *current);
+                run.sample();
+            }
+            set_current(&run.leaf, at_end);
+            let most = looks.iter().chain([&at_end]).flatten().copied().max();
+            prop_assert_eq!(run.peak_memory(), most.filter(|&most| most > 0));
+        }
+
+        #[test]
+        fn memory_peak_is_taken_over_anything_current(
+            peak in 0..1_u64 << 40,
+            looks in proptest::collection::vec(0..1_u64 << 40, 0..8),
+        ) {
+            let mut run = Fake::new(Some(peak));
+            for current in looks {
+                set_current(&run.leaf, Some(current));
+                run.sample();
+            }
+            prop_assert_eq!(run.peak_memory(), Some(peak));
+        }
     }
 
     #[test]

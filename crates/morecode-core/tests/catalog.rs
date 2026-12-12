@@ -12,6 +12,7 @@ use morecode_core::catalog::{
     Catalog, CatalogError, Diagnostic, Difficulty, PackDirs, ProblemSummary, SearchQuery, Sort,
     Status,
 };
+use morecode_judge::pack;
 use proptest::prelude::*;
 
 fn reasons(diagnostics: &[Diagnostic]) -> Vec<String> {
@@ -22,20 +23,26 @@ fn reasons(diagnostics: &[Diagnostic]) -> Vec<String> {
 }
 
 #[test]
-fn the_bundled_starter_pack_loads_in_its_order() {
+fn the_checkouts_packs_load_with_starter_in_its_order() {
     let world = World::new();
-    let starter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/starter");
+    let packs = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs");
     let dirs = PackDirs {
-        bundled: Some(starter),
+        bundled: Some(packs),
         user: world.user(),
     };
     let catalog = Catalog::load(dirs, &world.store).unwrap();
 
+    // Nothing that ships is left out, such as a slug two packs share.
     assert_eq!(catalog.diagnostics(), []);
     let all = world.search(&catalog, &SearchQuery::default());
-    assert_eq!(all.len(), 18);
-    assert_eq!(all[0].slug, "two-sum");
-    assert_eq!(all[17].slug, "rotate-image");
+    let starter: Vec<&str> = all
+        .iter()
+        .filter(|p| p.pack == "starter")
+        .map(|p| p.slug.as_str())
+        .collect();
+    assert_eq!(starter.len(), 18);
+    assert_eq!(starter[0], "two-sum");
+    assert_eq!(starter[17], "rotate-image");
     for problem in &all {
         let detail = catalog.get(&world.store, &problem.slug).unwrap().unwrap();
         assert_eq!(&detail.summary, problem);
@@ -125,6 +132,97 @@ fn what_is_invalid_is_left_out_and_reported() {
     );
 }
 
+/// Start-up must not read the cases of the packs that ship with the app: they are what it would
+/// spend its time on. What is wrong with one is found when the problem is used.
+#[test]
+fn a_bundled_problem_is_listed_without_reading_its_code_and_cases() {
+    let world = World::new();
+    let specs = |first: &str, second: &str| [spec(first, "Cases"), spec(second, "Code")];
+    let bundled = write_pack(&world.bundled(), "starter", &specs("cases", "code"));
+    let local = write_pack(&world.user(), "local", &specs("my-cases", "my-code"));
+    for (pack, cases, code) in [(&bundled, "cases", "code"), (&local, "my-cases", "my-code")] {
+        write(
+            pack.join("problems").join(cases).join("tests/002.json"),
+            "not a case",
+        );
+        fs::remove_file(pack.join("problems").join(code).join("reference.py")).unwrap();
+    }
+
+    let catalog = world.load();
+
+    // The user's problems are read in full; they are what the user edits.
+    assert_eq!(world.all(&catalog), ["cases", "code"]);
+    assert!(catalog.diagnostics().iter().all(|d| d.pack_dir == local));
+    assert_eq!(catalog.diagnostics().len(), 2);
+    for (slug, file) in [("cases", "tests/002.json"), ("code", "reference.py")] {
+        let used = [
+            catalog.get(&world.store, slug).unwrap_err(),
+            catalog.problem(slug).unwrap_err(),
+        ];
+        for error in used {
+            assert!(matches!(&error, CatalogError::Unloadable { .. }), "{error}");
+            assert!(error.to_string().contains(file), "{error}");
+        }
+    }
+}
+
+/// The files a break can hit, and whether the index reads them.
+const FILES: [(&str, bool); 7] = [
+    ("meta.toml", true),
+    ("problem.md", true),
+    ("hints.md", true),
+    ("solution.md", true),
+    ("reference.py", false),
+    ("starter.py", false),
+    ("tests/001.json", false),
+];
+
+proptest! {
+    #![proptest_config(deep::cases(32))]
+
+    /// Whatever is broken, the index load lists what the full one does and more, never a
+    /// different row, and reports only what the full one reports.
+    #[test]
+    fn an_index_load_is_a_full_load_that_reads_less(
+        // (problem, file, whether it is removed rather than garbled)
+        breaks in prop::collection::vec((0..3_usize, 0..FILES.len(), any::<bool>()), 0..=5),
+    ) {
+        let world = World::new();
+        let slugs = ["a", "b", "c"];
+        let specs: Vec<Spec> = slugs.iter().map(|slug| spec(slug, slug)).collect();
+        let dir = write_pack(&world.user(), "local", &specs);
+        for &(problem, file, remove) in &breaks {
+            let path = dir.join("problems").join(slugs[problem]).join(FILES[file].0);
+            if remove {
+                let _ = fs::remove_file(path);
+            } else {
+                write(path, "");
+            }
+        }
+
+        let (index, index_found) = pack::load_index(&dir).unwrap();
+        let (full, full_found) = pack::load_partial(&dir).unwrap();
+
+        let broken_for_the_index: BTreeSet<&str> = breaks
+            .iter()
+            .filter(|(_, file, _)| FILES[*file].1)
+            .map(|(problem, _, _)| slugs[*problem])
+            .collect();
+        let listed: Vec<&str> = index.problems.iter().map(|p| p.slug.as_str()).collect();
+        let expected: Vec<&str> = slugs
+            .into_iter()
+            .filter(|slug| !broken_for_the_index.contains(slug))
+            .collect();
+        prop_assert_eq!(listed, expected);
+        for problem in full.into_index().problems {
+            prop_assert!(index.problems.contains(&problem), "{}", problem.slug);
+        }
+        for found in index_found {
+            prop_assert!(full_found.contains(&found), "{found}");
+        }
+    }
+}
+
 #[test]
 fn the_bundled_pack_wins_a_slug_and_keeps_its_name() {
     let world = World::new();
@@ -161,6 +259,89 @@ fn the_bundled_pack_wins_a_slug_and_keeps_its_name() {
 }
 
 #[test]
+fn every_bundled_pack_loads_starter_first_then_by_name_before_the_user_packs() {
+    let world = World::new();
+    // The names are such that load order is not alphabetical order.
+    let alpha = write_pack(
+        &world.bundled(),
+        "alpha",
+        &[spec("shared", "From Alpha"), spec("both", "From Alpha")],
+    );
+    let starter = write_pack(
+        &world.bundled(),
+        "starter",
+        &[spec("shared", "From Starter")],
+    );
+    let aaa = write_pack(
+        &world.user(),
+        "aaa",
+        &[
+            spec("shared", "From User"),
+            spec("both", "From User"),
+            spec("mine", "Mine"),
+        ],
+    );
+    write(world.bundled().join("NOTICE"), "not a pack");
+    fs::create_dir_all(world.bundled().join(".hidden")).unwrap();
+
+    let mut catalog = world.load();
+
+    assert_eq!(world.all(&catalog), ["mine", "both", "shared"]);
+    for (slug, pack) in [("shared", "starter"), ("both", "alpha"), ("mine", "aaa")] {
+        let detail = catalog.get(&world.store, slug).unwrap().unwrap();
+        assert_eq!(detail.summary.pack, pack, "{slug}");
+    }
+    let found: Vec<_> = catalog
+        .diagnostics()
+        .iter()
+        .map(|d| (d.pack_dir.clone(), d.to_string()))
+        .collect();
+    let expected = [
+        (&alpha, "shared", "starter"),
+        (&aaa, "shared", "starter"),
+        (&aaa, "both", "alpha"),
+    ];
+    assert_eq!(found.len(), expected.len(), "{found:#?}");
+    for ((dir, text), (pack, slug, owner)) in found.iter().zip(expected) {
+        assert_eq!(dir, pack);
+        let reason = format!("skipped: the pack `{owner}` already has a problem `{slug}`");
+        assert!(text.ends_with(&reason), "{text}");
+    }
+
+    // A bundled pack added later is read; the order of loading is the order of `read`.
+    for dir in [&alpha, &starter, &aaa] {
+        write_problem(dir, &spec("shared", "Renamed"));
+    }
+    let beta = write_pack(&world.bundled(), "beta", &[spec("new", "New")]);
+    let reload = catalog.reload(&world.store).unwrap();
+    assert_eq!(reload.read, [starter, alpha, beta, aaa]);
+    assert!(catalog.contains("new"));
+}
+
+#[test]
+fn only_the_starter_directory_may_be_named_starter() {
+    let world = World::new();
+    write_pack(&world.bundled(), "starter", &[spec("first", "First")]);
+    let copy = write_pack(&world.bundled(), "copy", &[spec("impostor", "Impostor")]);
+    let manifest = copy.join("pack.toml");
+    let text = fs::read_to_string(&manifest).unwrap();
+    fs::write(
+        &manifest,
+        text.replace("name = \"copy\"", "name = \"starter\""),
+    )
+    .unwrap();
+
+    let catalog = world.load();
+
+    assert_eq!(world.all(&catalog), ["first"]);
+    assert!(
+        catalog.diagnostics().iter().any(|d| d.pack_dir == copy),
+        "{:#?}",
+        catalog.diagnostics()
+    );
+}
+
+#[test]
 fn a_reload_picks_up_what_changed_in_a_pack() {
     let world = World::new();
     let starter = write_pack(&world.bundled(), "starter", &[spec("first", "First")]);
@@ -193,14 +374,35 @@ fn a_reload_picks_up_what_changed_in_a_pack() {
     let first = catalog.get(&world.store, "first").unwrap().unwrap();
     assert_eq!(first.statement, "New text.\n");
 
-    // A case changes the problem's hash, so the index is written again.
-    let before = world.store.problem("first").unwrap().unwrap().hash;
-    write(
-        starter.join("problems/first/tests/001.json"),
-        r#"{"args": [9], "expected": 18}"#,
+    // A case of a user's pack changes the problem's hash, so the index is written again.
+    let before = world.store.problem("second").unwrap().unwrap().hash;
+    let case = r#"{"args": [9], "expected": 18}"#;
+    write(local.join("problems/second/tests/001.json"), case);
+    let reload = catalog.reload(&world.store).unwrap();
+    assert_eq!(reload.read, std::slice::from_ref(&local));
+    assert!(reload.index_written);
+    assert_ne!(world.store.problem("second").unwrap().unwrap().hash, before);
+
+    // A bundled pack's cases are read only when they are used: there is nothing to reload.
+    write(starter.join("problems/first/tests/001.json"), case);
+    let reload = catalog.reload(&world.store).unwrap();
+    assert!(
+        reload.read.is_empty() && !reload.index_written,
+        "{reload:?}"
     );
+    let first = catalog.get(&world.store, "first").unwrap().unwrap();
+    assert_eq!(first.examples[0].case.args, [9]);
+
+    // What the index holds of a bundled pack is read again: a title, and a new problem.
+    write_problem(&starter, &spec("first", "First, renamed"));
+    write_problem(&starter, &spec("fourth", "Fourth"));
+    let reload = catalog.reload(&world.store).unwrap();
+    assert_eq!(reload.read, std::slice::from_ref(&starter));
+    assert_eq!(world.slugs(&catalog, &renamed), ["second", "first"]);
+    assert!(catalog.contains("fourth"));
+    fs::remove_dir_all(starter.join("problems/fourth")).unwrap();
     assert!(catalog.reload(&world.store).unwrap().index_written);
-    assert_ne!(world.store.problem("first").unwrap().unwrap().hash, before);
+    assert!(!catalog.contains("fourth"));
 
     // A problem that breaks leaves the list, and comes back when it is repaired.
     fs::remove_file(local.join("problems/third/hints.md")).unwrap();
@@ -333,6 +535,9 @@ fn problems() -> impl Strategy<Value = Vec<Generated>> {
     })
 }
 
+/// The sets of the search test: one a pack ships, and the user's first.
+const SETS: [&str; 2] = ["fixture", "my-1"];
+
 fn query() -> impl Strategy<Value = SearchQuery> {
     (
         prop::option::of(prop::sample::select(QUERIES)),
@@ -340,18 +545,25 @@ fn query() -> impl Strategy<Value = SearchQuery> {
         topics(),
         prop::collection::vec(status(), 0..=2),
         prop::option::of(any::<bool>()),
+        prop::option::of(prop::sample::select(SETS.to_vec())),
         prop::sample::select(Sort::ALL),
     )
         .prop_map(
-            |(text, difficulties, topics, statuses, starred, sort)| SearchQuery {
+            |(text, difficulties, topics, statuses, starred, set, sort)| SearchQuery {
                 text: text.map(str::to_owned),
                 difficulties,
                 topics,
                 statuses,
                 starred,
+                set: set.map(str::to_owned),
                 sort,
             },
         )
+}
+
+/// What a set holds: some of the generated problems (by number, those that exist), in any order.
+fn members() -> impl Strategy<Value = Vec<usize>> {
+    prop::sample::subsequence((0..12).collect::<Vec<usize>>(), 0..=12).prop_shuffle()
 }
 
 /// The words of `text`, without case or accents.
@@ -393,6 +605,8 @@ proptest! {
     #[test]
     fn a_search_returns_exactly_what_passes_every_filter(
         generated in problems(),
+        shipped in members(),
+        own in members(),
         queries in prop::collection::vec(query(), 1..=24),
     ) {
         let world = World::new();
@@ -411,18 +625,58 @@ proptest! {
                 world.record(&problem.spec.slug, status, starred, runtime);
             }
         }
+        let slugs = |members: &[usize]| -> Vec<String> {
+            members
+                .iter()
+                .filter_map(|&i| generated.get(i).map(|g| g.spec.slug.clone()))
+                .collect()
+        };
+        // Each set also names a problem no pack has, which is never listed.
+        let in_sets = [slugs(&shipped), slugs(&own)];
+        let mut listed = in_sets[0].clone();
+        listed.push("gone".into());
+        let pack = ["alpha", "beta"][generated[0].pack];
+        write(
+            world.user().join(pack).join("sets/fixture.toml"),
+            &format!(
+                "title = \"Fixture\"\ndescription = \"\"\nproblems = {}\n",
+                serde_json::to_string(&listed).unwrap()
+            ),
+        );
+        let number = world.store.create_set("Own", "").unwrap();
+        for slug in in_sets[1].iter().map(String::as_str).chain(["gone"]) {
+            world.store.add_set_item(number, slug).unwrap();
+        }
         let catalog = world.load();
-        prop_assert_eq!(catalog.diagnostics(), &[]);
+        prop_assert_eq!(
+            reasons(catalog.diagnostics()),
+            ["sets/fixture.toml: left out `gone`: no pack has that problem"]
+        );
 
         for query in queries {
             let found = world.search(&catalog, &query);
 
             // Display order is pack by pack, each in the order its pack.toml lists.
-            let mut expected: Vec<&Generated> =
-                generated.iter().filter(|g| passes(g, &query)).collect();
+            let set: Option<&Vec<String>> = query
+                .set
+                .as_ref()
+                .map(|id| &in_sets[SETS.iter().position(|s| s == id).unwrap()]);
+            let mut expected: Vec<&Generated> = generated
+                .iter()
+                .filter(|g| passes(g, &query))
+                .filter(|g| set.is_none_or(|set| set.contains(&g.spec.slug)))
+                .collect();
             expected.sort_by_key(|g| g.pack);
+            if let Some(set) = set {
+                prop_assert!(found.iter().all(|p| set.contains(&p.slug)), "{:?}", query);
+            }
             match query.sort {
                 Sort::Pack => {}
+                Sort::Set => {
+                    if let Some(set) = set {
+                        expected.sort_by_key(|g| set.iter().position(|s| *s == g.spec.slug));
+                    }
+                }
                 Sort::Title => expected.sort_by_key(|g| g.spec.title.to_lowercase()),
                 Sort::Difficulty => expected.sort_by_key(|g| match g.spec.difficulty {
                     Difficulty::Easy => 0,

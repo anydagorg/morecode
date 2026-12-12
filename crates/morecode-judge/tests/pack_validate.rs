@@ -56,10 +56,9 @@ fn the_example_pack_is_valid() {
 
     let pack = pack::load(&example()).unwrap();
     assert_eq!(pack.manifest.name, "example");
-    let [problem] = pack.problems.as_slice() else {
-        panic!("one problem expected");
-    };
-    assert_eq!(problem.slug, "two-sum");
+    let slugs: Vec<&str> = pack.problems.iter().map(|p| p.slug.as_str()).collect();
+    assert_eq!(slugs, ["two-sum", "encode-and-decode-strings", "min-stack"]);
+    let problem = &pack.problems[0];
     assert_eq!(problem.meta.difficulty, Difficulty::Easy);
     assert_eq!(problem.meta.checker, Checker::Unordered);
     assert_eq!(
@@ -70,6 +69,26 @@ fn the_example_pack_is_valid() {
     assert!(problem.hints[1].starts_with("For each value"));
     assert_eq!(problem.cases.len(), 3);
     assert_eq!(problem.example_numbers(), vec![1, 2]);
+    assert_eq!(problem.meta.design, None);
+    assert_eq!(problem.meta.round_trip, None);
+
+    // A round trip: the signature encodes, `decode` undoes it.
+    let codec = &pack.problems[1];
+    assert_eq!(codec.meta.round_trip.as_ref().unwrap().decode, "decode");
+    assert_eq!(
+        codec.meta.expected_type(),
+        Some(&ValueType::list(ValueType::Str))
+    );
+    assert!(codec.cases.iter().all(|case| case.expected == case.args[0]));
+
+    // A design problem: the signature is the constructor, and a case is a sequence of calls.
+    let min_stack = &pack.problems[2];
+    let design = min_stack.meta.design.as_ref().unwrap();
+    assert_eq!(min_stack.meta.signature.method, "__init__");
+    assert_eq!(design.methods.len(), 4);
+    let calls = design.decode_calls(&min_stack.cases[0].args[0]).unwrap();
+    assert_eq!(calls.len(), 7);
+    assert_eq!(calls[3].method, "getMin");
     assert_eq!(problem.check, None);
 }
 
@@ -403,7 +422,17 @@ fn pack_toml_orders_the_problems() {
         r#"problems = ["two-sum"]"#,
         r#"problems = ["zeta", "two-sum"]"#,
     );
-    assert_eq!(slugs(&dir), ["zeta", "two-sum", "alpha", "beta"]);
+    assert_eq!(
+        slugs(&dir),
+        [
+            "zeta",
+            "two-sum",
+            "alpha",
+            "beta",
+            "encode-and-decode-strings",
+            "min-stack"
+        ]
+    );
 
     edit(
         &dir.join("pack.toml"),
@@ -423,7 +452,17 @@ fn pack_toml_orders_the_problems() {
         "problems = [\"zeta\", \"nope\", \"zeta\"]\n",
         "",
     );
-    assert_eq!(slugs(&dir), ["alpha", "beta", "two-sum", "zeta"]);
+    assert_eq!(
+        slugs(&dir),
+        [
+            "alpha",
+            "beta",
+            "encode-and-decode-strings",
+            "min-stack",
+            "two-sum",
+            "zeta"
+        ]
+    );
 }
 
 /// A second, broken problem beside the example's `two-sum`.
@@ -446,7 +485,7 @@ fn a_partial_load_keeps_the_valid_problems_and_says_what_it_left_out() {
             .iter()
             .map(|p| p.slug.as_str())
             .collect::<Vec<_>>(),
-        ["two-sum"]
+        ["two-sum", "encode-and-decode-strings", "min-stack"]
     );
     assert_eq!(
         reasons_for(&diagnostics, "problems/broken/hints.md"),
@@ -498,4 +537,230 @@ fn one_problem_loads_on_its_own() {
     for slug in ["..", "../problems/two-sum", ""] {
         assert!(pack::load_problem(&dir, slug).is_err(), "{slug:?}");
     }
+}
+
+#[test]
+fn design_problems_and_round_trips_are_validated() {
+    let (_tmp, dir) = copy_of_example();
+    let min_stack = dir.join("problems/min-stack");
+    edit(
+        &min_stack.join("reference.py"),
+        "    def getMin(self) -> int:",
+        "    def get_min(self) -> int:",
+    );
+    edit(
+        &min_stack.join("tests/002.json"),
+        r#"["getMin"]"#,
+        r#"["peek"]"#,
+    );
+    edit(
+        &min_stack.join("tests/003.json"),
+        "[null, null, -2147483648,",
+        "[null, null, null,",
+    );
+    let codec = dir.join("problems/encode-and-decode-strings");
+    edit(
+        &codec.join("starter.py"),
+        "def decode(self",
+        "def decoded(self",
+    );
+    edit(
+        &codec.join("tests/002.json"),
+        r#""expected": ["we", "say", ":", "yes"]"#,
+        r#""expected": ["we", "say"]"#,
+    );
+    let diagnostics = pack::validate(&dir);
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/min-stack/reference.py"),
+        ["does not define `def getMin(`"]
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/min-stack/tests/002.json"),
+        ["args[0] (`calls`): at [1][0]: unknown method `peek` (expected push, pop, top or getMin)"]
+    );
+    assert_eq!(
+        reasons_for(&diagnostics, "problems/min-stack/tests/003.json"),
+        [
+            "expected (one result per call): at [2]: the result of getMin (int): expected int, \
+             found null"
+        ]
+    );
+    assert_eq!(
+        reasons_for(
+            &diagnostics,
+            "problems/encode-and-decode-strings/starter.py"
+        ),
+        ["does not define `def decode(`"]
+    );
+    assert_eq!(
+        reasons_for(
+            &diagnostics,
+            "problems/encode-and-decode-strings/tests/002.json"
+        ),
+        ["expected: a round trip gives back what it was given, so expected must equal `strs`"]
+    );
+    assert_eq!(diagnostics.len(), 5, "{diagnostics:#?}");
+}
+
+/// A copy of the example pack with `markdown` appended to one of two-sum's files.
+fn with_markdown(file: &str, markdown: &str) -> (TempDir, PathBuf, PathBuf) {
+    let (tmp, dir) = copy_of_example();
+    let problem = dir.join("problems/two-sum");
+    let path = problem.join(file);
+    let text = fs::read_to_string(&path).unwrap();
+    fs::write(&path, format!("{text}\n{markdown}\n")).unwrap();
+    (tmp, dir, problem)
+}
+
+#[test]
+fn images_beside_a_problem_are_valid_and_read() {
+    let markdown = "![a](tree.png) ![b](./tree.png) ![c](images/walk-1.SVG)\n\n\
+                    ![online](https://example.org/a.png) ![inline](data:image/png;base64,AA==)\n\n\
+                    `![code](nowhere.png)`\n\n```\n![fenced](nowhere.png)\n```";
+    let (_tmp, dir, problem) = with_markdown("problem.md", markdown);
+    fs::create_dir(problem.join("images")).unwrap();
+    fs::write(problem.join("tree.png"), b"png").unwrap();
+    // Exactly at the limit.
+    let largest = vec![0; pack::MAX_IMAGE_BYTES as usize];
+    fs::write(problem.join("images/walk-1.SVG"), &largest).unwrap();
+
+    assert_eq!(pack::validate(&dir), []);
+    assert_eq!(
+        pack::image_references(markdown)
+            .into_iter()
+            .collect::<Vec<_>>(),
+        ["./tree.png", "images/walk-1.SVG", "tree.png"]
+    );
+    let image = pack::read_image(&problem, "./tree.png").unwrap();
+    assert_eq!(
+        (image.media_type, image.bytes.as_slice()),
+        ("image/png", &b"png"[..])
+    );
+    let image = pack::read_image(&problem, "images/walk-1.SVG").unwrap();
+    assert_eq!((image.media_type, image.bytes), ("image/svg+xml", largest));
+}
+
+#[test]
+fn a_missing_or_oversized_image_is_a_finding_in_the_file_that_names_it() {
+    for (file, markdown) in [
+        ("problem.md", "![t](gone.png)"),
+        ("hints.md", "![t](gone.png)"),
+        ("solution.md", "![t][ref]\n\n[ref]: gone.png"),
+    ] {
+        let (_tmp, dir, _) = with_markdown(file, markdown);
+        let diagnostics = pack::validate(&dir);
+        assert_eq!(
+            reasons_for(&diagnostics, &format!("problems/two-sum/{file}")),
+            ["image `gone.png`: missing"],
+            "{diagnostics:#?}"
+        );
+        assert_eq!(diagnostics.len(), 1);
+    }
+
+    let (_tmp, dir, problem) = with_markdown("problem.md", "![t](big.png) ![u](big.png)");
+    fs::write(
+        problem.join("big.png"),
+        vec![0; pack::MAX_IMAGE_BYTES as usize + 1],
+    )
+    .unwrap();
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems/two-sum/problem.md"),
+        ["image `big.png`: is over the 1048576 byte (1 MiB) limit for an image"]
+    );
+    assert!(pack::read_image(&problem, "big.png").is_err());
+}
+
+#[test]
+fn an_image_path_that_leaves_the_problem_is_refused() {
+    let (_tmp, dir, problem) = with_markdown("problem.md", "");
+    // A real image outside the problem, which each way out would reach.
+    let outside = dir.join("outside.png");
+    fs::write(&outside, b"png").unwrap();
+    std::os::unix::fs::symlink(&outside, problem.join("link.png")).unwrap();
+    std::os::unix::fs::symlink(&dir, problem.join("up")).unwrap();
+    let absolute = outside.to_str().unwrap();
+    for reference in [
+        "../../outside.png",
+        "images/../../../outside.png",
+        absolute,
+        "link.png",
+        "up/outside.png",
+    ] {
+        assert_eq!(
+            pack::read_image(&problem, reference),
+            Err("leaves its directory".to_owned()),
+            "{reference}"
+        );
+    }
+    for reference in [
+        "..%2F..%2Foutside.png",
+        "..\\..\\outside.png",
+        "file:outside.png",
+        ".hidden.png",
+        "images//a.png",
+        "a.png?x",
+        "my tree.png",
+        "",
+    ] {
+        let reason = pack::read_image(&problem, reference).unwrap_err();
+        assert!(
+            reason.starts_with("is not a relative path"),
+            "{reference}: {reason}"
+        );
+    }
+    assert_eq!(
+        pack::read_image(&problem, "meta.toml"),
+        Err("is not a png, jpg, jpeg, gif, webp or svg file".to_owned())
+    );
+    fs::create_dir(problem.join("folder.png")).unwrap();
+    assert_eq!(
+        pack::read_image(&problem, "folder.png"),
+        Err("is not a file".to_owned())
+    );
+
+    // And through the Markdown, as `pack check` sees it.
+    let (_tmp, dir, _) = with_markdown("problem.md", "![t](<../two-sum/x.png>)");
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems/two-sum/problem.md"),
+        ["image `../two-sum/x.png`: leaves its directory"]
+    );
+}
+
+#[test]
+fn a_packs_sets_are_checked_and_the_valid_ones_loaded() {
+    let (_tmp, dir) = copy_of_example();
+    let sets = dir.join("sets");
+    fs::create_dir_all(sets.join("nested.toml")).unwrap();
+    let head = "title = \"T\"\ndescription = \"d\"\n";
+    // `elsewhere` is in no problems/ here: what a set names is the catalog's to resolve.
+    let good = format!("{head}problems = [\"two-sum\", \"elsewhere\"]\n");
+    fs::write(sets.join("good.toml"), good).unwrap();
+    let twice = format!("{head}problems = [\"two-sum\", \"two-sum\"]\n");
+    fs::write(sets.join("twice.toml"), twice).unwrap();
+    let extra = format!("{head}problems = [\"two-sum\"]\ncolour = 1\n");
+    fs::write(sets.join("extra.toml"), extra).unwrap();
+    fs::write(sets.join(".hidden"), "not part of the pack").unwrap();
+
+    let diagnostics = pack::validate(&dir);
+
+    assert_eq!(
+        reasons_for(&diagnostics, "sets/twice.toml"),
+        ["lists `two-sum` twice"]
+    );
+    let [unknown] = reasons_for(&diagnostics, "sets/extra.toml")[..] else {
+        panic!("{diagnostics:#?}");
+    };
+    assert!(unknown.contains("unknown field `colour`"), "{unknown}");
+    assert_eq!(
+        reasons_for(&diagnostics, "sets/nested.toml"),
+        ["not a set file; sets/ holds files named <id>.toml"]
+    );
+    assert_eq!(diagnostics.len(), 3, "{diagnostics:#?}");
+
+    let (pack, found) = pack::load_partial(&dir).unwrap();
+    assert_eq!(found, diagnostics);
+    let ids: Vec<&str> = pack.sets.iter().map(|set| set.id.as_str()).collect();
+    assert_eq!(ids, ["good"]);
+    // two-sum, min-stack and encode-and-decode-strings.
+    assert_eq!(pack.problems.len(), 3);
 }

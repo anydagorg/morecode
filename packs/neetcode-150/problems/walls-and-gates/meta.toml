@@ -1,0 +1,15 @@
+title = "Walls and Gates"
+difficulty = "Medium"
+topics = ["Graphs"]
+video = "https://www.youtube.com/watch?v=e69C6xhiSQE"
+
+[signature]
+method = "wallsAndGates"
+returns = "None"
+params = [
+  { name = "rooms", type = "list[list[int]]" },
+]
+
+[checker]
+kind = "in-place"
+arg = "rooms"

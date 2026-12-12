@@ -136,7 +136,9 @@ test("a failing Run shows the case, Keep adds it, and the next Run includes it",
   );
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Case 1: Accepted");
   expect(inConsole().queryByRole("button", { name: "Keep as test case" })).toBeNull();
-});
+  // Three runs and a Keep, each waited for in turn: beside the rest of the UI suite it ran past
+  // Vitest's 5 s default (#198). This is the test's own budget; the checks are unchanged.
+}, 30_000);
 
 test("Submit shows every case, runtime and memory, and the Submissions tab lists it", async () => {
   await open();
@@ -420,4 +422,34 @@ test("says why a problem's own checker refused an answer", async () => {
     stderr: "",
   });
   await settle(() => expect(shown("Why")).toBe("2 is not a queen's column"));
+});
+
+test("names the call that went wrong in a design problem", async () => {
+  const mock = createMockApi();
+  const detail = await (await mock.fetch(new Request("http://mock/api/problems/two-sum"))).json();
+  mock.on("GET /api/problems/{slug}", () =>
+    Response.json({
+      ...detail,
+      design: [{ name: "getMin", returns: "int", params: [] }],
+    }),
+  );
+  const stream = liveStream();
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  await open(mock);
+  await click(button("Run"));
+  await stream.send({
+    event: "case",
+    index: 0,
+    name: "pack:1",
+    verdict: "wrong_answer",
+    time_ns: 1,
+    input: [[["push", -3], ["getMin"]]],
+    expected: [null, -3],
+    output: [null, -2],
+    output_truncated: false,
+    message: "call 2, getMin(): expected -3, got -2",
+    stdout: "",
+    stderr: "",
+  });
+  await settle(() => expect(shown("Why")).toBe("call 2, getMin(): expected -3, got -2"));
 });

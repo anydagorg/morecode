@@ -23,6 +23,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { _electron } from "playwright-core";
 
 const desktop = resolve(import.meta.dirname, "..");
+const { version } = JSON.parse(readFileSync(join(desktop, "package.json"), "utf8"));
 const packaged = process.env.MORECODE_APP;
 const appImage = packaged?.endsWith(".AppImage") ?? false;
 const electron = packaged ?? createRequire(import.meta.url)("electron");
@@ -45,7 +46,8 @@ exec '${real}' "$@"
 `,
   { mode: 0o755 },
 );
-const env = { ...process.env, MORECODE_HOME: home, MORECODE_BIN: binary };
+// Updates are off: nothing here may go online.
+const env = { ...process.env, MORECODE_HOME: home, MORECODE_BIN: binary, MORECODE_UPDATES: "off" };
 const profile = `--user-data-dir=${join(root, "profile")}`;
 const args = packaged
   ? [profile, ...(process.env.MORECODE_APP_ARGS?.split(" ").filter(Boolean) ?? [])]
@@ -88,6 +90,36 @@ async function launch(environment = env) {
   return { app, page, took: Math.round(performance.now() - started) };
 }
 
+/** The page has the shell's bridge and no Node. */
+async function bridged(page) {
+  const seen = await page.evaluate(async () => {
+    const { version, appVersion, updates } = window.morecodeDesktop;
+    const stop = updates.onState(() => {});
+    stop();
+    return {
+      node: [typeof require, typeof process],
+      version,
+      appVersion,
+      stop: typeof stop,
+      state: await updates.state(),
+      settings: await updates.settings(),
+      malformed: await updates.setSettings("nightly").then(
+        () => "answered",
+        () => "refused",
+      ),
+    };
+  });
+  assert.deepEqual(seen.node, ["undefined", "undefined"]);
+  assert.equal(seen.version, 1);
+  assert.equal(seen.appVersion, version);
+  assert.equal(seen.stop, "function");
+  assert.equal(seen.malformed, "refused");
+  assert.deepEqual(seen.settings, { enabled: false, channel: "stable", forcedOff: true });
+  // A checkout has nothing to update. A package may.
+  if (packaged) assert.equal(typeof seen.state.kind, "string");
+  else assert.equal(seen.state.kind, "unsupported");
+}
+
 /** The text of the page laid over the app (the window's only child view), or null. */
 const covering = (app) =>
   app.evaluate(async ({ BrowserWindow }) => {
@@ -112,7 +144,9 @@ async function installed() {
   await until("the window", () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
   );
-  await page.getByText("Two Sum").first().waitFor();
+  // The list is virtual and holds every bundled problem, so Two Sum is found by searching.
+  await page.getByRole("searchbox", { name: "Search problems" }).fill("Two Sum");
+  await page.getByRole("link", { name: "Two Sum", exact: true }).waitFor();
   const server = serverInfo();
   const exe = readlinkSync(`/proc/${server.pid}/exe`);
   assert.match(exe, /\/resources\/morecode$/, "the server is not the package's own");
@@ -157,6 +191,12 @@ async function lifecycle() {
   assert.equal(await health(page), 200);
   assert.equal(await page.evaluate(() => location.origin), "morecode://app");
   assert.equal(await page.evaluate(() => document.cookie), "");
+
+  await bridged(page);
+  await page.reload();
+  await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await bridged(page);
+  console.log("the page has the bridge, before and after a reload, and no Node");
 
   // A body goes through, and a run's events stream back.
   const run = await page.evaluate(async () => {
@@ -209,6 +249,12 @@ async function lifecycle() {
   process.kill(first.pid, "SIGKILL");
   const reconnecting = await until("the reconnect state", () => covering(app));
   assert.match(reconnecting, /Reconnecting/);
+  const onCover = await app.evaluate(({ BrowserWindow }) =>
+    BrowserWindow.getAllWindows()[0].contentView.children[0].webContents.executeJavaScript(
+      "typeof window.morecodeDesktop",
+    ),
+  );
+  assert.equal(onCover, "undefined", "the cover has the bridge");
   await until("the cover to lift", async () => (await covering(app)) === null);
   rmSync(slow);
   assert.notEqual(serverInfo().pid, first.pid);

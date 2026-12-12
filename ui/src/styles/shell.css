@@ -87,8 +87,7 @@ a {
   gap: 2px;
 }
 
-.mc-nav > a,
-.mc-nav > button {
+.mc-nav > a {
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -117,11 +116,6 @@ a {
   color: var(--mc-color-ink);
   background: var(--mc-color-card);
   border-color: var(--mc-color-outline);
-}
-
-.mc-nav > button:disabled {
-  color: var(--mc-color-muted);
-  cursor: default;
 }
 
 .mc-pill {

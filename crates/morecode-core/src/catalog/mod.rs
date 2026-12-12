@@ -1,30 +1,43 @@
 //! The catalog: loads the packs, fills the store's index from them, and lists and reads problems.
 //!
-//! [`Catalog::load`] reads the bundled pack and every user pack. An invalid problem is left out
+//! [`Catalog::load`] reads every bundled pack and every user pack. Of a bundled pack's problems it
+//! reads only what the index needs ([`pack::load_index`]), so that start-up does not grow with the
+//! cases; the user's packs are read in full. A problem found invalid then is left out
 //! and reported in [`Catalog::diagnostics`]; the rest of its pack still loads. A slug is unique
-//! across packs, because the user's progress is kept by slug: the bundled pack wins, then the user
-//! packs in the order of their names. [`Catalog::reload`] reads again the packs whose files
-//! changed. See `docs/architecture/catalog.md`.
+//! across packs, because the user's progress is kept by slug: the first pack to have it wins, in
+//! the order `starter`, the other bundled packs by directory name, the user packs by directory
+//! name. [`Catalog::reload`] reads again the packs whose files changed. Packs may also have wiki
+//! pages ([`Catalog::wiki`], [`Catalog::wiki_page`]), whose slugs are unique across packs in the
+//! same way. See `docs/architecture/catalog.md`.
 
 mod hash;
 mod locations;
+mod roadmap;
 mod scaffold;
+mod sets;
+mod wiki;
 
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use morecode_judge::pack::{self, Case, Checker, Limits, Signature};
+use morecode_judge::pack::{self, Case, Checker, Design, Limits, RoundTrip, Signature};
 
-pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status};
+use hash::Depth;
+
+pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status, WikiSummary};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
+pub use morecode_judge::pack::SetSection;
+pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, Tally, TopicView};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
+pub use sets::PackSet;
 
 use crate::store::{IndexProblem, Store, StoreError};
 
-/// Something in a pack that was left out of the catalog, and why.
+/// Something in a pack that was left out of the catalog, or that names what no pack has, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Diagnostic {
     /// The pack's directory.
@@ -69,7 +82,12 @@ pub struct Example {
 pub struct ProblemDetail {
     /// The list's view of it, with the user's progress.
     pub summary: ProblemSummary,
+    /// The method; a design problem's constructor; a round trip's encoding method.
     pub signature: Signature,
+    /// A design problem's methods, which its cases call after the constructor.
+    pub design: Option<Design>,
+    /// A round trip's decoding method.
+    pub round_trip: Option<RoundTrip>,
     pub checker: Checker,
     pub limits: Limits,
     /// A link, shown with the title and never fetched.
@@ -83,6 +101,26 @@ pub struct ProblemDetail {
     pub starter: String,
     /// The cases `meta.toml` names as examples, or the first three.
     pub examples: Vec<Example>,
+    /// The pack images the statement, hints and article show, by the path as written there.
+    pub images: BTreeMap<String, pack::Image>,
+    /// The wiki pages that explain one of its topics or name it.
+    pub wiki: Vec<WikiSummary>,
+}
+
+/// A wiki page as its screen shows it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WikiDetail {
+    /// The index's view of it.
+    pub summary: WikiSummary,
+    /// The page after its front matter. A link to another page is `wiki:<slug>`.
+    pub markdown: String,
+    /// The problems the page walks through that some pack has, in the order it names them, with
+    /// the user's progress.
+    pub problems: Vec<ProblemSummary>,
+    /// The other pages that link to this one.
+    pub backlinks: Vec<WikiSummary>,
+    /// The pack images the page shows, by the path as written there.
+    pub images: BTreeMap<String, pack::Image>,
 }
 
 /// Why a problem could not be read.
@@ -91,13 +129,30 @@ pub enum CatalogError {
     #[error(transparent)]
     Store(#[from] StoreError),
 
-    /// The problem's files changed after the catalog read them, and it no longer loads.
+    /// No pack and none of the user's sets has this id.
+    #[error("there is no set `{0}`")]
+    UnknownSet(String),
+
+    /// The problem does not load: its files changed after the catalog read them, or something the
+    /// catalog does not read is wrong, as in a bundled problem's cases.
     #[error(
-        "problem `{slug}` in {} no longer loads ({}); reload the catalog",
+        "problem `{slug}` in {} does not load ({})",
         .pack_dir.display(),
         .diagnostics.first().map(ToString::to_string).unwrap_or_default()
     )]
     Unloadable {
+        slug: String,
+        pack_dir: PathBuf,
+        diagnostics: Vec<pack::Diagnostic>,
+    },
+
+    /// The wiki page's file changed after the catalog read it, and it no longer loads.
+    #[error(
+        "wiki page `{slug}` in {} no longer loads ({}); reload the catalog",
+        .pack_dir.display(),
+        .diagnostics.first().map(ToString::to_string).unwrap_or_default()
+    )]
+    UnloadablePage {
         slug: String,
         pack_dir: PathBuf,
         diagnostics: Vec<pack::Diagnostic>,
@@ -112,36 +167,56 @@ struct ReadPack {
     name: String,
     /// The valid problems in the pack's order; `position` is set when they are indexed.
     problems: Vec<IndexProblem>,
+    pages: Vec<wiki::ReadPage>,
+    /// The `wiki:` links of the valid problems.
+    links: Vec<wiki::ProblemLink>,
+    /// The valid sets, with every problem they name, known or not.
+    sets: Vec<pack::ProblemSet>,
+    roadmaps: Vec<pack::RoadmapFile>,
     diagnostics: Vec<pack::Diagnostic>,
 }
 
 impl ReadPack {
-    fn read(dir: PathBuf, hash: u64) -> Self {
-        let (name, problems, diagnostics) = match pack::load_partial(&dir) {
-            Ok((pack, diagnostics)) => {
-                let name = pack.manifest.name;
-                let problems = pack
-                    .problems
-                    .into_iter()
-                    .map(|problem| index_row(&dir, &name, problem))
-                    .collect();
-                (name, problems, diagnostics)
-            }
-            Err(diagnostics) => (String::new(), Vec::new(), diagnostics),
-        };
-        Self {
+    fn read(dir: PathBuf, hash: u64, depth: Depth) -> Self {
+        let mut read = Self {
             dir,
             hash,
-            name,
-            problems,
-            diagnostics,
+            name: String::new(),
+            problems: Vec::new(),
+            pages: Vec::new(),
+            links: Vec::new(),
+            sets: Vec::new(),
+            roadmaps: Vec::new(),
+            diagnostics: Vec::new(),
+        };
+        let loaded = match depth {
+            Depth::Index => pack::load_index(&read.dir),
+            Depth::Full => pack::load_partial(&read.dir)
+                .map(|(pack, diagnostics)| (pack.into_index(), diagnostics)),
+        };
+        match loaded {
+            Ok((pack, diagnostics)) => {
+                read.name = pack.manifest.name;
+                read.links = pack.problems.iter().flat_map(wiki::problem_links).collect();
+                read.problems = pack
+                    .problems
+                    .into_iter()
+                    .map(|problem| index_row(&read.dir, &read.name, problem, depth))
+                    .collect();
+                read.pages = pack.wiki.into_iter().map(Into::into).collect();
+                read.sets = pack.sets;
+                read.roadmaps = pack.roadmaps;
+                read.diagnostics = diagnostics;
+            }
+            Err(diagnostics) => read.diagnostics = diagnostics,
         }
+        read
     }
 }
 
-fn index_row(dir: &Path, pack: &str, problem: pack::Problem) -> IndexProblem {
+fn index_row(dir: &Path, pack: &str, problem: pack::ProblemIndex, depth: Depth) -> IndexProblem {
     IndexProblem {
-        hash: hash::problem_hash(dir, &problem.slug),
+        hash: hash::problem_hash(dir, &problem.slug, depth),
         pack: pack.to_owned(),
         position: 0,
         title: problem.meta.title,
@@ -174,13 +249,19 @@ struct Origin {
     pack: String,
 }
 
-/// The loaded packs. It holds no problem text: [`Catalog::get`] reads that from the pack.
+/// The loaded packs. It holds no problem text or page text: [`Catalog::get`] and
+/// [`Catalog::wiki_page`] read that from the pack.
 #[derive(Debug)]
 pub struct Catalog {
     dirs: PackDirs,
     packs: Vec<ReadPack>,
     /// Every listed slug, and where it comes from.
     slugs: BTreeMap<String, Origin>,
+    wiki: wiki::Wiki,
+    /// The packs' sets, resolved against `slugs`.
+    sets: Vec<PackSet>,
+    /// The listed roadmaps, in the order their packs were loaded.
+    roadmaps: Vec<roadmap::Listed>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -191,6 +272,9 @@ impl Catalog {
             dirs,
             packs: Vec::new(),
             slugs: BTreeMap::new(),
+            wiki: wiki::Wiki::default(),
+            sets: Vec::new(),
+            roadmaps: Vec::new(),
             diagnostics: Vec::new(),
         };
         catalog.reload(store)?;
@@ -205,23 +289,33 @@ impl Catalog {
         let mut known = std::mem::take(&mut self.packs);
         let mut read = Vec::new();
         let mut packs = Vec::new();
-        let user = user_packs(&self.dirs.user, &mut diagnostics);
-        for dir in self.dirs.bundled.iter().cloned().chain(user) {
+        let bundled = match &self.dirs.bundled {
+            Some(dir) => bundled_packs(dir, &mut diagnostics),
+            None => Vec::new(),
+        };
+        let user = pack_dirs(&self.dirs.user, "user", &mut diagnostics);
+        // The bundled packs are checked in full before they ship; the user's are checked here.
+        let bundled = bundled.into_iter().map(|dir| (dir, Depth::Index));
+        let user = user.into_iter().map(|dir| (dir, Depth::Full));
+        for (dir, depth) in bundled.chain(user) {
             // Hashed before it is read: an edit in between shows up at the next reload.
-            let hash = hash::pack_hash(&dir);
+            let hash = hash::pack_hash(&dir, depth);
             let same = known.iter().position(|p| p.dir == dir && p.hash == hash);
             packs.push(match same {
                 Some(at) => known.swap_remove(at),
                 None => {
                     read.push(dir.clone());
-                    ReadPack::read(dir, hash)
+                    ReadPack::read(dir, hash, depth)
                 }
             });
         }
 
+        let starter = self.dirs.bundled.as_ref().map(|d| d.join(BUNDLED_PACK));
         let mut slugs = BTreeMap::new();
         let mut taken_by: BTreeMap<&str, &str> = BTreeMap::new();
         let mut rows = Vec::new();
+        let mut kept = Vec::new();
+        let mut roadmaps = Vec::new();
         for pack in &packs {
             let mut report = |path: PathBuf, reason: String| {
                 diagnostics.push(Diagnostic {
@@ -230,8 +324,8 @@ impl Catalog {
                     reason,
                 });
             };
-            let bundled = self.dirs.bundled.as_ref() == Some(&pack.dir);
-            if !bundled && self.dirs.bundled.is_some() && pack.name == BUNDLED_PACK {
+            let impostor = starter.as_ref().is_some_and(|dir| *dir != pack.dir);
+            if impostor && pack.name == BUNDLED_PACK {
                 report(
                     PathBuf::new(),
                     format!(
@@ -241,9 +335,11 @@ impl Catalog {
                 );
                 continue;
             }
+            kept.push(pack);
             for found in &pack.diagnostics {
                 report(found.path.clone(), found.reason.clone());
             }
+            roadmap::list(&mut roadmaps, &pack.name, &pack.roadmaps, &mut report);
             for (position, problem) in (0..).zip(&pack.problems) {
                 if let Some(owner) = taken_by.get(problem.slug.as_str()) {
                     report(
@@ -269,13 +365,46 @@ impl Catalog {
         }
         // The order `Store::problems` reads them back in.
         rows.sort_by(|a, b| (&a.pack, a.position, &a.slug).cmp(&(&b.pack, b.position, &b.slug)));
-        let index_written = store.problems()? != rows;
+        let mut index_written = store.problems()? != rows;
         if index_written {
             store.replace_index(&rows)?;
         }
+        // References are resolved now that every pack has said what it has.
+        let sources: Vec<wiki::Source<'_>> = kept
+            .iter()
+            .map(|pack| wiki::Source {
+                dir: &pack.dir,
+                pack: &pack.name,
+                pages: &pack.pages,
+                links: &pack.links,
+            })
+            .collect();
+        let (wiki, found) = wiki::Wiki::gather(&sources, &slugs);
+        diagnostics.extend(found);
+        // Pack by pack, as they were loaded; what is not about one pack comes first.
+        diagnostics.sort_by_key(|found| packs.iter().position(|pack| pack.dir == found.pack_dir));
+        // After the sort: what is wrong with the sets comes last.
+        let sets = sets::resolve(
+            kept.into_iter().map(|pack| sets::Source {
+                dir: &pack.dir,
+                pack: &pack.name,
+                sets: &pack.sets,
+            }),
+            |slug| slugs.contains_key(slug),
+            &mut diagnostics,
+        );
+        let pages = wiki.summaries();
+        if store.search_wiki(None)? != pages {
+            store.replace_wiki_index(&pages)?;
+            index_written = true;
+        }
 
+        drop(sources);
         self.packs = packs;
         self.slugs = slugs;
+        self.wiki = wiki;
+        self.sets = sets;
+        self.roadmaps = roadmaps;
         self.diagnostics = diagnostics;
         Ok(Reload {
             read,
@@ -283,7 +412,8 @@ impl Catalog {
         })
     }
 
-    /// Everything the last load left out, pack by pack in the order they were loaded.
+    /// Everything the last load left out: pack by pack in the order they were loaded, then what
+    /// was wrong with their sets.
     pub fn diagnostics(&self) -> &[Diagnostic] {
         &self.diagnostics
     }
@@ -313,13 +443,81 @@ impl Catalog {
         self.slugs.is_empty()
     }
 
-    /// The problems that pass `query`, with the user's progress on each.
+    /// The sets the packs ship, in the order their packs loaded, then by id.
+    pub fn pack_sets(&self) -> &[PackSet] {
+        &self.sets
+    }
+
+    /// The pack's set `id`; `None` when no pack has it.
+    pub fn pack_set(&self, id: &str) -> Option<&PackSet> {
+        self.sets.iter().find(|set| set.id == id)
+    }
+
+    /// The problems that pass `query`, with the user's progress on each. A `set` filter names a
+    /// pack's set or one of the user's.
     pub fn search(
         &self,
         store: &Store,
         query: &SearchQuery,
-    ) -> Result<Vec<ProblemSummary>, StoreError> {
-        store.search_problems(query)
+    ) -> Result<Vec<ProblemSummary>, CatalogError> {
+        let within = match &query.set {
+            Some(id) => Some(
+                crate::sets::slugs(self, store, id)?
+                    .ok_or_else(|| CatalogError::UnknownSet(id.clone()))?,
+            ),
+            None => None,
+        };
+        Ok(store.search_problems(query, within.as_deref())?)
+    }
+
+    /// The wiki pages whose name passes `text`, by the rules of [`SearchQuery::text`], in the
+    /// order of their titles.
+    pub fn wiki(&self, store: &Store, text: Option<&str>) -> Result<Vec<WikiSummary>, StoreError> {
+        store.search_wiki(text)
+    }
+
+    /// The wiki page `slug`, read from its file now, with its problems and the pages that link to
+    /// it; `None` when no pack has it.
+    pub fn wiki_page(&self, store: &Store, slug: &str) -> Result<Option<WikiDetail>, CatalogError> {
+        let Some(listed) = self.wiki.page(slug) else {
+            return Ok(None);
+        };
+        let page = pack::load_wiki_page(&listed.dir, slug).map_err(|diagnostics| {
+            CatalogError::UnloadablePage {
+                slug: slug.to_owned(),
+                pack_dir: listed.dir.clone(),
+                diagnostics,
+            }
+        })?;
+        let mut found: BTreeMap<String, ProblemSummary> = if page.problems.is_empty() {
+            BTreeMap::new()
+        } else {
+            store
+                .search_problems(&SearchQuery::default(), None)?
+                .into_iter()
+                .map(|problem| (problem.slug.clone(), problem))
+                .collect()
+        };
+        let images = images(
+            &listed.dir.join(pack::WIKI_DIR),
+            std::iter::once(&page.body),
+        );
+        Ok(Some(WikiDetail {
+            summary: WikiSummary {
+                slug: page.slug,
+                pack: listed.summary.pack.clone(),
+                title: page.title,
+                topics: page.topics,
+            },
+            markdown: page.body,
+            problems: page
+                .problems
+                .iter()
+                .filter_map(|slug| found.remove(slug))
+                .collect(),
+            backlinks: self.wiki.linking_to(slug),
+            images,
+        }))
     }
 
     /// Everything the pack holds about `slug`, read from its files now; `None` when no pack has
@@ -352,18 +550,28 @@ impl Catalog {
                 case: problem.cases[number as usize - 1].clone(),
             })
             .collect();
+        let images = images(
+            &origin.dir.join(pack::PROBLEMS_DIR).join(slug),
+            std::iter::once(&problem.statement)
+                .chain(&problem.hints)
+                .chain([&problem.solution]),
+        );
+        let topics = sorted(problem.meta.topics);
+        let wiki = self.wiki.about(&problem.slug, &topics);
         Ok(Some(ProblemDetail {
             summary: ProblemSummary {
                 slug: problem.slug,
                 pack: origin.pack.clone(),
                 title: problem.meta.title,
                 difficulty: difficulty(problem.meta.difficulty),
-                topics: sorted(problem.meta.topics),
+                topics,
                 status: progress.as_ref().map_or(Status::Todo, |p| p.status),
                 starred: progress.as_ref().is_some_and(|p| p.starred),
                 best_runtime_ns,
             },
             signature: problem.meta.signature,
+            design: problem.meta.design,
+            round_trip: problem.meta.round_trip,
             checker: problem.meta.checker,
             limits: problem.meta.limits,
             video: problem.meta.video,
@@ -372,8 +580,26 @@ impl Catalog {
             solution: problem.solution,
             starter: problem.starter,
             examples,
+            images,
+            wiki,
         }))
     }
+}
+
+/// The images `texts` show from `dir`, by the path as written there.
+fn images<'a>(
+    dir: &Path,
+    texts: impl IntoIterator<Item = &'a String>,
+) -> BTreeMap<String, pack::Image> {
+    texts
+        .into_iter()
+        .flat_map(|text| pack::image_references(text))
+        // The loader checked each one; one deleted since then shows as its alternative text.
+        .filter_map(|path| {
+            let image = pack::read_image(dir, &path).ok()?;
+            Some((path, image))
+        })
+        .collect()
 }
 
 fn read_problem(origin: &Origin, slug: &str) -> Result<pack::Problem, CatalogError> {
@@ -384,9 +610,18 @@ fn read_problem(origin: &Origin, slug: &str) -> Result<pack::Problem, CatalogErr
     })
 }
 
-/// The directories under `user`, by name, leaving out hidden entries and plain files.
-fn user_packs(user: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
-    let listed = fs::read_dir(user).and_then(|entries| {
+/// The packs under `bundled`: `starter` first, then the others by directory name.
+fn bundled_packs(bundled: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
+    let mut dirs = pack_dirs(bundled, "bundled", diagnostics);
+    // A stable sort, so the others stay in the order of their names.
+    dirs.sort_by_key(|dir| dir.file_name() != Some(OsStr::new(BUNDLED_PACK)));
+    dirs
+}
+
+/// The directories under `parent`, by name, leaving out hidden entries and plain files. `kind`
+/// names the packs in the diagnostic for a `parent` that cannot be listed.
+fn pack_dirs(parent: &Path, kind: &str, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
+    let listed = fs::read_dir(parent).and_then(|entries| {
         entries
             .map(|entry| entry.map(|entry| entry.file_name()))
             .collect::<io::Result<Vec<_>>>()
@@ -396,9 +631,9 @@ fn user_packs(user: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
         Err(error) => {
             if error.kind() != io::ErrorKind::NotFound {
                 diagnostics.push(Diagnostic {
-                    pack_dir: user.to_owned(),
+                    pack_dir: parent.to_owned(),
                     path: PathBuf::new(),
-                    reason: format!("cannot read the user packs: {error}"),
+                    reason: format!("cannot read the {kind} packs: {error}"),
                 });
             }
             return Vec::new();
@@ -408,7 +643,7 @@ fn user_packs(user: &Path, diagnostics: &mut Vec<Diagnostic>) -> Vec<PathBuf> {
     names.sort();
     names
         .into_iter()
-        .map(|name| user.join(name))
+        .map(|name| parent.join(name))
         .filter(|dir| dir.is_dir())
         .collect()
 }

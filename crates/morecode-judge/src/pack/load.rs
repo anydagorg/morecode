@@ -7,12 +7,16 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use super::case::Case;
+use super::image::{image_references, locate_image};
 use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
+use super::roadmap::{RoadmapFile, load_roadmaps};
+use super::set::ProblemSet;
 use super::statement::{defines_expected, defines_method, parse_hints, statement_errors};
+use super::wiki::{WikiPage, load_wiki};
 use super::{
-    CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SOLUTION_FILE,
-    STARTER_FILE, STATEMENT_FILE, TESTS_DIR,
+    CHECK_FILE, HINTS_FILE, META_FILE, PACK_FILE, PROBLEMS_DIR, REFERENCE_FILE, SETS_DIR,
+    SOLUTION_FILE, STARTER_FILE, STATEMENT_FILE, TESTS_DIR,
 };
 
 /// One thing wrong with a pack: where, and why.
@@ -31,14 +35,22 @@ impl fmt::Display for Diagnostic {
     }
 }
 
-/// A valid pack, read in full.
+/// A valid pack: with every problem read in full ([`load`]), or as far as a list of them needs
+/// ([`load_index`]).
 #[derive(Debug, Clone, PartialEq)]
-pub struct Pack {
+pub struct Pack<P = Problem> {
     /// `pack.toml`.
     pub manifest: Manifest,
     /// Every problem, in the pack's display order: those listed in `pack.toml`'s `problems`, in
     /// that order, then the rest sorted by slug.
-    pub problems: Vec<Problem>,
+    pub problems: Vec<P>,
+    /// Every valid page of `wiki/`, by slug; empty without the directory.
+    pub wiki: Vec<WikiPage>,
+    /// The valid sets of `sets/`, by id. What they name is not checked: it may be in another
+    /// pack.
+    pub sets: Vec<ProblemSet>,
+    /// The topic graphs of `roadmaps/`, by id.
+    pub roadmaps: Vec<RoadmapFile>,
 }
 
 /// A valid problem, read in full.
@@ -66,6 +78,45 @@ pub struct Problem {
     /// the `custom` checker, `expected` is as written.
     pub cases: Vec<Case>,
 }
+
+/// What a list of problems needs of one: its `meta.toml` and Markdown, without its code, checker,
+/// images or cases.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ProblemIndex {
+    /// The directory name under `problems/`.
+    pub slug: String,
+    /// `meta.toml`.
+    pub meta: Meta,
+    /// `problem.md`.
+    pub statement: String,
+    /// `hints.md`, one entry per `## Hint N`, trimmed.
+    pub hints: Vec<String>,
+    /// `solution.md`.
+    pub solution: String,
+}
+
+impl Pack {
+    /// The pack as [`load_index`] gives it.
+    pub fn into_index(self) -> Pack<ProblemIndex> {
+        let index = |problem: Problem| ProblemIndex {
+            slug: problem.slug,
+            meta: problem.meta,
+            statement: problem.statement,
+            hints: problem.hints,
+            solution: problem.solution,
+        };
+        Pack {
+            manifest: self.manifest,
+            problems: self.problems.into_iter().map(index).collect(),
+            wiki: self.wiki,
+            sets: self.sets,
+            roadmaps: self.roadmaps,
+        }
+    }
+}
+
+/// The files of a problem that [`load_index`] reads.
+pub const INDEX_FILES: [&str; 4] = [META_FILE, STATEMENT_FILE, HINTS_FILE, SOLUTION_FILE];
 
 impl Problem {
     /// The numbers of the cases shown as examples: `meta.examples`, or the first three.
@@ -107,13 +158,46 @@ pub fn load(dir: &Path) -> Result<Pack, Vec<Diagnostic>> {
     }
 }
 
-/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, and the
-/// [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no diagnostics is
+/// Reads as much of the pack in `dir` as is valid: the pack with every valid problem, wiki page
+/// and set, and the [`Diagnostic`]s of everything left out or wrong, sorted by path. A pack with no
+/// diagnostics is
 /// exactly what [`load`] returns.
 ///
 /// Fails, with every diagnostic, when there is no usable pack at all: `pack.toml` is missing or
 /// wrong, or `problems/` cannot be read.
 pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnostic>> {
+    read_pack(dir, Loader::problem)
+}
+
+/// [`load_partial`] reading of each problem only its [`INDEX_FILES`], so that its time does not
+/// grow with the cases. Only what is in those files is checked: a problem whose code, checker,
+/// images or cases are wrong is listed all the same, and [`load_problem`] refuses it.
+pub fn load_index(dir: &Path) -> Result<(Pack<ProblemIndex>, Vec<Diagnostic>), Vec<Diagnostic>> {
+    read_pack(dir, Loader::index)
+}
+
+/// A problem as one of the loaders reads it.
+trait Slugged {
+    fn slug(&self) -> &str;
+}
+
+impl Slugged for Problem {
+    fn slug(&self) -> &str {
+        &self.slug
+    }
+}
+
+impl Slugged for ProblemIndex {
+    fn slug(&self) -> &str {
+        &self.slug
+    }
+}
+
+/// Reads the pack in `dir`, each problem with `problem`.
+fn read_pack<'a, P: Slugged>(
+    dir: &'a Path,
+    problem: fn(&mut Loader<'a>, &Path, String) -> Option<P>,
+) -> Result<(Pack<P>, Vec<Diagnostic>), Vec<Diagnostic>> {
     let mut loader = Loader {
         root: dir,
         diagnostics: Vec::new(),
@@ -121,11 +205,15 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     let manifest = loader.manifest();
     // Whatever is wrong with `pack.toml` makes the whole pack unusable.
     let manifest_is_sound = loader.diagnostics.is_empty();
-    let found = loader.problems();
+    let found = loader.problems(problem);
     if let (Some(manifest), Some((slugs, _))) = (&manifest, &found) {
         loader.order(manifest, slugs);
     }
+    let sets = loader.sets();
     let mut diagnostics = loader.diagnostics;
+    let (wiki, wrong_pages) = load_wiki(dir);
+    diagnostics.extend(wrong_pages);
+    let roadmaps = load_roadmaps(dir, &mut diagnostics);
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
     else {
@@ -134,15 +222,22 @@ pub fn load_partial(dir: &Path) -> Result<(Pack, Vec<Diagnostic>), Vec<Diagnosti
     let rank = |slug: &str| manifest.problems.iter().position(|s| s == slug);
     problems.sort_by(|a, b| {
         // Listed problems first, in their listed order; then the rest by slug.
-        let (ra, rb) = (rank(&a.slug), rank(&b.slug));
+        let (ra, rb) = (rank(a.slug()), rank(b.slug()));
         match (ra, rb) {
             (Some(x), Some(y)) => x.cmp(&y),
             (Some(_), None) => std::cmp::Ordering::Less,
             (None, Some(_)) => std::cmp::Ordering::Greater,
-            (None, None) => a.slug.cmp(&b.slug),
+            (None, None) => a.slug().cmp(b.slug()),
         }
     });
-    Ok((Pack { manifest, problems }, diagnostics))
+    let pack = Pack {
+        manifest,
+        problems,
+        wiki,
+        sets,
+        roadmaps,
+    };
+    Ok((pack, diagnostics))
 }
 
 /// Reads and validates one problem of the pack in `dir`, `problems/<slug>/`, without reading the
@@ -168,6 +263,14 @@ pub fn load_problem(dir: &Path, slug: &str) -> Result<Problem, Vec<Diagnostic>> 
 struct Loader<'a> {
     root: &'a Path,
     diagnostics: Vec<Diagnostic>,
+}
+
+/// A problem's [`INDEX_FILES`], each `None` when it is missing or cannot be parsed.
+struct Texts {
+    meta: Option<Meta>,
+    statement: Option<String>,
+    hints: Option<Vec<String>>,
+    solution: Option<String>,
 }
 
 impl Loader<'_> {
@@ -237,7 +340,7 @@ impl Loader<'_> {
         let manifest = match Manifest::parse(&text) {
             Ok(manifest) => manifest,
             Err(e) => {
-                self.report(path, toml_reason(&text, &e));
+                self.report(path, toml_reason(&text, &e, 0));
                 return None;
             }
         };
@@ -275,9 +378,49 @@ impl Loader<'_> {
         }
     }
 
-    /// Reads `problems/`: the names of its problem directories (valid or not), and every valid
-    /// problem. `None` when it cannot be read.
-    fn problems(&mut self) -> Option<(BTreeSet<String>, Vec<Problem>)> {
+    /// Reads `sets/`, which a pack need not have: every valid set, by id.
+    fn sets(&mut self) -> Vec<ProblemSet> {
+        let dir = Path::new(SETS_DIR);
+        if !self.root.join(dir).exists() {
+            return Vec::new();
+        }
+        let mut sets = Vec::new();
+        for name in self.list(dir).unwrap_or_default() {
+            let path = dir.join(&name);
+            let Some(id) = name
+                .strip_suffix(".toml")
+                .filter(|_| self.root.join(&path).is_file())
+            else {
+                self.report(&path, "not a set file; sets/ holds files named <id>.toml");
+                continue;
+            };
+            let Some(text) = self.read(&path) else {
+                continue;
+            };
+            let set = match ProblemSet::parse(id, &text) {
+                Ok(set) => set,
+                Err(e) => {
+                    self.report(&path, toml_reason(&text, &e, 0));
+                    continue;
+                }
+            };
+            let errors = set.errors();
+            if errors.is_empty() {
+                sets.push(set);
+            }
+            for reason in errors {
+                self.report(&path, reason);
+            }
+        }
+        sets
+    }
+
+    /// Reads `problems/`: the names of its problem directories (valid or not), and every problem
+    /// that `problem` finds valid. `None` when it cannot be read.
+    fn problems<P>(
+        &mut self,
+        problem: fn(&mut Self, &Path, String) -> Option<P>,
+    ) -> Option<(BTreeSet<String>, Vec<P>)> {
         let dir = Path::new(PROBLEMS_DIR);
         let names = self.list(dir)?;
         if names.is_empty() {
@@ -299,22 +442,21 @@ impl Loader<'_> {
                 );
             } else {
                 slugs.insert(name.clone());
-                problems.extend(self.problem(&path, name));
+                problems.extend(problem(self, &path, name));
             }
         }
         Some((slugs, problems))
     }
 
-    fn problem(&mut self, dir: &Path, slug: String) -> Option<Problem> {
-        let before = self.diagnostics.len();
-
+    /// Reads and checks the [`INDEX_FILES`] of the problem in `dir`, but not their images.
+    fn texts(&mut self, dir: &Path) -> Texts {
         let meta_path = dir.join(META_FILE);
         let meta = self
             .read(&meta_path)
             .and_then(|text| match Meta::parse(&text) {
                 Ok(meta) => Some(meta),
                 Err(e) => {
-                    self.report(&meta_path, toml_reason(&text, &e));
+                    self.report(&meta_path, toml_reason(&text, &e, 0));
                     None
                 }
             });
@@ -351,14 +493,70 @@ impl Loader<'_> {
             self.report(&solution_path, "is empty");
         }
 
+        Texts {
+            meta,
+            statement,
+            hints,
+            solution,
+        }
+    }
+
+    fn index(&mut self, dir: &Path, slug: String) -> Option<ProblemIndex> {
+        let before = self.diagnostics.len();
+        let texts = self.texts(dir);
+        if self.diagnostics.len() > before {
+            return None;
+        }
+        Some(ProblemIndex {
+            slug,
+            meta: texts.meta?,
+            statement: texts.statement?,
+            hints: texts.hints?,
+            solution: texts.solution?,
+        })
+    }
+
+    fn problem(&mut self, dir: &Path, slug: String) -> Option<Problem> {
+        let before = self.diagnostics.len();
+        let Texts {
+            meta,
+            statement,
+            hints,
+            solution,
+        } = self.texts(dir);
+        let meta_path = dir.join(META_FILE);
+        let statement_path = dir.join(STATEMENT_FILE);
+        let hints_path = dir.join(HINTS_FILE);
+        let solution_path = dir.join(SOLUTION_FILE);
+
+        self.images(dir, &statement_path, statement.as_deref());
+        self.images(dir, &hints_path, hints.iter().flatten().map(String::as_str));
+        self.images(dir, &solution_path, solution.as_deref());
+
         let python = |loader: &mut Self, file: &str| {
             let path = dir.join(file);
             let source = loader.read(&path)?;
-            if let Some(meta) = &meta
-                && let Err(reason) =
-                    defines_method(&source, &meta.signature.class, &meta.signature.method)
-            {
-                loader.report(&path, reason);
+            if let Some(meta) = &meta {
+                let class = &meta.signature.class;
+                // A design problem's methods and a round trip's decoding method too.
+                let methods = std::iter::once(&meta.signature.method)
+                    .chain(
+                        meta.design
+                            .iter()
+                            .flat_map(|d| d.methods.iter().map(|m| &m.name)),
+                    )
+                    .chain(meta.round_trip.iter().map(|r| &r.decode));
+                let mut reasons: Vec<String> = Vec::new();
+                for method in methods {
+                    if let Err(reason) = defines_method(&source, class, method)
+                        && !reasons.contains(&reason)
+                    {
+                        reasons.push(reason);
+                    }
+                }
+                for reason in reasons {
+                    loader.report(&path, reason);
+                }
             }
             Some(source)
         };
@@ -412,6 +610,17 @@ impl Loader<'_> {
             check,
             cases: cases?,
         })
+    }
+
+    /// Reports every image of `file`'s Markdown that the problem in `dir` cannot show. `texts` are
+    /// the pieces of the file that are rendered each on its own.
+    fn images<'t>(&mut self, dir: &Path, file: &Path, texts: impl IntoIterator<Item = &'t str>) {
+        let references: BTreeSet<String> = texts.into_iter().flat_map(image_references).collect();
+        for reference in references {
+            if let Err(reason) = locate_image(&self.root.join(dir), &reference) {
+                self.report(file, format!("image `{reference}`: {reason}"));
+            }
+        }
     }
 
     /// Reads `tests/`: `001.json`, `002.json`, … numbered from 1 without gaps.
@@ -506,13 +715,14 @@ impl Loader<'_> {
     }
 }
 
-/// A TOML error as one line: `line L, column C: message`.
-fn toml_reason(text: &str, error: &toml::de::Error) -> String {
+/// A TOML error as one line: `line L, column C: message`. `skipped` is how many lines of the file
+/// come before `text`.
+pub(super) fn toml_reason(text: &str, error: &toml::de::Error, skipped: usize) -> String {
     let message = error.message().trim();
     match error.span() {
         Some(span) => {
             let before = &text[..span.start.min(text.len())];
-            let line = before.matches('\n').count() + 1;
+            let line = before.matches('\n').count() + 1 + skipped;
             let column = before.rsplit('\n').next().map_or(0, |l| l.chars().count()) + 1;
             format!("line {line}, column {column}: {message}")
         }

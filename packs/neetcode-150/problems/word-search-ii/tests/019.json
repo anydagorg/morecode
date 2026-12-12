@@ -1,0 +1,1 @@
+{"args": [[["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]], ["abc", "bfg", "cfi", "adh", "beh", "cei", "aeg"]], "expected": ["abc", "beh", "cfi"]}

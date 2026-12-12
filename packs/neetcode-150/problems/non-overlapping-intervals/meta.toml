@@ -1,0 +1,11 @@
+title = "Non-overlapping Intervals"
+difficulty = "Medium"
+topics = ["Intervals"]
+video = "https://www.youtube.com/watch?v=nONCGxWoUfM"
+
+[signature]
+method = "eraseOverlapIntervals"
+returns = "int"
+params = [
+  { name = "intervals", type = "list[list[int]]" },
+]

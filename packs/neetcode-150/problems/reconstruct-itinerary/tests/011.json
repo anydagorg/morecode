@@ -1,0 +1,1 @@
+{"args": [[["JFK", "MUC"], ["MUC", "LHR"], ["LHR", "SFO"], ["SFO", "SJC"]]], "expected": ["JFK", "MUC", "LHR", "SFO", "SJC"]}

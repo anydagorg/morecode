@@ -1,0 +1,11 @@
+title = "Partition Labels"
+difficulty = "Medium"
+topics = ["Greedy"]
+video = "https://www.youtube.com/watch?v=B7m8UmZE-vw"
+
+[signature]
+method = "partitionLabels"
+returns = "list[int]"
+params = [
+  { name = "s", type = "str" },
+]

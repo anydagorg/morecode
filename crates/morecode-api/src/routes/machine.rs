@@ -8,11 +8,11 @@ use axum::extract::State;
 use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::stream::{self, Stream};
 use morecode_judge::sandbox::Level;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::calibration::{self, CalibrationEvent, MachineCalibration};
-use crate::error::{ApiError, Failures};
+use crate::calibration::{self, CalibrationEvent, MachineCalibration, References};
+use crate::error::{ApiError, ApiJson, Failures};
 use crate::state::AppState;
 
 #[derive(Serialize, ToSchema)]
@@ -116,9 +116,18 @@ pub(crate) async fn get_machine(State(state): State<AppState>) -> Result<Json<Ma
     }))
 }
 
+/// What a calibration is asked to do; the whole body may be left out.
+#[derive(Default, Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct CalibrationRequest {
+    #[serde(default)]
+    references: References,
+}
+
 #[utoipa::path(
     post, path = "/api/machine/calibration", operation_id = "calibrateMachine", tag = "machine",
     summary = "Measure the machine's speed again: server-sent events, ending with `finished`",
+    request_body = Option<CalibrationRequest>,
     responses(
         (status = 200, description = "Each event's data is a `CalibrationEvent`",
          body = CalibrationEvent, content_type = "text/event-stream"),
@@ -127,8 +136,12 @@ pub(crate) async fn get_machine(State(state): State<AppState>) -> Result<Json<Ma
 )]
 pub(crate) async fn calibrate(
     State(state): State<AppState>,
+    request: Option<ApiJson<CalibrationRequest>>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError> {
-    let events = state.blocking(calibration::start).await?;
+    let ApiJson(request) = request.unwrap_or_else(|| ApiJson(CalibrationRequest::default()));
+    let events = state
+        .blocking(move |app| calibration::start(app, request.references))
+        .await?;
     // The state now, then each change. A reader slower than the steps skips to the newest.
     let stream = stream::unfold(Some((events, true)), |following| async move {
         let (mut events, first) = following?;

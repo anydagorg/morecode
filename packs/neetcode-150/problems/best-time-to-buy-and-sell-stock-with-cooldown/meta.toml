@@ -1,0 +1,11 @@
+title = "Best Time to Buy and Sell Stock with Cooldown"
+difficulty = "Medium"
+topics = ["2-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=I7j0F7AHpb8"
+
+[signature]
+method = "maxProfit"
+returns = "int"
+params = [
+  { name = "prices", type = "list[int]" },
+]

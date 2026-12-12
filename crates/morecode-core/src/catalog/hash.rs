@@ -1,12 +1,26 @@
 //! A pack's content hash, to tell whether it changed since it was last read.
 //!
-//! FNV-1a: it detects edits, it does not defend against anyone. It covers what the loader reads,
-//! `pack.toml` and everything under `problems/`; hidden entries are not part of a pack.
+//! FNV-1a: it detects edits, it does not defend against anyone. It covers what the loader reads:
+//! `pack.toml`, `problems/`, `wiki/`, `sets/` and `roadmaps/`; hidden entries are not part of a
+//! pack. Of `problems/` that is every file, or, for a pack read as an index only ([`Depth`]), the
+//! names there and each one's [`INDEX_FILES`], so that the cases are not read.
 
+use std::ffi::OsString;
 use std::fs;
 use std::path::Path;
 
-use morecode_judge::pack::{PACK_FILE, PROBLEMS_DIR};
+use morecode_judge::pack::{
+    INDEX_FILES, PACK_FILE, PROBLEMS_DIR, ROADMAPS_DIR, SETS_DIR, WIKI_DIR,
+};
+
+/// How much of a pack's problems is read when it is loaded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Depth {
+    /// What the index needs; the rest of a problem is read when it is used.
+    Index,
+    /// Everything, so that everything wrong with the pack is reported.
+    Full,
+}
 
 /// Deeper than any pack goes; stops a symbolic link that points at its own parent.
 const MAX_DEPTH: u32 = 8;
@@ -41,23 +55,44 @@ impl Fnv {
         }
     }
 
+    /// The [`INDEX_FILES`] of the problem directory `path`.
+    fn index_files(&mut self, path: &Path) {
+        if !path.is_dir() {
+            return self.file(path);
+        }
+        self.field(b"directory");
+        for name in INDEX_FILES {
+            self.file(&path.join(name));
+        }
+    }
+
+    /// A directory's names and, of each, what a load of `depth` reads.
+    fn problems(&mut self, path: &Path, depth: Depth) {
+        if depth == Depth::Full {
+            return self.tree(path, 0);
+        }
+        let Some(names) = names(path) else {
+            return self.file(path);
+        };
+        self.field(b"directory");
+        for name in names {
+            self.field(name.as_encoded_bytes());
+            self.index_files(&path.join(&name));
+        }
+    }
+
     /// A file's contents, or a directory's names and what is in them.
     fn tree(&mut self, path: &Path, depth: u32) {
         if !path.is_dir() {
             return self.file(path);
         }
         self.field(b"directory");
-        let Ok(entries) = fs::read_dir(path) else {
+        let Some(names) = names(path) else {
             return self.field(b"unreadable");
         };
         if depth >= MAX_DEPTH {
             return self.field(b"too deep");
         }
-        let mut names: Vec<_> = entries
-            .filter_map(|entry| entry.ok().map(|entry| entry.file_name()))
-            .filter(|name| !name.as_encoded_bytes().starts_with(b"."))
-            .collect();
-        names.sort();
         for name in names {
             self.field(name.as_encoded_bytes());
             self.tree(&path.join(&name), depth + 1);
@@ -65,17 +100,36 @@ impl Fnv {
     }
 }
 
-/// The hash of the pack in `dir`.
-pub(super) fn pack_hash(dir: &Path) -> u64 {
+/// The names in the directory `path`, sorted, leaving out hidden entries; `None` when it cannot
+/// be listed.
+fn names(path: &Path) -> Option<Vec<OsString>> {
+    let mut names: Vec<_> = fs::read_dir(path)
+        .ok()?
+        .filter_map(|entry| entry.ok().map(|entry| entry.file_name()))
+        .filter(|name| !name.as_encoded_bytes().starts_with(b"."))
+        .collect();
+    names.sort();
+    Some(names)
+}
+
+/// The hash of what a load of `depth` reads of the pack in `dir`.
+pub(super) fn pack_hash(dir: &Path, depth: Depth) -> u64 {
     let mut hash = Fnv::new();
     hash.file(&dir.join(PACK_FILE));
-    hash.tree(&dir.join(PROBLEMS_DIR), 0);
+    hash.problems(&dir.join(PROBLEMS_DIR), depth);
+    hash.tree(&dir.join(WIKI_DIR), 0);
+    hash.tree(&dir.join(SETS_DIR), 0);
+    hash.tree(&dir.join(ROADMAPS_DIR), 0);
     hash.0
 }
 
-/// The hash of one problem's files, as the index stores it.
-pub(super) fn problem_hash(dir: &Path, slug: &str) -> String {
+/// The hash of what a load of `depth` reads of one problem, as the index stores it.
+pub(super) fn problem_hash(dir: &Path, slug: &str, depth: Depth) -> String {
     let mut hash = Fnv::new();
-    hash.tree(&dir.join(PROBLEMS_DIR).join(slug), 0);
+    let problem = dir.join(PROBLEMS_DIR).join(slug);
+    match depth {
+        Depth::Index => hash.index_files(&problem),
+        Depth::Full => hash.tree(&problem, 0),
+    }
     format!("{:016x}", hash.0)
 }
