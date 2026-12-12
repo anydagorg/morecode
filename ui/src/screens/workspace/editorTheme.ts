@@ -8,7 +8,8 @@ const looks = EditorView.theme({
     height: "100%",
     backgroundColor: "var(--mc-color-card)",
     color: "var(--mc-color-ink)",
-    fontSize: "var(--mc-ui-text-md)",
+    // Set on the editor's place by CodeEditor: the app's text size does not change the code.
+    fontSize: "var(--ws-code)",
   },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": { fontFamily: "var(--mc-font-mono)", lineHeight: "1.7" },

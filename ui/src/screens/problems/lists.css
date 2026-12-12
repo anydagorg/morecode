@@ -7,7 +7,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: var(--mc-ui-space-1);
-  width: 280px;
+  width: calc(280px * var(--mc-text-scale));
   max-height: 45vh;
   overflow: auto;
   padding: var(--mc-ui-space-2);
@@ -55,8 +55,8 @@
 }
 
 .mc-popover-new .lucide {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
 }
 
 .mc-list-form {
@@ -98,7 +98,7 @@
 }
 
 .mc-set progress {
-  width: 120px;
+  width: calc(120px * var(--mc-text-scale));
   height: 6px;
   overflow: hidden;
   appearance: none;
@@ -130,8 +130,8 @@
 }
 
 .mc-set-action .lucide {
-  width: 14px;
-  height: 14px;
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
 }
 
 .mc-set-danger {
@@ -185,8 +185,8 @@
 }
 
 .mc-icon-button .lucide {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
 }
 
 .mc-icon-button[aria-disabled="true"] {

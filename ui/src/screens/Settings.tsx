@@ -8,6 +8,7 @@ import { useLoad } from "../shell/useLoad";
 import { useTheme } from "../theme/ThemeProvider";
 import { SYSTEM, themes } from "../theme/themes";
 import { Speed } from "./settings/Speed";
+import { TextSize } from "./settings/TextSize";
 import { Updates } from "./settings/Updates";
 import "./Settings.css";
 
@@ -151,6 +152,8 @@ function Loaded({ initial }: { initial: Data }) {
         </fieldset>
         {themeError && <Refusal message={themeError} />}
       </section>
+
+      <TextSize />
 
       <Limits
         key={`${settings.workers}/${settings.memory_budget_mb}`}

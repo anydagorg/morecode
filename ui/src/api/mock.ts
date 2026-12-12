@@ -657,6 +657,19 @@ function updateSettings(
     if (update.theme != null && !["system", "paper", "paper-dark"].includes(update.theme)) {
       return refuse(422, "invalid_theme", `There is no theme called ${update.theme}.`);
     }
+    const { code_size_px, app_text_percent } = update;
+    if (code_size_px != null && (code_size_px < 10 || code_size_px > 28)) {
+      return refuse(422, "invalid_code_size_px", "code_size_px must be from 10 to 28");
+    }
+    if (app_text_percent != null && ![90, 100, 110, 125, 150].includes(app_text_percent)) {
+      return refuse(
+        422,
+        "invalid_app_text_percent",
+        "app_text_percent must be 90, 100, 110, 125 or 150",
+      );
+    }
+    if (code_size_px != null) data.settings.code_size_px = code_size_px;
+    if (app_text_percent != null) data.settings.app_text_percent = app_text_percent;
     if (update.workers != null) data.settings.workers = update.workers;
     if (budget != null) data.settings.memory_budget_mb = budget;
     if (update.theme != null) data.settings.theme = update.theme;
@@ -685,7 +698,13 @@ export function createMockApi() {
     wiki: wikiPages(),
     /** The packs' sets, then the user's, oldest first. */
     sets: sets(),
-    settings: { theme: "system", workers: 4, memory_budget_mb: 2048 } as Schemas["Settings"],
+    settings: {
+      theme: "system",
+      code_size_px: 13,
+      app_text_percent: 100,
+      workers: 4,
+      memory_budget_mb: 2048,
+    } as Schemas["Settings"],
     machine: machine(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
     drafts: new Map<string, Schemas["Draft"]>(),

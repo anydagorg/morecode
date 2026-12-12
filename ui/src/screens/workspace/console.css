@@ -48,8 +48,8 @@
 .mc-case-tabs .lucide,
 .mc-run-summary .lucide,
 .mc-submissions .lucide {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
 }
 
 .mc-console-body {

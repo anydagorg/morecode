@@ -80,6 +80,36 @@ test("picking a theme applies it and saves it", async () => {
   expect(theme()).toBe("paper-dark");
 });
 
+test("the text sizes apply at once, are saved, and go back to the defaults", async () => {
+  const mock = open();
+  await loaded();
+  const size = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+  const back = size("Back to the default sizes");
+  expect(back.disabled).toBe(true);
+  expect(size("100%").getAttribute("aria-pressed")).toBe("true");
+
+  fireEvent.click(size("125%"));
+  expect(size("125%").getAttribute("aria-pressed")).toBe("true");
+  expect(document.documentElement.style.getPropertyValue("--mc-text-scale")).toBe("1.25");
+  fireEvent.change(slider("Code"), { target: { value: "20" } });
+  await waitFor(() => expect(mock.data.settings.code_size_px).toBe(20));
+  expect(mock.data.settings.app_text_percent).toBe(125);
+
+  fireEvent.click(back);
+  expect(slider("Code").value).toBe("13");
+  await waitFor(() => expect(mock.data.settings.app_text_percent).toBe(100));
+  expect(mock.data.settings.code_size_px).toBe(13);
+});
+
+test("a text size the server does not take says so", async () => {
+  const mock = open();
+  mock.on("PATCH /api/settings", () => refuse(422, "invalid_code_size_px", "Not that size."));
+  await loaded();
+  fireEvent.click(screen.getByRole("button", { name: /^Larger code/ }));
+  expect((await screen.findByRole("alert")).textContent).toContain("Not that size.");
+  expect(slider("Code").value).toBe("14");
+});
+
 test("a theme the server refuses goes back to the one before", async () => {
   const mock = open();
   mock.on("PATCH /api/settings", () => refuse(422, "invalid_theme", "No such theme."));

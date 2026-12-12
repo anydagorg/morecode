@@ -11,6 +11,7 @@ import { createHashRouter } from "react-router";
 import { App } from "./App";
 import { createApi, type Fetch } from "./api/client";
 import { routes } from "./routes";
+import { cachedSizes, withTextSize } from "./theme/sizes";
 import { cachedChoice, resolveTheme, systemPrefersDark } from "./theme/themes";
 import { applyTheme } from "./theme/vars";
 
@@ -28,7 +29,7 @@ async function mockFetch(): Promise<Fetch | undefined> {
 async function start() {
   const element = document.getElementById("root");
   if (!element) throw new Error("index.html has no #root element");
-  applyTheme(resolveTheme(cachedChoice(), systemPrefersDark()));
+  applyTheme(withTextSize(resolveTheme(cachedChoice(), systemPrefersDark()), cachedSizes().app));
   const fetch = await mockFetch();
   createRoot(element).render(
     <StrictMode>

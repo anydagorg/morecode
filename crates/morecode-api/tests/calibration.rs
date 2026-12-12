@@ -375,7 +375,16 @@ async fn calibrating_on_demand_reports_progress_and_takes_every_worker() {
         .map(String::as_str)
         .collect();
     keys.sort_unstable();
-    assert_eq!(keys, ["memory_budget_mb", "theme", "workers"]);
+    assert_eq!(
+        keys,
+        [
+            "app_text_percent",
+            "code_size_px",
+            "memory_budget_mb",
+            "theme",
+            "workers"
+        ]
+    );
     for key in ["calibration", "reference_time.two-sum"] {
         let answer = server
             .request(Method::PATCH, "/api/settings", Some(json!({key: 1})))

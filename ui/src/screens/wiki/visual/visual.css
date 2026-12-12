@@ -23,8 +23,8 @@
   background: var(--mc-color-paper);
   overflow: hidden;
   /* Not the page's, which is larger. */
-  font-size: 14px;
-  line-height: 22px;
+  font-size: calc(14px * var(--mc-text-scale));
+  line-height: calc(22px * var(--mc-text-scale));
   overflow-wrap: normal;
 }
 
@@ -88,7 +88,7 @@
 
 .mc-player-say {
   display: grid;
-  min-height: 56px;
+  min-height: calc(56px * var(--mc-text-scale));
   padding: 6px 16px 10px;
 }
 
@@ -108,7 +108,7 @@
 /* Under the picture: six lines, which follow the step, so that the panel beside a problem shows the
    picture, its caption, the buttons and the lines of the step together. */
 .mc-player-code {
-  max-height: 130px;
+  max-height: calc(130px * var(--mc-text-scale));
   border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
   background: var(--mc-color-card);
   overflow: auto;
@@ -134,9 +134,9 @@
   padding: 0 14px;
   border-radius: 0;
   background: none;
-  font-size: 12.5px;
+  font-size: calc(12.5px * var(--mc-text-scale));
   font-variant-ligatures: none;
-  line-height: 21px;
+  line-height: calc(21px * var(--mc-text-scale));
 }
 
 .mc-visual .mc-player-code code[data-mark] {
@@ -163,7 +163,7 @@
 }
 
 .mc-player-bar .mc-button {
-  min-height: 32px;
+  min-height: calc(32px * var(--mc-text-scale));
 }
 
 .mc-player-bar .mc-button[aria-disabled="true"] {
@@ -172,7 +172,7 @@
 }
 
 .mc-player-bar .mc-player-play {
-  min-width: 82px;
+  min-width: calc(82px * var(--mc-text-scale));
   border-color: var(--mc-color-accent);
   background: var(--mc-color-accent);
   color: var(--mc-color-card);
@@ -231,7 +231,10 @@
 
 .mc-still-columns {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  grid-template-columns: repeat(
+      auto-fit,
+      minmax(min(calc(240px * var(--mc-text-scale)), 100%), 1fr)
+    );
   gap: var(--mc-ui-space-4);
 }
 
@@ -260,8 +263,8 @@
 }
 
 .mc-visual-broken .lucide {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
   margin-top: 2px;
 }
 
@@ -275,6 +278,12 @@
   overflow-x: auto;
 }
 
+/* Drawn in its own pixels (geometry.ts), which grow with the app's text. The sizes of the theme
+   have grown already. */
+.mc-picture > :not(.mc-pic-facts) {
+  zoom: var(--mc-text-scale);
+}
+
 .mc-pic-facts {
   display: flex;
   flex-wrap: wrap;
@@ -284,7 +293,7 @@
   color: var(--mc-color-slate);
   font-family: var(--mc-font-mono);
   font-size: var(--mc-ui-text-md);
-  line-height: 20px;
+  line-height: var(--mc-ui-leading-md);
 }
 
 .mc-pic-facts b {
@@ -346,7 +355,7 @@
   position: absolute;
   color: var(--mc-color-accent);
   font-family: var(--mc-font-sans);
-  font-size: var(--mc-ui-text-sm);
+  font-size: calc(var(--mc-ui-text-sm) / var(--mc-text-scale));
   line-height: 16px;
   transform: translateX(-50%);
   transition: left 0.35s;
@@ -510,7 +519,7 @@
   align-items: center;
   gap: var(--mc-ui-space-1) var(--mc-ui-space-2);
   color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
+  font-size: calc(var(--mc-ui-text-sm) / var(--mc-text-scale));
 }
 
 .mc-visual .mc-pic-calls ul {

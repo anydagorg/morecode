@@ -237,6 +237,8 @@ function createWindow(): void {
   // The menu is there for its shortcuts; it is never drawn.
   created.setMenuBarVisibility(false);
   if (maximized) created.maximize();
+  // Electron keeps a page's zoom in the profile. One set when the menu still had it would stay.
+  created.webContents.on("dom-ready", () => created.webContents.setZoomFactor(1));
 
   const fallback = setTimeout(() => created.show(), SHOW_ANYWAY);
   created.once("ready-to-show", () => created.show());
@@ -329,8 +331,21 @@ function start(): void {
     protocol.handle("morecode", (request) =>
       proxy(request, connection.server, () => void connection.check()),
     );
+    // Not the `viewMenu` role: its zoom would take the shortcuts that set the page's text sizes.
     Menu.setApplicationMenu(
-      Menu.buildFromTemplate([{ role: "fileMenu" }, { role: "editMenu" }, { role: "viewMenu" }]),
+      Menu.buildFromTemplate([
+        { role: "fileMenu" },
+        { role: "editMenu" },
+        {
+          label: "View",
+          submenu: [
+            { role: "reload" },
+            { role: "forceReload" },
+            { role: "toggleDevTools" },
+            { role: "togglefullscreen" },
+          ],
+        },
+      ]),
     );
     updater = startUpdates();
     serveUpdates(ipcMain, updater, () =>

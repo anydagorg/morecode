@@ -5,6 +5,7 @@
  */
 import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import type { Schemas } from "../../../api/client";
+import { useTextScale } from "../../../theme/ThemeProvider";
 import {
   ARC_TOP,
   arcHeight,
@@ -48,6 +49,8 @@ function useWidth() {
 /** Draws `picture`. `all` are the pictures it takes turns with, whose size it shares. */
 export function PictureView({ picture, all }: { picture: Picture; all: readonly Picture[] }) {
   const [ref, width] = useWidth();
+  // The drawing grows with the app's text (visual.css), so it has that much less room.
+  const scale = useTextScale();
   return (
     <div
       ref={ref}
@@ -55,7 +58,7 @@ export function PictureView({ picture, all }: { picture: Picture; all: readonly 
       style={{ marginInline: -GUTTER, paddingInline: GUTTER }}
       aria-hidden="true"
     >
-      {draw(picture, all, width)}
+      {draw(picture, all, width / scale)}
     </div>
   );
 }

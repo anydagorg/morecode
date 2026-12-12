@@ -100,8 +100,10 @@ started, the same cover shows why, with **Try again**; this is also what a faile
 ### The window
 
 Its size, place and maximized state are kept in `window-state.json` in the profile, and a place that
-is no longer on a screen is dropped. The menu bar is hidden; its shortcuts (quit, editing, zoom,
-reload, developer tools, full screen) work.
+is no longer on a screen is dropped. The menu bar is hidden; its shortcuts (quit, editing, reload,
+developer tools, full screen) work. It has no zoom: those shortcuts are the page's
+([Text sizes](ui.md#text-sizes)), and a zoom that an older version left in the profile is undone
+when the page loads.
 
 ### The icon
 

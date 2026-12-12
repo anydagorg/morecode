@@ -1,0 +1,62 @@
+/* The size of the code and of the app's text. Colours come from the theme, as everywhere. */
+
+.mc-zoom {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mc-zoom button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: calc(26px * var(--mc-text-scale));
+  height: calc(26px * var(--mc-text-scale));
+  padding: 0 var(--mc-ui-space-1);
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-slate);
+  cursor: pointer;
+}
+
+.mc-zoom button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mc-zoom button:hover:not(:disabled) {
+  background: var(--mc-color-paper100);
+  color: var(--mc-color-ink);
+}
+
+/* As wide for `9 px` as for `28 px`. */
+.mc-zoom .mc-zoom-size {
+  min-width: calc(46px * var(--mc-text-scale));
+  color: var(--mc-color-ink);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-zoom .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+}
+
+/* The size a shortcut has just set, over the middle of what it changed. It is the ink on every
+   theme, and never in the way of the pointer. */
+.mc-zoom-note {
+  position: fixed;
+  z-index: var(--mc-ui-layer-toast);
+  translate: -50% -50%;
+  margin: 0;
+  padding: 10px 18px;
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-ink);
+  color: var(--mc-color-card);
+  font-size: var(--mc-ui-text-lg);
+  line-height: var(--mc-ui-leading-lg);
+  font-weight: var(--mc-ui-weight-strong);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}

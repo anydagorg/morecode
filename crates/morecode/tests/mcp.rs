@@ -585,6 +585,10 @@ fn drafts_stars_settings_the_machine_and_packs() {
     let changed = mcp.ok("update_settings", json!({"workers": 1}));
     assert_eq!(changed["workers"], 1);
     assert_eq!(changed["theme"], "system");
+    let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
+    let changed = mcp.ok("update_settings", sizes);
+    assert_eq!(changed["code_size_px"], 18);
+    assert_eq!(changed["app_text_percent"], 125);
     assert_eq!(
         mcp.refused("update_settings", json!({"workers": 100000}))["code"],
         "invalid_workers"
