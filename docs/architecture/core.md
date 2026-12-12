@@ -257,8 +257,8 @@ Module `morecode_core::calibration` keeps what the judge measured
 
 | Setting | Value |
 |---|---|
-| `calibration` | the machine's part of `morecode_judge::calibration::Calibration`: `environment`, `benchmark_ns`, `speed_factor` |
-| `reference_time.<slug>` | that problem's `ReferenceTime`: `key`, `runtime_ns`, `overhead_ns` |
+| `calibration` | the machine's part of `morecode_judge::calibration::Calibration`: `environment`, `benchmark_ns`, `speed_factor`, `other_work` |
+| `reference_time.<slug>` | that problem's `ReferenceTime`: `key`, `runtime_ns`, `overhead_ns`, and `busy` when it is to be timed again |
 
 `load(store)` puts them together (`None` without a readable `calibration`; an unreadable time is
 skipped), `save(store, &calibration)` writes all of them in one transaction,

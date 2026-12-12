@@ -27,8 +27,8 @@ async function open(
 
 const problems = (level: Schemas["Sandbox"]["level"] | "unknown") =>
   open("/problems", level, () => screen.findByRole("table"));
-const workspace = (level: Schemas["Sandbox"]["level"] | "unknown") =>
-  open("/workspace/longest-substring", level, () => screen.findByRole("tablist"));
+const problem = (level: Schemas["Sandbox"]["level"] | "unknown") =>
+  open("/problems/longest-substring", level, () => screen.findByRole("tablist"));
 
 const notice = () => screen.queryByRole("region", { name: "Sandbox warning" });
 const shown = () => screen.findByRole("region", { name: "Sandbox warning" });
@@ -50,8 +50,8 @@ test("a degraded sandbox is said on the Problems screen, with what a run can rea
   expect(link.getAttribute("href")).toBe("/settings");
 });
 
-test("a degraded sandbox is said in the workspace, beside Run and Submit", async () => {
-  await workspace("degraded");
+test("a degraded sandbox is said on the problem page, beside Run and Submit", async () => {
+  await problem("degraded");
   const region = await shown();
   const bar = screen.getByRole("button", { name: "Submit" }).parentElement;
   // Right under the buttons, and above the editor.
@@ -70,9 +70,9 @@ test.each(["full", "container"] as const)(
 );
 
 test.each(["full", "container"] as const)(
-  "a %s sandbox shows no notice in the workspace",
+  "a %s sandbox shows no notice on the problem page",
   async (level) => {
-    await workspace(level);
+    await problem(level);
     await settled();
     expect(notice()).toBeNull();
   },
@@ -91,7 +91,7 @@ test("dismissing it removes it, and it stays away on the other screen", async ()
   await dismiss();
   expect(notice()).toBeNull();
 
-  await act(async () => void (await router.navigate("/workspace/longest-substring")));
+  await act(async () => void (await router.navigate("/problems/longest-substring")));
   await screen.findByRole("tablist");
   await settled();
   expect(notice()).toBeNull();
@@ -102,10 +102,10 @@ test("dismissing it removes it, and it stays away on the other screen", async ()
   expect(notice()).toBeNull();
 });
 
-test("it follows you from the Problems screen to the workspace until it is dismissed", async () => {
+test("it follows you from the Problems screen to the problem until it is dismissed", async () => {
   const { router } = await problems("degraded");
   await shown();
-  await act(async () => void (await router.navigate("/workspace/longest-substring")));
+  await act(async () => void (await router.navigate("/problems/longest-substring")));
   await screen.findByRole("tablist");
   expect(await shown()).toBeTruthy();
   expect(screen.getAllByRole("region", { name: "Sandbox warning" })).toHaveLength(1);
