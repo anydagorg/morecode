@@ -429,6 +429,14 @@ impl Drop for Targets {
 /// The live processes below this one, the bystanders (`sleep 90`) apart: this test is their
 /// subreaper, so a process a payload left behind is among them wherever it went.
 fn left_behind() -> Vec<(i32, String)> {
+    // The state and the parent in a `stat`: `pid (name) state ppid ...`, where the name may hold
+    // anything.
+    let read = |stat: PathBuf| {
+        let stat = fs::read_to_string(stat).ok()?;
+        let mut fields = stat[stat.rfind(')').map_or(0, |at| at + 1)..].split_whitespace();
+        let state = fields.next().unwrap_or_default().to_owned();
+        Some((state, fields.next()?.parse::<i32>().unwrap_or(0)))
+    };
     let mut processes = Vec::new();
     for entry in fs::read_dir("/proc").unwrap().flatten() {
         let Some(pid) = entry
@@ -438,26 +446,30 @@ fn left_behind() -> Vec<(i32, String)> {
         else {
             continue;
         };
-        let Ok(stat) = fs::read_to_string(entry.path().join("stat")) else {
+        let Some((state, parent)) = read(entry.path().join("stat")) else {
             continue;
         };
-        // `pid (name) state ppid ...`, where the name may hold anything.
-        let mut fields = stat[stat.rfind(')').map_or(0, |at| at + 1)..].split_whitespace();
-        let state = fields.next().unwrap_or_default().to_owned();
-        let parent: i32 = fields.next().and_then(|p| p.parse().ok()).unwrap_or(0);
-        processes.push((pid, parent, state));
+        // A process whose main thread alone has ended reads as a zombie, and lives on.
+        let alive = state != "Z"
+            || fs::read_dir(entry.path().join("task")).is_ok_and(|threads| {
+                threads
+                    .flatten()
+                    .filter_map(|thread| read(thread.path().join("stat")))
+                    .any(|(state, _)| state != "Z" && state != "X")
+            });
+        processes.push((pid, parent, alive));
     }
     let mut below = vec![i32::try_from(std::process::id()).unwrap()];
     let mut found = Vec::new();
     while let Some(parent) = below.pop() {
-        for (pid, _, state) in processes.iter().filter(|p| p.1 == parent) {
+        for (pid, _, alive) in processes.iter().filter(|p| p.1 == parent) {
             below.push(*pid);
             let command = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
             let command = String::from_utf8_lossy(&command)
                 .replace('\0', " ")
                 .trim()
                 .to_owned();
-            if state != "Z" && command != "/usr/bin/sleep 90" {
+            if *alive && command != "/usr/bin/sleep 90" {
                 found.push((*pid, command));
             }
         }
