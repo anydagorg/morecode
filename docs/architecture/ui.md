@@ -231,11 +231,22 @@ Submissions tab.
 
 ### The Submissions tab
 
+Above the list, **Solve times** (`SolveTimes.tsx`) reads `GET /api/problems/{slug}/solve-times` in
+the same two places as the history: each time the tab is shown and when a run ends, so a new Accepted
+Submit with a time appears without a reload. It says how many solves the timer recorded and the best
+("Solved 4 times with the timer. Your best is 12:34."), then one row for each time, oldest first: the
+date, a bar 14 px high whose length is the time against the longest, and the time in the mono font.
+The best bar is the success colour and its time is followed by "best", so colour is not the only
+mark; each row is one list item read as "2 November 2026, 18 minutes 8 seconds, best". Above ten, it
+shows the newest ten, the best even when it is older, and **Show all N**; with none, one line says
+how to get a time, and if the route fails the history still shows.
+
 `Submissions.tsx` reads `GET /api/submissions?slug=` each time the tab is shown and when a run ends:
-the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when. Opening one
-(`GET /api/submissions/{id}`) shows a read-only line diff from its code to the draft as it is now,
-its error where no case ran, and its failing cases, which can be kept. Under the list, two bars
-compare the fastest accepted Submit with the reference solution on this machine (`ref_ratio`).
+the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when, under a
+**Submissions** heading. Opening one (`GET /api/submissions/{id}`) shows a read-only line diff from
+its code to the draft as it is now, its error where no case ran, and its failing cases, which can be
+kept. Under the list, two bars compare the fastest accepted Submit with the reference solution on
+this machine (`ref_ratio`).
 
 ### The draft is never dropped
 
