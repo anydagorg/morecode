@@ -1,6 +1,7 @@
 +++
 title = "Heap and priority queue"
 topics = ["Heap / Priority Queue"]
+overview = "The smallest is always on top"
 problems = [
   "kth-largest-element-in-a-stream",
   "last-stone-weight",

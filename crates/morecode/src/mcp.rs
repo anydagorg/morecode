@@ -177,7 +177,7 @@ struct Filters {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct WikiFilter {
-    /// Words of the title, or part of the slug.
+    /// Words of the topic and the title, or part of the slug.
     text: Option<String>,
 }
 
@@ -451,9 +451,11 @@ impl Server {
     }
 
     #[tool(
-        description = "List the wiki's pages of notes on patterns and topics: each has its slug, \
-                       title and the topics it explains. `get_problem` names a problem's pages \
-                       in `wiki`.",
+        description = "List the wiki's pages of notes on patterns and topics, in the order to \
+                       read them: topic by topic, each with its overview first. Each has its \
+                       slug, title and the topics it explains, the one it belongs to first; \
+                       `overview` is the topic in one line, null on any other page. \
+                       `get_problem` names a problem's pages in `wiki`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_wiki_pages(
@@ -469,8 +471,9 @@ impl Server {
 
     #[tool(
         description = "Read one wiki page: its Markdown, topics, the problems it walks through \
-                       with their status, and the pages that link to it. A `wiki:<slug>` link in \
-                       the Markdown is another page.",
+                       with their status, the pages that link to it, and the `previous` and \
+                       `next` page of its topic. A `wiki:<slug>` link in the Markdown is another \
+                       page.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_wiki_page(&self, Parameters(Page { slug }): Parameters<Page>) -> CallToolResult {

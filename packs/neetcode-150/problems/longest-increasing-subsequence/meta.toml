@@ -1,6 +1,6 @@
 title = "Longest Increasing Subsequence"
 difficulty = "Medium"
-topics = ["1-D Dynamic Programming"]
+topics = ["1-D Dynamic Programming", "Binary Search"]
 video = "https://www.youtube.com/watch?v=cjWnW0hdF1Y"
 
 [signature]

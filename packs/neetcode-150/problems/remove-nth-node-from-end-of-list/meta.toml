@@ -1,6 +1,6 @@
 title = "Remove Nth Node From End of List"
 difficulty = "Medium"
-topics = ["Linked List"]
+topics = ["Linked List", "Two Pointers"]
 video = "https://www.youtube.com/watch?v=XVuQxVej6y8"
 
 [signature]

@@ -1,6 +1,7 @@
 +++
 title = "Linked list"
 topics = ["Linked List"]
+overview = "Each node points to the next"
 problems = [
   "reverse-linked-list",
   "merge-two-sorted-lists",

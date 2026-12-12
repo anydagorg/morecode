@@ -1,6 +1,6 @@
 title = "Subtree of Another Tree"
 difficulty = "Easy"
-topics = ["Trees"]
+topics = ["Trees", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=E36O5SWp-LE"
 
 [signature]

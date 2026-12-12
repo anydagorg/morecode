@@ -1,6 +1,6 @@
 title = "Valid Sudoku"
 difficulty = "Medium"
-topics = ["Arrays & Hashing"]
+topics = ["Arrays & Hashing", "Bit Manipulation"]
 video = "https://www.youtube.com/watch?v=TjFXEUCMqI8"
 
 [signature]
