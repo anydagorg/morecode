@@ -271,7 +271,7 @@ async fn a_reference_timed_on_a_busy_machine_is_timed_again_by_the_next_run() {
         server.finish("/api/runs", slug, TWO_SUM).await;
         let second = reference_time(&server, slug).unwrap();
         assert!(second.busy, "{second:?}");
-        assert!(second.runtime_ns <= first.runtime_ns && second.overhead_ns <= first.overhead_ns);
+        assert!(second.runtime_ns <= first.runtime_ns);
     } else {
         server.finish("/api/runs", slug, TWO_SUM).await;
     }

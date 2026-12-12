@@ -672,7 +672,9 @@ pub fn calibration(finished: &Value) -> String {
     if let Some(speed) = finished["speed_factor"].as_f64() {
         let timed = finished["timed"].as_u64().unwrap_or(0);
         let _ = write!(shown, "   speed factor {speed:.2}");
-        if timed == 0 && items(&finished["failed"]).next().is_none() {
+        if finished["outcome"] != "calibrated" {
+            // Not kept: the earlier one and its reference times stay.
+        } else if timed == 0 && items(&finished["failed"]).next().is_none() {
             shown.push_str("\n  each problem is timed on its next run");
         } else {
             let _ = write!(
@@ -1158,7 +1160,7 @@ mod tests {
         assert_eq!(
             calibration(&json!({"outcome": "busy", "speed_factor": 0.7, "timed": 0,
                                 "failed": [], "other_work": busy, "error": "not kept"})),
-            "  busy   speed factor 0.70   0 problems timed\n  not kept"
+            "  busy   speed factor 0.70\n  not kept"
         );
         // Under a CPU quota of one and a half.
         let quota = json!({"busy_cpus": 1.2, "cpus": 1.5, "busy": true});

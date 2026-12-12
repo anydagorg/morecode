@@ -975,14 +975,17 @@ blocks while it runs, one process at a time, in the sandbox:
 2. **The reference solution of each of `problems`**, on all its cases, three times. With no
    problems it measures the machine alone, which is all that decides whether a calibration is
    current. A `ReferenceTime` is the
-   fastest `runtime_ns` (the calls alone, as a submission's is counted) and the fastest
+   fastest run's `runtime_ns` (the calls alone, as a submission's is counted) and its
    `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
    the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
    (bubblewrap alone).
 
 **The fastest, not the median.** Work beside a run only ever slows it, so the fastest of several
 runs is the one least disturbed. A burst that lands in one run, or in two of five, is left out,
-where the median moves as soon as it lands in half of them. `FORMAT` 1 kept the medians; 2 keeps
+where the median moves as soon as it lands in half of them. The overhead is the same run's and not
+the least of them: it is what the calls' wall clock leaves of the process's CPU time, so a run whose
+calls waited for a CPU has too little of it (none, seen in a container with two busy loops on
+`--cpus=2`). `FORMAT` 1 kept the medians; 2 keeps
 the fastest, so calibrations stored by 1 are redone. `NOMINAL_NS` was measured with the median of
 the benchmark, which is within a few per cent of its fastest, so a speed factor now reads that much
 higher.
@@ -1028,26 +1031,27 @@ the `cpus` MoreCode may use, which are not the machine's:
 
 **When a machine is busy.** `OtherWork::busy()` is true when `busy_cpus` is more than `HELPERS`
 (0.1) and `BUSY_SHARE` (a third) of what the runs left of the CPUs, `cpus - own_cpus`. Measured on
-a 12-thread i5-11400H with N shell loops beside it, five calibrations and ten reference timings each
-(`busy_cpus` is that of the calibrations):
+a 12-thread i5-11400H with N shell loops on the same CPUs, five calibrations and ten reference
+timings each (`busy_cpus` is that of the calibrations, "Busy" counts all fifteen):
 
 | CPUs | Loops | `busy_cpus` | Speed factor | Trapping Rain Water | Busy |
 |---|---|---|---|---|---|
-| 12 | 0 | 0.4 to 1.3 | 1.90 to 1.98 | 12 ms | no |
-| 12 | 2 | 2.3 to 3.2 | 1.70 to 1.91 | 12 to 14 ms | no |
-| 12 | 3 | 3.7 to 3.9 | 1.68 to 1.84 | 12 to 14 ms | at the edge |
-| 12 | 4 | 4.7 to 5.4 | 1.60 to 1.78 | 13 to 32 ms | yes |
-| 12 | 5 | 5.8 to 6.5 | 1.36 to 1.66 | 13 to 35 ms | yes |
-| 12 | 12 | 11.2 | 0.73 to 0.76 | 36 ms | yes |
-| 2 (`taskset`) | 0 | 0.1 to 0.2 | 1.87 to 1.98 | 12 ms | no |
-| 2 (`taskset`) | 1 | 1.0 to 1.1 | 1.84 to 1.91 | 12 ms | yes |
-| 1 (`taskset`) | 0 | 0.06 to 0.11 | 1.82 to 1.89 | 12 ms | no |
-| 1 (`taskset`) | 1 | 0.18 to 0.23 | 1.81 to 1.90 | 12 to 13 ms | yes |
-| container, `--cpuset-cpus=3` | 0 | 0.01 to 0.02 | 1.89 to 1.96 | 12 ms | no |
-| container, `--cpuset-cpus=3` | 1 | 0.29 to 0.45 | 1.58 to 1.82 | 13 to 14 ms | yes |
-| container, `--cpus=1` | 0 | 0.01 | 1.88 to 1.99 | 11 to 13 ms | no |
-| container, `--cpus=1` | 1 | 0.49 to 0.52 | 0.81 to 1.18 | 11 to 13 ms | yes |
-| container, `--cpus=2` | 2 | 1.3 | 0.75 to 1.36 | 12 to 46 ms | yes |
+| 12 | 0 | 0.4 to 1.4 | 1.90 to 1.98 | 12 ms | 0 |
+| 12 | 2 | 2.4 to 3.3 | 1.70 to 1.91 | 12 to 14 ms | 2 |
+| 12 | 3 | 3.7 to 3.9 | 1.68 to 1.84 | 12 to 14 ms | 2 |
+| 12 | 4 | 4.7 to 5.3 | 1.60 to 1.78 | 13 to 32 ms | 15 |
+| 12 | 5 | 5.8 to 6.4 | 1.36 to 1.66 | 13 to 35 ms | 15 |
+| 12 | 12 | 11.1 to 11.2 | 0.73 to 0.76 | 36 ms | 15 |
+| 2, by `taskset` | 0 | 0.1 to 0.2 | 1.90 to 1.96 | 12 ms | 0 |
+| 2, by `taskset` | 1 | 1.0 to 1.1 | 1.88 to 1.92 | 12 ms | 15 |
+| 1, by `taskset` | 0 | 0.06 to 0.10 | 1.89 to 1.94 | 12 ms | 1 |
+| 1, by `taskset` | 1 | 0.17 to 0.23 | 1.80 to 1.91 | 12 to 13 ms | 15 |
+| container, `--cpuset-cpus=0,1` | 0 | 0.04 to 0.17 | 1.96 to 2.03 | 11 to 12 ms | 0 |
+| container, `--cpuset-cpus=0,1` | 2 | 1.3 to 1.4 | 1.67 to 1.92 | 12 to 14 ms | 15 |
+| container, `--cpuset-cpus=3` | 0 | 0.02 to 0.03 | 1.59 to 1.96 | 12 to 13 ms | 0 |
+| container, `--cpuset-cpus=3` | 1 | 0.24 to 0.41 | 1.53 to 1.79 | 12 to 14 ms | 15 |
+| container, `--cpus=1` | 0 | 0.01 of the quota | 1.97 to 2.01 | 11 to 12 ms | 0 |
+| container, `--cpus=1` | 1 | 0.49 to 0.51 | 0.85 to 1.20 | 12 ms | 15 |
 
 With fewer CPUs the runs leave less for other work to fill: on one CPU a loop that is always ready
 to run counts only what the runs do not take, and the sandbox's own helpers count as much as half of

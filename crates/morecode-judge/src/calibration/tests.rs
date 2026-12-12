@@ -260,9 +260,9 @@ fn a_reference_timed_again_keeps_the_faster_until_the_machine_is_idle() {
         busy: true,
         ..reference(runtime_ms, overhead_ms)
     };
-    // Still busy: the faster of each, and still to be timed again.
-    assert_eq!(busy(30, 50).or_faster(&busy(35, 40)), busy(30, 40));
-    assert_eq!(busy(40, 30).or_faster(&busy(35, 40)), busy(35, 30));
+    // Still busy: the faster one, its overhead with it, and still to be timed again.
+    assert_eq!(busy(30, 50).or_faster(&busy(35, 40)), busy(30, 50));
+    assert_eq!(busy(40, 30).or_faster(&busy(35, 40)), busy(35, 40));
     // On an idle machine what it measured stands, even when slower.
     assert_eq!(
         reference(12, 45).or_faster(&busy(35, 60)),
@@ -468,7 +468,10 @@ fn the_fastest_run_is_kept() {
     // the slower 160, the fastest is what the machine does.
     assert_eq!(fastest(vec![80, 160, 81, 170, 160]), 80);
     assert_eq!(fastest(vec![7]), 7);
-    assert_eq!(fastest(Vec::new()), 0);
+    assert_eq!(fastest(Vec::<u64>::new()), 0);
+    // A reference's overhead is its fastest run's. The second run's calls waited for a CPU as long
+    // as the rest of the process took, which left no overhead.
+    assert_eq!(fastest(vec![(12, 30), (42, 0), (13, 29)]), (12, 30));
 }
 
 proptest! {

@@ -93,16 +93,16 @@ impl ReferenceTime {
     }
 
     /// What to keep of this, just measured, and of `earlier`, measured on a busy machine. One
-    /// measured on a machine that was not busy stands alone. Of two busy ones the faster of each
-    /// time is kept, as other work only ever slows a run, and it is still busy.
+    /// measured on a machine that was not busy stands. Of two busy ones the faster is kept, as
+    /// other work only ever slows a run ([`fastest`]), and it is still busy.
     fn or_faster(self, earlier: &ReferenceTime) -> Self {
-        if !self.busy || self.key != earlier.key {
-            return self;
-        }
-        ReferenceTime {
-            runtime_ns: self.runtime_ns.min(earlier.runtime_ns),
-            overhead_ns: self.overhead_ns.min(earlier.overhead_ns),
-            ..self
+        if self.busy && self.key == earlier.key && earlier.runtime_ns < self.runtime_ns {
+            ReferenceTime {
+                busy: true,
+                ..earlier.clone()
+            }
+        } else {
+            self
         }
     }
 
@@ -380,8 +380,7 @@ impl Judge {
         let limits = Limits::new(CEILING, u32::try_from(memory).unwrap_or(u32::MAX));
         let harness = Harness::for_problem(&problem.meta);
         let cores = timing_cores(control);
-        let mut runtimes = Vec::with_capacity(TIMED_RUNS);
-        let mut overheads = Vec::with_capacity(TIMED_RUNS);
+        let mut runs = Vec::with_capacity(TIMED_RUNS);
         for run in 0..TIMED_RUNS {
             let job = self.run_job(
                 &harness,
@@ -394,16 +393,16 @@ impl Judge {
             let watching = watch.start();
             let (timing, _) = self.timed(&job, problem.cases.len(), control.cancel)?;
             watch.end(watching, timing.cpu_time);
-            runtimes.push(timing.runtime_ns);
-            overheads.push(overhead_ns(&timing));
+            runs.push((timing.runtime_ns, overhead_ns(&timing)));
             if earlier.is_some() && watch.busy() {
                 break;
             }
         }
+        let (runtime_ns, overhead_ns) = fastest(runs);
         let time = ReferenceTime {
             key: key(environment, problem),
-            runtime_ns: fastest(runtimes),
-            overhead_ns: fastest(overheads),
+            runtime_ns,
+            overhead_ns,
             busy: watch.busy(),
         };
         Ok(match earlier {
@@ -458,8 +457,12 @@ impl Judge {
 /// The fastest of some timings; 0 of none. Work beside a run only ever slows it, so the fastest
 /// is the one least disturbed: a burst that lands in one run leaves the others to be kept, where
 /// the median moves once it lands in half of them.
-fn fastest(times: Vec<u64>) -> u64 {
-    times.into_iter().min().unwrap_or(0)
+///
+/// A reference's run is its call time and its overhead, kept together. The overhead is what the
+/// calls' wall clock leaves of the process's CPU time, so a run whose calls waited for a CPU has
+/// too little of it, down to none: the least overhead would be the most disturbed run's.
+fn fastest<T: Ord + Default>(runs: Vec<T>) -> T {
+    runs.into_iter().min().unwrap_or_default()
 }
 
 /// The CPUs the timed runs are pinned to, in turn: the caller's, or else those this thread may

@@ -720,7 +720,7 @@ fn calibrate_shows_its_progress_and_its_end() {
         &["Ctrl-C stops following it", "  timing ", "/18: "],
     );
     let shown = if refused(&output) {
-        ["  busy   speed factor ", "0 problems timed"]
+        ["  busy   speed factor ", "was not kept"]
     } else {
         ["  calibrated   speed factor ", "18 problems timed"]
     };
