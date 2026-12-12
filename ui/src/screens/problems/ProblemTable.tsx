@@ -283,16 +283,10 @@ export function ProblemTable({
   left.current = onScrollTop;
   // Every position is reported, so that Problems can return to the list where it was left.
   useLayoutEffect(() => void left.current?.(scrollTop), [scrollTop]);
-  // The first draw is where the list was left; a new filter starts it at the top.
-  const mounted = useRef(false);
+  // The first draw is where the list was left; a new filter has just set this to the top.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `scrollKey` is what asks for it.
   useLayoutEffect(() => {
-    if (!box.current) return;
-    if (mounted.current) box.current.scrollTop = 0;
-    else {
-      mounted.current = true;
-      box.current.scrollTop = scrollTop;
-    }
+    if (box.current) box.current.scrollTop = scrollTop;
   }, [scrollKey]);
 
   const { all, lineOf } = useMemo(() => lines(problems, sections), [problems, sections]);

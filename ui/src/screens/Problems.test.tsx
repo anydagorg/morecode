@@ -7,9 +7,11 @@ import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
 import { thousand } from "../test/problems";
 
-async function open(path = "/problems", mock = createMockApi()) {
+async function open(path = "/problems", mock = createMockApi(), reactStrictMode = false) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />, {
+    reactStrictMode,
+  });
   await screen.findByRole("table");
   const location = () => router.state.location.pathname + router.state.location.search;
   return { mock, router, location };
@@ -126,35 +128,42 @@ test("a click on a row opens its problem", async () => {
   expect(location()).toBe("/problems/longest-substring");
 });
 
-test("Problems from a problem returns to the filtered list where it was left", async () => {
-  const mock = createMockApi();
-  mock.data.problems = thousand();
-  const { location } = await open("/problems", mock);
-  await click(chip("Medium"));
-  expect(location()).toBe("/problems?difficulty=medium");
+// The dev server runs in strict mode, which runs each effect twice as a screen opens.
+test.each([
+  ["", false],
+  [", in strict mode", true],
+])(
+  "Problems from a problem returns to the filtered list where it was left%s",
+  async (_, strict) => {
+    const mock = createMockApi();
+    mock.data.problems = thousand();
+    const { location } = await open("/problems", mock, strict);
+    await click(chip("Medium"));
+    expect(location()).toBe("/problems?difficulty=medium");
 
-  const view = () => document.querySelector<HTMLDivElement>(".mc-table-view");
-  const box = view();
-  if (!box) throw new Error("There is no table view");
-  await act(async () => {
-    box.scrollTop = 900;
-    fireEvent.scroll(box);
-  });
-  expect(box.scrollTop).toBe(900);
+    const view = () => document.querySelector<HTMLDivElement>(".mc-table-view");
+    const box = view();
+    if (!box) throw new Error("There is no table view");
+    await act(async () => {
+      box.scrollTop = 900;
+      fireEvent.scroll(box);
+    });
+    expect(box.scrollTop).toBe(900);
 
-  const first = document.querySelector<HTMLAnchorElement>(".mc-row .mc-title");
-  if (!first) throw new Error("No row is in view");
-  const slug = decodeURIComponent(first.getAttribute("href")?.split("/").pop() ?? "");
-  await click(first);
-  expect(location()).toBe(`/problems/${slug}`);
+    const first = document.querySelector<HTMLAnchorElement>(".mc-row .mc-title");
+    if (!first) throw new Error("No row is in view");
+    const slug = decodeURIComponent(first.getAttribute("href")?.split("/").pop() ?? "");
+    await click(first);
+    expect(location()).toBe(`/problems/${slug}`);
 
-  // The top bar's Problems goes back to the same list, at the same place.
-  await click(screen.getByRole("link", { name: "Problems" }));
-  await screen.findByRole("table");
-  expect(location()).toBe("/problems?difficulty=medium");
-  expect(chip("Medium").getAttribute("aria-pressed")).toBe("true");
-  expect(view()?.scrollTop).toBe(900);
-});
+    // The top bar's Problems goes back to the same list, at the same place.
+    await click(screen.getByRole("link", { name: "Problems" }));
+    await screen.findByRole("table");
+    expect(location()).toBe("/problems?difficulty=medium");
+    expect(chip("Medium").getAttribute("aria-pressed")).toBe("true");
+    expect(view()?.scrollTop).toBe(900);
+  },
+);
 
 test("/ goes to the search, the arrows through the rows, Enter opens", async () => {
   const { location } = await open();
