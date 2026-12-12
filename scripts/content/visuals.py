@@ -332,6 +332,7 @@ class Shown:
 
     def _drop(self, body: list[ast.stmt]) -> bool:
         """Drops what is not shown of a block, and says whether that is all of it."""
+        # A list, as each statement has to be looked at, whatever the ones before it gave.
         return all([self._drop_statement(statement) for statement in body])
 
     def _drop_statement(self, statement: ast.stmt) -> bool:
