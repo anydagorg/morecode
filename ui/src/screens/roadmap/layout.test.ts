@@ -1,11 +1,15 @@
 import fc from "fast-check";
 import { expect, test } from "vitest";
 import {
+  BAR,
   type Curve,
   type Edge,
+  ICON,
   type Layout,
+  LINE,
   layout,
   NODE,
+  nodeParts,
   PAD,
   type Placed,
   pathData,
@@ -108,6 +112,41 @@ test("four topics in a row fit the app's smallest window beside the panel", () =
   expect(layout(four, []).width).toBeLessThanOrEqual(800 - 260 - 16);
 });
 
+test("a node's icon and each line of its name are centred in its box", () => {
+  const box = { x: 37, y: 11 };
+  const middle = box.x + NODE.width / 2;
+  for (const name of [
+    "Trees",
+    "Heap / Priority Queue",
+    "1-D Dynamic Programming",
+    "Arrays & Hashing",
+  ]) {
+    const lines = wrapName(name);
+    expect([1, 2]).toContain(lines.length);
+    const { icon, lines: placed, bar } = nodeParts(box, lines.length);
+    // The icon and every line share the box's vertical axis.
+    expect(icon.x + icon.size / 2).toBe(middle);
+    expect(placed.map((line) => line.x)).toEqual(lines.map(() => middle));
+    // The icon is above the name's first line, whose baseline is 36 px under the icon's top.
+    expect(icon.y).toBe(box.y + (lines.length === 1 ? ICON.topOneLine : ICON.topTwoLines));
+    expect(placed.map((line) => line.y)).toEqual(
+      lines.map((_, i) => icon.y + LINE.first + i * LINE.height),
+    );
+    // The bar is under both, its top 13 px above the box's bottom.
+    expect(bar.y).toBe(box.y + NODE.height - BAR.bottom - BAR.height);
+    expect(bar.y).toBeGreaterThan(placed.at(-1)?.y ?? 0);
+  }
+  fc.assert(
+    fc.property(fc.string({ maxLength: 80 }), (name) => {
+      const lines = wrapName(name);
+      const { icon, lines: placed } = nodeParts({ x: 0, y: 0 }, lines.length);
+      expect(icon.x + icon.size / 2).toBe(NODE.width / 2);
+      expect(placed).toHaveLength(lines.length);
+      for (const line of placed) expect(line.x).toBe(NODE.width / 2);
+    }),
+  );
+});
+
 test("writes a path through the curves", () => {
   const { lines } = layout(
     [
@@ -116,7 +155,7 @@ test("writes a path through the curves", () => {
     ],
     [{ from: "a", to: "b" }],
   );
-  expect(pathData(lines[0]?.curves ?? [])).toBe("M68 62C68 80 68 80 68 98");
+  expect(pathData(lines[0]?.curves ?? [])).toBe("M68 90C68 108 68 108 68 126");
 });
 
 test("wraps a name over two lines, and cuts what does not fit", () => {

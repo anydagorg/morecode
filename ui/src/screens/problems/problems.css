@@ -269,6 +269,19 @@
   color: var(--mc-color-slate);
 }
 
+/* One topic: its drawing and its name, on the row's single line. */
+.mc-topic-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 10px;
+  vertical-align: middle;
+}
+
+.mc-topic-tag:last-child {
+  margin-right: 0;
+}
+
 .mc-runtime {
   font-family: var(--mc-font-mono);
   font-size: var(--mc-ui-text-sm);

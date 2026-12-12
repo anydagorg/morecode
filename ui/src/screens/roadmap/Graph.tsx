@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
-import { layout, NODE, pathData, wrapName } from "./layout";
+import { TopicIcon } from "../../topics/TopicIcon";
+import { layout, NODE, nodeParts, pathData, wrapName } from "./layout";
 
 type Roadmap = Schemas["Roadmap"];
 type Topic = Schemas["RoadmapTopic"];
-
-const BAR = { inset: 12, height: 5, bottom: 8 };
-/** The height of the name's lines, centred above the bar. */
-const LINE = 14;
 
 /** What a node is called, for a screen reader. */
 const topicLabel = ({ name, solved, total }: Topic) => `${name}, ${solved} of ${total} solved`;
@@ -69,11 +66,7 @@ function Node({
   selected: string | undefined;
 }) {
   const name = wrapName(topic.name);
-  const middle = x + NODE.width / 2;
-  const track = NODE.width - 2 * BAR.inset;
-  const bar = y + NODE.height - BAR.bottom - BAR.height;
-  // The first line's middle, with the lines centred in what is above the bar.
-  const first = (y + bar) / 2 - ((name.length - 1) * LINE) / 2;
+  const parts = nodeParts({ x, y }, name.length);
   return (
     <Link
       to={{ search: `?${new URLSearchParams({ topic: topic.name })}` }}
@@ -84,29 +77,36 @@ function Node({
     >
       <title>{topic.name}</title>
       <rect className="mc-node-box" x={x} y={y} width={NODE.width} height={NODE.height} rx={9} />
+      <TopicIcon
+        topic={topic.name}
+        size={parts.icon.size}
+        x={parts.icon.x}
+        y={parts.icon.y}
+        className="mc-node-icon"
+      />
       <text>
-        {name.map((line, i) => (
+        {parts.lines.map((line, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: the lines of one name keep their places.
-          <tspan key={i} x={middle} y={first + i * LINE}>
-            {line}
+          <tspan key={i} x={line.x} y={line.y}>
+            {name[i]}
           </tspan>
         ))}
       </text>
       <rect
         className="mc-node-track"
-        x={x + BAR.inset}
-        y={bar}
-        width={track}
-        height={BAR.height}
-        rx={BAR.height / 2}
+        x={parts.bar.x}
+        y={parts.bar.y}
+        width={parts.bar.width}
+        height={parts.bar.height}
+        rx={parts.bar.height / 2}
       />
       <rect
         className="mc-node-fill"
-        x={x + BAR.inset}
-        y={bar}
-        width={topic.total > 0 ? (track * topic.solved) / topic.total : 0}
-        height={BAR.height}
-        rx={BAR.height / 2}
+        x={parts.bar.x}
+        y={parts.bar.y}
+        width={topic.total > 0 ? (parts.bar.width * topic.solved) / topic.total : 0}
+        height={parts.bar.height}
+        rx={parts.bar.height / 2}
       />
     </Link>
   );
