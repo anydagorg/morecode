@@ -192,6 +192,60 @@ class Trees(unittest.TestCase):
             self.assertEqual(len(ids), len(set(ids)), values)
 
 
+class Links(unittest.TestCase):
+    def test_each_step_takes_its_edges_from_next(self):
+        rng = random.Random(11)
+        for _ in range(300):
+            heads = [visuals.linked(range(rng.randrange(6))) for _ in range(rng.randrange(1, 3))]
+            drawing = visuals.lists(*heads)
+            order = list(drawing)
+            before = drawing.draw()
+            for node in order:
+                node.next = rng.choice([None, *(other for other in order if other is not node)])
+            after = drawing.draw()
+            self.assertEqual(after["nodes"], before["nodes"])
+            self.assertTrue(after["directed"])
+            self.assertEqual(
+                [(edge["from"], edge["to"]) for edge in after["edges"]],
+                [(drawing.key(node), drawing.key(node.next)) for node in order if node.next],
+            )
+
+    def test_pointers_are_written_beside_their_nodes(self):
+        head = visuals.linked([1, 2])
+        drawing = visuals.lists(head)
+        picture = drawing.draw(labels={head: "head"}, prev=None, curr=head, slow=head.next)
+        self.assertEqual(picture["labels"], {"1": "head curr", "2": "slow"})
+
+    def test_nodes_do_not_appear(self):
+        head = visuals.linked([1, 2])
+        drawing = visuals.lists(head)
+        new = visuals.ListNode(3)
+        with self.assertRaisesRegex(visuals.VisualError, "nodes cannot appear"):
+            drawing.draw(curr=new)
+        head.next.next = new
+        with self.assertRaisesRegex(visuals.VisualError, "nodes cannot appear"):
+            drawing.draw()
+
+    def test_a_node_two_lists_reach_is_drawn_once(self):
+        a, b = visuals.linked([1, 2, 3]), visuals.linked([4])
+        b.next = a.next
+        a.next.next.next = a
+        drawing = visuals.lists(a, b, None)
+        self.assertEqual(
+            [(node["id"], node["x"], node["y"]) for node in drawing.draw()["nodes"]],
+            [("1", 0, 0), ("2", 1, 0), ("3", 2, 0), ("4", 0, 1)],
+        )
+
+    def test_columns_place_the_nodes(self):
+        a, b = visuals.linked([1, 3]), visuals.linked([2])
+        drawing = visuals.lists(a, b, columns=[[0, 2], [1]])
+        self.assertEqual([node["x"] for node in drawing.draw()["nodes"]], [0, 2, 1])
+        with self.assertRaisesRegex(visuals.VisualError, "1 rows for 2 lists"):
+            visuals.lists(a, b, columns=[[0, 2]])
+        with self.assertRaisesRegex(visuals.VisualError, "1 for the 2 nodes of row 0"):
+            visuals.lists(a, columns=[[0]])
+
+
 class Documentation(unittest.TestCase):
     def test_the_example_records_the_data_shown(self):
         document = (common.ROOT / "docs/architecture/content.md").read_text(encoding="utf-8")

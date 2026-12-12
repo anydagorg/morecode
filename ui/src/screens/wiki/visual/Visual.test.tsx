@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import type { Schemas } from "../../../api/client";
 import { visuals } from "../../../api/mockVisuals";
 import { Markdown } from "../../workspace/Markdown";
-import { player, still } from "./arbitrary";
+import { graphPlayer, player, still } from "./arbitrary";
 import { STEP_MS } from "./player";
 import { Visual } from "./Visual";
 
@@ -118,6 +118,74 @@ test("Back undoes Next, Next undoes Back, at any step of any kind of picture", (
     cleanup();
   }
 });
+
+test("Back undoes Next where the links change from step to step too", () => {
+  const stepped = graphPlayer.chain((visual) =>
+    fc.record({ visual: fc.constant(visual), at: fc.nat({ max: visual.steps.length - 2 }) }),
+  );
+  fc.assert(
+    fc.property(stepped, ({ visual, at }) => {
+      // Of the run before, which may have failed: shrinking needs a clean page.
+      cleanup();
+      const { container } = show({ visual });
+      fireEvent.change(slider(), { target: { value: String(at) } });
+      const before = container.cloneNode(true);
+      click("Next");
+      click("Back");
+      expect(container.isEqualNode(before)).toBe(true);
+    }),
+    { numRuns: 40 },
+  );
+}, 30_000);
+
+/** Where everything of a drawing is: its size, its nodes, and each link and label by its key. */
+function places(container: Element) {
+  const svg = container.querySelector(".mc-picture svg");
+  const by = (name: string, what: string[]) =>
+    [...(svg?.querySelectorAll(`[data-${name}]`) ?? [])].map(
+      (one) =>
+        [
+          one.getAttribute(`data-${name}`) as string,
+          what.map((attribute) => one.getAttribute(attribute)).join(" "),
+        ] as const,
+    );
+  return {
+    size: [svg?.getAttribute("width"), svg?.getAttribute("height")],
+    nodes: [...(svg?.querySelectorAll("rect") ?? [])].map(
+      (rect) => rect.outerHTML.match(/x=.*/)?.[0],
+    ),
+    links: by("edge", ["d"]),
+    labels: by("label", ["x", "y", "style"]),
+  };
+}
+
+test("nothing of a drawing moves as its links come and go", () => {
+  fc.assert(
+    fc.property(graphPlayer, (visual) => {
+      cleanup();
+      const { container } = show({ visual });
+      const seen = new Map<string, string>();
+      const first = places(container);
+      for (const _ of visual.steps) {
+        const now = places(container);
+        expect(now.size).toEqual(first.size);
+        expect(now.nodes).toEqual(first.nodes);
+        for (const [kind, drawn] of [
+          ["link", now.links],
+          ["label", now.labels],
+        ] as const) {
+          for (const [key, place] of drawn) {
+            const id = `${kind} ${key}`;
+            expect(place).toBe(seen.get(id) ?? place);
+            seen.set(id, place);
+          }
+        }
+        click("Next");
+      }
+    }),
+    { numRuns: 60 },
+  );
+}, 30_000);
 
 test("plays only when asked to, stops at the end, and plays again from the start", () => {
   vi.useFakeTimers();

@@ -82,25 +82,25 @@ const tables = fc
     });
   });
 
+/** The nodes stay from step to step; the edges are each picture's own. */
 const graphs = fc
-  .uniqueArray(fc.record({ x: fc.nat({ max: 7 }), y: fc.nat({ max: 5 }), text: word(4) }), {
-    selector: ({ x, y }) => `${x},${y}`,
-    minLength: 1,
-    maxLength: 20,
+  .record({
+    places: fc.uniqueArray(
+      fc.record({ x: fc.nat({ max: 7 }), y: fc.nat({ max: 5 }), text: word(4) }),
+      { selector: ({ x, y }) => `${x},${y}`, minLength: 1, maxLength: 20 },
+    ),
+    directed: fc.boolean(),
+    called: fc.boolean(),
   })
-  .chain((places) => {
+  .map(({ places, directed, called }) => {
     const nodes = places.map((place, i) => ({ id: `n${i}`, ...place }));
     const ids = nodes.map((node) => node.id);
+    // Without arrow heads, two edges that go opposite ways are one.
+    const same = ({ from, to }: { from: string; to: string }) =>
+      directed ? `${from}-${to}` : [from, to].sort().join("-");
     return fc
-      .record({
-        edges: fc.uniqueArray(pairOf(ids), {
-          selector: ({ from, to }) => [from, to].sort().join("-"),
-          maxLength: ids.length > 1 ? 30 : 0,
-        }),
-        directed: fc.boolean(),
-        called: fc.boolean(),
-      })
-      .map(({ edges, directed, called }) => {
+      .uniqueArray(pairOf(ids), { selector: same, maxLength: ids.length > 1 ? 30 : 0 })
+      .chain((edges) => {
         const keys = [...ids, ...edges.map(({ from, to }) => `${from}-${to}`)];
         return fc.record({
           kind: fc.constant("graph"),
@@ -117,9 +117,8 @@ const graphs = fc
 const pictures = fc.oneof(arrays, rows, tables, graphs) as fc.Arbitrary<fc.Arbitrary<Picture>>;
 export const picture = pictures.chain((one) => one);
 
-export const player: fc.Arbitrary<Schemas["VisualPlayer"]> = fc
-  .tuple(fc.array(word(80), { minLength: 1, maxLength: 30 }), pictures)
-  .chain(([code, one]) =>
+const playerOf = (shapes: typeof pictures): fc.Arbitrary<Schemas["VisualPlayer"]> =>
+  fc.tuple(fc.array(word(80), { minLength: 1, maxLength: 30 }), shapes).chain(([code, one]) =>
     fc.record({
       code: fc.constant(code.join("\n")),
       steps: fc.array(
@@ -133,6 +132,9 @@ export const player: fc.Arbitrary<Schemas["VisualPlayer"]> = fc
       ),
     }),
   );
+
+export const player = playerOf(pictures);
+export const graphPlayer = playerOf(graphs as unknown as typeof pictures);
 
 export const still: fc.Arbitrary<Schemas["VisualStill"]> = fc.record({
   caption,
