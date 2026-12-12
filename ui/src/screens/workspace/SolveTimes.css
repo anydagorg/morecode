@@ -12,10 +12,12 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The rows share the list's columns, so every bar starts at the same place and has the same scale,
+   however long a date is ("2 Nov", "2 Nov 2025"). */
 .mc-solve-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) 104px;
+  gap: 6px var(--mc-ui-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -23,8 +25,8 @@
 
 .mc-solve-row {
   display: grid;
-  grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) 104px;
-  gap: var(--mc-ui-space-2);
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   align-items: center;
   font-size: var(--mc-ui-text-sm);
 }
