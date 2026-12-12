@@ -543,6 +543,29 @@ pub fn history(found: &Value, now: i64) -> String {
     }
 }
 
+/// A problem's solve times, oldest first, with the best one marked.
+pub fn solve_times(found: &Value, now: i64) -> String {
+    let best = found["best"]["submission"].as_i64();
+    let rows: Vec<_> = items(&found["times"])
+        .map(|time| {
+            let mut row = vec![
+                format!("#{}", time["submission"]),
+                clock(time["seconds"].as_u64().unwrap_or(0)),
+                ago(time["created_at"].as_i64().unwrap_or(0), now),
+            ];
+            if time["submission"].as_i64() == best && best.is_some() {
+                row.push("best".to_owned());
+            }
+            row
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no accepted submission carried a time".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
 pub fn submission(submission: &Value, problem: &Value) -> String {
     let mut shown = table(&[summary(submission)]);
     if let Some(error) = submission["error"].as_str() {

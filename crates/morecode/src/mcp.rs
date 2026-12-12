@@ -83,7 +83,9 @@ async fn call(
 /// run too.
 async fn judge(
     judging: Judging,
-    Solution { slug, code }: Solution,
+    slug: String,
+    code: String,
+    elapsed_seconds: Option<u64>,
     context: RequestContext<RoleServer>,
 ) -> CallToolResult {
     let (queued, id) = oneshot::channel();
@@ -91,7 +93,7 @@ async fn judge(
         let started = |answer: &Value| {
             let _ = queued.send(answer["id"].as_u64());
         };
-        client.judge(judging, &slug, &code, started, |_| {})
+        client.judge(judging, &slug, &code, elapsed_seconds, started, |_| {})
     }));
     let judged = tokio::select! {
         judged = &mut judged => judged,
@@ -222,6 +224,17 @@ struct Solution {
     /// problem's class with its constructor and the `design` methods; a round trip's with its
     /// two methods).
     code: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct SubmitSolution {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// The whole Python file, as `run_code` takes it.
+    code: String,
+    /// The workspace timer's elapsed seconds. Kept only when the submission is accepted.
+    elapsed_seconds: Option<u64>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -519,6 +532,17 @@ impl Server {
     }
 
     #[tool(
+        description = "Read how long each accepted submission of a problem took, oldest first, \
+                       with the best one. Each has its `submission` id, `seconds` and \
+                       `created_at` (milliseconds since the Unix epoch); `best` is the smallest, \
+                       the earliest on a tie, and null when none carried a time.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_solve_times(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| client.get(&path(&["problems", &slug, "solve-times"]), &[])).await
+    }
+
+    #[tool(
         description = "Add seconds to the time spent on a problem; answers the new total.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
@@ -571,25 +595,33 @@ impl Server {
         Parameters(solution): Parameters<Solution>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        judge(Judging::Run, solution, context).await
+        judge(Judging::Run, solution.slug, solution.code, None, context).await
     }
 
     #[tool(
         description = "Submit a solution against every case of the problem and wait for the \
                        verdict; this is what marks it solved. It stops at the first case that \
-                       fails. Answers the run's `id`, the failing cases in `cases` (`index` from \
-                       0; empty when accepted) and the summary in `finished` (`verdict`, \
-                       `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: an \
-                       accepted one's runtime over the reference solution's, 1.2 being 1.2 \
+                       fails. `elapsed_seconds` is the workspace timer's elapsed time, kept only \
+                       when the verdict is accepted. Answers the run's `id`, the failing cases in \
+                       `cases` (`index` from 0; empty when accepted) and the summary in `finished` \
+                       (`verdict`, `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: \
+                       an accepted one's runtime over the reference solution's, 1.2 being 1.2 \
                        times as long). Long values are cut.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     async fn submit_solution(
         &self,
-        Parameters(solution): Parameters<Solution>,
+        Parameters(solution): Parameters<SubmitSolution>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        judge(Judging::Submit, solution, context).await
+        judge(
+            Judging::Submit,
+            solution.slug,
+            solution.code,
+            solution.elapsed_seconds,
+            context,
+        )
+        .await
     }
 
     #[tool(

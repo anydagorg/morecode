@@ -116,6 +116,11 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `null` where the machine cannot say). The route only reads; it never starts a calibration.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
+- `GET /api/problems/{slug}/solve-times`: how long each accepted Submit of the problem took,
+  oldest first: `times` is a list of `{submission, seconds, created_at}` and `best` is the smallest
+  (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
+  optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
+  A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.
@@ -172,7 +177,9 @@ A finished run is written with `progress::record_submission` before `finished` i
 that reads `submission` can use it at once. A **cancelled** run is not recorded, nor is one that
 never reached the judge. Input and expected value are kept whole, so a failing case can be kept.
 An accepted Submit also records `ref_ratio`, its fastest runtime over the reference solution's, which
-its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give.
+its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give. A Submit that
+carried `elapsed_seconds` records it too, as `solve_time_seconds`, but only when the verdict is
+Accepted; a Submit with another verdict, and every Run, drops it.
 
 ## Calibration
 

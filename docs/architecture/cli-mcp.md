@@ -42,8 +42,9 @@ their answers into text. `--help` on any command lists its arguments.
 | `show <slug> [--hints] [--solution]` | `GET /api/problems/{slug}` |
 | `draft get\|set\|reset <slug> [file]` | `/api/drafts/{slug}` |
 | `time show <slug>`, `time add <slug> <seconds>` | `/api/problems/{slug}/time` |
+| `solve-times <slug>` | `GET /api/problems/{slug}/solve-times` |
 | `lint <file>`, `fmt <file> [--write]` | `POST /api/lint`, `POST /api/format` |
-| `run <slug> <file>`, `submit <slug> <file>` | `POST /api/runs`, `POST /api/submissions`, then the events |
+| `run <slug> <file>`, `submit <slug> <file> [--elapsed SECONDS]` | `POST /api/runs`, `POST /api/submissions`, then the events |
 | `cancel <id>` | `DELETE /api/runs/{id}` |
 | `history [slug] [--limit N]`, `history --id N` | `GET /api/submissions`, `GET /api/submissions/{id}` |
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
@@ -75,6 +76,10 @@ their answers into text. `--help` on any command lists its arguments.
   id, for `cancel`.
 - An accepted `submit` says how its runtime stands to the reference solution's and how long the user
   took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
+  `submit --elapsed SECONDS` sends the workspace timer's time, which the server keeps only when the
+  submission is accepted.
+- `solve-times` lists each accepted submission's time, oldest first, with its submission id and how
+  long ago it was; the best is marked `best`.
 - `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
   2 h ago`), says when that calibration is not current (and that `morecode calibrate` measures it
   again) or was made while other work kept the machine busy (`other work kept 11.3 of 12 CPUs busy
@@ -166,8 +171,9 @@ another.
 | `get_problem` | `slug`, [`hints`, `solution`] | `GET /api/problems/{slug}` |
 | `get_draft`, `save_draft`, `reset_draft` | `slug`, `code` to save | `/api/drafts/{slug}` |
 | `get_time_spent`, `add_time_spent` | `slug`, `seconds` to add | `/api/problems/{slug}/time` |
+| `get_solve_times` | `slug` | `GET /api/problems/{slug}/solve-times` |
 | `lint_code`, `format_code` | `code` | `POST /api/lint`, `POST /api/format` |
-| `run_code`, `submit_solution` | `slug`, `code` | `POST /api/runs`, `POST /api/submissions`, then the events |
+| `run_code`, `submit_solution` | `slug`, `code`; [`elapsed_seconds`] for a Submit | `POST /api/runs`, `POST /api/submissions`, then the events |
 | `cancel_run` | `id` | `DELETE /api/runs/{id}` |
 | `list_submissions`, `get_submission` | [`slug`, `limit`]; `id` | `/api/submissions` |
 | `list_test_cases` | `slug` | `GET /api/problems/{slug}/cases` |

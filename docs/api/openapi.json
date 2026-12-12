@@ -611,6 +611,40 @@
         }
       }
     },
+    "/api/problems/{slug}/solve-times": {
+      "get": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Read how long each accepted submission took, oldest first, with the best",
+        "operationId": "getSolveTimes",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The times and the best",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SolveTimes"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/problems/{slug}/time": {
       "get": {
         "tags": [
@@ -2387,6 +2421,15 @@
             "type": "string",
             "description": "The Python code to run."
           },
+          "elapsed_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The workspace timer's elapsed seconds. Kept only for an accepted Submit; ignored for a\nRun.",
+            "minimum": 0
+          },
           "slug": {
             "type": "string"
           }
@@ -3447,6 +3490,59 @@
           }
         }
       },
+      "SolveTime": {
+        "type": "object",
+        "required": [
+          "submission",
+          "seconds",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds since the Unix epoch."
+          },
+          "seconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How long the accepted Submit took, in whole seconds.",
+            "minimum": 0
+          },
+          "submission": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The submission's id in the history."
+          }
+        }
+      },
+      "SolveTimes": {
+        "type": "object",
+        "required": [
+          "times",
+          "best"
+        ],
+        "properties": {
+          "best": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SolveTime",
+                "description": "The smallest time; on a tie, the earliest. `null` when the problem has none."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "times": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SolveTime"
+            },
+            "description": "Oldest first."
+          }
+        }
+      },
       "Span": {
         "type": "object",
         "description": "A range of the code in UTF-16 code units, as CodeMirror counts them. `to` is exclusive.",
@@ -3502,6 +3598,7 @@
           "runtime_ns",
           "memory_kb",
           "ref_ratio",
+          "solve_time_seconds",
           "error",
           "created_at"
         ],
@@ -3559,6 +3656,15 @@
           },
           "slug": {
             "type": "string"
+          },
+          "solve_time_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long an accepted Submit took, in whole seconds; `null` for a Run, another verdict, or\na submission recorded without a time.",
+            "minimum": 0
           },
           "total": {
             "type": "integer",

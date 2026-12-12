@@ -48,6 +48,7 @@ fn submission(slug: &str, verdict: &str) -> NewSubmission {
         memory_kb: Some(9_216),
         ref_ratio: Some(1.5),
         error: None,
+        elapsed_seconds: None,
     }
 }
 
@@ -1043,6 +1044,7 @@ fn new_submission() -> impl Strategy<Value = NewSubmission> {
                     memory_kb,
                     ref_ratio,
                     error,
+                    elapsed_seconds: None,
                 }
             },
         )

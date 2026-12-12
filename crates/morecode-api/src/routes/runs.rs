@@ -10,6 +10,7 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use futures_util::stream::{self, Stream};
 use morecode_core::progress;
 use morecode_core::scheduler::JobId;
+use morecode_core::store::MAX_SOLVE_TIME_SECONDS;
 use morecode_judge::pipeline::{MEMORY_FLOOR, Mode, TestCase};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -25,6 +26,9 @@ pub(crate) struct NewRun {
     slug: String,
     /// The Python code to run.
     code: String,
+    /// The workspace timer's elapsed seconds. Kept only for an accepted Submit; ignored for a
+    /// Run.
+    elapsed_seconds: Option<u64>,
 }
 
 /// A custom case left out because it no longer fits the problem.
@@ -44,6 +48,15 @@ pub(crate) struct QueuedRun {
 }
 
 fn queue(app: &App, new: NewRun, mode: Mode) -> Result<QueuedRun, ApiError> {
+    if new
+        .elapsed_seconds
+        .is_some_and(|seconds| seconds > MAX_SOLVE_TIME_SECONDS)
+    {
+        return Err(ApiError::refused(
+            "invalid_body",
+            format!("`elapsed_seconds` must be at most {MAX_SOLVE_TIME_SECONDS} seconds (a week)"),
+        ));
+    }
     let problem = app
         .catalog()
         .problem(&new.slug)?
@@ -99,6 +112,7 @@ fn queue(app: &App, new: NewRun, mode: Mode) -> Result<QueuedRun, ApiError> {
         mode,
         cases,
         names,
+        elapsed_seconds: new.elapsed_seconds,
         pin: app.scheduler.machine().pins_runs(),
     };
     let id = app.runs.submit(&app.scheduler, memory_mb, work)?;
