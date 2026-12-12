@@ -24,6 +24,9 @@ desktop`, into `desktop/out/`):
 - [ ] A problem set shows its progress, and a list of your own can be made.
 - [ ] A wiki page opens from a problem.
 - [ ] A design problem can be submitted and is Accepted.
+- [ ] For 0.2.0, the install block of the notes tells 0.1.x users to install it by hand once, as
+      0.1.x has no updater (the template says so; read it on the draft's page after the tag).
+- [ ] The README's "Install" section still matches the packages (names, commands, the FUSE fallback).
 
 ## The steps
 
@@ -32,8 +35,10 @@ desktop`, into `desktop/out/`):
 
 1. **Prepare.** `scripts/cut-release.sh X.Y.Z prepare` sets the version everywhere it is written
    (`Cargo.toml`, `Cargo.lock`, the `desktop` and `ui` `package.json` and lockfiles,
-   `docs/api/openapi.json`), writes the version's section of [`CHANGELOG.md`](../CHANGELOG.md), and
-   opens `chore(release): X.Y.Z` into `develop`, queued to merge when its checks pass. When
+   `docs/api/openapi.json`), records the spec's hash in `ui/src/api/schema.d.ts` as `npm run
+   gen:api` does (it needs `node`, not `ui/node_modules`), writes the version's section of
+   [`CHANGELOG.md`](../CHANGELOG.md), and opens `chore(release): X.Y.Z` into `develop`, queued to
+   merge when its checks pass. When
    `develop` already has all of it, it says so and opens nothing: go on to the next step.
 
    To reword the notes, edit the section on that pull request's branch before it merges. Running
@@ -59,8 +64,15 @@ desktop`, into `desktop/out/`):
 
 1. builds and tries the AppImage and the .deb, and the Docker image, on x86_64 and aarch64;
 2. pushes `ghcr.io/anydagorg/morecode:X.Y.Z` (both architectures), and `latest`;
-3. creates the GitHub Release: the two AppImages, the two .debs and `SHA256SUMS`, with the version's
-   section of `CHANGELOG.md` as its notes.
+3. creates the GitHub Release: the two AppImages, the two .debs, `SHA256SUMS` (of those four) and
+   the update manifests `latest-linux.yml` (x86_64) and `latest-linux-arm64.yml`, with the version's
+   section of `CHANGELOG.md` as its notes, and under it an **Install** block: which file to take,
+   its one-line install, the FUSE fallback and a link to the README's
+   [Install](../README.md#install). The block is one template, `install_notes` in
+   `scripts/release.py`, for every release, release candidate and nightly (a nightly's has no Docker
+   line), so the notes cannot drift from the packages' names; the README's section is written by hand,
+   and a test of the template fails when the README loses the commands it relies on. The app's updater
+   reads the manifests ([updates.md](architecture/updates.md#release-assets-and-manifests)).
 
 A version with a `-` (`1.2.3-rc.1`) goes through the same steps, becomes a GitHub pre-release and
 does not move `latest`.
@@ -73,7 +85,7 @@ version.
 
 ```sh
 gh run watch "$(gh run list --workflow package.yml --branch vX.Y.Z --limit 1 --json databaseId -q '.[0].databaseId')"
-gh release view vX.Y.Z                      # five files, and the notes
+gh release view vX.Y.Z                      # seven files, and the notes
 dir="$(mktemp -d)"
 gh release download vX.Y.Z --dir "$dir"
 (cd "$dir" && sha256sum -c SHA256SUMS)
@@ -84,6 +96,35 @@ docker run --rm -p 127.0.0.1:4400:4400 ghcr.io/anydagorg/morecode:X.Y.Z   # open
 Then run the AppImage from `$dir`. After the first release, check that `docker pull` also works
 signed out (`docker logout ghcr.io`); if it is refused, make the package public in its settings on
 GitHub.
+
+## Nightly builds
+
+[`nightly-build.yml`](../.github/workflows/nightly-build.yml) builds `develop` at 03:43 UTC when it
+has commits that the newest nightly does not, and publishes the packages as a GitHub pre-release for
+the app's Nightly channel ([updates.md](architecture/updates.md#nightly-builds)). Nobody cuts it, and
+**a nightly is not a release**:
+
+- no section of `CHANGELOG.md`: its notes are the commit subjects since the previous nightly, then
+  the same Install block as a release's;
+- no Docker image, and neither Docker's `latest` nor GitHub's "latest release" moves;
+- its tag has no `v` (`0.2.0-nightly.20261211`, then `.2`, `.3` for more of the same day), so the
+  rule that makes `v*` tags immutable does not hold it;
+- only the last 7 are kept: older ones are deleted with their tags;
+- the version is written into the build's checkout only, never committed.
+
+Its version is the next minor after the highest release tag: after `v0.1.1`, `0.2.0-nightly.…`.
+
+To build one now, if `develop` has changed since the last:
+
+```sh
+gh workflow run nightly-build.yml
+gh run watch "$(gh run list --workflow nightly-build.yml --event workflow_dispatch --limit 1 --json databaseId -q '.[0].databaseId')"
+```
+
+(Give the run a few seconds to appear before the second command.)
+
+If the build fails, nothing is published, and the next night tries again. If only the pruning failed,
+the next nightly's run prunes what is left.
 
 ## Hotfixes
 

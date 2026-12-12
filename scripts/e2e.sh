@@ -13,6 +13,9 @@
 # headless. MORECODE_E2E_FACTOR, MORECODE_E2E_ARTIFACTS and MORECODE_E2E_BROWSER: desktop/e2e/.
 set -euo pipefail
 
+# The app's updater never goes online here (docs/architecture/updates.md).
+export MORECODE_UPDATES=off
+
 appimage=""
 build=true
 case "${1:-}" in

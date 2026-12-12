@@ -7,10 +7,11 @@ Instructions for every agent working on MoreCode, and the short version of
 
 - Plan artifact (mock, architecture, judge, data layout): https://claude.ai/artifact/UtG466Y5PtM44UnxbuDA7k
 - Wave 2 tracker (the issue DAG, kept up to date by the orchestrator): https://claude.ai/artifact/31uZbHAhiSLnjjVFXyiXg4
-- Milestone: **Wave 2 · Learn**: the roadmap graph, problem sets, the wiki, the design-problem format and
-  the bulk import of the Blind 75 and NeetCode 150. We stop after wave 2, test locally, and release
-  `v0.1.0`, the first release. Wave 1 (**Wave 1 · Solve**) is done, with no release of its own; its
-  tracker is https://claude.ai/artifact/3JgyNU3k2BHN8k4E7K6AQv.
+- Milestone: **Wave 3 · Update**: the desktop app updates itself, on a Stable or Nightly channel, and
+  `develop` gets nightly prereleases ([`docs/architecture/updates.md`](docs/architecture/updates.md)).
+  It ships in `0.2.0`. Waves 1 (**Wave 1 · Solve**, tracker
+  https://claude.ai/artifact/3JgyNU3k2BHN8k4E7K6AQv) and 2 (**Wave 2 · Learn**) are done, and
+  `v0.1.0` is released.
 - Hardening that only matters with several machines or users waits in the **Hardening** milestone:
   file such findings there instead of fixing them.
 
@@ -63,7 +64,7 @@ If you hit a problem that deserves its own issue (a bug outside your scope, a mi
 issue should have covered, a design question), **file it, do not fix it in passing**:
 
 ```
-gh issue create --repo anydagorg/morecode --title "<what>" --milestone "Wave 2 · Learn" \
+gh issue create --repo anydagorg/morecode --title "<what>" --milestone "Wave 3 · Update" \
   --label "type: bug|type: feature" --label "area: <area>" --label "size: S|M|L" \
   --label "agent: light|standard|deep" --label "status: ready|status: triage" --body-file <file>
 ```

@@ -38,7 +38,8 @@ case "${1:-}" in
     as_tester() { # APP [VARIABLE=value…]
       local app="$1"
       shift
-      su tester -c "cd /desktop && env $* MORECODE_APP='$app' MORECODE_APP_ARGS=--no-sandbox \
+      su tester -c "cd /desktop && env $* MORECODE_UPDATES=off MORECODE_APP='$app' \
+        MORECODE_APP_ARGS=--no-sandbox \
         xvfb-run -a node scripts/smoke.mjs"
     }
 

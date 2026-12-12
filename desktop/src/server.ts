@@ -75,6 +75,25 @@ export async function healthy(info: ServerInfo, timeoutMs = 2000): Promise<boole
   }
 }
 
+/**
+ * Whether the server has a run going or queued (`GET /api/machine`, `load`), from any client: the
+ * app, the CLI or MCP. With no server, or none that answers, nothing is running.
+ */
+export async function busy(info: ServerInfo | null, timeoutMs = 2000): Promise<boolean> {
+  if (!info) return false;
+  try {
+    const response = await fetch(`${serverUrl(info)}/api/machine`, {
+      headers: { authorization: `Bearer ${info.token}` },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) return false;
+    const { load } = (await response.json()) as { load?: { running?: unknown; queued?: unknown } };
+    return Number(load?.running ?? 0) > 0 || Number(load?.queued ?? 0) > 0;
+  } catch {
+    return false;
+  }
+}
+
 const hash = (token: string) => createHash("sha256").update(token).digest("hex");
 
 function recorded(record: string): string | null {

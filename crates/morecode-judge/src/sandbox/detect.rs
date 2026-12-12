@@ -2,7 +2,7 @@
 
 use std::fmt;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rustix::thread::CapabilitySet;
@@ -51,6 +51,8 @@ pub struct LayerStatus {
     pub detail: String,
     /// What an available layer goes without here, named in the sandbox's mode too.
     pub lacks: Option<&'static str>,
+    /// What can be done about a missing layer, or why nothing can, printed after the layers.
+    pub hint: Option<String>,
 }
 
 /// How well the sandbox isolates, from the layers that work.
@@ -126,6 +128,9 @@ impl fmt::Display for Detection {
             let mark = if status.available { "yes" } else { "no " };
             writeln!(f, "  {:<13} {mark}  {}", status.layer.name(), status.detail)?;
         }
+        for hint in self.layers.iter().filter_map(|status| status.hint.as_ref()) {
+            writeln!(f, "hint: {hint}")?;
+        }
         Ok(())
     }
 }
@@ -152,7 +157,7 @@ pub(super) fn detect() -> Sandbox {
                     sandbox.bwrap = Some(bwrap);
                     status(Layer::Bubblewrap, true, detail)
                 }
-                Err(said) => status(Layer::Bubblewrap, false, userns_reason(&said)),
+                Err(said) => userns_status(&said),
             }
         }
         Err(reason) => status(Layer::Bubblewrap, false, reason),
@@ -237,6 +242,7 @@ fn status(layer: Layer, available: bool, detail: String) -> LayerStatus {
         available,
         detail,
         lacks: None,
+        hint: None,
     }
 }
 
@@ -329,8 +335,9 @@ fn first_line(text: &str) -> &str {
     text.trim().lines().next().unwrap_or("no output")
 }
 
-/// Why bubblewrap could not make its namespaces, naming the setting that forbids it.
-fn userns_reason(said: &str) -> String {
+/// Why bubblewrap could not make its namespaces, naming the setting that forbids it and, when it
+/// is AppArmor's, what an administrator can do about it.
+fn userns_status(said: &str) -> LayerStatus {
     let sysctl = |name: &str| {
         fs::read_to_string(Path::new("/proc/sys").join(name))
             .ok()
@@ -338,7 +345,19 @@ fn userns_reason(said: &str) -> String {
     };
     let setting = if sysctl("kernel/apparmor_restrict_unprivileged_userns").as_deref() == Some("1")
     {
-        "AppArmor restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns = 1)"
+        let exe = std::env::current_exe().ok();
+        let appdir = std::env::var_os("APPDIR").map(PathBuf::from);
+        let label = [
+            "/proc/self/attr/apparmor/current",
+            "/proc/self/attr/current",
+        ]
+        .iter()
+        .find_map(|path| fs::read_to_string(path).ok());
+        let (detail, hint) = apparmor(exe.as_deref(), appdir.as_deref(), label.as_deref());
+        return LayerStatus {
+            hint: Some(hint),
+            ..status(Layer::Bubblewrap, false, format!("{detail}: {said}"))
+        };
     } else if sysctl("kernel/unprivileged_userns_clone").as_deref() == Some("0") {
         "unprivileged user namespaces are off (kernel.unprivileged_userns_clone = 0)"
     } else if sysctl("user/max_user_namespaces").as_deref() == Some("0") {
@@ -346,7 +365,58 @@ fn userns_reason(said: &str) -> String {
     } else {
         "bubblewrap failed"
     };
-    format!("{setting}: {said}")
+    status(Layer::Bubblewrap, false, format!("{setting}: {said}"))
+}
+
+/// Where the .deb installs the server, which its AppArmor profile `morecode-server` names
+/// (`desktop/packaging/apparmor-profile.tpl`).
+const DEB_SERVER: &str = "/opt/MoreCode/resources/morecode";
+/// The file of the .deb's profiles, the app's and the server's.
+const DEB_PROFILES: &str = "/etc/apparmor.d/morecode-desktop";
+
+/// Why AppArmor refuses this server user namespaces, and the hint: `exe` is the server's binary,
+/// `appdir` the AppImage's mount when it runs from one (`$APPDIR`), `label` its AppArmor label.
+///
+/// AppArmor allows them only to a program that a profile names by its path, so a profile is sound
+/// only for a path no user can write. The .deb's server has one; the AppImage's runs from a mount
+/// whose path any user can make, so no profile can allow it alone.
+fn apparmor(exe: Option<&Path>, appdir: Option<&Path>, label: Option<&str>) -> (String, String) {
+    let label = label.map(|label| label.trim_end_matches(['\0', '\n']).trim());
+    let mut detail = "AppArmor restricts unprivileged user namespaces \
+                      (kernel.apparmor_restrict_unprivileged_userns = 1)"
+        .to_owned();
+    if let Some(exe) = exe {
+        detail.push_str(&format!(" and no profile allows them to {}", exe.display()));
+    }
+    if let Some(label) = label {
+        detail.push_str(&format!(" (AppArmor label: {label})"));
+    }
+    let unconfined = label.is_none_or(|label| label == "unconfined");
+    let hint = match (exe, appdir) {
+        (Some(exe), _) if exe == Path::new(DEB_SERVER) && unconfined => format!(
+            "the .deb's profile for its server, morecode-server in {DEB_PROFILES}, is not \
+             loaded; an administrator can load it with: sudo apparmor_parser -r {DEB_PROFILES}"
+        ),
+        (Some(exe), Some(appdir)) if exe.starts_with(appdir) => format!(
+            "this is the AppImage, whose server runs from {}, a temporary path that any user \
+             can create. A profile names a program by its path, so one for this path would \
+             let any program put there make namespaces too: nothing can allow the AppImage \
+             alone, and its sandbox stays degraded here. The .deb allows its own server, \
+             installed where only root can write: use it on this system",
+            appdir.display()
+        ),
+        _ if !unconfined => format!(
+            "this server runs under the AppArmor profile {}, which does not allow user \
+             namespaces",
+            label.unwrap_or_default()
+        ),
+        _ => format!(
+            "AppArmor allows user namespaces only to a program a profile names by its path, \
+             which is sound only for a path no user can write; the .deb installs such a profile \
+             for its server, {DEB_SERVER}"
+        ),
+    };
+    (detail, hint)
 }
 
 #[cfg(test)]
@@ -387,5 +457,91 @@ mod tests {
         detection.disable(Layer::Cgroup);
         let report = detection.to_string();
         assert!(!report.contains("cpu controller"), "{report}");
+    }
+
+    fn restricted(exe: &str, appdir: Option<&str>, label: &str) -> (String, String) {
+        apparmor(
+            Some(Path::new(exe)),
+            appdir.map(Path::new),
+            Some(&format!("{label}\n")),
+        )
+    }
+
+    #[test]
+    fn the_debs_server_without_its_profile_is_told_how_to_load_it() {
+        let (detail, hint) = restricted(DEB_SERVER, None, "unconfined");
+        assert!(detail.contains(DEB_SERVER), "{detail}");
+        assert!(detail.ends_with("(AppArmor label: unconfined)"), "{detail}");
+        assert!(
+            hint.ends_with("sudo apparmor_parser -r /etc/apparmor.d/morecode-desktop"),
+            "{hint}"
+        );
+
+        // Under its profile, loading it again would change nothing.
+        let (_, hint) = restricted(DEB_SERVER, None, "morecode-server (unconfined)");
+        assert!(!hint.contains("apparmor_parser"), "{hint}");
+        assert!(hint.contains("morecode-server (unconfined)"), "{hint}");
+    }
+
+    #[test]
+    fn the_appimage_is_told_why_nothing_can_allow_it_and_what_to_use() {
+        for appdir in [
+            "/tmp/.mount_MoreCoAbC123",
+            "/tmp/appimage_extracted_0123abcd",
+        ] {
+            let exe = format!("{appdir}/resources/morecode");
+            let (detail, hint) = restricted(&exe, Some(appdir), "unconfined");
+            assert!(detail.contains(&exe), "{detail}");
+            assert!(hint.contains(appdir), "{hint}");
+            assert!(hint.contains("any user can create"), "{hint}");
+            assert!(
+                hint.contains("nothing can allow the AppImage alone"),
+                "{hint}"
+            );
+            assert!(hint.contains(".deb"), "{hint}");
+        }
+        // An APPDIR the server does not run from is not the AppImage's.
+        let (_, hint) = restricted(
+            "/usr/local/bin/morecode",
+            Some("/tmp/.mount_x"),
+            "unconfined",
+        );
+        assert!(!hint.contains("AppImage"), "{hint}");
+        assert!(hint.contains(DEB_SERVER), "{hint}");
+    }
+
+    #[test]
+    fn no_hint_turns_the_restriction_off_for_the_whole_machine() {
+        let cases = [
+            (DEB_SERVER, None, "unconfined"),
+            (DEB_SERVER, None, "morecode-server (unconfined)"),
+            (
+                "/tmp/.mount_a/resources/morecode",
+                Some("/tmp/.mount_a"),
+                "unconfined",
+            ),
+            (
+                "/home/me/morecode/target/debug/morecode",
+                None,
+                "unconfined",
+            ),
+        ];
+        for (exe, appdir, label) in cases {
+            let (_, hint) = restricted(exe, appdir, label);
+            assert!(!hint.contains("sysctl"), "{hint}");
+            assert!(!hint.contains("userns=0"), "{hint}");
+        }
+    }
+
+    #[test]
+    fn a_hint_is_printed_after_the_layers() {
+        let mut detection = detection(true);
+        detection.layers[0] = LayerStatus {
+            hint: Some("do this".into()),
+            ..status(Layer::Bubblewrap, false, "refused".into())
+        };
+        let report = detection.to_string();
+        assert!(report.starts_with("sandbox: DEGRADED"), "{report}");
+        assert_eq!(report.lines().last(), Some("hint: do this"), "{report}");
     }
 }

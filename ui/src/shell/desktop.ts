@@ -1,0 +1,85 @@
+// desktop/src/bridge.ts; ui/src/shell/desktop.ts is the same file, and a test holds them equal.
+// So it imports nothing: it has to compile in the shell and in the UI.
+export type Channel = "stable" | "nightly";
+
+export interface UpdateSettings {
+  readonly enabled: boolean;
+  readonly channel: Channel;
+  /** `MORECODE_UPDATES=off`: the toggle is shown off and cannot be changed. */
+  readonly forcedOff: boolean;
+}
+
+export type UpdateState =
+  | { readonly kind: "unsupported"; readonly reason: string }
+  | { readonly kind: "disabled" }
+  | { readonly kind: "idle"; readonly checkedAt: string | null }
+  | { readonly kind: "checking" }
+  | { readonly kind: "available"; readonly version: string }
+  | { readonly kind: "downloading"; readonly version: string; readonly percent: number }
+  | { readonly kind: "ready"; readonly version: string }
+  | { readonly kind: "installing"; readonly version: string }
+  | {
+      readonly kind: "error";
+      readonly version: string;
+      readonly stage: "download" | "install";
+      readonly message: string;
+    };
+
+export type CheckResult =
+  | { readonly ok: true; readonly state: UpdateState }
+  | { readonly ok: false; readonly message: string };
+
+export type RestartResult =
+  | { readonly ok: true }
+  | {
+      readonly ok: false;
+      readonly reason: "busy" | "cancelled" | "failed";
+      readonly message: string;
+    };
+
+export interface DesktopBridge {
+  /** Bumped when this interface changes; the UI uses only a version it knows. */
+  readonly version: 1;
+  readonly appVersion: string;
+  readonly updates: {
+    state(): Promise<UpdateState>;
+    /** Called with each new state; returns the function that stops it. */
+    onState(listener: (state: UpdateState) => void): () => void;
+    check(): Promise<CheckResult>;
+    retry(): Promise<void>;
+    restart(): Promise<RestartResult>;
+    settings(): Promise<UpdateSettings>;
+    setSettings(
+      change: Partial<Pick<UpdateSettings, "enabled" | "channel">>,
+    ): Promise<UpdateSettings>;
+  };
+}
+
+declare global {
+  interface Window {
+    readonly morecodeDesktop?: DesktopBridge;
+  }
+}
+
+/**
+ * The IPC channels between the preload and the main process (not the update `Channel` above).
+ * `changed` goes from the main process to the page; the others are asked by the page.
+ */
+export const IPC = {
+  state: "updates:state",
+  check: "updates:check",
+  retry: "updates:retry",
+  restart: "updates:restart",
+  settings: "updates:settings",
+  setSettings: "updates:set-settings",
+  changed: "updates:changed",
+} as const;
+
+/**
+ * The page's bridge to the desktop shell, or `null`: in a browser, in Docker, in `dev:mock`, and
+ * in a shell whose bridge has a version this UI does not know.
+ */
+export function useDesktop(): DesktopBridge | null {
+  const bridge = typeof window === "undefined" ? undefined : window.morecodeDesktop;
+  return bridge?.version === 1 ? bridge : null;
+}
