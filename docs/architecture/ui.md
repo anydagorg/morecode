@@ -255,10 +255,11 @@ compare the fastest accepted Submit with the reference solution on this machine 
 
 `src/solveTimer.ts` is the state machine, apart from React, with the clock injected;
 `shell/SolveTimer.tsx` holds one timer above the routes, so it outlives the problem screen while
-the Wiki holds it. Opening a problem starts nothing. The timer counts with the difference between
-two `performance.now()` readings, never by adding up ticks: a throttled hidden window loses no
-time, and the clock that does not run while the machine sleeps counts no sleep. A countdown that
-reached zero while hidden is at zero with the time it had there when it is seen again.
+the Wiki holds it, and `workspace/Timer.tsx` draws the header's group and the zero strip. Opening
+a problem starts nothing. The timer counts with the difference between two `performance.now()`
+readings, never by adding up ticks: a throttled hidden window loses no time, and the clock that
+does not run while the machine sleeps counts no sleep. A countdown that reached zero while hidden
+is at zero with the time it had there when it is seen again.
 
 The header's group, before Reset, Format, Run and Submit: play or pause ("Start the timer" /
 "Pause the timer"), the time (`role="timer"`, named "Solve timer", `00:00` first and `h:mm:ss`

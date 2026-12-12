@@ -116,6 +116,8 @@ test("an Accepted submission freezes the time it was sent, and nothing else does
   expect(accept(state, "b", 1)).toBe(state);
   const idle = initial();
   expect(accept(idle, "a", 1)).toBe(idle);
+  const resetState = opened(0);
+  expect(accept(resetState, "a", 1)).toBe(resetState);
   // A fresh start begins at zero.
   expect(shownSeconds(start(state, 999_999))).toBe(0);
 });

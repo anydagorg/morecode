@@ -130,7 +130,7 @@ export function setMinutes(state: TimerState, minutes: number): TimerState {
 
 /** The Accepted submission's time, frozen at what it was when Submit was pressed. */
 export function accept(state: TimerState, slug: string, seconds: number): TimerState {
-  if (state.slug !== slug || seconds <= 0) return state;
+  if (state.slug !== slug || seconds <= 0 || state.phase === "idle") return state;
   if (state.phase === "accepted" && state.elapsedMs === seconds * 1000) return state;
   const capped = Math.min(seconds, MAX_SOLVE_SECONDS);
   return {
