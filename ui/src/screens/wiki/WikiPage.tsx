@@ -8,15 +8,17 @@ import { useLoad } from "../../shell/useLoad";
 import { DIFFICULTIES, STATUSES } from "../problems/filters";
 import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { Markdown } from "../workspace/Markdown";
+import { Beside } from "./Beside";
 import { findSection, wikiPath } from "./links";
-import { pageName, topicName, topicOf } from "./topics";
+import { TopicMark } from "./TopicMark";
+import { topicName, topicOf } from "./topics";
 
 type Page = Schemas["WikiPage"];
 
 /**
- * The page's topic, once it is known; the way back to the list, which a narrow window does not show
- * beside the page; and Back, which the desktop app has no other button for: it returns to the
- * problem a link was followed from.
+ * The page's topic (a `Topic`'s `id`), once it is known; the way back to the list, which a narrow
+ * window does not show beside the page; and Back, which the desktop app has no other button for: it
+ * returns to the problem a link was followed from.
  */
 function PageNav({ topic }: { topic: string | undefined }) {
   const navigate = useNavigate();
@@ -29,7 +31,12 @@ function PageNav({ topic }: { topic: string | undefined }) {
           Back
         </button>
       )}
-      {topic && <span>{topic}</span>}
+      {topic !== undefined && (
+        <>
+          <TopicMark topic={topic} size={18} />
+          <span>{topicName(topic)}</span>
+        </>
+      )}
       <Link className="mc-wiki-all" to="/wiki">
         All pages
       </Link>
@@ -76,28 +83,6 @@ function Backlinks({ pages }: { pages: Page["backlinks"] }) {
         ))}
       </ul>
     </section>
-  );
-}
-
-/** The pages before and after this one in its topic. */
-function Beside({ page }: { page: Page }) {
-  const { previous, next } = page;
-  if (!previous && !next) return null;
-  return (
-    <nav className="mc-wiki-beside" aria-label={`More in ${topicName(topicOf(page))}`}>
-      {previous && (
-        <Link className="mc-button" rel="prev" to={wikiPath(previous.slug)}>
-          <span aria-hidden="true">←</span>
-          {pageName(previous)}
-        </Link>
-      )}
-      {next && (
-        <Link className="mc-button" rel="next" to={wikiPath(next.slug)}>
-          {pageName(next)}
-          <span aria-hidden="true">→</span>
-        </Link>
-      )}
-    </nav>
   );
 }
 
@@ -153,7 +138,7 @@ export function WikiPage({ slug }: { slug: string }) {
 
   return (
     <article className="mc-wiki-page">
-      <PageNav topic={result.status === "ready" ? topicName(topicOf(result.data)) : undefined} />
+      <PageNav topic={result.status === "ready" ? topicOf(result.data) : undefined} />
       {content()}
     </article>
   );

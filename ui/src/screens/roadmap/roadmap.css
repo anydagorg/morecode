@@ -53,7 +53,11 @@
   font-size: var(--mc-ui-text-sm);
   font-weight: var(--mc-ui-weight-strong);
   text-anchor: middle;
-  dominant-baseline: central;
+}
+
+/* The link's own colour is the accent; the drawing is the text's, as everywhere. */
+.mc-node-icon {
+  color: var(--mc-color-ink);
 }
 
 .mc-node-track {
@@ -77,6 +81,9 @@
 }
 
 .mc-topic h2 {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-1);
   margin: 0;
   font-size: var(--mc-ui-text-xl);
   line-height: var(--mc-ui-leading-xl);

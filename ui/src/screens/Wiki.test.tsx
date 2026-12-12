@@ -25,6 +25,8 @@ const key = (element: Element, name: string) =>
   act(async () => void fireEvent.keyDown(element, { key: name }));
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 const index = () => screen.getByRole("navigation", { name: "Wiki pages" });
+/** Waits for the home. Its heading is not enough: the screen has the same one while it loads. */
+const home = () => screen.findByRole("navigation", { name: "Wiki pages" });
 const article = () => within(screen.getByRole("article"));
 const searchBox = () =>
   screen.getByRole<HTMLInputElement>("searchbox", { name: "Search the wiki" });
@@ -42,6 +44,7 @@ test("the top bar opens the home: every topic in the server's order, with its li
   const { at } = open("/problems");
   await click(screen.getByRole("link", { name: "Wiki" }));
   expect(at()).toBe("/wiki");
+  await home();
   expect(await heading("Wiki")).toBeTruthy();
   expect(screen.getByText(/^6 pages in 3 topics and the basics, in the order/)).toBeTruthy();
   const listed = screen
@@ -74,13 +77,16 @@ test("the top bar opens the home: every topic in the server's order, with its li
 
 test("the list has one topic open at a time, and opening one goes to its overview", async () => {
   const { at, router } = open("/wiki");
-  await heading("Wiki");
+  await home();
   expect(topics()).toEqual([
     "Basics1 page",
     "Arrays & Hashing1 page",
     "Two Pointers1 page",
     "Sliding Window3 pages",
   ]);
+  for (const button of within(index()).getAllByRole("button")) {
+    expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
   expect(within(index()).queryAllByRole("link")).toEqual([]);
 
   await click(topic(/Sliding Window/));
@@ -150,7 +156,7 @@ test("a page has its topic above the title, and the topic's pages before and aft
 
 test("searches without asking the server again, and works from the keyboard", async () => {
   const { mock, at } = open("/wiki");
-  await heading("Wiki");
+  await home();
   await key(document.body, "/");
   expect(document.activeElement).toBe(searchBox());
 
@@ -285,6 +291,23 @@ test("a problem shows its main topic first, in its topics and in its related pag
     "Two Pointers",
     "Arrays & Hashing",
   ]);
+  // The main topic, `topics[0]`, is the one with the accent; the others keep the quiet pill.
+  expect(pills[1]?.classList).toContain("mc-pill-main");
+  expect(pills[2]?.classList).not.toContain("mc-pill-main");
+  for (const pill of pills.slice(1)) {
+    expect(pill.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
+});
+
+test("a problem with no topic has only its difficulty pill", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = [];
+  }
+  open("/workspace/two-sum", mock);
+  await heading("Two Sum");
+  const pills = Array.from(document.querySelectorAll(".mc-ws-pills .mc-pill"));
+  expect(pills.map((pill) => pill.textContent)).toEqual(["Easy"]);
 });
 
 test("a problem lists its related pages, and one click opens one", async () => {

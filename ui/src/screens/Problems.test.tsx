@@ -53,7 +53,18 @@ test("shows the main topic first, and finds a problem under any of its topics", 
   }
   await open("/problems", mock);
   const row = screen.getByRole("row", { name: /Two Sum/ });
-  expect(within(row).getByText("Two Pointers, Arrays & Hashing")).toBeTruthy();
+  const tags = Array.from(row.querySelectorAll(".mc-topic-tag"));
+  expect(tags.map((tag) => tag.textContent)).toEqual(["Two Pointers", "Arrays & Hashing"]);
+  for (const tag of tags) {
+    expect(tag.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
+  expect(row.querySelector(".mc-topics")?.getAttribute("title")).toBe(
+    "Two Pointers, Arrays & Hashing",
+  );
+  // The whole list is still the cell's (and so the row's) accessible name.
+  expect(row.querySelector(".mc-topics")?.getAttribute("aria-label")).toBe(
+    "Two Pointers, Arrays & Hashing",
+  );
   for (const topic of ["Two Pointers", "Arrays & Hashing"]) {
     await choose("Topic", topic);
     expect(titles()).toEqual([TWO]);
@@ -138,7 +149,7 @@ test("takes a refused star back and says why", async () => {
 
 test("a click on a row opens its problem", async () => {
   const { location } = await open();
-  await click(screen.getByText("Sliding Window", { selector: "td" }));
+  await click(screen.getByText("Sliding Window", { selector: ".mc-topic-tag span" }));
   expect(location()).toBe("/problems/longest-substring");
 });
 

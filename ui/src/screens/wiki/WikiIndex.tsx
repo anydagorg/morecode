@@ -3,6 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { nameMatcher, nameOf } from "../problems/filters";
 import { wikiPath } from "./links";
+import { TopicMark } from "./TopicMark";
 import { byTopic, type Page, pageName, topicOf } from "./topics";
 
 /**
@@ -102,6 +103,7 @@ export function WikiIndex({ pages, slug }: { pages: readonly Page[]; slug: strin
                     void navigate(wikiPath(pages[0].slug));
                   }}
                 >
+                  <TopicMark topic={id} size={16} />
                   {name}
                   <span className="mc-wiki-count">
                     {pages.length}

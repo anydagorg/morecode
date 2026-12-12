@@ -127,6 +127,23 @@
   margin-top: 18px;
 }
 
+/* The drawing, then everything else beside it. */
+.mc-wiki-topics section {
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  column-gap: var(--mc-ui-space-3);
+  align-content: start;
+}
+
+.mc-wiki-topics section > * {
+  grid-column: 2;
+}
+
+.mc-wiki-topics section > .mc-topic-icon {
+  grid-row: 1 / span 3;
+  grid-column: 1;
+}
+
 .mc-wiki-topics h2 {
   margin: 0;
   font-size: 15px;

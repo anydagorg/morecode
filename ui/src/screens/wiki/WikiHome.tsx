@@ -1,5 +1,6 @@
 import { Link } from "react-router";
 import { wikiPath } from "./links";
+import { TopicMark } from "./TopicMark";
 import { byTopic, type Page } from "./topics";
 
 const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
@@ -21,6 +22,7 @@ export function WikiHome({ pages }: { pages: readonly Page[] }) {
       <div className="mc-wiki-topics">
         {topics.map(({ id, name, idea, overview, pages }) => (
           <section key={id} aria-label={name}>
+            <TopicMark topic={id} size={28} />
             <h2>
               {overview ? (
                 <Link className="mc-wiki-topic" to={wikiPath(overview.slug)}>

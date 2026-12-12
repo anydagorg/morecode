@@ -142,7 +142,8 @@ test("a problem counts under its main topic only, and Show in Problems finds it 
   expect(location()).toBe("/problems?topic=Tries");
   const table = await screen.findByRole("table");
   expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
-  expect(within(table).getByText("Sliding Window, Tries")).toBeTruthy();
+  const topics = Array.from(table.querySelectorAll(".mc-topic-tag"), (tag) => tag.textContent);
+  expect(topics).toEqual(["Sliding Window", "Tries"]);
 });
 
 test("lists the topic's wiki pages, read once, and one click opens a page", async () => {

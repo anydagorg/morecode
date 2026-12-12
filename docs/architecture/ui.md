@@ -20,6 +20,7 @@
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
 | `src/shell/` | The top bar and its [update button](#the-update-button), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
+| `src/topics/` | A topic's [drawing](#topic-icons), by name, and the open frame any other topic gets |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
 | `src/theme/` | The theme loader and `ThemeProvider` |
 | `codegen/` | The type generator, a package of its own |
@@ -89,7 +90,9 @@ keystroke needs no request. `problems/filters.ts` repeats the
   From the list, the Problems link in the top bar clears them; from a problem, it returns to the list
   as it was left, filters and scroll position included (`problems/listView.ts`).
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
-  Question tab. The topic filter finds a problem under any of them.
+  Question tab. The topic filter finds a problem under any of them. Each topic in the table's column
+  is [its drawing and its name](#topic-icons) in one element; the column cuts what does not fit, and
+  the row's tooltip still holds the whole list.
 - **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
   included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
   wrap.
@@ -128,25 +131,29 @@ before it.
 with its parts in `screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time the screen is
 opened, as no event announces a change of progress.
 
-- **Graph** (`Graph.tsx`), SVG: a node for each topic with its name and a bar of the share solved, a
-  done topic in the success colour, a line from each prerequisite. It is drawn in pixels and never
-  scaled: larger than its area, it scrolls there, and the page does not scroll sideways.
+- **Graph** (`Graph.tsx`), SVG: a node for each topic with its [drawing](#topic-icons), its name and
+  a bar of the share solved, a done topic in the success colour, a line from each prerequisite. The
+  drawing is 22 px above the name, and both are centred on the node's axis; `layout.ts`'s
+  `nodeParts` gives the icon, each line's baseline and the bar for a one- or two-line name, so the
+  node's parts are never placed with numbers of their own. It is drawn in pixels and never scaled:
+  larger than its area, it scrolls there, and the page does not scroll sideways.
 - **Layout** (`layout.ts`, from the server's [layers and positions](catalog.md#roadmaps)): a layer is
-  a centred row. Four boxes fit beside the panel in the app's smallest window (800 px). A line bends
-  only between rows, and one that skips a layer crosses it in a free space between boxes; a property
-  test holds that no line runs through a box.
+  a centred row. A node is 116 × 80 px; four fit beside the panel in the app's smallest window
+  (800 px). A line bends only between rows, and one that skips a layer crosses it in a free space
+  between boxes; a property test holds that no line runs through a box.
 - **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from a problem
   restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.
-- **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
-  status and difficulty (each opens a problem; Up and Down move between them), **Related
-  reading** and **Show in Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the
-  graph. The panel lists and counts the problems whose [main topic](content.md#topics) it is; Show in
-  Problems filters by any topic, so it can list more, and nothing says the two are equal.
+- **Panel** (`TopicPanel.tsx`): the topic's drawing and name, "n of m solved", "after
+  <prerequisites>", its problems with status and difficulty (each opens a problem; Up and Down move
+  between them), **Related reading** and **Show in Problems** (`#/problems?topic=<name>`). Below
+  760 px it goes under the graph. The panel lists and counts the problems whose [main
+  topic](content.md#topics) it is; Show in Problems filters by any topic, so it can list more, and
+  nothing says the two are equal.
 - **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, its overview first,
   then the others that belong to it, then those that explain it too, and is left out where there are
-  none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
-  fails, the roadmap is shown without it.
+  none. `GET /api/wiki` is asked once for the screen, not for each topic; if it fails, the roadmap is
+  shown without it.
 
 Nothing is locked: every topic can be opened.
 
@@ -161,7 +168,10 @@ error state with Try again.
   move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
   scrolls.
 - **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
-  [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept.
+  [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept. The
+  Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing: the main one
+  (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's soft background
+  with the accent's text; the others keep the pill's quiet look. `topics` may be empty.
   Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its `wiki`),
   where there are any.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
@@ -258,8 +268,9 @@ list then stands for the home), and a page links back to **All pages**. The page
 
 - **By topic** (`topics.ts`). `GET /api/wiki`, asked once, gives the pages in [the order to read
   them](catalog.md#the-wiki); the screen groups them by the topic each belongs to, the first of its
-  `topics`, and sorts nothing. The pages about no topic are "Basics". An overview is called
-  "Overview" among its topic's pages, and by its title anywhere else.
+  `topics`, and sorts nothing. The pages about no topic are "Basics", with a book for a
+  [drawing](#topic-icons) (`TopicMark.tsx`). An overview is called "Overview" among its topic's
+  pages, and by its title anywhere else.
 - **The list** (`WikiIndex.tsx`) has every topic with its number of pages, one open at a time.
   Opening one goes to its overview (its first page, if it has none) and clicking it again closes it;
   following a link to a page opens that page's topic. The search looks at every page, and opens each
@@ -273,11 +284,41 @@ list then stands for the home), and a page links back to **All pages**. The page
 - **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: the topic it belongs to above the title, its
   [Markdown](#a-problem) with its `images`, the problems it walks through with their status (each
   opens a problem), the pages that link to it, and at the bottom the `previous` and `next` page
-  of the topic. All of it comes with the page, so it needs no list beside it. **Back** is there for the desktop app, which has no other button for it.
+  of the topic (`Beside.tsx`). All of it comes with the page, so it needs no list beside it. **Back**
+  is there for the desktop app, which has no other button for it.
 - **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
   `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
   as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for
   it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
+
+## Topic icons
+
+`topics/TopicIcon.tsx` holds one drawing for each topic of the bundled NeetCode roadmap, keyed by
+the topic's name, which is the name the pack writes: a drawing is never found by a slug, an
+abbreviation or a hue. Any other topic, such as a user's pack may have, gets the open frame, so a
+name is never left without its drawing. The drawings are the approved sheet's, copied as they are:
+a 24 × 24 viewBox, stroked at 1.8, with the rest of the drawing in the text's colour
+(`currentColor`) and the part the sheet gives the accent in the accent. Copying one, changing one,
+or adding a topic:
+
+- Put the shape elements (`path`, `rect`, `circle`) in the `DRAWINGS` map under the exact topic
+  name, inside the 24 × 24 viewBox, and do not rescale a drawing to fit: `size` scales every one
+  alike.
+- Leave the rest unclassed. Give the part the sheet fills with the accent `mc-topic-icon-fill`,
+  and the part it strokes with it `mc-topic-icon-line`; `topics/TopicIcon.css` is the only place
+  those two say which of the theme's variables they use.
+- Every drawing must be its own; two topics that share one fail the test.
+  `scripts/topic-icons.test.mjs` reads the bundled roadmap's `packs/neetcode-150/roadmaps/neetcode.toml`
+  and fails until each of its topics has a drawing, so adding a topic to the roadmap names the
+  drawing that is still missing. It never copies a list of names.
+- The 18 names are in `TOPIC_ICON_NAMES`, and `hasTopicIcon(name)` is what a screen may ask.
+
+The icon is decoration, always with the name and never instead of it: every one is `aria-hidden`
+with no label, so a heading, a pill, a row or a link keeps the accessible name it had. It is 22 px
+in a roadmap node, 15 px beside a name in the problem list and the problem page's pills, 16 px in the
+wiki's list, 28 px on the wiki's home, and 18 px above a wiki page's title and beside the roadmap
+panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE`, `ICON`, `LINE`,
+`BAR` and `nodeParts`), so the node's icon, its name's baselines and its bar are placed once.
 
 ## Settings
 
