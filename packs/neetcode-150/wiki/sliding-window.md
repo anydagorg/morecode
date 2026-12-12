@@ -12,59 +12,29 @@ problems = [
 ]
 +++
 
-Keep a contiguous stretch `[left, right]` and a summary of what is in it. Grow it on the right,
-shrink it from the left, and update the summary as elements come and go instead of recomputing it.
+Keep one stretch of neighbours in view and move it along the row. Update what you know about it as
+items come and go, instead of counting again from the start.
 
-## Signals
+![Two kinds of window on the same row: one keeps its width, the other grows and shrinks](visuals/two-windows.json)
 
-- "Longest", "shortest" or "count of" **substrings or subarrays** with some property.
-- A fixed length `k` is given, and something is asked about every block of `k`.
-- Adding an element can only push the window towards breaking the rule, and removing one towards
-  mending it. Without that (sums with negative numbers), use
-  [prefix sums](wiki:arrays-and-hashing) instead.
+## What does your problem ask?
 
-## Template
+- Something about every block of `k` neighbours: [Fixed window](wiki:fixed-window)
+- The longest or the shortest stretch that follows a rule: [Variable window](wiki:variable-window)
+- The largest or the smallest value of every window: [Window with a deque](wiki:window-with-a-deque)
 
-```python
-from collections import Counter
+"Stretch" goes by two names: a **substring** of a text, a **subarray** of a list. A *subsequence*
+may skip items, so a window can't find it: see [Subsequences](wiki:subsequences).
 
+## Why it is fast
 
-def longest_valid(items, is_valid) -> int:
-    window: Counter = Counter()
-    left = best = 0
-    for right, x in enumerate(items):
-        window[x] += 1
-        while not is_valid(window):
-            window[items[left]] -= 1
-            if not window[items[left]]:
-                del window[items[left]]
-            left += 1
-        best = max(best, right - left + 1)
-    return best
+Checking every stretch by itself looks at the same items again and again, O(n²) or worse. A window
+only moves forward: each item comes in once and goes out at most once. That makes **O(n) time**, as
+long as each update is cheap.
 
+## When it does not work
 
-def best_block_sum(nums: list[int], k: int) -> int:
-    total = best = sum(nums[:k])
-    for right in range(k, len(nums)):
-        total += nums[right] - nums[right - k]
-        best = max(best, total)
-    return best
-```
-
-For the **shortest** valid window, flip the loop: shrink `while` the window is valid, and record
-its length inside that loop.
-
-## Cost
-
-Each element enters and leaves once: **O(n) time** when `is_valid` is O(1) (or O(alphabet)), and
-space for what the window holds.
-
-## Common mistakes
-
-- `if` where you need `while`: one removal may not be enough.
-- A length of `right - left` instead of `right - left + 1`.
-- Rebuilding the summary from `items[left:right + 1]` at every step, which is O(n²).
-- Leaving zero counts behind and then using `len(window)` as the number of distinct items.
-
-For the largest value of each window, keep a [deque](wiki:python-for-interviews#collections) of
-indices whose values never increase.
+The longest and shortest kind needs a rule with a direction: adding an item only ever pushes the
+window one way, and removing one pushes it back. "No letter twice" is such a rule, as another letter
+can only break it. Sums with negative numbers are not: the next number may make the sum larger or
+smaller. Use [prefix sums](wiki:arrays-and-hashing) there.

@@ -1,0 +1,7 @@
+{
+  "caption": "The same tree as two lists. The root, `3`, comes first in the preorder list. Look it up in the in-order list: the 2 values before it, in blue, are its left side. So the next 2 of the preorder list are too.",
+  "columns": [
+    {"title": "Preorder: root, left, right", "pictures": [{"kind": "array", "cells": ["3", "9", "4", "20", "15", "7"], "marks": {"0": "done", "1": "open", "2": "open"}}]},
+    {"title": "In order: left, root, right", "pictures": [{"kind": "array", "cells": ["4", "9", "3", "15", "20", "7"], "marks": {"0": "open", "1": "open", "2": "done"}}]}
+  ]
+}

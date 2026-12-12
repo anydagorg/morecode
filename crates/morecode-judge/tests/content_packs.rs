@@ -1,13 +1,15 @@
 //! Every bundled content pack (each directory of `packs/` but `starter`, which
 //! `scripts/check-starter.py` covers until the judge runs packs) is valid, and each of its
 //! reference solutions passes every one of its cases through the harness and the checkers.
-//! The wiki pages of every bundled pack are checked too: their Python compiles.
+//! The wiki pages of every bundled pack are checked too: their Python compiles, and the pages of each
+//! topic that is written as an overview and its techniques have visuals, and templates that solve a
+//! bundled problem.
 //!
 //! The references are the pack's own, trusted code, so they run without a sandbox, with the
 //! bundled Python (`scripts/fetch-runtime.sh`). How the cases are built is in
 //! `docs/architecture/content.md`, "Building packs".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -15,7 +17,7 @@ use std::time::Duration;
 
 use morecode_judge::check::{CheckJob, CheckRun, CheckRunner, Observed, Verdict, check};
 use morecode_judge::harness::{Harness, Outcome, RunOptions, run};
-use morecode_judge::pack::{self, Difficulty, Problem, WikiPage};
+use morecode_judge::pack::{self, Difficulty, Problem, WikiPage, visual_references};
 use morecode_judge::runtime::Runtime;
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag, TagEnd};
 use serde_json::Value as Json;
@@ -232,6 +234,25 @@ fn python_blocks(markdown: &str) -> Vec<String> {
     blocks
 }
 
+/// What `script` prints when the bundled Python runs it with `input` as its standard input.
+fn python(runtime: &Runtime, script: &str, input: &[u8]) -> String {
+    let mut child = Command::new(runtime.python())
+        .args(["-I", "-B", "-c", script])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("the bundled Python runs");
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(input)
+        .expect("Python reads its input");
+    let output = child.wait_with_output().expect("Python finishes");
+    assert!(output.status.success(), "{}", output.status);
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
 /// What the bundled Python's `compile()` refuses of `blocks`, given as (name, source) pairs.
 fn compile_errors(runtime: &Runtime, blocks: &[(String, String)]) -> String {
     const COMPILE: &str = "
@@ -242,22 +263,8 @@ for name, source in json.load(sys.stdin):
     except SyntaxError as error:
         print(f'{name}, line {error.lineno}: {error.msg}')
 ";
-    let mut child = Command::new(runtime.python())
-        .args(["-I", "-B", "-c", COMPILE])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .expect("the bundled Python runs");
     let json = serde_json::to_vec(blocks).expect("the blocks as JSON");
-    child
-        .stdin
-        .take()
-        .expect("stdin is piped")
-        .write_all(&json)
-        .expect("Python reads the blocks");
-    let output = child.wait_with_output().expect("Python finishes");
-    assert!(output.status.success(), "{}", output.status);
-    String::from_utf8_lossy(&output.stdout).into_owned()
+    python(runtime, COMPILE, &json)
 }
 
 #[test]
@@ -387,4 +394,178 @@ fn each_roadmap_topic_has_one_overview_and_every_page_lists_its_problems_easiest
             page.problems
         );
     }
+}
+
+/// The pages of the topics written as an overview and a page per technique: every topic with more
+/// than one page. A topic that has only its overview is still to be written that way. A new topic
+/// needs no change here: its second page brings all of it under the tests below.
+fn written_topics(pages: &[WikiPage]) -> BTreeMap<&str, Vec<&WikiPage>> {
+    let mut topics: BTreeMap<&str, Vec<&WikiPage>> = BTreeMap::new();
+    for page in pages {
+        if let Some(topic) = page.topics.first() {
+            topics.entry(topic).or_default().push(page);
+        }
+    }
+    topics.retain(|_, pages| pages.len() > 1);
+    topics
+}
+
+#[test]
+fn the_pages_of_a_written_topic_have_a_visual_and_a_place() {
+    let pages = wiki_pages();
+    let topics = written_topics(&pages);
+    assert!(topics.contains_key("Sliding Window"), "{:?}", topics.keys());
+    let mut wrong = Vec::new();
+    for (topic, pages) in topics {
+        for page in &pages {
+            if visual_references(&page.body).is_empty() {
+                wrong.push(format!("{topic}: {}.md has no visual", page.slug));
+            }
+        }
+        let mut places: Vec<_> = pages
+            .iter()
+            .filter(|page| page.overview.is_none())
+            .map(|page| page.order)
+            .collect();
+        places.sort();
+        let expected: Vec<_> = (1..pages.len()).map(|n| n.try_into().ok()).collect();
+        if places != expected {
+            wrong.push(format!(
+                "{topic}: `order` is not 1 to {} but {places:?}",
+                pages.len() - 1
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// `content/<pack>/wiki/templates/<page>/<problem>.py`: how the templates of a page solve a problem,
+/// as (page, problem, source).
+fn template_uses() -> Vec<(String, String, String)> {
+    let content = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../content");
+    let entries = |dir: &Path| -> Vec<PathBuf> {
+        let Ok(found) = std::fs::read_dir(dir) else {
+            return Vec::new(); // a pack with no templates
+        };
+        let mut paths: Vec<PathBuf> = found.map(|entry| entry.expect("an entry").path()).collect();
+        paths.sort();
+        paths
+    };
+    let stem = |path: &Path| path.file_stem().unwrap().to_string_lossy().into_owned();
+    let mut uses = Vec::new();
+    for pack in all_packs() {
+        let templates = content
+            .join(pack.file_name().unwrap())
+            .join("wiki/templates");
+        for page in entries(&templates) {
+            for file in entries(&page) {
+                let source = std::fs::read_to_string(&file)
+                    .unwrap_or_else(|error| panic!("{}: {error}", file.display()));
+                uses.push((stem(&page), stem(&file), source));
+            }
+        }
+    }
+    uses
+}
+
+/// The functions and classes at the top level of `template` that none of `uses` reaches, by itself
+/// or through another part of the template.
+fn unused(runtime: &Runtime, template: &str, uses: &[&str]) -> Vec<String> {
+    const UNUSED: &str = "
+import ast, json, sys
+template, uses = json.load(sys.stdin)
+names = lambda tree: {node.id for node in ast.walk(tree) if isinstance(node, ast.Name)}
+parts = {part.name: names(part) for part in ast.parse(template).body
+         if isinstance(part, (ast.FunctionDef, ast.ClassDef))}
+reached, ahead = set(), set().union(*(names(ast.parse(use)) for use in uses))
+while ahead:
+    name = ahead.pop()
+    if name in parts and name not in reached:
+        reached.add(name)
+        ahead |= parts[name]
+print('\\n'.join(name for name in parts if name not in reached))
+";
+    let json = serde_json::to_vec(&(template, uses)).expect("the sources as JSON");
+    python(runtime, UNUSED, &json)
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+/// A page's templates are what a reader copies, so what runs here is the page's own text: all of its
+/// `python` blocks, with a file that calls them for one problem after them.
+#[test]
+fn every_template_of_a_written_topic_solves_a_problem_it_is_for() {
+    let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
+    let pages = wiki_pages();
+    let problems: BTreeMap<String, Problem> = all_packs()
+        .iter()
+        .flat_map(|dir| {
+            let pack = pack::load(dir).unwrap_or_else(|d| panic!("{}: {d:#?}", dir.display()));
+            pack.problems
+        })
+        .map(|problem| (problem.slug.clone(), problem))
+        .collect();
+    let uses = template_uses();
+    let mut wrong = Vec::new();
+
+    for page in written_topics(&pages).into_values().flatten() {
+        let template = python_blocks(&page.body).join("\n\n");
+        if template.is_empty() && page.overview.is_none() {
+            wrong.push(format!("{}.md has no template", page.slug));
+        }
+        let calls: Vec<&str> = uses
+            .iter()
+            .filter(|(slug, ..)| *slug == page.slug)
+            .map(|(.., source)| source.as_str())
+            .collect();
+        for name in unused(&runtime, &template, &calls) {
+            wrong.push(format!(
+                "{}.md: no file in templates/{}/ runs `{name}`",
+                page.slug, page.slug
+            ));
+        }
+    }
+
+    let written: BTreeSet<&str> = uses.iter().map(|(page, ..)| page.as_str()).collect();
+    for slug in written {
+        if !pages.iter().any(|page| page.slug == slug) {
+            wrong.push(format!("templates/{slug}/ is for no page"));
+        }
+    }
+    for (slug, problem, source) in &uses {
+        let Some(page) = pages.iter().find(|page| page.slug == *slug) else {
+            continue;
+        };
+        let what = format!("{slug}.md on {problem}");
+        if !page.problems.contains(problem) {
+            wrong.push(format!("{what}: the page does not list the problem"));
+        }
+        let Some(problem) = problems.get(problem) else {
+            wrong.push(format!("{what}: there is no such problem"));
+            continue;
+        };
+        let template = python_blocks(&page.body).join("\n\n");
+        let solution = Problem {
+            reference: format!("{template}\n\n{source}"),
+            ..problem.clone()
+        };
+        let failures = run_reference(&runtime, &solution);
+        wrong.extend(failures.iter().map(|why| format!("{what}: {why}")));
+    }
+    assert!(!uses.is_empty(), "no template is run");
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The test above can fail: a part of a template that nothing calls is named.
+#[test]
+fn a_template_that_is_never_run_is_caught() {
+    let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
+    let template = "def helper(): pass\ndef used(): helper()\ndef alone(): alone()\n";
+    assert_eq!(
+        unused(&runtime, template, &["x = used()", "y = 1"]),
+        ["alone"]
+    );
+    assert_eq!(unused(&runtime, template, &[]), ["helper", "used", "alone"]);
 }

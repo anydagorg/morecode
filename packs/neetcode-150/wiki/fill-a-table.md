@@ -1,0 +1,61 @@
++++
+title = "Fill a table"
+topics = ["1-D Dynamic Programming"]
+order = 2
+problems = [
+  "climbing-stairs",
+  "min-cost-climbing-stairs",
+  "coin-change",
+  "decode-ways",
+  "word-break",
+]
++++
+
+Work out the answer for 0, then 1, then 2. Each cell looks back at cells that are already full.
+
+![Filling a table with the fewest coins for each amount from 0 to 6](visuals/fewest-coins.json)
+
+Think about the **last** choice. Whatever the best way to make 6 is, it ends with some coin, and
+what comes before that coin must be the best way to make what is left. So trying each last coin is
+enough.
+
+## Use it when
+
+- The question asks for the fewest, the most, how many ways, or whether it can be done.
+- The last choice leaves the same question with a smaller amount, or a shorter text.
+- A choice can be used again. If each item counts only once, see [Take or skip](wiki:take-or-skip).
+
+## Template
+
+The shape is always the same. What changes is how a cell joins what it looks back at: `min` for the
+fewest, `sum` for how many ways, `any` for whether it can be done.
+
+```python
+def count_ways(total: int, steps: list[int]) -> int:
+    """The ways to add up to `total`; 1 + 2 and 2 + 1 are two of them."""
+    ways = [1] + [0] * total  # one way to reach 0: take no step
+    for i in range(1, total + 1):
+        ways[i] = sum(ways[i - step] for step in steps if step <= i)
+    return ways[total]
+
+
+def can_split(text: str, words: list[str]) -> bool:
+    """Whether `text` is made of `words`, each used as often as you like."""
+    can = [True] + [False] * len(text)  # can[i]: the first i letters
+    for i in range(1, len(text) + 1):
+        can[i] = any(text[:i].endswith(word) and can[i - len(word)] for word in words)
+    return can[len(text)]
+```
+
+## Cost
+
+**Cells × choices per cell.** The coins take O(amount × coins) time and O(amount) space. When a cell
+only looks back a fixed number of cells, as with stairs, keep those few and the space is O(1).
+
+## Common mistakes
+
+- Always taking the biggest coin. It fails here: 4 + 1 + 1 uses three coins, 3 + 3 uses two.
+- Using 0 or −1 for "impossible" inside the table. Use infinity, and change it at the end.
+- A table of `n` cells. With the one for 0 it needs `n + 1`.
+- Putting 0 ways in the first cell. There is **one** way to reach nothing, and every other count is
+  built on it.

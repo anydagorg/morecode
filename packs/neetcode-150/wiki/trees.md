@@ -21,71 +21,32 @@ problems = [
 ]
 +++
 
-A tree problem is nearly always: solve it for the two children, then combine. In MoreCode,
-`TreeNode(val, left, right)` is already defined for your solution.
+A tree is a root with up to two children, and each child is the root of a smaller tree. So most tree
+problems are solved by asking the same question about the two smaller trees.
 
-## Signals
+![One tree walked depth-first, level by level and in order](visuals/three-walks.json)
 
-- **Depth-first** when the answer of a node depends on its subtrees (height, sums, equality) or on
-  the path from the root (bounds, running maximum).
-- **Breadth-first** when the question is about levels, or the nearest something.
-- A **binary search tree** read in order (left, node, right) gives its values sorted.
+## What does your problem ask?
 
-## Template
+- Something that depends on what is below a node, or on the path above it:
+  [Depth-first](wiki:trees-depth-first)
+- Something about rows, or the nearest node of some kind:
+  [Level by level](wiki:trees-level-by-level)
+- Something about a tree whose values are in order: [Binary search trees](wiki:binary-search-trees)
+- A tree made from lists or text, or text made from a tree:
+  [Build and serialize](wiki:trees-build-and-serialize)
 
-```python
-from collections import deque
+## In the code
 
+`TreeNode(val, left, right)` is already defined for your solution. A missing child is `None`, and so
+is an empty tree.
 
-def height(root) -> int:  # bottom-up: return to the parent
-    if not root:
-        return 0
-    return 1 + max(height(root.left), height(root.right))
-
-
-def within(root, low=float("-inf"), high=float("inf")) -> bool:  # top-down: pass to the child
-    if not root:
-        return True
-    if not low < root.val < high:
-        return False
-    return within(root.left, low, root.val) and within(root.right, root.val, high)
-
-
-def levels(root) -> list[list[int]]:
-    queue = deque([root] if root else [])
-    found = []
-    while queue:
-        level = []
-        for _ in range(len(queue)):
-            node = queue.popleft()
-            level.append(node.val)
-            queue.extend(child for child in (node.left, node.right) if child)
-        found.append(level)
-    return found
-
-
-def in_order(root):
-    stack = []
-    while stack or root:
-        while root:
-            stack.append(root)
-            root = root.left
-        root = stack.pop()
-        yield root.val
-        root = root.right
-```
+- Ask `if not node` first. A root can be `None` too.
+- Write `if node`, not `if node.val`: a node with the value 0 is still a node.
+- A tree has no loops and one way to each node, so you don't need the set of visited nodes that a
+  [graph](wiki:graphs) does.
 
 ## Cost
 
-Every node once: **O(n) time**. Recursion uses O(h) space for height h, which is O(log n) when
-balanced and O(n) for a chain; a breadth-first queue is as wide as the widest level.
-
-## Common mistakes
-
-- Checking a search tree against each node's children only, not against every ancestor.
-- Calling `height` inside another traversal, which is O(n²). Return both facts from one pass.
-- Confusing what a function **returns** (the best path ending here) with what it **records** (the
-  best path through here).
-- Treating `0` as missing: test `if node`, not `if node.val`.
-
-A tree is a [graph](wiki:graphs) with no cycles, so no `visited` set is needed.
+Every walk visits each node once: **O(n) time**. They differ in space. Depth-first keeps one path,
+so the height of the tree. Level by level keeps one row, so the width.

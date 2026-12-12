@@ -18,62 +18,49 @@ problems = [
 ]
 +++
 
-Solve each smaller problem once and reuse it. One number (usually a position or an amount) names a
+Solve each smaller problem once and keep the answer. One number, a position or an amount, names a
 smaller problem.
 
-## Signals
+![The calls that plain recursion makes to count the ways to climb five stairs](visuals/repeated-calls.json)
 
-- "How many ways", "the fewest", "the most", "can it be done".
-- A choice at each step, and the rest is the same question on less input.
-- A plain recursion would answer the same question again and again.
+## What does your problem ask?
 
-## Method
+- Pick items, but not two neighbours, or each one at most once: [Take or skip](wiki:take-or-skip)
+- The fewest, or how many ways, to reach an amount or the end of a text:
+  [Fill a table](wiki:fill-a-table)
+- The longest or the best run you can pick in order: [Subsequences](wiki:subsequences)
+- Text that reads the same both ways: [Palindromes](wiki:palindromes)
+
+When it takes two numbers to name a smaller problem, such as a place in each of two texts, see
+[2-D dynamic programming](wiki:2-d-dynamic-programming).
+
+## Four steps, every time
 
 1. Say in words what `best(i)` means.
 2. Write how it follows from smaller `i`.
-3. Give the base cases.
-4. Memoise the recursion, or fill a list in order.
+3. Give the answers that need no smaller ones: the base cases.
+4. Keep the answers: cache the recursion, or fill a list in order.
 
-## Template
+Here they are for the stairs in the drawing:
 
 ```python
 from functools import cache
 
 
-def fewest(amount: int, steps: list[int]) -> int:
-    @cache
-    def best(left: int) -> float:
-        if left == 0:
-            return 0
-        return min((1 + best(left - s) for s in steps if s <= left), default=float("inf"))
-
-    result = best(amount)
-    return -1 if result == float("inf") else int(result)
-
-
-def best_without_neighbours(values: list[int]) -> int:
-    skip = take = 0  # the best up to two back, and one back
-    for x in values:
-        skip, take = take, max(take, skip + x)
-    return take
+@cache  # 4. keep each answer
+def ways(n: int) -> int:  # 1. the number of ways to climb n stairs
+    if n <= 2:  # 3. one stair has 1 way, two stairs have 2
+        return n
+    return ways(n - 1) + ways(n - 2)  # 2. the last move was 1 stair, or 2
 ```
-
-To ask which totals can be reached using each item at most once, keep a set of totals and add each
-item to the ones already there.
-
-Palindromes are different: expand outwards from each of the 2n − 1 centres.
 
 ## Cost
 
-**Number of states × work per state.** Often O(n) or O(n × choices), and O(n²) when each state
-looks at all earlier ones. Space is O(n), or O(1) when only the last few states are used.
+**Number of smaller problems × work for each.** With the answers kept, 30 stairs take about 30 calls
+that do any work. Without, they take more than a million.
 
 ## Common mistakes
 
-- A greedy choice where it fails (coins 1, 3, 4 for 6).
-- A wrong value for "impossible": use infinity, not 0 or −1, inside the recurrence.
-- Leaving the base case for the empty input out.
-- Caching a function whose answer depends on something that is not an argument.
-- For products, keeping only the maximum: a negative turns the minimum into the maximum.
-
-When two numbers name a state, see [2-D dynamic programming](wiki:2-d-dynamic-programming).
+- Starting to write code before you can say step 1 in one sentence.
+- Forgetting the smallest input: an empty text, an amount of 0.
+- Caching a function whose answer also depends on something that is not one of its arguments.

@@ -77,6 +77,15 @@
   padding: 18px 16px 6px;
 }
 
+.mc-player-facts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mc-player-facts > * {
+  grid-area: 1 / 1;
+}
+
 .mc-player-say {
   display: grid;
   min-height: 56px;
