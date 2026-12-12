@@ -518,6 +518,7 @@ function machine(): Schemas["Machine"] {
       speed_factor: 1.25,
       calibrated_at: Date.UTC(2026, 11, 1, 9, 30),
       current: true,
+      other_work: { busy_cpus: 0.3, cpus: 8, busy: false },
     },
     sandbox: sandbox("full"),
   };
@@ -526,7 +527,8 @@ function machine(): Schemas["Machine"] {
 /** `POST /api/machine/calibration`: a calibration that has already run when the stream is read. */
 function calibrate(data: { machine: Schemas["Machine"] }): Response {
   const speed_factor = 1.5;
-  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true };
+  const other_work = { busy_cpus: 0.2, cpus: 8, busy: false };
+  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true, other_work };
   const events: Schemas["CalibrationEvent"][] = [
     { event: "queued" },
     { event: "progress", done: 0, total: 1, slug: null },
@@ -536,6 +538,7 @@ function calibrate(data: { machine: Schemas["Machine"] }): Response {
       speed_factor,
       timed: 0,
       failed: [],
+      other_work,
       error: null,
     },
   ];
@@ -655,7 +658,7 @@ export function createMockApi() {
   const queue =
     (mode: Schemas["Mode"]): MockHandler =>
     async (request) => {
-      const { slug, code } = (await request.json()) as Schemas["NewRun"];
+      const { slug, code, elapsed_seconds } = (await request.json()) as Schemas["NewRun"];
       const problem = data.problems.find((p) => p.slug === slug);
       if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
       const { examples } = detail(problem);
@@ -696,6 +699,8 @@ export function createMockApi() {
         memory_kb: syntax ? null : 12_800,
         ref_ratio,
         error: syntax ? `SyntaxError on line ${syntax.line}: ${syntax.message}` : null,
+        solve_time_seconds:
+          mode === "submit" && verdict === "accepted" ? (elapsed_seconds ?? null) : null,
         created_at: Date.UTC(2026, 11, 1, 9, submission),
         cases: cases.map(({ stdout: _, ...one }, index) => ({
           ...one,

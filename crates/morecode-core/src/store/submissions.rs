@@ -13,6 +13,10 @@ text_enum! {
     }
 }
 
+/// The longest solve time kept: a week. A timer left running longer than that is not a solve, and
+/// the doors refuse it.
+pub const MAX_SOLVE_TIME_SECONDS: u64 = 7 * 24 * 60 * 60;
+
 /// A submission to record.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NewSubmission {
@@ -31,6 +35,9 @@ pub struct NewSubmission {
     pub ref_ratio: Option<f64>,
     /// Why no case ran, for a run that produced no cases: a syntax error, a sandbox failure.
     pub error: Option<String>,
+    /// The workspace timer's elapsed seconds. Kept only for an accepted Submit; a Run or another
+    /// verdict stores no solve time.
+    pub elapsed_seconds: Option<u64>,
 }
 
 /// A recorded submission.
@@ -49,6 +56,19 @@ pub struct Submission {
     pub ref_ratio: Option<f64>,
     /// Why no case ran, if none did.
     pub error: Option<String>,
+    /// How long the accepted Submit took, in whole seconds; `None` for a Run or another verdict.
+    pub solve_time_seconds: Option<u64>,
+    /// Milliseconds since the Unix epoch.
+    pub created_at: i64,
+}
+
+/// One accepted Submit's solve time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SolveTime {
+    /// The submission's id in the history.
+    pub submission: i64,
+    /// How long the user took, in whole seconds.
+    pub seconds: u64,
     /// Milliseconds since the Unix epoch.
     pub created_at: i64,
 }
@@ -70,7 +90,8 @@ pub struct CaseResult {
 }
 
 const SUBMISSION_COLUMNS: &str = "id, slug, language, mode, code, verdict, passed, total, \
-                                  runtime_ns, memory_kb, ref_ratio, error, created_at";
+                                  runtime_ns, memory_kb, ref_ratio, error, solve_time_seconds, \
+                                  created_at";
 
 fn submission_from_row(row: &Row<'_>) -> rusqlite::Result<Submission> {
     Ok(Submission {
@@ -86,7 +107,8 @@ fn submission_from_row(row: &Row<'_>) -> rusqlite::Result<Submission> {
         memory_kb: row.get(9)?,
         ref_ratio: row.get(10)?,
         error: row.get(11)?,
-        created_at: row.get(12)?,
+        solve_time_seconds: row.get(12)?,
+        created_at: row.get(13)?,
     })
 }
 
@@ -98,6 +120,11 @@ fn history_of_one_sql() -> String {
 
 fn history_of_all_sql() -> String {
     format!("SELECT {SUBMISSION_COLUMNS} FROM submissions ORDER BY id DESC LIMIT ?1")
+}
+
+fn solve_times_sql() -> &'static str {
+    "SELECT id, solve_time_seconds, created_at FROM submissions \
+     WHERE slug = ?1 AND solve_time_seconds IS NOT NULL ORDER BY id"
 }
 
 /// Insert a submission and its cases inside `tx`; returns its id.
@@ -116,12 +143,25 @@ pub(super) fn insert_in(
             reason: "must be a finite number, not negative",
         });
     }
+    if new
+        .elapsed_seconds
+        .is_some_and(|seconds| seconds > MAX_SOLVE_TIME_SECONDS)
+    {
+        return Err(StoreError::Invalid {
+            field: "elapsed_seconds",
+            reason: "must be at most a week (604800 seconds)",
+        });
+    }
+    // A solve time belongs to an accepted Submit alone; a Run or another verdict keeps none.
+    let solve_time_seconds = new
+        .elapsed_seconds
+        .filter(|_| new.mode == Mode::Submit && new.verdict == crate::progress::ACCEPTED);
     // `-0.0 + 0.0` is `0.0`: what SQLite would read back anyway.
     let ref_ratio = new.ref_ratio.map(|ratio| ratio + 0.0);
     tx.execute(
         "INSERT INTO submissions (slug, language, mode, code, verdict, passed, total, \
-         runtime_ns, memory_kb, ref_ratio, error, created_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+         runtime_ns, memory_kb, ref_ratio, error, solve_time_seconds, created_at) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
         params![
             new.slug,
             new.language,
@@ -134,6 +174,7 @@ pub(super) fn insert_in(
             new.memory_kb,
             ref_ratio,
             new.error,
+            solve_time_seconds,
             now,
         ],
     )?;
@@ -203,6 +244,23 @@ impl Store {
         Ok(rows)
     }
 
+    /// The solve times recorded for `slug`, **oldest first**: each accepted Submit that carried
+    /// one, in the order it was recorded. Reads `submissions_by_slug`.
+    pub fn solve_times(&self, slug: &str) -> Result<Vec<SolveTime>> {
+        let rows = self
+            .conn
+            .prepare_cached(solve_times_sql())?
+            .query_map([slug], |row| {
+                Ok(SolveTime {
+                    submission: row.get(0)?,
+                    seconds: row.get(1)?,
+                    created_at: row.get(2)?,
+                })
+            })?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     /// The cases of a submission, in the order they ran.
     pub fn submission_cases(&self, submission: i64) -> Result<Vec<CaseResult>> {
         let mut stmt = self.conn.prepare_cached(
@@ -259,7 +317,12 @@ mod tests {
         );
         let all = plan(&store, &history_of_all_sql());
         assert!(all.starts_with("SCAN submissions"), "{all}");
-        for plan in [one, all] {
+        let times = plan(&store, solve_times_sql());
+        assert!(
+            times.contains("USING INDEX submissions_by_slug (slug=?)"),
+            "{times}"
+        );
+        for plan in [one, all, times] {
             assert!(!plan.contains("TEMP B-TREE"), "{plan}");
         }
     }
