@@ -5,6 +5,7 @@ import { ApiError, type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { EmptyState, ErrorState, Loading } from "../../shell/states";
 import { useLoad } from "../../shell/useLoad";
+import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES, STATUSES } from "../problems/filters";
 import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { Markdown } from "../workspace/Markdown";
@@ -119,6 +120,7 @@ export function WikiPage({ slug }: { slug: string }) {
         <p className="mc-ws-pills">
           {page.topics.map((topic) => (
             <span key={topic} className="mc-pill">
+              <TopicIcon topic={topic} size={15} />
               {topic}
             </span>
           ))}
