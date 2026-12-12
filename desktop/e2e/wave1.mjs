@@ -66,11 +66,23 @@ const args = argsFor(profile);
 
 const SLUG = "longest-substring";
 const TITLE = "Longest Substring Without Repeating Characters";
-const PACK = join(repo, "packs/starter/problems");
-const PACK_CASES = readdirSync(join(PACK, SLUG, "tests")).length;
-const PROBLEMS = readdirSync(PACK);
-const MEDIUM = PROBLEMS.filter((slug) =>
-  /^difficulty\s*=\s*"medium"/im.test(readFileSync(join(PACK, slug, "meta.toml"), "utf8")),
+// Every pack ships, and no two share a slug (morecode-core's catalog tests): each problem's folder.
+const PROBLEMS = new Map(
+  readdirSync(join(repo, "packs"), { withFileTypes: true })
+    .filter((pack) => pack.isDirectory())
+    .flatMap((pack) => {
+      const dir = join(repo, "packs", pack.name, "problems");
+      return readdirSync(dir).map((slug) => [slug, join(dir, slug)]);
+    }),
+);
+const PACK_CASES = readdirSync(join(PROBLEMS.get(SLUG), "tests")).length;
+const meta = (dir) => readFileSync(join(dir, "meta.toml"), "utf8");
+const mediumDirs = [...PROBLEMS.values()].filter((dir) =>
+  /^difficulty\s*=\s*"medium"/im.test(meta(dir)),
+);
+const MEDIUM = mediumDirs.length;
+const MEDIUM_WINDOWS = mediumDirs.filter((dir) =>
+  /^topics\s*=.*"Sliding Window"/m.test(meta(dir)),
 ).length;
 
 // Step 3: wrong, and with an import ruff flags as unused. It fails the third example, 4 against 3.
@@ -104,7 +116,7 @@ const FIXED = `class Solution:
             best = max(best, i - start + 1)
         return best
 `;
-const TWO_SUM = readFileSync(join(repo, "packs/starter/problems/two-sum/reference.py"), "utf8");
+const TWO_SUM = readFileSync(join(PROBLEMS.get("two-sum"), "reference.py"), "utf8");
 // Holds the only worker until its time limit, or until it is cancelled.
 const ASLEEP = `import time
 
@@ -328,10 +340,10 @@ try {
 
     await search.fill("");
     await page.getByRole("button", { name: "Medium", exact: true }).click();
-    // Checked before the topic: the pack has one Sliding Window problem, so the topic alone would
-    // give the same single row with the difficulty ignored.
-    assert(MEDIUM > 0 && MEDIUM < PROBLEMS.length, `${MEDIUM} of the pack's problems are Medium`);
-    const mediums = `${MEDIUM} of ${PROBLEMS.length} problems`;
+    // Checked before the topic: the topic alone can give the same rows with the difficulty ignored,
+    // as the starter pack's only Sliding Window problem is Medium.
+    assert(MEDIUM > 0 && MEDIUM < PROBLEMS.size, `${MEDIUM} of the packs' problems are Medium`);
+    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems`;
     await until(
       `the count to say "${mediums}"`,
       async () => (await page.locator(".mc-count").textContent()) === mediums,
@@ -344,7 +356,10 @@ try {
     const hash = decodeURIComponent(await page.evaluate(() => location.hash));
     assert.match(hash, /difficulty=medium/);
     assert.match(hash, /topic=Sliding[ +]Window/);
-    await until("one row", async () => (await page.locator(".mc-row").count()) === 1);
+    await until(
+      `${MEDIUM_WINDOWS} rows`,
+      async () => (await page.locator(".mc-row").count()) === MEDIUM_WINDOWS,
+    );
     await page.getByRole("link", { name: TITLE, exact: true }).click();
     await until("the workspace", async () =>
       (await page.evaluate(() => location.hash)).startsWith(`#/workspace/${SLUG}`),
@@ -542,10 +557,7 @@ try {
         const problem = await mcp.call("get_problem", { slug: chosen.slug });
         assert.equal(problem.hints, undefined);
         // The agent's answer: the pack's reference solution.
-        const code = readFileSync(
-          join(repo, "packs/starter/problems", chosen.slug, "reference.py"),
-          "utf8",
-        );
+        const code = readFileSync(join(PROBLEMS.get(chosen.slug), "reference.py"), "utf8");
         const judged = await mcp.call("submit_solution", { slug: chosen.slug, code });
         assert.equal(judged.finished.verdict, "accepted", JSON.stringify(judged.finished));
         const after = await mcp.call("list_problems", unsolved);

@@ -1,0 +1,1 @@
+{"args": [[["c", "a", "t"], ["x", "r", "s"], ["d", "o", "g"]], ["cat", "car", "dog", "cow", "rat"]], "expected": ["car", "cat", "rat", "dog"]}

@@ -79,10 +79,47 @@ pub fn starter_pack() -> PathBuf {
         .expect("packs/starter")
 }
 
+/// A bundled packs directory that holds the starter pack alone, so that the tests' counts do not
+/// move with what else `packs/` ships.
+fn starter_only() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/starter-only")
+        .canonicalize()
+        .expect("testdata/starter-only")
+}
+
 pub struct Server {
     pub data: TempDir,
     pub state: AppState,
     pub router: Router,
+}
+
+/// A fresh server whose data directory `prepare` filled before the packs were read.
+pub fn server_with(prepare: impl FnOnce(&Path)) -> Option<Server> {
+    let judge = judge()?;
+    let data = TempDir::new().unwrap();
+    prepare(data.path());
+    Some(open(data, judge))
+}
+
+/// Copies the judge's example pack, which has two wiki pages, into `data`'s user packs. Its one
+/// problem is the starter pack's too, so only the pages are added.
+pub fn add_example_pack(data: &Path) {
+    fn copy(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.file_type().unwrap().is_dir() {
+                copy(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), target).unwrap();
+            }
+        }
+    }
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy(&example, &DataDir::new(data).packs_dir().join("example"));
 }
 
 /// A fresh server, or `None` (the test skipped) without the runtime.
@@ -93,7 +130,7 @@ pub fn server() -> Option<Server> {
 fn open(data: TempDir, judge: Arc<Judge>) -> Server {
     let dir = DataDir::new(data.path());
     let packs = PackDirs {
-        bundled: Some(starter_pack()),
+        bundled: Some(starter_only()),
         user: dir.packs_dir(),
     };
     let state = AppState::new(dir, packs, Machine::new([0, 1], 8192), judge).unwrap();

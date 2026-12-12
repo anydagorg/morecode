@@ -1,0 +1,12 @@
+title = "Search a 2D Matrix"
+difficulty = "Medium"
+topics = ["Binary Search"]
+video = "https://www.youtube.com/watch?v=Ber2pi2C0j0"
+
+[signature]
+method = "searchMatrix"
+returns = "bool"
+params = [
+  { name = "matrix", type = "list[list[int]]" },
+  { name = "target", type = "int" },
+]

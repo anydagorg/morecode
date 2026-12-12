@@ -1,0 +1,1 @@
+{"args": [2, [["put", 1, 10], ["put", 2, 20], ["get", 1], ["put", 3, 30], ["get", 2], ["get", 3]]], "expected": [null, null, 10, null, -1, 30]}

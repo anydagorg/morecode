@@ -1,5 +1,7 @@
 //! The problem list's query: the index joined with the user's progress, filtered and sorted.
 
+use std::collections::HashMap;
+
 use rusqlite::{Row, named_params, types::Type};
 
 use super::Store;
@@ -18,6 +20,8 @@ text_enum! {
         Title => "title",
         /// Easy, Medium, Hard.
         Difficulty => "difficulty",
+        /// The order of the set the query filters by; display order without one.
+        Set => "set",
     }
 }
 
@@ -38,6 +42,8 @@ pub struct SearchQuery {
     pub statuses: Vec<Status>,
     /// Only starred problems (`true`), or only the others (`false`).
     pub starred: Option<bool>,
+    /// Only the problems of this set, by id; resolved by [`Catalog::search`](crate::catalog::Catalog::search).
+    pub set: Option<String>,
     /// The order. Ties keep display order.
     pub sort: Sort,
 }
@@ -63,6 +69,17 @@ pub(crate) fn fold(text: &str) -> String {
     text.chars().flat_map(char::to_lowercase).collect()
 }
 
+/// What the title conditions of a search take: the text as titles are compared (`NULL` when it
+/// filters nothing), and its words as an FTS5 query.
+pub(super) fn text_parameters(text: Option<&str>) -> (Option<String>, String) {
+    let text = text.map(str::trim).filter(|text| !text.is_empty());
+    // `""` is an empty phrase, which matches nothing: text without a word has no FTS match.
+    let words = text
+        .and_then(fts_query)
+        .unwrap_or_else(|| "\"\"".to_owned());
+    (text.map(fold), words)
+}
+
 /// A `NULL` parameter switches its filter off, so one statement serves every query.
 const SEARCH: &str = "
 SELECT p.slug, p.pack, p.title, p.difficulty, p.topic_list,
@@ -82,13 +99,15 @@ WHERE (:text IS NULL
   AND (:statuses IS NULL
        OR coalesce(g.status, 'todo') IN (SELECT value FROM json_each(:statuses)))
   AND (:starred IS NULL OR coalesce(g.starred, 0) = :starred)
+  AND (:within IS NULL OR p.slug IN (SELECT value FROM json_each(:within)))
 ORDER BY ";
 
 /// [`SEARCH`] in the order `sort` asks for. Display order comes straight from the index
 /// `problems_by_pack`, with nothing to sort.
 fn search_sql(sort: Sort) -> String {
     let first = match sort {
-        Sort::Pack => "",
+        // A set's order is not in the database for a pack's set: sorted once read.
+        Sort::Pack | Sort::Set => "",
         Sort::Title => "p.title_folded, ",
         Sort::Difficulty => {
             "CASE p.difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, "
@@ -119,31 +138,33 @@ fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<ProblemSummary> {
 }
 
 impl Store {
-    /// The indexed problems that pass `query`, with the user's progress on each.
-    pub fn search_problems(&self, query: &SearchQuery) -> Result<Vec<ProblemSummary>> {
-        let text = query
-            .text
-            .as_deref()
-            .map(str::trim)
-            .filter(|text| !text.is_empty());
-        // `""` is an empty phrase, which matches nothing: text without a word has no FTS match.
-        let words = text
-            .and_then(fts_query)
-            .unwrap_or_else(|| "\"\"".to_owned());
+    /// The indexed problems that pass `query`, with the user's progress on each. `within` holds
+    /// the slugs of `query.set`, in its order: nothing else is listed, even when it is empty.
+    pub(crate) fn search_problems(
+        &self,
+        query: &SearchQuery,
+        within: Option<&[String]>,
+    ) -> Result<Vec<ProblemSummary>> {
+        let (text, words) = text_parameters(query.text.as_deref());
         let mut stmt = self.conn.prepare_cached(&search_sql(query.sort))?;
-        let rows = stmt
+        let mut rows: Vec<ProblemSummary> = stmt
             .query_map(
                 named_params! {
-                    ":text": text.map(fold),
+                    ":text": text,
                     ":words": words,
                     ":difficulties": json_set(query.difficulties.iter().map(|d| d.as_str())),
                     ":topics": json_set(query.topics.iter().map(String::as_str)),
                     ":statuses": json_set(query.statuses.iter().map(|s| s.as_str())),
                     ":starred": query.starred,
+                    ":within": within.map(|slugs| serde_json::json!(slugs).to_string()),
                 },
                 summary_from_row,
             )?
             .collect::<rusqlite::Result<_>>()?;
+        if let (Sort::Set, Some(slugs)) = (query.sort, within) {
+            let at: HashMap<&str, usize> = slugs.iter().map(String::as_str).zip(0..).collect();
+            rows.sort_by_key(|problem| at.get(problem.slug.as_str()).copied());
+        }
         Ok(rows)
     }
 }

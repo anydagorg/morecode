@@ -1,0 +1,11 @@
+title = "Decode Ways"
+difficulty = "Medium"
+topics = ["1-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=6aEyTjOwlJU"
+
+[signature]
+method = "numDecodings"
+returns = "int"
+params = [
+  { name = "s", type = "str" },
+]

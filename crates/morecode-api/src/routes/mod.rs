@@ -8,9 +8,12 @@ mod machine;
 mod meta;
 mod problems;
 mod progress;
+mod roadmaps;
 mod runs;
+mod sets;
 mod settings;
 mod solving;
+mod wiki;
 
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme};
 use utoipa::openapi::{ContentBuilder, Info, OpenApi, OpenApiBuilder, Ref, ResponseBuilder};
@@ -39,6 +42,8 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(problems::get_one))
         .routes(routes!(problems::time, problems::add_time))
         .routes(routes!(problems::check_pack))
+        .routes(routes!(wiki::list))
+        .routes(routes!(wiki::get_one))
         .routes(routes!(
             solving::get_draft,
             solving::save_draft,
@@ -56,6 +61,11 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(cases::delete))
         .routes(routes!(progress::overview))
         .routes(routes!(progress::star, progress::unstar))
+        .routes(routes!(sets::list, sets::create))
+        .routes(routes!(sets::get_one, sets::update, sets::delete))
+        .routes(routes!(sets::add, sets::move_one, sets::remove))
+        .routes(routes!(roadmaps::list))
+        .routes(routes!(roadmaps::get_one))
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
         .routes(routes!(machine::calibrate))

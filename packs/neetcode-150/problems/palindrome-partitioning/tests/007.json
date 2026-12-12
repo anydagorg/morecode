@@ -1,0 +1,1 @@
+{"args": ["abacaba"], "expected": [["a", "b", "a", "c", "a", "b", "a"], ["a", "b", "a", "c", "aba"], ["a", "b", "aca", "b", "a"], ["a", "bacab", "a"], ["aba", "c", "a", "b", "a"], ["aba", "c", "aba"], ["abacaba"]]}

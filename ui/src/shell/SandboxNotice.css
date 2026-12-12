@@ -1,0 +1,67 @@
+/* The degraded-sandbox notice. Colours from the theme only. */
+
+.mc-sandbox-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mc-ui-space-2);
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-warning);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-warningSoft);
+  color: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+}
+
+.mc-sandbox-notice > .lucide {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+  color: var(--mc-color-warningText);
+}
+
+.mc-sandbox-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.mc-sandbox-text strong {
+  color: var(--mc-color-warningText);
+}
+
+.mc-sandbox-dismiss {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: transparent;
+  color: var(--mc-color-slate);
+  cursor: pointer;
+}
+
+.mc-sandbox-dismiss .lucide {
+  width: 14px;
+  height: 14px;
+}
+
+.mc-sandbox-dismiss:hover {
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+}
+
+/* On the Problems screen it sits above the filters; in the workspace, under the buttons. */
+.mc-problems > .mc-sandbox-notice {
+  flex: none;
+}
+
+.mc-ws-right > .mc-sandbox-notice {
+  flex: none;
+  margin: var(--mc-ui-space-1) 10px;
+}

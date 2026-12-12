@@ -22,6 +22,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
+use std::thread;
 use std::time::{Duration, Instant};
 
 use load::Budget;
@@ -209,6 +210,29 @@ fn reachable_folder() -> tempfile::TempDir {
     let folder = tempfile::tempdir().unwrap();
     std::fs::set_permissions(folder.path(), PermissionsExt::from_mode(0o755)).unwrap();
     folder
+}
+
+/// Writes a program that the test then runs.
+///
+/// Other tests of this binary fork at the same time. A child forked while this descriptor is open
+/// holds a copy of it until its own `exec`, so running the program at once can fail with `ETXTBSY`
+/// (`ExecutableFileBusy`); [`run_program`] retries that.
+fn write_program(path: &Path, contents: &str) {
+    std::fs::write(path, contents).unwrap();
+    std::fs::set_permissions(path, PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+/// Runs a program written by [`write_program`], pausing and retrying while it is still busy.
+fn run_program(sandbox: &Sandbox, job: &Job) -> std::io::Result<Outcome> {
+    const PAUSE: Duration = Duration::from_millis(10);
+    const TRIES: u32 = 100;
+    for _ in 1..TRIES {
+        match sandbox.run(job) {
+            Err(error) if error.kind() == ErrorKind::ExecutableFileBusy => thread::sleep(PAUSE),
+            other => return other,
+        }
+    }
+    sandbox.run(job)
 }
 
 fn sh(script: &str) -> Job {
@@ -410,7 +434,7 @@ fn a_fork_bomb_stays_under_pids_max() {
         wall_time: Duration::from_secs(2),
         ..Limits::default()
     };
-    // Keeps forking until the server kills it; one core at most, by `cpu.max`.
+    // Keeps forking until the server kills it; one core at most where there is a `cpu.max`.
     let job = sh("bomb() { bomb | bomb & }; while :; do bomb 2>/dev/null; done").limits(limits);
     let outcome = run(sandbox, &job);
     let peak = outcome.usage.peak_tasks.expect("pids.peak is read");
@@ -451,7 +475,10 @@ fn a_memory_hog_is_killed_and_reported_as_memory() {
         let outcome = run(&sandbox, &job);
         assert_eq!(outcome.ending, Ending::MemoryLimit, "{mode}: {outcome:?}");
         assert!(!text(&outcome.stdout.bytes).contains("survived"), "{mode}");
-        let peak = outcome.usage.peak_memory.expect("memory.peak is read");
+        let peak = outcome
+            .usage
+            .peak_memory
+            .expect("the peak memory is measured");
         assert!(peak > limit / 2 && peak <= limit, "{mode}: peak {peak}");
     }
 }
@@ -479,6 +506,27 @@ fn a_busy_loop_is_killed_and_reported_as_time() {
         }
         assert!(outcome.usage.wall_time < Duration::from_secs(15), "{mode}");
     }
+}
+
+#[test]
+fn processes_share_one_cpu_time_limit() {
+    let test = "processes_share_one_cpu_time_limit";
+    let Some(sandbox) = needs(test, &[Layer::Cgroup]) else {
+        return;
+    };
+    let limits = Limits {
+        cpu_time: Duration::from_secs(2),
+        wall_time: Duration::from_secs(30),
+        ..Limits::default()
+    };
+    // Four busy loops reach the limit together long before any of them meets its own
+    // `RLIMIT_CPU`: only `cpu.stat`, which a cgroup has with or without the cpu controller, adds
+    // them up.
+    let job = sh("for i in 1 2 3 4; do while :; do :; done & done; wait").limits(limits);
+    let outcome = run(sandbox, &job);
+    assert_eq!(outcome.ending, Ending::TimeLimit(Clock::Cpu), "{outcome:?}");
+    let cpu = outcome.usage.cpu_time.expect("cpu.stat is read");
+    assert!(cpu < Duration::from_secs(5), "{cpu:?}");
 }
 
 #[test]
@@ -707,8 +755,7 @@ fn a_cpu_hog_that_ignores_sigxcpu_is_still_reported_as_cpu() {
 fn a_job_that_cannot_start_is_an_error_not_an_ending() {
     let outside = reachable_folder();
     let program = outside.path().join("program");
-    std::fs::write(&program, "#!/bin/sh\nexit 0\n").unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    write_program(&program, "#!/bin/sh\nexit 0\n");
     for (mode, sandbox) in every_mode("a_job_that_cannot_start_is_an_error_not_an_ending") {
         for job in [
             Job::new("/usr/bin/no-such-program-here"),
@@ -721,11 +768,12 @@ fn a_job_that_cannot_start_is_an_error_not_an_ending() {
         let outside = Job::new(&program);
         if sandbox.detection().available(Layer::Bubblewrap) {
             assert!(
-                sandbox.run(&outside).is_err(),
+                run_program(&sandbox, &outside).is_err(),
                 "{mode}: outside the sandbox's view"
             );
         } else {
-            assert_eq!(run(&sandbox, &outside).ending, Ending::Exited(0), "{mode}");
+            let outcome = run_program(&sandbox, &outside).expect("the sandbox runs the job");
+            assert_eq!(outcome.ending, Ending::Exited(0), "{mode}");
         }
     }
 }
@@ -1111,15 +1159,14 @@ fn a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper() {
     // child's descriptors must not overwrite.
     let folder = reachable_folder();
     let program = folder.path().join("script");
-    std::fs::write(&program, "#!/no/such/interpreter\n").unwrap();
-    std::fs::set_permissions(&program, PermissionsExt::from_mode(0o755)).unwrap();
+    write_program(&program, "#!/no/such/interpreter\n");
     let name = "a_program_the_kernel_cannot_execute_is_an_error_without_a_wrapper";
     for (mode, sandbox) in every_mode(name) {
         let detection = sandbox.detection();
         if detection.available(Layer::Bubblewrap) || detection.available(Layer::Cgroup) {
             continue;
         }
-        let error = sandbox.run(&Job::new(&program)).expect_err(mode);
+        let error = run_program(&sandbox, &Job::new(&program)).expect_err(mode);
         assert_eq!(error.kind(), ErrorKind::NotFound, "{mode}: {error}");
     }
 }

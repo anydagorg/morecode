@@ -5,7 +5,8 @@
 //! - **bubblewrap**: new user, PID, network, IPC and UTS namespaces; `/usr` (and the runtime, and
 //!   whatever the job lists) read-only; a fresh tmpfs `/box` as the only writable path.
 //! - **cgroup v2**: a delegated `systemd-run --user --scope` per run, with `memory.max`,
-//!   `memory.swap.max = 0`, `pids.max` and one core of `cpu.max`, and the counters read back.
+//!   `memory.swap.max = 0`, `pids.max` and, where the `cpu` controller is delegated, one core of
+//!   `cpu.max`, and the counters read back.
 //! - **rlimits**: CPU seconds, file size and no core dumps, always, with a system call filter
 //!   that denies the kernel keyrings and io_uring.
 //!
@@ -319,7 +320,8 @@ pub struct Usage {
     /// CPU time of all its processes, from `cpu.stat`. Without the cgroup, from `wait4`: the
     /// payload and every descendant that was waited for.
     pub cpu_time: Option<Duration>,
-    /// Bytes, from `memory.peak`.
+    /// Bytes, from `memory.peak`, or on kernels without it (before Linux 5.19) the most seen while
+    /// watching, which can be less than the peak.
     pub peak_memory: Option<u64>,
     /// Processes and threads at the busiest moment, from `pids.peak`, or on kernels without it
     /// the most seen while watching.
@@ -835,7 +837,7 @@ fn watch_keeper(
     let mut killed_for = None;
     let mut killed_at = None;
     let code = loop {
-        match reports.recv_timeout(TICK) {
+        match reports.recv_timeout(run.tick(TICK)) {
             Ok(cgroup::Report::Started) => started = true,
             Ok(cgroup::Report::Exit(code)) => break code,
             Ok(other) => return Err(io::Error::other(format!("the keeper said {other:?} late"))),

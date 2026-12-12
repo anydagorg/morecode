@@ -1,0 +1,12 @@
+title = "Subtree of Another Tree"
+difficulty = "Easy"
+topics = ["Trees"]
+video = "https://www.youtube.com/watch?v=E36O5SWp-LE"
+
+[signature]
+method = "isSubtree"
+returns = "bool"
+params = [
+  { name = "root", type = "TreeNode" },
+  { name = "subRoot", type = "TreeNode" },
+]

@@ -1,0 +1,1 @@
+{"args": ["abcdef", "abcd.e*f"], "expected": true}

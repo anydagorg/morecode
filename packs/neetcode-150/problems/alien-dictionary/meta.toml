@@ -1,0 +1,15 @@
+title = "Alien Dictionary"
+difficulty = "Hard"
+topics = ["Advanced Graphs"]
+video = "https://www.youtube.com/watch?v=6kTZYvNNyps"
+examples = [1, 2, 3, 4]
+
+[signature]
+method = "alienOrder"
+returns = "str"
+params = [
+  { name = "words", type = "list[str]" },
+]
+
+[checker]
+kind = "custom"

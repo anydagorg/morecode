@@ -1,0 +1,1 @@
+{"args": [[["postTweet", 500, 10000], ["postTweet", 1, 0], ["follow", 1, 500], ["getNewsFeed", 1], ["getNewsFeed", 500]]], "expected": [null, null, null, [0, 10000], [10000]]}

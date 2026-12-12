@@ -1,0 +1,11 @@
+title = "Counting Bits"
+difficulty = "Easy"
+topics = ["Bit Manipulation"]
+video = "https://www.youtube.com/watch?v=RyBM56RIWrM"
+
+[signature]
+method = "countBits"
+returns = "list[int]"
+params = [
+  { name = "n", type = "int" },
+]

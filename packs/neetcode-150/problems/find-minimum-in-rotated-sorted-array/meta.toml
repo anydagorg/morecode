@@ -1,0 +1,11 @@
+title = "Find Minimum in Rotated Sorted Array"
+difficulty = "Medium"
+topics = ["Binary Search"]
+video = "https://www.youtube.com/watch?v=nIVW4P8b1VA"
+
+[signature]
+method = "findMin"
+returns = "int"
+params = [
+  { name = "nums", type = "list[int]" },
+]

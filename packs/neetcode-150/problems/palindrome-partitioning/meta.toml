@@ -1,0 +1,14 @@
+title = "Palindrome Partitioning"
+difficulty = "Medium"
+topics = ["Backtracking"]
+video = "https://www.youtube.com/watch?v=3jvWodd7ht0"
+
+[signature]
+method = "partition"
+returns = "list[list[str]]"
+params = [
+  { name = "s", type = "str" },
+]
+
+[checker]
+kind = "unordered"

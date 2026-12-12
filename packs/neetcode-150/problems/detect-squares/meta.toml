@@ -1,0 +1,16 @@
+title = "Detect Squares"
+difficulty = "Medium"
+topics = ["Math & Geometry"]
+video = "https://www.youtube.com/watch?v=bahebearrDc"
+
+[signature]
+class = "DetectSquares"
+method = "__init__"
+params = []
+returns = "None"
+
+[design]
+methods = [
+  { name = "add", params = [{ name = "point", type = "list[int]" }], returns = "None" },
+  { name = "count", params = [{ name = "point", type = "list[int]" }], returns = "int" },
+]

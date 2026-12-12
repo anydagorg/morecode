@@ -1,0 +1,11 @@
+title = "Reverse Integer"
+difficulty = "Medium"
+topics = ["Bit Manipulation"]
+video = "https://www.youtube.com/watch?v=HAgLH58IgJQ"
+
+[signature]
+method = "reverse"
+returns = "int"
+params = [
+  { name = "x", type = "int" },
+]

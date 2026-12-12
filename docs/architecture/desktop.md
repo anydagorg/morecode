@@ -12,17 +12,28 @@
 
 ## The shell
 
-The main process only; there is no preload script, and the page has no Node. `src/main.ts` is the
-one file that imports Electron, and the rest is tested without it.
+The main process and one small preload, and the page has no Node. `src/main.ts` and
+`src/preload.cts` are the files that import Electron, and the rest is tested without it. The updater
+(wave 3) goes in `src/updates/`; its design is in [`updates.md`](updates.md).
 
 | File | What |
 |---|---|
 | `main.ts` | single instance, the window, the menu, quitting |
 | `server.ts` | finding or starting the server, health, stopping |
+| `appimage.ts` | which descriptor keeps the AppImage mounted |
 | `connection.ts` | the lifecycle: connecting, connected, failed, closed |
 | `proxy.ts` | `morecode://app/…` to the server |
 | `status-page.ts` | what covers the window without a server |
 | `window-state.ts`, `links.ts`, `paths.ts` | the window's place, which links leave, where things are |
+| `bridge.ts`, `preload.cts` | [the bridge](#the-bridge): its types and channels, and what the page gets |
+| `updates/ipc.ts`, `updates/port.ts` | the bridge's handlers, and the type of what answers them |
+| `updates/settings.ts` | `updates.json`: the toggle and the channel, and `MORECODE_UPDATES=off` |
+| `updates/releases.ts` | which kind of install this is, and the channel rule over the release list |
+| `updates/state.ts` | the updater's state machine, `apply(machine, event)` |
+| `updates/updater.ts` | the updater: the checks and their timers, electron-updater, Restart to update |
+| `updates/appimage.ts` | an AppImage update: the new file in the old one's place, and the `morecode` link |
+| `updates/deb.ts` | a .deb update: its sha512 checked again, then one `apt-get` through `pkexec` |
+| `updates/relaunch.ts` | starting the new version once the app has quit, [not with `app.relaunch`](updates.md#starting-the-new-version) |
 
 Only one app runs per Electron profile; a second launch brings the first one's window forward.
 
@@ -35,15 +46,38 @@ up to 15 s for it to answer. If another client's server is just then starting or
 same data, the app looks again rather than failing. The server's stderr goes to `serve.log` in the
 Electron profile (`~/.config/MoreCode/`); its stdout, which has the token, goes nowhere.
 
-It is started through `bash`, which closes every inherited file descriptor and then becomes the
-server: Chromium's sockets would otherwise stay open in it, and keep the helper processes of a killed
-app alive.
+It is started through `bash`, which closes every inherited file descriptor above the standard three
+and then becomes the server: Chromium's sockets would otherwise stay open in it, and keep the helper
+processes of a killed app alive.
+
+**In an AppImage one descriptor is kept.** The server's binary, runtime and packs are in the mounted
+image. Its runtime serves that image from a process of its own, which holds the writing end of a pipe
+and unmounts once nobody holds the reading end; the app is given the reading end. The server gets it
+too (as descriptor 3, which `bash` then leaves open), so the image stays mounted until the app and
+the server have both ended. `src/appimage.ts` finds it by what it is, not by its number: a pipe this
+process has open for reading whose writing end is held by a process running the file `$APPIMAGE`.
+So Chromium's descriptors are not taken for it, nor is the keepalive of another AppImage that the app
+inherited. Chromium's helpers do not hold it, and the judge's runs do not inherit it. An AppImage run
+with `--appimage-extract-and-run` has no such pipe.
 
 **Who stops it.** Closing the window (or `SIGINT`, `SIGTERM`) stops a server the app started, and
 leaves one the CLI, MCP or a person started. The profile keeps a hash of the token of the last server
 the app started (`server-record`), so a server left by a killed or crashed app is still the app's:
 the next launch uses it and stops it. A server the app started stops with the app even if a CLI or
 MCP client is using it by then; the CLI starts one again at its next command.
+
+### The bridge
+
+The main window has a preload, `dist/preload.cjs`: sandboxed, with context isolation and no Node.
+It exposes one object, `window.morecodeDesktop`, and the cover over the window gets none. Its types
+are in `bridge.ts`, and `ui/src/shell/desktop.ts` is a copy of that file, which a test holds equal:
+after a change, `cp desktop/src/bridge.ts ui/src/shell/desktop.ts`. The design is in
+[`updates.md`](updates.md#the-bridge).
+
+A sandboxed preload cannot require a file of ours, so `preload.cts` repeats the channel names, typed
+as `bridge.ts` has them. The main process answers only the main frame of its own window on
+`morecode://app/`, and checks every argument. The updater answers them: `updates/updater.ts`, made
+by `main.ts` ([updates.md](updates.md)).
 
 ### `morecode://`
 
@@ -144,6 +178,11 @@ the servers' logs are printed.
 
 ## Packages
 
+What a person does with the packages (which one to take, the commands, no FUSE, updates) is in the
+README's [Install](../../README.md#install) section, and the release notes carry a short form of it
+([RELEASING.md](../RELEASING.md#what-ci-does-on-the-tag)). This part is how they are made and what
+they need.
+
 `npm run package --prefix desktop` builds the UI, the release binary and the shell, then, with
 electron-builder ([`electron-builder.yml`](../../desktop/electron-builder.yml)), a .deb and an
 AppImage of this machine's architecture in `desktop/out/`. x86_64 and aarch64 are built, each on its own
@@ -155,8 +194,9 @@ elsewhere.
 resources/                  Electron's process.resourcesPath
   morecode                  the server, with the UI embedded
   runtime/python, ruff      as scripts/fetch-runtime.sh left it, `__pycache__` and `.pyc` included
-  packs/starter/
-  app.asar                  the shell: package.json and dist/ (no runtime npm dependencies)
+  packs/                    every pack of the checkout's packs/
+  app.asar                  the shell: package.json, dist/ and its runtime dependencies
+                            (electron-updater, semver: plain JavaScript)
 ```
 
 The three sit side by side, where the binary [looks for them](judge.md#resolution). Without the
@@ -174,7 +214,8 @@ What the machine needs:
   `electron-builder.yml`), so it needs neither libfuse2 nor zlib. Where unprivileged user
   namespaces are not available (Ubuntu 24.04 restricts them with AppArmor) its launcher starts
   Electron with `--no-sandbox`: the page is the app's own, but Chromium's sandbox is then off. The
-  .deb installs an AppArmor profile instead, and keeps it.
+  .deb installs AppArmor profiles instead, and keeps it
+  ([the sandbox on Ubuntu 24.04](#the-sandbox-on-ubuntu-2404-and-later)).
 
 The .deb installs into `/opt/MoreCode/`, with `morecode-desktop` as the command that opens the app.
 
@@ -215,6 +256,77 @@ claude mcp add --scope user morecode -- morecode mcp
 A client that does not have your `PATH` takes the full path, `/usr/bin/morecode` or
 `/home/<you>/.local/bin/morecode`.
 
+### The sandbox on Ubuntu 24.04 and later
+
+Ubuntu 24.04 and later restrict unprivileged user namespaces through AppArmor
+(`kernel.apparmor_restrict_unprivileged_userns = 1`), and both Chromium's sandbox and the judge's
+(bubblewrap, [judge.md](judge.md#sandbox)) need them. AppArmor allows them only to a program that a
+profile names by its path.
+
+| | Ubuntu 24.04 and later | Elsewhere |
+|---|---|---|
+| .deb, server started by the app, `morecode` or an MCP client | full | full |
+| AppImage, however it is started | **degraded**, and says why | full |
+
+**The .deb** installs `/etc/apparmor.d/morecode-desktop`, from
+[`packaging/apparmor-profile.tpl`](../../desktop/packaging/apparmor-profile.tpl)
+(`deb.appArmorProfile`). It holds two profiles: `morecode-desktop` for `/opt/MoreCode/morecode-desktop`
+and `morecode-server` for `/opt/MoreCode/resources/morecode`, the binary `/usr/bin/morecode` links
+to. Each names one path, which only root can write, leaves the program unconfined otherwise
+(`flags=(unconfined)`) and adds the one rule `userns,`. The server gets its profile whoever starts
+it, the app included, so the sandbox no longer depends on who started the server first. What it
+starts keeps the profile, which is how bubblewrap makes its namespaces; the payload inside them
+cannot make more (`--disable-userns`, from bubblewrap 0.8: Ubuntu 24.04 has 0.9).
+
+electron-builder's own install script copies the file into place and loads it, but only where a dry
+run of `apparmor_parser` accepts it: AppArmor 4, which the restriction came with. Elsewhere (Ubuntu
+22.04, Debian 12's AppArmor 3, a system without AppArmor) it prints that it skips the profile, and
+nothing there needs it. Its remove script unloads both profiles and deletes the file; an upgrade
+replaces them. Should the server's profile not be loaded, `morecode doctor` says so and gives the
+command (`sudo apparmor_parser -r /etc/apparmor.d/morecode-desktop`).
+
+**The AppImage** cannot install a profile, which takes root, and none could be written for it: its
+server runs from the mount the AppImage makes at each start, `/tmp/.mount_<random>` (or
+`/tmp/appimage_extracted_<hash>` without FUSE), a path any user can create. A profile for that path,
+or a pattern of it, would let any program put there make user namespaces too, which is little better
+than lifting the restriction for the whole machine, and that is not advised either. So there the
+sandbox is degraded, the app warns, and `morecode doctor` (and the server's start-up warning, in
+`serve.log`) says why and what to use:
+
+```
+sandbox: DEGRADED: submitted code is not fully isolated; it may read what this user can (files, other processes' environments) and reach local sockets
+  bubblewrap    no   AppArmor restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns = 1) and no profile allows them to /tmp/.mount_morecoCCGkOm/resources/morecode (AppArmor label: unconfined): Exited(1): bwrap: loopback: Failed RTM_NEWADDR: Operation not permitted
+  cgroup v2     yes  systemd-run --user scope with cpu, memory and pids delegated
+  rlimits       yes  CPU seconds, file size and no core dumps
+  separate uid  no   only in a container, for root or CAP_SETUID, CAP_SETGID, CAP_CHOWN and CAP_KILL (the server is not root and lacks those capabilities)
+hint: this is the AppImage, whose server runs from /tmp/.mount_morecoCCGkOm, a temporary path that any user can create. A profile names a program by its path, so one for this path would let any program put there make namespaces too: nothing can allow the AppImage alone, and its sandbox stays degraded here. The .deb allows its own server, installed where only root can write: use it on this system
+```
+
+On Ubuntu 24.04 and later, use the .deb.
+
+### How the .deb updates
+
+The app updates itself from 0.2.0 on ([updates.md](updates.md)). An install from the .deb is
+recognised by its resources in `/opt/MoreCode/resources`, `dpkg-query -W morecode-desktop` naming
+the running version, and `/usr/bin/pkexec`; without `pkexec` the Settings say updates are
+unavailable. The new .deb downloads in the background, as the AppImage does. **Restart to update**
+then:
+
+1. copies it into a new folder of `$TMPDIR` (`/tmp`) that only you can write, and checks its sha512
+   against the release's manifest once more;
+2. runs `pkexec --disable-internal-agent /usr/bin/apt-get install -y <that copy>`, once. The system's
+   password dialog names `/usr/bin/apt-get`, not MoreCode: there is no polkit policy of ours.
+   `apt-get` also installs a dependency that the new version added;
+3. on success, quits as any quit does (stopping the server it started) and starts
+   `/opt/MoreCode/morecode-desktop` again, now the new version
+   ([how](updates.md#starting-the-new-version)).
+
+Cancelling the dialog changes nothing: the app goes on, and **Restart to update** stays. When the
+dialog cannot be shown (no polkit agent, or you may not administer the machine) or `apt-get` fails,
+the button shows why, and the release page has the .deb to install by hand
+(`sudo apt install ./MoreCode-*.deb`). Run as root, as in a container, the app calls `apt-get`
+itself.
+
 **How the AppImage does it.** Its runtime leaves the name it was run by in `$ARGV0`.
 [`appimage-launcher.sh`](../../desktop/packaging/appimage-launcher.sh) stands where AppRun expects the
 Electron binary, and becomes either `resources/morecode` or that binary. No Electron starts for a
@@ -223,9 +335,13 @@ The server that a command starts goes on after it, as with any install, and keep
 until it stops. A server left by a killed app loses the image instead
 ([#150](https://github.com/anydagorg/morecode/issues/150)).
 
-**Without FUSE** (no `fusermount3`), set `APPIMAGE_EXTRACT_AND_RUN=1` and `NO_CLEANUP=1`, in the MCP
-client's environment too. The image is then unpacked into `$TMPDIR` and left there (about 550 MB),
-as the server runs from those files. The .deb is the better choice on such a machine.
+**Without FUSE** (no `fusermount3`), the AppImage does not start: it prints `Cannot mount AppImage,
+please check your FUSE setup` and exits 127, and does not say what works. `fuse3` is the package
+that provides `fusermount3` (apt, dnf and pacman alike). Or run the app with
+`--appimage-extract-and-run`, and the command with `APPIMAGE_EXTRACT_AND_RUN=1` and `NO_CLEANUP=1`,
+in the MCP client's environment too. The image is then unpacked into `$TMPDIR` (`/tmp`) and left
+there (about 590 MB), as the server runs from those files. The .deb is the better choice on such a
+machine. All of it is in the README, for people who have only that.
 
 ### Trying them
 
@@ -236,6 +352,56 @@ Two Sum, and it goes through the rest of the smoke test; the AppImage opens and 
 ([`cli-smoke.mjs`](../../desktop/scripts/cli-smoke.mjs)), and `apt remove` must leave no file of the
 .deb's. The container has no bubblewrap and no FUSE, so neither the full sandbox nor the AppImage's
 own mount is tried there.
+
+A container has no AppArmor policy of its own either, so the .deb's profiles are tried on a machine:
+`desktop/scripts/apparmor-smoke.sh <deb>`, as a user with sudo, leaves AppArmor's restriction as it
+is. Where it is on, bubblewrap must be refused before the install, and the install must load the
+app's profile and the server's. Wherever it runs, `morecode doctor` must say `full`, and so must the
+server, whether `morecode` starts it and the app then uses it or the app starts it and `morecode`
+then uses it; `apt remove` must unload both profiles and delete their file. It needs a systemd user
+manager, python3 and `xvfb-run`, and installs bubblewrap. The `package` workflow runs it on Ubuntu
+24.04 runners, with `MORECODE_REQUIRE_RESTRICTION=1` so that a runner without the restriction
+fails.
+
+### Trying the updates
+
+`desktop/scripts/update-smoke.sh` updates the real packages on a clean Ubuntu 24.04 container, on a
+virtual display, with no network once the packages are in it. It is `package-smoke.sh` for the
+updater ([updates.md](updates.md#tests-all-offline)):
+
+```sh
+npm run package --prefix desktop     # the current packages, if desktop/out has none
+desktop/scripts/update-smoke.sh      # builds the 99.0.0 ones, then runs the four cases below
+```
+
+It builds the same app again as version `99.0.0` into `desktop/out/99.0.0/`
+(`MORECODE_PACKAGE_VERSION`, with the binary the first build made), so what is installed is the
+real package and what it updates to is a real, newer one. Only the app's own version is bumped: the
+server inside it still reports the current one. The fake feed of the unit tests
+(`desktop/test/fake-feed.ts`) serves them as GitHub does, with manifests written by
+`release.py manifest`, and the app is pointed at it with `MORECODE_UPDATE_FEED`. Each case has a
+home of its own and starts the app as a person would, then drives its window over Chromium's
+debugging port: Playwright's launcher would not survive the app's restart.
+
+| Case | Runs as | Checks |
+|---|---|---|
+| `appimage` | the user | with `MORECODE_UPDATES=off` the feed sees no request. Then the AppImage, mounted through FUSE, solves Two Sum, shows **Restart to update**, and on the click: the old file is gone, the new one has another inode, the name of `99.0.0` and the served bytes, `~/.local/bin/morecode` points at it, and the app comes back on `99.0.0` with a new server from the new image |
+| `appimage-extracted` | the user | the same on a machine with no `fusermount3` (removed from the container; the plain AppImage exits 127), run with `--appimage-extract-and-run` ([#242](https://github.com/anydagorg/morecode/issues/242)): the server runs from `/tmp/appimage_extracted_<md5>`, and after the click the new AppImage replaces the old, **comes back unpacked** (`APPIMAGE_EXTRACT_AND_RUN=1`, the new file's own folder, nothing mounted), and the `morecode` link works as README's has it |
+| `deb` | the user, with a stand-in `pkexec` | off, as above. A dismissed dialog (exit 126): one `pkexec` call with the `apt-get` command, the app and its server still running, `dpkg-query` unchanged, **Restart to update** still there. Then a granted one, which runs the command through `sudo -n` (allowed only for `/usr/bin/apt-get`): installed, and the app comes back on `99.0.0` |
+| `deb-root` | root | `apt-get` runs with no `pkexec` (the stand-in is never called), installed, back on `99.0.0` |
+
+What comes back is the same in each: the new version in the bridge, a new server that answers and
+judges, the solved problem in its history, `NoNewPrivs: 0` (see
+[starting the new version](updates.md#starting-the-new-version)), and, after its own first check, `idle` with the
+feed asked again and nothing offered.
+
+The `appimage` case is **mounted**, as on a user's machine, so the container gets `/dev/fuse` and
+`SYS_ADMIN`; the script stops without `/dev/fuse`. `appimage-extracted` runs after it, once the
+script has deleted `fusermount3` from the container (nothing after it needs FUSE). `pkexec` is a script of the
+container's, since a container has no polkit and no password dialog, which is what this cannot try
+(the dialog is tried by hand on a desktop, [the .deb issue](https://github.com/anydagorg/morecode/issues/219)).
+Like the others, it needs packages built on the oldest distribution they are for (Ubuntu 22.04
+runs them in CI).
 
 ## The Docker image
 
@@ -288,6 +454,9 @@ hostile corpus inside it. Both also take `CONTAINER_ENGINE=podman`.
 
 [`package.yml`](../../.github/workflows/package.yml) runs on pull requests that touch packaging or
 the sandbox, on `release/*` and `hotfix/*`, and on `v*` tags; it is not a required check. For x86_64
-and aarch64 it builds and tries both packages (kept as artifacts for 14 days) and the image. Only a
+and aarch64 it builds and tries both packages, and [updates them](#trying-the-updates) (kept as
+artifacts for 14 days), tries the .deb on an Ubuntu 24.04 runner with AppArmor's restriction on
+([`apparmor-smoke.sh`](#trying-them)), and builds the image. Only a
 `v*` tag pushes images: `ghcr.io/anydagorg/morecode:<version>` for both architectures, and `latest`
-unless the version is a pre-release.
+unless the version is a pre-release. The tag then creates the GitHub Release with the packages and
+their checksums ([releasing](../RELEASING.md)).

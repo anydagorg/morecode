@@ -128,6 +128,16 @@ fn starter_problems() -> usize {
         .count()
 }
 
+/// The `finished` event of a calibration's stream.
+fn ending(events: &str) -> Value {
+    let data = events
+        .split("\n\n")
+        .filter(|block| block.contains("event: finished"))
+        .find_map(|block| block.lines().find_map(|line| line.strip_prefix("data:")))
+        .unwrap_or_else(|| panic!("no end: {events}"));
+    serde_json::from_str(data.trim()).unwrap()
+}
+
 #[tokio::test]
 async fn the_first_start_calibrates_and_the_next_does_not_until_the_runtime_changes() {
     let _alone = alone().await;
@@ -137,7 +147,7 @@ async fn the_first_start_calibrates_and_the_next_does_not_until_the_runtime_chan
     let before = now_ms();
     assert!(start_up(&server).await, "an empty data directory");
     let measured = stored(&server).expect("kept");
-    assert_eq!(measured.problems.len(), starter_problems());
+    assert_eq!(measured.problems, BTreeMap::new(), "the machine alone");
     let calibration = reported(&server).await;
     assert_eq!(
         calibration["other_work"]["busy"],
@@ -171,7 +181,7 @@ async fn the_first_start_calibrates_and_the_next_does_not_until_the_runtime_chan
     assert!(start_up(&server).await, "another runtime");
     let redone = stored(&server).unwrap();
     assert_eq!(redone.environment, first.environment);
-    assert_eq!(redone.problems.len(), starter_problems());
+    assert_eq!(redone.problems, BTreeMap::new());
     assert_eq!(reported(&server).await["current"], true);
 }
 
@@ -236,14 +246,15 @@ async fn calibrating_on_demand_reports_progress_and_takes_every_worker() {
         .await;
     assert_eq!(two.status, StatusCode::OK, "{}", two.text);
     let run = server.queue("/api/submissions", "two-sum", ASLEEP).await;
-    let follow = server.request(Method::POST, "/api/machine/calibration", None);
+    let all = json!({"references": "all"});
+    let follow = server.request(Method::POST, "/api/machine/calibration", Some(all));
     let cancel = async {
         let deadline = Instant::now() + Duration::from_secs(20);
         while server.read("/api/machine").await["load"]["queued"] != 1 {
             assert!(Instant::now() < deadline);
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        // Asked again while one waits: no second job.
+        // Asked for the machine alone while one that does that and more waits: no second job.
         let state = server.state.clone();
         tokio::task::spawn_blocking(move || state.calibrate_if_needed())
             .await
@@ -312,6 +323,68 @@ async fn calibrating_on_demand_reports_progress_and_takes_every_worker() {
             .request(Method::PATCH, "/api/settings", Some(json!({key: 1})))
             .await;
         assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{key}");
+    }
+}
+
+#[tokio::test]
+async fn a_problems_first_run_after_start_up_times_its_reference_and_the_next_reuses_it() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    assert!(start_up(&server).await);
+    assert_eq!(reference_time(&server, "two-sum"), None, "not at start-up");
+
+    server.finish("/api/runs", "two-sum", TWO_SUM).await;
+    let first = reference_time(&server, "two-sum").expect("timed by the run");
+    server.finish("/api/runs", "two-sum", TWO_SUM).await;
+    // Another measurement would not give the same nanoseconds.
+    assert_eq!(reference_time(&server, "two-sum"), Some(first.clone()));
+    assert_eq!(reference_time(&server, "3sum"), None, "never run");
+
+    // Calibrating again forgets it, so the next run times it afresh.
+    let answer = server
+        .request(Method::POST, "/api/machine/calibration", None)
+        .await;
+    let end = ending(&answer.text);
+    assert_eq!(end["outcome"], "calibrated", "{end}");
+    assert_eq!(end["timed"], 0);
+    assert_eq!(reference_time(&server, "two-sum"), None);
+    server.finish("/api/runs", "two-sum", TWO_SUM).await;
+    assert!(reference_time(&server, "two-sum").is_some_and(|time| time != first));
+}
+
+#[tokio::test]
+async fn timing_every_reference_is_not_answered_by_a_calibration_of_the_machine_alone() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    let run = server.queue("/api/submissions", "two-sum", ASLEEP).await;
+    let machine_alone = server.request(Method::POST, "/api/machine/calibration", None);
+    let rest = async {
+        let queued = async |count: u64| {
+            let deadline = Instant::now() + Duration::from_secs(20);
+            while server.read("/api/machine").await["load"]["queued"] != count {
+                assert!(Instant::now() < deadline);
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        queued(1).await;
+        let all = server.post("/api/machine/calibration", json!({"references": "all"}));
+        let cancel = async {
+            // A second job, behind the first.
+            queued(2).await;
+            let path = format!("/api/runs/{run}");
+            server.request(Method::DELETE, &path, None).await;
+        };
+        tokio::join!(all, cancel).0
+    };
+    let (machine_alone, all) = tokio::join!(machine_alone, rest);
+    assert_eq!(ending(&machine_alone.text)["timed"], 0);
+    assert_eq!(ending(&all.text)["timed"], starter_problems());
+    assert_eq!(stored(&server).unwrap().problems.len(), starter_problems());
+
+    for body in [json!({"references": "some"}), json!({"all": true})] {
+        let answer = server.post("/api/machine/calibration", body.clone()).await;
+        assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+        assert_eq!(answer.code(), "invalid_body");
     }
 }
 

@@ -22,6 +22,12 @@ import traceback
 import types
 
 SPEC = json.loads(__MORECODE_SPEC__)  # noqa: F821 - replaced when generated
+# A design problem's methods, by name ({"params": [...], "returns": ...}): each case constructs the
+# class and makes a sequence of calls on it. `None` for any other problem.
+DESIGN = SPEC["design"]
+# A round trip's decoding method: each case encodes its argument and decodes the result. `None`
+# for any other problem.
+DECODE = SPEC["decode"]
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SOLUTION_FILE = "solution.py"
@@ -197,13 +203,29 @@ class _CaptureBytes(io.RawIOBase):
 
 # --- Types ---------------------------------------------------------------------------------------
 #
-# A type is "int", "float", "bool", "str", "ListNode", "TreeNode", or {"list": <type>}.
+# A type is "int", "float", "bool", "str", "ListNode", "TreeNode", "CyclicListNode",
+# "RandomListNode", "GraphNode", {"list": <type>}, or {"node_in": <index>} for `TreeNode in
+# <param>`, <index> being that parameter's position.
 
 
 def type_name(ty):
     if isinstance(ty, dict):
+        if "node_in" in ty:
+            return f"TreeNode in argument {ty['node_in'] + 1}"
         return f"list[{type_name(ty['list'])}]"
     return ty
+
+
+def node_in(ty):
+    """The position of the tree argument `ty` is a node of, or None."""
+    return ty.get("node_in") if isinstance(ty, dict) else None
+
+
+def uses(ty, name):
+    """Whether `ty` is the type `name` or a list of it, at any depth."""
+    if isinstance(ty, dict):
+        return "list" in ty and uses(ty["list"], name)
+    return ty == name
 
 
 class ListNode:
@@ -225,6 +247,103 @@ class TreeNode:
         return f"TreeNode({self.val})"
 
 
+class RandomNode:
+    """`Node` in Copy List with Random Pointer: a linked list node with a `random` pointer."""
+
+    def __init__(self, x=0, next=None, random=None):
+        self.val = x
+        self.next = next
+        self.random = random
+
+    def __repr__(self):
+        return f"Node({self.val})"
+
+
+class GraphNode:
+    """`Node` in Clone Graph: a value and the list of its neighbours."""
+
+    def __init__(self, val=0, neighbors=None):
+        self.val = val
+        self.neighbors = neighbors if neighbors is not None else []
+
+    def __repr__(self):
+        return f"Node({self.val})"
+
+
+def node_class():
+    """The class a solution knows as `Node`: the graph's when the signature uses GraphNode,
+    otherwise the random-pointer list's (a signature cannot use both)."""
+    types = list(SPEC["params"])
+    if SPEC["returns"] is not None:
+        types.append(SPEC["returns"])
+    return GraphNode if any(uses(ty, "GraphNode") for ty in types) else RandomNode
+
+
+# A copy is rejected for sharing a node with its input, after its value is written.
+SHARED_LIST = "the returned list shares nodes with the input list: a copy must be made of new nodes"
+SHARED_RANDOM = (
+    "node {} of the returned list has a random pointer to a node of the input list: a copy's "
+    "pointers must lead into the copy"
+)
+SHARED_GRAPH = (
+    "the returned graph shares nodes with the input graph: a clone must be made of new nodes"
+)
+NOT_START = (
+    "the returned node is not the clone of the given node: return the copy of node 1, the node "
+    "you were given"
+)
+NOT_IN_TREE = (
+    "the returned node is not a node of the tree argument: return one of its nodes, not a new one"
+)
+
+
+class CaseNodes:
+    """The nodes built for one case's arguments, for the checks that need node identity.
+
+    Every node is kept alive here, so no node the method makes can take the id of one of them.
+    """
+
+    def __init__(self):
+        # The RandomListNode and GraphNode nodes of the arguments: id -> its index in its list
+        # (a random-pointer list) or its value (a graph).
+        self.origin = {}
+        self.kept = []
+        # The trees that `TreeNode in <param>` names: param index -> (ids, value -> node).
+        self.trees = {}
+        # Set while the return value is encoded: only it is checked.
+        self.returning = False
+        self.rejected = None
+
+    def built(self, nodes, keys):
+        self.kept.append(nodes)
+        for node, key in zip(nodes, keys):
+            self.origin[id(node)] = key
+
+    def tree(self, index, root):
+        if index in self.trees:
+            return self.trees[index]
+        ids, by_value, nodes = set(), {}, []
+        queue = collections.deque([root] if root is not None else [])
+        while queue:
+            node = queue.popleft()
+            nodes.append(node)
+            ids.add(id(node))
+            by_value.setdefault(node.val, node)
+            for child in (node.left, node.right):
+                if child is not None:
+                    queue.append(child)
+        self.kept.append(nodes)
+        self.trees[index] = ids, by_value
+        return self.trees[index]
+
+    def reject(self, reason):
+        if self.returning and self.rejected is None:
+            self.rejected = reason
+
+
+_case = CaseNodes()
+
+
 def decode(ty, value):
     """A case's canonical JSON value as the Python value the method receives."""
     if isinstance(ty, dict):
@@ -239,7 +358,62 @@ def decode(ty, value):
         return head
     if ty == "TreeNode":
         return build_tree(value)
+    if ty == "CyclicListNode":
+        return build_cyclic_list(value)
+    if ty == "RandomListNode":
+        return build_random_list(value)
+    if ty == "GraphNode":
+        return build_graph(value)
     return value
+
+
+def build_cyclic_list(value):
+    values, pos = (value["values"], value["pos"]) if isinstance(value, dict) else (value, None)
+    nodes = [ListNode(v) for v in values]
+    for a, b in zip(nodes, nodes[1:]):
+        a.next = b
+    if nodes and pos is not None and pos >= 0:
+        nodes[-1].next = nodes[pos]
+    return nodes[0] if nodes else None
+
+
+def build_random_list(value):
+    nodes = [RandomNode(v) for v, _ in value]
+    for a, b in zip(nodes, nodes[1:]):
+        a.next = b
+    for node, (_, random) in zip(nodes, value):
+        if random is not None:
+            node.random = nodes[random]
+    _case.built(nodes, range(len(nodes)))
+    return nodes[0] if nodes else None
+
+
+def build_graph(value):
+    nodes = [GraphNode(i + 1) for i in range(len(value))]
+    for node, neighbors in zip(nodes, value):
+        node.neighbors = [nodes[v - 1] for v in neighbors]
+    _case.built(nodes, range(1, len(nodes) + 1))
+    return nodes[0] if nodes else None
+
+
+def decode_args(raw_args):
+    """The method's arguments; a `TreeNode in <param>` one is found in its tree, by value."""
+    params = SPEC["params"]
+    args = [
+        None if node_in(ty) is not None else decode(ty, v)
+        for ty, v in zip(params, raw_args, strict=True)
+    ]
+    wanted = [node_in(ty) for ty in params]
+    if SPEC["returns"] is not None:
+        wanted.append(node_in(SPEC["returns"]))
+    for index in wanted:
+        if index is not None:
+            _case.tree(index, args[index])
+    for i, (ty, v) in enumerate(zip(params, raw_args)):
+        index = node_in(ty)
+        if index is not None:
+            args[i] = _case.trees[index][1][v]
+    return args
 
 
 def build_tree(level_order):
@@ -329,6 +503,8 @@ def encode(ty, value, where, depth=0):
     showing what came back; only what JSON cannot hold at all is an error.
     """
     if isinstance(ty, dict):
+        if "node_in" in ty:
+            return encode_node_in(ty["node_in"], value, where, depth)
         items = as_list(value)
         if items is None:
             return plain(value, where, depth)
@@ -342,6 +518,12 @@ def encode(ty, value, where, depth=0):
         return encode_list_node(value, where, depth)
     if ty == "TreeNode":
         return encode_tree(value, where, depth)
+    if ty == "CyclicListNode":
+        return encode_cyclic_list(value, where, depth)
+    if ty == "RandomListNode":
+        return encode_random_list(value, where, depth)
+    if ty == "GraphNode":
+        return encode_graph(value, where, depth)
     return plain(value, where, depth)
 
 
@@ -387,6 +569,110 @@ def encode_tree(root, where, depth=0):
         queue.append(getattr(node, "right", None))
     while out and out[-1] is None:
         out.pop()
+    return out
+
+
+def encode_node_in(index, node, where, depth):
+    """A node of a tree argument, as its value; a returned one must be a node of that tree."""
+    if node is None:
+        return None
+    ids, _ = _case.trees.get(index, ((), None))
+    if id(node) not in ids:
+        _case.reject(NOT_IN_TREE)
+    return _node_val(node, where, depth)
+
+
+def encode_cyclic_list(head, where, depth=0):
+    """`[v, …]`, or `{"values": [v, …], "pos": p}` when the tail links back to node `p`."""
+    out = []
+    index = {}
+    inner = _nested(where, depth)
+    node = head
+    while node is not None:
+        pos = index.get(id(node))
+        if pos is not None:
+            return {"values": out, "pos": pos}
+        index[id(node)] = len(out)
+        out.append(_node_val(node, where, inner))
+        node = getattr(node, "next", None)
+    return out
+
+
+def encode_random_list(head, where, depth=0):
+    """`[[val, random], …]`, `random` being the index of the node it points to, or null."""
+    nodes = []
+    index = {}
+    inner = _nested(where, depth)
+    node = head
+    while node is not None:
+        if id(node) in index:
+            raise OutputError(f"{where} is a linked list with a cycle")
+        index[id(node)] = len(nodes)
+        nodes.append(node)
+        node = getattr(node, "next", None)
+    out = []
+    for i, node in enumerate(nodes):
+        if id(node) in _case.origin:
+            _case.reject(SHARED_LIST)
+        random = getattr(node, "random", None)
+        if random is None:
+            pointer = None
+        elif id(random) in index:
+            pointer = index[id(random)]
+        elif id(random) in _case.origin:
+            _case.reject(SHARED_RANDOM.format(i))
+            pointer = _case.origin[id(random)]
+        else:
+            raise OutputError(f"{where}: node {i}'s random pointer leads to a node not in the list")
+        out.append([_node_val(node, where, _nested(where, inner)), pointer])
+    return out
+
+
+def encode_graph(start, where, depth=0):
+    """The adjacency list of the nodes reachable from `start`, whose values must be 1 to n."""
+    if start is None:
+        return []
+    inner = _nested(where, depth)
+    order = [start]
+    seen = {id(start)}
+    adjacent = []
+    i = 0
+    while i < len(order):
+        node = order[i]
+        i += 1
+        if id(node) in _case.origin:
+            _case.reject(SHARED_GRAPH)
+        neighbors = as_list(getattr(node, "neighbors", None))
+        if neighbors is None:
+            raise OutputError(f"{where} has a node whose neighbors are not a list")
+        adjacent.append(neighbors)
+        for neighbor in neighbors:
+            if id(neighbor) not in seen:
+                seen.add(id(neighbor))
+                order.append(neighbor)
+    n = len(order)
+    value_of = {}
+    taken = set()
+    for node in order:
+        val = _node_val(node, where, inner)
+        if isinstance(val, bool) or not isinstance(val, int) or not 1 <= val <= n:
+            raise OutputError(
+                f"{where} is a graph of {n} nodes with a node valued {val!r}; its values must be "
+                f"1 to {n}, each once"
+            )
+        if val in taken:
+            raise OutputError(
+                f"{where} is a graph of {n} nodes with two nodes valued {val}; its values must be "
+                f"1 to {n}, each once"
+            )
+        value_of[id(node)] = val
+        taken.add(val)
+    # The clone of the given node is node 1, whose value every input graph starts from.
+    if value_of[id(start)] != 1:
+        _case.reject(NOT_START)
+    out = [None] * n
+    for node, neighbors in zip(order, adjacent):
+        out[value_of[id(node)] - 1] = [value_of[id(neighbor)] for neighbor in neighbors]
     return out
 
 
@@ -617,14 +903,17 @@ def load_solution(code, path):
     module.__file__ = path
     module.ListNode = ListNode
     module.TreeNode = TreeNode
+    module.Node = node_class()
     exec(compile(PRELUDE, "<prelude>", "exec"), module.__dict__)
     sys.modules["solution"] = module
     exec(code, module.__dict__)
     cls = module.__dict__.get(SPEC["class"])
     if cls is None:
         raise NameError(f"solution.py does not define class {SPEC['class']}")
-    if not callable(getattr(cls, SPEC["method"], None)):
-        raise AttributeError(f"class {SPEC['class']} has no method {SPEC['method']}")
+    methods = [SPEC["method"], *(DESIGN or ()), *([DECODE] if DECODE is not None else [])]
+    for name in methods:
+        if not callable(getattr(cls, name, None)):
+            raise AttributeError(f"class {SPEC['class']} has no method {name}")
     return cls
 
 
@@ -632,6 +921,11 @@ def load_solution(code, path):
 
 
 def run_case(index, cls, raw_args, solution_path):
+    global _case
+    _case = CaseNodes()
+    if DESIGN is not None or DECODE is not None:
+        run_class_case(index, cls, raw_args, solution_path)
+        return
     params = SPEC["params"]
     out = Capture()
     err = Capture()
@@ -641,7 +935,7 @@ def run_case(index, cls, raw_args, solution_path):
     elapsed = 0
     args = returned = None
     try:
-        args = [decode(ty, v) for ty, v in zip(params, raw_args, strict=True)]
+        args = decode_args(raw_args)
         instance = cls()
         method = getattr(instance, SPEC["method"])
         start = _perf_counter_ns()
@@ -655,7 +949,20 @@ def run_case(index, cls, raw_args, solution_path):
         line["status"] = "ok"
         returns = SPEC["returns"]
         # A method that returns nothing: whatever came back is ignored.
-        line["output"] = None if returns is None else encode(returns, returned, "the return value")
+        _case.returning = True
+        try:
+            line["output"] = (
+                None if returns is None else encode(returns, returned, "the return value")
+            )
+        except OutputError:
+            # A copy that shares nodes may not be writable either: the sharing is the answer.
+            if _case.rejected is None:
+                raise
+            line["output"] = None
+        finally:
+            _case.returning = False
+        if _case.rejected is not None:
+            line["rejected"] = _case.rejected
         if SPEC["after"]:
             line["after"] = [
                 encode(ty, a, f"argument {i + 1} after the call")
@@ -672,6 +979,7 @@ def run_case(index, cls, raw_args, solution_path):
     line["stderr"], line["stderr_truncated"] = err.text(), err.truncated
     # The result lives on in `line` alone, so dropping it frees it.
     args = returned = None
+    _case = CaseNodes()
     try:
         emit(line)
     except (TypeError, ValueError, RecursionError) as e:
@@ -697,6 +1005,149 @@ def run_case(index, cls, raw_args, solution_path):
 
 
 _CASE_FIELDS = ("time_ns", "stdout", "stdout_truncated", "stderr", "stderr_truncated")
+
+
+# --- Design problems and round trips -------------------------------------------------------------
+#
+# A design problem's case constructs the class with the first arguments and makes the calls of the
+# last one on that instance, each `[method, arg, ...]`; its output is the list of the results. A
+# round trip's case encodes its one argument with one instance and decodes the result with another;
+# its output is what the decoding returned. Either way the time is that of the user's calls alone.
+
+# A call as shown in a message is cut at this many characters.
+CALL_SHOWN = 60
+
+
+class Calls:
+    """The time spent in the user's calls so far, and the call running, to name it if it fails."""
+
+    def __init__(self):
+        self.ns = 0
+        self.at = None
+
+    def call(self, fn, *args):
+        start = _perf_counter_ns()
+        try:
+            return fn(*args)
+        finally:
+            self.ns += _perf_counter_ns() - start
+            # A forked process ends as the call returns or raises, before encoding anything.
+            only_the_harness(exit_code(sys.exception()))
+
+
+def call_text(call):
+    """`push(-2)`: a call of a case as the user reads it, cut when long."""
+    text = f"{call[0]}({', '.join(_dumps(a, ensure_ascii=False) for a in call[1:])})"
+    return text if len(text) <= CALL_SHOWN else text[:CALL_SHOWN] + "…)"
+
+
+def conforms(ty, value):
+    """Whether `value` is of the type `ty`, as a round trip's encoded form must be."""
+    if isinstance(ty, dict):
+        return isinstance(value, list) and all(conforms(ty["list"], v) for v in value)
+    if ty == "int":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if ty == "float":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if ty == "bool":
+        return isinstance(value, bool)
+    if ty == "str":
+        return isinstance(value, str)
+    return value is None or hasattr(value, "val")
+
+
+def run_calls(cls, raw_args, calls):
+    params = SPEC["params"]
+    init = [decode(ty, v) for ty, v in zip(params, raw_args[:-1], strict=True)]
+    calls.at = f"the constructor, {SPEC['class']}()"
+    instance = calls.call(cls, *init)
+    init = None
+    results = []
+    for i, call in enumerate(raw_args[-1]):
+        name = call[0]
+        method = DESIGN[name]
+        args = [decode(ty, v) for ty, v in zip(method["params"], call[1:], strict=True)]
+        calls.at = f"call {i + 1}, {call_text(call)}"
+        returned = calls.call(getattr(instance, name), *args)
+        returns = method["returns"]
+        # A method that returns nothing: whatever came back is ignored.
+        if returns is None:
+            results.append(None)
+        else:
+            results.append(encode(returns, returned, f"the result of {calls.at},"))
+        args = returned = None
+    calls.at = None
+    return results
+
+
+def run_round_trip(cls, raw_args, calls):
+    (ty,) = SPEC["params"]
+    encode_name, intermediate = SPEC["method"], SPEC["returns"]
+    value = decode(ty, raw_args[0])
+    calls.at = f"the constructor, {SPEC['class']}()"
+    encoder = calls.call(cls)
+    decoder = calls.call(cls)
+    calls.at = encode_name
+    encoded = calls.call(getattr(encoder, encode_name), value)
+    value = None
+    if not conforms(intermediate, encoded):
+        raise OutputError(
+            f"{encode_name} returned a {type(encoded).__name__}, where the signature says "
+            f"{type_name(intermediate)}"
+        )
+    calls.at = f"{DECODE}, given what {encode_name} returned"
+    decoded = calls.call(getattr(decoder, DECODE), encoded)
+    encoded = None
+    calls.at = None
+    return encode(ty, decoded, f"what {DECODE} returned")
+
+
+def run_class_case(index, cls, raw_args, solution_path):
+    """A case of a design problem or a round trip; its line is the same shape as a method's."""
+    out = Capture()
+    err = Capture()
+    line = {"case": index}
+    saved = sys.stdout, sys.stderr
+    sys.stdout, sys.stderr = out, err
+    calls = Calls()
+    try:
+        run = run_calls if DESIGN is not None else run_round_trip
+        output = run(cls, raw_args, calls)
+        line["status"] = "ok"
+        line["output"] = output
+        output = None
+    except OutputError as e:
+        line = output_error(index, str(e))
+    except BaseException as e:  # noqa: BLE001 - SystemExit and KeyboardInterrupt are the user's too
+        described = describe(e, solution_path)
+        if calls.at is not None:
+            described["message"] = cut(f"{described['message']} (in {calls.at})")[0]
+            described["traceback"] = cut(f"In {calls.at}:\n{described['traceback']}")[0]
+        line = {"case": index, "status": "exception", **described}
+    finally:
+        sys.stdout, sys.stderr = saved
+    line["time_ns"] = calls.ns
+    line["stdout"], line["stdout_truncated"] = out.text(), out.truncated
+    line["stderr"], line["stderr_truncated"] = err.text(), err.truncated
+    try:
+        emit(line)
+    except (TypeError, ValueError, RecursionError) as e:
+        fallback = output_error(index, f"the result cannot be written as JSON: {e}")
+        emit(_with_case_fields(fallback, line))
+    except MemoryError:
+        kept = {key: line[key] for key in _CASE_FIELDS}
+        line = None
+        message = "out of memory while writing the result"
+        emit(
+            {
+                "case": index,
+                "status": "exception",
+                "type": "MemoryError",
+                "message": message,
+                "traceback": f"MemoryError: {message}\n",
+                **kept,
+            }
+        )
 
 
 def _with_case_fields(fallback, line):

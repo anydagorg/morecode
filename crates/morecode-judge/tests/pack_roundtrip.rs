@@ -2,6 +2,7 @@
 //! value's other spellings read as its canonical form.
 
 mod deep;
+mod node_values;
 
 use morecode_judge::pack::{
     Checker, Difficulty, Limits, Manifest, Meta, Param, ReturnType, Signature, Source, Value,
@@ -31,8 +32,19 @@ fn value_type() -> impl Strategy<Value = ValueType> {
         Just(ValueType::Str),
         Just(ValueType::ListNode),
         Just(ValueType::TreeNode),
+        Just(ValueType::CyclicListNode),
+        Just(ValueType::RandomListNode),
+        Just(ValueType::GraphNode),
     ]
     .prop_recursive(3, 16, 1, |inner| inner.prop_map(ValueType::list))
+}
+
+/// A parameter's or the return's type: any value type, or `TreeNode in <param>`.
+fn param_type() -> impl Strategy<Value = ValueType> {
+    prop_oneof![
+        4 => value_type(),
+        1 => identifier().prop_map(ValueType::NodeIn),
+    ]
 }
 
 /// Turns any sequence into a valid, canonical level-order tree: a present root, nothing past the
@@ -71,11 +83,16 @@ fn value_of(ty: &ValueType) -> BoxedStrategy<Value> {
         ValueType::TreeNode => vec(option::of(any::<i64>()), 0..24)
             .prop_map(|nodes| Value::TreeNode(level_order(nodes)))
             .boxed(),
+        ValueType::CyclicListNode => node_values::cyclic_list(8).boxed(),
+        ValueType::RandomListNode => node_values::random_list(8).boxed(),
+        ValueType::GraphNode => node_values::graph(8).boxed(),
+        // Read alone, a node of a tree is the value it is written as.
+        ValueType::NodeIn(_) => any::<i64>().prop_map(Value::Int).boxed(),
     }
 }
 
 fn typed_value() -> impl Strategy<Value = (ValueType, Value)> {
-    value_type().prop_flat_map(|ty| {
+    param_type().prop_flat_map(|ty| {
         let values = value_of(&ty);
         (Just(ty), values)
     })
@@ -97,20 +114,34 @@ fn loosen(ty: &ValueType, json: &Json, extra: usize) -> Json {
             nodes.extend(std::iter::repeat_n(Json::Null, extra));
             Json::Array(nodes)
         }
+        // A list without a cycle, written as the object with `pos` -1.
+        (ValueType::CyclicListNode, Json::Array(_)) => {
+            serde_json::json!({ "values": json, "pos": -1 })
+        }
         _ => json.clone(),
     }
 }
 
+/// Python's keywords, which the format refuses as a name (`pack::meta::is_identifier`).
+const KEYWORDS: &[&str] = &[
+    "False", "None", "True", "and", "as", "assert", "async", "await", "break", "class", "continue",
+    "def", "del", "elif", "else", "except", "finally", "for", "from", "global", "if", "import",
+    "in", "is", "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try", "while",
+    "with", "yield",
+];
+
 fn identifier() -> impl Strategy<Value = String> {
-    "[A-Za-z_][A-Za-z0-9_]{0,12}"
+    "[A-Za-z_][A-Za-z0-9_]{0,12}".prop_filter("a Python keyword, or `self`", |name| {
+        name != "self" && !KEYWORDS.contains(&name.as_str())
+    })
 }
 
 fn signature() -> impl Strategy<Value = Signature> {
     (
         identifier(),
         identifier(),
-        vec((identifier(), value_type()), 0..5),
-        option::of(value_type()),
+        vec((identifier(), param_type()), 0..5),
+        option::of(param_type()),
     )
         .prop_map(|(class, method, params, returns)| Signature {
             class,
@@ -165,6 +196,9 @@ fn meta() -> impl Strategy<Value = Meta> {
                     time_factor: limits.0,
                     memory_mb: limits.1,
                 },
+                // Design problems and round trips: `design_roundtrip.rs`.
+                design: None,
+                round_trip: None,
             },
         )
 }
@@ -252,5 +286,12 @@ fn every_leaf_type_is_generated() {
         }
         seen.insert(ty.to_string());
     }
-    assert_eq!(seen.len(), 6, "{seen:?}");
+    assert_eq!(seen.len(), 9, "{seen:?}");
+    let node_in = (0..100).any(|_| {
+        matches!(
+            param_type().new_tree(&mut runner).unwrap().current(),
+            ValueType::NodeIn(_)
+        )
+    });
+    assert!(node_in, "TreeNode in <param> is never generated");
 }

@@ -1,7 +1,9 @@
 import { BookOpen, FileText, History, Lightbulb, Video } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
+import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { DIFFICULTIES } from "../problems/filters";
+import { wikiPath } from "../wiki/links";
 import { Markdown } from "./Markdown";
 import { Submissions } from "./Submissions";
 
@@ -43,6 +45,24 @@ function VideoLink({ url, title }: { url: string; title: string }) {
   );
 }
 
+/** The wiki pages of the problem's topics, and those that walk through it. */
+function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
+  if (pages.length === 0) return null;
+  return (
+    <nav className="mc-ws-reading" aria-labelledby="mc-ws-reading">
+      <h2 id="mc-ws-reading">Related reading</h2>
+      <ul>
+        {pages.map((page) => (
+          <li key={page.slug}>
+            <BookOpen aria-hidden="true" />
+            <Link to={wikiPath(page.slug)}>{page.title}</Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
 function Question({ problem }: { problem: Problem }) {
   return (
     <>
@@ -57,13 +77,14 @@ function Question({ problem }: { problem: Problem }) {
           </span>
         ))}
       </p>
-      <Markdown text={problem.statement} />
+      <Markdown text={problem.statement} images={problem.images} />
       {problem.video && <VideoLink url={problem.video} title={problem.title} />}
+      <RelatedReading pages={problem.wiki} />
     </>
   );
 }
 
-function Hints({ hints }: { hints: readonly string[] }) {
+function Hints({ hints, images }: Pick<Problem, "hints" | "images">) {
   if (hints.length === 0) return <p>This problem has no hint.</p>;
   return (
     <>
@@ -71,7 +92,7 @@ function Hints({ hints }: { hints: readonly string[] }) {
         // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
         <details key={i} className="mc-ws-hint">
           <summary>Hint {i + 1}</summary>
-          <Markdown text={hint} />
+          <Markdown text={hint} images={images} />
         </details>
       ))}
     </>
@@ -128,8 +149,8 @@ export function LeftPane({ problem }: { problem: Problem }) {
           hidden={tab !== id}
         >
           {id === "question" && <Question problem={problem} />}
-          {id === "hints" && <Hints hints={problem.hints} />}
-          {id === "solution" && <Markdown text={problem.solution} />}
+          {id === "hints" && <Hints hints={problem.hints} images={problem.images} />}
+          {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
           {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
         </div>
       ))}

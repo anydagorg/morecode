@@ -1,0 +1,12 @@
+title = "Sliding Window Maximum"
+difficulty = "Hard"
+topics = ["Sliding Window"]
+video = "https://www.youtube.com/watch?v=DfljaUwZsOk"
+
+[signature]
+method = "maxSlidingWindow"
+returns = "list[int]"
+params = [
+  { name = "nums", type = "list[int]" },
+  { name = "k", type = "int" },
+]

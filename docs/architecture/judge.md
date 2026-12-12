@@ -11,8 +11,9 @@ resolution and calibration. It knows nothing of HTTP or SQLite.
   `/box` writable), cgroup v2 limits delegated with `systemd-run --user --scope`, and rlimits. It is
   detected at start-up and falls back to rlimits with a visible warning. In Docker the container is
   the sandbox and each run gets its own uid.
-- **D7.** A time limit is a multiple of the reference solution's time on this machine, which a
-  calibration run measures. Submit reports the median of three timed runs.
+- **D7.** A time limit is a multiple of the reference solution's time on this machine. A
+  calibration run measures the machine; each reference is timed when it is first needed. Submit
+  reports the median of three timed runs.
 - Results travel on file descriptor 3, never stdout, so user `print`s cannot forge them.
 
 ## The bundled runtime
@@ -123,6 +124,7 @@ The judge runs it in the sandbox; tests and trusted code run it directly.
   harness.py     generated per run from the signature (Harness::script)
   solution.py    the user's code
   cases.json     [[arg, arg, …], …]: each case's arguments, canonical JSON, one per parameter
+                 (a design problem's last is its calls)
 ```
 
 **In the sandbox** (the pipeline, below, does this). The sandbox spawns the process itself from a `Job`, in a box that is
@@ -216,18 +218,31 @@ from `pack::load` or `Case::decode`, already checked and canonical.
 3. Compiles `solution.py` (what `py_compile` does). A syntax error is one `syntax_error` line and the
    run ends; so is code nested too deeply for the compiler (a 200,000-term `1+1+…`), as a
    `RecursionError`.
-4. Runs `solution.py` as the module `solution`, after a prelude: `ListNode`, `TreeNode`,
-   `from typing import *`, the modules `bisect collections functools heapq itertools math operator
+4. Runs `solution.py` as the module `solution`, after a prelude: `ListNode`, `TreeNode`, `Node`
+   (see [Node identity](#node-identity)), `from typing import *`, the modules `bisect collections functools heapq itertools math operator
    random re string`, and `bisect_left bisect_right insort Counter OrderedDict defaultdict deque
    cache cmp_to_key lru_cache reduce heapify heappop heappush heappushpop heapreplace nlargest
    nsmallest accumulate combinations permutations product ceil floor gcd inf isqrt sqrt`. The lint
    (`ruff.rs`, "Lint and format") treats these names as defined, and a test keeps the two lists equal.
    If its top level raises, or it lacks the class or the method, that is one `load_error` line and
    the run ends.
-5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order),
-   creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
+5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order,
+   the node-identity types as in [Node identity](#node-identity)), creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
    reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
    While the case runs, `sys.stdout` and `sys.stderr` are per-case buffers.
+   - **A design problem** (`content.md`, "Design problems and round trips"): decodes the
+     constructor's arguments, creates the instance, then makes each call of `calls` on it in order,
+     decoding its arguments by the method's parameter types and encoding its result by its return
+     type (`null` for `None`, whatever came back). `output` is the list of results. `time_ns` is the
+     constructor and the calls alone, each between two `time.perf_counter_ns()` reads. An exception
+     names the call it came from: `message` ends with `(in call 6, top())` and the traceback starts
+     with `In call 6, top():`; a result that cannot be written is an `OutputError` naming it (`the
+     result of call 2, get(1), is a set, …`).
+   - **A round trip**: creates two instances, calls the encoding method on one with the decoded
+     argument and the decoding method on the other with what came back; `output` is what decoding
+     returned, encoded by the argument's type. An encoded value that is not of the signature's
+     return type is an `OutputError` (`encode returned a list, where the signature says str`); an
+     exception names the method it came from (`(in decode, given what encode returned)`).
 6. Flushes the process's stdout and stderr (ignoring a stream the user replaced or closed) and exits
    with `os._exit(0)`, so threads and `atexit` hooks of the user's do not outlive the cases.
 
@@ -254,8 +269,9 @@ their order to that reader.
 |---|---|---|
 | `case` | always | the case's index |
 | `status` | always | `ok` or `exception` |
-| `output` | `ok` | the return value, canonical JSON for the return type; always `null` when the return type is `None` (whatever came back is ignored) |
+| `output` | `ok` | the return value, canonical JSON for the return type; always `null` when the return type is `None` (whatever came back is ignored). For a design problem, the list of the calls' results; for a round trip, what decoding returned |
 | `after` | `ok`, when asked | the arguments after the call, one per parameter, encoded like `output`; asked for by `Harness::for_problem` when the checker is `in-place` or `custom` |
+| `rejected` | `ok`, when the harness rejects the answer itself | why: a returned copy shares a node with an argument, or a returned `TreeNode in <param>` is not a node of that tree ([Node identity](#node-identity)); `output` is still written, or `null` when it cannot be |
 | `type`, `message`, `traceback` | `exception` | the class name, `str(exc)`, and the traceback trimmed to frames in `solution.py` (the innermost 50, with a count of the rest) and the exception line, cut at 64 KiB; for an `OutputError`, just `OutputError: <message>` |
 | `time_ns` | always | the call alone, in ns; for an exception, until it raised |
 | `stdout`, `stderr` | always | what the case wrote to `sys.stdout` / `sys.stderr` (including `.buffer`), the first 64 KiB of UTF-8 each |
@@ -274,8 +290,9 @@ Anagrams), a `deque`, `map`, a generator. A value of the wrong type (a `str` for
 for a list) is written as plain JSON as it is, so the checker reports a wrong answer showing it.
 What a result cannot carry is that case's `"status":"exception"` with `"type":"OutputError"`, a
 message saying what was wrong and the traceback `OutputError: <message>`; the other cases are not
-affected. That is a `set` or another object where no list is due, a linked list with a cycle, a tree
-with a cycle or a shared node, a node without `.val`, an `int` outside `-2**63 ..= 2**64 - 1` (so
+affected. That is a `set` or another object where no list is due, a linked list with a cycle (but
+for a `CyclicListNode`, which writes it), a tree with a cycle or a shared node, a graph whose values
+are not 1 to n, a random pointer that leads out of its list, a node without `.val`, an `int` outside `-2**63 ..= 2**64 - 1` (so
 every integer reads back as an integer, never a float), and lists or dicts nested more than 64
 deep (a list that contains itself among them). A `str` with lone surrogates has them replaced by
 U+FFFD.
@@ -312,6 +329,40 @@ its limit): `Report::parse` drops it and sets `Report::cut_off`, and keeps every
 before it. `RunOutput::report` also sets `cut_off` when fd 3 went past `results_limit` at a line's
 end. Any other line that is not this format is a `ProtocolError`.
 
+### Node identity
+
+The types of [`content.md`](content.md#node-identity) that carry which node is which. The harness
+builds them for the method and writes them back as their canonical JSON:
+
+| Type | The method gets | Written back |
+|---|---|---|
+| `CyclicListNode` | a `ListNode` chain whose tail's `next` is the node at `pos` | walking `next` until a node comes back: the object with that node's index as `pos`, or the array when the walk ends |
+| `RandomListNode` | `Node(x, next=None, random=None)` nodes, `random` set from the indices | `[[val, random], …]`, `random` as the index of its node in the list; a cycle in `next`, or a `random` that leads to a node of neither the list nor the input, is an `OutputError` |
+| `GraphNode` | node 1 of `Node(val=0, neighbors=None)` nodes, `neighbors` a list | the adjacency list of every node reached from the returned one, by its value; values not 1 to n, each once, are an `OutputError` |
+| `TreeNode in <param>` | the node of that argument's tree with the value written (found after every other argument is built) | the node's `.val`, `null` for `None` |
+
+`Node` is the graph's class in a problem whose signature uses `GraphNode`, the random-pointer
+list's otherwise (a signature cannot use both). A solution that defines its own `class Node` uses
+its own: nodes are read by their attributes (`val`, `next`, `random`, `neighbors`).
+
+**What the harness rejects.** Every node it builds for a case's arguments is kept alive until the
+case's line is written, so no node the method makes can take the `id` of one of them. While the
+**return value** is written (not `after`):
+
+- any `RandomListNode` or `GraphNode` node in it that is a node of the arguments rejects the answer:
+  "the returned list shares nodes with the input list", "node 1 of the returned list has a random
+  pointer to a node of the input list" (written as that node's index in the input), "the returned
+  graph shares nodes with the input graph". These types are only ever returned as copies (Copy List
+  with Random Pointer, Clone Graph), so returning the input, or a copy that points into it, fails;
+- a returned `TreeNode in <param>` that is not one of the nodes the tree had when the case began
+  rejects it: "the returned node is not a node of the tree argument" (a new `TreeNode(6)` where the
+  tree's node 6 is due).
+
+A rejected answer is the case line's `rejected` reason, and the pipeline makes it a
+`wrong_answer` with that message without asking the checker; a rejected answer of the reference,
+deriving an expected value, leaves the case without one (`internal_error`). When the shared value
+cannot be written either (half a clone whose values repeat), `output` is `null`.
+
 ## Checkers
 
 `morecode_judge::check::check(problem, case, observed, runner)` judges one case. `observed` is what
@@ -330,6 +381,10 @@ form. `pack::load` puts the cases in it; a case from anywhere else goes through 
 | `float` | as `exact`, except that where `expected` holds a float, `output` may be any number within `tolerance` of it, or within `tolerance × abs(expected)` when `relative` (so an expected `0.0` then accepts only zero) |
 | `in-place` | `after[i]` equals `expected` as JSON, `i` being the named parameter's position; `output` is ignored |
 | `custom` | `check.py` returns `None` |
+
+**A design problem** compares each call's result with the expected one, exactly or, with `float`,
+within the tolerance; it fails at the first call that differs. **A round trip** applies its checker
+to what decoding returned and the case's `expected`, which is its argument.
 
 **NaN and infinity.** JSON has neither, and a pack cannot expect them. Whatever the harness writes in
 an `output` for a non-finite float is therefore not a number to any checker: it is never within a
@@ -352,6 +407,8 @@ One line, naming the first thing wrong. Values are written as JSON and cut at 60
 | | `expected 3 items, got 2; missing 3` |
 | `in-place` | `` `nums` after the call: at [1]: expected 2, got 3 `` |
 | `custom` | the string `check.py` returned, or `check.py rejected the answer` when it is empty |
+| design | `call 4, getMin(): expected -3, got -2`: the call, from 1, then the reason above for its result |
+| round trip | `deserialize(serialize(root)) is not root: expected 3 items, got 2` |
 
 An item quoted by `unordered-nested` is as it was written, not as sorted.
 
@@ -404,7 +461,7 @@ degraded.
 | Layer | What it does |
 |---|---|
 | bubblewrap | New user, PID, network, IPC, UTS and (when possible) cgroup namespaces; `--disable-userns` where supported; `--die-with-parent`, `--new-session`, `--cap-drop ALL`, `--clearenv`, `--seccomp` (the filter below). `/usr` and the job's `read_only` paths (the bundled runtime) are bound read-only at the same paths; `/bin`, `/lib*` and `/sbin` are recreated as the host's symlinks or bound read-only. `/box` is a fresh tmpfs (`--size`, from bubblewrap 0.10) and the working directory. `/dev` and the root are remounted read-only after every mount, so `/box` is the only writable path. No `$HOME`, no `/tmp`, no `/etc` but `ld.so.cache`. |
-| cgroup v2 | A `systemd-run --user --scope -p Delegate=yes` per run, through a keeper (below). The payload's `run` leaf gets `memory.max`, `memory.swap.max = 0`, `memory.oom.group = 1`, `pids.max` (64) and `cpu.max = 100000 100000` (one core). The scope's own properties (`MemoryMax`, `MemorySwapMax=0`, `TasksMax`, `CPUQuota=100%`) are a backstop a little above them. Needs Linux 5.14 for `cgroup.kill`. |
+| cgroup v2 | A `systemd-run --user --scope -p Delegate=yes` per run, through a keeper (below). The payload's `run` leaf gets `memory.max`, `memory.swap.max = 0`, `memory.oom.group = 1`, `pids.max` (64) and, where `cpu` is delegated, `cpu.max = 100000 100000` (one core; see [Without the cpu controller](#without-the-cpu-controller)). The scope's own properties (`MemoryMax`, `MemorySwapMax=0`, `TasksMax`, `CPUQuota=100%`) are a backstop a little above them. Needs Linux 5.14 for `cgroup.kill`. `memory.peak` is Linux 5.19: before it the peak is sampled ([Without memory.peak](#without-memorypeak)). |
 | rlimits | Always: `RLIMIT_CPU` (the CPU limit rounded up to whole seconds, `SIGXCPU`, then `SIGKILL` a second later), `RLIMIT_FSIZE` (16 MiB: a bigger file gets `SIGXFSZ`) and `RLIMIT_CORE = 0`. The kernel fires `RLIMIT_CPU` on its tick-sampled process clock, so on a VM with steal time the precise CPU time `wait4` reports can be well short of the limit (about 0.85 s for 1 s); the verdict is still the CPU limit. Without the cgroup, also `RLIMIT_AS` at twice the memory limit, a backstop that makes allocations fail. |
 | system call filter | Always, on x86-64 and AArch64 (`sandbox/seccomp.rs`): `keyctl`, `add_key`, `request_key` and the three `io_uring` calls fail with `ENOSYS`, and a call of another ABI (32-bit, x32) kills the process. bubblewrap loads it just before the payload; without bubblewrap the child loads it in `pre_exec`, after `no_new_privs`. The child also joins a fresh, empty session keyring: the inherited one links the user's own keyring, whose keys a payload could otherwise read. |
 | separate uid | Only in a container (`/.dockerenv` or `/run/.containerenv`), for a server that is root or holds `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN` and `CAP_KILL` (the [Docker image's](desktop.md#the-docker-image) is the second), when a smoke run proves it can switch uid and there is no cgroup layer (the scope belongs to the server's user manager and keeps its uid). Each run takes a free uid of 60000-60999, held by a lock file in `$TMPDIR/morecode-uids` so two servers never share one, with no supplementary groups, `RLIMIT_NPROC` at the task limit and the death signal set again after the switch (changing uid clears it). Before a uid is used and after every run, every process of that uid is killed (`kill(-1)` from a child holding that uid), so nothing a run started outlives it, `setsid` or not. The run, and the helper that kills, give up every capability after the switch: the kernel keeps them when the server's uid is not 0, and with `CAP_KILL` that `kill(-1)` would reach the server too. After the kill, everything the uid owns in the run folder, `/tmp`, `/var/tmp`, `/dev/shm`, `/dev/mqueue` and `/run/lock` is removed (a `find` run as that uid), so no later run finds it and a folder it locked does not stay. That removal has 30 s, so that a huge or very deep tree does not hold a judge worker: past it the `find` is killed and what remains stays, the run folder included. |
@@ -428,11 +485,61 @@ still shares its network**: it can reach whatever the container can, the server'
 anyone may write (`/dev/shm`; `/tmp` too, in an image that leaves it open) can be seen by a run
 beside it, and System V shared memory is not cleared.
 
+### Without the cpu controller
+
+The cgroup layer needs the `memory` and `pids` controllers and is refused without either. `cpu` is
+used when the scope has it and gone without when it has not, which is the case on a **stock Ubuntu
+22.04**: its systemd (249) ships `user@.service` with `Delegate=pids memory`. Nothing has to be set
+up there; the sandbox is `full`. What is missing is said on the first line of `morecode doctor`, which
+`/api/machine` gives too (`sandbox.report`), and on the cgroup layer's line:
+
+```
+sandbox: full; no cpu controller, so the cgroup does not hold a run to one core (its CPU time is still limited)
+  cgroup v2     yes  systemd-run --user scope with memory and pids delegated, but not cpu
+```
+
+The CPU time limit does not come from that controller: `cpu.stat`'s `usage_usec` is in every cgroup,
+so the server still kills the whole payload at the limit, and `RLIMIT_CPU` is still set on each
+process. The scope's `CPUQuota=100%` is ignored. What is lost is `cpu.max`'s hold on one core: only
+the affinity the caller pins the run to (`Job::cores`) is left, and the code can widen it, so a
+payload with several processes or threads can use several cores until its CPU time runs out.
+
+To give a user manager the controller anyway, put `Delegate=cpu memory pids` under `[Service]` in
+`/etc/systemd/system/user@.service.d/delegate.conf` and restart the machine; `morecode doctor` then
+says `cpu, memory and pids delegated`. CI's runners have the same file.
+
 `detect()` names the setting that blocks bubblewrap: Ubuntu's
 `kernel.apparmor_restrict_unprivileged_userns = 1` (24.04 and later), `kernel.unprivileged_userns_clone = 0`
-or `user.max_user_namespaces = 0`. bubblewrap before 0.10 (Ubuntu 24.04 ships 0.9) has no `--size`,
+or `user.max_user_namespaces = 0`. With AppArmor's, it also names the server's binary and its
+AppArmor label (`/proc/self/attr/apparmor/current`), and adds a `hint:` line after the layers, in
+`doctor`, the server's start-up warning and `/api/machine`'s report. AppArmor allows user namespaces
+only to a program a profile names by its path, which is sound only for a path no user can write
+([the .deb's profiles](desktop.md#the-sandbox-on-ubuntu-2404-and-later)), so the hint is one of:
+
+- the .deb's server, `/opt/MoreCode/resources/morecode`, still `unconfined`: its profile is not
+  loaded, and the command that loads it;
+- the AppImage's (its binary is under `$APPDIR`): the path is one any user can create, so nothing can
+  allow the AppImage alone; use the .deb;
+- under another profile: that profile does not allow them;
+- any other binary: what a profile would need, and where the .deb's is.
+
+No hint lifts the restriction for the whole machine. bubblewrap before 0.10 (Ubuntu 24.04 ships 0.9) has no `--size`,
 so `/box` is then bounded only by memory: with the cgroup, `memory.max` counts the tmpfs pages the
 payload writes; without it, nothing does.
+
+### Without memory.peak
+
+`memory.peak` is Linux 5.19. Before it, as on Ubuntu 22.04's original 5.15 kernel, the server reads
+`memory.current` while it watches the run, and once more when the run ends, and takes the most it
+saw. It then looks every 1 ms instead of every 5 ms, and checks the CPU time, the task count, the
+clock and [`Hooks::stop`](#what-the-caller-can-do-during-a-run) at the same rate. The memory limit
+is the cgroup's own and is unaffected.
+
+The sampled figure is a **lower bound**: memory taken and given back between two looks is missed.
+On a 5.15 VM, 64 MiB allocated and freed at once read within 1 MiB of it at 1 ms, and as much as
+6 MiB short at 5 ms. A run's `memory_bytes` takes the empty harness's peak off, sampled in the same
+way, so it can be off in either direction by what a look missed. A run in which nothing was seen has
+no peak rather than 0.
 
 ### Environment
 
@@ -456,18 +563,19 @@ it go:
 
 1. The keeper makes `keeper` and `run` leaves in its scope, moves itself into `keeper` and reports
    `cgroup <path>` on fd 4.
-2. The server checks that `cpu`, `memory` and `pids` are delegated, enables them for the leaves,
-   writes the limits into `run`, and writes `go` on fd 5. A cgroup file that answers `EBUSY` is
-   retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a few milliseconds
+2. The server checks that `memory` and `pids` are delegated, enables them for the leaves (and `cpu`
+   if it is there), writes the limits into `run`, and writes `go` on fd 5. A cgroup file that answers
+   `EBUSY` is retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a few milliseconds
    after it exits, and the kernel will not enable controllers until it is gone.
 3. The keeper moves a subshell into `run`, reports `started`, and `exec`s `env -i` and the payload
    (bubblewrap) with fds 4 and 5 closed. When it ends, the keeper reports `exit <status>`.
-4. The server reads `memory.peak`, `memory.events` (`oom_kill`), `cpu.stat` (`usage_usec`) and
-   `pids.peak`, writes `cgroup.kill` for anything left, and closes fd 5. The keeper exits and systemd
-   removes the scope.
+4. The server reads `memory.peak` (or takes its [samples](#without-memorypeak)), `memory.events`
+   (`oom_kill`), `cpu.stat` (`usage_usec`) and `pids.peak`, writes `cgroup.kill` for anything left,
+   and closes fd 5. The keeper exits and systemd removes the scope.
 
 End of file on fd 5 at any point kills what is in `run`. While the payload runs, the server checks
-the wall clock and `cpu.stat` every 5 ms and writes `cgroup.kill` at either limit.
+the wall clock and `cpu.stat` every 5 ms (1 ms [without `memory.peak`](#without-memorypeak)) and
+writes `cgroup.kill` at either limit.
 
 `systemd-run` is given `--expand-environment=no` where it has the option: since systemd 254 a
 scope's command line has `${NAME}` and `$$` expanded by default, which would put the server's
@@ -561,9 +669,10 @@ no CPU count reaches the server; there a `SIGKILL` reads as the CPU limit once t
 limit has passed on the wall clock, the earliest it can fire.
 
 `Outcome::usage` has the wall time, the CPU time (`None` only with bubblewrap alone) and, with the
-cgroup, the peak memory and the peak task count. With the keeper the wall clock starts at `go` and
-is checked every 5 ms; without it, it starts before the spawn and the server sleeps on a pidfd until
-the payload ends or the wall limit comes.
+cgroup, the peak memory (a lower bound [without `memory.peak`](#without-memorypeak)) and the peak
+task count. With the keeper the wall clock starts at `go` and is checked every 5 ms; without it, it
+starts before the spawn and the server sleeps on a pidfd until the payload ends or the wall limit
+comes.
 
 ### What the caller can do during a run
 
@@ -698,7 +807,7 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 | Verdict | When |
 |---|---|
 | `accepted` | exit code 0, no run line, fd 3 complete (not cut off, not past the output limit), exactly one line per case, and every case passed its checker |
-| `wrong_answer` | a checker said `Fail` (its reason is the case's `message`) |
+| `wrong_answer` | a checker said `Fail` (its reason is the case's `message`), or the harness rejected the answer ([Node identity](#node-identity)) |
 | `time_limit` | the sandbox killed the run at its CPU or wall-clock limit |
 | `memory_limit` | the cgroup's out-of-memory kill, or `MemoryError` from a case, from writing its result, or from the solution's top level (without the cgroup, the address-space rlimit makes allocations fail where the cgroup would kill) |
 | `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0, 70 included: the harness's failure code, with the stderr tail in the message) or ended before every case ran, and the empty harness still runs; the results passed the output limit |
@@ -759,7 +868,8 @@ and that feeding the same inputs again gives the same events.
 - **Runtime**: `Summary::runtime_ns`, the sum of the cases' call times; `None` when no case
   returned. For an accepted Submit it is the median of three executions (step 7), so it need not be
   the sum of the `time_ns` the `Case` events carried, which are the first execution's.
-- **Memory**: the cgroup's `memory.peak` for the run less `Judge::baseline_memory()`, the peak of
+- **Memory**: the cgroup's `memory.peak` for the run (sampled from `memory.current` before Linux
+  5.19, see [Without memory.peak](#without-memorypeak)) less `Judge::baseline_memory()`, the peak of
   an empty run (the harness loading a `Solution` whose one method does nothing, with no case),
   measured on first use and kept for the `Judge`'s life once measured (a failed measure is not
   kept, and is tried again on the next run). `None` without the cgroup layer, and `None`, never
@@ -862,8 +972,10 @@ blocks while it runs, one process at a time, in the sandbox:
    warm up and then five times. `benchmark_ns` is the fastest call time and `speed_factor` is
    `155 ms / benchmark_ns`: 1 on the development machine, 2 on one twice as fast. A wrong answer
    from it fails the calibration.
-2. **Each problem's reference solution**, on all its cases, three times. A `ReferenceTime` is the
-   fastest `runtime_ns` (the calls alone, as a submission's is counted) and the fastest
+2. **The reference solution of each of `problems`**, on all its cases, three times. With no
+   problems it measures the machine alone, which is all that decides whether a calibration is
+   current. A `ReferenceTime` is the
+   median `runtime_ns` (the calls alone, as a submission's is counted) and the median
    `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
    the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
    (bubblewrap alone).
@@ -877,9 +989,10 @@ higher.
 
 A reference that fails is listed in `Calibrated::failed` and the others go on; a cancel, or a
 failing benchmark, ends the whole with an error and nothing to store.
-`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem, for
-one added or changed since (a user's pack). On the development machine the benchmark and the 18
-starter problems take 4.5 s; on a 12-thread i5-11400H, 3.4 s idle and 6 s with every CPU busy.
+`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem,
+which is how a server times one when a run first needs it ([`api.md`](api.md#calibration)). On the
+development machine the benchmark takes about 1 s, and with the 18 starter problems 4.5 s: that
+second part grows with the catalog, so a server does it only on request.
 
 **Pinned runs.** Each timed run is pinned to one CPU, going through `control.cores` (or, with none,
 the calling thread's own CPUs) in the same order every time. Cores differ in speed: on the

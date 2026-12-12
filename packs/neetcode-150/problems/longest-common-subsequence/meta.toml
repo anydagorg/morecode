@@ -1,0 +1,12 @@
+title = "Longest Common Subsequence"
+difficulty = "Medium"
+topics = ["2-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=Ua0GhsJSlWM"
+
+[signature]
+method = "longestCommonSubsequence"
+returns = "int"
+params = [
+  { name = "text1", type = "str" },
+  { name = "text2", type = "str" },
+]

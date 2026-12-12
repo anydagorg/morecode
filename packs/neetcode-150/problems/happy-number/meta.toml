@@ -1,0 +1,11 @@
+title = "Happy Number"
+difficulty = "Easy"
+topics = ["Math & Geometry"]
+video = "https://www.youtube.com/watch?v=ljz85bxOYJ0"
+
+[signature]
+method = "isHappy"
+returns = "bool"
+params = [
+  { name = "n", type = "int" },
+]

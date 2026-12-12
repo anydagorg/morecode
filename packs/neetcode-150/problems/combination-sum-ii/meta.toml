@@ -1,0 +1,15 @@
+title = "Combination Sum II"
+difficulty = "Medium"
+topics = ["Backtracking"]
+video = "https://www.youtube.com/watch?v=rSA3t6BDDwg"
+
+[signature]
+method = "combinationSum2"
+returns = "list[list[int]]"
+params = [
+  { name = "candidates", type = "list[int]" },
+  { name = "target", type = "int" },
+]
+
+[checker]
+kind = "unordered-nested"

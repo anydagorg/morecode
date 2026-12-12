@@ -1,0 +1,12 @@
+title = "Coin Change"
+difficulty = "Medium"
+topics = ["1-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=H9bfqozjoqs"
+
+[signature]
+method = "coinChange"
+returns = "int"
+params = [
+  { name = "coins", type = "list[int]" },
+  { name = "amount", type = "int" },
+]

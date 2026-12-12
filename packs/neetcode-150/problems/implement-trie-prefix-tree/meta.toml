@@ -1,0 +1,17 @@
+title = "Implement Trie Prefix Tree"
+difficulty = "Medium"
+topics = ["Tries"]
+video = "https://www.youtube.com/watch?v=oobqoCJlHA0"
+
+[signature]
+class = "Trie"
+method = "__init__"
+params = []
+returns = "None"
+
+[design]
+methods = [
+  { name = "insert", params = [{ name = "word", type = "str" }], returns = "None" },
+  { name = "search", params = [{ name = "word", type = "str" }], returns = "bool" },
+  { name = "startsWith", params = [{ name = "prefix", type = "str" }], returns = "bool" },
+]

@@ -1,4 +1,4 @@
-import { Code, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
+import { BookOpen, Code, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
 import { Suspense, useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
@@ -6,7 +6,9 @@ import { useApi } from "../api/context";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Mark } from "./Mark";
+import { SandboxNoticeProvider } from "./SandboxNotice";
 import { Loading } from "./states";
+import { UpdateButton } from "./UpdateButton";
 
 /** Takes the theme from the settings. Without an answer, the one on screen stays. */
 function useSavedTheme() {
@@ -36,11 +38,14 @@ function TopBar() {
           <List aria-hidden="true" />
           Problems
         </NavLink>
-        <button type="button" disabled>
+        <NavLink to="/roadmap">
           <RouteIcon aria-hidden="true" />
           Roadmap
-          <span className="mc-pill">Wave 2</span>
-        </button>
+        </NavLink>
+        <NavLink to="/wiki">
+          <BookOpen aria-hidden="true" />
+          Wiki
+        </NavLink>
         <NavLink to="/workspace">
           <Code aria-hidden="true" />
           Workspace
@@ -50,6 +55,7 @@ function TopBar() {
           Settings
         </NavLink>
       </nav>
+      <UpdateButton />
     </header>
   );
 }
@@ -58,15 +64,17 @@ export function Shell() {
   useSavedTheme();
   const { pathname } = useLocation();
   return (
-    <div className="mc-app">
-      <TopBar />
-      <main className="mc-main">
-        <ErrorBoundary resetKey={pathname}>
-          <Suspense fallback={<Loading />}>
-            <Outlet />
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-    </div>
+    <SandboxNoticeProvider>
+      <div className="mc-app">
+        <TopBar />
+        <main className="mc-main">
+          <ErrorBoundary resetKey={pathname}>
+            <Suspense fallback={<Loading />}>
+              <Outlet />
+            </Suspense>
+          </ErrorBoundary>
+        </main>
+      </div>
+    </SandboxNoticeProvider>
   );
 }

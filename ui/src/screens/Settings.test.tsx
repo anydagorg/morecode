@@ -246,7 +246,9 @@ test("Recalibrate calls the calibration route and shows the new speed", async ()
   open(mock);
   await loaded();
   fireEvent.click(recalibrate());
-  expect(await screen.findByText("Calibrated: 3 problems timed.")).toBeTruthy();
+  expect(
+    await screen.findByText("Calibrated. Each problem is timed on its next run."),
+  ).toBeTruthy();
   expect(mock.requests).toContain("POST /api/machine/calibration");
   expect(screen.getByText(/1\.50×/)).toBeTruthy();
   expect(screen.queryByText("Never calibrated.")).toBeNull();
@@ -282,6 +284,19 @@ test("a calibration's progress is shown while it runs, then what could not be ti
   expect(await screen.findByText("Calibrated: 1 problem timed.")).toBeTruthy();
   expect(screen.getByText("3sum").parentElement?.textContent).toBe("3sum: the reference crashed");
   expect(recalibrate().disabled).toBe(false);
+});
+
+test("a calibration of the machine alone counts no steps", async () => {
+  const mock = createMockApi();
+  const calibration = heldCalibration(mock);
+  open(mock);
+  await loaded();
+  fireEvent.click(recalibrate());
+  await waitFor(() => expect(mock.requests).toContain("POST /api/machine/calibration"));
+  calibration.send({ event: "progress", done: 0, total: 1, slug: null });
+  expect(await screen.findByText("Measuring the machine…")).toBeTruthy();
+  expect(screen.queryByRole("progressbar", { name: "Calibration" })).toBeNull();
+  calibration.close();
 });
 
 test.each(["cancelled", "failed"] as const)("a %s calibration says why", async (outcome) => {

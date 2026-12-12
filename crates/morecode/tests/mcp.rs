@@ -126,6 +126,11 @@ impl Mcp {
     fn start(home: &Home) -> (Self, Value) {
         let mut child = Command::new(env!("CARGO_BIN_EXE_morecode"))
             .env("MORECODE_HOME", home.path())
+            // The starter pack alone, whatever else `packs/` ships.
+            .env(
+                "MORECODE_PACKS",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+            )
             .arg("mcp")
             .current_dir(home.path())
             .stdin(Stdio::piped())
@@ -239,6 +244,19 @@ impl Mcp {
     }
 }
 
+fn copy_dir(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let (from, to) = (entry.path(), to.join(entry.file_name()));
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&from, &to);
+        } else {
+            std::fs::copy(from, to).unwrap();
+        }
+    }
+}
+
 fn slugs(problems: &Value) -> Vec<&str> {
     problems
         .as_array()
@@ -299,6 +317,37 @@ fn the_tools_are_those_of_the_parity_file_with_schemas_and_descriptions() {
     assert_eq!(home.server(), None);
 }
 
+#[test]
+fn an_agent_reads_the_roadmap() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The checkout's NeetCode roadmap, in a user pack with no problems of its own.
+    let pack = home.path().join("packs/learn");
+    std::fs::create_dir_all(pack.join("problems")).unwrap();
+    std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
+    let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+    std::fs::write(pack.join("pack.toml"), manifest).unwrap();
+    let shipped = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packs/neetcode-150/roadmaps/neetcode.toml"
+    );
+    std::fs::copy(shipped, pack.join("roadmaps/neetcode.toml")).unwrap();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let listed = mcp.ok("list_roadmaps", json!({}));
+    assert_eq!(listed[0]["id"], "neetcode");
+    let roadmap = mcp.ok("get_roadmap", json!({"id": "neetcode"}));
+    assert_eq!(roadmap["topics"].as_array().unwrap().len(), 18);
+    assert_eq!(roadmap["edges"].as_array().unwrap().len(), 21);
+    assert_eq!(roadmap["topics"][0]["name"], "Arrays & Hashing");
+    assert_eq!(roadmap["topics"][0]["total"], 3);
+    let refused = mcp.refused("get_roadmap", json!({"id": "nowhere"}));
+    assert_eq!(refused["code"], "unknown_roadmap");
+    mcp.close();
+}
+
 /// Step 8 of the wave 1 checklist: an agent lists the unsolved Medium problems and submits one.
 #[test]
 fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
@@ -326,6 +375,7 @@ fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
     assert!(problem["starter"].as_str().unwrap().contains("def merge"));
     assert_eq!(problem.get("hints"), None);
     assert_eq!(problem.get("solution"), None);
+    assert_eq!(problem.get("images"), None);
 
     let judged = mcp.ok(
         "submit_solution",
@@ -661,9 +711,11 @@ fn calibrate_reads_the_stream_to_its_end() {
     });
     let (mut mcp, _) = Mcp::start(&home);
 
+    let end = json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 2, "failed": [], "error": null});
+    assert_eq!(mcp.ok("calibrate_machine", json!({})), end);
     assert_eq!(
-        mcp.ok("calibrate_machine", json!({})),
-        json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 2, "failed": [], "error": null})
+        mcp.ok("calibrate_machine", json!({"all_references": true})),
+        end
     );
     mcp.close();
 }
@@ -687,5 +739,102 @@ fn a_calibration_on_a_busy_machine_that_was_not_kept_is_machine_busy() {
     let end: Value = serde_json::from_str(refused["message"].as_str().unwrap()).unwrap();
     assert_eq!(end["other_work"]["busy"], true, "{end}");
     assert_eq!(end["error"], "not kept");
+    mcp.close();
+}
+
+#[test]
+fn an_agent_reads_the_wiki() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The judge's example pack, as a user pack: two pages that link to each other.
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let all = mcp.ok("list_wiki_pages", json!({}));
+    assert_eq!(slugs(&all), ["hash-map-lookup", "two-pointers"]);
+    let found = mcp.ok("list_wiki_pages", json!({"text": "hash map"}));
+    assert_eq!(slugs(&found), ["hash-map-lookup"]);
+
+    let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
+    assert_eq!(slugs(&problem["wiki"]), ["hash-map-lookup", "two-pointers"]);
+    let page = mcp.ok("get_wiki_page", json!({"slug": "hash-map-lookup"}));
+    assert!(page["markdown"].as_str().unwrap().contains("## Template"));
+    assert_eq!(page.get("images"), None);
+    assert_eq!(slugs(&page["backlinks"]), ["two-pointers"]);
+    assert_eq!(
+        mcp.refused("get_wiki_page", json!({"slug": "nope"}))["code"],
+        "unknown_page"
+    );
+    mcp.close();
+}
+
+#[test]
+fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    // A pack's set: each new problem makes the server read the packs again.
+    mcp.ok("create_problem", json!({"slug": "mine"}));
+    let sets = home.path().join("packs/local/sets");
+    std::fs::create_dir_all(&sets).unwrap();
+    std::fs::write(
+        sets.join("fixture.toml"),
+        "title = \"Fixture\"\ndescription = \"\"\nproblems = [\"two-sum\", \"mine\"]\n",
+    )
+    .unwrap();
+    mcp.ok("create_problem", json!({"slug": "mine-too"}));
+
+    let made = mcp.ok("create_set", json!({"title": "Wrong twice"}));
+    assert_eq!(made["id"], "my-1");
+    for slug in ["two-sum", "3sum", "climbing-stairs"] {
+        mcp.ok("add_to_set", json!({"id": "my-1", "slug": slug}));
+    }
+    mcp.ok(
+        "move_in_set",
+        json!({"id": "my-1", "slug": "climbing-stairs", "position": 0}),
+    );
+    mcp.ok("remove_from_set", json!({"id": "my-1", "slug": "3sum"}));
+    mcp.ok("update_set", json!({"id": "my-1", "description": "again"}));
+    let set = mcp.ok("get_set", json!({"id": "my-1"}));
+    assert_eq!(set["title"], "Wrong twice");
+    assert_eq!(set["description"], "again");
+    let order: Vec<&str> = slugs(&set["sections"][0]["problems"]);
+    assert_eq!(order, ["climbing-stairs", "two-sum"]);
+    let found = mcp.ok("list_problems", json!({"set": "my-1"}));
+    assert_eq!(slugs(&found), ["climbing-stairs", "two-sum"]);
+
+    let all = mcp.ok("list_sets", json!({}));
+    let all = all.as_array().unwrap();
+    let of = |id: &str| all.iter().find(|set| set["id"] == id).unwrap();
+    assert_eq!(of("fixture")["pack"], "local");
+    assert_eq!(of("my-1")["pack"], Value::Null);
+
+    for (tool, arguments) in [
+        ("update_set", json!({"id": "fixture", "title": "Mine"})),
+        ("delete_set", json!({"id": "fixture"})),
+        ("add_to_set", json!({"id": "fixture", "slug": "3sum"})),
+        ("remove_from_set", json!({"id": "fixture", "slug": "mine"})),
+        (
+            "move_in_set",
+            json!({"id": "fixture", "slug": "mine", "position": 0}),
+        ),
+    ] {
+        let refused = mcp.refused(tool, arguments);
+        assert_eq!(refused["code"], "set_read_only", "{tool}: {refused}");
+        assert!(
+            refused["message"].as_str().unwrap().contains("read-only"),
+            "{refused}"
+        );
+    }
+
+    mcp.ok("delete_set", json!({"id": "my-1"}));
+    let refused = mcp.refused("get_set", json!({"id": "my-1"}));
+    assert_eq!(refused["code"], "unknown_set");
     mcp.close();
 }

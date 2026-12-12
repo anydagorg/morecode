@@ -1,0 +1,11 @@
+title = "Valid Parenthesis String"
+difficulty = "Medium"
+topics = ["Greedy"]
+video = "https://www.youtube.com/watch?v=QhPdNS143Qg"
+
+[signature]
+method = "checkValidString"
+returns = "bool"
+params = [
+  { name = "s", type = "str" },
+]

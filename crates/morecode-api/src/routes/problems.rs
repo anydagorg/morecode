@@ -1,11 +1,14 @@
 //! Problems: listing, reading and creating them, the time spent on one, and checking a pack.
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::PoisonError;
 
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64;
 use morecode_core::catalog::{
     self, CreateError, NewProblem as Template, ProblemDetail as Detail, ProblemSummary as Summary,
     SearchQuery,
@@ -17,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 
+use super::wiki::WikiPageSummary;
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
 
@@ -77,14 +81,15 @@ impl From<Status> for store::Status {
     }
 }
 
-#[derive(Debug, Default, Clone, Copy, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Copy, Deserialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Sort {
     /// By pack, then the pack's order.
-    #[default]
     Pack,
     Title,
     Difficulty,
+    /// The set's order; needs `set`.
+    Set,
 }
 
 /// Every filter must pass; one left out filters nothing. Repeat a key to allow any of several.
@@ -99,24 +104,41 @@ pub(crate) struct Search {
     topic: Vec<String>,
     status: Vec<Status>,
     starred: Option<bool>,
+    /// Only the problems of this set, by id.
+    set: Option<String>,
+    /// The set's order when `set` is given, else `pack`.
     #[param(inline)]
     sort: Option<Sort>,
 }
 
-impl From<Search> for SearchQuery {
-    fn from(search: Search) -> Self {
-        Self {
+impl TryFrom<Search> for SearchQuery {
+    type Error = ApiError;
+
+    fn try_from(search: Search) -> Result<Self, ApiError> {
+        let sort = match search.sort {
+            Some(Sort::Set) if search.set.is_none() => {
+                return Err(ApiError::new(
+                    StatusCode::BAD_REQUEST,
+                    "invalid_query",
+                    "sort `set` needs a `set` to sort by",
+                ));
+            }
+            Some(Sort::Pack) => store::Sort::Pack,
+            Some(Sort::Title) => store::Sort::Title,
+            Some(Sort::Difficulty) => store::Sort::Difficulty,
+            Some(Sort::Set) => store::Sort::Set,
+            None if search.set.is_some() => store::Sort::Set,
+            None => store::Sort::Pack,
+        };
+        Ok(Self {
             text: search.text,
             difficulties: search.difficulty.into_iter().map(Into::into).collect(),
             topics: search.topic,
             statuses: search.status.into_iter().map(Into::into).collect(),
             starred: search.starred,
-            sort: match search.sort.unwrap_or_default() {
-                Sort::Pack => store::Sort::Pack,
-                Sort::Title => store::Sort::Title,
-                Sort::Difficulty => store::Sort::Difficulty,
-            },
-        }
+            set: search.set,
+            sort,
+        })
     }
 }
 
@@ -156,13 +178,43 @@ pub(crate) struct Param {
     r#type: String,
 }
 
+/// The method the user writes, and what a case's input holds.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Signature {
     class: String,
+    /// The method; `__init__` for a design problem; a round trip's encoding method.
     method: String,
+    /// What a case's input holds, in order: the method's parameters, and for a design problem
+    /// the constructor's followed by `calls` (type `list[call]`, each call `[method, arg, …]`).
     params: Vec<Param>,
-    /// A type, or `None` for a method that changes an argument in place.
+    /// A type, or `None` for a method that changes an argument in place (and a constructor).
     returns: String,
+}
+
+/// One method of a design problem.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Method {
+    name: String,
+    params: Vec<Param>,
+    /// A type, or `None` for a method whose result is not checked.
+    returns: String,
+}
+
+/// A round trip: `signature` encodes a case's input, and this method decodes it back; the case
+/// passes when the decoded value equals the input.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct RoundTrip {
+    /// The decoding method's name.
+    decode: String,
+}
+
+fn params(of: Vec<pack::Param>) -> Vec<Param> {
+    of.into_iter()
+        .map(|param| Param {
+            name: param.name,
+            r#type: param.ty.to_string(),
+        })
+        .collect()
 }
 
 #[derive(Serialize, ToSchema)]
@@ -224,6 +276,12 @@ pub(crate) struct ProblemDetail {
     #[serde(flatten)]
     summary: ProblemSummary,
     signature: Signature,
+    /// A design problem's methods: each case constructs the class with its first values, then
+    /// makes the calls in `calls` on it, and expects one result per call (`null` for `None`).
+    #[schema(required = true)]
+    design: Option<Vec<Method>>,
+    #[schema(required = true)]
+    round_trip: Option<RoundTrip>,
     checker: Checker,
     limits: ProblemLimits,
     /// A link, to show with the title.
@@ -238,6 +296,22 @@ pub(crate) struct ProblemDetail {
     /// What the editor starts with.
     starter: String,
     examples: Vec<Example>,
+    /// The pack images the statement, hints and solution show, each a `data:` URL, by the path as
+    /// the Markdown writes it.
+    images: BTreeMap<String, String>,
+    /// The wiki pages that explain one of its topics or walk through it.
+    wiki: Vec<WikiPageSummary>,
+}
+
+/// Each image as a `data:` URL, by the same path.
+pub(super) fn data_urls(images: BTreeMap<String, pack::Image>) -> BTreeMap<String, String> {
+    images
+        .into_iter()
+        .map(|(path, image)| {
+            let data = BASE64.encode(image.bytes);
+            (path, format!("data:{};base64,{data}", image.media_type))
+        })
+        .collect()
 }
 
 impl From<Detail> for ProblemDetail {
@@ -247,17 +321,27 @@ impl From<Detail> for ProblemDetail {
             signature: Signature {
                 class: of.signature.class,
                 method: of.signature.method,
-                params: of
-                    .signature
-                    .params
+                params: params(of.signature.params)
                     .into_iter()
-                    .map(|param| Param {
-                        name: param.name,
-                        r#type: param.ty.to_string(),
-                    })
+                    .chain(of.design.as_ref().map(|_| Param {
+                        name: pack::CALLS.to_owned(),
+                        r#type: pack::CALLS_TYPE.to_owned(),
+                    }))
                     .collect(),
                 returns: of.signature.returns.to_string(),
             },
+            design: of.design.map(|design| {
+                design
+                    .methods
+                    .into_iter()
+                    .map(|method| Method {
+                        name: method.name,
+                        params: params(method.params),
+                        returns: method.returns.to_string(),
+                    })
+                    .collect()
+            }),
+            round_trip: of.round_trip.map(|r| RoundTrip { decode: r.decode }),
             checker: of.checker.into(),
             limits: ProblemLimits {
                 time_factor: of.limits.time_factor,
@@ -277,6 +361,8 @@ impl From<Detail> for ProblemDetail {
                     expected: example.case.expected,
                 })
                 .collect(),
+            images: data_urls(of.images),
+            wiki: of.wiki.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -291,10 +377,11 @@ pub(crate) async fn list(
     State(state): State<AppState>,
     ApiQuery(search): ApiQuery<Search>,
 ) -> Result<Json<Vec<ProblemSummary>>, ApiError> {
+    let query = SearchQuery::try_from(search)?;
     let found = state
         .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.search(store, &search.into()))
+            app.store(|store| catalog.search(store, &query))
         })
         .await?;
     Ok(Json(found.into_iter().map(Into::into).collect()))

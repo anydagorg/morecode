@@ -1,0 +1,1 @@
+{"args": [[["insert", "b"], ["insert", "abab"], ["search", "b"], ["insert", "b"], ["search", "a"], ["startsWith", "aba"], ["search", "a"], ["startsWith", "b"], ["startsWith", "a"], ["search", "b"]]], "expected": [null, null, true, null, false, true, false, true, true, true]}

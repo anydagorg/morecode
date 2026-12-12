@@ -1,0 +1,13 @@
+title = "Interleaving String"
+difficulty = "Medium"
+topics = ["2-D Dynamic Programming"]
+video = "https://www.youtube.com/watch?v=3Rw3p9LrgvE"
+
+[signature]
+method = "isInterleave"
+returns = "bool"
+params = [
+  { name = "s1", type = "str" },
+  { name = "s2", type = "str" },
+  { name = "s3", type = "str" },
+]

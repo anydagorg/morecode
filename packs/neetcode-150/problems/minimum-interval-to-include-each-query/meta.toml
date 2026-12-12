@@ -1,0 +1,12 @@
+title = "Minimum Interval to Include Each Query"
+difficulty = "Hard"
+topics = ["Intervals"]
+video = "https://www.youtube.com/watch?v=5hQ5WWW5awQ"
+
+[signature]
+method = "minInterval"
+returns = "list[int]"
+params = [
+  { name = "intervals", type = "list[list[int]]" },
+  { name = "queries", type = "list[int]" },
+]

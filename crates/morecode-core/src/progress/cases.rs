@@ -3,7 +3,7 @@
 //! A custom case is checked against the problem's signature before it is stored, and stored in
 //! canonical form: `input` is the JSON array of arguments, `expected` one JSON value.
 
-use morecode_judge::pack::{Problem, Value};
+use morecode_judge::pack::Problem;
 use serde_json::Value as Json;
 
 use super::ACCEPTED;
@@ -89,35 +89,20 @@ fn canonical(
     args: &[Json],
     expected: Option<&Json>,
 ) -> Result<(Vec<Json>, Option<Json>), Vec<String>> {
-    let meta = &problem.meta;
-    let (args, mut errors) = match meta.signature.decode_args(args) {
-        Ok(values) => (values.iter().map(Value::encode).collect(), Vec::new()),
-        Err(errors) => (Vec::new(), errors),
-    };
-    let expected = match (expected, meta.expected_type()) {
-        (None, _) => {
-            if !problem.derives_expected() {
-                errors.push(format!(
-                    "expected: the custom checker of `{}` needs one, as its check.py has no \
-                     `expected` to derive it",
-                    problem.slug
-                ));
-            }
-            None
+    let underived = (expected.is_none() && !problem.derives_expected()).then(|| {
+        format!(
+            "expected: the custom checker of `{}` needs one, as its check.py has no `expected` \
+             to derive it",
+            problem.slug
+        )
+    });
+    match (problem.meta.canonical_case(args, expected), underived) {
+        (Ok(canonical), None) => Ok(canonical),
+        (Ok(_), Some(why)) => Err(vec![why]),
+        (Err(mut errors), why) => {
+            errors.extend(why);
+            Err(errors)
         }
-        (Some(json), None) => Some(json.clone()),
-        (Some(json), Some(ty)) => match Value::decode(ty, json) {
-            Ok(value) => Some(value.encode()),
-            Err(error) => {
-                errors.push(format!("expected ({ty}): {error}"));
-                None
-            }
-        },
-    };
-    if errors.is_empty() {
-        Ok((args, expected))
-    } else {
-        Err(errors)
     }
 }
 

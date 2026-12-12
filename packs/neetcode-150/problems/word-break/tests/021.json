@@ -1,0 +1,1 @@
+{"args": ["banana", ["ba", "na", "nan", "ban", "nana", "an"]], "expected": true}

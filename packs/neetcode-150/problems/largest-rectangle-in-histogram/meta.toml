@@ -1,0 +1,11 @@
+title = "Largest Rectangle in Histogram"
+difficulty = "Hard"
+topics = ["Stack"]
+video = "https://www.youtube.com/watch?v=zx5Sw9130L0"
+
+[signature]
+method = "largestRectangleArea"
+returns = "int"
+params = [
+  { name = "heights", type = "list[int]" },
+]

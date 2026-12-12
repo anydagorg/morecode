@@ -2,6 +2,7 @@
 //! protocol, captured output, deep recursion and syntax errors.
 
 mod deep;
+mod node_values;
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -634,6 +635,7 @@ class Solution:
         Outcome::Ok {
             output: Json::Null,
             after: Some(vec![json!([3, 2, 1]), json!([4])]),
+            rejected: None,
         }
     );
 }
@@ -780,6 +782,9 @@ fn value_type() -> impl Strategy<Value = ValueType> {
         Just(ValueType::Str),
         Just(ValueType::ListNode),
         Just(ValueType::TreeNode),
+        Just(ValueType::CyclicListNode),
+        Just(ValueType::RandomListNode),
+        Just(ValueType::GraphNode),
     ]
     .prop_recursive(3, 16, 1, |inner| inner.prop_map(ValueType::list))
 }
@@ -795,6 +800,10 @@ fn value_of(ty: &ValueType) -> BoxedStrategy<Value> {
         ValueType::List(item) => vec(value_of(item), 0..4).prop_map(Value::List).boxed(),
         ValueType::ListNode => linked_list().boxed(),
         ValueType::TreeNode => tree().boxed(),
+        ValueType::CyclicListNode => node_values::cyclic_list(300).boxed(),
+        ValueType::RandomListNode => node_values::random_list(300).boxed(),
+        ValueType::GraphNode => node_values::graph(60).boxed(),
+        ValueType::NodeIn(_) => unreachable!("a node of a tree needs the tree"),
     }
 }
 
@@ -818,7 +827,7 @@ fn assert_identity(ty: &ValueType, values: &[Value]) {
     let (_, report) = run_harness(&harness, solution, &cases);
     assert_eq!(report.cases.len(), values.len());
     for (result, value) in report.cases.iter().zip(values) {
-        let Outcome::Ok { output, after } = &result.outcome else {
+        let Outcome::Ok { output, after, .. } = &result.outcome else {
             panic!("{ty}: {:?}", result.outcome);
         };
         assert_eq!(output, &value.encode(), "{ty}");
@@ -1334,4 +1343,243 @@ class Solution:
             prop_assert_eq!(ok_output(result), &json!([pre, ino, l]));
         }
     }
+}
+
+// --- Node identity (#56) -------------------------------------------------------------------------
+
+proptest! {
+    #![proptest_config(deep::cases(24))]
+
+    #[test]
+    fn node_identity_values_survive_the_harness(
+        lists in vec(node_values::cyclic_list(300), 1..12),
+        randoms in vec(node_values::random_list(300), 1..12),
+        graphs in vec(node_values::graph(60), 1..12),
+    ) {
+        assert_identity(&ValueType::CyclicListNode, &lists);
+        assert_identity(&ValueType::RandomListNode, &randoms);
+        assert_identity(&ValueType::GraphNode, &graphs);
+    }
+
+    /// A deep copy comes back as the input's value and is not rejected; the input itself comes
+    /// back as the same value, rejected.
+    #[test]
+    fn a_copy_passes_and_the_input_is_rejected(
+        randoms in vec(node_values::random_list(40), 1..8),
+        graphs in vec(node_values::graph(30), 1..8),
+    ) {
+        for (ty, values) in [("RandomListNode", &randoms), ("GraphNode", &graphs)] {
+            let harness = Harness::new(signature("f", &[("x", ty), ("copy", "bool")], ty), false);
+            let cases: Vec<Vec<Json>> = values
+                .iter()
+                .flat_map(|v| [vec![v.encode(), json!(true)], vec![v.encode(), json!(false)]])
+                .collect();
+            let (_, report) = run_harness(&harness, COPIES, &cases);
+            prop_assert_eq!(report.cases.len(), cases.len());
+            for (result, case) in report.cases.iter().zip(&cases) {
+                let Outcome::Ok { output, rejected, .. } = &result.outcome else {
+                    panic!("{ty}: {:?}", result.outcome);
+                };
+                prop_assert_eq!(output, &case[0], "{}", ty);
+                let empty = case[0] == json!([]);
+                let copied = case[1] == json!(true);
+                prop_assert_eq!(rejected.is_some(), !copied && !empty, "{} {:?}", ty, rejected);
+            }
+        }
+    }
+}
+
+/// `f(x, copy)`: a deep copy of `x` (a random-pointer list or a graph), or `x` itself.
+const COPIES: &str = r#"
+class Solution:
+    def f(self, x, copy):
+        if not copy or x is None:
+            return x
+        if hasattr(x, "neighbors"):
+            clones = {}
+            def clone(node):
+                if node not in clones:
+                    clones[node] = Node(node.val)
+                    clones[node].neighbors = [clone(n) for n in node.neighbors]
+                return clones[node]
+            return clone(x)
+        copies = {None: None}
+        node = x
+        while node:
+            copies[node] = Node(node.val)
+            node = node.next
+        node = x
+        while node:
+            copies[node].next = copies[node.next]
+            copies[node].random = copies[node.random]
+            node = node.next
+        return copies[x]
+"#;
+
+fn outcome(result: &CaseResult) -> (&Json, Option<&str>) {
+    match &result.outcome {
+        Outcome::Ok {
+            output, rejected, ..
+        } => (output, rejected.as_deref()),
+        other => panic!("not ok: {other:?}"),
+    }
+}
+
+#[test]
+fn a_copy_that_points_into_its_input_is_rejected() {
+    let harness = Harness::new(
+        signature("f", &[("head", "RandomListNode")], "RandomListNode"),
+        false,
+    );
+    // The copy's random pointers are the input's: the value is right, the copy is not one.
+    let solution = r#"
+class Solution:
+    def f(self, head):
+        copies = {None: None}
+        node = head
+        while node:
+            copies[node] = Node(node.val)
+            node = node.next
+        node = head
+        while node:
+            copies[node].next = copies[node.next]
+            copies[node].random = node.random
+            node = node.next
+        return copies[head]
+"#;
+    let list = json!([[7, null], [13, 0], [11, 4], [10, 2], [1, 0]]);
+    let (_, report) = run_harness(&harness, solution, &[vec![list.clone()]]);
+    let (output, rejected) = outcome(&report.cases[0]);
+    assert_eq!(output, &list);
+    assert_eq!(
+        rejected,
+        Some(
+            "node 1 of the returned list has a random pointer to a node of the input list: a \
+             copy's pointers must lead into the copy"
+        )
+    );
+}
+
+#[test]
+fn a_graph_clone_is_judged_by_its_values_and_its_nodes() {
+    let harness = Harness::new(signature("f", &[("node", "GraphNode")], "GraphNode"), false);
+    let graph = json!([[2, 4], [1, 3], [2, 4], [1, 3]]);
+    // Half a clone: node 1 is new, its neighbours are the input's.
+    let mixed = "class Solution:\n    def f(self, node):\n        return Node(1, node.neighbors)\n";
+    let (_, report) = run_harness(&harness, mixed, &[vec![graph.clone()]]);
+    assert_eq!(
+        outcome(&report.cases[0]),
+        (
+            &Json::Null,
+            Some(
+                "the returned graph shares nodes with the input graph: a clone must be made of \
+                 new nodes"
+            )
+        )
+    );
+    // A clone of new nodes whose values are not 1 to n cannot be written.
+    let shifted = "class Solution:\n    def f(self, node):\n        return Node(5)\n";
+    let (_, report) = run_harness(&harness, shifted, &[vec![graph]]);
+    let Outcome::Exception(error) = &report.cases[0].outcome else {
+        panic!("{:?}", report.cases[0].outcome);
+    };
+    assert_eq!(error.type_name, "OutputError");
+    assert!(error.message.contains("valued 5"), "{}", error.message);
+}
+
+#[test]
+fn node_is_the_class_of_the_problem() {
+    let probe = "class Solution:\n    def f(self, x):\n        return Node.__init__.__code__.co_varnames[1]\n";
+    for (ty, first) in [("GraphNode", "val"), ("RandomListNode", "x"), ("int", "x")] {
+        let harness = Harness::new(signature("f", &[("x", ty)], "str"), false);
+        let arg = if ty == "int" { json!(1) } else { json!([]) };
+        let (_, report) = run_harness(&harness, probe, &[vec![arg]]);
+        assert_eq!(outcome(&report.cases[0]).0, &json!(first), "{ty}");
+    }
+}
+
+#[test]
+fn cyclic_lists_reach_the_method_with_their_cycle() {
+    let harness = Harness::new(signature("f", &[("head", "CyclicListNode")], "int"), true);
+    // Returns the index of the node the tail links back to, or -1.
+    let solution = r#"
+class Solution:
+    def f(self, head):
+        seen = {}
+        node = head
+        while node:
+            if node in seen:
+                return seen[node]
+            seen[node] = len(seen)
+            node = node.next
+        return -1
+"#;
+    let cases = [
+        json!({"values": [3, 2, 0, -4], "pos": 1}),
+        json!({"values": [1], "pos": 0}),
+        json!([1, 2]),
+        json!([]),
+    ];
+    let cases: Vec<Vec<Json>> = cases.into_iter().map(|c| vec![c]).collect();
+    let (_, report) = run_harness(&harness, solution, &cases);
+    let outputs: Vec<&Json> = report.cases.iter().map(|c| outcome(c).0).collect();
+    assert_eq!(outputs, [&json!(1), &json!(0), &json!(-1), &json!(-1)]);
+    // `after` writes the cycle back.
+    let Outcome::Ok { after, .. } = &report.cases[0].outcome else {
+        unreachable!()
+    };
+    assert_eq!(after.as_deref(), Some(&cases[0][..]));
+}
+
+#[test]
+fn a_node_of_a_tree_is_passed_as_that_node_and_returned_as_its_value() {
+    let harness = Harness::new(
+        signature(
+            "f",
+            &[
+                ("root", "TreeNode"),
+                ("p", "TreeNode in root"),
+                ("fresh", "bool"),
+            ],
+            "TreeNode in root",
+        ),
+        true,
+    );
+    // Returns p's parent: the node itself, or a new node with its value.
+    let solution = r#"
+class Solution:
+    def f(self, root, p, fresh):
+        queue = [root]
+        while queue:
+            node = queue.pop()
+            for child in (node.left, node.right):
+                if child is p:
+                    return TreeNode(node.val) if fresh else node
+                if child:
+                    queue.append(child)
+        return None
+"#;
+    let tree = json!([6, 2, 8, 0, 4, 7, 9, null, null, 3, 5]);
+    let cases = vec![
+        vec![tree.clone(), json!(4), json!(false)],
+        vec![tree.clone(), json!(4), json!(true)],
+        vec![tree.clone(), json!(6), json!(false)],
+    ];
+    let (_, report) = run_harness(&harness, solution, &cases);
+    assert_eq!(outcome(&report.cases[0]), (&json!(2), None));
+    assert_eq!(
+        outcome(&report.cases[1]),
+        (
+            &json!(2),
+            Some(
+                "the returned node is not a node of the tree argument: return one of its nodes, \
+                 not a new one"
+            )
+        )
+    );
+    assert_eq!(outcome(&report.cases[2]), (&Json::Null, None));
+    let Outcome::Ok { after, .. } = &report.cases[0].outcome else {
+        unreachable!()
+    };
+    assert_eq!(after.as_deref(), Some(&cases[0][..]));
 }

@@ -10,6 +10,7 @@ publish.workspace = true
 
 [dependencies]
 axum.workspace = true
+base64.workspace = true
 futures-util = "0.3"
 morecode-core.workspace = true
 # The `Judge` and its types: runs go through it, and this crate never sees how it isolates them.

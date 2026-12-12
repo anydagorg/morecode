@@ -1,0 +1,1 @@
+{"args": ["patternmatching", "pat*tern*m*atching*"], "expected": true}

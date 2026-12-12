@@ -3,8 +3,11 @@
 //! machine or runtime, or made while the machine was busy, and on demand; and the reference time a
 //! run takes its limits from.
 //!
-//! There is at most one calibration queued or running. Whoever asks while there is one follows it.
-//! One made while other work kept the machine busy does not replace one made on an idle machine.
+//! It measures the machine. A problem's reference is timed when a run first needs it
+//! ([`for_run`]), unless a calibration is asked to time them all ([`References::All`]).
+//!
+//! Whoever asks while a calibration that does what they want is queued or running follows it. One
+//! made while other work kept the machine busy does not replace one made on an idle machine.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,12 +20,23 @@ use morecode_judge::calibration::{
 };
 use morecode_judge::pack::Problem;
 use morecode_judge::pipeline::{CancelFn, Control};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 use utoipa::ToSchema;
 
 use crate::error::ApiError;
 use crate::state::{App, Stores};
+
+/// Which reference solutions a calibration times, beside measuring the machine.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum References {
+    /// None: each problem's is timed by the first run that needs it.
+    #[default]
+    OnFirstUse,
+    /// Every problem's in the catalog, which takes minutes on a large one.
+    All,
+}
 
 /// The calibration the machine has, as `GET /api/machine` answers it.
 #[derive(Debug, Clone, Serialize, ToSchema)]
@@ -171,9 +185,9 @@ impl CalibrationEvent {
     }
 }
 
-/// The calibration queued or running now, or the last one.
+/// The calibration queued or running now, or the last one, and what it times.
 #[derive(Default)]
-pub(crate) struct Current(Mutex<Option<watch::Receiver<CalibrationEvent>>>);
+pub(crate) struct Current(Mutex<Option<(References, watch::Receiver<CalibrationEvent>)>>);
 
 /// The job's end of a calibration. Dropped without having finished, as when the job leaves the
 /// queue without running or panics, it says so, so every reader sees an end.
@@ -209,20 +223,27 @@ impl Drop for Report {
     }
 }
 
-/// Queues a calibration of every problem in the catalog, unless one is queued or running already;
-/// either way, returns where to follow it. Blocks.
-pub(crate) fn start(app: &App) -> Result<watch::Receiver<CalibrationEvent>, ApiError> {
+/// Queues a calibration, unless one that times at least `references` is queued or running
+/// already; either way, returns where to follow it. Blocks.
+pub(crate) fn start(
+    app: &App,
+    references: References,
+) -> Result<watch::Receiver<CalibrationEvent>, ApiError> {
     let mut current = app
         .calibration
         .0
         .lock()
         .unwrap_or_else(PoisonError::into_inner);
-    if let Some(running) = current.as_ref()
+    if let Some((timing, running)) = current.as_ref()
         && !running.borrow().is_finished()
+        && *timing >= references
     {
         return Ok(running.clone());
     }
-    let (problems, unloadable) = problems(app);
+    let (problems, unloadable) = match references {
+        References::OnFirstUse => Default::default(),
+        References::All => problems(app),
+    };
     let (sender, events) = watch::channel(CalibrationEvent::Queued);
     let report = Report(sender);
     let judge = Arc::clone(&app.judge);
@@ -237,7 +258,7 @@ pub(crate) fn start(app: &App) -> Result<watch::Receiver<CalibrationEvent>, ApiE
         log(&end);
         report.end(end);
     })?;
-    *current = Some(events.clone());
+    *current = Some((references, events.clone()));
     Ok(events)
 }
 
@@ -253,7 +274,7 @@ pub(crate) fn start_if_needed(app: &App) -> Result<bool, ApiError> {
         }
         _ => eprintln!("morecode: calibrating this machine"),
     }
-    start(app)?;
+    start(app, References::OnFirstUse)?;
     Ok(true)
 }
 
@@ -435,8 +456,8 @@ fn log_lines(end: &CalibrationEnd) -> Vec<String> {
 }
 
 /// What a run of `problem` takes its limits and ratio from: its reference time on this machine,
-/// timed now and kept if there is none (a user's pack, a changed problem, or a calibration that
-/// did not finish). `None` when the runtime cannot say what this machine is; a reference that
+/// timed now and kept if there is none (the problem's first run since the last calibration, or
+/// since it changed). `None` when the runtime cannot say what this machine is; a reference that
 /// cannot be timed gives a calibration without it, whose limits are the ceiling. Blocks.
 ///
 /// Only the environment and this problem's time are filled in: nothing else decides a limit.
