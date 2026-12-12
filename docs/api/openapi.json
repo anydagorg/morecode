@@ -1538,6 +1538,55 @@
         },
         "additionalProperties": false
       },
+      "ArrayPicture": {
+        "type": "object",
+        "description": "Cells in a row, under a window and pointers.",
+        "required": [
+          "cells",
+          "pointers",
+          "marks"
+        ],
+        "properties": {
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "marks": {
+            "type": "object",
+            "description": "By index.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "pointers": {
+            "type": "object",
+            "description": "The index each name points to.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "window": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PictureWindow"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "CalibrationEnd": {
         "type": "object",
         "description": "The end of a calibration: the last event of its stream.",
@@ -2114,6 +2163,64 @@
           }
         }
       },
+      "GraphPicture": {
+        "type": "object",
+        "description": "A tree or a graph.",
+        "required": [
+          "nodes",
+          "edges",
+          "directed",
+          "marks",
+          "labels"
+        ],
+        "properties": {
+          "calls": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "The calls that wait for an answer, the first one first; `null` when there is nothing to say\nabout calls."
+          },
+          "directed": {
+            "type": "boolean"
+          },
+          "edges": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PictureEdge"
+            }
+          },
+          "labels": {
+            "type": "object",
+            "description": "The text beside a node or an edge, by the same keys.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "marks": {
+            "type": "object",
+            "description": "By node `id` or edge `from-to`.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "nodes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PictureNode"
+            }
+          }
+        }
+      },
       "Health": {
         "type": "object",
         "required": [
@@ -2291,6 +2398,16 @@
             "description": "1 is the machine the limits were designed on, 2 one twice as fast."
           }
         }
+      },
+      "Mark": {
+        "type": "string",
+        "description": "`now` is worked on now, `open` is begun, `done` is finished or the answer, `bad` breaks the\nrule.",
+        "enum": [
+          "now",
+          "open",
+          "done",
+          "bad"
+        ]
       },
       "Method": {
         "type": "object",
@@ -2530,6 +2647,29 @@
           }
         }
       },
+      "PageVisual": {
+        "type": "object",
+        "description": "A visual of a page: the data to draw, or why there is none.",
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "What is wrong with the pack's file, when there is nothing to draw."
+          },
+          "visual": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Visual"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
       "Param": {
         "type": "object",
         "required": [
@@ -2543,6 +2683,194 @@
           "type": {
             "type": "string",
             "description": "As Python writes it: `list[int]`, `TreeNode`."
+          }
+        }
+      },
+      "Picture": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ArrayPicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "array"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RowPicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "row"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TablePicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "table"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GraphPicture"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "graph"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "PictureArrow": {
+        "type": "object",
+        "description": "From a cell that is used to the one that uses it, each by its key in `marks`.",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mark": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Mark",
+                "description": "`null` when it was looked at and not chosen."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "PictureEdge": {
+        "type": "object",
+        "required": [
+          "from",
+          "to"
+        ],
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        }
+      },
+      "PictureNode": {
+        "type": "object",
+        "required": [
+          "id",
+          "text",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "The column, from 0; it may be between two."
+          },
+          "y": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The row, from 0 at the top.",
+            "minimum": 0
+          }
+        }
+      },
+      "PictureWindow": {
+        "type": "object",
+        "description": "The cells from `first` to `last`, both included.",
+        "required": [
+          "first",
+          "last",
+          "broken"
+        ],
+        "properties": {
+          "broken": {
+            "type": "boolean"
+          },
+          "first": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "last": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
           }
         }
       },
@@ -3085,6 +3413,61 @@
           "decode": {
             "type": "string",
             "description": "The decoding method's name."
+          }
+        }
+      },
+      "RowPicture": {
+        "type": "object",
+        "description": "A table of one row.",
+        "required": [
+          "cells",
+          "names",
+          "top",
+          "below",
+          "marks",
+          "arrows"
+        ],
+        "properties": {
+          "arrows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PictureArrow"
+            }
+          },
+          "below": {
+            "type": "string",
+            "description": "What the names are."
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "`null` is not filled in yet."
+          },
+          "marks": {
+            "type": "object",
+            "description": "By index.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "One under each cell."
+          },
+          "top": {
+            "type": "string",
+            "description": "What the values are."
           }
         }
       },
@@ -3800,6 +4183,62 @@
           }
         }
       },
+      "TablePicture": {
+        "type": "object",
+        "description": "A table of two sides.",
+        "required": [
+          "rows",
+          "cols",
+          "cells",
+          "marks",
+          "arrows"
+        ],
+        "properties": {
+          "arrows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PictureArrow"
+            }
+          },
+          "cells": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "description": "`null` is not filled in yet."
+          },
+          "cols": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "As `rows`."
+          },
+          "marks": {
+            "type": "object",
+            "description": "By `row,column`.",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/Mark"
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "An empty name is the row of the base case."
+          }
+        }
+      },
       "TestCase": {
         "type": "object",
         "required": [
@@ -3882,6 +4321,126 @@
           "internal_error"
         ]
       },
+      "Visual": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/VisualPlayer"
+          },
+          {
+            "$ref": "#/components/schemas/VisualStill"
+          }
+        ]
+      },
+      "VisualColumn": {
+        "type": "object",
+        "required": [
+          "pictures"
+        ],
+        "properties": {
+          "pictures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Picture"
+            },
+            "description": "From top to bottom."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "VisualFact": {
+        "type": "object",
+        "required": [
+          "name",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        }
+      },
+      "VisualPlayer": {
+        "type": "object",
+        "description": "An animation to step through, beside the code it explains.",
+        "required": [
+          "code",
+          "steps"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisualStep"
+            },
+            "description": "At least two. Each has the whole of its picture."
+          }
+        }
+      },
+      "VisualStep": {
+        "type": "object",
+        "required": [
+          "say",
+          "lines",
+          "facts",
+          "picture"
+        ],
+        "properties": {
+          "facts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisualFact"
+            },
+            "description": "Values written under the picture."
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "The lines of the code it is about, from 1."
+          },
+          "picture": {
+            "$ref": "#/components/schemas/Picture"
+          },
+          "say": {
+            "type": "string",
+            "description": "The caption: text with `` `code` `` in it."
+          }
+        }
+      },
+      "VisualStill": {
+        "type": "object",
+        "description": "A drawing that does not move.",
+        "required": [
+          "caption",
+          "columns"
+        ],
+        "properties": {
+          "caption": {
+            "type": "string"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VisualColumn"
+            },
+            "description": "Side by side where there is room."
+          }
+        }
+      },
       "WikiPage": {
         "allOf": [
           {
@@ -3893,7 +4452,8 @@
               "markdown",
               "problems",
               "backlinks",
-              "images"
+              "images",
+              "visuals"
             ],
             "properties": {
               "backlinks": {
@@ -3923,6 +4483,16 @@
                   "$ref": "#/components/schemas/ProblemSummary"
                 },
                 "description": "The problems the page walks through, in the order it names them, with where the user\nstands on each."
+              },
+              "visuals": {
+                "type": "object",
+                "description": "The visuals the page shows, by the path of the Markdown's `![label](path.json)`.",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/PageVisual"
+                },
+                "propertyNames": {
+                  "type": "string"
+                }
               }
             }
           }

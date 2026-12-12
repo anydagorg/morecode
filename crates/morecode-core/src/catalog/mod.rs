@@ -108,7 +108,7 @@ pub struct ProblemDetail {
 }
 
 /// A wiki page as its screen shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WikiDetail {
     /// The index's view of it.
     pub summary: WikiSummary,
