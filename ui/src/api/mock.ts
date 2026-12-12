@@ -3,6 +3,7 @@
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
 import type { Fetch, Schemas } from "./client";
+import { visuals } from "./mockVisuals";
 
 export type MockHandler = (
   request: Request,
@@ -336,6 +337,7 @@ type MockPage = Schemas["WikiPageSummary"] & {
   problems: string[];
   markdown: string;
   images: Record<string, string>;
+  visuals?: Record<string, Schemas["PageVisual"]>;
 };
 
 const ARROWS =
@@ -350,8 +352,9 @@ function wikiPages(): MockPage[] {
       topics: ["Arrays & Hashing"],
       problems: [],
       markdown:
-        "Remember what you have seen in a `dict`.\n\nWhen the input is sorted, [two pointers](wiki:two-pointers#traps) need no extra memory.",
+        "Remember what you have seen in a `dict`.\n\nWhen the input is sorted, [two pointers](wiki:two-pointers#traps) need no extra memory.\n\n## Remembering answers\n\n![Measuring the height of a tree, bottom-up](visuals/tree-height.json)\n\n![What children report, and what parents hand down](visuals/up-and-down.json)\n\n![Finding how far each friend is from A](visuals/fewest-steps.json)\n\n![Filling a table with the fewest coins for each amount from 0 to 6](visuals/fewest-coins.json)\n\n![The calls made by ways(5)](visuals/repeated-calls.json)\n\n![Filling a table for the longest common subsequence of ace and abcde](visuals/common-letters.json)",
       images: {},
+      visuals,
     },
     {
       slug: "sliding-window",
@@ -360,8 +363,9 @@ function wikiPages(): MockPage[] {
       topics: ["Sliding Window"],
       problems: ["longest-substring"],
       markdown:
-        "Keep a window over the input and slide it.\n\n## When to reach for it\n\nThe answer is a run of neighbours. It is [two pointers](wiki:two-pointers) going the same way.\n\n## Traps\n\nShrink the window until it is valid again, not just once.",
+        "Keep a window over the input and slide it.\n\n## When to reach for it\n\nThe answer is a run of neighbours. It is [two pointers](wiki:two-pointers) going the same way.\n\n![A window of fixed width, and one that grows and shrinks](visuals/two-windows.json)\n\n![Finding the longest stretch with no repeated letter in abcbad](visuals/longest-window.json)\n\n## Traps\n\nShrink the window until it is valid again, not just once.",
       images: {},
+      visuals,
     },
     {
       slug: "two-pointers",
@@ -899,6 +903,7 @@ export function createMockApi() {
           ...pageSummary(page),
           markdown: page.markdown,
           images: page.images,
+          visuals: page.visuals ?? {},
           problems: page.problems.flatMap(
             (named) => data.problems.find((one) => one.slug === named) ?? [],
           ),

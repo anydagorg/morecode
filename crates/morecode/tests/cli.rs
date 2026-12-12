@@ -1034,7 +1034,7 @@ fn the_wiki_is_listed_searched_and_read() {
         &[
             "in abcbad** (an animation, 12 steps)\n\n1. Start with an empty window.",
             "\n12. The longest stretch without a repeat is `cbad`, 4 letters.",
-            "shrinks** (a drawing)\n\nLeft, a fixed window:",
+            "shrinks** (a drawing)\n\nA fixed window keeps",
         ],
     );
     assert!(!shown.contains(".json"), "{shown}");
