@@ -1,0 +1,76 @@
++++
+title = "Two strings"
+topics = ["2-D Dynamic Programming"]
+order = 2
+problems = [
+  "longest-common-subsequence",
+  "interleaving-string",
+  "edit-distance",
+  "distinct-subsequences",
+  "regular-expression-matching",
+]
++++
+
+Compare the two texts by their beginnings: the first `i` letters of one with the first `j` of the
+other. Only the last letter of each is new. What comes before them is a cell you have filled.
+
+![The fewest edits that turn lane into plan](visuals/edit-distance.json)
+
+For the two last letters there are only three things to do: use both up (the diagonal), or leave one
+of them out (above, or on the left). No other case exists, so the best of the three is right.
+
+## Use it when
+
+- Two texts or lists are compared, matched or mixed, and the **order** of the letters counts.
+- Letters may be skipped, added or changed.
+
+For the longest part that is in one piece, a cell only looks at the diagonal, and is 0 when the
+letters differ. If order does not count, compare [letter counts](wiki:counting-and-grouping).
+
+## Template
+
+```python
+def longest_common(a: str, b: str) -> int:
+    """The length of the longest text you get from both by leaving letters out."""
+    best = [0] * (len(b) + 1)  # one row: for the part of `a` read so far
+    for x in a:
+        above = best  # the row for one letter less
+        best = [0]
+        for j, y in enumerate(b, 1):
+            if x == y:
+                best.append(above[j - 1] + 1)  # use both
+            else:
+                best.append(max(above[j], best[j - 1]))  # leave one out
+    return best[-1]
+
+
+def ways_to_pick(text: str, word: str) -> int:
+    """In how many ways you can leave letters out of `text` and get `word`."""
+    ways = [1] + [0] * len(word)  # one way to get the empty word: leave all out
+    for x in text:
+        for j in range(len(word), 0, -1):  # backwards: read the row above
+            if word[j - 1] == x:
+                ways[j] += ways[j - 1]
+    return ways[-1]
+```
+
+The same table answers more questions:
+
+- **Is `c` a mix of `a` and `b`?** After `i` and `j` letters you are at place `i + j` of `c`, so two
+  numbers still say it all.
+- **Does a pattern with `x*` match?** The star has two choices: match nothing, so step over both
+  signs of the pattern, or match one letter and stay at the star.
+
+## Cost
+
+**O(n × m) time.** Each row reads only the one above, so O(m) space is enough. To tell **which**
+letters were used you need the whole table: walk back from the corner, as at the end of the
+animation.
+
+## Common mistakes
+
+- Mixing up letters and cells. Cell `i` is about the first `i` letters, so the last of them is
+  `a[i - 1]`.
+- Leaving the first row and column at 0 when they should count up, as they do for edits.
+- Comparing the texts place by place. One added letter moves all the others: in the animation that
+  gives 4 edits instead of 2.

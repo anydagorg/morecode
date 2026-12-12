@@ -13,56 +13,48 @@ problems = [
 ]
 +++
 
-Treat an integer as a row of bits. `&`, `|`, `^`, `~`, `<<` and `>>` work on all of them at once.
+A computer keeps a whole number as a row of ones and zeros. Each place is worth twice the one after
+it: 1, 2, 4, 8 and so on. Some operations work on all the places at once, each by itself.
 
-## Signals
+![12 and 10 joined with and, or and exclusive or](visuals/and-or-xor.json)
 
-- "Without using `+`", or "using O(1) extra space" over numbers that pair up.
-- Counting, reversing or testing bits.
-- A set of at most about 20 items, stored as one number (a bitmask).
+## What does your problem ask?
 
-## The facts to know
+- To find the one without a partner, or to add without `+`: [XOR](wiki:xor)
+- To count, read, set or turn around single bits: [Shifts and masks](wiki:shifts-and-masks)
+
+Turning the **digits** of a number around is not about bits: see [Digits and
+powers](wiki:digits-and-powers).
+
+## The moves to know
 
 | Expression | Gives |
 |---|---|
 | `x ^ x`, `x ^ 0` | `0`, `x` |
-| `x & 1` | the lowest bit |
+| `x & 1` | the lowest bit: 1 for an odd number |
 | `x >> i & 1` | bit `i` |
 | `x \| 1 << i` | `x` with bit `i` set |
-| `x & (x - 1)` | `x` without its lowest set bit |
-| `x & -x` | only the lowest set bit |
+| `x & (x - 1)` | `x` without its lowest 1 |
+| `x & -x` | only the lowest 1 |
 
-## Template
+## In Python
 
-```python
-def odd_one_out(nums: list[int]) -> int:
-    result = 0
-    for x in nums:
-        result ^= x  # pairs cancel
-    return result
+A whole number has no fixed width here. A negative one acts as if it had ones without end in front:
 
+- `x >> 1` of a negative number never gets to 0. It stops at `-1`, so `while x` runs for ever.
+- `x & 0xFFFFFFFF` keeps the last 32 bits, as other languages do. The result is never negative.
 
-def set_bits(x: int) -> int:  # x >= 0
-    count = 0
-    while x:
-        x &= x - 1
-        count += 1
-    return count
-
-
-def to_signed_32(x: int) -> int:
-    x &= 0xFFFFFFFF
-    return x - (1 << 32) if x >> 31 else x
-```
+`+` and `-` bind tighter than the shifts, and the shifts tighter than `&`, `^` and `|`. So
+`1 << n - 1` is `1 << (n - 1)`, and `x >> i & 1` needs no brackets.
 
 ## Cost
 
-**O(1) per operation** on machine-sized numbers, so O(number of bits) per value and O(1) space.
+**O(1) time** for each operation on numbers of 32 or 64 bits, and O(1) space. A set of up to
+about 20 items fits well in one number, with one bit for each: `1 << 20` is about a million sets.
 
 ## Common mistakes
 
-- Python integers have no fixed width: a negative number has endless leading ones. Mask with
-  `0xFFFFFFFF` to act like 32 bits, then convert back.
-- `+` and `-` bind tighter than shifts and `&`: `1 << n - 1` is `1 << (n - 1)`.
-- `>>` keeps the sign: `-1 >> 1` is still `-1`.
-- Looping `while x` on a negative number, which never ends.
+- `^` is not "to the power of". That is `**`.
+- `&` in place of `and`. `2 & 1` is 0, though both numbers count as true.
+- Moving code over from another language. `x & 1 == 0` asks whether `x` is even here. In C and Java
+  it needs brackets.

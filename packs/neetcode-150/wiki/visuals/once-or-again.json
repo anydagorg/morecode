@@ -1,0 +1,7 @@
+{
+  "caption": "One item of 3, in one row. Upwards, 6 reads the new 3, so the item counts twice. Downwards, 6 was done before 3 was filled in.",
+  "columns": [
+    {"title": "Small to large: use it again", "pictures": [{"kind": "row", "cells": ["yes", "no", "no", "yes", "no", "no", "yes", "no"], "names": ["0", "1", "2", "3", "4", "5", "6", "7"], "top": "can be made", "below": "total", "marks": {"3": "done", "6": "done"}, "arrows": [{"from": "0", "to": "3", "label": "+3", "mark": "done"}, {"from": "3", "to": "6", "label": "+3", "mark": "done"}]}]},
+    {"title": "Large to small: use it once", "pictures": [{"kind": "row", "cells": ["yes", "no", "no", "yes", "no", "no", "no", "no"], "names": ["0", "1", "2", "3", "4", "5", "6", "7"], "top": "can be made", "below": "total", "marks": {"3": "done"}, "arrows": [{"from": "0", "to": "3", "label": "+3", "mark": "done"}]}]}
+  ]
+}
