@@ -112,7 +112,9 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
   with the user's progress (in the order written) and its backlinks, the other pages that link to
   it, and `previous` and `next`, its neighbours among the pages of the topic it belongs to (or
   among those about no topic). It reads the page's file at the time of the call, as `get` does a problem's; a page that no
-  longer loads is `CatalogError::UnloadablePage`. The problems, the backlinks, the
+  longer loads is `CatalogError::UnloadablePage`. Its `visuals` has each
+  [visual](content.md#visuals) the Markdown shows, by the path as written, or why it cannot be
+  shown: a wrong visual never takes the page away. The problems, the backlinks, the
   neighbours and which page is the overview follow the last load.
 - **A problem's `wiki`** (in `ProblemDetail`) is the pages whose `topics` include one of the
   problem's, named exactly, or whose `problems` name it: those that belong to its [main

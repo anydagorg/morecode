@@ -19,3 +19,17 @@ for i, x in enumerate(nums):
         return seen[wanted(x)], i
     seen[x] = i
 ```
+
+## Remembering answers
+
+![Measuring the height of a tree, bottom-up](visuals/tree-height.json)
+
+![What children report, and what parents hand down](visuals/up-and-down.json)
+
+![Finding how far each friend is from A](visuals/fewest-steps.json)
+
+![Filling a table with the fewest coins for each amount from 0 to 6](visuals/fewest-coins.json)
+
+![The calls made by ways(5)](visuals/repeated-calls.json)
+
+![Filling a table for the longest common subsequence of ace and abcde](visuals/common-letters.json)

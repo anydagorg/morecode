@@ -297,6 +297,23 @@ list then stands for the home), and a page links back to **All pages**. The page
   opens a problem), the pages that link to it, and at the bottom the `previous` and `next` page
   of the topic (`Beside.tsx`). All of it comes with the page, so it needs no list beside it. **Back**
   is there for the desktop app, which has no other button for it.
+- **Visuals** (`visual/`). `Markdown` draws an image that is one of the page's
+  [`visuals`](content.md#visuals) where it stands. `Visual.tsx` is the player (the picture, its
+  caption, the code with the step's lines marked, then Play, Back, Next and a slider) or a still
+  drawing; `Picture.tsx` draws the four kinds for both, and `visual.css` gives each mark its colour.
+  - Nothing plays by itself. Play goes to the next step at once, then every 1.7 s (`STEP_MS`); any
+    other button, the slider and the arrow keys stop it. Left and Right step it from anywhere in it,
+    but on the slider, which has its own keys, and in code too wide for its box, which they scroll.
+  - **A step is drawn from its own data alone**, so Back undoes Next from any step; a property test
+    holds it to that, and another draws any data the validator lets through.
+  - **Sizes follow the column, not the window**: the code is beside the picture from 700 px (a
+    container query) and under it below that, and a picture is laid out in the pixels it has
+    (`geometry.ts`), so its text stays readable in a 320 px page or a panel that scrolls by itself.
+    The room of the longest caption is always kept, so the buttons do not move from step to step.
+  - An array's window and pointers slide from step to step; with reduced motion they jump.
+  - The caption is announced as it changes, and every step's caption is in a list for a screen
+    reader; the picture itself is hidden from it.
+  - A visual that cannot be drawn says why in its place, with an error boundary of its own.
 - **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
   `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
   as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for

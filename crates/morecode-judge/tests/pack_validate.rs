@@ -665,7 +665,7 @@ fn a_missing_or_oversized_image_is_a_finding_in_the_file_that_names_it() {
     .unwrap();
     assert_eq!(
         reasons_for(&pack::validate(&dir), "problems/two-sum/problem.md"),
-        ["image `big.png`: is over the 1048576 byte (1 MiB) limit for an image"]
+        ["image `big.png`: is over the 1048576 byte (1024 KiB) limit"]
     );
     assert!(pack::read_image(&problem, "big.png").is_err());
 }
