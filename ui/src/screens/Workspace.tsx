@@ -1,13 +1,13 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Navigate, useParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { useSolveTimer } from "../shell/SolveTimer";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { CodePane } from "./workspace/CodePane";
 import { draftSaver } from "./workspace/drafts";
 import { Split } from "./workspace/Split";
-import { stopwatch } from "./workspace/Timer";
 import { ProblemColumn } from "./workspace/WikiPanel";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
@@ -24,23 +24,28 @@ export function Workspace() {
 
 function ProblemWorkspace({ slug }: { slug: string }) {
   const api = useApi();
+  const timer = useSolveTimer();
   const load = useCallback(
     async (signal: AbortSignal) => {
       const saver = draftSaver(api, slug);
       // A save still on its way would otherwise be missed by the read of the draft.
       await saver.settled();
       const options = { params: { path: { slug } }, signal };
-      const [problem, draft, time] = await Promise.all([
+      const [problem, draft] = await Promise.all([
         api.client.GET("/api/problems/{slug}", options).then(unwrap),
         api.client.GET("/api/drafts/{slug}", options).then(unwrap),
-        api.client.GET("/api/problems/{slug}/time", options).then(unwrap),
       ]);
-      stopwatch(api, slug).stored = time.seconds;
       return { problem, code: saver.open(draft, problem.starter) };
     },
     [api, slug],
   );
   const result = useLoad(load);
+  const title = result.status === "ready" ? result.data.problem.title : undefined;
+
+  // The Wiki screen's paused bar names the problem it is holding.
+  useEffect(() => {
+    if (title !== undefined) timer.setTitle(slug, title);
+  }, [timer, slug, title]);
 
   if (result.status === "error") {
     return (

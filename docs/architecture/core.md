@@ -44,7 +44,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 |---|---|---|
 | `submissions` | user | `id` (only grows), `slug`, `language`, `mode` (`run`/`submit`), `code`, `verdict`, `passed`, `total`, `runtime_ns`, `memory_kb`, `ref_ratio`, `error` (why no case ran: a syntax error, a sandbox failure), `solve_time_seconds` (an accepted Submit's elapsed time; `NULL` otherwise), `created_at` |
 | `submission_cases` | user | `submission`, `case_index` (run order), `name`, `verdict`, `time_ns`, `memory_kb`, `input`, `expected`, `output`, `stderr`, `message` (why it did not pass: the traceback, the checker's reason or the limit) |
-| `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` |
+| `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` (kept from an older version; nothing reads it) |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
 | `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
@@ -205,9 +205,9 @@ submission recorded without a time adds none.
 ### One change, one statement
 
 `progress::record_submission` writes the submission, its cases and the progress in **one write
-transaction** (`Store::record_submission`). Stars and time spent are single upserts that name only
-their own column. So two connections cannot undo each other's changes; `Store::save_progress`,
-which replaces the whole row, is for tests and no feature calls it.
+transaction** (`Store::record_submission`). A star is a single upsert that names only its own
+column. So two connections cannot undo each other's changes; `Store::save_progress`, which replaces
+the whole row, is for tests and no feature calls it.
 
 ### Test cases
 
@@ -248,7 +248,6 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
-| `time` | `add_time_spent`, `time_spent`, in whole seconds, saturating |
 
 ## Calibration
 

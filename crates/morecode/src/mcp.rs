@@ -247,15 +247,6 @@ struct Code {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Spent {
-    /// The problem, such as `two-sum`.
-    slug: String,
-    /// Seconds to add to the time already spent.
-    seconds: u64,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 struct Run {
     /// The `id` a run answers with.
     id: u64,
@@ -532,14 +523,6 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the time the user has spent on a problem, in seconds.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn get_time_spent(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
-        call(move |client| client.get(&path(&["problems", &slug, "time"]), &[])).await
-    }
-
-    #[tool(
         description = "Read how long each accepted submission of a problem took, oldest first, \
                        with the best one. Each has its `submission` id, `seconds` and \
                        `created_at` (milliseconds since the Unix epoch); `best` is the smallest, \
@@ -548,23 +531,6 @@ impl Server {
     )]
     async fn get_solve_times(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
         call(move |client| client.get(&path(&["problems", &slug, "solve-times"]), &[])).await
-    }
-
-    #[tool(
-        description = "Add seconds to the time spent on a problem; answers the new total.",
-        annotations(destructive_hint = false, open_world_hint = false)
-    )]
-    async fn add_time_spent(
-        &self,
-        Parameters(Spent { slug, seconds }): Parameters<Spent>,
-    ) -> CallToolResult {
-        call(move |client| {
-            client.post(
-                &path(&["problems", &slug, "time"]),
-                &json!({"seconds": seconds}),
-            )
-        })
-        .await
     }
 
     #[tool(

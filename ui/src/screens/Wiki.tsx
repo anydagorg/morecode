@@ -8,6 +8,7 @@ import { useLoad } from "../shell/useLoad";
 import { WikiHome } from "./wiki/WikiHome";
 import { WikiIndex } from "./wiki/WikiIndex";
 import { WikiPage } from "./wiki/WikiPage";
+import { WikiTimerBar } from "./wiki/WikiTimer";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
 import "./wiki/wiki.css";
@@ -45,7 +46,10 @@ export function Wiki() {
   return (
     <div className={slug ? "mc-wiki mc-wiki-open" : "mc-wiki"}>
       <WikiIndex pages={result.data} slug={slug} />
-      {slug ? <WikiPage key={slug} slug={slug} /> : <WikiHome pages={result.data} />}
+      <div className="mc-wiki-main">
+        <WikiTimerBar />
+        {slug ? <WikiPage key={slug} slug={slug} /> : <WikiHome pages={result.data} />}
+      </div>
     </div>
   );
 }

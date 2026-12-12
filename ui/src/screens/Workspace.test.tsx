@@ -384,46 +384,6 @@ test("resizes the panels from the keyboard and remembers the size", async () => 
   expect(divider().getAttribute("aria-valuenow")).toBe("80");
 });
 
-test("counts the time while the window shows, and stores it", async () => {
-  vi.useFakeTimers({ shouldAdvanceTime: false });
-  let hidden = false;
-  const visibility = vi
-    .spyOn(document, "visibilityState", "get")
-    .mockImplementation(() => (hidden ? "hidden" : "visible"));
-  const hide = async (value: boolean) => {
-    hidden = value;
-    await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
-  };
-  const pass = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
-
-  const mock = createMockApi();
-  mock.data.time.set("longest-substring", 60);
-  const router = createMemoryRouter(routes, {
-    initialEntries: ["/problems/longest-substring"],
-  });
-  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
-  for (let i = 0; i < 20 && !screen.queryByRole("timer"); i += 1) await pass(1);
-  const timer = () => screen.getByRole("timer").textContent;
-  expect(timer()).toBe("01:00");
-
-  await pass(3000);
-  expect(timer()).toBe("01:03");
-  await hide(true);
-  expect(mock.data.time.get("longest-substring")).toBe(63);
-  await pass(60_000);
-  expect(timer()).toBe("01:03");
-  await hide(false);
-  await pass(12_000);
-  expect(timer()).toBe("01:15");
-  // Stored every ten seconds while it runs.
-  expect(mock.data.time.get("longest-substring")).toBeGreaterThanOrEqual(73);
-
-  await act(async () => void router.navigate("/settings"));
-  await pass(10);
-  expect(mock.data.time.get("longest-substring")).toBe(75);
-  visibility.mockRestore();
-});
-
 test("says why a problem cannot be opened, and tries again", async () => {
   const mock = createMockApi();
   let down = true;

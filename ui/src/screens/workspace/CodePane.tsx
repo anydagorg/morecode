@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { SandboxNotice } from "../../shell/SandboxNotice";
+import { useSolveTimer } from "../../shell/SolveTimer";
 import { ListsPopover } from "../problems/ListsPopover";
 import { useStars } from "../problems/useStars";
 import { CodeEditor, type EditorHandle } from "./CodeEditor";
@@ -11,10 +12,13 @@ import { Console, type ConsoleView } from "./Console";
 import { customCases } from "./customCases";
 import { toDiagnostics } from "./diagnostics";
 import { draftSaver } from "./drafts";
-import { busy, type RunKind, runSession } from "./runs";
-import { Timer } from "./Timer";
+import { busy, type RunKind, runSession, type Solve } from "./runs";
+import { Timer, TimerNotice } from "./Timer";
 
 type Problem = Schemas["ProblemDetail"];
+
+/** The Accepted Submits that have stopped the timer. */
+const stopped = new WeakSet<Solve>();
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -64,6 +68,7 @@ function Lists({ slug, title }: { slug: string; title: string }) {
 /** The workspace's header, the editor under it and the console under that. */
 export function CodePane({ problem, code }: { problem: Problem; code: string }) {
   const api = useApi();
+  const timer = useSolveTimer();
   const editor = useRef<EditorHandle>(null);
   const saver = draftSaver(api, problem.slug);
   const save = useSyncExternalStore(saver.subscribe, saver.snapshot);
@@ -112,10 +117,22 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
       const code = editor.current?.code();
       if (code === undefined) return;
       setView("result");
-      void session.start(kind, code);
+      // What the timer says at the press, not when the judge answers.
+      void session.start(kind, code, kind === "submit" ? timer.submitSeconds() : undefined);
     },
-    [session],
+    [session, timer],
   );
+
+  // An Accepted Submit stops the timer at the time it was pressed, even if the judge took longer.
+  // Once: its result is still here after a visit to the Wiki, when a new timer may be held.
+  const accepted =
+    run?.phase === "finished" && run.kind === "submit" && run.finished?.verdict === "accepted";
+  const solve = run?.solve;
+  useEffect(() => {
+    if (!accepted || !solve || stopped.has(solve)) return;
+    stopped.add(solve);
+    timer.accept(problem.slug, solve.seconds);
+  }, [accepted, problem.slug, solve, timer]);
 
   // Ctrl/Cmd+Enter runs, with Shift it submits. Caught before the editor, which would add a line.
   useEffect(() => {
@@ -192,7 +209,7 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
           </button>
         )}
         <span className="mc-ws-gap" />
-        <Timer slug={problem.slug} />
+        <Timer />
         {confirming ? (
           <>
             <span>Replace your code with the starter code?</span>
@@ -242,6 +259,7 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
           Submit
         </button>
       </div>
+      <TimerNotice />
       <SandboxNotice />
       {error && (
         <p className="mc-ws-error" role="alert">

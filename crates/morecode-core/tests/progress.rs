@@ -1,4 +1,4 @@
-//! The acceptance tests of progress, drafts, stars, custom cases and time spent. Every test works
+//! The acceptance tests of progress, drafts, stars and custom cases. Every test works
 //! in its own temporary directory.
 
 mod catalog_common;
@@ -219,7 +219,6 @@ fn starring_while_another_connection_records_loses_neither_change() {
                 let slug = slug(round);
                 ready.wait();
                 progress::set_star(&starring, &slug, true).unwrap();
-                progress::add_time_spent(&starring, &slug, 3).unwrap();
                 progress::save_draft(&starring, &slug, "x = 1").unwrap();
             }
         })
@@ -235,7 +234,6 @@ fn starring_while_another_connection_records_loses_neither_change() {
     for round in 0..ROUNDS {
         let got = progress::of(&recording, &slug(round)).unwrap();
         assert!(got.starred, "round {round}: the star was lost");
-        assert_eq!(got.time_spent_ms, 3_000, "round {round}");
         assert_eq!(got.status, Status::Solved, "round {round}");
         assert!(got.solved_at.is_some() && got.best_submission.is_some());
     }
@@ -329,33 +327,6 @@ fn an_absurd_solve_time_is_refused_and_stores_nothing() {
         })
     ));
     assert_eq!(progress::history(&world.store, None, None).unwrap(), []);
-}
-
-#[test]
-fn time_spent_adds_up_and_saturates() {
-    let world = World::new();
-    let store = &world.store;
-    assert_eq!(progress::time_spent(store, "double").unwrap(), 0);
-    assert_eq!(progress::add_time_spent(store, "double", 30).unwrap(), 30);
-    assert_eq!(progress::add_time_spent(store, "double", 0).unwrap(), 30);
-    assert_eq!(progress::add_time_spent(store, "double", 12).unwrap(), 42);
-    assert_eq!(progress::time_spent(store, "double").unwrap(), 42);
-    assert_eq!(
-        progress::of(store, "double").unwrap().status,
-        Status::Todo,
-        "the timer is not an attempt"
-    );
-
-    let most = i64::MAX as u64 / 1_000;
-    assert_eq!(
-        progress::add_time_spent(store, "double", u64::MAX).unwrap(),
-        most
-    );
-    assert_eq!(
-        progress::add_time_spent(store, "double", u64::MAX).unwrap(),
-        most
-    );
-    assert_eq!(progress::add_time_spent(store, "double", 1).unwrap(), most);
 }
 
 #[test]
@@ -733,7 +704,6 @@ enum Op {
     Star(usize, bool),
     SaveDraft(usize, String),
     ResetDraft(usize),
-    AddTime(usize, u64),
     AddCase(usize, i64),
     KeepCase(usize),
     DeleteCase(usize),
@@ -760,13 +730,11 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
             verdict,
             runtime_ns,
         });
-    let seconds = prop_oneof![4 => 0u64..1_000, 1 => Just(u64::MAX)];
     let op = prop_oneof![
         5 => record,
         2 => (slug.clone(), any::<bool>()).prop_map(|(s, on)| Op::Star(s, on)),
         1 => (slug.clone(), "[a-z]{0,8}").prop_map(|(s, code)| Op::SaveDraft(s, code)),
         1 => slug.clone().prop_map(Op::ResetDraft),
-        2 => (slug.clone(), seconds).prop_map(|(s, n)| Op::AddTime(s, n)),
         1 => (slug.clone(), any::<i64>()).prop_map(|(s, n)| Op::AddCase(s, n)),
         1 => slug.clone().prop_map(Op::KeepCase),
         1 => slug.prop_map(Op::DeleteCase),
@@ -782,7 +750,6 @@ struct Model {
     /// The id and runtime of every accepted Submit, in order.
     accepted: Vec<(i64, Option<u64>)>,
     starred: bool,
-    time_ms: u64,
     draft: Option<String>,
     history: Vec<i64>,
     /// Custom cases: id and input.
@@ -815,7 +782,6 @@ fn check(world: &World, models: &[Model]) -> Result<(), TestCaseError> {
         prop_assert_eq!(got.solved_at, model.solved_at, "{}", slug);
         prop_assert_eq!(got.best_submission, model.best(), "{}", slug);
         prop_assert_eq!(got.starred, model.starred, "{}", slug);
-        prop_assert_eq!(got.time_spent_ms, model.time_ms, "{}", slug);
 
         let draft = progress::load_draft(store, &world.catalog, slug)
             .unwrap()
@@ -879,12 +845,6 @@ fn apply(world: &mut World, models: &mut [Model], op: Op) {
         Op::ResetDraft(slug) => {
             progress::reset_draft(&world.store, &world.catalog, SLUGS[slug]).unwrap();
             models[slug].draft = None;
-        }
-        Op::AddTime(slug, seconds) => {
-            progress::add_time_spent(&world.store, SLUGS[slug], seconds).unwrap();
-            let max = i64::MAX as u64;
-            let model = &mut models[slug];
-            model.time_ms = (model.time_ms + seconds.saturating_mul(1_000).min(max)).min(max);
         }
         Op::AddCase(slug, n) => {
             let problem = world.problem(SLUGS[slug]);
