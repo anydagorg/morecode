@@ -37,7 +37,7 @@ function Broken({ label, reason }: { label: string; reason: string }) {
     <figure className="mc-visual-broken">
       <ImageOff aria-hidden="true" />
       <p>
-        <b>{label || "A visual"}</b> cannot be shown: {reason}
+        <b>{label || "A visual"}</b> cannot be shown: <Caption text={reason} />
       </p>
     </figure>
   );

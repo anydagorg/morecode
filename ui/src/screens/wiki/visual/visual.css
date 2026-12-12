@@ -88,6 +88,11 @@
   grid-area: 1 / 1;
 }
 
+/* Another font would make its line a pixel taller. */
+.mc-player-say code {
+  line-height: 1;
+}
+
 .mc-player-room {
   visibility: hidden;
 }
