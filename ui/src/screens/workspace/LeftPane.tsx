@@ -2,6 +2,7 @@ import { BookOpen, FileText, History, Lightbulb, Video } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
+import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
 import { wikiPath } from "../wiki/links";
 import { Markdown } from "./Markdown";
@@ -71,8 +72,9 @@ function Question({ problem }: { problem: Problem }) {
         <span className={`mc-pill mc-difficulty-${problem.difficulty}`}>
           {DIFFICULTIES[problem.difficulty]}
         </span>
-        {problem.topics.map((topic) => (
-          <span key={topic} className="mc-pill">
+        {problem.topics.map((topic, at) => (
+          <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
+            <TopicIcon topic={topic} size={15} />
             {topic}
           </span>
         ))}

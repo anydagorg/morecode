@@ -23,6 +23,7 @@ import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import type { Schemas } from "../../api/client";
 import { useTheme } from "../../theme/ThemeProvider";
+import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES, STATUSES, type Status } from "./filters";
 
 type Problem = Schemas["ProblemSummary"];
@@ -178,8 +179,13 @@ const Row = memo(function Row({
         </Link>
       </td>
       <td className={`mc-difficulty-${problem.difficulty}`}>{DIFFICULTIES[problem.difficulty]}</td>
-      <td className="mc-topics" title={topics}>
-        {topics}
+      <td className="mc-topics" title={topics} aria-label={topics}>
+        {problem.topics.map((topic) => (
+          <span key={topic} className="mc-topic-tag">
+            <TopicIcon topic={topic} size={15} />
+            <span>{topic}</span>
+          </span>
+        ))}
       </td>
       <td className="mc-runtime">{formatRuntime(problem.best_runtime_ns)}</td>
       <td className="mc-col-lists">

@@ -119,6 +119,9 @@ a {
 }
 
 .mc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   padding: 0 var(--mc-ui-space-2);
   border-radius: var(--mc-ui-radius-pill);
   background: var(--mc-color-paper200);
@@ -126,6 +129,12 @@ a {
   font-size: var(--mc-ui-text-xs);
   line-height: var(--mc-ui-leading-xs);
   white-space: nowrap;
+}
+
+/* The problem's main topic: `topics[0]`, the one the roadmap counts it under. */
+.mc-pill-main {
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
 }
 
 .mc-main {

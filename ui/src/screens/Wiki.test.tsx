@@ -41,6 +41,9 @@ test("the top bar opens the list of pages, grouped by topic", async () => {
       .getAllByRole("heading", { level: 2 })
       .map((one) => one.textContent),
   ).toEqual(["Arrays & Hashing", "Sliding Window", "Two Pointers"]);
+  for (const one of within(index()).getAllByRole("heading", { level: 2 })) {
+    expect(one.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
   expect(titles()).toEqual(["Hash map lookup", "Sliding window", "Two pointers"]);
 });
 
@@ -166,6 +169,23 @@ test("a problem shows its main topic first, in its topics and in its related pag
     "Two Pointers",
     "Arrays & Hashing",
   ]);
+  // The main topic, `topics[0]`, is the one with the accent; the others keep the quiet pill.
+  expect(pills[1]?.classList).toContain("mc-pill-main");
+  expect(pills[2]?.classList).not.toContain("mc-pill-main");
+  for (const pill of pills.slice(1)) {
+    expect(pill.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
+});
+
+test("a problem with no topic has only its difficulty pill", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = [];
+  }
+  open("/workspace/two-sum", mock);
+  await heading("Two Sum");
+  const pills = Array.from(document.querySelectorAll(".mc-ws-pills .mc-pill"));
+  expect(pills.map((pill) => pill.textContent)).toEqual(["Easy"]);
 });
 
 test("a problem lists its related pages, and one click opens one", async () => {
