@@ -42,7 +42,7 @@ export const STATUS_ICONS = {
   todo: Circle,
 } satisfies Record<Status, unknown>;
 
-export const workspacePath = (slug: string) => `/workspace/${encodeURIComponent(slug)}`;
+export const problemPath = (slug: string) => `/problems/${encodeURIComponent(slug)}`;
 
 export function formatRuntime(ns: number | null): string {
   if (ns === null) return "–";
@@ -174,7 +174,7 @@ const Row = memo(function Row({
       </td>
       <td title={problem.title}>
         {/* A dragged link would carry its address, not the row. */}
-        <Link className="mc-title" to={workspacePath(slug)} draggable={onMove === undefined}>
+        <Link className="mc-title" to={problemPath(slug)} draggable={onMove === undefined}>
           {problem.title}
         </Link>
       </td>
@@ -238,6 +238,8 @@ function lines(problems: readonly Problem[], sections?: ReadonlyMap<string, Sect
 export interface TableHandle {
   /** Scrolls the row into view and puts the focus on its title. */
   readonly focusRow: (position: number) => void;
+  /** Opens the problem, as a click on its row does. */
+  readonly openRow: (slug: string) => void;
 }
 
 /**
@@ -247,6 +249,8 @@ export interface TableHandle {
 export function ProblemTable({
   problems,
   scrollKey,
+  restoreScroll = 0,
+  onScrollTop,
   onStar,
   onLists,
   sections,
@@ -256,6 +260,10 @@ export function ProblemTable({
   problems: readonly Problem[];
   /** A new value scrolls back to the top. */
   scrollKey: unknown;
+  /** Where the list was left, when it is opened again by the Problems tab or by Back. */
+  restoreScroll?: number;
+  /** Each position, so that the list can be found again where it was left. */
+  onScrollTop?: (scrollTop: number) => void;
   onStar: (problem: Problem) => void;
   onLists: (problem: Problem, anchor: HTMLElement) => void;
   /** The section of each problem, by slug, in a set that has them. */
@@ -269,17 +277,22 @@ export function ProblemTable({
   // The view is never taller than the window, so there is nothing to measure.
   const windowHeight = useSyncExternalStore(onResize, () => window.innerHeight);
   const box = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [onOpen] = useState(() => (slug: string) => void navigate(workspacePath(slug)));
+  const [scrollTop, setScrollTop] = useState(restoreScroll);
+  const [onOpen] = useState(() => (slug: string) => void navigate(problemPath(slug)));
 
   const [key, setKey] = useState(scrollKey);
   if (key !== scrollKey) {
     setKey(scrollKey);
     setScrollTop(0);
   }
+  const left = useRef(onScrollTop);
+  left.current = onScrollTop;
+  // Every position is reported, so that Problems can return to the list where it was left.
+  useLayoutEffect(() => void left.current?.(scrollTop), [scrollTop]);
+  // The first draw is where the list was left; a new filter has just set this to the top.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `scrollKey` is what asks for it.
   useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = 0;
+    if (box.current) box.current.scrollTop = scrollTop;
   }, [scrollKey]);
 
   const { all, lineOf } = useMemo(() => lines(problems, sections), [problems, sections]);
@@ -319,8 +332,9 @@ export function ProblemTable({
           ?.querySelector<HTMLElement>(`[data-position="${position}"] a`)
           ?.focus({ preventScroll: true });
       },
+      openRow: onOpen,
     }),
-    [reveal],
+    [reveal, onOpen],
   );
 
   // A row that was moved stays in view, and with it the focus on its buttons.

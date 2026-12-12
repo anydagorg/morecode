@@ -103,7 +103,18 @@ test("shows a page with its image, its problems and the pages that link to it", 
   ]);
 
   await click(problems.getByRole("link", { name: "Two Sum" }));
-  expect(at()).toBe("/workspace/two-sum");
+  expect(at()).toBe("/problems/two-sum");
+});
+
+test("the browser's Back returns to the page a problem was opened from", async () => {
+  const { router, at } = open("/wiki/two-pointers");
+  await heading("Two pointers");
+  const problems = within(article().getByRole("region", { name: "Problems" }));
+  await click(problems.getByRole("link", { name: "Two Sum" }));
+  expect(at()).toBe("/problems/two-sum");
+  await act(() => router.navigate(-1));
+  expect(await heading("Two pointers")).toBeTruthy();
+  expect(at()).toBe("/wiki/two-pointers");
 });
 
 test("a wiki link in a page opens the page at its section", async () => {
@@ -189,7 +200,7 @@ test("a problem with no topic has only its difficulty pill", async () => {
 });
 
 test("a problem lists its related pages, and one click opens one", async () => {
-  const { at } = open("/workspace/two-sum");
+  const { at } = open("/problems/two-sum");
   const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
   expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Hash map lookup",
@@ -204,7 +215,7 @@ test("a problem lists its related pages, and one click opens one", async () => {
 });
 
 test("a problem without a page has no related reading", async () => {
-  open("/workspace/merge-k-sorted-lists");
+  open("/problems/merge-k-sorted-lists");
   await heading("Merge k Sorted Lists");
   expect(screen.queryByRole("navigation", { name: "Related reading" })).toBeNull();
 });
@@ -228,7 +239,7 @@ test.each(["Question", "Hints", "Solution"])(
         solution: tab === "Solution" ? link : "",
       }),
     );
-    await act(() => router.navigate("/workspace/longest-substring"));
+    await act(() => router.navigate("/problems/longest-substring"));
     await heading(LONGEST);
     await click(screen.getByRole("tab", { name: tab }));
     if (tab === "Hints") await click(screen.getByText("Hint 1"));

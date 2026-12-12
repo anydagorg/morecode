@@ -1512,6 +1512,7 @@
           "speed_factor",
           "timed",
           "failed",
+          "other_work",
           "error"
         ],
         "properties": {
@@ -1529,6 +1530,17 @@
             },
             "description": "The problems that have none."
           },
+          "other_work": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OtherWork",
+                "description": "What other work did while it measured; `null` when nothing was measured or the machine\ncould not say."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "outcome": {
             "$ref": "#/components/schemas/CalibrationOutcome"
           },
@@ -1538,7 +1550,7 @@
               "null"
             ],
             "format": "double",
-            "description": "1 is the machine the limits were designed on, 2 one twice as fast."
+            "description": "What it measured: 1 is the machine the limits were designed on, 2 one twice as fast."
           },
           "timed": {
             "type": "integer",
@@ -1626,6 +1638,7 @@
         "description": "How a calibration ended.",
         "enum": [
           "calibrated",
+          "busy",
           "cancelled",
           "failed"
         ]
@@ -2214,7 +2227,8 @@
         "required": [
           "speed_factor",
           "calibrated_at",
-          "current"
+          "current",
+          "other_work"
         ],
         "properties": {
           "calibrated_at": {
@@ -2225,6 +2239,17 @@
           "current": {
             "type": "boolean",
             "description": "Whether it was measured on this runtime, processor and sandbox. One that was not is\nredone at the next start."
+          },
+          "other_work": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OtherWork",
+                "description": "What other work did while it was measured; `null` where the machine could not say."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "speed_factor": {
             "type": "number",
@@ -2389,6 +2414,31 @@
           "typed",
           "kept"
         ]
+      },
+      "OtherWork": {
+        "type": "object",
+        "description": "What other work did while a calibration measured.",
+        "required": [
+          "busy_cpus",
+          "cpus",
+          "busy"
+        ],
+        "properties": {
+          "busy": {
+            "type": "boolean",
+            "description": "Whether that made the machine busy: other work kept more than about a third of what the\ncalibration's own runs left of those CPUs busy. Such a calibration is likely slower than\nthe machine, so its time limits are looser than they should be. It is measured again at\nthe next start, and it never replaces one made on an idle machine."
+          },
+          "busy_cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "How many CPUs work other than the calibration's own runs kept busy, on average, while\nthose runs ran."
+          },
+          "cpus": {
+            "type": "number",
+            "format": "double",
+            "description": "The CPUs MoreCode may use: those it may run on, or its cgroup's CPU quota where that is\nless (1.5 for `docker run --cpus=1.5`)."
+          }
+        }
       },
       "PackPath": {
         "type": "object",

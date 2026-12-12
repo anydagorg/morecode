@@ -64,7 +64,7 @@ test("draws a done topic as done, and the others with their share solved", async
   expect(node("Tries").getAttribute("aria-label")).toBe("Tries, 0 of 0 solved");
 });
 
-test("selects a topic and lists its problems, and a problem opens the workspace", async () => {
+test("selects a topic and lists its problems, and a problem opens it", async () => {
   const { location, mock } = await open();
   await click(node("Sliding Window"));
   expect(location()).toBe("/roadmap?topic=Sliding+Window");
@@ -80,7 +80,7 @@ test("selects a topic and lists its problems, and a problem opens the workspace"
   expect(mock.requests.filter((one) => one === "GET /api/roadmaps/neetcode")).toHaveLength(1);
 
   await click(problem as Element);
-  expect(location()).toBe("/workspace/longest-substring");
+  expect(location()).toBe("/problems/longest-substring");
 });
 
 test("a node is a focusable link, which is what Tab and Enter work with", async () => {
@@ -179,7 +179,7 @@ test("reads the progress again each time the screen is shown", async () => {
   expect(panel().textContent).toContain("0 of 1 solved");
   expect(mock.requests).not.toContain("GET /api/roadmaps");
 
-  await act(() => router.navigate("/workspace/merge-k-sorted-lists"));
+  await act(() => router.navigate("/problems/merge-k-sorted-lists"));
   const merge = mock.data.problems.find((p) => p.slug === "merge-k-sorted-lists");
   if (merge) merge.status = "solved";
   await act(() => router.navigate(-1));
