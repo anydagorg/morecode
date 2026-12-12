@@ -1,6 +1,6 @@
 title = "Word Break"
 difficulty = "Medium"
-topics = ["1-D Dynamic Programming"]
+topics = ["1-D Dynamic Programming", "Tries"]
 video = "https://www.youtube.com/watch?v=Sx9NNgInc3A"
 
 [signature]

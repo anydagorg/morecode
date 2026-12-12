@@ -1,6 +1,6 @@
 title = "Meeting Rooms II"
 difficulty = "Medium"
-topics = ["Intervals"]
+topics = ["Intervals", "Heap / Priority Queue", "Two Pointers"]
 video = "https://www.youtube.com/watch?v=FdzJmTCVyJU"
 
 [signature]
