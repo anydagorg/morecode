@@ -1,6 +1,6 @@
 title = "Swim in Rising Water"
 difficulty = "Hard"
-topics = ["Advanced Graphs"]
+topics = ["Advanced Graphs", "Heap / Priority Queue", "Binary Search", "Graphs"]
 video = "https://www.youtube.com/watch?v=amvrKlMLuGY"
 
 [signature]

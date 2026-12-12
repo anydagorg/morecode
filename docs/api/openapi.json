@@ -1383,7 +1383,7 @@
           {
             "name": "text",
             "in": "query",
-            "description": "Words of the title, or part of the slug.",
+            "description": "Words of the topic and the title, or part of the slug.",
             "required": false,
             "schema": {
               "type": "string"
@@ -1392,7 +1392,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The pages, by title",
+            "description": "The pages about no topic, then topic by topic in the roadmaps' order, each topic's overview first",
             "content": {
               "application/json": {
                 "schema": {
@@ -3807,6 +3807,28 @@
                 "type": "string",
                 "description": "Markdown. A link to another page is `wiki:<slug>`."
               },
+              "next": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/WikiPageSummary",
+                    "description": "The page after this one in the topic it belongs to."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "previous": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/WikiPageSummary",
+                    "description": "The page before this one in the topic it belongs to."
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
               "problems": {
                 "type": "array",
                 "items": {
@@ -3829,6 +3851,13 @@
           "topics"
         ],
         "properties": {
+          "overview": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "On the overview of the topic it belongs to, that topic in one line; null on any other page."
+          },
           "pack": {
             "type": "string"
           },
@@ -3843,7 +3872,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The topics the page explains."
+            "description": "The topics the page explains, the one it belongs to first. Empty for a page about none."
           }
         }
       }

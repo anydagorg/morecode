@@ -1,6 +1,7 @@
 +++
 title = "Two pointers"
 topics = ["Two Pointers"]
+overview = "Both ends close in"
 problems = [
   "valid-palindrome",
   "remove-duplicates-from-sorted-array",

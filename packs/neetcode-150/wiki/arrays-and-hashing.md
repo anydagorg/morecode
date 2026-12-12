@@ -1,6 +1,7 @@
 +++
 title = "Arrays and hashing"
 topics = ["Arrays & Hashing"]
+overview = "A key goes straight to its cell"
 problems = [
   "contains-duplicate",
   "valid-anagram",

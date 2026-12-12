@@ -1,6 +1,6 @@
 title = "Trapping Rain Water"
 difficulty = "Hard"
-topics = ["Two Pointers"]
+topics = ["Two Pointers", "Stack", "Arrays & Hashing"]
 
 [signature]
 method = "trap"

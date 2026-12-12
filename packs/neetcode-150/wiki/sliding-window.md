@@ -1,6 +1,7 @@
 +++
 title = "Sliding window"
 topics = ["Sliding Window"]
+overview = "A frame moves over a row"
 problems = [
   "best-time-to-buy-and-sell-stock",
   "longest-substring",

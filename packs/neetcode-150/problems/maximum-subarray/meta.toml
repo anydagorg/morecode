@@ -1,6 +1,6 @@
 title = "Maximum Subarray"
 difficulty = "Medium"
-topics = ["Greedy"]
+topics = ["Greedy", "1-D Dynamic Programming"]
 video = "https://www.youtube.com/watch?v=5WZl3MMT0Eg"
 
 [signature]

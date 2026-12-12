@@ -1,6 +1,6 @@
 title = "Linked List Cycle"
 difficulty = "Easy"
-topics = ["Linked List"]
+topics = ["Linked List", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=gBTe7lFR3vc"
 
 [signature]

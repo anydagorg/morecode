@@ -1,6 +1,7 @@
 +++
 title = "Trees"
 topics = ["Trees"]
+overview = "One root, two children each"
 problems = [
   "maximum-depth-of-binary-tree",
   "invert-binary-tree",

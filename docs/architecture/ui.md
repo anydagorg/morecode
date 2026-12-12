@@ -150,9 +150,10 @@ opened, as no event announces a change of progress.
   760 px it goes under the graph. The panel lists and counts the problems whose [main
   topic](content.md#topics) it is; Show in Problems filters by any topic, so it can list more, and
   nothing says the two are equal.
-- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, and is left out
-  where there are none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
-  fails, the roadmap is shown without it.
+- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, its overview first,
+  then the others that belong to it, then those that explain it too, and is left out where there are
+  none. `GET /api/wiki` is asked once for the screen, not for each topic; if it fails, the roadmap is
+  shown without it.
 
 Nothing is locked: every topic can be opened.
 
@@ -229,11 +230,22 @@ Submissions tab.
 
 ### The Submissions tab
 
+Above the list, **Solve times** (`SolveTimes.tsx`) reads `GET /api/problems/{slug}/solve-times` in
+the same two places as the history: each time the tab is shown and when a run ends, so a new Accepted
+Submit with a time appears without a reload. It says how many solves the timer recorded and the best
+("Solved 4 times with the timer. Your best is 12:34."), then one row for each time, oldest first: the
+date, a bar 14 px high whose length is the time against the longest, and the time in the mono font.
+The best bar is the success colour and its time is followed by "best", so colour is not the only
+mark; each row is one list item read as "2 November 2026, 18 minutes 8 seconds, best". Above ten, it
+shows the newest ten, the best even when it is older, and **Show all N**; with none, one line says
+how to get a time, and if the route fails the history still shows.
+
 `Submissions.tsx` reads `GET /api/submissions?slug=` each time the tab is shown and when a run ends:
-the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when. Opening one
-(`GET /api/submissions/{id}`) shows a read-only line diff from its code to the draft as it is now,
-its error where no case ran, and its failing cases, which can be kept. Under the list, two bars
-compare the fastest accepted Submit with the reference solution on this machine (`ref_ratio`).
+the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when, under a
+**Submissions** heading. Opening one (`GET /api/submissions/{id}`) shows a read-only line diff from
+its code to the draft as it is now, its error where no case ran, and its failing cases, which can be
+kept. Under the list, two bars compare the fastest accepted Submit with the reference solution on
+this machine (`ref_ratio`).
 
 ### The draft is never dropped
 
@@ -290,20 +302,31 @@ panel that a problem may show is not a screen of its own and never pauses the ti
 ## Wiki
 
 `#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
-left and the open page on the right; below 760 px they take turns, and a page links back to **All
-pages**. The pages are read only. Above the open page, `WikiTimer.tsx` holds [the paused
-timer](#the-timer) when the problem screen was left for the Wiki.
+left, and the open page or the home on the right; below 760 px the list and a page take turns (the
+list then stands for the home), and a page links back to **All pages**. The pages are read only.
+Above the open page, `WikiTimer.tsx` holds [the paused timer](#the-timer) when the problem screen
+was left for the Wiki.
 
-- **The list** (`WikiIndex.tsx`) is `GET /api/wiki`, asked once. A page is under each of its topics,
-  the topics by name with [their drawings](#topic-icons), pages without one under "Other" with the
-  open frame. The search filters in the page by the
-  [Problems](#problems) screen's rule (`nameMatcher` in `problems/filters.ts`), which is the
-  server's. Its keys are that screen's, but Up and Down are taken only from the search and the list,
-  as in a page they scroll it. The search text is kept while pages are read, not in the URL.
-- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#a-problem) with its
-  `images`, [the topic pills](#topic-icons), the problems it walks through with their status (each
-  opens a problem), and the pages that link to it. **Back** is there for the desktop app, which has
-  no other button for it.
+- **By topic** (`topics.ts`). `GET /api/wiki`, asked once, gives the pages in [the order to read
+  them](catalog.md#the-wiki); the screen groups them by the topic each belongs to, the first of its
+  `topics`, and sorts nothing. The pages about no topic are "Basics", with a book for a
+  [drawing](#topic-icons) (`TopicMark.tsx`). An overview is called "Overview" among its topic's
+  pages, and by its title anywhere else.
+- **The list** (`WikiIndex.tsx`) has every topic with its number of pages, one open at a time.
+  Opening one goes to its overview (its first page, if it has none) and clicking it again closes it;
+  following a link to a page opens that page's topic. The search looks at every page, and opens each
+  topic it finds one in: it filters in the page by the [Problems](#problems) screen's rule
+  (`nameMatcher` in `problems/filters.ts`) over the topic and the title, which is the server's. Its
+  keys are that screen's, through topics and pages alike, but Up and Down are taken only from the
+  search and the list, as in a page they scroll it. The search text is kept while pages are read, not
+  in the URL.
+- **The home** (`WikiHome.tsx`), `#/wiki`: every topic with the line its overview gives it, linked to
+  the overview, and links to its other pages.
+- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: the topic it belongs to above the title, its
+  [Markdown](#a-problem) with its `images`, the problems it walks through with their status (each
+  opens a problem), the pages that link to it, and at the bottom the `previous` and `next` page
+  of the topic (`Beside.tsx`). All of it comes with the page, so it needs no list beside it. **Back**
+  is there for the desktop app, which has no other button for it.
 - **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
   `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
   as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for
@@ -333,10 +356,10 @@ or adding a topic:
 
 The icon is decoration, always with the name and never instead of it: every one is `aria-hidden`
 with no label, so a heading, a pill, a row or a link keeps the accessible name it had. It is 22 px
-in a roadmap node, 15 px beside a name in the problem list, the problem page's pills, the wiki
-index's headings and a wiki page's pills, and 18 px beside the roadmap panel's heading. The
-roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE`, `ICON`, `LINE`, `BAR` and
-`nodeParts`), so the node's icon, its name's baselines and its bar are placed once.
+in a roadmap node, 15 px beside a name in the problem list and the problem page's pills, 16 px in the
+wiki's list, 28 px on the wiki's home, and 18 px above a wiki page's title and beside the roadmap
+panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE`, `ICON`, `LINE`,
+`BAR` and `nodeParts`), so the node's icon, its name's baselines and its bar are placed once.
 
 ## Settings
 

@@ -1,6 +1,6 @@
 title = "Palindrome Partitioning"
 difficulty = "Medium"
-topics = ["Backtracking"]
+topics = ["Backtracking", "2-D Dynamic Programming"]
 video = "https://www.youtube.com/watch?v=3jvWodd7ht0"
 
 [signature]

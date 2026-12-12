@@ -115,6 +115,56 @@ function sets(): MockSet[] {
   ];
 }
 
+/**
+ * The Two Sum history the dev mock opens with: 14 timed solves, oldest first, the best first. Only
+ * `npm run dev:mock` opens with it; a test starts empty, so its first submission is 1.
+ */
+const SEED_HISTORY = import.meta.env.MODE === "mock";
+
+const SOLVE_TIMES = [
+  { seconds: 754, created_at: Date.UTC(2025, 10, 2, 18, 8) },
+  { seconds: 980, created_at: Date.UTC(2025, 11, 14, 9, 21) },
+  { seconds: 1020, created_at: Date.UTC(2026, 0, 9, 20, 2) },
+  { seconds: 1105, created_at: Date.UTC(2026, 1, 18, 7, 45) },
+  { seconds: 1150, created_at: Date.UTC(2026, 2, 3, 19, 30) },
+  { seconds: 1200, created_at: Date.UTC(2026, 3, 11, 10, 12) },
+  { seconds: 1245, created_at: Date.UTC(2026, 4, 22, 21, 5) },
+  { seconds: 1300, created_at: Date.UTC(2026, 5, 7, 8, 40) },
+  { seconds: 1355, created_at: Date.UTC(2026, 6, 19, 16, 18) },
+  { seconds: 1410, created_at: Date.UTC(2026, 7, 26, 12, 55) },
+  { seconds: 1460, created_at: Date.UTC(2026, 8, 8, 18, 33) },
+  { seconds: 1495, created_at: Date.UTC(2026, 9, 17, 6, 7) },
+  { seconds: 1530, created_at: Date.UTC(2026, 10, 4, 22, 49) },
+  { seconds: 1560, created_at: Date.UTC(2026, 11, 1, 9, 26) },
+] as const;
+
+const TWO_SUM_CODE =
+  "class Solution:\n    def twoSum(self, nums: list[int], target: int) -> list[int]:\n" +
+  "        seen = {}\n        for i, n in enumerate(nums):\n" +
+  "            if target - n in seen:\n                return [seen[target - n], i]\n" +
+  "            seen[n] = i\n        return []\n";
+
+/** The stored submission behind each seeded solve time, newest first as the history keeps them. */
+function solvedSubmissions(): Schemas["SubmissionDetail"][] {
+  return SOLVE_TIMES.map(({ seconds, created_at }, at) => ({
+    id: 1 + at,
+    slug: "two-sum",
+    language: "python",
+    mode: "submit" as const,
+    code: TWO_SUM_CODE,
+    verdict: "accepted" as const,
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_200_000,
+    memory_kb: 12_800,
+    ref_ratio: 1.25,
+    error: null,
+    solve_time_seconds: seconds,
+    created_at,
+    cases: [],
+  })).reverse();
+}
+
 /** `GET /api/sets/{id}`: the set's problems with their progress, and what it adds up to. */
 function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["ProblemSet"] {
   const tally = () => ({ total: 0, solved: 0 });
@@ -341,26 +391,28 @@ type MockPage = Schemas["WikiPageSummary"] & {
 const ARROWS =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16'%3E%3Cpath d='M0 8l12-6v12zM120 8l-12-6v12z'/%3E%3C/svg%3E";
 
+/** In the server's order: the pages about no topic, then by topic, each topic's overview first. */
 function wikiPages(): MockPage[] {
   return [
+    {
+      slug: "big-o",
+      pack: "starter",
+      title: "Big-O at a glance",
+      topics: [],
+      overview: null,
+      problems: [],
+      markdown: "What an operation costs as the input grows.",
+      images: {},
+    },
     {
       slug: "hash-map-lookup",
       pack: "starter",
       title: "Hash map lookup",
       topics: ["Arrays & Hashing"],
+      overview: null,
       problems: [],
       markdown:
         "Remember what you have seen in a `dict`.\n\nWhen the input is sorted, [two pointers](wiki:two-pointers#traps) need no extra memory.",
-      images: {},
-    },
-    {
-      slug: "sliding-window",
-      pack: "starter",
-      title: "Sliding window",
-      topics: ["Sliding Window"],
-      problems: ["longest-substring"],
-      markdown:
-        "Keep a window over the input and slide it.\n\n## When to reach for it\n\nThe answer is a run of neighbours. It is [two pointers](wiki:two-pointers) going the same way.\n\n## Traps\n\nShrink the window until it is valid again, not just once.",
       images: {},
     },
     {
@@ -368,20 +420,54 @@ function wikiPages(): MockPage[] {
       pack: "starter",
       title: "Two pointers",
       topics: ["Two Pointers"],
+      overview: "Both ends close in",
       problems: ["two-sum"],
       markdown:
         "Walk a sorted list from both ends.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
       images: { "arrows.svg": ARROWS },
     },
+    {
+      slug: "sliding-window",
+      pack: "starter",
+      title: "Sliding window",
+      topics: ["Sliding Window"],
+      overview: "A frame moves over a row",
+      problems: ["longest-substring"],
+      markdown:
+        "Keep a window over the input and slide it.\n\n## When to reach for it\n\nThe answer is a run of neighbours. It is [two pointers](wiki:two-pointers) going the same way.\n\n## Traps\n\nShrink the window until it is valid again, not just once.",
+      images: {},
+    },
+    {
+      slug: "variable-window",
+      pack: "starter",
+      title: "Variable window",
+      topics: ["Sliding Window"],
+      overview: null,
+      problems: ["longest-substring"],
+      markdown:
+        "Grow the window on the right, and shrink it from the left when it breaks the rule.",
+      images: {},
+    },
+    {
+      slug: "fixed-window",
+      pack: "starter",
+      title: "Fixed window",
+      topics: ["Sliding Window"],
+      overview: null,
+      problems: [],
+      markdown: "Move a window of one width along the row.",
+      images: {},
+    },
   ];
 }
 
-const pageSummary = ({ slug, pack, title, topics }: MockPage): Schemas["WikiPageSummary"] => ({
+const pageSummary = ({
   slug,
   pack,
   title,
   topics,
-});
+  overview,
+}: MockPage): Schemas["WikiPageSummary"] => ({ slug, pack, title, topics, overview });
 
 /** A pack case that is no example, so only a Submit tries it. */
 const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
@@ -601,11 +687,12 @@ export function createMockApi() {
     /** The user's test cases by slug, oldest first. */
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
-    submissions: [] as Schemas["SubmissionDetail"][],
+    submissions: SEED_HISTORY ? solvedSubmissions() : [],
   };
   /** The events of each run, by its id. */
   const runs = new Map<number, Schemas["RunEvent"][]>();
   let lastCase = 0;
+  let nextSubmission = data.submissions.length + 1;
   /** A route of one problem: 404 for a slug no pack has. */
   const forProblem =
     (
@@ -619,14 +706,19 @@ export function createMockApi() {
       if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
       return answer(problem, request);
     };
-  /** A problem's `wiki`: the pages of its topics, the main one's first, and those that name it. */
+  /**
+   * A problem's `wiki`: the pages of its topics and those that name it, first those that belong to
+   * its main topic, then those that explain it too.
+   */
   const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) => {
     const [main = ""] = topics;
+    const rank = (page: MockPage) =>
+      page.topics[0] === main ? 0 : page.topics.includes(main) ? 1 : 2;
     return data.wiki
       .filter(
         (page) => page.problems.includes(slug) || page.topics.some((one) => topics.includes(one)),
       )
-      .sort((a, b) => Number(b.topics.includes(main)) - Number(a.topics.includes(main)))
+      .sort((a, b) => rank(a) - rank(b))
       .map(pageSummary);
   };
   const detail = (problem: Schemas["ProblemSummary"]): Schemas["ProblemDetail"] => {
@@ -681,7 +773,8 @@ export function createMockApi() {
       const verdict = syntax ? "syntax_error" : (cases[failed]?.verdict ?? "accepted");
       const passed = cases.filter((one) => one.verdict === "accepted").length;
       const id = runs.size + 1;
-      const submission = data.submissions.length + 1;
+      const submission = nextSubmission;
+      nextSubmission += 1;
       const runtime_ns = syntax ? null : 38_000_000;
       const ref_ratio = mode === "submit" && verdict === "accepted" ? 1.25 : null;
       data.submissions.unshift({
@@ -783,25 +876,28 @@ export function createMockApi() {
       "GET /api/problems/{slug}/solve-times",
       forProblem((problem) => {
         const times = data.submissions
-          .filter(
-            (one) =>
-              one.slug === problem.slug &&
-              one.mode === "submit" &&
-              one.verdict === "accepted" &&
-              one.solve_time_seconds !== null,
+          .flatMap((one) =>
+            one.slug === problem.slug && one.solve_time_seconds !== null
+              ? [
+                  {
+                    submission: one.id,
+                    seconds: one.solve_time_seconds,
+                    created_at: one.created_at,
+                  } satisfies Schemas["SolveTime"],
+                ]
+              : [],
           )
-          .slice()
-          .reverse()
-          .map((one) => ({
-            submission: one.id,
-            seconds: one.solve_time_seconds as number,
-            created_at: one.created_at,
-          }));
-        const best = times.reduce<(typeof times)[number] | null>(
-          (found, one) => (found === null || one.seconds < found.seconds ? one : found),
+          .sort((a, b) => a.submission - b.submission);
+        const best = times.reduce<Schemas["SolveTime"] | null>(
+          (found, one) =>
+            found === null ||
+            one.seconds < found.seconds ||
+            (one.seconds === found.seconds && one.submission < found.submission)
+              ? one
+              : found,
           null,
         );
-        return json({ times, best });
+        return json({ times, best } satisfies Schemas["SolveTimes"]);
       }),
     ],
     [
@@ -894,7 +990,10 @@ export function createMockApi() {
         const text = (new URL(request.url).searchParams.get("text") ?? "").trim().toLowerCase();
         return json(
           data.wiki
-            .filter(({ slug, title }) => slug.includes(text) || title.toLowerCase().includes(text))
+            .filter(
+              ({ slug, title, topics: [topic = ""] }) =>
+                slug.includes(text) || `${topic} ${title}`.trim().toLowerCase().includes(text),
+            )
             .map(pageSummary),
         );
       },
@@ -904,6 +1003,9 @@ export function createMockApi() {
       (_request, { slug = "" }) => {
         const page = data.wiki.find((one) => one.slug === slug);
         if (!page) return refuse(404, "unknown_page", `there is no wiki page \`${slug}\``);
+        const same = data.wiki.filter((other) => other.topics[0] === page.topics[0]);
+        const at = same.indexOf(page);
+        const beside = (other: MockPage | undefined) => (other ? pageSummary(other) : null);
         const linksHere = new RegExp(`\\]\\(wiki:${page.slug}[)#]`);
         return json({
           ...pageSummary(page),
@@ -915,6 +1017,8 @@ export function createMockApi() {
           backlinks: data.wiki
             .filter((other) => other !== page && linksHere.test(other.markdown))
             .map(pageSummary),
+          previous: beside(same[at - 1]),
+          next: beside(same[at + 1]),
         } satisfies Schemas["WikiPage"]);
       },
     ],

@@ -207,7 +207,7 @@
     },
     {
       "id": "wiki",
-      "what": "List the wiki's pages, and search them by title",
+      "what": "List the wiki's pages topic by topic in order, and search them by topic and title",
       "status": "done",
       "rest": ["GET /api/wiki"],
       "cli": ["wiki"],
@@ -215,7 +215,7 @@
     },
     {
       "id": "wiki-page",
-      "what": "Read a wiki page with its problems and the pages that link to it",
+      "what": "Read a wiki page with its problems, the pages that link to it and those before and after it in its topic",
       "status": "done",
       "rest": ["GET /api/wiki/{slug}"],
       "cli": ["wiki"],

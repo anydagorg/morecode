@@ -1,6 +1,7 @@
 +++
 title = "Greedy"
 topics = ["Greedy"]
+overview = "Take the best one now"
 problems = [
   "maximum-subarray",
   "jump-game",
