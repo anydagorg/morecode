@@ -84,6 +84,7 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
         setShowing(true);
       } else if (pageNow.current?.slug !== slug) {
         scroll.current = 0;
+        if (body.current) body.current.scrollTop = 0;
       }
       setPage((last) => ({ slug, hash, at: (last?.at ?? 0) + 1 }));
       reads.set(api, { slug, hash });
