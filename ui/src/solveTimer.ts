@@ -146,7 +146,8 @@ export function accept(state: TimerState, slug: string, seconds: number): TimerS
 export function extend(state: TimerState, now: number, by = MORE_MINUTES): TimerState {
   if (state.phase !== "zero" || state.mode !== "countdown") return state;
   const minutes = Math.min(MAX_MINUTES, state.minutes + by);
-  if (minutes === state.minutes) return start(state, now);
+  // Already the longest countdown there is: there is no more time to add.
+  if (minutes === state.minutes) return state;
   return { ...state, phase: "running", minutes, startedAt: now };
 }
 

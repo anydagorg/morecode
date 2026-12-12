@@ -88,6 +88,12 @@ test("a countdown counts down, stops at zero, and offers more minutes or a stopw
   expect(counting.mode).toBe("stopwatch");
   expect(counting.phase).toBe("running");
   expect(shownSeconds(tick(counting, 401_000))).toBe(361);
+
+  // At the longest countdown there is, there is nothing to add.
+  const longest = setMinutes(setMode(opened(0), "countdown"), MAX_MINUTES);
+  const stopped = tick(start(longest, 0), MAX_MINUTES * 60_000);
+  expect(stopped.phase).toBe("zero");
+  expect(extend(stopped, MAX_MINUTES * 60_000)).toBe(stopped);
 });
 
 test("changing the mode or the minutes resets the timer, within 1 and 600", () => {
