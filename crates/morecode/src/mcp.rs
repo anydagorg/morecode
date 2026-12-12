@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
 use crate::client::{self, Client, Judging, path};
+use crate::visuals::page_markdown;
 
 /// The name of every tool the server offers, from the same list it serves.
 pub fn tools() -> Vec<String> {
@@ -457,15 +458,19 @@ impl Server {
     #[tool(
         description = "Read one wiki page: its Markdown, topics, the problems it walks through \
                        with their status, and the pages that link to it. A `wiki:<slug>` link in \
-                       the Markdown is another page.",
+                       the Markdown is another page. An animation or a drawing is given by its \
+                       captions, in its place in the Markdown.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_wiki_page(&self, Parameters(Page { slug }): Parameters<Page>) -> CallToolResult {
         call(move |client| {
             let mut page = client.get(&path(&["wiki", &slug]), &[])?;
+            let markdown = page_markdown(&page);
             if let Some(fields) = page.as_object_mut() {
-                // As of `get_problem`: base64 an agent cannot look at.
+                // As of `get_problem`: base64 an agent cannot look at, and drawings likewise.
                 fields.remove("images");
+                fields.remove("visuals");
+                fields.insert("markdown".to_owned(), markdown.into());
             }
             Ok(page)
         })

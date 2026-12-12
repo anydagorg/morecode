@@ -753,6 +753,11 @@ fn an_agent_reads_the_wiki() {
     let page = mcp.ok("get_wiki_page", json!({"slug": "hash-map-lookup"}));
     assert!(page["markdown"].as_str().unwrap().contains("## Template"));
     assert_eq!(page.get("images"), None);
+    // The captions of the visuals, and not their data.
+    let markdown = page["markdown"].as_str().unwrap();
+    assert!(markdown.contains("\n2. Enter `3`. It can't answer yet: go to its left child.\n"));
+    assert!(!markdown.contains(".json"), "{markdown}");
+    assert_eq!(page.get("visuals"), None);
     assert_eq!(slugs(&page["backlinks"]), ["two-pointers"]);
     assert_eq!(
         mcp.refused("get_wiki_page", json!({"slug": "nope"}))["code"],

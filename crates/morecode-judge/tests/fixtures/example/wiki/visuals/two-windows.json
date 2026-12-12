@@ -1,0 +1,7 @@
+{
+  "caption": "Left, a fixed window: the same width, one step at a time. Right, a variable window: it grows until the rule breaks, then shrinks until it holds.",
+  "columns": [
+    {"pictures": [{"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 0, "last": 2}}, {"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 1, "last": 3}}, {"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 2, "last": 4}}]},
+    {"pictures": [{"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 0, "last": 2}}, {"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 0, "last": 4}}, {"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 2, "last": 4}}]}
+  ]
+}

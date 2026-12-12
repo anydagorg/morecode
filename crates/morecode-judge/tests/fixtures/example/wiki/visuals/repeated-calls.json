@@ -1,0 +1,6 @@
+{
+  "caption": "Climbing 5 stairs, one or two at a time, by plain recursion. The blue calls are repeats of the same question. Keep each answer and every question is worked out once.",
+  "columns": [
+    {"pictures": [{"kind": "graph", "nodes": [{"id": "n0", "text": "ways(5)", "x": 2.38, "y": 0}, {"id": "n1", "text": "ways(4)", "x": 1.25, "y": 1}, {"id": "n2", "text": "ways(3)", "x": 3.5, "y": 1}, {"id": "n3", "text": "ways(3)", "x": 0.5, "y": 2}, {"id": "n4", "text": "ways(2)", "x": 2, "y": 2}, {"id": "n5", "text": "ways(2)", "x": 3, "y": 2}, {"id": "n6", "text": "ways(1)", "x": 4, "y": 2}, {"id": "n7", "text": "ways(2)", "x": 0, "y": 3}, {"id": "n8", "text": "ways(1)", "x": 1, "y": 3}], "edges": [{"from": "n0", "to": "n1"}, {"from": "n0", "to": "n2"}, {"from": "n1", "to": "n3"}, {"from": "n1", "to": "n4"}, {"from": "n2", "to": "n5"}, {"from": "n2", "to": "n6"}, {"from": "n3", "to": "n7"}, {"from": "n3", "to": "n8"}], "marks": {"n2": "open", "n3": "open", "n4": "open", "n5": "open", "n6": "open", "n7": "open", "n8": "open", "n0-n2": "open", "n1-n3": "open", "n1-n4": "open", "n2-n5": "open", "n2-n6": "open", "n3-n7": "open", "n3-n8": "open"}}]}
+  ]
+}

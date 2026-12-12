@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::problems::{ProblemSummary, data_urls};
+use super::visuals::PageVisual;
 use crate::error::{ApiError, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
 
@@ -47,6 +48,8 @@ pub(crate) struct WikiPage {
     backlinks: Vec<WikiPageSummary>,
     /// The pack images the page shows, each a `data:` URL, by the path as the Markdown writes it.
     images: BTreeMap<String, String>,
+    /// The visuals the page shows, by the path of the Markdown's `![label](path.json)`.
+    visuals: BTreeMap<String, PageVisual>,
 }
 
 impl From<WikiDetail> for WikiPage {
@@ -57,6 +60,11 @@ impl From<WikiDetail> for WikiPage {
             problems: of.problems.into_iter().map(Into::into).collect(),
             backlinks: of.backlinks.into_iter().map(Into::into).collect(),
             images: data_urls(of.images),
+            visuals: of
+                .visuals
+                .into_iter()
+                .map(|(path, visual)| (path, visual.into()))
+                .collect(),
         }
     }
 }

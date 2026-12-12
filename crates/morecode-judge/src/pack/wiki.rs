@@ -25,6 +25,7 @@ use super::image::{image_references, is_image_name, locate_image};
 use super::load::{Diagnostic, toml_reason};
 use super::manifest::is_slug;
 use super::statement::{level_one_headings, strip_bom};
+use super::visual::{is_visual, visual_errors};
 
 /// The directory of wiki pages, in a pack. Optional.
 pub const WIKI_DIR: &str = "wiki";
@@ -163,8 +164,9 @@ pub fn wiki_links(markdown: &str) -> Vec<String> {
     targets.into_iter().collect()
 }
 
-/// Reads `wiki/` of the pack in `dir`: every valid page, by slug, and what is wrong with the rest,
-/// sorted by path. A pack without the directory has no pages.
+/// Reads `wiki/` of the pack in `dir`: every valid page, by slug, and what is wrong with the rest
+/// and with the pages' [visuals](super::Visual), sorted by path. A pack without the directory has
+/// no pages.
 pub fn load_wiki(dir: &Path) -> (Vec<WikiPage>, Vec<Diagnostic>) {
     let mut pages = Vec::new();
     let mut diagnostics = Vec::new();
@@ -191,20 +193,31 @@ pub fn load_wiki(dir: &Path) -> (Vec<WikiPage>, Vec<Diagnostic>) {
     for name in names {
         let slug = name.to_str().and_then(|name| name.strip_suffix(".md"));
         let Some(slug) = slug.filter(|slug| is_slug(slug)) else {
-            // Images, and the directories that hold them, are the pages' to name.
+            // Images and visuals, and the directories that hold them, are the pages' to name.
             let path = wiki.join(&name);
             let ends_md = path.extension().is_some_and(|e| e == "md");
-            let image = name.to_str().is_some_and(is_image_name);
-            if ends_md || !(image || dir.join(&path).is_dir()) {
+            let shown = name
+                .to_str()
+                .is_some_and(|name| is_image_name(name) || is_visual(name));
+            if ends_md || !(shown || dir.join(&path).is_dir()) {
                 diagnostics.push(wrong(
                     &path,
-                    "not a page or an image; pages are named <slug>.md".to_owned(),
+                    "not a page, an image or a visual; pages are named <slug>.md".to_owned(),
                 ));
             }
             continue;
         };
         match read_page(dir, slug) {
-            Ok(page) => pages.push(page),
+            Ok(page) => {
+                // A wrong visual is shown as a message in its place, so the page is kept.
+                let path = wiki.join(&name);
+                diagnostics.extend(
+                    visual_errors(&dir.join(&wiki), &page.body)
+                        .into_iter()
+                        .map(|reason| wrong(&path, reason)),
+                );
+                pages.push(page);
+            }
             Err(found) => diagnostics.extend(found),
         }
     }
@@ -212,7 +225,8 @@ pub fn load_wiki(dir: &Path) -> (Vec<WikiPage>, Vec<Diagnostic>) {
     (pages, diagnostics)
 }
 
-/// Reads one page of the pack in `dir`, `wiki/<slug>.md`, and no other file.
+/// Reads one page of the pack in `dir`, `wiki/<slug>.md`. Its visuals are not read: see
+/// [`read_visual`](super::read_visual).
 pub fn load_wiki_page(dir: &Path, slug: &str) -> Result<WikiPage, Vec<Diagnostic>> {
     // Checked first, so a slug can never name a path outside `wiki/`.
     if !is_slug(slug) {
@@ -246,6 +260,7 @@ fn read_page(dir: &Path, slug: &str) -> Result<WikiPage, Vec<Diagnostic>> {
         .map_err(|reasons| reasons.into_iter().map(at).collect::<Vec<_>>())?;
     let missing: Vec<Diagnostic> = image_references(&page.body)
         .into_iter()
+        .filter(|reference| !is_visual(reference))
         .filter_map(|reference| {
             let reason = locate_image(&dir.join(WIKI_DIR), &reference).err()?;
             Some(at(format!("image `{reference}`: {reason}")))

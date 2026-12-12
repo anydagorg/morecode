@@ -1,0 +1,348 @@
+//! The visuals of a wiki page: the example pack has one of each kind, and what is wrong with one is
+//! said by `pack::validate` while its page still loads.
+
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use morecode_judge::pack::{
+    self, Picture, Visual, read_visual, replace_visuals, visual_references,
+};
+use proptest::prelude::*;
+use serde_json::{Value as Json, json};
+use tempfile::TempDir;
+
+fn example() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/example")
+}
+
+/// The files of the example pack's visuals, by name.
+fn fixtures() -> Vec<(String, String)> {
+    let mut files: Vec<(String, String)> = fs::read_dir(example().join("wiki/visuals"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .map(|path| {
+            let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+            (name, fs::read_to_string(path).unwrap())
+        })
+        .collect();
+    files.sort();
+    files
+}
+
+fn fixture(name: &str) -> Json {
+    let files = fixtures();
+    let (_, text) = files.iter().find(|(found, _)| found == name).unwrap();
+    serde_json::from_str(text).unwrap()
+}
+
+/// What is wrong with the fixture `name` after `change`.
+fn reasons(name: &str, change: impl FnOnce(&mut Json)) -> Vec<String> {
+    let mut json = fixture(name);
+    change(&mut json);
+    Visual::parse(&json.to_string()).err().unwrap_or_default()
+}
+
+fn kind(picture: &Picture) -> &'static str {
+    match picture {
+        Picture::Array(_) => "array",
+        Picture::Row(_) => "row",
+        Picture::Table(_) => "table",
+        Picture::Graph(graph) if graph.calls.is_some() => "graph with calls",
+        Picture::Graph(_) => "graph",
+    }
+}
+
+#[test]
+fn the_example_pack_shows_one_of_each_kind() {
+    let pack = pack::load(&example()).unwrap_or_else(|found| panic!("{found:#?}"));
+    let mut animated = BTreeSet::new();
+    let mut still = BTreeSet::new();
+    let mut shown = BTreeSet::new();
+    for page in &pack.wiki {
+        for reference in visual_references(&page.body) {
+            assert!(
+                reference.alone && !reference.label.is_empty(),
+                "{reference:?}"
+            );
+            match read_visual(&example().join("wiki"), &reference.path).unwrap() {
+                Visual::Player(player) => {
+                    animated.extend(player.steps.iter().map(|step| kind(&step.picture)));
+                }
+                Visual::Still(drawing) => still.extend(
+                    drawing
+                        .columns
+                        .iter()
+                        .flat_map(|column| column.pictures.iter().map(kind)),
+                ),
+            }
+            shown.insert(reference.path);
+        }
+    }
+    assert_eq!(
+        animated,
+        BTreeSet::from(["array", "row", "table", "graph", "graph with calls"])
+    );
+    assert_eq!(still, BTreeSet::from(["array", "graph"]));
+    // No fixture is left out of the pages.
+    assert_eq!(shown.len(), fixtures().len());
+}
+
+#[test]
+fn a_wrong_visual_is_reported_on_its_page_which_still_loads() {
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().join("drawn");
+    fs::create_dir_all(dir.join("problems")).unwrap();
+    fs::create_dir_all(dir.join("wiki/visuals")).unwrap();
+    let manifest = "format = 1\nname = \"drawn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+    fs::write(dir.join("pack.toml"), manifest).unwrap();
+    let mut wrong = fixture("longest-window");
+    wrong["steps"][1]["lines"] = json!([40]);
+    fs::write(dir.join("wiki/visuals/wrong.json"), wrong.to_string()).unwrap();
+    fs::write(dir.join("wiki/visuals/cut.json"), "{\"steps\": [").unwrap();
+    fs::write(dir.join("wiki/big.json"), " ".repeat(256 * 1024 + 1)).unwrap();
+    let body = "![A](visuals/wrong.json)\n\n![B](visuals/cut.json)\n\n![C](big.json)\n\n\
+                ![D](gone.json)\n\n![E](../pack.json)\n\n- ![F](visuals/wrong.json)\n\n\
+                ![](visuals/wrong.json)\n\n![web](https://example.org/a.json)\n";
+    let page = format!("+++\ntitle = \"Drawn\"\ntopics = []\n+++\n\n{body}");
+    fs::write(dir.join("wiki/drawn.md"), page).unwrap();
+
+    let found: Vec<String> = pack::validate(&dir)
+        .iter()
+        // This pack has no problem, which is another finding.
+        .filter(|found| found.path.starts_with("wiki"))
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        found,
+        [
+            "wiki/drawn.md: visual `../pack.json`: leaves its directory",
+            "wiki/drawn.md: visual `big.json`: is over the 262144 byte (256 KiB) limit",
+            "wiki/drawn.md: visual `gone.json`: missing",
+            "wiki/drawn.md: visual `visuals/cut.json`: EOF while parsing a list at line 1 column 11",
+            "wiki/drawn.md: visual `visuals/wrong.json`: has no label; write what it shows between \
+             the brackets",
+            "wiki/drawn.md: visual `visuals/wrong.json`: must be a paragraph of its own, outside \
+             lists and quotes",
+            "wiki/drawn.md: visual `visuals/wrong.json`: step 2: lines has 40; the code has lines \
+             1 to 10",
+        ]
+    );
+    let (pack, _) = pack::load_partial(&dir).unwrap();
+    assert_eq!(pack.wiki.len(), 1);
+    assert!(pack::load_wiki_page(&dir, "drawn").is_ok());
+}
+
+#[test]
+fn what_is_wrong_is_said_with_its_step() {
+    let window = |change: fn(&mut Json)| reasons("longest-window", change);
+    let step = |change: fn(&mut Json)| reasons("longest-window", |v| change(&mut v["steps"][2]));
+    assert_eq!(window(|_| ()), [""; 0]);
+    assert_eq!(
+        window(|v| *v = json!({"caption": "x"})),
+        ["has neither `steps` (an animation) nor `columns` (a still drawing)"]
+    );
+    assert_eq!(
+        window(|v| v["steps"] = json!([])),
+        ["steps: 0 steps, expected 2 to 60"]
+    );
+    assert!(window(|v| v["speed"] = json!(2))[0].contains("unknown field `speed`"));
+    assert!(step(|s| s["picture"]["kind"] = json!("heap"))[0].contains("unknown variant `heap`"));
+    assert!(step(|s| s["picture"]["run"] = json!("x"))[0].contains("unknown field `run`"));
+    assert_eq!(
+        step(|s| s["say"] = json!("Take `a")),
+        ["step 3: say has a ` that is not closed"]
+    );
+    assert_eq!(
+        step(|s| s["lines"] = json!([4, 4])),
+        ["step 3: lines has 4 twice"]
+    );
+    assert_eq!(
+        step(|s| s["lines"] = json!([])),
+        ["step 3: lines is empty; say which lines of the code it is about"]
+    );
+    assert_eq!(
+        step(|s| s["picture"]["window"]["last"] = json!(6)),
+        ["step 3: window is from 0 to 6; the cells are 0 to 5"]
+    );
+    assert_eq!(
+        step(|s| s["picture"]["pointers"]["left"] = json!(9)),
+        ["step 3: the pointer `left` is at 9, which is no cell"]
+    );
+    assert_eq!(
+        step(|s| s["picture"]["marks"] = json!({"6": "bad"})),
+        ["step 3: marks names `6`, which is not in the picture"]
+    );
+    assert_eq!(
+        step(|s| {
+            s["picture"]["cells"].as_array_mut().unwrap().pop();
+        }),
+        [
+            "step 3: its picture has not the same kind and number of cells as step 1's, so the \
+          drawing would jump"
+        ]
+    );
+    assert_eq!(
+        step(|s| s["picture"]["cells"][0] = json!("sixteen")),
+        [
+            "step 3: cells: 6 across with up to 7 characters each do not fit a narrow page; \
+          6 × (7 + 1) is over 36"
+        ]
+    );
+
+    let row =
+        |change: fn(&mut Json)| reasons("fewest-coins", |v| change(&mut v["steps"][1]["picture"]));
+    assert_eq!(
+        row(|p| p["arrows"][0]["from"] = json!("7")),
+        ["step 2: an arrow names `7`, which is not in the picture"]
+    );
+    assert_eq!(
+        row(|p| p["arrows"][0]["from"] = json!("1")),
+        ["step 2: an arrow goes from `1` to itself"]
+    );
+    let table = |change: fn(&mut Json)| {
+        reasons("common-letters", |v| change(&mut v["steps"][1]["picture"]))
+    };
+    assert_eq!(
+        table(|p| {
+            p["cells"][1].as_array_mut().unwrap().pop();
+        }),
+        ["step 2: cells is not 4 rows of 6, as `rows` and `cols` name them"]
+    );
+    assert_eq!(
+        table(|p| p["arrows"][0]["label"] = json!("+1")),
+        ["step 2: an arrow of a `table` has no label"]
+    );
+    let tree = |change: fn(&mut Json)| {
+        reasons("repeated-calls", |v| {
+            change(&mut v["columns"][0]["pictures"][0])
+        })
+    };
+    assert_eq!(
+        tree(|p| p["edges"][0]["to"] = json!("x")),
+        ["column 1, picture 1: the edge `n0-x` joins a node that is not there"]
+    );
+    assert_eq!(
+        tree(|p| p["nodes"][1]["x"] = json!(3)),
+        ["column 1, picture 1: nodes `n1` and `n2` are in one row and less than 1 apart"]
+    );
+    assert_eq!(
+        tree(|p| p["nodes"][1]["x"] = json!(9)),
+        [
+            "column 1, picture 1: node `n1` is at 9, 1; x goes from 0 to 7 and y from 0 to 5",
+            "column 1, picture 1: nodes: 8 across with up to 7 characters each do not fit a \
+             narrow page; 8 × (7 + 1) is over 40",
+        ]
+    );
+    assert_eq!(
+        reasons("fewest-steps", |v| {
+            for step in v["steps"].as_array_mut().unwrap() {
+                step["picture"]["nodes"][3]["y"] = json!(0);
+                step["picture"]["edges"][0]["to"] = json!("D");
+                step["picture"]["nodes"][0]["y"] = json!(0);
+                step["picture"]["marks"] = json!({});
+                step["picture"]["labels"] = json!({});
+            }
+        })
+        .first()
+        .unwrap(),
+        "step 1: the edge `A-D` runs over the node `B`; move one of them"
+    );
+}
+
+#[test]
+fn visuals_are_found_and_replaced_as_markdown_reads_them() {
+    let markdown = "Text ![in a line](a.json).\n\n![The *tall* `tree`](./visuals/b.json)\n\n\
+                    ```\n![no](code.json)\n```\n\n![c](c.png)\n\n> ![q](q.json)\n\n  ![last](d.json)";
+    let found: Vec<(String, String, bool)> = visual_references(markdown)
+        .into_iter()
+        .map(|one| (one.path, one.label, one.alone))
+        .collect();
+    let of = |path: &str, label: &str, alone| (path.to_owned(), label.to_owned(), alone);
+    assert_eq!(
+        found,
+        [
+            of("a.json", "in a line", false),
+            of("./visuals/b.json", "The tall tree", true),
+            of("q.json", "q", false),
+            of("d.json", "last", true),
+        ]
+    );
+    assert_eq!(
+        replace_visuals(markdown, |one| format!("<{}>", one.label)),
+        "Text ![in a line](a.json).\n\n<The tall tree>\n\n```\n![no](code.json)\n```\n\n\
+         ![c](c.png)\n\n> ![q](q.json)\n\n  <last>"
+    );
+}
+
+/// Any JSON, biased towards the names and the values the format knows.
+fn any_json() -> impl Strategy<Value = Json> {
+    let leaf = prop_oneof![
+        Just(Json::Null),
+        any::<bool>().prop_map(Json::from),
+        (-2i64..20).prop_map(Json::from),
+        Just(json!(1e300)),
+        "(now|done|0|1|0,1|a|a-b|array|row|table|graph|`|é\n)".prop_map(Json::from),
+    ];
+    let key = "(steps|columns|code|say|lines|facts|picture|pictures|kind|cells|window|first|last|\
+                pointers|marks|nodes|edges|id|text|x|y|from|to|rows|cols|names|0|a)";
+    leaf.prop_recursive(5, 40, 5, move |inner| {
+        prop_oneof![
+            prop::collection::vec(inner.clone(), 0..5).prop_map(Json::from),
+            prop::collection::btree_map(key, inner, 0..5)
+                .prop_map(|map| Json::Object(map.into_iter().collect())),
+        ]
+    })
+}
+
+/// Every place in `json`, as a path of keys and indices.
+fn places(json: &Json, at: &str, found: &mut Vec<String>) {
+    found.push(at.to_owned());
+    match json {
+        Json::Array(items) => {
+            for (i, item) in items.iter().enumerate() {
+                places(item, &format!("{at}/{i}"), found);
+            }
+        }
+        Json::Object(fields) => {
+            for (name, item) in fields {
+                places(item, &format!("{at}/{name}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+proptest! {
+    /// Whatever is put anywhere in a visual, reading it gives the visual or reasons, never a panic.
+    /// What is read is written and read back as itself.
+    #[test]
+    fn any_change_is_judged(
+        which in any::<prop::sample::Index>(),
+        place in any::<prop::sample::Index>(),
+        value in any_json(),
+    ) {
+        let files = fixtures();
+        let mut json: Json = serde_json::from_str(&which.get(&files).1).unwrap();
+        let mut all = Vec::new();
+        places(&json, "", &mut all);
+        *json.pointer_mut(place.get(&all)).unwrap() = value;
+        match Visual::parse(&json.to_string()) {
+            Ok(visual) => {
+                let written = serde_json::to_string(&visual).unwrap();
+                prop_assert_eq!(Visual::parse(&written), Ok(visual));
+            }
+            Err(reasons) => prop_assert!(!reasons.is_empty()),
+        }
+    }
+
+    /// Whatever the Markdown, the visuals found are those replaced, and the rest is kept.
+    #[test]
+    fn replacing_keeps_the_rest(text in "(!\\[|\\]\\(|\\)|a.json|b.png|`|\n|> |- |x| |é){0,30}") {
+        prop_assert_eq!(replace_visuals(&text, |_| String::new()).len() <= text.len(), true);
+        let alone = visual_references(&text).iter().filter(|one| one.alone).count();
+        let mut seen = 0;
+        replace_visuals(&text, |_| { seen += 1; String::new() });
+        prop_assert_eq!(seen, alone);
+    }
+}
