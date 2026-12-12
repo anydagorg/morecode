@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Draws the application icon's PNG sizes from desktop/build/icon.svg into desktop/build/icons/, the
 # directory electron-builder reads (`linux.icon`). Run it again after changing the SVG; the PNGs are
-# committed, so a packaging machine does not need this script.
+# committed, so a packaging machine does not need this script. It also copies the SVG to
+# docs/assets/logo.svg, the README's logo.
 #
 #   desktop/scripts/icon.sh
 #
@@ -29,4 +30,5 @@ mkdir -p "$out"
 for size in "${sizes[@]}"; do
   render "$size" "$out/${size}x${size}.png"
 done
+cp "$source" "$desktop/../docs/assets/logo.svg"
 echo "icon: wrote ${#sizes[@]} sizes to $out"
