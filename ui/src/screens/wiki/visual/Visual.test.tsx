@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import fc from "fast-check";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Schemas } from "../../../api/client";
 import { visuals } from "../../../api/mockVisuals";
 import { Markdown } from "../../workspace/Markdown";
@@ -69,6 +69,31 @@ test("the captions and facts of every step keep their room, so that the buttons 
   for (let at = 0; at < captions.length; at++) {
     expect(rooms(".mc-player-say")).toEqual(captions);
     expect(rooms(".mc-player-facts")).toEqual(facts);
+    click("Next");
+  }
+});
+
+test("code too tall for its box follows the lines of the step", () => {
+  // jsdom lays nothing out: the box is 100 px tall at the top of the page, a line of code 20 px.
+  const tall = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+  const rect = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  onTestFinished(() => {
+    tall.mockRestore();
+    rect.mockRestore();
+  });
+  rect.mockImplementation(function (this: Element) {
+    const pre = this.closest("pre");
+    if (!pre) return new DOMRect(0, 0, 300, 100);
+    const line = [...pre.children].indexOf(this);
+    return new DOMRect(0, line * 20 - (pre.parentElement?.scrollTop ?? 0), 300, 20);
+  });
+  show(fixture("longest-window"));
+  const box = screen.getByRole("group", { name: "Code" });
+  for (const { lines } of steps("longest-window")) {
+    const top = (Math.min(...lines) - 1) * 20;
+    const height = Math.max(...lines) * 20 - top;
+    // In the middle, or from the first of them where they do not all fit.
+    expect(box.scrollTop).toBe(top - Math.max(0, 100 - height) / 2);
     click("Next");
   }
 });

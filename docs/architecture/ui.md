@@ -343,7 +343,7 @@ Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) when a proble
   button for it.
 - **Visuals** (`visual/`). `Markdown` draws an image that is one of the page's
   [`visuals`](content.md#visuals) where it stands. `Visual.tsx` is the player (the picture, its
-  caption, the code with the step's lines marked, then Play, Back, Next and a slider) or a still
+  caption, Play, Back, Next and a slider, and the code with the step's lines marked) or a still
   drawing; `Picture.tsx` draws the four kinds for both, and `visual.css` gives each mark its colour.
   - Nothing plays by itself. Play goes to the next step at once, then every 1.7 s (`STEP_MS`); any
     other button, the slider and the arrow keys stop it. Left and Right step it from anywhere in it,
@@ -353,6 +353,8 @@ Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) when a proble
   - **Sizes follow the column, not the window**: the code is beside the picture from 700 px (a
     container query) and under it below that, and a picture is laid out in the pixels it has
     (`geometry.ts`), so its text stays readable in a 320 px page or a panel that scrolls by itself.
+    Under the picture, the buttons come first and the code shows six lines, scrolled to those of the
+    step, so the panel beside a problem shows the picture and what moves it together.
     The room of every caption and of every pile of calls is always kept, so the buttons do not move
     from step to step.
   - An array's window and pointers slide from step to step; with reduced motion they jump.
