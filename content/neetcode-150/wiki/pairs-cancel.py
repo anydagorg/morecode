@@ -12,7 +12,6 @@ def odd_one_out(nums):
     show(
         "Every number comes twice, but for one. Each row is a number in bits, and the last row is the result. It starts at 0.",
         draw(nums, -1, result),
-        result=result,
     )
     i = -1  # hide
     for x in nums:
@@ -22,7 +21,6 @@ def odd_one_out(nums):
         show(
             met(nums, i, before, result),
             draw(nums, i, result),
-            result=result,
         )
     return result
 
@@ -38,8 +36,6 @@ def met(nums, i, before, result):
     if x in nums[:i]:
         left = " and ".join(f"`{n}`" for n in single)
         return f"`{x}` again: the same bits flip back, as if it had never come. What is left is from {left} alone."
-    if len(ones) == 1:
-        return f"`{x}` has its 1 in column {ones[0]}. Flip that bit: {before} becomes {result}."
     return f"`{x}` has a 1 in columns {' and '.join(map(str, ones))}. Flip those bits: {before} becomes {result}."
 
 
@@ -60,12 +56,11 @@ def draw(nums, i, result, answer=False):
     )
 
 
-nums = [6, 3, 6, 5, 3, 1, 1]
+nums = [6, 3, 6, 5, 3]
 answer = play(odd_one_out, nums)
 assert Counter(nums)[answer] == 1
 show(
     f"`{answer}` is left, in green. The pairs need not be next to each other: in every column, a bit that flips twice is "
     "back where it was.",
     draw(nums, len(nums) - 1, answer, answer=True),
-    result=answer,
 )
