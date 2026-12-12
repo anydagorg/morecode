@@ -1,0 +1,8 @@
+{
+  "caption": "12 is 8 + 4 and 10 is 8 + 2. Each column is worked out by itself. `&` keeps what both have, `|` what at least one has, `^` what only one of them has.",
+  "columns": [
+    {"title": "12 & 10 = 8", "pictures": [{"kind": "table", "rows": ["12", "10", "&"], "cols": ["8", "4", "2", "1"], "cells": [["1", "1", "0", "0"], ["1", "0", "1", "0"], ["1", "0", "0", "0"]], "marks": {"2,0": "done"}}]},
+    {"title": "12 | 10 = 14", "pictures": [{"kind": "table", "rows": ["12", "10", "|"], "cols": ["8", "4", "2", "1"], "cells": [["1", "1", "0", "0"], ["1", "0", "1", "0"], ["1", "1", "1", "0"]], "marks": {"2,0": "done", "2,1": "done", "2,2": "done"}}]},
+    {"title": "12 ^ 10 = 6", "pictures": [{"kind": "table", "rows": ["12", "10", "^"], "cols": ["8", "4", "2", "1"], "cells": [["1", "1", "0", "0"], ["1", "0", "1", "0"], ["0", "1", "1", "0"]], "marks": {"2,1": "done", "2,2": "done"}}]}
+  ]
+}

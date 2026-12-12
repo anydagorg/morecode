@@ -14,61 +14,41 @@ problems = [
 ]
 +++
 
-Little theory, careful indices: moving around a matrix, often in place, and doing arithmetic digit
-by digit.
+These problems need little theory and careful indices. Write down where a cell goes or what a digit
+is worth, and the code follows from it.
 
-## Signals
+![A matrix before and after a quarter turn, and a number as digits](visuals/cells-and-digits.json)
 
-- Rotate, spiral through, or rewrite a matrix, often with O(1) extra space.
-- Work on the digits of a number, or on numbers too large for the intended type.
-- A repeated operation that must end or cycle: remember the states you have seen.
-- A huge exponent: square and halve instead of multiplying one at a time.
+## What does your problem ask?
 
-## Template
+- To turn, walk around or rewrite a matrix, often without a second one: [Matrices in
+  place](wiki:matrices-in-place)
+- To work on a number digit by digit, or on one too large to handle at once: [Digits and
+  powers](wiki:digits-and-powers)
 
-```python
-def transpose_in_place(matrix: list[list[int]]) -> None:
-    size = len(matrix)  # square
-    for r in range(size):
-        for c in range(r + 1, size):
-            matrix[r][c], matrix[c][r] = matrix[c][r], matrix[r][c]
+## Points in a plane
 
+Some problems give points and ask for a shape. Don't try every group of four. Choose the points that
+**fix** the shape, work out where the others must be, and look them up.
 
-def neighbours(r: int, c: int, rows: int, cols: int):
-    for dr, dc in ((1, 0), (-1, 0), (0, 1), (0, -1)):
-        if 0 <= r + dr < rows and 0 <= c + dc < cols:
-            yield r + dr, c + dc
+For a square with upright sides, two opposite corners fix it. If they are `(x, y)` and `(a, b)`, the
+others are `(x, b)` and `(a, y)`. So for one corner, go through all the points as the opposite
+corner. Keep those that are as far across as they are up, but not 0, and count the other two in a
+[hash map](wiki:arrays-and-hashing). That is O(n) for each question.
 
+## Work on a small one first
 
-def digits(n: int):
-    while n:
-        n, digit = divmod(n, 10)
-        yield digit  # least significant first
-
-
-def power(base: int, exponent: int, modulus: int) -> int:  # exponent >= 0
-    result = 1
-    while exponent:
-        if exponent & 1:
-            result = result * base % modulus
-        base = base * base % modulus
-        exponent >>= 1
-    return result
-```
-
-A rotation is a transpose followed by a mirror. For a spiral, keep four bounds (top, bottom, left,
-right) and shrink one after walking its side. To mark rows and columns without extra memory, use
-the first row and column as the marks, and remember separately whether they needed marking.
+Take a 3 × 3 matrix or a number of three digits and do it on paper. Write the index beside each
+step. Then try the odd shapes: one row, one column, a single cell, the number 0.
 
 ## Cost
 
-**O(rows × cols) time** for a matrix, O(1) extra space when done in place. Digit loops and
-powers by squaring are O(log n).
+A matrix takes **O(rows × cols) time**, since every cell has to be read. A number `n` has about log
+n digits, so a walk over them takes **O(log n)**.
 
 ## Common mistakes
 
-- Transposing the whole square, which swaps every pair twice and changes nothing.
-- A spiral that walks the last row or column a second time when only one is left.
-- Writing marks you later read as data.
-- `-7 // 10` is `-1` and `-7 % 10` is `3` in Python: handle the sign apart from the digits.
-- `/` gives a float; use `//` for integers.
+- Mixing up row and column. Use `r` and `c`, not `i` and `j`, and always in that order.
+- `/` gives a float, which is not exact for large numbers. Use `//` for whole numbers.
+- `-7 // 10` is `-1` and `-7 % 10` is `3` in Python. Take the sign off first and put it back at the
+  end.

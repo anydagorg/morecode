@@ -17,50 +17,39 @@ problems = [
 ]
 +++
 
-[Dynamic programming](wiki:1-d-dynamic-programming) where a smaller problem needs two numbers to
-name it: two positions, a position and an amount, a position and a mode, or the ends of a range.
+The same idea as [1-D dynamic programming](wiki:1-d-dynamic-programming): solve each smaller problem
+once and keep the answer. Only now it takes two numbers to name a smaller problem, so the answers
+fill a table.
 
-## Signals
+![Which cells a cell reads, in each kind of table](visuals/where-cells-look.json)
 
-- **Two sequences:** matching, editing, interleaving. State: a position in each.
-- **Items and a budget** (knapsack): state: which item, how much left.
-- **Modes**, such as holding or not holding: state: day and mode.
-- **Grids:** state: the cell.
-- **Ranges:** the best way to handle `nums[i..j]`, often by choosing what happens **last** in it.
+## What does your problem ask?
 
-## Template
+- Ways through a grid, or a best path in it, or a few states to move between from day to day: [Grid
+  paths](wiki:grid-paths)
+- To compare, match or mix two texts: [Two strings](wiki:two-strings)
+- To reach an amount with a list of items: [Knapsack](wiki:knapsack)
+- The best order in which to take a row apart or join it:
+  [Ranges](wiki:2-d-dynamic-programming-ranges)
 
-```python
-def common_subsequence(a: str, b: str) -> int:
-    row = [0] * (len(b) + 1)
-    for x in a:
-        diagonal = 0  # the cell above and to the left
-        for j, y in enumerate(b, 1):
-            above = row[j]
-            row[j] = diagonal + 1 if x == y else max(above, row[j - 1])
-            diagonal = above
-    return row[-1]
+## Find the two numbers
 
+Stop in the middle of the problem and ask: what must I know to go on from here? Not how you got
+there, only where you are. For two texts that is a place in each. For a knapsack it is the item you
+have come to and the amount that is left.
 
-def ways_to_make(amount: int, coins: list[int]) -> int:
-    ways = [1] + [0] * amount
-    for coin in coins:  # coins outside: each combination counted once
-        for total in range(coin, amount + 1):
-            ways[total] += ways[total - coin]
-    return ways[amount]
-```
-
-The second goes **upwards**, so a coin can be used again. To use each item at most once, loop the
-totals downwards.
+Then say in one sentence what a cell holds: "`best[i][j]` is the longest common part of the first
+`i` and the first `j` letters". If you can't say it, the two numbers are not the right ones yet.
 
 ## Cost
 
-**States × work per state**: typically O(n × m) time. A table can often shrink to one or two rows,
-giving O(m) space. Range problems are usually O(n³).
+**Cells × work for each cell.** Most tables take O(n × m) time, and those of ranges O(n³). When a
+cell only reads the row above and its own, one row is enough, and the space drops to O(m).
 
 ## Common mistakes
 
-- `[[0] * m] * n`, which repeats one row. Use `[[0] * m for _ in range(n)]`.
-- No extra row and column for the empty prefix.
-- Filling cells before the ones they read. A memoised recursion avoids having to order them.
-- Swapping the two loops of a counting knapsack, which counts orders instead of combinations.
+- `[[0] * m] * n` is the same row `n` times: a change in one shows in all. Write
+  `[[0] * m for _ in range(n)]`.
+- No row and column for "nothing yet". An empty text or an amount of 0 needs a cell too.
+- Filling a cell before those it reads. When the order is hard to see, write the recursion and put
+  `@cache` on it: it finds an order by itself.
