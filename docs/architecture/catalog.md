@@ -91,16 +91,33 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
   a `wiki:<slug>` link to no page (in a page, or in a problem's `problem.md`, `hints.md` or
   `solution.md`) stays in the Markdown as written. Both are diagnostics, and nothing else: the page
   and the problem are listed all the same.
-- **`Catalog::wiki(&store, text)`** is the index: each page's slug, pack, title and topics, ordered
-  by title ignoring case, then slug. `text` filters by the same rules as the problem search's `text`
-  ([below](#search)); a property test holds the two to the same answers.
+- **`Catalog::wiki(&store, text)`** is the index: each page's slug, pack, title, topics and, on an
+  [overview](content.md#wiki-pages), its topic in one line. `text` filters by the same rules as the
+  problem search's `text` ([below](#search)), over the page's topic and title together, so a topic's
+  name finds all its pages; a property test holds the two to the same answers.
+- **The index's order** is the order to read the pages in, and the same in the app, the API, the CLI
+  and MCP. It is worked out after every pack has loaded, so it does not matter which pack has what:
+  1. the pages about no topic;
+  2. the topics of the [roadmaps](#roadmaps), in the order the roadmaps are listed, a topic counting
+     in the first that has it. A roadmap's topics come in its file's order, but each after those it
+     builds on (`Roadmap::reading_order`), so Graphs is before Advanced Graphs whichever the file
+     lists first. This is one line through the graph, where `Catalog::roadmap` gives it by layer;
+  3. the topics in no roadmap, by name ignoring case. Without any roadmap that is all of them.
+
+  Within a topic, its overview, then the other pages that belong to it: pack by pack in load order, and in a pack by `order`, those without one after, then by
+  title ignoring case and slug. A pack's `order` so never moves a page in among another pack's.
+- **A topic has one overview**: the first pack's, then the first slug's. Another is a diagnostic and
+  is listed as an ordinary page without an `order`. A topic may have none (a pack made for 0.2.0).
 - **`Catalog::wiki_page(&store, slug)`** is one page: those, its Markdown, the problems it names
   with the user's progress (in the order written) and its backlinks, the other pages that link to
-  it. It reads the page's file at the time of the call, as `get` does a problem's; a page that no
-  longer loads is `CatalogError::UnloadablePage`. The problems and backlinks follow the last load.
+  it, and `previous` and `next`, its neighbours among the pages of the topic it belongs to (or
+  among those about no topic). It reads the page's file at the time of the call, as `get` does a problem's; a page that no
+  longer loads is `CatalogError::UnloadablePage`. The problems, the backlinks, the
+  neighbours and which page is the overview follow the last load.
 - **A problem's `wiki`** (in `ProblemDetail`) is the pages whose `topics` include one of the
-  problem's, named exactly, or whose `problems` name it: those of its [main
-  topic](content.md#topics) first, then the others, each group in the index's order.
+  problem's, named exactly, or whose `problems` name it: those that belong to its [main
+  topic](content.md#topics) first, starting with the overview, then those that explain it too, then
+  the others, each group in the index's order.
 
 ### Roadmaps
 

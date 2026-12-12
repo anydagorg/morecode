@@ -1,6 +1,7 @@
 +++
 title = "Stack"
 topics = ["Stack"]
+overview = "Last on, first off"
 problems = [
   "valid-parentheses",
   "min-stack",

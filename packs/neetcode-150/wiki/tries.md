@@ -1,6 +1,7 @@
 +++
 title = "Tries"
 topics = ["Tries"]
+overview = "Words share their beginning"
 problems = [
   "implement-trie-prefix-tree",
   "design-add-and-search-words-data-structure",

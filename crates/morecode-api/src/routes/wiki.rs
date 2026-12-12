@@ -18,8 +18,10 @@ pub(crate) struct WikiPageSummary {
     slug: String,
     pack: String,
     title: String,
-    /// The topics the page explains.
+    /// The topics the page explains, the one it belongs to first. Empty for a page about none.
     topics: Vec<String>,
+    /// On the overview of the topic it belongs to, that topic in one line; null on any other page.
+    overview: Option<String>,
 }
 
 impl From<WikiSummary> for WikiPageSummary {
@@ -29,6 +31,7 @@ impl From<WikiSummary> for WikiPageSummary {
             pack: of.pack,
             title: of.title,
             topics: of.topics,
+            overview: of.overview,
         }
     }
 }
@@ -45,6 +48,10 @@ pub(crate) struct WikiPage {
     problems: Vec<ProblemSummary>,
     /// The other pages that link to this one.
     backlinks: Vec<WikiPageSummary>,
+    /// The page before this one in the topic it belongs to.
+    previous: Option<WikiPageSummary>,
+    /// The page after this one in the topic it belongs to.
+    next: Option<WikiPageSummary>,
     /// The pack images the page shows, each a `data:` URL, by the path as the Markdown writes it.
     images: BTreeMap<String, String>,
 }
@@ -56,6 +63,8 @@ impl From<WikiDetail> for WikiPage {
             markdown: of.markdown,
             problems: of.problems.into_iter().map(Into::into).collect(),
             backlinks: of.backlinks.into_iter().map(Into::into).collect(),
+            previous: of.previous.map(Into::into),
+            next: of.next.map(Into::into),
             images: data_urls(of.images),
         }
     }
@@ -65,7 +74,7 @@ impl From<WikiDetail> for WikiPage {
 #[into_params(parameter_in = Query)]
 #[serde(default, deny_unknown_fields)]
 pub(crate) struct WikiSearch {
-    /// Words of the title, or part of the slug.
+    /// Words of the topic and the title, or part of the slug.
     text: Option<String>,
 }
 
@@ -73,7 +82,7 @@ pub(crate) struct WikiSearch {
     get, path = "/api/wiki", operation_id = "listWikiPages", tag = "wiki",
     summary = "List and search the wiki pages",
     params(WikiSearch),
-    responses((status = 200, description = "The pages, by title", body = Vec<WikiPageSummary>), Failures),
+    responses((status = 200, description = "The pages about no topic, then topic by topic in the roadmaps' order, each topic's overview first", body = Vec<WikiPageSummary>), Failures),
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,

@@ -119,6 +119,10 @@ pub struct WikiDetail {
     pub problems: Vec<ProblemSummary>,
     /// The other pages that link to this one.
     pub backlinks: Vec<WikiSummary>,
+    /// The page before this one in the topic it belongs to.
+    pub previous: Option<WikiSummary>,
+    /// The page after this one in the topic it belongs to.
+    pub next: Option<WikiSummary>,
     /// The pack images the page shows, by the path as written there.
     pub images: BTreeMap<String, pack::Image>,
 }
@@ -372,7 +376,8 @@ impl Catalog {
                 links: &pack.links,
             })
             .collect();
-        let (wiki, found) = wiki::Wiki::gather(&sources, &slugs);
+        let topic_order: Vec<&str> = roadmaps.iter().flat_map(roadmap::Listed::topics).collect();
+        let (wiki, found) = wiki::Wiki::gather(&sources, &slugs, &topic_order);
         diagnostics.extend(found);
         // Pack by pack, as they were loaded; what is not about one pack comes first.
         diagnostics.sort_by_key(|found| packs.iter().position(|pack| pack.dir == found.pack_dir));
@@ -463,8 +468,9 @@ impl Catalog {
         Ok(store.search_problems(query, within.as_deref())?)
     }
 
-    /// The wiki pages whose name passes `text`, by the rules of [`SearchQuery::text`], in the
-    /// order of their titles.
+    /// The wiki pages whose topic and title pass `text`, by the rules of [`SearchQuery::text`]:
+    /// those about no topic, then topic by topic in the roadmaps' order, each topic's overview
+    /// first.
     pub fn wiki(&self, store: &Store, text: Option<&str>) -> Result<Vec<WikiSummary>, StoreError> {
         store.search_wiki(text)
     }
@@ -495,12 +501,15 @@ impl Catalog {
             &listed.dir.join(pack::WIKI_DIR),
             std::iter::once(&page.body),
         );
+        let (previous, next) = self.wiki.beside(slug);
         Ok(Some(WikiDetail {
             summary: WikiSummary {
                 slug: page.slug,
                 pack: listed.summary.pack.clone(),
                 title: page.title,
                 topics: page.topics,
+                // Which page is the overview follows the last load, as its place does.
+                overview: page.overview.filter(|_| listed.summary.overview.is_some()),
             },
             markdown: page.body,
             problems: page
@@ -509,6 +518,8 @@ impl Catalog {
                 .filter_map(|slug| found.remove(slug))
                 .collect(),
             backlinks: self.wiki.linking_to(slug),
+            previous,
+            next,
             images,
         }))
     }

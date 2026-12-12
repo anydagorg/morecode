@@ -81,15 +81,15 @@ pinned commit).
 
 #### Its wiki
 
-`packs/neetcode-150/wiki/` has one [page](#wiki-pages) for each of the roadmap's 18 topics, and two
-general ones, `big-o` and `python-for-interviews`, with no topics. A topic page says what the
-pattern is, the signals that call for it, a Python template, its cost and the common mistakes. Its
-`problems` are the bundled problems whose main topic it is (the starter pack's included) from
-easiest to hardest, so a new problem of a topic is added to that list by hand. The pages are written
-in our own words.
+`packs/neetcode-150/wiki/` has one [page](#wiki-pages) for each of the roadmap's 18 topics, its
+overview, and two general ones, `big-o` and `python-for-interviews`, with no topics. An overview says
+what the pattern is, the signals that call for it, a Python template, its cost and the common
+mistakes. Its `problems` are the bundled problems whose main topic it is (the starter pack's
+included) from easiest to hardest, so a new problem of a topic is added to that list by hand. The
+pages are written in our own words.
 
 `crates/morecode-judge/tests/content_packs.rs` compiles every fenced `python` block with the bundled
-Python, and checks that each topic of the roadmap has one page, that each page's problems are in order of
+Python, and checks that each topic of the roadmap has one overview, that each page's problems are in order of
 difficulty and that a link to a `#section` names a heading. Compiling does not run a template.
 
 ### A problem, step by step
@@ -662,8 +662,9 @@ TOML front matter between two `+++` lines, then Markdown:
 
 ```markdown
 +++
-title = "Two pointers"
+title = "From both ends"
 topics = ["Two Pointers"]    # the topics it explains, named exactly as problems name them
+order = 1                    # optional: its place in its topic
 problems = ["two-sum"]       # optional: problems it walks through, by slug
 +++
 
@@ -671,7 +672,25 @@ Walk a sorted list from both ends. On an unsorted one, a [hash map](wiki:hash-ma
 same work without sorting.
 ```
 
+A topic's first page is its overview, and says the topic in one line instead of an `order`:
+
+```toml
+title = "Two pointers"
+topics = ["Two Pointers"]
+overview = "Both ends close in"
+```
+
 - `title` and `topics` are required; `topics` may be empty. Unknown keys are errors.
+- **A page belongs to the first of its `topics`**, as a problem does to its [main topic](#topics): it
+  is listed there once, and is [related reading](catalog.md#the-wiki) for the others too. A page with
+  none is listed under "Basics", before every topic.
+- **`overview`** is not empty, on one line, needs a topic and has no `order` beside it. The wiki's
+  home shows the line.
+- **`order`** is a whole number from 0, the lowest first. It places the page among those its own pack
+  has in the topic; two may share one, and a page without any comes after those that have one, by
+  title. Neither key is needed: a page of a pack made before they existed (0.2.0) loads as it is.
+- The order of the topics is a [roadmap](#roadmaps)'s to say, not a page's; how the pages of several
+  packs come together is in [catalog.md](catalog.md#the-wiki).
 - The Markdown is not empty and has no level-1 heading (the title is shown above it).
 - **A link to another page is `[text](wiki:<slug>)`**, with an optional `#section` after the slug.
   The same form works in a problem's `problem.md`, `hints.md` and `solution.md`. A link shown inside
@@ -681,7 +700,9 @@ same work without sorting.
 - Whether the problems and pages named exist is not checked by `pack::validate`, because they may be
   in another pack: the [catalog](catalog.md#the-wiki) reports those once every pack has loaded.
 
-The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/).
+The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/) with
+neither key; the [`wiki-topics`](../../crates/morecode-judge/tests/fixtures/wiki-topics/wiki/) fixture
+has a topic with an overview and two pages.
 
 ### `sets/<id>.toml`
 
@@ -784,7 +805,7 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
 | `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
-| `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers` |
+| `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers`, `reading_order` |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |

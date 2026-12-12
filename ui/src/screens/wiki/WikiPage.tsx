@@ -5,19 +5,22 @@ import { ApiError, type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { EmptyState, ErrorState, Loading } from "../../shell/states";
 import { useLoad } from "../../shell/useLoad";
-import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES, STATUSES } from "../problems/filters";
 import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { Markdown } from "../workspace/Markdown";
+import { Beside } from "./Beside";
 import { findSection, wikiPath } from "./links";
+import { TopicMark } from "./TopicMark";
+import { topicName, topicOf } from "./topics";
 
 type Page = Schemas["WikiPage"];
 
 /**
- * The way back to the list, which a narrow window does not show beside the page, and Back, which
- * the desktop app has no other button for: it returns to the problem a link was followed from.
+ * The page's topic (a `Topic`'s `id`), once it is known; the way back to the list, which a narrow
+ * window does not show beside the page; and Back, which the desktop app has no other button for: it
+ * returns to the problem a link was followed from.
  */
-function PageNav() {
+function PageNav({ topic }: { topic: string | undefined }) {
   const navigate = useNavigate();
   const first = useLocation().key === "default";
   return (
@@ -27,6 +30,12 @@ function PageNav() {
           <ArrowLeft aria-hidden="true" />
           Back
         </button>
+      )}
+      {topic !== undefined && (
+        <>
+          <TopicMark topic={topic} size={18} />
+          <span>{topicName(topic)}</span>
+        </>
       )}
       <Link className="mc-wiki-all" to="/wiki">
         All pages
@@ -116,27 +125,20 @@ export function WikiPage({ slug }: { slug: string }) {
     const page = result.data;
     return (
       <>
-        <h1 className="mc-ws-title">{page.title}</h1>
-        <p className="mc-ws-pills">
-          {page.topics.map((topic) => (
-            <span key={topic} className="mc-pill">
-              <TopicIcon topic={topic} size={15} />
-              {topic}
-            </span>
-          ))}
-        </p>
+        <h1 className="mc-wiki-title">{page.title}</h1>
         <div ref={body}>
           <Markdown text={page.markdown} images={page.images} />
         </div>
         <Problems problems={page.problems} />
         <Backlinks pages={page.backlinks} />
+        <Beside page={page} />
       </>
     );
   };
 
   return (
     <article className="mc-wiki-page">
-      <PageNav />
+      <PageNav topic={result.status === "ready" ? topicOf(result.data) : undefined} />
       {content()}
     </article>
   );
