@@ -30,7 +30,7 @@ fn searching_1000_problems_takes_under_5_ms() {
                 WORDS[(i / 7) % WORDS.len()]
             ),
             difficulty: Difficulty::ALL[i % 3],
-            topics: vec![TOPICS[i % 4].into(), TOPICS[(i / 3) % 4].into()],
+            topics: vec![TOPICS[i % 4].into(), TOPICS[(i + 1 + i / 4 % 3) % 4].into()],
         })
         .collect();
     write_pack(&world.user(), "bulk", &specs);

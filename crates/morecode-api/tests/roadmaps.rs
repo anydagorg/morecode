@@ -61,6 +61,40 @@ async fn roadmaps_are_listed_and_read_and_an_unknown_one_is_404() {
 }
 
 #[tokio::test]
+async fn a_problem_of_two_topics_is_found_under_both_and_counted_once() {
+    let Some(server) = with_the_neetcode_roadmap() else {
+        return;
+    };
+    let new = json!({"slug": "two-ways", "topics": ["Trees", "Arrays & Hashing"]});
+    let answer = server.post("/api/problems", new).await;
+    assert_eq!(answer.status, StatusCode::CREATED, "{}", answer.text);
+
+    // The file's order, in the list and on the page.
+    let order = json!(["Trees", "Arrays & Hashing"]);
+    for topic in ["Trees", "Arrays%20%26%20Hashing"] {
+        let path = format!("/api/problems?text=two-ways&topic={topic}");
+        let found = server.read(&path).await;
+        assert_eq!(found.as_array().unwrap().len(), 1, "{topic}");
+        assert_eq!(found[0]["topics"], order);
+    }
+    assert_eq!(server.read("/api/problems/two-ways").await["topics"], order);
+
+    let roadmap = server.read("/api/roadmaps/neetcode").await;
+    let under: Vec<&Value> = roadmap["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|t| {
+            let problems = t["problems"].as_array().unwrap();
+            problems.iter().any(|p| p["slug"] == "two-ways")
+        })
+        .map(|t| &t["name"])
+        .collect();
+    assert_eq!(under, ["Trees"]);
+    assert_eq!(topic(&roadmap, "Arrays & Hashing")["total"], 3);
+}
+
+#[tokio::test]
 async fn an_accepted_submission_counts_for_its_topic() {
     let Some(server) = with_the_neetcode_roadmap() else {
         return;

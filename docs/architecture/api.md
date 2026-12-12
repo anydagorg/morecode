@@ -79,7 +79,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/problems`: repeat `difficulty`, `topic` or `status` to allow any of several. Status is
   `todo` (not started), `attempted` or `solved`. `set=<id>` keeps a [set's](catalog.md#sets)
   problems, in its order unless `sort` says otherwise; `sort=set` without `set` is 400
-  `invalid_query`.
+  `invalid_query`. `topic` finds a problem under any of its `topics`, whose first is the
+  [main one](content.md#topics).
 - `/api/sets`: `GET` lists the sets with their counts, `POST` `{title, description?}` makes one of
   your own (201). `GET`, `PATCH` `{title?, description?}` and `DELETE` (204) on `/api/sets/{id}`;
   `PUT`, `PATCH` `{position}` (from 0) and `DELETE` on `/api/sets/{id}/problems/{slug}` add, move
@@ -90,12 +91,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
   `morecode://` alike, behind the token, with nothing more to fetch.
 - `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
-  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and
-  `problems`, and `edges` as `{from, to}` topic names, `from` the prerequisite. An id no pack has is
-  404 `unknown_roadmap`.
+  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and `problems`
+  (those whose main topic it is), and `edges` as `{from, to}` topic names, `from` the prerequisite.
+  An id no pack has is 404 `unknown_roadmap`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
-  those that name it.
+  those that name it, the main topic's first.
 - `GET /api/wiki` (with `text`, a title filter) and `GET /api/wiki/{slug}`: the index, and one page
   with its `markdown`, `problems` (each as the list gives it, status included), `backlinks` and
   `images` (as a problem's). A

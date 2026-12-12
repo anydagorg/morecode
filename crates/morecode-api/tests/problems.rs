@@ -172,6 +172,11 @@ async fn a_new_problem_comes_from_a_template_and_is_listed_at_once() {
             StatusCode::UNPROCESSABLE_ENTITY,
             "invalid_problem",
         ),
+        (
+            json!({"slug": "twice", "topics": ["Math", "Math"]}),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_problem",
+        ),
     ] {
         let answer = server.post("/api/problems", body.clone()).await;
         assert_eq!(answer.status, status, "{body}: {}", answer.text);
