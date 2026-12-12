@@ -230,3 +230,46 @@ test("the full Wiki screen pauses the timer and the way back resumes from there"
   await act(async () => void router.navigate("/problems/two-sum"));
   await until(() => expect(timer()).toBe("00:00"));
 });
+
+test("a result seen again after the Wiki does not stop a timer started since", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  const { router } = await open();
+  await write(SOLUTION);
+  await click(button("Start the timer"));
+  await pass(90_000);
+  await click(button("Submit"));
+  await until(() => expect(button("Start again")).toBeTruthy());
+
+  await click(button("Start again"));
+  await pass(5_250);
+  await act(async () => void router.navigate("/wiki/two-pointers"));
+  await until(() => expect(screen.getByText("Timer paused at 00:05.")).toBeTruthy());
+  await click(button(`Back to ${LONGEST}`));
+  await until(() => expect(document.querySelector(".cm-editor")).not.toBeNull());
+  expect(screen.getByRole("region", { name: "Console" }).textContent).toContain("Solved in 01:30");
+  expect(timer()).toBe("00:05");
+  expect(button("Start the timer")).toBeTruthy();
+});
+
+test("the minutes can be emptied and typed again", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: false });
+  await open();
+  await click(button("Timer options"));
+  await click(button("Countdown"));
+  const field = screen.getByRole<HTMLInputElement>("spinbutton", { name: "Countdown minutes" });
+  const type = (value: string) =>
+    act(async () => void fireEvent.change(field, { target: { value } }));
+  await type("");
+  expect(field.value).toBe("");
+  await type("3");
+  await type("30");
+  expect(button("Start from 30:00")).toBeTruthy();
+
+  // Left empty, or over the most, it shows what the timer has.
+  await type("");
+  await act(async () => void fireEvent.blur(field));
+  expect(field.value).toBe("30");
+  await type("900");
+  await act(async () => void fireEvent.blur(field));
+  expect(field.value).toBe("600");
+});

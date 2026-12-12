@@ -1022,7 +1022,18 @@ fn the_wiki_is_listed_searched_and_read() {
             "\n\nLinked from\n  hash-map-lookup  Hash map lookup",
         ],
     );
+    // Captions take the place of what a terminal cannot draw; `--json` has the data itself.
+    contains(
+        &shown,
+        &[
+            "in abcbad** (an animation, 12 steps)\n\n1. Start with an empty window.",
+            "\n12. The longest stretch without a repeat is `cbad`, 4 letters.",
+            "shrinks** (a drawing)\n\nA fixed window keeps",
+        ],
+    );
+    assert!(!shown.contains(".json"), "{shown}");
     let page = home.json(&["wiki", "two-pointers"]);
+    assert!(page["visuals"]["visuals/longest-window.json"]["visual"]["steps"].is_array());
     assert_eq!(page["problems"][0]["status"], "todo");
     assert_eq!(page["backlinks"][0]["slug"], "hash-map-lookup");
     contains(

@@ -58,19 +58,27 @@ pub fn image_references(markdown: &str) -> BTreeSet<String> {
 /// why it cannot be shown.
 pub fn read_image(dir: &Path, reference: &str) -> Result<Image, String> {
     let (path, media_type) = locate_image(dir, reference)?;
-    let mut bytes = Vec::new();
-    // Bounded again here: the file may have grown since it was looked at.
-    fs::File::open(path)
-        .and_then(|file| file.take(MAX_IMAGE_BYTES + 1).read_to_end(&mut bytes))
-        .map_err(|e| format!("cannot read: {e}"))?;
-    if bytes.len() as u64 > MAX_IMAGE_BYTES {
-        return Err(too_big());
-    }
+    let bytes = read_bounded(&path, MAX_IMAGE_BYTES)?;
     Ok(Image { media_type, bytes })
 }
 
 /// The file `reference` names and its media type, without reading it.
 pub(super) fn locate_image(dir: &Path, reference: &str) -> Result<(PathBuf, &'static str), String> {
+    let relative = plain_path(reference)?;
+    let extension = Path::new(relative)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default();
+    let media_type = TYPES
+        .iter()
+        .find(|(known, _)| extension.eq_ignore_ascii_case(known))
+        .map(|&(_, media_type)| media_type)
+        .ok_or_else(|| "is not a png, jpg, jpeg, gif, webp or svg file".to_owned())?;
+    Ok((regular_file(dir, relative, MAX_IMAGE_BYTES)?, media_type))
+}
+
+/// The path of a pack's file as Markdown writes it, without a leading `./`.
+pub(super) fn plain_path(reference: &str) -> Result<&str, String> {
     let relative = reference.strip_prefix("./").unwrap_or(reference);
     if relative.starts_with('/') || relative.split('/').any(|part| part == "..") {
         return Err("leaves its directory".to_owned());
@@ -84,23 +92,19 @@ pub(super) fn locate_image(dir: &Path, reference: &str) -> Result<(PathBuf, &'st
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
     });
-    if !plain {
-        return Err(
+    if plain {
+        Ok(relative)
+    } else {
+        Err(
             "is not a relative path of letters, digits, `-`, `_` and `.` (no part starting with \
              a dot)"
                 .to_owned(),
-        );
+        )
     }
-    let extension = Path::new(relative)
-        .extension()
-        .and_then(|e| e.to_str())
-        .unwrap_or_default();
-    let media_type = TYPES
-        .iter()
-        .find(|(known, _)| extension.eq_ignore_ascii_case(known))
-        .map(|&(_, media_type)| media_type)
-        .ok_or_else(|| "is not a png, jpg, jpeg, gif, webp or svg file".to_owned())?;
+}
 
+/// The file at `relative` in `dir`, when it is a regular file inside `dir` of at most `most` bytes.
+pub(super) fn regular_file(dir: &Path, relative: &str, most: u64) -> Result<PathBuf, String> {
     let resolve = |path: &Path| {
         path.canonicalize().map_err(|e| match e.kind() {
             io::ErrorKind::NotFound => "missing".to_owned(),
@@ -117,10 +121,22 @@ pub(super) fn locate_image(dir: &Path, reference: &str) -> Result<(PathBuf, &'st
     if !meta.is_file() {
         return Err("is not a file".to_owned());
     }
-    if meta.len() > MAX_IMAGE_BYTES {
-        return Err(too_big());
+    if meta.len() > most {
+        return Err(too_big(most));
     }
-    Ok((path, media_type))
+    Ok(path)
+}
+
+/// The bytes of a file [`regular_file`] found, bounded again here: it may have grown since.
+pub(super) fn read_bounded(path: &Path, most: u64) -> Result<Vec<u8>, String> {
+    let mut bytes = Vec::new();
+    fs::File::open(path)
+        .and_then(|file| file.take(most + 1).read_to_end(&mut bytes))
+        .map_err(|e| format!("cannot read: {e}"))?;
+    if bytes.len() as u64 > most {
+        return Err(too_big(most));
+    }
+    Ok(bytes)
 }
 
 /// Whether `name` ends as an image's does.
@@ -133,6 +149,6 @@ pub(super) fn is_image_name(name: &str) -> bool {
     })
 }
 
-fn too_big() -> String {
-    format!("is over the {MAX_IMAGE_BYTES} byte (1 MiB) limit for an image")
+fn too_big(most: u64) -> String {
+    format!("is over the {most} byte ({} KiB) limit", most >> 10)
 }

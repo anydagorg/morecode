@@ -6,3 +6,9 @@ problems = ["two-sum"]
 
 Walk a sorted list from both ends. On an unsorted one, a [hash map](wiki:hash-map-lookup) does the
 same work without sorting.
+
+## Two pointers going the same way
+
+![Finding the longest stretch with no repeated letter in abcbad](visuals/longest-window.json)
+
+![A window of fixed width, and one that grows and shrinks](visuals/two-windows.json)

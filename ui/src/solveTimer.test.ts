@@ -179,6 +179,18 @@ test("leaving resets, another problem starts afresh, but the Wiki pauses and com
   expect(shownSeconds(state)).toBe(0);
 });
 
+test("a countdown at zero is still at zero after the Wiki", () => {
+  // It ends a moment before the Wiki opens, and no tick saw it.
+  let state = visit(start(countdown(15), 0), WIKI, 15 * 60_000 + 100);
+  expect(state.phase).toBe("zero");
+  expect(state.pausedFrom).toBe("a");
+  state = visit(state, A, 2_000_000);
+  expect(state.phase).toBe("zero");
+  expect(state.pausedFrom).toBeNull();
+  expect(submitSeconds(state, 2_000_000)).toBe(900);
+  expect(visit(visit(state, WIKI, 0), B, 0).phase).toBe("idle");
+});
+
 test("the store moves on with an injected clock", () => {
   let now = 0;
   const timer = new SolveTimer(() => now);

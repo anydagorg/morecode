@@ -12,10 +12,13 @@ import { Console, type ConsoleView } from "./Console";
 import { customCases } from "./customCases";
 import { toDiagnostics } from "./diagnostics";
 import { draftSaver } from "./drafts";
-import { busy, type RunKind, runSession } from "./runs";
+import { busy, type RunKind, runSession, type Solve } from "./runs";
 import { Timer, TimerNotice } from "./Timer";
 
 type Problem = Schemas["ProblemDetail"];
+
+/** The Accepted Submits that have stopped the timer. */
+const stopped = new WeakSet<Solve>();
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -121,12 +124,15 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
   );
 
   // An Accepted Submit stops the timer at the time it was pressed, even if the judge took longer.
+  // Once: its result is still here after a visit to the Wiki, when a new timer may be held.
   const accepted =
     run?.phase === "finished" && run.kind === "submit" && run.finished?.verdict === "accepted";
-  const solvedSeconds = run?.solve?.seconds;
+  const solve = run?.solve;
   useEffect(() => {
-    if (accepted && solvedSeconds) timer.accept(problem.slug, solvedSeconds);
-  }, [accepted, problem.slug, solvedSeconds, timer]);
+    if (!accepted || !solve || stopped.has(solve)) return;
+    stopped.add(solve);
+    timer.accept(problem.slug, solve.seconds);
+  }, [accepted, problem.slug, solve, timer]);
 
   // Ctrl/Cmd+Enter runs, with Shift it submits. Caught before the editor, which would add a line.
   useEffect(() => {

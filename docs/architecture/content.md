@@ -185,6 +185,7 @@ and a test keeps it valid.
     tests/001.json, 002.json…  one case per file
     tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
   wiki/<slug>.md               optional: notes linked from problems and topics
+  wiki/visuals/<name>.json     optional: the animations and drawings they show (see Visuals)
   sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
   roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
 ```
@@ -657,8 +658,8 @@ class Solution:
 ### Wiki pages
 
 `wiki/<slug>.md` is a page of notes: what a pattern is, when to reach for it, a template, the traps.
-The directory is optional and holds only such files; the file's name is the page's slug. A page is
-TOML front matter between two `+++` lines, then Markdown:
+The directory is optional and holds only such files and what they show; the file's name is the page's
+slug. A page is TOML front matter between two `+++` lines, then Markdown:
 
 ```markdown
 +++
@@ -696,13 +697,113 @@ overview = "Both ends close in"
   The same form works in a problem's `problem.md`, `hints.md` and `solution.md`. A link shown inside
   code is not a link.
 - A page shows [images](#images) as a problem does, by their path from `wiki/`: `wiki/` or one below
-  it holds them.
+  it holds them. A page alone can also show [visuals](#visuals).
 - Whether the problems and pages named exist is not checked by `pack::validate`, because they may be
   in another pack: the [catalog](catalog.md#the-wiki) reports those once every pack has loaded.
 
 The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/) with
 neither key; the [`wiki-topics`](../../crates/morecode-judge/tests/fixtures/wiki-topics/wiki/) fixture
 has a topic with an overview and two pages.
+
+### Visuals
+
+A wiki page can show an animation of an algorithm, stepped through beside its code, or a still
+drawing. A visual is a JSON file of the pack, shown as an image is, by its path from `wiki/`:
+
+```markdown
+![Adding up 3, 1 and 2](visuals/total.json)
+```
+
+The image is a paragraph of its own, and its text says what the visual shows. The file is **data:
+there is no code in it that a pack could run**. An animation has `code` and `steps`; a drawing has a
+`caption` and one to three `columns` of `pictures`, each column with an optional `title`:
+
+```json
+{
+  "code": "def total(nums):\n    best = 0\n    for i, x in enumerate(nums):\n        best += x\n    return best",
+  "steps": [
+    {"say": "Nothing is added up yet.", "lines": [2], "facts": [{"name": "best", "value": "0"}],
+     "picture": {"kind": "array", "cells": ["3", "1", "2"]}},
+    {"say": "Add `3`.", "lines": [3, 4], "facts": [{"name": "best", "value": "3"}],
+     "picture": {"kind": "array", "cells": ["3", "1", "2"], "marks": {"0": "now"}}}
+  ]
+}
+```
+
+- **Each step holds its whole picture**, not what changed since the one before, so any step can be
+  drawn without the others.
+- `say` is the step's caption and must say in words what the colours show; `` `code` `` in it is set
+  as code. `lines` are the lines of `code` the step is about, from 1. `facts`, optional, are up to
+  four values written under the picture.
+- **`marks`** gives a thing one of four states, the same in every kind: `now` (worked on now) and
+  `open` (begun, or waiting) in the accent, `done` (finished, or the answer) in green, `bad` (what
+  breaks the rule) in red.
+- Columns are side by side on a wide page and one under the other on a narrow one, so a caption
+  names a column by its title, never as "left" or "right".
+
+| `kind` | Is | Its data |
+|---|---|---|
+| `array` | cells with a window and pointers | `cells`; `window` `{first, last, broken}`, both ends included; `pointers`, name to index; `marks` by index |
+| `row` | a table of one row | `cells` (`null`: not filled in yet) over `names`; `top` and `below` say what each is; `arrows`; `marks` by index |
+| `table` | a table of two sides | `rows` and `cols`, the names, `""` for a base case; `cells` by row; `arrows`; `marks` by `"row,column"` |
+| `graph` | a tree or a graph | `nodes` `{id, text, x, y}`, with `y` the row from the top; `edges` `{from, to}`; `directed`; `labels` and `marks` by node id or `"from-to"`; `calls`, those that wait, the first one first |
+
+An arrow is `{from, to, label, mark}`, between keys of `marks`; `label` and `mark` are optional, and
+only a `row`'s have a label. What is empty may be left out. An unknown key or kind is an error.
+
+**Limits**, so that a visual reads well and fits a page 320 px wide: a file of 256 KiB
+(`MAX_VISUAL_BYTES`); 2 to 60 steps; 30 lines of code, 80 characters wide; captions of 240
+characters; 16 cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x` from 0 to 7 and `y`
+from 0 to 5; 8 waiting calls. Texts in cells and nodes are short: the things in a row × (the longest
+text + 1) is at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row
+are at least 1 apart, and an edge does not run over a node. Every step has the shape of the first:
+the same number of cells, the same names, the same nodes and edges.
+
+#### Recording a visual
+
+Nobody writes that JSON by hand. `content/<pack>/wiki/<name>.py` is the algorithm itself, in Python,
+with `show(...)` where a step is, and `scripts/content/build_visuals.py` runs it and writes
+`wiki/visuals/<name>.json`:
+
+```python
+"""A sum, one number at a time."""
+
+from visuals import array, play, show
+
+
+def total(nums):
+    best = 0
+    show("Nothing is added up yet.", array(nums), best=best)
+    for i, x in enumerate(nums):
+        best += x
+        show(f"Add `{x}`.", array(nums, now=i), best=best)
+    return best
+
+
+play(total, [3, 1, 2])
+```
+
+```sh
+runtime/python/bin/python3 -I -B scripts/content/build_visuals.py <pack> [name…]
+cargo run -p morecode -- pack check <the pack's directory>
+```
+
+- The picture and the caption are made from the variables of the run, and the lines marked are those
+  that ran since the step before, so neither can disagree with the code. `at="best +="` marks the
+  line with that text instead; it must run before the next step.
+- The code shown is the function without its `show(...)` calls and without the lines that end with
+  `# hide`, such as one that only prepares a caption. The recorder runs what is left by itself and
+  fails if it gives another answer.
+- `array`, `row` and `table` take the algorithm's own lists. `tree([3, 9, 20, None, None, 15, 7])`
+  and `graph({"a": (0, 0), "b": (1, 0)}, [("a", "b")])` are drawn with `.draw(now=…, done=…)`; a tree
+  lays itself out. `waiting()` gives the calls that have not returned. `still(caption,
+  column(…), …)` is a drawing. Each is documented in
+  [`visuals.py`](../../scripts/content/visuals.py).
+- The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of
+  each kind.
+- `--check`, part of `scripts/checks.sh`, fails when a file is not what its source gives now.
+
+A pack made elsewhere may write the files any way it likes; the app reads only the data.
 
 ### `sets/<id>.toml`
 
@@ -769,7 +870,8 @@ allowed.
 path; each `Diagnostic` has a `path` relative to the pack and a one-line `reason`. Within a case
 file, each argument and `expected` that does not match its type is a finding of its own, at the
 first place in that value where it goes wrong. An image that is missing, too large, of another type
-or outside the problem's directory is a finding of the Markdown file that names it:
+or outside the problem's directory is a finding of the Markdown file that names it, and so is a
+[visual](#visuals), with the step and the value that is wrong:
 
 ```
 pack.toml: name `example` differs from the pack's directory name `other`
@@ -778,6 +880,7 @@ problems/two-sum/problem.md: image `tree.png`: missing
 problems/two-sum/meta.toml: line 13, column 29: unknown type `integer` (expected int, float, bool, str, ListNode, TreeNode, CyclicListNode, RandomListNode, GraphNode, list[T] or TreeNode in <param>)
 problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums, target)
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
+wiki/two-pointers.md: visual `visuals/total.json`: step 3: lines has 12; the code has lines 1 to 9
 ```
 
 `pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
@@ -785,7 +888,8 @@ hints split and cases read in canonical form, the wiki pages, the sets and the r
 list of diagnostics.
 
 `pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
-the diagnostics of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be
+the diagnostics of what it left out (a page whose visual is wrong stays, and says so where the visual
+would be); it fails only when `pack.toml` is wrong or `problems/` cannot be
 read, which leaves no pack.
 `pack::load_index(dir)` is the same, reading of each problem only `meta.toml`, `problem.md`,
 `hints.md` and `solution.md` (`INDEX_FILES`) and checking only those, not their images, so its time
@@ -811,4 +915,5 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 | `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
+| `Visual`, `Picture` and their parts, `read_visual`, `visual_references`, `replace_visuals`, `MAX_VISUAL_BYTES` | the [visuals](#visuals) of a page: one parsed and checked, those a page shows, and the page with words in their place |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

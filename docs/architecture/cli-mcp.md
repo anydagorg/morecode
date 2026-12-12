@@ -64,7 +64,8 @@ their answers into text. `--help` on any command lists its arguments.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
   prints the page's Markdown, then its problems, the pages that link to it, and the previous and
   next page of its topic. `wiki` lists the pages [in the order to read them](catalog.md#the-wiki),
-  an overview with its topic in one line.
+  an overview with its topic in one line. The captions of a [visual](content.md#visuals) take its
+  place, numbered by step; `--json` has its data.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
   `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
   `show` prints; `problems --topic` finds it under any.
@@ -207,7 +208,8 @@ another.
   length in between; so do `finished`'s `error`, `stdout` and `stderr`. Code is never cut.
 - `get_problem` leaves out the hints and the solution article unless asked, so an agent can coach
   without spoiling. It always leaves out `images`: base64 an agent cannot look at, whose
-  alternative text is in the Markdown.
+  alternative text is in the Markdown. So does `get_wiki_page`, which has the captions of each
+  [visual](content.md#visuals) in its place in the Markdown, not its drawing data.
 - `get_progress` lists only the problems started or starred; the counts cover all.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.

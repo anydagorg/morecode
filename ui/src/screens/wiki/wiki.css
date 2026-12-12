@@ -286,8 +286,14 @@
 /* Narrow, the list and a page take turns. */
 @media (max-width: 759px) {
   .mc-wiki {
-    display: block;
+    display: flex;
+    flex-direction: column;
     height: auto;
+  }
+
+  /* The paused timer is above the list too. */
+  .mc-wiki-main {
+    order: -1;
   }
 
   .mc-wiki-index {

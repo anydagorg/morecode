@@ -1,24 +1,55 @@
 /*
  * A pack's Markdown. Raw HTML in it is not rendered. Nothing is fetched: an image shows when it is
  * in the text itself (`data:`) or is one of the pack's, which come with the text as `images`. A
- * `wiki:` link opens that page in the app, and a web link opens outside it.
+ * `wiki:` link opens that page in the app, and a web link opens outside it. An image of a wiki page
+ * that is one of its `visuals` is drawn where it stands.
  */
 import { memo, useMemo } from "react";
-import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown";
-import { Link } from "react-router";
+import ReactMarkdown, {
+  type Components,
+  defaultUrlTransform,
+  type ExtraProps,
+} from "react-markdown";
 import remarkGfm from "remark-gfm";
+import type { Schemas } from "../../api/client";
 import { WIKI_SCHEME, wikiTarget } from "../wiki/links";
+import { Visual } from "../wiki/visual/Visual";
+import { WikiLink } from "../wiki/WikiLink";
 
 const outside = (url: string) => /^(https?|mailto):/i.test(url);
 
 type Images = Readonly<Record<string, string>>;
+type Visuals = Readonly<Record<string, Schemas["PageVisual"]>>;
 
-const none: Images = {};
+const none = {};
 
-const componentsFor = (images: Images): Components => ({
+/** The image that is all there is in a paragraph. */
+function onlyImage(paragraph: ExtraProps["node"]) {
+  const [image, ...others] = paragraph?.children ?? [];
+  return image?.type === "element" && image.tagName === "img" && others.length === 0
+    ? image.properties
+    : null;
+}
+
+const componentsFor = (images: Images, visuals: Visuals): Components => ({
+  p: ({ node, children }) => {
+    const image = onlyImage(node);
+    const path = String(image?.src);
+    const visual = Object.hasOwn(visuals, path) ? visuals[path] : undefined;
+    return visual ? (
+      <Visual key={path} label={String(image?.alt ?? "")} of={visual} />
+    ) : (
+      <p>{children}</p>
+    );
+  },
   a: ({ href, children }) => {
     const page = href ? wikiTarget(href) : null;
-    if (page) return <Link to={page}>{children}</Link>;
+    if (page)
+      return (
+        <WikiLink slug={page.slug} hash={page.hash}>
+          {children}
+        </WikiLink>
+      );
     return href && outside(href) ? (
       <a href={href} target="_blank" rel="noopener noreferrer">
         {children}
@@ -34,6 +65,9 @@ const componentsFor = (images: Images): Components => ({
       return <img src={url} alt={alt ?? ""} title={title} />;
     }
     const label = alt || "Image";
+    if (typeof src === "string" && Object.hasOwn(visuals, src)) {
+      return <span className="mc-ws-missing">[{label}: it must be a paragraph of its own]</span>;
+    }
     return typeof url === "string" && outside(url) ? (
       <a href={url} target="_blank" rel="noopener noreferrer">
         {label} (online)
@@ -54,11 +88,13 @@ const urls = (url: string, key: string) =>
 export const Markdown = memo(function Markdown({
   text,
   images = none,
+  visuals = none,
 }: {
   text: string;
   images?: Images;
+  visuals?: Visuals;
 }) {
-  const components = useMemo(() => componentsFor(images), [images]);
+  const components = useMemo(() => componentsFor(images, visuals), [images, visuals]);
   return (
     <div className="mc-md">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={urls}>

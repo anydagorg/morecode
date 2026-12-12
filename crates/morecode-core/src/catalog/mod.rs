@@ -108,7 +108,7 @@ pub struct ProblemDetail {
 }
 
 /// A wiki page as its screen shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WikiDetail {
     /// The index's view of it.
     pub summary: WikiSummary,
@@ -125,6 +125,8 @@ pub struct WikiDetail {
     pub next: Option<WikiSummary>,
     /// The pack images the page shows, by the path as written there.
     pub images: BTreeMap<String, pack::Image>,
+    /// The visuals it shows, by the path as written there, or why one cannot be shown.
+    pub visuals: BTreeMap<String, Result<pack::Visual, String>>,
 }
 
 /// Why a problem could not be read.
@@ -497,10 +499,15 @@ impl Catalog {
                 .map(|problem| (problem.slug.clone(), problem))
                 .collect()
         };
-        let images = images(
-            &listed.dir.join(pack::WIKI_DIR),
-            std::iter::once(&page.body),
-        );
+        let wiki = listed.dir.join(pack::WIKI_DIR);
+        let images = images(&wiki, std::iter::once(&page.body));
+        let visuals = pack::visual_references(&page.body)
+            .into_iter()
+            .map(|one| {
+                let visual = pack::read_visual(&wiki, &one.path);
+                (one.path, visual.map_err(|reasons| reasons.join("; ")))
+            })
+            .collect();
         let (previous, next) = self.wiki.beside(slug);
         Ok(Some(WikiDetail {
             summary: WikiSummary {
@@ -521,6 +528,7 @@ impl Catalog {
             previous,
             next,
             images,
+            visuals,
         }))
     }
 

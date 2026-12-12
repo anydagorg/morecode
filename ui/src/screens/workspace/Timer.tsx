@@ -3,6 +3,33 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { formatTime, MAX_MINUTES, MIN_MINUTES, shownSeconds } from "../../solveTimer";
 
+/**
+ * The countdown's length as it is typed: the field may be empty or start with a 1 on the way to
+ * another number, and shows the timer's own minutes again once it is left.
+ */
+function Minutes({ minutes }: { minutes: number }) {
+  const timer = useSolveTimer();
+  const [typed, setTyped] = useState<string | null>(null);
+  return (
+    <label className="mc-timer-minutes">
+      <input
+        type="number"
+        min={MIN_MINUTES}
+        max={MAX_MINUTES}
+        value={typed ?? minutes}
+        aria-label="Countdown minutes"
+        onChange={(event) => {
+          setTyped(event.target.value);
+          const wanted = Number(event.target.value);
+          if (wanted >= MIN_MINUTES) timer.setMinutes(wanted);
+        }}
+        onBlur={() => setTyped(null)}
+      />
+      <span>min</span>
+    </label>
+  );
+}
+
 /** The two-way switch, the presets and the start button of the timer's popup. */
 function Options({ onClose }: { onClose: () => void }) {
   const timer = useSolveTimer();
@@ -40,17 +67,7 @@ function Options({ onClose }: { onClose: () => void }) {
               </button>
             ))}
           </div>
-          <label className="mc-timer-minutes">
-            <input
-              type="number"
-              min={MIN_MINUTES}
-              max={MAX_MINUTES}
-              value={state.minutes}
-              aria-label="Countdown minutes"
-              onChange={(event) => timer.setMinutes(Number(event.target.value))}
-            />
-            <span>min</span>
-          </label>
+          <Minutes minutes={state.minutes} />
           <p>When it reaches zero it tells you and stops. Your code stays as it is.</p>
         </>
       ) : (

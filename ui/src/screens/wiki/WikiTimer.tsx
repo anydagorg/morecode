@@ -14,7 +14,7 @@ export function WikiTimerBar() {
   const state = useSyncExternalStore(timer.subscribe, timer.snapshot);
   const navigate = useNavigate();
   const slug = state.pausedFrom;
-  if (state.phase !== "paused" || slug === null) return null;
+  if (slug === null) return null;
   return (
     <div className="mc-wiki-timer" role="status">
       <Clock aria-hidden="true" />

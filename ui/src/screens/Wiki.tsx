@@ -47,7 +47,7 @@ export function Wiki() {
     <div className={slug ? "mc-wiki mc-wiki-open" : "mc-wiki"}>
       <WikiIndex pages={result.data} slug={slug} />
       <div className="mc-wiki-main">
-        {slug && <WikiTimerBar />}
+        <WikiTimerBar />
         {slug ? <WikiPage key={slug} slug={slug} /> : <WikiHome pages={result.data} />}
       </div>
     </div>

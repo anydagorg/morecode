@@ -16,6 +16,7 @@
 //!     tests/001.json, …        Case: {"args": [...], "expected": ...}
 //!     *.png, *.svg, …          optional images the Markdown shows, by relative path
 //!   wiki/<slug>.md             optional: WikiPage, notes linked from problems and topics
+//!   wiki/visuals/*.json        optional: Visual, the animations and drawings the pages show
 //!   sets/<id>.toml             optional problem sets: title, description, slugs from any pack
 //!   roadmaps/<id>.toml         optional topic graphs: Roadmap
 //! ```
@@ -39,6 +40,7 @@ mod set;
 mod statement;
 mod types;
 mod value;
+mod visual;
 mod wiki;
 
 pub use case::{Case, CaseInput, TypedCase};
@@ -58,6 +60,11 @@ pub use set::{OWN_SET_PREFIX, ProblemSet, SetSection, is_own_set_id};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};
 pub use value::{DecodeError, Value};
+pub use visual::{
+    ArrayPicture, Arrow, Column, Edge, Fact, GraphPicture, MAX_VISUAL_BYTES, Mark, Node, Picture,
+    Player, RowPicture, Step, Still, TablePicture, Visual, VisualReference, Window, read_visual,
+    replace_visuals, visual_references,
+};
 pub use wiki::{WIKI_DIR, WIKI_SCHEME, WikiPage, load_wiki, load_wiki_page, wiki_links};
 
 /// `pack.toml`.

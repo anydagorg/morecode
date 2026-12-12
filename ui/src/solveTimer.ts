@@ -60,7 +60,7 @@ export function elapsedAt(state: TimerState, now: number): number {
   return state.elapsedMs + Math.max(now - state.startedAt, 0);
 }
 
-/** What the header shows, in whole seconds. a countdown shows what is left, the others what ran. */
+/** What the header shows, in whole seconds. A countdown shows what is left, the others what ran. */
 export function shownSeconds(state: TimerState): number {
   const elapsed = state.elapsedMs;
   if (state.mode === "countdown" && state.phase !== "accepted") {
@@ -164,22 +164,23 @@ export type TimerScreenAddress =
 
 /**
  * What a move between screens does: leaving a problem resets the timer, except the full Wiki
- * screen, which pauses it so that coming back to the same problem resumes from there. The wiki
+ * screen, which holds it, paused or at zero, until the reader is back on the same problem. The wiki
  * panel inside a problem is not a screen of its own and never comes here.
  */
 export function visit(state: TimerState, next: TimerScreenAddress, now: number): TimerState {
   if (next.kind === "problem") {
     if (state.screen === "problem" && state.slug === next.slug) return state;
-    if (state.phase === "paused" && state.pausedFrom === next.slug) {
+    if ((state.phase === "paused" || state.phase === "zero") && state.pausedFrom === next.slug) {
       return { ...state, screen: "problem", slug: next.slug, pausedFrom: null };
     }
     return { ...reset(state), screen: "problem", slug: next.slug, title: null, pausedFrom: null };
   }
   if (next.kind === "wiki") {
     if (state.screen === "wiki") return state;
-    if (state.screen === "problem" && (state.phase === "running" || state.phase === "paused")) {
-      const paused = state.phase === "running" ? pause(state, now) : state;
-      return { ...paused, screen: "wiki", pausedFrom: state.slug };
+    // Up to now first: a countdown that has just ended is kept at its zero, as one paused is.
+    const held = pause(tick(state, now), now);
+    if (state.screen === "problem" && (held.phase === "paused" || held.phase === "zero")) {
+      return { ...held, screen: "wiki", pausedFrom: state.slug };
     }
     return { ...reset(state), screen: "wiki", slug: null, title: null, pausedFrom: null };
   }
