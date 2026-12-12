@@ -162,41 +162,40 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
         style={{ "--ws-wiki": percent } as CSSProperties}
       >
         <LeftPane problem={problem} />
-        {showing && (
-          // biome-ignore lint/a11y/useSemanticElements: an <hr> cannot be focused and dragged.
-          <div
-            className="mc-ws-wiki-resize"
-            role="separator"
-            aria-label="Resize the wiki"
-            aria-orientation="horizontal"
-            aria-valuemin={MIN}
-            aria-valuemax={MAX}
-            aria-valuenow={Math.round(percent)}
-            tabIndex={0}
-            onPointerDown={(event) => {
-              event.preventDefault();
-              event.currentTarget.setPointerCapture(event.pointerId);
-            }}
-            onPointerMove={(event) => {
-              if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-              const { top = 0, height = 0 } = column.current?.getBoundingClientRect() ?? {};
-              if (height > 0) resize(((top + height - event.clientY) / height) * 100);
-            }}
-            onKeyDown={(event) => {
-              const next =
-                event.key === "ArrowUp"
-                  ? percent + STEP
-                  : event.key === "ArrowDown"
-                    ? percent - STEP
-                    : undefined;
-              if (next === undefined) return;
-              event.preventDefault();
-              resize(next);
-            }}
-          >
-            <span className="mc-ws-wiki-grip" aria-hidden="true" />
-          </div>
-        )}
+        {/* biome-ignore lint/a11y/useSemanticElements: an <hr> cannot be focused and dragged. */}
+        <div
+          className="mc-ws-wiki-resize"
+          role="separator"
+          aria-label="Resize the wiki"
+          aria-orientation="horizontal"
+          aria-valuemin={MIN}
+          aria-valuemax={MAX}
+          aria-valuenow={Math.round(percent)}
+          hidden={!showing}
+          tabIndex={0}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.currentTarget.setPointerCapture(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
+            const { top = 0, height = 0 } = column.current?.getBoundingClientRect() ?? {};
+            if (height > 0) resize(((top + height - event.clientY) / height) * 100);
+          }}
+          onKeyDown={(event) => {
+            const next =
+              event.key === "ArrowUp"
+                ? percent + STEP
+                : event.key === "ArrowDown"
+                  ? percent - STEP
+                  : undefined;
+            if (next === undefined) return;
+            event.preventDefault();
+            resize(next);
+          }}
+        >
+          <span className="mc-ws-wiki-grip" aria-hidden="true" />
+        </div>
         <section
           className="mc-ws-wiki"
           aria-labelledby="mc-ws-wiki-title"

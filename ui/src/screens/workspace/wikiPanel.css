@@ -23,6 +23,10 @@
   touch-action: none;
 }
 
+.mc-ws-wiki-resize[hidden] {
+  display: none;
+}
+
 .mc-ws-wiki-resize:hover,
 .mc-ws-wiki-resize:active {
   background: var(--mc-color-paper200);

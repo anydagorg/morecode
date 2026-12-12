@@ -60,12 +60,15 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   );
 
   view().focus();
-  const focus = document.activeElement;
   const editor = document.querySelector(".cm-editor");
   const timer = screen.getByRole("timer");
   const consoleBox = screen.getByRole("region", { name: "Console" });
   const consoleText = consoleBox.textContent;
-  const question = screen.getByRole("tab", { name: "Question" });
+  await click(screen.getByRole("tab", { name: "Solution" }));
+  const solution = screen.getByRole("tab", { name: "Solution" });
+  expect(solution.getAttribute("aria-selected")).toBe("true");
+  view().focus();
+  const focus = document.activeElement;
 
   await altW();
   await pageTitle("Sliding window");
@@ -100,7 +103,8 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   expect(screen.getByRole("timer")).toBe(timer);
   expect(screen.getByRole("region", { name: "Console" })).toBe(consoleBox);
   expect(consoleBox.textContent).toBe(consoleText);
-  expect(screen.getByRole("tab", { name: "Question" })).toBe(question);
+  expect(screen.getByRole("tab", { name: "Solution" })).toBe(solution);
+  expect(solution.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(focus);
   expect(at()).toBe("/problems/longest-substring");
 });
