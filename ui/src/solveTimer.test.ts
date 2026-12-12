@@ -1,0 +1,191 @@
+import { expect, test } from "vitest";
+import {
+  accept,
+  elapsedAt,
+  extend,
+  formatTime,
+  initial,
+  keepCounting,
+  MAX_MINUTES,
+  MAX_SOLVE_SECONDS,
+  pause,
+  reset,
+  SolveTimer,
+  setMinutes,
+  setMode,
+  setTitle,
+  shownSeconds,
+  start,
+  submitSeconds,
+  type TimerState,
+  tick,
+  visit,
+} from "./solveTimer";
+
+const A = { kind: "problem", slug: "a" } as const;
+const B = { kind: "problem", slug: "b" } as const;
+const WIKI = { kind: "wiki" } as const;
+const OTHER = { kind: "other" } as const;
+
+/** A timer on problem `a`, with the title the Wiki bar shows. */
+function opened(now = 0): TimerState {
+  return setTitle(visit(initial(), A, now), "a", "Problem A");
+}
+
+const countdown = (minutes: number, now = 0) =>
+  setMinutes(setMode(opened(now), "countdown"), minutes);
+
+test("opening a problem starts nothing, and waiting keeps 00:00", () => {
+  const state = opened(1_000);
+  expect(state.phase).toBe("idle");
+  expect(shownSeconds(state)).toBe(0);
+  expect(shownSeconds(tick(state, 1_000 + 60_000))).toBe(0);
+  expect(formatTime(0)).toBe("00:00");
+  expect(formatTime(3_723)).toBe("1:02:03");
+});
+
+test("a stopwatch counts, pauses, resumes and resets", () => {
+  let state = start(opened(1_000), 1_000);
+  expect(shownSeconds(tick(state, 4_000))).toBe(3);
+
+  state = tick(state, 4_000);
+  state = pause(state, 5_500);
+  expect(state.phase).toBe("paused");
+  expect(shownSeconds(state)).toBe(4);
+  expect(elapsedAt(state, 99_000)).toBe(4_500);
+
+  state = start(state, 10_000);
+  state = tick(state, 12_000);
+  expect(shownSeconds(state)).toBe(6);
+
+  state = reset(state);
+  expect(state.phase).toBe("idle");
+  expect(shownSeconds(state)).toBe(0);
+});
+
+test("a countdown counts down, stops at zero, and offers more minutes or a stopwatch", () => {
+  let state = countdown(1, 0);
+  expect(shownSeconds(state)).toBe(60);
+
+  state = tick(start(state, 0), 30_000);
+  expect(shownSeconds(state)).toBe(30);
+
+  // Ended while hidden: the next tick is 30 s late, but zero is where it stopped.
+  state = tick(state, 90_000);
+  expect(state.phase).toBe("zero");
+  expect(shownSeconds(state)).toBe(0);
+  expect(state.elapsedMs).toBe(60_000);
+  expect(submitSeconds(state, 90_000)).toBe(60);
+
+  const more = extend(state, 90_000);
+  expect(more.phase).toBe("running");
+  expect(more.minutes).toBe(6);
+  expect(shownSeconds(more)).toBe(300);
+
+  const atZero = tick(more, 90_000 + 300_000);
+  expect(atZero.phase).toBe("zero");
+  const counting = keepCounting(atZero, 400_000);
+  expect(counting.mode).toBe("stopwatch");
+  expect(counting.phase).toBe("running");
+  expect(shownSeconds(tick(counting, 401_000))).toBe(361);
+});
+
+test("changing the mode or the minutes resets the timer, within 1 and 600", () => {
+  let state = tick(start(opened(0), 0), 10_000);
+  expect(shownSeconds(state)).toBe(10);
+  state = setMode(state, "countdown");
+  expect(state.phase).toBe("idle");
+  expect(shownSeconds(state)).toBe(25 * 60);
+  state = setMinutes(state, 0);
+  expect(state.minutes).toBe(1);
+  state = setMinutes(state, 601);
+  expect(state.minutes).toBe(MAX_MINUTES);
+  state = tick(start(state, 0), 5_000);
+  state = setMinutes(state, 45);
+  expect(state.phase).toBe("idle");
+  expect(shownSeconds(state)).toBe(45 * 60);
+});
+
+test("an Accepted submission freezes the time it was sent, and nothing else does", () => {
+  let state = tick(start(opened(0), 0), 842_000);
+  expect(submitSeconds(state, 842_000)).toBe(842);
+  state = accept(state, "a", 842);
+  expect(state.phase).toBe("accepted");
+  expect(shownSeconds(state)).toBe(842);
+  expect(shownSeconds(tick(state, 999_999))).toBe(842);
+  expect(accept(state, "b", 1)).toBe(state);
+  const idle = initial();
+  expect(accept(idle, "a", 1)).toBe(idle);
+  // A fresh start begins at zero.
+  expect(shownSeconds(start(state, 999_999))).toBe(0);
+});
+
+test("the time sent is never over the countdown or a week", () => {
+  let state = countdown(1, 0);
+  state = start(state, 0);
+  // A tick that is hours late: the countdown stopped at its own end.
+  expect(submitSeconds(state, 3_600_000)).toBe(60);
+
+  state = start(setMode(state, "stopwatch"), 0);
+  expect(submitSeconds(state, (MAX_SOLVE_SECONDS + 1_000) * 1_000)).toBe(MAX_SOLVE_SECONDS);
+});
+
+test("leaving resets, another problem starts afresh, but the Wiki pauses and comes back", () => {
+  let state = tick(start(opened(0), 0), 10_000);
+  expect(visit(state, OTHER, 10_000).phase).toBe("idle");
+  expect(visit(state, OTHER, 10_000).slug).toBeNull();
+  expect(shownSeconds(visit(state, OTHER, 10_000))).toBe(0);
+
+  // Another problem, from the problem list or straight from this one.
+  state = visit(state, B, 10_000);
+  expect(state.slug).toBe("b");
+  expect(state.phase).toBe("idle");
+  expect(shownSeconds(state)).toBe(0);
+
+  // The full Wiki pauses this problem at its time.
+  state = tick(start(opened(0), 0), 754_000);
+  state = visit(state, WIKI, 754_000);
+  expect(state.phase).toBe("paused");
+  expect(state.pausedFrom).toBe("a");
+  expect(state.title).toBe("Problem A");
+  expect(shownSeconds(state)).toBe(754);
+  // Another page on the Wiki keeps it.
+  state = visit(state, WIKI, 1_000_000);
+  expect(state.pausedFrom).toBe("a");
+  expect(shownSeconds(state)).toBe(754);
+
+  // Back to the same problem: still paused, not resumed by itself.
+  state = visit(state, A, 2_000_000);
+  expect(state.screen).toBe("problem");
+  expect(state.phase).toBe("paused");
+  expect(state.pausedFrom).toBeNull();
+  expect(shownSeconds(state)).toBe(754);
+  state = start(state, 2_000_000);
+  state = tick(state, 2_002_000);
+  expect(shownSeconds(state)).toBe(756);
+
+  // From the Wiki to anything but that problem resets it.
+  state = visit(visit(state, WIKI, 3_000_000), B, 3_000_000);
+  expect(state.slug).toBe("b");
+  expect(state.phase).toBe("idle");
+  expect(shownSeconds(state)).toBe(0);
+});
+
+test("the store moves on with an injected clock", () => {
+  let now = 0;
+  const timer = new SolveTimer(() => now);
+  timer.visit(A);
+  timer.setTitle("a", "Problem A");
+  expect(timer.snapshot().phase).toBe("idle");
+  timer.start();
+  now = 3_000;
+  timer.tick();
+  expect(shownSeconds(timer.snapshot())).toBe(3);
+  timer.pause();
+  now = 60_000;
+  timer.tick();
+  expect(shownSeconds(timer.snapshot())).toBe(3);
+  expect(timer.submitSeconds()).toBe(3);
+  timer.accept("a", 3);
+  expect(timer.snapshot().phase).toBe("accepted");
+});

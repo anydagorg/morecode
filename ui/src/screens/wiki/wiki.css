@@ -13,6 +13,40 @@
   overflow: auto;
 }
 
+.mc-wiki-main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+:where(.mc-wiki-main) > .mc-wiki-page {
+  flex: 1;
+  min-height: 0;
+}
+
+.mc-wiki-timer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  padding: 6px var(--mc-ui-space-5);
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-wiki-timer .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-wiki-timer .mc-button {
+  min-height: var(--mc-ui-control-sm);
+  color: var(--mc-color-accent);
+}
+
 .mc-wiki-index {
   display: flex;
   flex-direction: column;

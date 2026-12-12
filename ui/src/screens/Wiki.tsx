@@ -7,6 +7,7 @@ import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { WikiIndex } from "./wiki/WikiIndex";
 import { WikiPage } from "./wiki/WikiPage";
+import { WikiTimerBar } from "./wiki/WikiTimer";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
 import "./wiki/wiki.css";
@@ -44,15 +45,18 @@ export function Wiki() {
   return (
     <div className={slug ? "mc-wiki mc-wiki-open" : "mc-wiki"}>
       <WikiIndex pages={result.data} />
-      {slug ? (
-        <WikiPage key={slug} slug={slug} />
-      ) : (
-        <div className="mc-wiki-page">
-          <EmptyState icon={BookOpen} title="Wiki">
-            <p>Pick a page to read about a topic or a pattern.</p>
-          </EmptyState>
-        </div>
-      )}
+      <div className="mc-wiki-main">
+        {slug && <WikiTimerBar />}
+        {slug ? (
+          <WikiPage key={slug} slug={slug} />
+        ) : (
+          <div className="mc-wiki-page">
+            <EmptyState icon={BookOpen} title="Wiki">
+              <p>Pick a page to read about a topic or a pattern.</p>
+            </EmptyState>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

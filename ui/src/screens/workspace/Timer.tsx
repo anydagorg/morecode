@@ -1,126 +1,177 @@
-import { Timer as TimerIcon } from "lucide-react";
-import { useEffect, useState } from "react";
-import { type Api, unwrap } from "../../api/client";
-import { useApi } from "../../api/context";
+import { AlarmClock, Check, ChevronDown, Pause, Play, RotateCcw } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useSolveTimer } from "../../shell/SolveTimer";
+import { formatTime, MAX_MINUTES, MIN_MINUTES, shownSeconds } from "../../solveTimer";
 
-/** How often the time is stored while it runs. */
-export const STORE_EVERY = 10_000;
-const TICK = 1000;
-/** A longer gap between two ticks means the machine slept: it is not time spent here. */
-const LONGEST_TICK = 5000;
-
-/** The time spent on one problem. What the server has not taken yet is sent again later. */
-export class Stopwatch {
-  /** Seconds the server has. */
-  stored = 0;
-  private sending = 0;
-  private unsent = 0;
-
-  constructor(
-    private readonly api: Api,
-    private readonly slug: string,
-  ) {}
-
-  add(milliseconds: number): void {
-    this.unsent += Math.min(Math.max(milliseconds, 0), LONGEST_TICK);
-  }
-
-  seconds(): number {
-    return this.stored + this.sending + Math.floor(this.unsent / 1000);
-  }
-
-  async flush(keepalive = false): Promise<void> {
-    const seconds = Math.floor(this.unsent / 1000);
-    if (seconds === 0) return;
-    this.unsent -= seconds * 1000;
-    this.sending += seconds;
-    try {
-      const total = unwrap(
-        await this.api.client.POST("/api/problems/{slug}/time", {
-          params: { path: { slug: this.slug } },
-          body: { seconds },
-          keepalive,
-        }),
-      );
-      this.stored = total.seconds;
-    } catch {
-      this.unsent += seconds * 1000;
-    } finally {
-      this.sending -= seconds;
-    }
-  }
+/** The two-way switch, the presets and the start button of the timer's popup. */
+function Options({ onClose }: { onClose: () => void }) {
+  const timer = useSolveTimer();
+  const state = useSyncExternalStore(timer.subscribe, timer.snapshot);
+  return (
+    <div className="mc-timer-popup" role="dialog" aria-label="Timer options">
+      <div className="mc-timer-modes">
+        <button
+          type="button"
+          aria-pressed={state.mode === "stopwatch"}
+          onClick={() => timer.setMode("stopwatch")}
+        >
+          Stopwatch
+        </button>
+        <button
+          type="button"
+          aria-pressed={state.mode === "countdown"}
+          onClick={() => timer.setMode("countdown")}
+        >
+          Countdown
+        </button>
+      </div>
+      {state.mode === "countdown" ? (
+        <>
+          <div className="mc-timer-presets">
+            {[15, 25, 45].map((minutes) => (
+              <button
+                key={minutes}
+                type="button"
+                aria-label={`${minutes} minutes`}
+                aria-pressed={state.minutes === minutes}
+                onClick={() => timer.setMinutes(minutes)}
+              >
+                {minutes}
+              </button>
+            ))}
+          </div>
+          <label className="mc-timer-minutes">
+            <input
+              type="number"
+              min={MIN_MINUTES}
+              max={MAX_MINUTES}
+              value={state.minutes}
+              aria-label="Countdown minutes"
+              onChange={(event) => timer.setMinutes(Number(event.target.value))}
+            />
+            <span>min</span>
+          </label>
+          <p>When it reaches zero it tells you and stops. Your code stays as it is.</p>
+        </>
+      ) : (
+        <p>Counts up until you pause it, or until a submission is Accepted.</p>
+      )}
+      <button
+        type="button"
+        className="mc-button mc-timer-start"
+        onClick={() => {
+          // The button says what it starts from, so it always starts a fresh run.
+          timer.reset();
+          timer.start();
+          onClose();
+        }}
+      >
+        Start from {state.mode === "countdown" ? formatTime(state.minutes * 60) : "00:00"}
+      </button>
+    </div>
+  );
 }
 
-const watches = new WeakMap<Api, Map<string, Stopwatch>>();
-
-export function stopwatch(api: Api, slug: string): Stopwatch {
-  let bySlug = watches.get(api);
-  if (!bySlug) {
-    bySlug = new Map();
-    watches.set(api, bySlug);
-  }
-  let watch = bySlug.get(slug);
-  if (!watch) {
-    watch = new Stopwatch(api, slug);
-    bySlug.set(slug, watch);
-  }
-  return watch;
-}
-
-export function formatTime(seconds: number): string {
-  const two = (n: number) => String(n).padStart(2, "0");
-  const hours = Math.floor(seconds / 3600);
-  const rest = `${two(Math.floor(seconds / 60) % 60)}:${two(seconds % 60)}`;
-  return hours > 0 ? `${hours}:${rest}` : rest;
-}
-
-/** Runs while the problem is open and the window can be seen. */
-export function Timer({ slug }: { slug: string }) {
-  const api = useApi();
-  const watch = stopwatch(api, slug);
-  const [seconds, setSeconds] = useState(() => watch.seconds());
+/**
+ * The solve timer in the problem's header: play or pause, the time, reset once there is a time,
+ * and the options popup. The state machine is in `solveTimer.ts`.
+ */
+export function Timer() {
+  const timer = useSolveTimer();
+  const state = useSyncExternalStore(timer.subscribe, timer.snapshot);
+  const [open, setOpen] = useState(false);
+  const group = useRef<HTMLDivElement>(null);
+  const options = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    let visible = document.visibilityState !== "hidden";
-    let last = Date.now();
-    let stored = Date.now();
-    const count = () => {
-      const now = Date.now();
-      if (visible) watch.add(now - last);
-      last = now;
-      setSeconds(watch.seconds());
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!group.current?.contains(event.target as Node)) setOpen(false);
     };
-    const tick = setInterval(() => {
-      count();
-      if (visible && Date.now() - stored >= STORE_EVERY) {
-        stored = Date.now();
-        void watch.flush();
-      }
-    }, TICK);
-    const onVisibility = () => {
-      count();
-      visible = document.visibilityState !== "hidden";
-      if (!visible) void watch.flush();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      options.current?.focus();
     };
-    const onPageHide = () => {
-      count();
-      void watch.flush(true);
-    };
-    document.addEventListener("visibilitychange", onVisibility);
-    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKey);
     return () => {
-      clearInterval(tick);
-      document.removeEventListener("visibilitychange", onVisibility);
-      window.removeEventListener("pagehide", onPageHide);
-      count();
-      void watch.flush();
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKey);
     };
-  }, [watch]);
+  }, [open]);
+
+  const running = state.phase === "running";
+  const accepted = state.phase === "accepted";
+  const label = accepted ? "Start again" : running ? "Pause the timer" : "Start the timer";
 
   return (
-    <span className="mc-ws-timer" role="timer" aria-label="Time spent on this problem">
-      <TimerIcon aria-hidden="true" />
-      {formatTime(seconds)}
-    </span>
+    <div className={`mc-timer mc-timer-${state.phase}`} ref={group}>
+      <button
+        type="button"
+        className="mc-timer-button mc-timer-play"
+        aria-label={label}
+        title={label}
+        onClick={() => (running ? timer.pause() : timer.start())}
+      >
+        {accepted ? (
+          <Check aria-hidden="true" />
+        ) : running ? (
+          <Pause aria-hidden="true" />
+        ) : (
+          <Play aria-hidden="true" />
+        )}
+      </button>
+      <span className="mc-timer-time" role="timer" aria-label="Solve timer">
+        {formatTime(shownSeconds(state))}
+      </span>
+      {state.elapsedMs > 0 && (
+        <button
+          type="button"
+          className="mc-timer-button"
+          aria-label="Reset the timer"
+          title="Reset the timer"
+          onClick={() => timer.reset()}
+        >
+          <RotateCcw aria-hidden="true" />
+        </button>
+      )}
+      <button
+        type="button"
+        className="mc-timer-button"
+        aria-label="Timer options"
+        title="Timer options"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        ref={options}
+        onClick={() => setOpen((shown) => !shown)}
+      >
+        <ChevronDown aria-hidden="true" />
+      </button>
+      {open && <Options onClose={() => setOpen(false)} />}
+    </div>
+  );
+}
+
+/** Under the header when a countdown reaches zero: it stopped, and the code is never locked. */
+export function TimerNotice() {
+  const timer = useSolveTimer();
+  const state = useSyncExternalStore(timer.subscribe, timer.snapshot);
+  if (state.phase !== "zero" || state.mode !== "countdown") return null;
+  const minutes = `${state.minutes} ${state.minutes === 1 ? "minute" : "minutes"}`;
+  return (
+    <div className="mc-timer-notice" role="status">
+      <AlarmClock aria-hidden="true" />
+      <span>Time's up: {minutes}.</span>
+      <button type="button" className="mc-button" onClick={() => timer.extend()}>
+        5 more minutes
+      </button>
+      <button type="button" className="mc-button" onClick={() => timer.keepCounting()}>
+        Keep counting
+      </button>
+      <button type="button" className="mc-button" onClick={() => timer.reset()}>
+        Reset
+      </button>
+    </div>
   );
 }

@@ -159,9 +159,8 @@ Nothing is locked: every topic can be opened.
 ## A problem
 
 `#/problems/<slug>`: `screens/Workspace.tsx` (its layout keeps the name) with its parts in
-`screens/workspace/`. It loads the problem, its draft and its time together
-(`GET /api/problems/{slug}`, `/api/drafts/{slug}`, `/api/problems/{slug}/time`); a failure is an
-error state with Try again.
+`screens/workspace/`. It loads the problem and its draft together
+(`GET /api/problems/{slug}`, `/api/drafts/{slug}`); a failure is an error state with Try again.
 
 - **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
   move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
@@ -180,7 +179,7 @@ error state with Try again.
   does nothing, as the hash holds the app's route. The video is a link with the problem's title, and
   plain text while the browser says it is offline.
 - **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
-  [Add to list](#problem-sets), the save state, the timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
+  [Add to list](#problem-sets), the save state, [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
@@ -254,16 +253,45 @@ compare the fastest accepted Submit with the reference solution on this machine 
 
 ### The timer
 
-`Timer.tsx` counts while the problem is open and the window is visible (`visibilitychange`), and
-adds the seconds with `POST /api/problems/{slug}/time` every 10 s, when the window is hidden and when
-the problem is left. Seconds the server did not take go with the next send. A gap of more than 5 s
-between two ticks (the machine slept) is not counted.
+`src/solveTimer.ts` is the state machine, apart from React, with the clock injected;
+`shell/SolveTimer.tsx` holds one timer above the routes, so it outlives the problem screen while
+the Wiki holds it. Opening a problem starts nothing. The timer counts with the difference between
+two `performance.now()` readings, never by adding up ticks: a throttled hidden window loses no
+time, and the clock that does not run while the machine sleeps counts no sleep. A countdown that
+reached zero while hidden is at zero with the time it had there when it is seen again.
+
+The header's group, before Reset, Format, Run and Submit: play or pause ("Start the timer" /
+"Pause the timer"), the time (`role="timer"`, named "Solve timer", `00:00` first and `h:mm:ss`
+from an hour), **Reset the timer** once there is a time on it, and the down arrow ("Timer options",
+`aria-expanded`) that opens the popup. Running is the accent's border, soft background and time;
+a countdown at zero the warning's colours; an Accepted submission the success colours, with a
+check for **Start again**. The popup (270 px, under the header, right aligned) switches
+Stopwatch | Countdown. A stopwatch counts up until it is paused or an Accepted Submit freezes it;
+a countdown runs from 15, 25, 45 or a number from 1 to 600 minutes and shows what is left. Changing
+the mode or the minutes resets the timer; Escape or a click elsewhere closes it. At zero a
+countdown stops, and a strip under the header in the warning colours says `Time's up: 25 minutes.`
+with **5 more minutes** (the countdown grows and runs again), **Keep counting** (a stopwatch
+onwards from the total elapsed) and **Reset**. The code is never locked.
+
+Submit sends the timer's elapsed whole seconds as `elapsed_seconds` when it has any time on it,
+and freezes the value at the press, not when the judge answers. The best is read before the new
+time is sent, so an Accepted Submit says `Solved in 14:02, your first time.`,
+`Solved in 14:02, a new best (it was 18:08).` or `Solved in 14:02. Your best is 12:30.`; one with
+no timer time says the timer was not running, so no time was saved. Any other verdict leaves the
+timer as it was, still running.
+
+Leaving the problem resets the timer, with one exception: the full Wiki screen pauses it, and
+`wiki/WikiTimer.tsx` shows above the open page, on the accent's soft background,
+`Timer paused at 12:34.` with **Back to <problem title>**. Back on the same problem the time is
+still paused and does not resume by itself; from the Wiki to anything else resets it. The wiki
+panel that a problem may show is not a screen of its own and never pauses the timer.
 
 ## Wiki
 
 `#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
 left and the open page on the right; below 760 px they take turns, and a page links back to **All
-pages**. The pages are read only.
+pages**. The pages are read only. Above the open page, `WikiTimer.tsx` holds [the paused
+timer](#the-timer) when the problem screen was left for the Wiki.
 
 - **The list** (`WikiIndex.tsx`) is `GET /api/wiki`, asked once. A page is under each of its topics,
   the topics by name with [their drawings](#topic-icons), pages without one under "Other" with the

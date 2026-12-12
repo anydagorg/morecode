@@ -1,4 +1,4 @@
-//! What the user has done: drafts, stars, status, history, their own test cases and time spent.
+//! What the user has done: drafts, stars, status, history and their own test cases.
 //!
 //! The rules live here and the SQL in [`crate::store`]. A problem is named by its slug, and
 //! nothing here asks whether a pack still has it: progress is kept for a problem that disappears.
@@ -155,16 +155,4 @@ pub fn reset_draft(
     };
     store.delete_draft(slug, LANGUAGE)?;
     Ok(Some(problem.starter))
-}
-
-/// Add time from the workspace timer to `slug`; returns the total in whole seconds. It only
-/// grows, and stops at the largest total the store holds instead of wrapping.
-pub fn add_time_spent(store: &Store, slug: &str, seconds: u64) -> Result<u64> {
-    let ms = store.add_time_spent(slug, seconds.saturating_mul(1_000))?;
-    Ok(ms / 1_000)
-}
-
-/// The time spent on `slug`, in whole seconds.
-pub fn time_spent(store: &Store, slug: &str) -> Result<u64> {
-    Ok(of(store, slug)?.time_spent_ms / 1_000)
 }

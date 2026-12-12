@@ -547,7 +547,7 @@ fn submit_solution_takes_a_solve_time_and_get_solve_times_reads_it() {
 }
 
 #[test]
-fn drafts_time_stars_settings_the_machine_and_packs() {
+fn drafts_stars_settings_the_machine_and_packs() {
     if !has_runtime() {
         return;
     }
@@ -563,10 +563,6 @@ fn drafts_time_stars_settings_the_machine_and_packs() {
         mcp.ok("reset_draft", two_sum.clone())["code"],
         starter["code"]
     );
-
-    assert_eq!(mcp.ok("get_time_spent", two_sum.clone())["seconds"], 0);
-    mcp.ok("add_time_spent", json!({"slug": "two-sum", "seconds": 75}));
-    assert_eq!(mcp.ok("get_time_spent", two_sum.clone())["seconds"], 75);
 
     assert_eq!(mcp.ok("star_problem", two_sum.clone())["starred"], true);
     // A topic in any case, as the CLI takes it.

@@ -41,7 +41,6 @@ their answers into text. `--help` on any command lists its arguments.
 | `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--set ID] [--sort O]` | `GET /api/problems` |
 | `show <slug> [--hints] [--solution]` | `GET /api/problems/{slug}` |
 | `draft get\|set\|reset <slug> [file]` | `/api/drafts/{slug}` |
-| `time show <slug>`, `time add <slug> <seconds>` | `/api/problems/{slug}/time` |
 | `solve-times <slug>` | `GET /api/problems/{slug}/solve-times` |
 | `lint <file>`, `fmt <file> [--write]` | `POST /api/lint`, `POST /api/format` |
 | `run <slug> <file>`, `submit <slug> <file> [--elapsed SECONDS]` | `POST /api/runs`, `POST /api/submissions`, then the events |
@@ -58,7 +57,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 | `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 
-`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `set`,
+`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `case`, `set`,
 `config` and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
@@ -74,10 +73,10 @@ their answers into text. `--help` on any command lists its arguments.
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
   terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
   id, for `cancel`.
-- An accepted `submit` says how its runtime stands to the reference solution's and how long the user
-  took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
-  `submit --elapsed SECONDS` sends the workspace timer's time, which the server keeps only when the
-  submission is accepted.
+- An accepted `submit` says how its runtime stands to the reference solution's and, when
+  `--elapsed SECONDS` was given, how long the user took: `1.2× the reference · solved in 18:42`.
+  `history` shows the same ratio as `1.2× ref`. `submit --elapsed SECONDS` sends the workspace
+  timer's time, which the server keeps only when the submission is accepted.
 - `solve-times` lists each accepted submission's time, oldest first, with its submission id and how
   long ago it was; the best is marked `best`.
 - `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
@@ -170,7 +169,6 @@ another.
 | `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `set`, `sort`] | `GET /api/problems` |
 | `get_problem` | `slug`, [`hints`, `solution`] | `GET /api/problems/{slug}` |
 | `get_draft`, `save_draft`, `reset_draft` | `slug`, `code` to save | `/api/drafts/{slug}` |
-| `get_time_spent`, `add_time_spent` | `slug`, `seconds` to add | `/api/problems/{slug}/time` |
 | `get_solve_times` | `slug` | `GET /api/problems/{slug}/solve-times` |
 | `lint_code`, `format_code` | `code` | `POST /api/lint`, `POST /api/format` |
 | `run_code`, `submit_solution` | `slug`, `code`; [`elapsed_seconds`] for a Submit | `POST /api/runs`, `POST /api/submissions`, then the events |
@@ -208,7 +206,7 @@ another.
 - `get_problem` leaves out the hints and the solution article unless asked, so an agent can coach
   without spoiling. It always leaves out `images`: base64 an agent cannot look at, whose
   alternative text is in the Markdown.
-- `get_progress` lists only the problems started, starred or timed; the counts cover all.
+- `get_progress` lists only the problems started or starred; the counts cover all.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
 - `calibrate_machine` waits for the `finished` event and answers it; `busy` (made on a busy
@@ -303,5 +301,5 @@ cli `star` is offered but no feature in docs/parity.json lists it
 So a new route, command or tool fails until you add the feature (or the `landed` door) that lists it.
 The exceptions are what is not a feature: the health and OpenAPI routes (`GET /api/health`,
 `GET /api/openapi.json`), the CLI's `serve`, `doctor` and `mcp`, and the parent commands `draft`,
-`time`, `case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
+`case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
 exception the code no longer offers fails too, so the list cannot hide a name that comes back.

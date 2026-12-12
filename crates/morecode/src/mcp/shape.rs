@@ -94,11 +94,7 @@ pub fn submission(mut submission: Value) -> Value {
 /// Without the problems that nothing has happened to; the counts still cover them.
 pub fn progress(mut progress: Value) -> Value {
     if let Some(problems) = progress["problems"].as_array_mut() {
-        problems.retain(|problem| {
-            problem["status"] != "todo"
-                || problem["starred"] == true
-                || problem["time_spent_seconds"] != 0
-        });
+        problems.retain(|problem| problem["status"] != "todo" || problem["starred"] == true);
     }
     progress
 }
@@ -171,12 +167,11 @@ mod tests {
 
     #[test]
     fn progress_leaves_out_the_untouched() {
-        let problem = |slug: &str, status: &str, starred: bool, seconds: u64| json!({"slug": slug, "status": status, "starred": starred, "time_spent_seconds": seconds});
+        let problem = |slug: &str, status: &str, starred: bool| json!({"slug": slug, "status": status, "starred": starred});
         let all = json!({"solved": 1, "todo": 3, "problems": [
-            problem("a", "todo", false, 0),
-            problem("b", "solved", false, 0),
-            problem("c", "todo", true, 0),
-            problem("d", "todo", false, 5),
+            problem("a", "todo", false),
+            problem("b", "solved", false),
+            problem("c", "todo", true),
         ]});
 
         let kept = progress(all);
@@ -187,7 +182,7 @@ mod tests {
             .iter()
             .map(|problem| problem["slug"].as_str().unwrap())
             .collect();
-        assert_eq!(slugs, ["b", "c", "d"]);
+        assert_eq!(slugs, ["b", "c"]);
         assert_eq!(kept["todo"], 3);
     }
 

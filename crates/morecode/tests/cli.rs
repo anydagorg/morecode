@@ -361,7 +361,7 @@ fn a_problem_of_two_topics_keeps_their_order_and_counts_under_the_first() {
 }
 
 #[test]
-fn drafts_and_time_are_kept() {
+fn drafts_are_kept() {
     if !has_runtime() {
         return;
     }
@@ -384,11 +384,6 @@ fn drafts_and_time_are_kept() {
         &home.refused(&["draft", "set", "two-sum", "/no/such/file"]),
         &["cannot read /no/such/file"],
     );
-
-    assert_eq!(home.ok(&["time", "show", "two-sum"]), "00:00\n");
-    assert_eq!(home.ok(&["time", "add", "two-sum", "75"]), "01:15\n");
-    assert_eq!(home.json(&["time", "show", "two-sum"])["seconds"], 75);
-    contains(&home.refused(&["time", "show", "nope"]), &["nope"]);
 }
 
 #[test]
@@ -481,8 +476,7 @@ fn run_submit_history_and_cases_are_one_loop() {
     let rejected = home.exits(2, &["submit", "two-sum", &wrong]);
     contains(&rejected, &["Wrong answer", "keep it:"]);
 
-    home.ok(&["time", "add", "two-sum", "1122"]);
-    let accepted = home.output(&["submit", "two-sum", &right]);
+    let accepted = home.output(&["submit", "two-sum", &right, "--elapsed", "1122"]);
     assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
     // The run times the reference if the start-up calibration did not, so it is compared.
     contains(

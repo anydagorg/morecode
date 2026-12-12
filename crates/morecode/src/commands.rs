@@ -7,7 +7,7 @@ use std::path::{self, Path};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use morecode::cli::{Case, Command, Config, Draft, Filters, Pack, SetCommand, Time};
+use morecode::cli::{Case, Command, Config, Draft, Filters, Pack, SetCommand};
 use morecode::client::{self, Client, Judged, Judging, path};
 use serde_json::{Map, Value, json};
 
@@ -127,7 +127,6 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&problem, |it| render::problem(it, hints, solution));
         }
         Command::Draft(command) => draft(&session, command, prepared)?,
-        Command::Time(command) => time(&session, command)?,
         Command::Lint { file } => lint(&session, &file, &prepared.code())?,
         Command::Fmt { file, write } => format(&session, &file, write, prepared.code())?,
         Command::Run { slug, .. } => {
@@ -373,21 +372,6 @@ fn draft(session: &Session, command: Draft, prepared: Prepared) -> Result<(), Fa
     Ok(())
 }
 
-fn time(session: &Session, command: Time) -> Result<(), Failure> {
-    let client = &session.client;
-    let spent = match command {
-        Time::Show { slug } => client.get(&path(&["problems", &slug, "time"]), &[])?,
-        Time::Add { slug, seconds } => client.post(
-            &path(&["problems", &slug, "time"]),
-            &json!({"seconds": seconds}),
-        )?,
-    };
-    session.show(&spent, |it| {
-        render::clock(it["seconds"].as_u64().unwrap_or(0))
-    });
-    Ok(())
-}
-
 /// How long each accepted submission of a problem took, oldest first, with the best.
 fn solve_times(session: &Session, slug: &str) -> Result<(), Failure> {
     let found = session
@@ -536,12 +520,9 @@ fn judge(
         result["finished"] = finished.clone();
         print_json(&result);
     } else {
-        // How long it took the user, once they got there.
-        let spent = (judging == Judging::Submit && verdict == "accepted")
-            .then(|| client.get(&path(&["problems", slug, "time"]), &[]))
-            .and_then(Result::ok)
-            .and_then(|time| time["seconds"].as_u64())
-            .filter(|seconds| *seconds > 0);
+        // The CLI's time is the one it was given, and only an accepted Submit shows it.
+        let spent = elapsed_seconds
+            .filter(|seconds| *seconds > 0 && judging == Judging::Submit && verdict == "accepted");
         line(render::result(slug, &problem, &judged, spent));
         if let Some(error) = judged.finished["record_error"].as_str() {
             note(format_args!("this run is not in the history: {error}"));

@@ -54,9 +54,6 @@ pub enum Command {
     /// Read, save or reset the draft code of a problem.
     #[command(subcommand)]
     Draft(Draft),
-    /// Read or add the time spent on a problem.
-    #[command(subcommand)]
-    Time(Time),
     /// Lint Python code.
     Lint {
         /// The file, or `-` for standard input.
@@ -293,14 +290,6 @@ pub enum Draft {
     },
     /// Throw the draft away and go back to the starter code.
     Reset { slug: String },
-}
-
-#[derive(Subcommand)]
-pub enum Time {
-    /// Print the time spent.
-    Show { slug: String },
-    /// Add time spent.
-    Add { slug: String, seconds: u64 },
 }
 
 #[derive(Subcommand)]
