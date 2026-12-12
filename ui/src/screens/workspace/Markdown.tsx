@@ -10,11 +10,11 @@ import ReactMarkdown, {
   defaultUrlTransform,
   type ExtraProps,
 } from "react-markdown";
-import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import type { Schemas } from "../../api/client";
 import { WIKI_SCHEME, wikiTarget } from "../wiki/links";
 import { Visual } from "../wiki/visual/Visual";
+import { WikiLink } from "../wiki/WikiLink";
 
 const outside = (url: string) => /^(https?|mailto):/i.test(url);
 
@@ -44,7 +44,12 @@ const componentsFor = (images: Images, visuals: Visuals): Components => ({
   },
   a: ({ href, children }) => {
     const page = href ? wikiTarget(href) : null;
-    if (page) return <Link to={page}>{children}</Link>;
+    if (page)
+      return (
+        <WikiLink slug={page.slug} hash={page.hash}>
+          {children}
+        </WikiLink>
+      );
     return href && outside(href) ? (
       <a href={href} target="_blank" rel="noopener noreferrer">
         {children}

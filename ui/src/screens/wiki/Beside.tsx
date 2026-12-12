@@ -1,7 +1,6 @@
-import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
-import { wikiPath } from "./links";
 import { pageName, topicName, topicOf } from "./topics";
+import { WikiLink } from "./WikiLink";
 
 /** The pages before and after `page` in its topic; nothing when it is alone there. */
 export function Beside({ page }: { page: Schemas["WikiPage"] }) {
@@ -10,16 +9,16 @@ export function Beside({ page }: { page: Schemas["WikiPage"] }) {
   return (
     <nav className="mc-wiki-beside" aria-label={`More in ${topicName(topicOf(page))}`}>
       {previous && (
-        <Link className="mc-button" rel="prev" to={wikiPath(previous.slug)}>
+        <WikiLink slug={previous.slug} rel="prev" className="mc-button">
           <span aria-hidden="true">←</span>
           {pageName(previous)}
-        </Link>
+        </WikiLink>
       )}
       {next && (
-        <Link className="mc-button" rel="next" to={wikiPath(next.slug)}>
+        <WikiLink slug={next.slug} rel="next" className="mc-button">
           {pageName(next)}
           <span aria-hidden="true">→</span>
-        </Link>
+        </WikiLink>
       )}
     </nav>
   );
