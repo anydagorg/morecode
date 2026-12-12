@@ -50,8 +50,8 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
 | `sets` | user | `id` (only grows), `title`, `description`, `created_at`: the user's own [sets](catalog.md#sets); the packs' are files |
 | `set_items` | user | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set |
-| `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics again, as a JSON array, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
-| `problem_topics` | index | `slug`, `topic` |
+| `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
+| `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
 | `wiki_pages` | index | FTS5 over the wiki pages' `title`, with `slug`, `pack`, `title_folded` and `topic_list` kept unindexed beside it ([the wiki](catalog.md#the-wiki)) |
 

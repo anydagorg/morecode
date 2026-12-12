@@ -45,7 +45,7 @@ function VideoLink({ url, title }: { url: string; title: string }) {
   );
 }
 
-/** The wiki pages of the problem's topics, and those that walk through it. */
+/** The wiki pages of the problem's topics, its main one first, and those that walk through it. */
 function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
   if (pages.length === 0) return null;
   return (

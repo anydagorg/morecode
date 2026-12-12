@@ -44,6 +44,20 @@ test("shows each problem with its status, difficulty, topic and best runtime", a
   expect(starOf(LONGEST).getAttribute("aria-pressed")).toBe("true");
 });
 
+test("shows the main topic first, and finds a problem under any of its topics", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = ["Two Pointers", "Arrays & Hashing"];
+  }
+  await open("/problems", mock);
+  const row = screen.getByRole("row", { name: /Two Sum/ });
+  expect(within(row).getByText("Two Pointers, Arrays & Hashing")).toBeTruthy();
+  for (const topic of ["Two Pointers", "Arrays & Hashing"]) {
+    await choose("Topic", topic);
+    expect(titles()).toEqual([TWO]);
+  }
+});
+
 test("filters by text, difficulty, topic, status and star, and keeps them in the URL", async () => {
   const { location } = await open();
 
