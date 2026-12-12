@@ -1,6 +1,6 @@
 title = "Two Sum II - Input Array Is Sorted"
 difficulty = "Medium"
-topics = ["Two Pointers"]
+topics = ["Two Pointers", "Binary Search"]
 video = "https://www.youtube.com/watch?v=cQ1Oz4ckceM"
 
 [signature]

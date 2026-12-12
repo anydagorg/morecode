@@ -1,6 +1,6 @@
 title = "Task Scheduler"
 difficulty = "Medium"
-topics = ["Heap / Priority Queue"]
+topics = ["Heap / Priority Queue", "Greedy"]
 video = "https://www.youtube.com/watch?v=s8p8ukTyA2I"
 
 [signature]

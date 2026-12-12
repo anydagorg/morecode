@@ -106,7 +106,8 @@ difficulty and that a link to a `#section` names a heading. Compiling does not r
    exists is never overwritten.
 2. **Write.** The author writes `problem.md` in our own words with examples of their own (adapting
    openleetcode's statement where there is one), checks the checker (`custom` with a `check.py`
-   where several answers are right), and shortens the hints and the article. They make the
+   where several answers are right), shortens the hints and the article, and adds the
+   [topics](#topics) of the other approaches after the main one. They make the
    reference typed, in `list[int]` style, and fill in the recipe.
    The reference is the answer the constraints are
    sized for (for Longest Increasing Subsequence, n ≤ 2500, the O(n²) DP), not necessarily the
@@ -251,6 +252,18 @@ twice is an error; a problem may have none. The bundled packs use NeetCode's roa
 - The [roadmap](catalog.md#roadmaps) lists and counts a problem under its main topic only.
 - The topic filter finds it under any of them.
 - Its [related reading](catalog.md#the-wiki) has the pages of its main topic first.
+
+In the bundled packs, a problem gets a further topic only when **a complete solution that the judge
+accepts really uses it**, on its own or combined with the main one. Most have one to three topics.
+
+- The approach is in the solution article, or is a standard one that is as fast and is a different
+  method, not another way to store the same thing.
+- It respects what the statement asks for: a hash map is no approach to a problem that wants
+  constant memory.
+- A dictionary in passing, sorting, a recursion that is only a loop, a stack in place of recursion
+  and a table cut down to one row are not topics.
+- The wiki says which topic a technique belongs to: a slow and a fast pointer on a chain are
+  `Linked List`, not `Two Pointers`.
 
 #### Types
 

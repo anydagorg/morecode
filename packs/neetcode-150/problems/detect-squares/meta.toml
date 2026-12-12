@@ -1,6 +1,6 @@
 title = "Detect Squares"
 difficulty = "Medium"
-topics = ["Math & Geometry"]
+topics = ["Math & Geometry", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=bahebearrDc"
 
 [signature]
