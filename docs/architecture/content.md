@@ -85,10 +85,11 @@ pinned commit).
 also has a [page](#wiki-pages) for each of its techniques. These are written:
 
 - Sliding Window, Trees and 1-D Dynamic Programming, the pattern for the others;
-- Tries, Heap / Priority Queue, Backtracking, Graphs and Advanced Graphs.
+- Tries, Heap / Priority Queue, Backtracking, Graphs and Advanced Graphs;
+- 2-D Dynamic Programming, Greedy, Intervals, Math & Geometry and Bit Manipulation.
 
-The overview of any other topic is still one page that holds everything. Two general pages, `big-o`
-and `python-for-interviews`, have no topic.
+The overview of any other topic is still one page that holds everything. Two general pages,
+`big-o` and `python-for-interviews`, have no topic.
 
 An overview's `problems` are the bundled problems whose main topic it is (the starter pack's
 included), from easiest to hardest, so a new problem of a topic is added to that list by hand, and to
@@ -175,9 +176,9 @@ needed to solve the problem belongs on the page.
 - **Colours**: `now` is worked on, `open` waits, `done` is finished or the answer, `bad` breaks the rule.
 - **The code fits beside the picture** when its lines have at most 51 characters. Longer ones scroll.
 - **`assert` what a caption claims**, such as what a greedy choice gives, in the source itself.
-- A tree or a graph keeps its nodes and edges in every step. Show building one by marking nodes as they
-  are placed, as `tree-build.py` does. If a technique does not fit the four kinds, choose another
-  example, or a still.
+- A tree or a graph keeps its nodes in every step; only its edges may change, as the links of a list
+  do. Show building a tree by marking nodes as they are placed, as `tree-build.py` does. If a
+  technique does not fit the four kinds, choose another example, or a still.
 
 ##### Checking a topic
 
@@ -855,7 +856,10 @@ characters; 16 cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x`
 from 0 to 5; 8 waiting calls. Texts in cells and nodes are short: the things in a row × (the longest
 text + 1) is at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row
 are at least 1 apart, and an edge does not run over a node. Every step has the shape of the first:
-the same number of cells, the same names, the same nodes and edges.
+the same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from
+step to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges
+may go opposite ways, one that skips over nodes of its row is an arc around them, and one to another
+row does not leave its row so flat that it runs into the node beside it.
 
 #### Recording a visual
 
@@ -894,7 +898,9 @@ cargo run -p morecode -- pack check <the pack's directory>
   fails if it gives another answer.
 - `array`, `row` and `table` take the algorithm's own lists. `tree([3, 9, 20, None, None, 15, 7])`
   and `graph({"a": (0, 0), "b": (1, 0)}, [("a", "b")])` are drawn with `.draw(now=…, done=…)`; a tree
-  lays itself out. `waiting()` gives the calls that have not returned. `still(caption,
+  lays itself out. `lists(head)` draws linked lists, one to a row, from their nodes' `next` as it
+  is at each `draw`; `linked([1, 2, 3])` makes one, and `draw(prev=prev, curr=curr)` writes those
+  names beside their nodes. `waiting()` gives the calls that have not returned. `still(caption,
   column(…), …)` is a drawing. Each is documented in
   [`visuals.py`](../../scripts/content/visuals.py).
 - The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of

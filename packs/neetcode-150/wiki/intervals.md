@@ -12,64 +12,45 @@ problems = [
 ]
 +++
 
-Sort the intervals, then walk them once. Two intervals overlap when each starts before the other
-ends: `a_start < b_end and b_start < a_end`.
+An interval has a start and an end: a meeting, a booking, a range of days. Sort the intervals, and
+one walk through them answers most questions.
 
-## Signals
+![Two intervals that share no hour, and two that do](visuals/overlap-or-not.json)
 
-- Pairs of start and end: meetings, bookings, ranges.
-- Merge, insert, count conflicts, find how many are open at once, or remove as few as possible.
+## What does your problem ask?
 
-## Template
+- To join intervals that overlap, to add one, or whether any two clash: [Merge and
+  insert](wiki:intervals-merge-and-insert)
+- How many run at once, how many can be kept, or which one covers a point: [Count
+  overlaps](wiki:intervals-count-overlaps)
+
+## When two overlap
+
+There are many ways to overlap, but only two ways not to: one ends before the other starts, or the
+other way round. So turn it around. They overlap when **each starts before the other ends**:
 
 ```python
-import heapq
-
-
-def merge(intervals: list[list[int]]) -> list[list[int]]:
-    merged: list[list[int]] = []
-    for start, end in sorted(intervals):
-        if merged and start <= merged[-1][1]:
-            merged[-1][1] = max(merged[-1][1], end)
-        else:
-            merged.append([start, end])
-    return merged
-
-
-def most_kept_apart(intervals: list[list[int]]) -> int:
-    kept, free_from = 0, float("-inf")
-    for start, end in sorted(intervals, key=lambda pair: pair[1]):
-        if start >= free_from:
-            kept, free_from = kept + 1, end
-    return kept
-
-
-def most_at_once(intervals: list[list[int]]) -> int:
-    ends: list[int] = []  # a heap of the ends still open
-    most = 0
-    for start, end in sorted(intervals):
-        while ends and ends[0] <= start:
-            heapq.heappop(ends)
-        heapq.heappush(ends, end)
-        most = max(most, len(ends))
-    return most
+def overlap(a: list[int], b: list[int]) -> bool:
+    return a[0] < b[1] and b[0] < a[1]
 ```
 
-Sort by **start** to merge or sweep; sort by **end** to keep as many as possible
-([greedy](wiki:greedy)).
+Is it a clash when one ends at 4 and the next starts at 4? For meetings it is not. In *Merge
+Intervals* it counts as one block. The statement says so, or an example shows it. It decides between
+`<` and `<=` everywhere in your code.
 
-For many point queries, sort the queries too and sweep once: push each interval that has started
-onto a [heap](wiki:heap-priority-queue) ordered by what you want, and drop from the top those that
-have ended. Remember each query's original position.
+## Sort by start or by end?
+
+- By **start** to walk through time: what comes next can only join what is open now.
+- By **end** to keep as many as you can: the one that ends first leaves the most room.
 
 ## Cost
 
-**O(n log n)** for the sort; the pass is O(n), or O(n log n) with the heap. Space O(n).
+**O(n log n) time** for the sort. The walk after it is O(n), or O(n log n) with a
+[heap](wiki:heap-priority-queue). Comparing every pair would take O(n²).
 
 ## Common mistakes
 
-- `<` against `<=`: does ending at 5 clash with starting at 5? Read the statement.
-- Taking the new end without `max`: the next interval may lie inside the current one.
-- Assuming the input is already sorted.
-- Inserting by re-sorting when the list is already sorted: copy those before, merge the overlapping,
-  copy those after.
+- Assuming that the input is sorted. Only some problems promise it.
+- Sorting a list of the caller in place with `.sort()`. `sorted` makes a new one.
+- Testing overlap by looking for an end inside the other interval. That misses one that covers the
+  other completely.

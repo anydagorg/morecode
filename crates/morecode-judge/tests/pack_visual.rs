@@ -260,6 +260,73 @@ fn what_is_wrong_is_said_with_its_step() {
     );
 }
 
+/// What is wrong with the list being reversed when its step `step`, from 0, has these edges.
+fn linked(step: usize, edges: &[(&str, &str)]) -> Vec<String> {
+    reasons("reverse-list", |v| {
+        let picture = &mut v["steps"][step]["picture"];
+        picture["edges"] = edges
+            .iter()
+            .map(|(from, to)| json!({"from": from, "to": to}))
+            .collect();
+        picture["marks"] = json!({});
+    })
+}
+
+#[test]
+fn the_links_of_an_animation_change_and_its_nodes_do_not() {
+    // As recorded, a link turns around, and later steps have other edges than the first.
+    let steps = fixture("reverse-list")["steps"].as_array().unwrap().clone();
+    let first = &steps[0]["picture"]["edges"];
+    assert!(steps.iter().any(|step| &step["picture"]["edges"] != first));
+
+    assert_eq!(linked(2, &[]), [""; 0]);
+    // Two links may go opposite ways, and one may skip over a node of its row.
+    assert_eq!(linked(2, &[("1", "2"), ("2", "1"), ("1", "4")]), [""; 0]);
+    assert_eq!(
+        linked(2, &[("1", "2"), ("1", "2")]),
+        ["step 3: two edges go from `1` to `2`"]
+    );
+    assert_eq!(
+        linked(2, &[("1", "1")]),
+        ["step 3: the edge `1-1` joins a node to itself"]
+    );
+    assert_eq!(
+        linked(2, &[("1", "9")]),
+        ["step 3: the edge `1-9` joins a node that is not there"]
+    );
+
+    let moved = [
+        "step 3: its picture has not the same kind, `nodes` and `directed`, with or without \
+         `calls` as step 1's, so the drawing would jump",
+    ];
+    let third =
+        |change: fn(&mut Json)| reasons("reverse-list", |v| change(&mut v["steps"][2]["picture"]));
+    assert_eq!(third(|p| p["nodes"][3]["x"] = json!(4)), moved);
+    assert_eq!(third(|p| p["directed"] = json!(false)), moved);
+}
+
+#[test]
+fn a_link_may_not_leave_its_row_almost_level() {
+    // The last node goes under the others, one row down.
+    let under = |x: u32| {
+        reasons("reverse-list", |v| {
+            for step in v["steps"].as_array_mut().unwrap() {
+                let picture = &mut step["picture"];
+                picture["nodes"][3]["x"] = json!(x);
+                picture["nodes"][3]["y"] = json!(1);
+                picture["edges"] = json!([{"from": "4", "to": "1"}]);
+                picture["marks"] = json!({});
+            }
+        })
+    };
+    assert_eq!(under(1), [""; 0]);
+    // Three columns along, it passes `2` when it has risen by a third of a row.
+    assert_eq!(
+        under(3).first().unwrap(),
+        "step 1: the edge `4-1` runs over the node `2`; move one of them"
+    );
+}
+
 #[test]
 fn visuals_are_found_and_replaced_as_markdown_reads_them() {
     let markdown = "Text ![in a line](a.json).\n\n![The *tall* `tree`](./visuals/b.json)\n\n\
@@ -344,6 +411,24 @@ proptest! {
             }
             Err(reasons) => prop_assert!(!reasons.is_empty()),
         }
+    }
+
+    /// The edges of a later step are checked as those of the first are.
+    #[test]
+    fn every_step_has_its_edges_checked(
+        step in 1usize..14,
+        edges in prop::collection::vec(("[1-5]", "[1-5]"), 0..6),
+    ) {
+        let edges: Vec<(&str, &str)> =
+            edges.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+        let without = |at: usize| -> Vec<String> {
+            let prefix = format!("step {}: ", at + 1);
+            linked(at, &edges)
+                .iter()
+                .map(|reason| reason.strip_prefix(&prefix).unwrap().to_owned())
+                .collect()
+        };
+        prop_assert_eq!(without(step), without(0));
     }
 
     /// Whatever the Markdown, the visuals found are those replaced, and the rest is kept.

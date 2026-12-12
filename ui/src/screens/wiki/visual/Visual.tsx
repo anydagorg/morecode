@@ -4,7 +4,7 @@
  * be drawn says why in its place, and the page around it stays.
  */
 import { ImageOff } from "lucide-react";
-import { type KeyboardEvent, useEffect, useReducer, useRef } from "react";
+import { type KeyboardEvent, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import type { Schemas } from "../../../api/client";
 import { ErrorBoundary } from "../../../shell/ErrorBoundary";
 import { highlight } from "./highlight";
@@ -89,6 +89,18 @@ function Player({ label, of }: { label: string; of: Schemas["VisualPlayer"] }) {
   }, [playing, at]);
 
   const codeBox = useRef<HTMLDivElement>(null);
+  // Under the picture the code shows a few lines: those of the step, as near its middle as it goes.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the marked lines change with the step.
+  useLayoutEffect(() => {
+    const box = codeBox.current;
+    const marked = box?.querySelectorAll("[data-mark]");
+    const first = marked?.[0]?.getBoundingClientRect();
+    const end = marked?.[marked.length - 1]?.getBoundingClientRect();
+    if (!box || !first || !end) return;
+    const { top } = box.getBoundingClientRect();
+    const spare = Math.max(0, box.clientHeight - (end.bottom - first.top));
+    box.scrollTop += first.top - top - spare / 2;
+  }, [at]);
   const onKeyDown = (event: KeyboardEvent) => {
     const { key, target } = event;
     if (key !== "ArrowLeft" && key !== "ArrowRight") return;
@@ -137,25 +149,6 @@ function Player({ label, of }: { label: string; of: Schemas["VisualPlayer"] }) {
           </p>
         ))}
       </div>
-      {/* biome-ignore lint/a11y/useSemanticElements: a <section> would be one more landmark. */}
-      <div
-        ref={codeBox}
-        className="mc-player-code"
-        role="group"
-        aria-label="Code"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls where it is too wide.
-        tabIndex={0}
-      >
-        <pre>
-          {code.split("\n").map((line, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a line has no identity but its place.
-            <code key={i} data-mark={step.lines.includes(i + 1) ? "now" : undefined}>
-              {highlight(line)}
-              {"\n"}
-            </code>
-          ))}
-        </pre>
-      </div>
       <div className="mc-player-bar">
         <button
           type="button"
@@ -193,6 +186,25 @@ function Player({ label, of }: { label: string; of: Schemas["VisualPlayer"] }) {
         <span className="mc-player-count" data-widest={`Step ${steps.length} of ${steps.length}`}>
           Step {at + 1} of {steps.length}
         </span>
+      </div>
+      {/* biome-ignore lint/a11y/useSemanticElements: a <section> would be one more landmark. */}
+      <div
+        ref={codeBox}
+        className="mc-player-code"
+        role="group"
+        aria-label="Code"
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: it scrolls where it is too wide.
+        tabIndex={0}
+      >
+        <pre>
+          {code.split("\n").map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a line has no identity but its place.
+            <code key={i} data-mark={step.lines.includes(i + 1) ? "now" : undefined}>
+              {highlight(line)}
+              {"\n"}
+            </code>
+          ))}
+        </pre>
       </div>
       {/* Everything the animation says, for a reader that does not see it move. */}
       <ol className="mc-sr-only" aria-label="All steps">

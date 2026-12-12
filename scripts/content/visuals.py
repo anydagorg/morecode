@@ -179,6 +179,13 @@ def _from_levels(values) -> Node | None:
     return root
 
 
+def _names(values: list[str]) -> list[str]:
+    """An id for each node: its value, where all of them can be ids and no two are the same."""
+    plain = all(name.replace("_", "a").isalnum() and name.isascii() for name in values)
+    unique = plain and max(Counter(values).values(), default=0) == 1
+    return values if unique else [f"n{i}" for i in range(len(values))]
+
+
 class Drawing:
     """Nodes and edges in their places; `draw` is a picture of them at one moment."""
 
@@ -189,7 +196,8 @@ class Drawing:
         self.ids = {node["id"] for node in nodes}
 
     def key(self, of) -> str:
-        """A node, by its name, or an edge, by its two nodes in either order."""
+        """A node, by its name, or an edge, by its two nodes. The order says which of two opposite
+        edges; where there is one, either order names it."""
         if isinstance(of, tuple):
             a, b = map(self.key, of)
             for one in ((a, b), (b, a)):
@@ -240,12 +248,7 @@ class Tree(Drawing):
             self._place(self.root, 0)
         self.order.sort(key=lambda node: (self.places[id(node)][1], self.places[id(node)][0]))
         names = [text(node.val) for node in self.order]
-        plain = all(name.replace("_", "a").isalnum() and name.isascii() for name in names)
-        unique = plain and max(Counter(names).values(), default=0) == 1
-        self.names = {
-            id(node): name if unique else f"n{i}"
-            for i, (node, name) in enumerate(zip(self.order, names, strict=True))
-        }
+        self.names = dict(zip(map(id, self.order), _names(names), strict=True))
         nodes = [
             {"id": self.names[id(node)], "text": name}
             | dict(zip("xy", self.places[id(node)], strict=True))
@@ -296,6 +299,89 @@ class Tree(Drawing):
 def tree(values) -> Tree:
     """A tree from its level order (`[3, 9, 20, None, None, 15, 7]`) or from its root `Node`."""
     return Tree(values)
+
+
+class ListNode:
+    """A node of a linked list, as a solution gets it."""
+
+    def __init__(self, val=0, next=None):
+        self.val = val
+        self.next = next
+
+
+def linked(values) -> ListNode | None:
+    """A linked list of these values; None when there are none."""
+    head = None
+    for value in reversed(list(values)):
+        head = ListNode(value, head)
+    return head
+
+
+class Lists(Drawing):
+    """Linked lists, one to a row. The nodes keep the places they have when it is made; each
+    `draw` takes the edges from their `next` as it is then. Iterating gives the nodes, list by
+    list."""
+
+    def __init__(self, heads, columns):
+        self.order: list[ListNode] = []
+        places: list[tuple[float, int]] = []
+        seen: set[int] = set()
+        rows = [head for head in heads if head]
+        if columns is not None and len(columns) != len(rows):
+            raise VisualError(f"columns has {len(columns)} rows for {len(rows)} lists")
+        for y, node in enumerate(rows):
+            # A list that runs into one already placed, or back into itself, stops there.
+            found = []
+            while node and id(node) not in seen:
+                seen.add(id(node))
+                found.append(node)
+                node = node.next
+            at = range(len(found)) if columns is None else columns[y]
+            if len(at) != len(found):
+                raise VisualError(f"columns has {len(at)} for the {len(found)} nodes of row {y}")
+            self.order += found
+            places += [(x, y) for x in at]
+        values = [text(node.val) for node in self.order]
+        self.names = dict(zip(map(id, self.order), _names(values), strict=True))
+        nodes = [
+            {"id": self.names[id(node)], "text": value, "x": x, "y": y}
+            for node, value, (x, y) in zip(self.order, values, places, strict=True)
+        ]
+        super().__init__(nodes, [], directed=True)
+
+    def __iter__(self):
+        return iter(self.order)
+
+    def key(self, of) -> str:
+        """A node, by itself or by its value where no two are the same, or an edge as two nodes."""
+        if isinstance(of, ListNode):
+            if id(of) not in self.names:
+                raise VisualError(
+                    f"the node {text(of.val)} is not in the drawing: nodes cannot appear"
+                )
+            return self.names[id(of)]
+        return super().key(of)
+
+    def _links(self) -> list[tuple[str, str]]:
+        return [(self.names[id(node)], self.key(node.next)) for node in self.order if node.next]
+
+    def draw(self, now=None, open=None, done=None, bad=None, labels=None, calls=None, **pointers):
+        """As `Drawing.draw`, with every other name a pointer to a node, written beside it and left
+        out when None: `draw(prev=prev, curr=curr)`."""
+        self.edges = self._links()
+        beside = {self.key(of): text(label) for of, label in (labels or {}).items()}
+        for name, node in pointers.items():
+            if node is not None:
+                key = self.key(node)
+                beside[key] = f"{beside[key]} {name}" if key in beside else name
+        return super().draw(now, open, done, bad, beside, calls)
+
+
+def lists(*heads, columns=None) -> Lists:
+    """Linked lists drawn as rows of nodes, from their heads: `lists(a, b)`. `columns` gives the
+    column of each node, a list for each row, when they are not 0, 1, 2, …; merging two lists
+    reads best with each node in its place in the answer."""
+    return Lists(heads, columns)
 
 
 # ---------------------------------------------------------------- the code shown

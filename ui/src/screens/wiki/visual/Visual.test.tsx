@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import fc from "fast-check";
 import { StrictMode } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import type { Schemas } from "../../../api/client";
 import { visuals } from "../../../api/mockVisuals";
 import { Markdown } from "../../workspace/Markdown";
-import { player, still } from "./arbitrary";
+import { graphPlayer, player, still } from "./arbitrary";
 import { STEP_MS } from "./player";
 import { Visual } from "./Visual";
 
@@ -73,6 +73,31 @@ test("the captions and facts of every step keep their room, so that the buttons 
   }
 });
 
+test("code too tall for its box follows the lines of the step", () => {
+  // jsdom lays nothing out: the box is 100 px tall at the top of the page, a line of code 20 px.
+  const tall = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+  const rect = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  onTestFinished(() => {
+    tall.mockRestore();
+    rect.mockRestore();
+  });
+  rect.mockImplementation(function (this: Element) {
+    const pre = this.closest("pre");
+    if (!pre) return new DOMRect(0, 0, 300, 100);
+    const line = [...pre.children].indexOf(this);
+    return new DOMRect(0, line * 20 - (pre.parentElement?.scrollTop ?? 0), 300, 20);
+  });
+  show(fixture("longest-window"));
+  const box = screen.getByRole("group", { name: "Code" });
+  for (const { lines } of steps("longest-window")) {
+    const top = (Math.min(...lines) - 1) * 20;
+    const height = Math.max(...lines) * 20 - top;
+    // In the middle, or from the first of them where they do not all fit.
+    expect(box.scrollTop).toBe(top - Math.max(0, 100 - height) / 2);
+    click("Next");
+  }
+});
+
 test("Back undoes Next, Next undoes Back, at any step of any kind of picture", () => {
   for (const [path, of] of Object.entries(visuals)) {
     if (!of.visual || !("steps" in of.visual)) continue;
@@ -93,6 +118,74 @@ test("Back undoes Next, Next undoes Back, at any step of any kind of picture", (
     cleanup();
   }
 });
+
+test("Back undoes Next where the links change from step to step too", () => {
+  const stepped = graphPlayer.chain((visual) =>
+    fc.record({ visual: fc.constant(visual), at: fc.nat({ max: visual.steps.length - 2 }) }),
+  );
+  fc.assert(
+    fc.property(stepped, ({ visual, at }) => {
+      // Of the run before, which may have failed: shrinking needs a clean page.
+      cleanup();
+      const { container } = show({ visual });
+      fireEvent.change(slider(), { target: { value: String(at) } });
+      const before = container.cloneNode(true);
+      click("Next");
+      click("Back");
+      expect(container.isEqualNode(before)).toBe(true);
+    }),
+    { numRuns: 40 },
+  );
+}, 30_000);
+
+/** Where everything of a drawing is: its size, its nodes, and each link and label by its key. */
+function places(container: Element) {
+  const svg = container.querySelector(".mc-picture svg");
+  const by = (name: string, what: string[]) =>
+    [...(svg?.querySelectorAll(`[data-${name}]`) ?? [])].map(
+      (one) =>
+        [
+          one.getAttribute(`data-${name}`) as string,
+          what.map((attribute) => one.getAttribute(attribute)).join(" "),
+        ] as const,
+    );
+  return {
+    size: [svg?.getAttribute("width"), svg?.getAttribute("height")],
+    nodes: [...(svg?.querySelectorAll("rect") ?? [])].map(
+      (rect) => rect.outerHTML.match(/x=.*/)?.[0],
+    ),
+    links: by("edge", ["d"]),
+    labels: by("label", ["x", "y", "style"]),
+  };
+}
+
+test("nothing of a drawing moves as its links come and go", () => {
+  fc.assert(
+    fc.property(graphPlayer, (visual) => {
+      cleanup();
+      const { container } = show({ visual });
+      const seen = new Map<string, string>();
+      const first = places(container);
+      for (const _ of visual.steps) {
+        const now = places(container);
+        expect(now.size).toEqual(first.size);
+        expect(now.nodes).toEqual(first.nodes);
+        for (const [kind, drawn] of [
+          ["link", now.links],
+          ["label", now.labels],
+        ] as const) {
+          for (const [key, place] of drawn) {
+            const id = `${kind} ${key}`;
+            expect(place).toBe(seen.get(id) ?? place);
+            seen.set(id, place);
+          }
+        }
+        click("Next");
+      }
+    }),
+    { numRuns: 60 },
+  );
+}, 30_000);
 
 test("plays only when asked to, stops at the end, and plays again from the start", () => {
   vi.useFakeTimers();

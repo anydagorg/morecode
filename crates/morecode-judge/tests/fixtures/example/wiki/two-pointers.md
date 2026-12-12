@@ -12,3 +12,7 @@ same work without sorting.
 ![Finding the longest stretch with no repeated letter in abcbad](visuals/longest-window.json)
 
 ![A window of fixed width, and one that grows and shrinks](visuals/two-windows.json)
+
+## Two pointers changing the links
+
+![Reversing the list 1, 2, 3, 4 one link at a time](visuals/reverse-list.json)

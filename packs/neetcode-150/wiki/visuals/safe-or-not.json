@@ -1,0 +1,7 @@
+{
+  "caption": "Pick two numbers, the largest first. With no rule that gives 11, the best. When neighbours are not allowed, 6 rules out both 4 and 5: 6 + 1 is 7, in red, but 4 + 5 is 9.",
+  "columns": [
+    {"title": "Any two", "pictures": [{"kind": "array", "cells": ["4", "6", "5", "1"], "marks": {"1": "done", "2": "done"}}]},
+    {"title": "No two neighbours", "pictures": [{"kind": "array", "cells": ["4", "6", "5", "1"], "marks": {"1": "bad", "3": "bad"}}, {"kind": "array", "cells": ["4", "6", "5", "1"], "marks": {"0": "done", "2": "done"}}]}
+  ]
+}

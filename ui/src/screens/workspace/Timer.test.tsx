@@ -1,7 +1,7 @@
 import { EditorView } from "@codemirror/view";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { App } from "../../App";
 import { createApi } from "../../api/client";
 import { createMockApi } from "../../api/mock";
@@ -137,6 +137,8 @@ test("a countdown that ends while hidden says so when the window is seen again",
   const visibility = vi
     .spyOn(document, "visibilityState", "get")
     .mockImplementation(() => (hidden ? "hidden" : "visible"));
+  // Also when the test is cut short, or the page stays hidden for the tests after it.
+  onTestFinished(() => visibility.mockRestore());
   const hide = async (value: boolean) => {
     hidden = value;
     await act(async () => void document.dispatchEvent(new Event("visibilitychange")));
@@ -167,7 +169,6 @@ test("a countdown that ends while hidden says so when the window is seen again",
   await click(button("5 more minutes"));
   expect(timer()).toBe("05:00");
   expect(button("Pause the timer")).toBeTruthy();
-  visibility.mockRestore();
 });
 
 test("Submit carries the timer's time, and the result compares it with the best", async () => {

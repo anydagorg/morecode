@@ -4,6 +4,7 @@ import fewestCoins from "../../../crates/morecode-judge/tests/fixtures/example/w
 import fewestSteps from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/fewest-steps.json";
 import longestWindow from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/longest-window.json";
 import repeatedCalls from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/repeated-calls.json";
+import reverseList from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/reverse-list.json";
 import treeHeight from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/tree-height.json";
 import twoWindows from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/two-windows.json";
 import upAndDown from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/up-and-down.json";
@@ -51,5 +52,6 @@ export const visuals: Record<string, Schemas["PageVisual"]> = Object.fromEntries
     "repeated-calls": repeatedCalls,
     "common-letters": commonLetters,
     "fewest-steps": fewestSteps,
+    "reverse-list": reverseList,
   }).map(([name, file]) => [`visuals/${name}.json`, { visual: served(file) }]),
 );

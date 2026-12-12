@@ -202,7 +202,7 @@ pub struct Arrow {
 }
 
 /// A tree or a graph. The key of a node in `marks` and `labels` is its `id`, and that of an edge
-/// is `from-to` as `edges` has it.
+/// is `from-to` as `edges` has it. The edges of an animation's steps may differ; its nodes may not.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GraphPicture {
@@ -357,7 +357,7 @@ impl Picture {
             Self::Array(_) => "kind and number of cells",
             Self::Row(_) => "kind, number of cells, `names`, `top` and `below`",
             Self::Table(_) => "kind, `rows` and `cols`",
-            Self::Graph(_) => "kind, `nodes`, `edges` and `directed`, with or without `calls`",
+            Self::Graph(_) => "kind, `nodes` and `directed`, with or without `calls`",
         }
     }
 
@@ -373,7 +373,6 @@ impl Picture {
             (Self::Table(a), Self::Table(b)) => a.rows == b.rows && a.cols == b.cols,
             (Self::Graph(a), Self::Graph(b)) => {
                 a.nodes == b.nodes
-                    && a.edges == b.edges
                     && a.directed == b.directed
                     && a.calls.is_some() == b.calls.is_some()
             }
@@ -507,11 +506,21 @@ impl GraphPicture {
                 continue;
             };
             let (a, b) = (edge.from.as_str(), edge.to.as_str());
+            // Two links of a directed graph may go opposite ways; without arrow heads they are one.
+            let pair = if self.directed {
+                (a, b)
+            } else {
+                (a.min(b), a.max(b))
+            };
             if a == b {
                 found.say(format!("the edge `{key}` joins a node to itself"));
-            } else if !pairs.insert((a.min(b), a.max(b))) {
-                found.say(format!("two edges join `{a}` and `{b}`"));
-            } else if let Some(over) = self.nodes.iter().find(|n| runs_over(from, to, n)) {
+            } else if !pairs.insert(pair) {
+                found.say(if self.directed {
+                    format!("two edges go from `{a}` to `{b}`")
+                } else {
+                    format!("two edges join `{a}` and `{b}`")
+                });
+            } else if let Some(over) = self.nodes.iter().find(|n| self.runs_over(from, to, n)) {
                 found.say(format!(
                     "the edge `{key}` runs over the node `{}`; move one of them",
                     over.id
@@ -533,6 +542,18 @@ impl GraphPicture {
         for call in calls {
             found.text("a call", call, LABEL);
         }
+    }
+
+    /// Whether the line of the edge from `a` to `b` would be drawn through another node.
+    fn runs_over(&self, a: &Node, b: &Node, other: &Node) -> bool {
+        if other.id == a.id || other.id == b.id {
+            return false;
+        }
+        if self.directed && a.y == b.y {
+            // A link that skips over nodes of its row is drawn as an arc around them.
+            return false;
+        }
+        crosses(a, b, other) || self.directed && skims(a, b, other)
     }
 
     /// Nodes of one row do not touch, and the widest row fits a narrow page.
@@ -561,11 +582,8 @@ impl GraphPicture {
     }
 }
 
-/// Whether the straight line between `a` and `b` crosses the circle of another node.
-fn runs_over(a: &Node, b: &Node, other: &Node) -> bool {
-    if other.id == a.id || other.id == b.id {
-        return false;
-    }
+/// Whether the straight line between `a` and `b` crosses the circle of another node between them.
+fn crosses(a: &Node, b: &Node, other: &Node) -> bool {
     let (top, bottom) = if a.y <= b.y { (a, b) } else { (b, a) };
     if other.y < top.y || other.y > bottom.y {
         return false;
@@ -576,6 +594,16 @@ fn runs_over(a: &Node, b: &Node, other: &Node) -> bool {
     let along = f64::from(other.y - top.y) / f64::from(bottom.y - top.y);
     // On the row of one of its ends the line is at that node, which `check_room` looks at.
     along > 0.0 && along < 1.0 && (top.x + along * (bottom.x - top.x) - other.x).abs() < 0.5
+}
+
+/// Whether the line from `a` to `b`, in different rows, leaves one of them so flat that it goes
+/// through a node beside it: one in that row, towards the other end, past which the line has not
+/// yet dropped by more than a third of a row.
+fn skims(a: &Node, b: &Node, other: &Node) -> bool {
+    [(a, b), (b, a)].into_iter().any(|(end, far)| {
+        let along = (other.x - end.x) / (far.x - end.x);
+        other.y == end.y && along > 0.0 && along * f64::from(end.y.abs_diff(far.y)) <= 1.0 / 3.0
+    })
 }
 
 fn indices(cells: usize) -> BTreeSet<String> {
