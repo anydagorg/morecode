@@ -1,0 +1,155 @@
+/* The wiki beside a problem: the problem's column, the divider and the panel under it. */
+
+.mc-ws-column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mc-ws-column > .mc-ws-left {
+  flex: 1 1 0;
+}
+
+.mc-ws-wiki-resize {
+  display: flex;
+  flex: 0 0 9px;
+  align-items: center;
+  justify-content: center;
+  height: 9px;
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  background: var(--mc-color-paper100);
+  cursor: row-resize;
+  touch-action: none;
+}
+
+.mc-ws-wiki-resize:hover,
+.mc-ws-wiki-resize:active {
+  background: var(--mc-color-paper200);
+}
+
+.mc-ws-wiki-grip {
+  width: 34px;
+  height: 3px;
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-muted);
+}
+
+.mc-ws-wiki {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  min-height: 0;
+  height: calc(var(--ws-wiki) * 1%);
+  background: var(--mc-color-card);
+}
+
+.mc-ws-wiki[hidden] {
+  display: none;
+}
+
+.mc-ws-wiki-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-3);
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-ws-wiki-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: var(--mc-ui-text-md);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-ws-wiki-title .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-ws-wiki-icon {
+  display: grid;
+  place-items: center;
+  width: var(--mc-ui-control-md);
+  height: var(--mc-ui-control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-slate);
+  cursor: pointer;
+}
+
+.mc-ws-wiki-icon:first-of-type {
+  margin-left: auto;
+}
+
+.mc-ws-wiki-icon:hover {
+  background: var(--mc-color-paper100);
+  color: var(--mc-color-ink);
+}
+
+.mc-ws-wiki-icon:disabled {
+  background: none;
+  color: var(--mc-color-muted);
+  cursor: default;
+}
+
+.mc-ws-wiki-icon .lucide {
+  width: 16px;
+  height: 16px;
+}
+
+.mc-ws-wiki-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--mc-ui-space-3) var(--mc-ui-space-4);
+  font-size: var(--mc-ui-text-lg);
+  line-height: var(--mc-ui-leading-lg);
+  overflow-wrap: anywhere;
+}
+
+/* The page's sections look as they do on the Wiki screen. */
+.mc-ws-wiki-body > section {
+  margin-top: var(--mc-ui-space-4);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-ws-wiki-body > section h2 {
+  margin: var(--mc-ui-space-3) 0 var(--mc-ui-space-2);
+  font-size: var(--mc-ui-text-lg);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-ws-wiki-body .mc-ws-title {
+  margin-bottom: var(--mc-ui-space-2);
+}
+
+/* Narrow, the problem's column is still under the problem and above the code. */
+@media (max-width: 759px) {
+  .mc-ws-column {
+    display: block;
+  }
+
+  .mc-ws-column > .mc-ws-left {
+    flex: none;
+  }
+
+  .mc-ws-column-wiki > .mc-ws-left {
+    border-bottom: 0;
+  }
+
+  .mc-ws-wiki-resize {
+    flex: none;
+  }
+
+  .mc-ws-wiki {
+    /* A height of its own, capped: the code stays a scroll away, not a gone one. */
+    height: min(calc(var(--ws-wiki) * 1vh), 420px);
+    border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  }
+}

@@ -1,0 +1,46 @@
+import { createContext, type MouseEvent, type ReactNode, useContext } from "react";
+import { Link } from "react-router";
+import { wikiPath } from "./links";
+
+/** Opens a wiki page where the reader is; there is none on the Wiki screen itself. */
+export type WikiOpener = (slug: string, hash: string) => void;
+
+const Opening = createContext<WikiOpener | null>(null);
+
+export function WikiOpenProvider({ open, children }: { open: WikiOpener; children: ReactNode }) {
+  return <Opening.Provider value={open}>{children}</Opening.Provider>;
+}
+
+/** A click that the browser would follow as a normal link: a modified one is left to it. */
+const plain = (event: MouseEvent<HTMLAnchorElement>) =>
+  event.button === 0 && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+
+/**
+ * A link to a wiki page. A plain click opens it in the panel when there is one, and on the Wiki
+ * screen otherwise. A modified click keeps the link's `href`, so the full page opens as usual.
+ */
+export function WikiLink({
+  slug,
+  hash = "",
+  children,
+}: {
+  slug: string;
+  hash?: string;
+  children: ReactNode;
+}) {
+  const open = useContext(Opening);
+  const to = `${wikiPath(slug)}${hash}`;
+  if (!open) return <Link to={to}>{children}</Link>;
+  return (
+    <a
+      href={`#${to}`}
+      onClick={(event) => {
+        if (!plain(event)) return;
+        event.preventDefault();
+        open(slug, hash);
+      }}
+    >
+      {children}
+    </a>
+  );
+}

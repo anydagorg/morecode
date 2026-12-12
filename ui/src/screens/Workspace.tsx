@@ -6,11 +6,12 @@ import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { CodePane } from "./workspace/CodePane";
 import { draftSaver } from "./workspace/drafts";
-import { LeftPane } from "./workspace/LeftPane";
 import { Split } from "./workspace/Split";
 import { stopwatch } from "./workspace/Timer";
+import { ProblemColumn } from "./workspace/WikiPanel";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
+import "./workspace/wikiPanel.css";
 import "./workspace/console.css";
 
 export function Workspace() {
@@ -50,7 +51,7 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const { problem, code } = result.data;
   return (
     <Split
-      left={<LeftPane problem={problem} />}
+      left={<ProblemColumn problem={problem} />}
       right={<CodePane problem={problem} code={code} />}
     />
   );

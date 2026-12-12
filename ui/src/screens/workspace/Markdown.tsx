@@ -5,9 +5,9 @@
  */
 import { memo, useMemo } from "react";
 import ReactMarkdown, { type Components, defaultUrlTransform } from "react-markdown";
-import { Link } from "react-router";
 import remarkGfm from "remark-gfm";
 import { WIKI_SCHEME, wikiTarget } from "../wiki/links";
+import { WikiLink } from "../wiki/WikiLink";
 
 const outside = (url: string) => /^(https?|mailto):/i.test(url);
 
@@ -18,7 +18,12 @@ const none: Images = {};
 const componentsFor = (images: Images): Components => ({
   a: ({ href, children }) => {
     const page = href ? wikiTarget(href) : null;
-    if (page) return <Link to={page}>{children}</Link>;
+    if (page)
+      return (
+        <WikiLink slug={page.slug} hash={page.hash}>
+          {children}
+        </WikiLink>
+      );
     return href && outside(href) ? (
       <a href={href} target="_blank" rel="noopener noreferrer">
         {children}

@@ -179,7 +179,7 @@ test("a problem shows its main topic first, in its topics and in its related pag
   ]);
 });
 
-test("a problem lists its related pages, and one click opens one", async () => {
+test("a problem lists its related pages, and one click opens one beside it", async () => {
   const { at } = open("/problems/two-sum");
   const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
   expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
@@ -187,11 +187,13 @@ test("a problem lists its related pages, and one click opens one", async () => {
     "Two pointers",
   ]);
   await click(reading.getByRole("link", { name: "Two pointers" }));
+  expect(at()).toBe("/problems/two-sum");
+  const panel = within(await screen.findByRole("region", { name: "Wiki" }));
+  expect(await panel.findByRole("heading", { level: 1, name: "Two pointers" })).toBeTruthy();
+
+  await click(screen.getByRole("button", { name: "Open in Wiki" }));
   expect(at()).toBe("/wiki/two-pointers");
   expect(await heading("Two pointers")).toBeTruthy();
-
-  await click(screen.getByRole("button", { name: "Back" }));
-  expect(await heading("Two Sum")).toBeTruthy();
 });
 
 test("a problem without a page has no related reading", async () => {
@@ -201,7 +203,7 @@ test("a problem without a page has no related reading", async () => {
 });
 
 test.each(["Question", "Hints", "Solution"])(
-  "a wiki link in the %s opens the page in the app",
+  "a wiki link in the %s opens the page beside the problem",
   async (tab) => {
     const mock = createMockApi();
     const { at, router } = open("/problems", mock);
@@ -224,6 +226,11 @@ test.each(["Question", "Hints", "Solution"])(
     await click(screen.getByRole("tab", { name: tab }));
     if (tab === "Hints") await click(screen.getByText("Hint 1"));
     await click(within(screen.getByRole("tabpanel")).getByRole("link", { name: "the window" }));
+    expect(at()).toBe("/problems/longest-substring");
+    const panel = within(await screen.findByRole("region", { name: "Wiki" }));
+    expect(await panel.findByRole("heading", { level: 1, name: "Sliding window" })).toBeTruthy();
+
+    await click(screen.getByRole("button", { name: "Open in Wiki" }));
     expect(at()).toBe("/wiki/sliding-window");
     expect(await heading("Sliding window")).toBeTruthy();
   },
