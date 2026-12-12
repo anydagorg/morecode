@@ -85,6 +85,7 @@ pinned commit).
 also has a [page](#wiki-pages) for each of its techniques. These are written:
 
 - Sliding Window, Trees and 1-D Dynamic Programming, the pattern for the others;
+- Tries, Heap / Priority Queue, Backtracking, Graphs and Advanced Graphs;
 - 2-D Dynamic Programming, Greedy, Intervals, Math & Geometry and Bit Manipulation.
 
 The overview of any other topic is still one page that holds everything. Two general pages,

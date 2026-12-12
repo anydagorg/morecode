@@ -19,83 +19,47 @@ problems = [
 ]
 +++
 
-Things and the links between them. First say what a node is and what its neighbours are (cells of a
-grid, courses, words one letter apart), then walk them, remembering what you have visited.
+A graph is a set of things, the nodes, and the links between them, the edges. Unlike in a tree,
+there may be several ways to a node, loops, or no way at all.
 
-## Signals
+![One graph, asked what is connected, how far each node is and what comes first](visuals/three-questions.json)
 
-- **Depth or breadth first:** connected areas, reachability, islands.
-- **Breadth first:** the fewest steps when every step costs the same. Several starting points go
-  into the queue together.
-- **Topological order:** "this before that", prerequisites, detecting a cycle in a directed graph.
-- **Union-find:** edges arrive one by one and you ask what is connected.
+## What does your problem ask?
 
-## Template
+- What can be reached, or the size and number of areas: [Grids and flood fill](wiki:grids-and-flood-fill)
+- The fewest steps, when every step costs the same: [Fewest steps](wiki:fewest-steps)
+- An order in which some things must come before others:
+  [Topological order](wiki:topological-order)
+- Whether two things are connected, while links are added one by one: [Union-find](wiki:union-find)
+
+When the links have different costs, see [Advanced graphs](wiki:advanced-graphs).
+
+## Find the graph first
+
+Often the problem does not say "graph". Ask two questions: what is a node, and what are its
+neighbours? A node can be a square of a grid, a course, or a word, with the words one letter away as
+its neighbours.
+
+A list of edges is slow to search. Turn it into lists of neighbours once:
 
 ```python
-from collections import deque
+from collections import defaultdict
 
 
-def distances(starts, neighbours) -> dict:
-    seen = {start: 0 for start in starts}
-    queue = deque(seen)
-    while queue:
-        node = queue.popleft()
-        for other in neighbours(node):
-            if other not in seen:
-                seen[other] = seen[node] + 1
-                queue.append(other)
-    return seen
-
-
-def topological_order(count: int, edges: list[tuple[int, int]]) -> list[int]:
-    after: list[list[int]] = [[] for _ in range(count)]
-    waiting = [0] * count
-    for first, then in edges:
-        after[first].append(then)
-        waiting[then] += 1
-    order = [node for node in range(count) if not waiting[node]]
-    for node in order:  # the list grows as we walk it
-        for other in after[node]:
-            waiting[other] -= 1
-            if not waiting[other]:
-                order.append(other)
-    return order  # shorter than count means there is a cycle
-
-
-class UnionFind:
-    def __init__(self, count: int) -> None:
-        self.parent = list(range(count))
-        self.size = [1] * count
-
-    def find(self, x: int) -> int:
-        while self.parent[x] != x:
-            self.parent[x] = self.parent[self.parent[x]]
-            x = self.parent[x]
-        return x
-
-    def union(self, a: int, b: int) -> bool:
-        a, b = self.find(a), self.find(b)
-        if a == b:
-            return False  # already connected
-        if self.size[a] < self.size[b]:
-            a, b = b, a
-        self.parent[b] = a
-        self.size[a] += self.size[b]
-        return True
+def neighbours_of(edges: list[list[int]]) -> dict[int, list[int]]:
+    near = defaultdict(list)
+    for a, b in edges:
+        near[a].append(b)
+        near[b].append(a)  # leave this out when the edges have a direction
+    return near
 ```
+
+## Remember where you have been
+
+Loops would keep a walk busy for ever. So every walk has a set of nodes it has seen. Add a node when
+you **find** it, not when you come to it, or it can be waiting twice.
 
 ## Cost
 
-Walks and topological order are **O(V + E)** time and space; a grid is O(rows × cols). Union-find
-operations are close to O(1) each.
-
-## Common mistakes
-
-- Marking a node visited when it leaves the queue rather than when it enters, so it enters twice.
-- Adding only one direction of an undirected edge.
-- Reading a "needs" pair backwards: `[a, b]` may mean that `b` comes before `a`.
-- Forgetting nodes with no edges, or starting only from node 0 in a graph that is not connected.
-- One `visited` set to find directed cycles: you need to tell "on the current path" from "done".
-
-For weighted edges, see [advanced graphs](wiki:advanced-graphs).
+With V nodes and E edges, a walk takes **O(V + E) time**: it enters each node once and looks along
+each edge at most twice. A grid has about two edges for each square, so that is O(rows × columns).

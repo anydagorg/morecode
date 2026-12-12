@@ -1,0 +1,73 @@
++++
+title = "Insert and search"
+topics = ["Tries"]
+order = 1
+problems = ["implement-trie-prefix-tree", "design-add-and-search-words-data-structure"]
++++
+
+To add a word, walk down from the root, letter by letter, and make only the nodes that are missing.
+To find one, walk down in the same way and make nothing.
+
+![Putting car, card, cat and do into a trie](visuals/trie-insert.json)
+
+The mark at the end is what tells a word from a prefix. Without it, `ca` would look like a word as
+soon as `cat` is in.
+
+## Use it when
+
+- The question is about **prefixes**: completing what is typed, or "does any word start with this?".
+- Many words are asked about, one letter at a time.
+- A letter of the search may be any letter.
+
+If you only look up whole words, use a `set`. To look for the words in a grid, see
+[Search a board](wiki:tries-search-a-board).
+
+## When a letter may be anything
+
+The path can then split. Keep **all** the nodes you may be at, not one, and move them down together.
+
+![Looking for c.t among four words](visuals/trie-any-letter.json)
+
+## Template
+
+```python
+END = "$"  # marks the end of a word; no letter is equal to it
+
+
+def insert(root: dict, word: str) -> None:
+    node = root
+    for letter in word:
+        node = node.setdefault(letter, {})  # the next node, made if missing
+    node[END] = True
+
+
+def below(node: dict, letter: str) -> list[dict]:
+    """The nodes that `letter` leads to from `node`; a dot leads to all."""
+    if letter == ".":
+        return [child for key, child in node.items() if key != END]
+    return [node[letter]] if letter in node else []
+
+
+def find(root: dict, text: str) -> list[dict]:
+    """The nodes at the end of each path that spells `text`."""
+    nodes = [root]
+    for letter in text:
+        nodes = [child for node in nodes for child in below(node, letter)]
+    return nodes
+```
+
+A prefix is there when `find` gives any node. A word is there when one of those nodes has the mark:
+`any(END in node for node in find(root, word))`.
+
+## Cost
+
+Adding a word of length L, or finding one without dots, takes **O(L) time**, however many words there
+are. A dot follows every child, so a search with dots may have to look at the whole trie. Space is at
+most one node for each letter that was added.
+
+## Common mistakes
+
+- No mark at the end, so that every prefix passes for a word.
+- Going down into the mark as if it were a letter. `below` leaves it out when the letter is a dot.
+- Saying yes at the last letter because a node is there. In the animation, `ca` has a node.
+- Starting from the root again for each new letter. Keep the node you are at.

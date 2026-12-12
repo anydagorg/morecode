@@ -13,50 +13,40 @@ problems = [
 ]
 +++
 
-A heap gives you the smallest item at once and takes new ones cheaply, without keeping everything
-sorted. Python's `heapq` is a **min-heap** on a plain list.
+A heap has its smallest item ready at any time, and takes new items cheaply. It does that by not
+keeping everything sorted: only the top is certain.
 
-## Signals
+![A new value joins a heap at the end and climbs to its place](visuals/heap-push.json)
 
-- "The k largest, closest or most frequent".
-- You repeatedly take the best item, change something, and put things back.
-- Merging several sorted sources, or ordering events by time.
+## What does your problem ask?
 
-## Template
+- The `k` largest, closest or most frequent: [Top k](wiki:top-k)
+- The middle value, while numbers keep coming: [Two heaps](wiki:two-heaps)
+- The best item again and again, while others come back or join:
+  [Scheduling](wiki:heap-scheduling)
 
-```python
-import heapq
+A *priority queue* is a line in which the most urgent goes first. A heap is the usual way to make
+one.
 
+## In the code
 
-def k_largest(nums: list[int], k: int) -> list[int]:
-    heap: list[int] = []  # the k best so far; the weakest on top
-    for x in nums:
-        heapq.heappush(heap, x)
-        if len(heap) > k:
-            heapq.heappop(heap)
-    return heap  # heap[0] is the k-th largest
+Python's `heapq` works on a plain list. `heapify(items)` makes a heap of it, `heappush` adds an item,
+`heappop` takes out the smallest, and `items[0]` looks at it.
 
-
-def combine_two_largest(values: list[int], combine) -> list[int]:
-    heap = [-x for x in values]  # negate to get a max-heap
-    heapq.heapify(heap)
-    while len(heap) > 1:
-        a, b = -heapq.heappop(heap), -heapq.heappop(heap)
-        for result in combine(a, b):
-            heapq.heappush(heap, -result)
-    return [-x for x in heap]
-```
-
-Push tuples to order by something: `(distance, index, item)`.
+- Only `items[0]` has a promised place. The rest of the list is **not** sorted.
+- To have the largest on top, store `-x`, and turn the sign back when you take it out.
+- To order by something else, store tuples: `(distance, point)`. Python compares the first parts, and
+  the next ones only when those are equal.
+- Put a counter in between when the last part can't be compared, as nodes can't:
+  `(value, count, node)`.
 
 ## Cost
 
-`heapify` is O(n), push and pop are O(log n), and `heap[0]` is O(1). Keeping the k best of n is
-**O(n log k) time, O(k) space**. See [Big-O](wiki:big-o#heapq).
+A push or a pop moves one item along one path of the tree, so it takes **O(log n)**. Looking at the
+top is O(1). Making a heap of n items at once is O(n), faster than n pushes. See
+[Big-O](wiki:big-o#heapq).
 
-## Common mistakes
+## When it does not help
 
-- Expecting the list to be sorted: only `heap[0]` is guaranteed.
-- A min-heap where a max-heap is needed, or forgetting to negate back.
-- Ties that fall through to objects that cannot be compared: put a counter or index before them.
-- Sorting again after every insertion.
+If everything is there from the start and you need all of it in order, just sort. To find or remove
+an item in the middle, a heap has to look at all of them.

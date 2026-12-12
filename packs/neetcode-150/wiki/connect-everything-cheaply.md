@@ -1,0 +1,69 @@
++++
+title = "Connect everything cheaply"
+topics = ["Advanced Graphs"]
+order = 2
+problems = ["min-cost-to-connect-all-points"]
++++
+
+Go through the edges from the cheapest to the dearest. Keep each one that joins two groups, and
+leave out each one whose ends are connected already.
+
+![Connecting five nodes at the lowest total cost](visuals/cheapest-edges.json)
+
+Why may the cheapest edge between two groups always be kept? The groups have to be joined somewhere.
+If a solution used another edge for it, you could swap that one for the cheaper one, and everything
+would still be connected.
+
+The result has n − 1 edges for n nodes and no loop. It is called a *minimum spanning tree*.
+
+## Use it when
+
+- Everything has to be **connected**, and the total of the costs should be as low as possible: cables,
+  pipes, roads.
+- It does not matter how long the way between two nodes becomes.
+
+If the way from one node to another matters, see [Cheapest route](wiki:cheapest-route). In the
+animation, `a`-`c` is left out, though it is the cheapest way from `a` to `c`.
+
+## Two ways to do it
+
+The animation is *Kruskal's* algorithm. It suits a list of edges, with
+[union-find](wiki:union-find) for the groups. *Prim's* grows a single group from one node and always
+adds the nearest node outside it. It suits problems where any two nodes can be joined, as there is no
+list of edges to make or to sort.
+
+## Template
+
+```python
+from math import inf
+
+
+def connect_all(count: int, cost) -> int:
+    """The lowest total that connects the nodes 0 to count - 1.
+
+    `cost(a, b)` is the cost of joining two of them.
+    """
+    outside = dict.fromkeys(range(count), inf)  # what it costs to reach each node
+    outside[0] = 0  # start anywhere
+    total = 0
+    while outside:
+        node = min(outside, key=outside.get)  # the nearest one
+        total += outside.pop(node)
+        for other in outside:
+            outside[other] = min(outside[other], cost(node, other))
+    return total
+```
+
+## Cost
+
+Kruskal's takes **O(E log E) time**, nearly all of it for sorting. The template takes **O(n²) time**
+and O(n) space. With n points there are about n² / 2 edges, so sorting them all would be slower, and
+would need them all in memory.
+
+## Common mistakes
+
+- Adding up the costs from the start, as in a cheapest route. Here a node costs only the **one edge**
+  that joins it.
+- Keeping an edge because it is cheap, without asking whether it closes a loop.
+- Joining each node to its nearest neighbour. That can leave several groups apart.
+- Going on when n − 1 edges are kept. Nothing can be added any more.

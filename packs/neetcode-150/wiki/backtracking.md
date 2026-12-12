@@ -15,51 +15,39 @@ problems = [
 ]
 +++
 
-Build an answer one choice at a time: **choose, explore, undo**. It is a depth-first walk over the
-tree of partial answers, cutting off branches that cannot work.
+Build an answer one choice at a time. When there is nothing left to choose, or no way on, take the
+last choice back and try the next one.
 
-## Signals
+![The choices behind all subsets and all orders of 1, 2 and 3](visuals/choice-trees.json)
 
-- "Return **all** subsets, permutations, combinations, partitions or placements."
-- The constraints are tiny (n around 20 or less).
-- A choice restricts the later ones, and a wrong one must be taken back.
+## What does your problem ask?
 
-If you only need a count or a best value, look at
-[dynamic programming](wiki:1-d-dynamic-programming).
+- Every group of items, where the order does not matter, or every way to cut a text:
+  [Subsets](wiki:subsets)
+- Every order, or one item for each place: [Permutations](wiki:permutations)
+- A path or pieces on a grid, where a choice blocks squares for the next ones:
+  [Search on a board](wiki:backtracking-search-on-a-board)
 
-## Template
+## Three steps, every time
 
-```python
-def subsets(items: list[int]) -> list[list[int]]:
-    items = sorted(items)  # so equal items sit together
-    found: list[list[int]] = []
-    chosen: list[int] = []
+1. **Choose**: add an item to the partial answer.
+2. **Explore**: call yourself for what comes next.
+3. **Undo**: take the item out again, so that the next choice starts from the same place.
 
-    def explore(start: int) -> None:
-        found.append(chosen.copy())
-        for i in range(start, len(items)):
-            if i > start and items[i] == items[i - 1]:
-                continue  # the same choice at the same depth
-            chosen.append(items[i])
-            explore(i + 1)
-            chosen.pop()
-
-    explore(0)
-    return found
-```
-
-Variations: record only complete answers; pass `i` instead of `i + 1` to reuse an item; loop over
-every unused item for permutations; stop early when the target is overshot.
+There is one partial answer, and all calls share it. That saves a copy at each step, and it is why
+the undo is needed. For the same reason, keep `chosen.copy()` when an answer is complete: the list
+itself is empty again at the end.
 
 ## Cost
 
-Exponential by nature: **O(n · 2ⁿ)** for subsets, **O(n · n!)** for permutations. Space is O(n) for
-the path, plus the output.
+The number of answers grows fast: 2ⁿ subsets, n! orders. Each is up to n long, so writing them down takes
+O(n × 2ⁿ) or O(n × n!). Nobody can do better, as that is the size of the result. It is also why such
+problems have a small n, around 20 or less.
 
-## Common mistakes
+What you can do is **cut**: leave a branch as soon as it can't give an answer. A check before the
+call saves everything below it.
 
-- Appending `chosen` itself instead of a copy.
-- Undoing on one branch but not another (an early `return` between choose and undo).
-- Duplicate answers from equal items: sort, then skip a repeat at the same depth.
-- Checking validity only at the end, when the branch could have been cut at once.
-- On a grid, forgetting to unmark the cell on the way back.
+## When it does not fit
+
+If only the number of answers is asked, or the best one, don't list them. Many branches then ask the
+same smaller question: use [dynamic programming](wiki:1-d-dynamic-programming).
