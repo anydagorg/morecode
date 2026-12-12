@@ -23,9 +23,9 @@ use std::path::Path;
 use std::process::Command;
 use std::sync::OnceLock;
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
-use load::Budget;
+use load::{Budget, CpuTime};
 use morecode_judge::runtime::Runtime;
 use morecode_judge::sandbox::{
     BoxFile, Clock, Ending, Hooks, Job, Layer, Level, Limits, Outcome, Sandbox,
@@ -876,6 +876,674 @@ fn a_process_that_escapes_with_the_output_costs_at_most_a_second() {
     }
 }
 
+/// A shell line that leaves `sleep "$1"` in a session of its own, and returns once it runs.
+const LEAVE_A_SLEEPER: &str = r#"setsid sleep "$1" >/dev/null 2>&1 3>&- &
+until [ "$(head -c 5 /proc/$!/cmdline 2>/dev/null)" = sleep ]; do sleep 0.01; done
+"#;
+
+/// Whether `sandbox` runs its payloads through the cgroup keeper without bubblewrap, where the
+/// payload can reach the keeper and the scope.
+fn keeper_without_bubblewrap(sandbox: &Sandbox) -> bool {
+    let detection = sandbox.detection();
+    detection.available(Layer::Cgroup) && !detection.available(Layer::Bubblewrap)
+}
+
+#[test]
+fn a_payload_that_kills_its_process_group_ends_by_that_signal_and_leaves_nothing() {
+    const NAME: &str =
+        "a_payload_that_kills_its_process_group_ends_by_that_signal_and_leaves_nothing";
+    for (mode, sandbox) in every_mode(NAME) {
+        let marker = marker(30);
+        let job = sh(&format!("{LEAVE_A_SLEEPER}kill -KILL 0"))
+            .arg("sh")
+            .arg(&marker);
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        // Before any wait: with the cgroup nothing of the run is alive once `run` returns.
+        let left_at_once = sleepers(&marker);
+        let left = sleepers_after(&marker, Duration::from_millis(500));
+        assert_eq!(outcome.ending, Ending::Signaled(9), "{mode}: {outcome:?}");
+        assert!(took < Duration::from_secs(3), "{mode}: {took:?}");
+        if sandbox.detection().available(Layer::Cgroup) {
+            assert_eq!(
+                left_at_once,
+                Vec::<i32>::new(),
+                "{mode}: a process survived"
+            );
+        }
+        if contains_escapes(&sandbox) {
+            assert_eq!(left, Vec::<i32>::new(), "{mode}: a process survived");
+        }
+    }
+}
+
+#[test]
+fn a_payload_that_leaves_its_cgroup_still_meets_the_wall_clock() {
+    const NAME: &str = "a_payload_that_leaves_its_cgroup_still_meets_the_wall_clock";
+    // Into the keeper's leaf, beside the `run` leaf the limits are written to: only the keeper
+    // without bubblewrap shows the payload its cgroup.
+    let leave = r#"while IFS= read -r line; do
+  case $line in 0::*) group=${line#0::} ;; esac
+done < /proc/self/cgroup
+case $group in
+  */run) echo 0 > "/sys/fs/cgroup$group/../keeper/cgroup.procs" && echo moved ;;
+esac
+"#;
+    for (mode, sandbox) in every_mode(NAME) {
+        let marker = marker(30);
+        let job = sh(&format!("{leave}{LEAVE_A_SLEEPER}exec sleep \"$1\""))
+            .arg("sh")
+            .arg(&marker)
+            .limits(Limits {
+                wall_time: Duration::from_millis(500),
+                ..Limits::default()
+            });
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        let left_at_once = sleepers(&marker);
+        let left = sleepers_after(&marker, Duration::from_millis(500));
+        assert_eq!(
+            outcome.ending,
+            Ending::TimeLimit(Clock::Wall),
+            "{mode}: {outcome:?}"
+        );
+        assert!(took < Duration::from_secs(3), "{mode}: {took:?}");
+        if keeper_without_bubblewrap(&sandbox) {
+            assert_eq!(
+                text(&outcome.stdout.bytes),
+                "moved\n",
+                "{mode}: {outcome:?}"
+            );
+        }
+        if sandbox.detection().available(Layer::Cgroup) {
+            assert_eq!(
+                left_at_once,
+                Vec::<i32>::new(),
+                "{mode}: a process survived"
+            );
+        }
+        if contains_escapes(&sandbox) {
+            assert_eq!(left, Vec::<i32>::new(), "{mode}: a process survived");
+        }
+    }
+}
+
+#[test]
+fn a_payload_that_kills_its_keeper_ends_the_run_and_leaves_nothing() {
+    const NAME: &str = "a_payload_that_kills_its_keeper_ends_the_run_and_leaves_nothing";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    let sandbox = sandbox.without(Layer::Bubblewrap);
+    let kill_the_keeper = r#"grep -qF morecode-keeper /proc/$PPID/cmdline || exit 9
+kill -KILL $PPID
+exec sleep "$1"
+"#;
+    for signal in ["KILL", "STOP"] {
+        let marker = marker(30);
+        let job = sh(&format!(
+            "{LEAVE_A_SLEEPER}{}",
+            kill_the_keeper.replace("KILL", signal)
+        ))
+        .arg("sh")
+        .arg(&marker)
+        .limits(Limits {
+            wall_time: Duration::from_secs(2),
+            ..Limits::default()
+        });
+        let start = Instant::now();
+        let outcome = run(&sandbox, &job);
+        let took = start.elapsed();
+        let left = sleepers(&marker);
+        sleepers_after(&marker, Duration::ZERO);
+        // A dead keeper ends the run at once, before the wall clock; a stopped one reports
+        // nothing, and the wall clock ends the run.
+        let ending = match signal {
+            "KILL" => Ending::Signaled(9),
+            _ => Ending::TimeLimit(Clock::Wall),
+        };
+        assert_eq!(outcome.ending, ending, "SIG{signal}: {outcome:?}");
+        assert!(took < Duration::from_secs(5), "SIG{signal}: {took:?}");
+        assert_eq!(left, Vec::<i32>::new(), "SIG{signal}: a process survived");
+    }
+}
+
+/// The pids of the processes this one started whose command line holds every one of `words`.
+fn children_with(words: &[&str]) -> Vec<i32> {
+    let me = std::process::id().to_string();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let pid: i32 = entry.file_name().to_str()?.parse().ok()?;
+            let stat = std::fs::read_to_string(entry.path().join("stat")).ok()?;
+            let parent = stat[stat.rfind(')')? + 1..].split_whitespace().nth(1)?;
+            let cmdline = std::fs::read(entry.path().join("cmdline")).ok()?;
+            let cmdline = String::from_utf8_lossy(&cmdline);
+            (parent == me && words.iter().all(|word| cmdline.contains(word))).then_some(pid)
+        })
+        .collect()
+}
+
+#[test]
+fn under_bubblewrap_a_keeper_killed_from_outside_is_the_sandboxs_failure() {
+    const NAME: &str = "under_bubblewrap_a_keeper_killed_from_outside_is_the_sandboxs_failure";
+    // Under bubblewrap the payload cannot reach its keeper, so nothing it did ended it.
+    let Some(sandbox) = needs(NAME, &[Layer::Bubblewrap, Layer::Cgroup]) else {
+        return;
+    };
+    let marker = marker(30);
+    let job = sh(r#"exec sleep "$1""#).arg("sh").arg(&marker);
+    let (outcome, left) = std::thread::scope(|scope| {
+        let killer = scope.spawn(|| {
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while sleepers(&marker).is_empty() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            let keepers = children_with(&["morecode-keeper", &marker]);
+            assert_eq!(keepers.len(), 1, "the keeper: {keepers:?}");
+            Command::new("kill")
+                .args(["-KILL", &keepers[0].to_string()])
+                .status()
+                .unwrap();
+        });
+        let outcome = sandbox.run(&job);
+        killer.join().unwrap();
+        (outcome, sleepers_after(&marker, Duration::from_millis(500)))
+    });
+    let error = outcome.expect_err("a keeper killed from outside is not the payload's ending");
+    assert!(error.to_string().contains("keeper"), "{error}");
+    assert_eq!(left, Vec::<i32>::new(), "a process survived");
+}
+
+/// A shell line that sets `$scope` to the run's scope, or exits 9 when the payload is not in the
+/// keeper's `run` leaf.
+const FIND_THE_SCOPE: &str = r#"while IFS= read -r line; do
+  case $line in 0::*) group=/sys/fs/cgroup${line#0::} ;; esac
+done < /proc/self/cgroup
+case $group in */run) scope=${group%/run} ;; *) exit 9 ;; esac
+"#;
+
+/// Prints when the payload started. On a busy machine systemd can take seconds to start a scope,
+/// which is no part of a run's limits, so a run is timed from here: see [`since`].
+const SAY_WHEN: &str = "date +%s%N\n";
+
+/// How long after the time `said` by [`SAY_WHEN`] `ended` is.
+fn since(said: Option<&str>, ended: SystemTime) -> Duration {
+    let started = said
+        .and_then(|said| said.parse().ok())
+        .map(Duration::from_nanos)
+        .unwrap_or_else(|| panic!("the payload says when it started, not {said:?}"));
+    ended
+        .duration_since(SystemTime::UNIX_EPOCH + started)
+        .unwrap_or_default()
+}
+
+/// Whether a run with a wall clock of 1.5 s ended on time, `took` being [`since`] its start and
+/// `before` the CPUs' time when it was asked for. Strict unless the machine had no CPU to spare
+/// (see `load`), and never tried again: a throttle lifted only now and then is a failure. One
+/// never lifted holds a run for the 10 s the server waits, past the looser bound too.
+fn on_time(took: Duration, before: Option<CpuTime>) -> bool {
+    let spare = before
+        .zip(CpuTime::now())
+        .is_none_or(|(start, end)| load::had_a_cpu_to_spare(start, end));
+    let required = std::env::var_os("MORECODE_REQUIRE_TIME_BUDGETS").is_some_and(|v| !v.is_empty());
+    Budget::millis(2500, 8000).holds(took, spare, required)
+}
+
+/// Whether the scope at `scope` is removed within a while of its run: by systemd, or by the
+/// server once systemd has given up on it (`SYSTEMD_REMOVES_WITHIN`, 5 s).
+fn removed(scope: &Path) -> bool {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while scope.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    !scope.exists()
+}
+
+#[test]
+fn a_payload_that_locks_its_scopes_files_still_meets_its_limits_and_leaves_nothing() {
+    const NAME: &str =
+        "a_payload_that_locks_its_scopes_files_still_meets_its_limits_and_leaves_nothing";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    // Only without bubblewrap does the payload see its cgroup, which belongs to its user.
+    let sandbox = sandbox.without(Layer::Bubblewrap);
+    let sleep = r#"exec sleep "$1""#;
+    let hog = "head -c 134217728 /dev/zero | tail -c 134217728 > /dev/null; echo survived";
+    let busy = "while :; do :; done";
+    // What the payload makes unreadable and unwritable, then what it does.
+    let cases = [
+        ("cgroup.kill", sleep, Ending::TimeLimit(Clock::Wall)),
+        (".", sleep, Ending::TimeLimit(Clock::Wall)),
+        ("cgroup.events", "exit 0", Ending::Exited(0)),
+        ("cgroup.events", sleep, Ending::TimeLimit(Clock::Wall)),
+        ("cgroup.freeze", sleep, Ending::TimeLimit(Clock::Wall)),
+        ("run", sleep, Ending::TimeLimit(Clock::Wall)),
+        ("run/memory.events", hog, Ending::MemoryLimit),
+        ("run/memory.peak", hog, Ending::MemoryLimit),
+        ("run/cpu.stat", busy, Ending::TimeLimit(Clock::Cpu)),
+    ];
+    for (file, then, ending) in cases {
+        let marker = marker(30);
+        let job = sh(&format!(
+            "{FIND_THE_SCOPE}echo \"$scope\"\n{SAY_WHEN}{LEAVE_A_SLEEPER}chmod 0 \"$scope/{file}\" || exit 8\n{then}\n"
+        ))
+        .arg("sh")
+        .arg(&marker)
+        .limits(Limits {
+            memory: 32 << 20,
+            // Roomy for the CPU limit to come first, on a busy machine too.
+            wall_time: Duration::from_millis(match ending {
+                Ending::TimeLimit(Clock::Cpu) => 10_000,
+                _ => 1500,
+            }),
+            cpu_time: Duration::from_secs(1),
+            ..Limits::default()
+        });
+        let before = CpuTime::now();
+        let outcome = run(&sandbox, &job);
+        let ended = SystemTime::now();
+        let left = sleepers(&marker);
+        sleepers_after(&marker, Duration::ZERO);
+        assert_eq!(outcome.ending, ending, "{file}: {outcome:?}");
+        let stdout = text(&outcome.stdout.bytes);
+        let mut lines = stdout.lines();
+        let scope = Path::new(lines.next().expect("the payload names its scope"));
+        let took = since(lines.next(), ended);
+        assert!(on_time(took, before), "{file}: {took:?}");
+        assert_eq!(left, Vec::<i32>::new(), "{file}: a process survived");
+        // systemd removes the empty scope, which it can only do once it may read it again.
+        assert!(removed(scope), "{file}: {} is left", scope.display());
+    }
+}
+
+#[test]
+fn a_payload_that_throttles_its_scope_still_ends_on_time_and_leaves_nothing() {
+    const NAME: &str = "a_payload_that_throttles_its_scope_still_ends_on_time_and_leaves_nothing";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    // Only without bubblewrap does the payload see its cgroup, which belongs to its user.
+    let sandbox = sandbox.without(Layer::Bubblewrap);
+    // Fifty spinners, then a thousandth of a core for them: once killed, they would need minutes
+    // of the wall clock to get the CPU to end. They wait on a pipe until the throttle is written:
+    // spinning at once, they would starve the shell that writes it.
+    let spin = r#"gate="${TMPDIR:?}/gate"
+mkfifo "$gate" && exec 6<>"$gate" || exit 8
+pids=
+i=0
+while [ $i -lt 50 ]; do
+  (read -r _ <&6; while :; do :; done) &
+  pids="$pids $!"
+  i=$((i + 1))
+done
+"#;
+    let release = r#"i=0
+while [ $i -lt 50 ]; do echo; i=$((i + 1)); done >&6
+"#;
+    let own = r#"mkdir "$scope/hog" && echo +cpu > "$scope/hog/cgroup.subtree_control" &&
+mkdir "$scope/hog/spin" || exit 8
+for pid in $pids; do echo "$pid" > "$scope/hog/spin/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$scope/hog/spin/cpu.max" || exit 8
+echo 1 > "$scope/hog/cpu.idle"
+"#;
+    // A hundred levels down, the top one locked: the server walks the scope one descriptor at a
+    // time, and unlocks what it must enter.
+    let deep = r#"d="$scope/deep"
+mkdir "$d" || exit 8
+i=0
+while [ $i -lt 100 ]; do
+  echo +cpu > "$d/cgroup.subtree_control" && mkdir "$d/n" || exit 8
+  d="$d/n"
+  i=$((i + 1))
+done
+for pid in $pids; do echo "$pid" > "$d/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$d/cpu.max" || exit 8
+chmod 0 "$scope/deep"
+"#;
+    // Readable but not searchable: the directory opens, and then refuses everything inside it.
+    let unsearchable = r#"mkdir "$scope/hog" || exit 8
+for pid in $pids; do echo "$pid" > "$scope/hog/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$scope/hog/cpu.max" || exit 8
+chmod 400 "$scope/hog" || exit 8
+"#;
+    let below_unsearchable = r#"mkdir "$scope/hog" "$scope/hog/in" || exit 8
+for pid in $pids; do echo "$pid" > "$scope/hog/in/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$scope/hog/cpu.max" || exit 8
+chmod 600 "$scope/hog" || exit 8
+"#;
+    let decoys = r#"i=0
+while [ $i -lt 20 ]; do mkdir "$scope/d$i" && chmod 400 "$scope/d$i" || exit 8; i=$((i + 1)); done
+echo "1000 1000000" > "$scope/run/cpu.max" || exit 8
+"#;
+    // Forty writers that never stop throttling: a write in flight when the scope is killed still
+    // completes, after the server's first lift. Every core, and room for them, first.
+    let writers = r#"echo max > "$scope/pids.max" && echo max > "$scope/run/pids.max" &&
+echo "max 100000" > "$scope/cpu.max" && echo "max 100000" > "$scope/run/cpu.max" &&
+mkdir "$scope/hog" || exit 8
+for pid in $pids; do echo "$pid" > "$scope/hog/cgroup.procs" || exit 8; done
+echo "1000 1000000" > "$scope/hog/cpu.max" || exit 8
+RELEASE
+i=0
+while [ $i -lt 40 ]; do
+  (while :; do echo "1000 1000000" > "$scope/hog/cpu.max"; done) &
+  i=$((i + 1))
+done
+while :; do echo "1000 1000000" > "$scope/hog/cpu.max"; done
+"#
+    .replace("RELEASE", release);
+    // Where the payload throttles its processes.
+    let cases = [
+        (
+            "the scope",
+            r#"echo "1000 1000000" > "$scope/cpu.max" || exit 8"#,
+        ),
+        (
+            "run",
+            r#"echo "1000 1000000" > "$scope/run/cpu.max" || exit 8"#,
+        ),
+        ("a cgroup of its own", own),
+        ("a cgroup a hundred levels down, locked", deep),
+        (
+            "a cgroup of its own, readable but not searchable",
+            unsearchable,
+        ),
+        ("below a cgroup it cannot search", below_unsearchable),
+        ("run, behind twenty unsearchable cgroups", decoys),
+        ("a cgroup forty writers keep throttling", &writers),
+    ];
+    for (target, throttle) in cases {
+        let marker = marker(30);
+        let job = sh(&format!(
+            "{FIND_THE_SCOPE}echo \"$scope\"\n{SAY_WHEN}{LEAVE_A_SLEEPER}{spin}{throttle}\n{release}while :; do :; done\n"
+        ))
+        .arg("sh")
+        .arg(&marker)
+        .limits(Limits {
+            wall_time: Duration::from_millis(1500),
+            cpu_time: Duration::from_secs(5),
+            ..Limits::default()
+        });
+        let before = CpuTime::now();
+        let outcome = run(&sandbox, &job);
+        let ended = SystemTime::now();
+        let left = sleepers(&marker);
+        sleepers_after(&marker, Duration::ZERO);
+        assert_eq!(
+            outcome.ending,
+            Ending::TimeLimit(Clock::Wall),
+            "{target}: {outcome:?}"
+        );
+        let stdout = text(&outcome.stdout.bytes);
+        let mut lines = stdout.lines();
+        let scope = Path::new(lines.next().expect("the payload names its scope"));
+        let took = since(lines.next(), ended);
+        assert!(on_time(took, before), "{target}: {took:?}");
+        assert_eq!(left, Vec::<i32>::new(), "{target}: a process survived");
+        assert!(removed(scope), "{target}: {} is left", scope.display());
+    }
+}
+
+/// The pids of the processes whose command line holds `marker`. Read from every thread: a process
+/// whose main thread has ended shows none itself.
+fn processes_with(marker: &str) -> Vec<i32> {
+    let threads = |pid: i32| std::fs::read_dir(format!("/proc/{pid}/task"));
+    let holds = |thread: std::fs::DirEntry| {
+        std::fs::read(thread.path().join("cmdline"))
+            .is_ok_and(|line| String::from_utf8_lossy(&line).contains(marker))
+    };
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+        .filter(|&pid| threads(pid).is_ok_and(|threads| threads.flatten().any(holds)))
+        .collect()
+}
+
+/// A process whose main thread ends with the `exit` system call, not `exit_group`: the thread
+/// group's leader ends and its other threads live on. `cgroup.kill` signals the exited leader,
+/// which passes the signal to no other thread. `THEN` is what the payload does first, `KEEP` what
+/// its other thread does once the leader has ended.
+const ENDS_ITS_MAIN_THREAD: &str = r#"import ctypes, os, sys, threading, time
+print(time.time_ns(), flush=True)
+
+def scope():
+    """The run's scope, seen only from the keeper's `run` leaf without bubblewrap."""
+    with open("/proc/self/cgroup") as f:
+        group = f.read().strip().rsplit("::", 1)[1]
+    found = "/sys/fs/cgroup" + group[: -len("/run")]
+    if group.endswith("/run") and os.path.basename(found).startswith("morecode-run-"):
+        return found
+
+def spinners(count, memory):
+    """`count` spinners, each holding `memory` bytes, held on a pipe until `hold` is written."""
+    read, hold = os.pipe()
+    pids = []
+    for _ in range(count):
+        pid = os.fork()
+        if pid == 0:
+            mine = bytearray(memory)
+            for page in range(0, memory, 4096):
+                mine[page] = 1
+            os.read(read, 1)
+            while True:
+                pass
+        pids.append(pid)
+    return pids, hold
+
+THEN
+
+def keep():
+    while True:
+        KEEP
+
+threading.Thread(target=keep, daemon=True).start()
+time.sleep(0.2)
+ctypes.CDLL(None).syscall(SYS_EXIT, 0)
+"#;
+
+#[test]
+fn a_payload_whose_main_thread_ends_still_ends_on_time_and_leaves_nothing() {
+    const NAME: &str = "a_payload_whose_main_thread_ends_still_ends_on_time_and_leaves_nothing";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    let Some(runtime) = runtime(NAME) else {
+        return;
+    };
+    // Its other thread sleeps: before the fix, `run` returned `Err` after 12 s, and the thread
+    // lived on in its scope, with every core once the throttles were lifted.
+    let sleeps = ("", "time.sleep(1)");
+    // Its other thread throttles the cgroups of killed spinners again as soon as one is lifted,
+    // until the server kills it. (Only then: every write of `cpu.max` refills the cgroup's quota,
+    // so a thread that wrote it without end would let the spinners run.) The server walks a
+    // cgroup's children from the last its listing names, so it lifts the cgroups named after `run`
+    // before it reaches the thread in `run`: the thread throttles them again at once, and only a
+    // second lift frees them.
+    let throttles = (
+        r#"found = scope()
+pids, hold = spinners(48, 3 << 20)
+limits = []
+if found:
+    for i in range(16):
+        os.mkdir(f"{found}/hog{i}")
+    listed = os.listdir(found)
+    first = [n for n in listed if n.startswith("hog") and listed.index(n) > listed.index("run")]
+    for i, name in enumerate(first):
+        for pid in pids[i::len(first)]:
+            with open(f"{found}/{name}/cgroup.procs", "w") as f:
+                f.write(str(pid))
+        limits.append(os.open(f"{found}/{name}/cpu.max", os.O_RDWR))
+    print("throttling" if limits else "no cgroup comes first", flush=True)
+os.write(hold, b"x" * len(pids))"#,
+        r#"for limit in limits:
+            try:
+                if os.pread(limit, 64, 0) != b"1000 1000000\n":
+                    os.pwrite(limit, b"1000 1000000", 0)
+            except OSError:
+                pass
+        if not limits:
+            time.sleep(1)"#,
+    );
+    for (what, (then, keep)) in [("sleeps", sleeps), ("throttles", throttles)] {
+        let payload = ENDS_ITS_MAIN_THREAD
+            .replace("THEN", then)
+            .replace("KEEP", keep)
+            .replace("SYS_EXIT", &libc::SYS_exit.to_string());
+        for (mode, sandbox) in [
+            ("detected", sandbox.clone()),
+            ("cgroup alone", sandbox.without(Layer::Bubblewrap)),
+        ] {
+            let marker = format!("morecode-marker-{}", marker(0));
+            let job = Job::new(runtime.python())
+                .args(["-I", "-c", &payload, &marker])
+                .read_only(runtime.root())
+                .limits(Limits {
+                    wall_time: Duration::from_millis(1500),
+                    cpu_time: Duration::from_secs(5),
+                    ..Limits::default()
+                });
+            let before = CpuTime::now();
+            let outcome = sandbox.run(&job);
+            let ended = SystemTime::now();
+            let left = processes_with(&marker);
+            for pid in &left {
+                let _ = Command::new("kill")
+                    .args(["-KILL", &pid.to_string()])
+                    .status();
+            }
+            let outcome = outcome.unwrap_or_else(|error| panic!("{what}, {mode}: {error}"));
+            assert_eq!(
+                outcome.ending,
+                Ending::TimeLimit(Clock::Wall),
+                "{what}, {mode}: {outcome:?}"
+            );
+            let stdout = text(&outcome.stdout.bytes);
+            let mut lines = stdout.lines();
+            let took = since(lines.next(), ended);
+            assert!(on_time(took, before), "{what}, {mode}: {took:?}");
+            if what == "throttles" && keeper_without_bubblewrap(&sandbox) {
+                assert_eq!(lines.next(), Some("throttling"), "{mode}: {outcome:?}");
+            }
+            assert_eq!(
+                left,
+                Vec::<i32>::new(),
+                "{what}, {mode}: a process survived"
+            );
+        }
+    }
+}
+
+/// A Python payload that names its scope on its first line of output, then runs `THEN`, with
+/// `scope` the scope's path. Only without bubblewrap does the payload see its cgroup; elsewhere it
+/// prints nothing and exits 9.
+const IN_ITS_SCOPE: &str = r#"import os, sys, time
+with open("/proc/self/cgroup") as f:
+    group = f.read().strip().rsplit("::", 1)[1]
+scope = "/sys/fs/cgroup" + group[: -len("/run")]
+if not group.endswith("/run") or not os.path.basename(scope).startswith("morecode-run-"):
+    sys.exit(9)
+print(scope, flush=True)
+THEN
+"#;
+
+#[test]
+fn a_payload_that_makes_thousands_of_cgroups_is_ended_at_once() {
+    const NAME: &str = "a_payload_that_makes_thousands_of_cgroups_is_ended_at_once";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    let Some(runtime) = runtime(NAME) else {
+        return;
+    };
+    let sandbox = sandbox.without(Layer::Bubblewrap);
+    // Sixty thousand cgroups fit in the payload's memory in about two seconds. The server once
+    // looked into every one of them for the killed spinner it had to lift, again and again until
+    // the spinner ended: an 8 s run returned after 10.3 s.
+    let payload = IN_ITS_SCOPE.replace(
+        "THEN",
+        r#"os.mkdir(scope + "/hog")
+pid = os.fork()
+if pid == 0:
+    while True:
+        pass
+for file, value in ("cgroup.procs", str(pid)), ("cpu.max", "1000 1000000"):
+    with open(f"{scope}/hog/{file}", "w") as f:
+        f.write(value)
+print("throttled", flush=True)
+hog = os.open(scope + "/hog", os.O_RDONLY)
+for i in range(60000):
+    os.mkdir(str(i), dir_fd=hog)
+print("made", flush=True)
+time.sleep(60)"#,
+    );
+    let job = Job::new(runtime.python())
+        .args(["-I", "-c", &payload])
+        .read_only(runtime.root())
+        .limits(Limits {
+            wall_time: Duration::from_secs(8),
+            cpu_time: Duration::from_secs(8),
+            ..Limits::default()
+        });
+    let outcome = run(&sandbox, &job);
+    // What ended it is the payload's doing, not a limit nor the sandbox's failure.
+    assert_eq!(outcome.ending, Ending::Signaled(9), "{outcome:?}");
+    let stdout = text(&outcome.stdout.bytes);
+    let mut lines = stdout.lines();
+    let scope = Path::new(lines.next().expect("the payload names its scope"));
+    assert_eq!(lines.collect::<Vec<_>>(), ["throttled"], "{outcome:?}");
+    assert!(removed(scope), "{} is left", scope.display());
+}
+
+#[test]
+fn a_chain_of_cgroups_leaves_no_scope_behind() {
+    const NAME: &str = "a_chain_of_cgroups_leaves_no_scope_behind";
+    let Some(sandbox) = needs(NAME, &[Layer::Cgroup]) else {
+        return;
+    };
+    let Some(runtime) = runtime(NAME) else {
+        return;
+    };
+    let sandbox = sandbox.without(Layer::Bubblewrap);
+    // systemd gives up on a scope with a chain of a hundred cgroups in it, and its unit goes with
+    // its directory left behind.
+    let chain = r#"fd = os.open(scope, os.O_RDONLY)
+for _ in range(100):
+    os.mkdir("d", dir_fd=fd)
+    fd = os.open("d", os.O_RDONLY, dir_fd=fd)"#;
+    for (then, ending) in [
+        (chain.to_owned(), Ending::Exited(0)),
+        (
+            format!("{chain}\ntime.sleep(60)"),
+            Ending::TimeLimit(Clock::Wall),
+        ),
+    ] {
+        let payload = IN_ITS_SCOPE.replace("THEN", &then);
+        let job = Job::new(runtime.python())
+            .args(["-I", "-c", &payload])
+            .read_only(runtime.root())
+            .limits(Limits {
+                wall_time: Duration::from_millis(1500),
+                ..Limits::default()
+            });
+        let outcome = run(&sandbox, &job);
+        assert_eq!(outcome.ending, ending, "{outcome:?}");
+        let stdout = text(&outcome.stdout.bytes);
+        let scope = Path::new(stdout.lines().next().expect("the payload names its scope"));
+        assert!(removed(scope), "{ending:?}: {} is left", scope.display());
+        let unit = scope.file_name().unwrap().to_str().unwrap();
+        assert_eq!(active_units(unit), "", "{ending:?}: the unit is left");
+    }
+}
+
 /// Set on a copy of this test binary that plays a server the test kills.
 const DIE_MODE: &str = "MORECODE_TEST_DIE_MODE";
 const DIE_MARKER: &str = "MORECODE_TEST_DIE_MARKER";
@@ -884,12 +1552,26 @@ const DIE_MARKER: &str = "MORECODE_TEST_DIE_MARKER";
 fn a_server_that_dies_takes_its_payloads_with_it() {
     const NAME: &str = "a_server_that_dies_takes_its_payloads_with_it";
     if let (Ok(mode), Ok(marker)) = (std::env::var(DIE_MODE), std::env::var(DIE_MARKER)) {
-        // The server: runs `sleep` until it is killed.
+        // The server: runs `sleep` until it is killed. Where the payload can reach its scope (the
+        // cgroup without bubblewrap), it first locks the files the keeper's cleanup needs, and
+        // leaves a process outside `run` that locks the scope again as soon as it is unlocked.
         let (_, sandbox) = every_mode(NAME)
             .into_iter()
             .find(|(name, _)| *name == mode)
             .expect("the mode exists");
-        let job = sh(r#"exec sleep "$1""#)
+        let lock = r#"while IFS= read -r line; do
+  case $line in 0::*) group=/sys/fs/cgroup${line#0::} ;; esac
+done < /proc/self/cgroup
+case $group in
+  */run)
+    scope=${group%/run}
+    chmod 0 "$scope/cgroup.kill" "$scope/cgroup.events"
+    (echo 0 > "$scope/keeper/cgroup.procs" && while :; do chmod 0 "$scope"; done) >/dev/null 2>&1 &
+    until [ ! -x "$scope" ]; do sleep 0.01; done
+    ;;
+esac
+"#;
+        let job = sh(&format!(r#"{lock}exec sleep "$1""#))
             .arg("sh")
             .arg(&marker)
             .limits(Limits {
@@ -918,15 +1600,104 @@ fn a_server_that_dies_takes_its_payloads_with_it() {
             !sleepers(&marker).is_empty(),
             "{mode}: the payload never started"
         );
+        let units = format!("morecode-run-{}-*", server.id());
         server.kill().unwrap();
         server.wait().unwrap();
-        let left = sleepers_after(&marker, Duration::from_secs(3));
+        // Long enough for a busy machine: what the cleanup misses lives on for good.
+        let left = sleepers_after(&marker, Duration::from_secs(15));
         assert_eq!(
             left,
             Vec::<i32>::new(),
             "{mode}: the payload outlived its server"
         );
+        // And systemd can remove the scope: its unit ends.
+        let deadline = Instant::now() + Duration::from_secs(15);
+        let mut active = active_units(&units);
+        while !active.is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+            active = active_units(&units);
+        }
+        assert_eq!(active, "", "{mode}: the scope is left");
     }
+}
+
+#[test]
+fn a_server_that_dies_takes_a_payload_whose_main_thread_ended_with_it() {
+    const NAME: &str = "a_server_that_dies_takes_a_payload_whose_main_thread_ended_with_it";
+    if let Ok(marker) = std::env::var(DIE_MARKER) {
+        // The server: runs the payload until it is killed.
+        let sandbox = needs(NAME, &[Layer::Cgroup]).expect("checked by the test");
+        let runtime = runtime(NAME).expect("checked by the test");
+        let payload = ENDS_ITS_MAIN_THREAD
+            .replace("THEN", "")
+            .replace("KEEP", "time.sleep(1)")
+            .replace("SYS_EXIT", &libc::SYS_exit.to_string());
+        let job = Job::new(runtime.python())
+            .args(["-I", "-c", &payload, &marker])
+            .read_only(runtime.root())
+            .limits(Limits {
+                wall_time: Duration::from_secs(60),
+                ..Limits::default()
+            });
+        let _ = sandbox.without(Layer::Bubblewrap).run(&job);
+        return;
+    }
+    if needs(NAME, &[Layer::Cgroup]).is_none() || runtime(NAME).is_none() {
+        return;
+    }
+    let marker = format!("morecode-marker-{}", marker(0));
+    let mut server = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", NAME, "--test-threads=1"])
+        .env(DIE_MARKER, &marker)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    // Alone once its main thread has ended: the process itself has no command line then.
+    let alone = || {
+        processes_with(&marker).into_iter().find(|pid| {
+            std::fs::read(format!("/proc/{pid}/cmdline")).is_ok_and(|line| line.is_empty())
+        })
+    };
+    let wait_for = |wait: Duration, done: &dyn Fn() -> bool| {
+        let deadline = Instant::now() + wait;
+        while !done() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        done()
+    };
+    let ready = wait_for(Duration::from_secs(15), &|| alone().is_some());
+    let units = format!("morecode-run-{}-*", server.id());
+    server.kill().unwrap();
+    server.wait().unwrap();
+    assert!(ready, "the payload's main thread never ended");
+    let gone = wait_for(Duration::from_secs(10), &|| {
+        processes_with(&marker).is_empty()
+    });
+    for pid in processes_with(&marker) {
+        let _ = Command::new("kill")
+            .args(["-KILL", &pid.to_string()])
+            .status();
+    }
+    assert!(gone, "the payload outlived its server");
+    let ended = wait_for(Duration::from_secs(10), &|| active_units(&units).is_empty());
+    assert!(ended, "the scope is left: {}", active_units(&units));
+}
+
+/// The user manager's units matching `pattern` that are still loaded, one per line.
+fn active_units(pattern: &str) -> String {
+    Command::new("systemctl")
+        .args([
+            "--user",
+            "list-units",
+            "--all",
+            "--plain",
+            "--no-legend",
+            pattern,
+        ])
+        .output()
+        .map(|out| text(&out.stdout).trim().to_owned())
+        .unwrap_or_default()
 }
 
 /// Set on a copy of this test binary whose environment holds a secret.
