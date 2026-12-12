@@ -113,7 +113,16 @@ function Player({ label, of }: { label: string; of: Schemas["VisualPlayer"] }) {
     >
       <div className="mc-player-picture">
         <PictureView picture={step.picture} all={steps.map((one) => one.picture)} />
-        <Facts facts={step.facts} />
+        {/* The facts of every step keep their room too, as the captions below do. */}
+        <div className="mc-player-facts">
+          <Facts facts={step.facts} />
+          {steps.map((one, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: a step is its place.
+            <div key={i} className="mc-player-room">
+              <Facts facts={one.facts} />
+            </div>
+          ))}
+        </div>
       </div>
       <div className="mc-player-say">
         <p aria-live="polite">

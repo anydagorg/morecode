@@ -57,6 +57,22 @@ test("a reader gets every step as a list", () => {
   );
 });
 
+test("the captions and facts of every step keep their room, so that the buttons stay put", () => {
+  const name = "longest-window";
+  show(fixture(name));
+  const rooms = (inside: string) =>
+    [...document.querySelectorAll(`${inside} > .mc-player-room`)].map((room) => room.textContent);
+  const captions = steps(name).map(({ say }) => plain(say));
+  const facts = steps(name).map((step) =>
+    step.facts.map((fact) => `${fact.name} ${fact.value}`).join(""),
+  );
+  for (let at = 0; at < captions.length; at++) {
+    expect(rooms(".mc-player-say")).toEqual(captions);
+    expect(rooms(".mc-player-facts")).toEqual(facts);
+    click("Next");
+  }
+});
+
 test("Back undoes Next, Next undoes Back, at any step of any kind of picture", () => {
   for (const [path, of] of Object.entries(visuals)) {
     if (!of.visual || !("steps" in of.visual)) continue;
