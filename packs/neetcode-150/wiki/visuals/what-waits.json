@@ -1,0 +1,8 @@
+{
+  "caption": "What was read so far, and below it the stack. Blue is what still waits: for its closing bracket, for a larger number, or for an operator. The next one settled is always the top.",
+  "columns": [
+    {"title": "Open brackets", "pictures": [{"kind": "array", "cells": ["(", "[", "]", "{"], "marks": {"0": "open", "3": "open"}}, {"kind": "array", "cells": ["(", "{"], "pointers": {"top": 1}, "marks": {"0": "open", "1": "open"}}]},
+    {"title": "No larger number yet", "pictures": [{"kind": "array", "cells": ["9", "4", "6", "2"], "marks": {"0": "open", "2": "open", "3": "open"}}, {"kind": "array", "cells": ["9", "6", "2"], "pointers": {"top": 2}, "marks": {"0": "open", "1": "open", "2": "open"}}]},
+    {"title": "Numbers to work with", "pictures": [{"kind": "array", "cells": ["8", "5", "2"], "marks": {"0": "open", "1": "open", "2": "open"}}, {"kind": "array", "cells": ["8", "5", "2"], "pointers": {"top": 2}, "marks": {"0": "open", "1": "open", "2": "open"}}]}
+  ]
+}

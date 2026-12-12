@@ -24,7 +24,7 @@ each cell is enough, however many paths there are.
 - The grid is hidden: one side is the days, the other a few **states**, such as "I hold a share".
 
 If you can walk in circles, no order has every neighbour ready. For the fewest steps, search
-[breadth-first](wiki:graphs) instead.
+[breadth-first](wiki:fewest-steps) instead.
 
 ## Template
 

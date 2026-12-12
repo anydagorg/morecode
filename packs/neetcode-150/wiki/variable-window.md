@@ -25,7 +25,7 @@ place breaks it too, so that start is finished and `left` can move on for good.
   towards breaking the rule, for the shortest towards meeting it.
 - You can keep what the rule needs, such as counts, up to date as items come and go.
 
-For sums with negative numbers, use [prefix sums](wiki:arrays-and-hashing). When the width is given,
+For sums with negative numbers, use [prefix sums](wiki:prefix-sums). When the width is given,
 use a [fixed window](wiki:fixed-window).
 
 ## Template

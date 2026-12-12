@@ -18,8 +18,8 @@ from the centre, the smaller answer is the one you have just found, so no table 
 - The question is about **substrings** that are palindromes: the longest, or how many.
 
 For the question "is this whole text a palindrome?", walk in from both ends with
-[two pointers](wiki:two-pointers). To cut a text into palindromes in every way, use
-[backtracking](wiki:backtracking). If letters may be left out, two places name a smaller problem:
+[two pointers](wiki:from-both-ends). To cut a text into palindromes in every way, use
+[backtracking](wiki:subsets). If letters may be left out, two places name a smaller problem:
 see [2-D dynamic programming](wiki:2-d-dynamic-programming).
 
 ## Template

@@ -25,7 +25,7 @@ of them out (above, or on the left). No other case exists, so the best of the th
 - Letters may be skipped, added or changed.
 
 For the longest part that is in one piece, a cell only looks at the diagonal, and is 0 when the
-letters differ. If order does not count, compare [letter counts](wiki:arrays-and-hashing).
+letters differ. If order does not count, compare [letter counts](wiki:counting-and-grouping).
 
 ## Template
 

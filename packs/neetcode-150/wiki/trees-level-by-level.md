@@ -24,7 +24,7 @@ match you meet is the nearest to the root.
 
 When a node's answer needs the answers of its children, go [depth-first](wiki:trees-depth-first).
 For the fewest steps in a graph, do the same walk with a set of visited nodes: see
-[Graphs](wiki:graphs).
+[Fewest steps](wiki:fewest-steps).
 
 ## Template
 

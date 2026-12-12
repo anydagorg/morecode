@@ -19,7 +19,7 @@ Every exponent is a sum of some of them, and the remainder by 2 says which.
 - A number comes as text or as a list, because it would not fit in the type other languages use.
 - Something is repeated a huge number of times, and doing it twice can be made into one step.
 - A rule turns a number into the next one, for ever. Keep the numbers you have seen in a
-  [set](wiki:arrays-and-hashing): one that comes again means a loop.
+  [set](wiki:look-up-what-you-need): one that comes again means a loop.
 
 ## Template
 

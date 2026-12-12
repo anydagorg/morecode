@@ -1,0 +1,17 @@
+{
+  "code": "def evaluate(tokens):\n    stack = []\n    for token in tokens:\n        if token not in \"+-*/\":\n            stack.append(int(token))\n            continue\n        b = stack.pop()\n        a = stack.pop()\n        stack.append(apply(token, a, b))\n    return stack.pop()",
+  "steps": [
+    {"say": "Here an operator comes after its two numbers. A number waits on the stack until an operator needs it.", "lines": [2], "facts": [{"name": "stack", "value": "empty"}], "picture": {"kind": "array", "cells": ["6", "1", "8", "-", "2", "/", "*"]}},
+    {"say": "`6` is a number, so it waits, in blue.", "lines": [3, 4, 5], "facts": [{"name": "stack", "value": "6"}], "picture": {"kind": "array", "cells": ["6", "1", "8", "-", "2", "/", "*"], "marks": {"0": "now"}}},
+    {"say": "`1` is a number, so it waits, in blue.", "lines": [3, 4, 5], "facts": [{"name": "stack", "value": "6 1"}], "picture": {"kind": "array", "cells": ["6", "1", "8", "-", "2", "/", "*"], "marks": {"0": "open", "1": "now"}}},
+    {"say": "`8` is a number, so it waits, in blue.", "lines": [3, 4, 5], "facts": [{"name": "stack", "value": "6 1 8"}], "picture": {"kind": "array", "cells": ["6", "1", "8", "-", "2", "/", "*"], "marks": {"0": "open", "1": "open", "2": "now"}}},
+    {"say": "`-` takes two numbers off the stack: first `8`, then `1`. It works out 1 - 8. The top is the second number, so this is not 8 - 1.", "lines": [7, 8], "facts": [{"name": "stack", "value": "6"}], "picture": {"kind": "array", "cells": ["6", "1", "8", "-", "2", "/", "*"], "marks": {"0": "open", "1": "now", "2": "now", "3": "now"}}},
+    {"say": "The result, `-7`, goes on the stack in their place.", "lines": [9], "facts": [{"name": "stack", "value": "6 -7"}], "picture": {"kind": "array", "cells": ["6", "", "", "-7", "2", "/", "*"], "marks": {"0": "open", "3": "open"}}},
+    {"say": "`2` is a number, so it waits, in blue.", "lines": [3, 4, 5], "facts": [{"name": "stack", "value": "6 -7 2"}], "picture": {"kind": "array", "cells": ["6", "", "", "-7", "2", "/", "*"], "marks": {"0": "open", "3": "open", "4": "now"}}},
+    {"say": "`/` takes two numbers off the stack: first `2`, then `-7`. It works out -7 / 2. The top is the second number, so this is not 2 / -7.", "lines": [7, 8], "facts": [{"name": "stack", "value": "6"}], "picture": {"kind": "array", "cells": ["6", "", "", "-7", "2", "/", "*"], "marks": {"0": "open", "3": "now", "4": "now", "5": "now"}}},
+    {"say": "The result, `-3`, goes on the stack in their place. 7 / 2 is 3.5, and what comes after the point is dropped, towards 0.", "lines": [9], "facts": [{"name": "stack", "value": "6 -3"}], "picture": {"kind": "array", "cells": ["6", "", "", "", "", "-3", "*"], "marks": {"0": "open", "5": "open"}}},
+    {"say": "`*` takes two numbers off the stack: first `-3`, then `6`. It works out 6 × (-3).", "lines": [7, 8], "facts": [{"name": "stack", "value": "empty"}], "picture": {"kind": "array", "cells": ["6", "", "", "", "", "-3", "*"], "marks": {"0": "now", "5": "now", "6": "now"}}},
+    {"say": "The result, `-18`, goes on the stack in their place.", "lines": [9], "facts": [{"name": "stack", "value": "-18"}], "picture": {"kind": "array", "cells": ["", "", "", "", "", "", "-18"], "marks": {"6": "open"}}},
+    {"say": "One number is left, -18, in green: the value of 6 × ((1 - 8) / 2). The order of the tokens says it all, so no brackets are needed.", "lines": [10], "picture": {"kind": "array", "cells": ["", "", "", "", "", "", "-18"], "marks": {"6": "done"}}}
+  ]
+}

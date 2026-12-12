@@ -21,7 +21,7 @@ count the jump means that no choice has to be taken back.
 - Many states are possible, and they always form one unbroken range. Then keep its two ends.
 
 When a jump has an exact length, what you can reach has gaps, and one number does not describe it:
-[fill a table](wiki:fill-a-table), or search [breadth-first](wiki:graphs).
+[fill a table](wiki:fill-a-table), or search [breadth-first](wiki:fewest-steps).
 
 ## Template
 

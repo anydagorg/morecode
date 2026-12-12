@@ -22,7 +22,7 @@ of them twice.
   amount alone.
 
 The amount must be small enough to have a column for each value. For huge amounts and few items, try
-every choice with [backtracking](wiki:backtracking).
+every choice with [backtracking](wiki:subsets).
 
 ## Template
 

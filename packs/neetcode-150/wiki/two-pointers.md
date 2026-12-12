@@ -12,55 +12,36 @@ problems = [
 ]
 +++
 
-Keep two indices in a list and move them by a rule that never has to go back. Each step rules out
-every pair that used the position you leave.
+Keep two places in a list, and move them by a rule that never has to go back. Each move settles
+something for good, so one walk over the list is enough.
 
-## Signals
+![How two pointers move: from both ends, as reader and writer, and beside a fixed place](visuals/three-pointer-moves.json)
 
-- The input is sorted, or sorting it loses nothing the answer needs.
-- You want a pair or triple with a given sum, or the best pair of positions.
-- You compare the two ends: palindromes, reversing, areas between two walls.
-- You must rewrite a list in place with O(1) extra memory.
+## What does your problem ask?
 
-## Template
+- A pair in a sorted list, the best two walls, or text that reads the same both ways:
+  [From both ends](wiki:from-both-ends)
+- A list to clean up or rearrange without a second one:
+  [Read and write in place](wiki:read-and-write-in-place)
+- Three numbers that add up to something: [Fix one, move two](wiki:fix-one-move-two)
 
-```python
-def pair_with_sum(nums: list[int], target: int) -> tuple[int, int] | None:
-    left, right = 0, len(nums) - 1  # nums is sorted
-    while left < right:
-        total = nums[left] + nums[right]
-        if total == target:
-            return left, right
-        if total < target:
-            left += 1
-        else:
-            right -= 1
-    return None
+## Why it is fast
 
+A list of n items has about n²/2 pairs. A pointer that moves leaves one item behind, and with it
+**every** pair that item is still in. So n moves are enough for all of them: **O(n) time, O(1)
+space**.
 
-def compact(nums: list[int], keep) -> int:
-    write = 0
-    for x in nums:  # the reader never falls behind the writer
-        if keep(x):
-            nums[write] = x
-            write += 1
-    return write  # nums[:write] is the result
-```
+It only works if you can say why the pairs you skip can't be the answer. Find that reason before you
+write the loop. In a sorted list it is the order: if the smallest number is too small even with the
+largest one, it is too small with any.
 
-For triples, fix the first value in a loop and run the pair search on the rest.
+## When it does not work
 
-## Cost
+- The list is not sorted, and the rule needs it to be. Sorting costs O(n log n), and the items lose
+  their places. If the answer is made of the old places,
+  [look up what you need](wiki:look-up-what-you-need).
+- What matters is what lies **between** the pointers, such as a sum or the letters in it. That is a
+  [sliding window](wiki:sliding-window).
 
-The pointers move at most n steps in total: **O(n) time, O(1) space**. Sorting first makes it
-O(n log n); triples are O(n²).
-
-## Common mistakes
-
-- `left <= right` where a pair needs two different positions.
-- Moving a pointer without a reason that the skipped pairs cannot win. State that reason first.
-- Forgetting to skip equal values after a match, which repeats answers.
-- Sorting when the answer is the original indices.
-
-When both pointers move forward and what lies between them matters, it is a
-[sliding window](wiki:sliding-window). Two speeds on a chain belong to
-[linked lists](wiki:linked-list).
+In a linked list, two pointers can't come from both ends. There they walk at two speeds: see
+[Fast and slow](wiki:linked-list-fast-and-slow).

@@ -1,0 +1,7 @@
+{
+  "caption": "Does a number repeat? Comparing every pair of 5 numbers takes 10 questions. Remembering what came before takes one question for each number, so 5. Green is the repeat.",
+  "columns": [
+    {"title": "Compare every pair", "pictures": [{"kind": "table", "rows": ["7", "3", "9", "5", "3"], "cols": ["7", "3", "9", "5", "3"], "cells": [["", "?", "?", "?", "?"], ["", "", "?", "?", "?"], ["", "", "", "?", "?"], ["", "", "", "", "?"], ["", "", "", "", ""]], "marks": {"0,1": "open", "0,2": "open", "0,3": "open", "0,4": "open", "1,2": "open", "1,3": "open", "1,4": "done", "2,3": "open", "2,4": "open", "3,4": "open"}}]},
+    {"title": "Remember what you saw", "pictures": [{"kind": "row", "cells": ["no", "no", "no", "no", "yes"], "names": ["7", "3", "9", "5", "3"], "top": "seen before?", "below": "number", "marks": {"0": "open", "1": "open", "2": "open", "3": "open", "4": "done"}}]}
+  ]
+}

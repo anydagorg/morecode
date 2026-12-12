@@ -17,7 +17,7 @@ and from there on everything is the opposite. So `&` keeps the first part and cl
 
 - The question is about single bits: how many, in what order, is this one set?
 - A number must be a power of two: it has a single 1, so `x & (x - 1)` is 0.
-- You need all the [subsets](wiki:backtracking) of a few items. Count from 0 to `2**n - 1`, and let
+- You need all the [subsets](wiki:subsets) of a few items. Count from 0 to `2**n - 1`, and let
   bit `i` say whether item `i` is in.
 
 ## Template

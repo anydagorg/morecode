@@ -34,7 +34,7 @@ Some problems give points and ask for a shape. Don't try every group of four. Ch
 For a square with upright sides, two opposite corners fix it. If they are `(x, y)` and `(a, b)`, the
 others are `(x, b)` and `(a, y)`. So for one corner, go through all the points as the opposite
 corner. Keep those that are as far across as they are up, but not 0, and count the other two in a
-[hash map](wiki:arrays-and-hashing). That is O(n) for each question.
+[hash map](wiki:counting-and-grouping). That is O(n) for each question.
 
 ## Work on a small one first
 
