@@ -29,14 +29,6 @@
       "mcp": ["get_draft", "save_draft", "reset_draft"]
     },
     {
-      "id": "time",
-      "what": "Read and add the time spent on a problem",
-      "status": "done",
-      "rest": ["GET /api/problems/{slug}/time", "POST /api/problems/{slug}/time"],
-      "cli": ["time show", "time add"],
-      "mcp": ["get_time_spent", "add_time_spent"]
-    },
-    {
       "id": "solve-times",
       "what": "See how long each accepted submission of a problem took, with the best",
       "status": "done",

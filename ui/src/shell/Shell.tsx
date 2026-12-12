@@ -8,6 +8,7 @@ import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Mark } from "./Mark";
 import { SandboxNoticeProvider } from "./SandboxNotice";
+import { SolveTimerProvider } from "./SolveTimer";
 import { Loading } from "./states";
 import { UpdateButton } from "./UpdateButton";
 
@@ -64,17 +65,19 @@ export function Shell() {
   useSavedTheme();
   const { pathname } = useLocation();
   return (
-    <SandboxNoticeProvider>
-      <div className="mc-app">
-        <TopBar />
-        <main className="mc-main">
-          <ErrorBoundary resetKey={pathname}>
-            <Suspense fallback={<Loading />}>
-              <Outlet />
-            </Suspense>
-          </ErrorBoundary>
-        </main>
-      </div>
-    </SandboxNoticeProvider>
+    <SolveTimerProvider>
+      <SandboxNoticeProvider>
+        <div className="mc-app">
+          <TopBar />
+          <main className="mc-main">
+            <ErrorBoundary resetKey={pathname}>
+              <Suspense fallback={<Loading />}>
+                <Outlet />
+              </Suspense>
+            </ErrorBoundary>
+          </main>
+        </div>
+      </SandboxNoticeProvider>
+    </SolveTimerProvider>
   );
 }

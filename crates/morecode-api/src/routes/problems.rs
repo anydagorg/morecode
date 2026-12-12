@@ -1,4 +1,4 @@
-//! Problems: listing, reading and creating them, the time spent on one, and checking a pack.
+//! Problems: listing, reading and creating them, and checking a pack.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -505,11 +505,6 @@ pub(crate) async fn create(
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct TimeSpent {
-    seconds: u64,
-}
-
-#[derive(Serialize, ToSchema)]
 pub(crate) struct SolveTime {
     /// The submission's id in the history.
     submission: i64,
@@ -536,53 +531,6 @@ pub(crate) struct SolveTimes {
     /// The smallest time; on a tie, the earliest. `null` when the problem has none.
     #[schema(required = true)]
     best: Option<SolveTime>,
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct AddTime {
-    /// Seconds to add.
-    seconds: u64,
-}
-
-#[utoipa::path(
-    get, path = "/api/problems/{slug}/time", operation_id = "getTimeSpent", tag = "problems",
-    summary = "Read the time spent on a problem",
-    params(("slug" = String, Path)),
-    responses((status = 200, description = "The total", body = TimeSpent), Failures),
-)]
-pub(crate) async fn time(
-    State(state): State<AppState>,
-    ApiPath(slug): ApiPath<String>,
-) -> Result<Json<TimeSpent>, ApiError> {
-    let seconds = state
-        .blocking(move |app| {
-            app.require(&slug)?;
-            app.store(|store| progress::time_spent(store, &slug))
-        })
-        .await?;
-    Ok(Json(TimeSpent { seconds }))
-}
-
-#[utoipa::path(
-    post, path = "/api/problems/{slug}/time", operation_id = "addTimeSpent", tag = "problems",
-    summary = "Add time spent on a problem",
-    params(("slug" = String, Path)),
-    request_body = AddTime,
-    responses((status = 200, description = "The new total", body = TimeSpent), Failures),
-)]
-pub(crate) async fn add_time(
-    State(state): State<AppState>,
-    ApiPath(slug): ApiPath<String>,
-    ApiJson(add): ApiJson<AddTime>,
-) -> Result<Json<TimeSpent>, ApiError> {
-    let seconds = state
-        .blocking(move |app| {
-            app.require(&slug)?;
-            app.store(|store| progress::add_time_spent(store, &slug, add.seconds))
-        })
-        .await?;
-    Ok(Json(TimeSpent { seconds }))
 }
 
 #[utoipa::path(

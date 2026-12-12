@@ -88,12 +88,6 @@ async fn a_problem_is_read_whole_and_an_unknown_one_is_404() {
     // Every route that takes a slug.
     for (method, path, body) in [
         (Method::GET, "/api/problems/nope", None),
-        (Method::GET, "/api/problems/nope/time", None),
-        (
-            Method::POST,
-            "/api/problems/nope/time",
-            Some(json!({"seconds": 1})),
-        ),
         (Method::GET, "/api/problems/nope/cases", None),
         (
             Method::POST,
@@ -256,20 +250,6 @@ async fn drafts_are_saved_read_and_reset() {
         .await;
     assert_eq!(reset.json(), starter);
     assert_eq!(server.read("/api/drafts/two-sum").await, starter);
-}
-
-#[tokio::test]
-async fn time_adds_up() {
-    let Some(server) = server() else { return };
-    let path = "/api/problems/two-sum/time";
-    assert_eq!(server.read(path).await, json!({"seconds": 0}));
-    server.post(path, json!({"seconds": 30})).await;
-    let answer = server.post(path, json!({"seconds": 12})).await;
-    assert_eq!(answer.json(), json!({"seconds": 42}));
-    assert_eq!(server.read(path).await, json!({"seconds": 42}));
-    let answer = server.post(path, json!({"seconds": -1})).await;
-    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert_eq!(answer.code(), "invalid_body");
 }
 
 #[tokio::test]

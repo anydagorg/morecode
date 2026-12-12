@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Schemas } from "../../api/client";
-import { formatTime } from "./Timer";
+import { formatTime } from "../../solveTimer";
 import "./SolveTimes.css";
 
 type SolveTime = Schemas["SolveTime"];

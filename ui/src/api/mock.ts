@@ -689,8 +689,6 @@ export function createMockApi() {
     machine: machine(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
     drafts: new Map<string, Schemas["Draft"]>(),
-    /** Seconds spent by slug. */
-    time: new Map<string, number>(),
     /** The user's test cases by slug, oldest first. */
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
@@ -880,10 +878,6 @@ export function createMockApi() {
       }),
     ],
     [
-      "GET /api/problems/{slug}/time",
-      forProblem((problem) => json({ seconds: data.time.get(problem.slug) ?? 0 })),
-    ],
-    [
       "GET /api/problems/{slug}/solve-times",
       forProblem((problem) => {
         const times = data.submissions
@@ -909,15 +903,6 @@ export function createMockApi() {
           null,
         );
         return json({ times, best } satisfies Schemas["SolveTimes"]);
-      }),
-    ],
-    [
-      "POST /api/problems/{slug}/time",
-      forProblem(async (problem, request) => {
-        const { seconds } = (await request.json()) as Schemas["AddTime"];
-        const total = (data.time.get(problem.slug) ?? 0) + seconds;
-        data.time.set(problem.slug, total);
-        return json({ seconds: total } satisfies Schemas["TimeSpent"]);
       }),
     ],
     [

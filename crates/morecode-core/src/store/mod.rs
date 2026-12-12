@@ -5,7 +5,7 @@
 //! | Tables | Functions |
 //! |---|---|
 //! | `submissions`, `submission_cases` | [`Store::insert_submission`], [`Store::submission`], [`Store::submissions`], [`Store::submission_cases`], [`Store::solve_times`] |
-//! | `progress` | [`Store::progress`], [`Store::all_progress`], [`Store::save_progress`], [`Store::set_starred`], [`Store::starred`], [`Store::add_time_spent`] |
+//! | `progress` | [`Store::progress`], [`Store::all_progress`], [`Store::save_progress`], [`Store::set_starred`], [`Store::starred`] |
 //! | `submissions`, `submission_cases` and `progress` together | [`Store::record_submission`] |
 //! | `drafts` | [`Store::draft`], [`Store::save_draft`], [`Store::delete_draft`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |

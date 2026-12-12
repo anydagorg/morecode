@@ -2,6 +2,7 @@ import { Check, ChevronDown, CircleSlash, LoaderCircle, Square, X } from "lucide
 import { useRef, useState, useSyncExternalStore } from "react";
 import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
+import { formatTime } from "../../solveTimer";
 import { formatRuntime } from "../problems/ProblemTable";
 import { CasesEditor } from "./CasesEditor";
 import { CaseView, isCustom } from "./CaseView";
@@ -50,6 +51,31 @@ function Summary({ run }: { run: RunState }) {
       </strong>
       <span>{KINDS[kind]}</span>
     </>
+  );
+}
+
+/** How an Accepted Submit's timer time reads, against the best the problem had before it. */
+function SolveTime({ run }: { run: RunState }) {
+  if (run.kind !== "submit" || run.finished?.verdict !== "accepted") return null;
+  const solve = run.solve;
+  if (!solve) {
+    return <p className="mc-run-time">The timer was not running, so no time was saved.</p>;
+  }
+  const time = formatTime(solve.seconds);
+  const best = solve.previousBest;
+  if (best === undefined) return <p className="mc-run-time">Solved in {time}.</p>;
+  if (best === null) return <p className="mc-run-time">Solved in {time}, your first time.</p>;
+  if (best > solve.seconds) {
+    return (
+      <p className="mc-run-time">
+        Solved in {time}, a new best (it was {formatTime(best)}).
+      </p>
+    );
+  }
+  return (
+    <p className="mc-run-time">
+      Solved in {time}. Your best is {formatTime(best)}.
+    </p>
   );
 }
 
@@ -187,6 +213,7 @@ function Result({
           </button>
         )}
       </div>
+      <SolveTime run={run} />
       {run.error && (
         <p className="mc-ws-error" role="alert">
           {run.phase === "lost" && "Lost touch with this run: "}
