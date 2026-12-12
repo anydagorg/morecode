@@ -1,6 +1,7 @@
 +++
 title = "1-D dynamic programming"
 topics = ["1-D Dynamic Programming"]
+overview = "Each step builds on the last"
 problems = [
   "climbing-stairs",
   "min-cost-climbing-stairs",

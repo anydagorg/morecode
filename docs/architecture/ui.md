@@ -140,8 +140,9 @@ opened, as no event announces a change of progress.
   reading** and **Show in Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the
   graph. The panel lists and counts the problems whose [main topic](content.md#topics) it is; Show in
   Problems filters by any topic, so it can list more, and nothing says the two are equal.
-- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, and is left out
-  where there are none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
+- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, its overview first,
+  then the others that belong to it, then those that explain it too, and is left out where there are
+  none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
   fails, the roadmap is shown without it.
 
 Nothing is locked: every topic can be opened.
@@ -248,17 +249,27 @@ between two ticks (the machine slept) is not counted.
 ## Wiki
 
 `#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
-left and the open page on the right; below 760 px they take turns, and a page links back to **All
-pages**. The pages are read only.
+left, and the open page or the home on the right; below 760 px the list and a page take turns (the
+list then stands for the home), and a page links back to **All pages**. The pages are read only.
 
-- **The list** (`WikiIndex.tsx`) is `GET /api/wiki`, asked once. A page is under each of its topics,
-  the topics by name, pages without one under "Other". The search filters in the page by the
-  [Problems](#problems) screen's rule (`nameMatcher` in `problems/filters.ts`), which is the
-  server's. Its keys are that screen's, but Up and Down are taken only from the search and the list,
-  as in a page they scroll it. The search text is kept while pages are read, not in the URL.
-- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#workspace) with its
-  `images`, the problems it walks through with their status (each opens the workspace), and the
-  pages that link to it. **Back** is there for the desktop app, which has no other button for it.
+- **By topic** (`topics.ts`). `GET /api/wiki`, asked once, gives the pages in [the order to read
+  them](catalog.md#the-wiki); the screen groups them by the topic each belongs to, the first of its
+  `topics`, and sorts nothing. The pages about no topic are "Basics". An overview is called
+  "Overview" among its topic's pages, and by its title anywhere else.
+- **The list** (`WikiIndex.tsx`) has every topic with its number of pages, one open at a time.
+  Opening one goes to its overview (its first page, if it has none) and clicking it again closes it;
+  following a link to a page opens that page's topic. The search looks at every page, and opens each
+  topic it finds one in: it filters in the page by the [Problems](#problems) screen's rule
+  (`nameMatcher` in `problems/filters.ts`) over the topic and the title, which is the server's. Its
+  keys are that screen's, through topics and pages alike, but Up and Down are taken only from the
+  search and the list, as in a page they scroll it. The search text is kept while pages are read, not
+  in the URL.
+- **The home** (`WikiHome.tsx`), `#/wiki`: every topic with the line its overview gives it, linked to
+  the overview, and links to its other pages.
+- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: the topic it belongs to above the title, its
+  [Markdown](#workspace) with its `images`, the problems it walks through with their status (each
+  opens the workspace), the pages that link to it, and at the bottom the `previous` and `next` page
+  of the topic. All of it comes with the page, so it needs no list beside it. **Back** is there for the desktop app, which has no other button for it.
 - **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
   `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
   as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for

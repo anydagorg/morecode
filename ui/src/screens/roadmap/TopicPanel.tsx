@@ -5,6 +5,7 @@ import type { Schemas } from "../../api/client";
 import { DIFFICULTIES, filterParams, NO_FILTERS, STATUSES } from "../problems/filters";
 import { STATUS_ICONS, workspacePath } from "../problems/ProblemTable";
 import { wikiPath } from "../wiki/links";
+import { topicOf } from "../wiki/topics";
 
 type Roadmap = Schemas["Roadmap"];
 type Topic = Schemas["RoadmapTopic"];
@@ -45,7 +46,10 @@ export function TopicPanel({
   }
   const after = roadmap.edges.filter((edge) => edge.to === topic.name).map((edge) => edge.from);
   const search = filterParams({ ...NO_FILTERS, topic: topic.name });
-  const reading = pages.filter((page) => page.topics.includes(topic.name));
+  // In the wiki's order, those that belong to the topic before those that explain it too.
+  const reading = pages
+    .filter((page) => page.topics.includes(topic.name))
+    .sort((a, b) => Number(topicOf(b) === topic.name) - Number(topicOf(a) === topic.name));
   return (
     <aside className="mc-topic" aria-label="Topic">
       <h2>{topic.name}</h2>

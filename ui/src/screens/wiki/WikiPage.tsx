@@ -9,14 +9,16 @@ import { DIFFICULTIES, STATUSES } from "../problems/filters";
 import { STATUS_ICONS, workspacePath } from "../problems/ProblemTable";
 import { Markdown } from "../workspace/Markdown";
 import { findSection, wikiPath } from "./links";
+import { pageName, topicName, topicOf } from "./topics";
 
 type Page = Schemas["WikiPage"];
 
 /**
- * The way back to the list, which a narrow window does not show beside the page, and Back, which
- * the desktop app has no other button for: it returns to the problem a link was followed from.
+ * The page's topic, once it is known; the way back to the list, which a narrow window does not show
+ * beside the page; and Back, which the desktop app has no other button for: it returns to the
+ * problem a link was followed from.
  */
-function PageNav() {
+function PageNav({ topic }: { topic: string | undefined }) {
   const navigate = useNavigate();
   const first = useLocation().key === "default";
   return (
@@ -27,6 +29,7 @@ function PageNav() {
           Back
         </button>
       )}
+      {topic && <span>{topic}</span>}
       <Link className="mc-wiki-all" to="/wiki">
         All pages
       </Link>
@@ -76,6 +79,28 @@ function Backlinks({ pages }: { pages: Page["backlinks"] }) {
   );
 }
 
+/** The pages before and after this one in its topic. */
+function Beside({ page }: { page: Page }) {
+  const { previous, next } = page;
+  if (!previous && !next) return null;
+  return (
+    <nav className="mc-wiki-beside" aria-label={`More in ${topicName(topicOf(page))}`}>
+      {previous && (
+        <Link className="mc-button" rel="prev" to={wikiPath(previous.slug)}>
+          <span aria-hidden="true">←</span>
+          {pageName(previous)}
+        </Link>
+      )}
+      {next && (
+        <Link className="mc-button" rel="next" to={wikiPath(next.slug)}>
+          {pageName(next)}
+          <span aria-hidden="true">→</span>
+        </Link>
+      )}
+    </nav>
+  );
+}
+
 /** One page. Mount it afresh for each slug, so it starts at its top. */
 export function WikiPage({ slug }: { slug: string }) {
   const api = useApi();
@@ -115,26 +140,20 @@ export function WikiPage({ slug }: { slug: string }) {
     const page = result.data;
     return (
       <>
-        <h1 className="mc-ws-title">{page.title}</h1>
-        <p className="mc-ws-pills">
-          {page.topics.map((topic) => (
-            <span key={topic} className="mc-pill">
-              {topic}
-            </span>
-          ))}
-        </p>
+        <h1 className="mc-wiki-title">{page.title}</h1>
         <div ref={body}>
           <Markdown text={page.markdown} images={page.images} />
         </div>
         <Problems problems={page.problems} />
         <Backlinks pages={page.backlinks} />
+        <Beside page={page} />
       </>
     );
   };
 
   return (
     <article className="mc-wiki-page">
-      <PageNav />
+      <PageNav topic={result.status === "ready" ? topicName(topicOf(result.data)) : undefined} />
       {content()}
     </article>
   );

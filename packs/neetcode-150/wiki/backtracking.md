@@ -1,6 +1,7 @@
 +++
 title = "Backtracking"
 topics = ["Backtracking"]
+overview = "Hit a dead end, turn back"
 problems = [
   "subsets",
   "combination-sum",

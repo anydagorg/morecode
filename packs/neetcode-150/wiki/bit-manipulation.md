@@ -1,6 +1,7 @@
 +++
 title = "Bit manipulation"
 topics = ["Bit Manipulation"]
+overview = "Work on ones and zeros"
 problems = [
   "single-number",
   "number-of-1-bits",

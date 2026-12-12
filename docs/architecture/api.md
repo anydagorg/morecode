@@ -97,9 +97,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it, the main topic's first.
-- `GET /api/wiki` (with `text`, a title filter) and `GET /api/wiki/{slug}`: the index, and one page
-  with its `markdown`, `problems` (each as the list gives it, status included), `backlinks` and
-  `images` (as a problem's). A
+- `GET /api/wiki` (with `text`, a filter on the topic and the title) and `GET /api/wiki/{slug}`: the
+  index, [in the order to read it](catalog.md#the-wiki), and one page with its `markdown`, `problems`
+  (each as the list gives it, status included), `backlinks`, `images` (as a problem's) and the
+  `previous` and `next` page of its topic, null at the topic's ends. `overview` is the topic in one
+  line on the topic's overview page, and null on any other; a page belongs to the first of its
+  `topics`. A
   link to another page is `wiki:<slug>` in the Markdown, which the client resolves.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.

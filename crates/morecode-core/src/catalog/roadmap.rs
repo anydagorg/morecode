@@ -15,6 +15,13 @@ pub(super) struct Listed {
     roadmap: Roadmap,
 }
 
+impl Listed {
+    /// Its topics, in the order to read them.
+    pub(super) fn topics(&self) -> Vec<&str> {
+        self.roadmap.reading_order()
+    }
+}
+
 /// Adds the roadmaps of the pack `pack` to `listed`. An id is unique across packs: one an earlier
 /// pack took is reported and left out.
 pub(super) fn list(

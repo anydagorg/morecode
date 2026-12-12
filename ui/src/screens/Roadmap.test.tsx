@@ -149,6 +149,12 @@ test("lists the topic's wiki pages, read once, and one click opens a page", asyn
   const { location, mock } = await open();
   await click(node("Sliding Window"));
   await waitFor(() => expect(reading()).toBeTruthy());
+  const titles = () =>
+    within(reading() as HTMLElement)
+      .getAllByRole("link")
+      .map((link) => link.textContent);
+  // The wiki's order: the overview, then the topic's other pages.
+  expect(titles()).toEqual(["Sliding window", "Variable window", "Fixed window"]);
   // A topic no page explains has no heading either.
   await click(node("Trees"));
   expect(reading()).toBeNull();
