@@ -4,6 +4,7 @@ runtime/python/bin/python3 -I -B scripts/content/test_visuals.py
 """
 
 import itertools
+import json
 import random
 import sys
 import tempfile
@@ -15,6 +16,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import build_visuals
+import common
 import visuals
 
 TOTAL = """
@@ -188,6 +190,18 @@ class Trees(unittest.TestCase):
                     self.assertGreaterEqual(round(b - a, 2), 0.99, values)
             ids = [node["id"] for node in tree.nodes]
             self.assertEqual(len(ids), len(set(ids)), values)
+
+
+class Documentation(unittest.TestCase):
+    def test_the_example_records_the_data_shown(self):
+        document = (common.ROOT / "docs/architecture/content.md").read_text(encoding="utf-8")
+        section = document.split("\n### Visuals\n")[1]
+        data, source = (
+            section.split(f"```{language}\n")[1].split("```")[0] for language in ("json", "python")
+        )
+        shown, recorded = json.loads(data), record(source)
+        self.assertEqual(shown["code"], recorded["code"])
+        self.assertEqual(shown["steps"], recorded["steps"][: len(shown["steps"])])
 
 
 class Building(unittest.TestCase):

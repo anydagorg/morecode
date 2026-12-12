@@ -89,6 +89,16 @@ fn the_example_pack_shows_one_of_each_kind() {
 }
 
 #[test]
+fn the_example_of_the_documentation_is_valid() {
+    let document = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/architecture/content.md");
+    let document = fs::read_to_string(document).unwrap();
+    let (_, section) = document.split_once("\n### Visuals\n").unwrap();
+    let (_, example) = section.split_once("```json\n").unwrap();
+    let (example, _) = example.split_once("```").unwrap();
+    assert!(matches!(Visual::parse(example), Ok(Visual::Player(_))));
+}
+
+#[test]
 fn a_wrong_visual_is_reported_on_its_page_which_still_loads() {
     let tmp = TempDir::new().unwrap();
     let dir = tmp.path().join("drawn");

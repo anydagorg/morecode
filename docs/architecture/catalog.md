@@ -97,7 +97,9 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
 - **`Catalog::wiki_page(&store, slug)`** is one page: those, its Markdown, the problems it names
   with the user's progress (in the order written) and its backlinks, the other pages that link to
   it. It reads the page's file at the time of the call, as `get` does a problem's; a page that no
-  longer loads is `CatalogError::UnloadablePage`. The problems and backlinks follow the last load.
+  longer loads is `CatalogError::UnloadablePage`. Its `visuals` has each
+  [visual](content.md#visuals) the Markdown shows, by the path as written, or why it cannot be
+  shown: a wrong visual never takes the page away. The problems and backlinks follow the last load.
 - **A problem's `wiki`** (in `ProblemDetail`) is the pages whose `topics` include one of the
   problem's, named exactly, or whose `problems` name it: those of its [main
   topic](content.md#topics) first, then the others, each group in the index's order.

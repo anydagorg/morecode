@@ -98,9 +98,10 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it, the main topic's first.
 - `GET /api/wiki` (with `text`, a title filter) and `GET /api/wiki/{slug}`: the index, and one page
-  with its `markdown`, `problems` (each as the list gives it, status included), `backlinks` and
-  `images` (as a problem's). A
-  link to another page is `wiki:<slug>` in the Markdown, which the client resolves.
+  with its `markdown`, `problems` (each as the list gives it, status included), `backlinks`,
+  `images` (as a problem's) and `visuals`: by the path as written, each [visual](content.md#visuals)
+  as `{visual}`, its data with what the pack left out filled in, or as `{error}`, why it cannot be
+  shown. A link to another page is `wiki:<slug>` in the Markdown, which the client resolves.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.
 - `PATCH /api/settings`: only the fields given; nothing is written if any is refused.
