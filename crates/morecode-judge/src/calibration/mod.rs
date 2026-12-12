@@ -2,13 +2,18 @@
 //! problem's reference solution takes on it, and the time limit that follows.
 //!
 //! [`Judge::calibrate`] runs a fixed CPU benchmark and then the reference solution of each problem
-//! it is given (none, to measure the machine alone), three times each, in this machine's sandbox. The [`Calibration`] it returns is plain data:
-//! whoever calls it stores it (`morecode_core::calibration`). [`time_limits`] turns a
+//! it is given (none, to measure the machine alone), several times each, in this machine's sandbox,
+//! and keeps the fastest of each; it also counts what other work kept the CPUs busy meanwhile
+//! ([`OtherWork`]). The [`Calibration`] it returns is plain data: whoever calls it stores it
+//! (`morecode_core::calibration`). [`time_limits`] turns a
 //! [`ReferenceTime`] into the limits of a run, and [`Calibration::ref_ratio`] compares an accepted
 //! Submit with the reference. See `docs/architecture/judge.md`, "Calibration".
 
+mod load;
 #[cfg(test)]
 mod tests;
+
+pub use load::{BUSY_SHARE, HELPERS, OtherWork};
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -21,13 +26,15 @@ use serde_json::Value as Json;
 use crate::harness::{self, Harness, Report};
 use crate::pack::{Param, Problem, ReturnType, Signature, ValueType};
 use crate::pipeline::{
-    Control, Judge, Limits, Mode, Request, Summary, TIMED_RUNS, Timing, Untimed, Verdict, median,
+    Control, Judge, Limits, Mode, Request, Summary, TIMED_RUNS, Timing, Untimed, Verdict,
 };
 use crate::sandbox::Layer;
+use load::Watch;
 
 /// The layout and meaning of a [`Calibration`]. Bump it when the benchmark, what a
 /// [`ReferenceTime`] measures or how it is keyed changes: stored calibrations are then redone.
-pub const FORMAT: u32 = 1;
+/// 2: the fastest of the timed runs, where 1 kept their median.
+pub const FORMAT: u32 = 2;
 
 /// A time limit is never less than this for each case of the run, on top of the process's own
 /// overhead.
@@ -60,7 +67,7 @@ pub struct Environment {
     pub sandbox: String,
 }
 
-/// What a problem's reference solution takes on this machine: the medians of [`TIMED_RUNS`] runs
+/// What a problem's reference solution takes on this machine: the fastest of [`TIMED_RUNS`] runs
 /// on all of the problem's cases.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReferenceTime {
@@ -72,12 +79,31 @@ pub struct ReferenceTime {
     /// The rest of the process: Python's start-up, loading, decoding the cases. CPU time, or wall
     /// clock where the sandbox cannot count CPU time, less `runtime_ns`.
     pub overhead_ns: u64,
+    /// Whether other work kept the machine busy while it was measured ([`OtherWork::busy`]): it is
+    /// then likely slower than the machine is, and is measured again when it is next needed
+    /// ([`Judge::retime_reference`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub busy: bool,
 }
 
 impl ReferenceTime {
     /// Whether this was measured on `environment`, for `problem` as it is now.
     pub fn is_for(&self, environment: &Environment, problem: &Problem) -> bool {
         self.key == key(environment, problem)
+    }
+
+    /// What to keep of this, just measured, and of `earlier`, measured on a busy machine. One
+    /// measured on a machine that was not busy stands. Of two busy ones the faster is kept, as
+    /// other work only ever slows a run ([`fastest`]), and it is still busy.
+    fn or_faster(self, earlier: &ReferenceTime) -> Self {
+        if self.busy && self.key == earlier.key && earlier.runtime_ns < self.runtime_ns {
+            ReferenceTime {
+                busy: true,
+                ..earlier.clone()
+            }
+        } else {
+            self
+        }
     }
 
     /// `runtime_ns` over the reference's: 1.2 is "1.2× the reference". `None` when the
@@ -91,7 +117,7 @@ impl ReferenceTime {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Calibration {
     pub environment: Environment,
-    /// The benchmark's median time, in nanoseconds.
+    /// The benchmark's fastest time, in nanoseconds.
     pub benchmark_ns: u64,
     /// How fast this machine runs the benchmark: 1 is the machine the limits were designed on,
     /// 2 is twice as fast. For showing; time limits come from the reference times.
@@ -99,6 +125,9 @@ pub struct Calibration {
     /// Each timed problem's reference, by slug.
     #[serde(default)]
     pub problems: BTreeMap<String, ReferenceTime>,
+    /// What other work did while this was measured; `None` where `/proc/stat` could not say.
+    #[serde(default)]
+    pub other_work: Option<OtherWork>,
 }
 
 impl Calibration {
@@ -106,6 +135,21 @@ impl Calibration {
     /// machine, another sandbox), calibrate again.
     pub fn is_current(&self, environment: &Environment) -> bool {
         self.environment == *environment
+    }
+
+    /// Whether other work kept the machine busy while this was measured ([`OtherWork::busy`]):
+    /// its times are then likely slower than the machine is, and it should be measured again.
+    pub fn busy(&self) -> bool {
+        self.other_work.is_some_and(|other| other.busy())
+    }
+
+    /// Whether this, just measured, is kept in place of `earlier`, the calibration stored before
+    /// it. It is, unless this one was made on a busy machine and `earlier` is a current one that
+    /// was not: `earlier` then says more about this machine.
+    pub fn replaces(&self, earlier: Option<&Calibration>) -> bool {
+        !self.busy()
+            || earlier
+                .is_none_or(|earlier| earlier.busy() || !earlier.is_current(&self.environment))
     }
 
     /// The reference time of `problem`, if this calibration has one for the problem as it is now.
@@ -120,9 +164,10 @@ impl Calibration {
         time_limits(problem, self.reference(problem), cases)
     }
 
-    /// The comparison with the reference to record on a submission: `summary`'s runtime over the
-    /// reference's. Only for an accepted Submit of the whole problem, the one case set the
-    /// reference was timed on; `None` otherwise, or without a reference time.
+    /// The comparison with the reference to record on a submission: `summary`'s fastest runtime
+    /// over the reference's, the fastest of its runs too, so that the reference itself is 1×.
+    /// Only for an accepted Submit of the whole problem, the one case set the reference was timed
+    /// on; `None` otherwise, or without a reference time.
     pub fn ref_ratio(&self, request: &Request<'_>, summary: &Summary) -> Option<f64> {
         let whole = request.mode == Mode::Submit
             && summary.verdict == Verdict::Accepted
@@ -130,7 +175,8 @@ impl Calibration {
         if !whole {
             return None;
         }
-        self.reference(request.problem)?.ratio(summary.runtime_ns?)
+        self.reference(request.problem)?
+            .ratio(summary.fastest_runtime_ns.or(summary.runtime_ns)?)
     }
 }
 
@@ -249,12 +295,14 @@ impl Judge {
             step: Step::Benchmark,
         });
         let environment = self.environment()?;
-        let benchmark_ns = self.benchmark(memory_mb, control)?;
+        let mut watch = Watch::default();
+        let benchmark_ns = self.benchmark(memory_mb, control, &mut watch)?;
         let mut calibration = Calibration {
             environment,
             benchmark_ns,
             speed_factor: NOMINAL_NS as f64 / benchmark_ns.max(1) as f64,
             problems: BTreeMap::new(),
+            other_work: None,
         };
         let mut failed = Vec::new();
         for (done, problem) in (1..).zip(problems) {
@@ -263,7 +311,11 @@ impl Judge {
                 total,
                 step: Step::Reference(&problem.slug),
             });
-            match self.time_reference(&calibration.environment, problem, memory_mb, control) {
+            let environment = &calibration.environment;
+            let mut one = Watch::new(watch.usable().clone());
+            let timed = self.time_watched(environment, problem, memory_mb, control, &mut one, None);
+            watch.absorb(&one);
+            match timed {
                 Ok(time) => {
                     calibration.problems.insert(problem.slug.clone(), time);
                 }
@@ -271,6 +323,7 @@ impl Judge {
                 Err(CalibrationError::Failed(why)) => failed.push((problem.slug.clone(), why)),
             }
         }
+        calibration.other_work = watch.other_work();
         Ok(Calibrated {
             calibration,
             failed,
@@ -278,7 +331,7 @@ impl Judge {
     }
 
     /// The reference time of one problem: what [`calibrate`](Self::calibrate) does for each, for
-    /// a problem added or changed since (a user's pack). `environment` is this machine's.
+    /// a problem that has none yet. `environment` is this machine's.
     pub fn time_reference(
         &self,
         environment: &Environment,
@@ -286,12 +339,48 @@ impl Judge {
         memory_mb: u64,
         control: &Control<'_>,
     ) -> Result<ReferenceTime, CalibrationError> {
+        let mut watch = Watch::default();
+        self.time_watched(environment, problem, memory_mb, control, &mut watch, None)
+    }
+
+    /// The reference time of one problem whose `earlier` one was measured on a busy machine
+    /// ([`ReferenceTime::busy`]). When the machine is still busy it stops after one run, so that
+    /// asking each time it is needed costs little, and answers the faster of the two, still busy.
+    pub fn retime_reference(
+        &self,
+        environment: &Environment,
+        problem: &Problem,
+        earlier: &ReferenceTime,
+        memory_mb: u64,
+        control: &Control<'_>,
+    ) -> Result<ReferenceTime, CalibrationError> {
+        let mut watch = Watch::default();
+        let earlier = Some(earlier);
+        self.time_watched(
+            environment,
+            problem,
+            memory_mb,
+            control,
+            &mut watch,
+            earlier,
+        )
+    }
+
+    /// Times one problem's reference, watched by `watch`, which has watched nothing yet.
+    fn time_watched(
+        &self,
+        environment: &Environment,
+        problem: &Problem,
+        memory_mb: u64,
+        control: &Control<'_>,
+        watch: &mut Watch,
+        earlier: Option<&ReferenceTime>,
+    ) -> Result<ReferenceTime, CalibrationError> {
         let memory = u64::from(problem.meta.limits.memory_mb).min(memory_mb);
         let limits = Limits::new(CEILING, u32::try_from(memory).unwrap_or(u32::MAX));
         let harness = Harness::for_problem(&problem.meta);
         let cores = timing_cores(control);
-        let mut runtimes = Vec::with_capacity(TIMED_RUNS);
-        let mut overheads = Vec::with_capacity(TIMED_RUNS);
+        let mut runs = Vec::with_capacity(TIMED_RUNS);
         for run in 0..TIMED_RUNS {
             let job = self.run_job(
                 &harness,
@@ -301,19 +390,34 @@ impl Judge {
                 problem.cases.len(),
                 core_of(&cores, run),
             );
+            let watching = watch.start();
             let (timing, _) = self.timed(&job, problem.cases.len(), control.cancel)?;
-            runtimes.push(timing.runtime_ns);
-            overheads.push(overhead_ns(&timing));
+            watch.end(watching, timing.cpu_time);
+            runs.push((timing.runtime_ns, overhead_ns(&timing)));
+            if earlier.is_some() && watch.busy() {
+                break;
+            }
         }
-        Ok(ReferenceTime {
+        let (runtime_ns, overhead_ns) = fastest(runs);
+        let time = ReferenceTime {
             key: key(environment, problem),
-            runtime_ns: median(runtimes),
-            overhead_ns: median(overheads),
+            runtime_ns,
+            overhead_ns,
+            busy: watch.busy(),
+        };
+        Ok(match earlier {
+            Some(earlier) => time.or_faster(earlier),
+            None => time,
         })
     }
 
-    /// The median time of the fixed benchmark, in nanoseconds.
-    fn benchmark(&self, memory_mb: u64, control: &Control<'_>) -> Result<u64, CalibrationError> {
+    /// The fastest time of the fixed benchmark, in nanoseconds.
+    fn benchmark(
+        &self,
+        memory_mb: u64,
+        control: &Control<'_>,
+        watch: &mut Watch,
+    ) -> Result<u64, CalibrationError> {
         let harness = Harness::new(
             Signature {
                 class: "Solution".to_owned(),
@@ -340,19 +444,31 @@ impl Judge {
                 1,
                 core_of(&cores, run),
             );
+            let watching = watch.start();
             let (timing, report) = self.timed(&job, 1, control.cancel)?;
+            watch.end(watching, timing.cpu_time);
             check_answer(&report)?;
             times.push(timing.runtime_ns);
         }
-        Ok(median(times.split_off(1)))
+        Ok(fastest(times.split_off(1)))
     }
+}
+
+/// The fastest of some timings; 0 of none. Work beside a run only ever slows it, so the fastest
+/// is the one least disturbed: a burst that lands in one run leaves the others to be kept, where
+/// the median moves once it lands in half of them.
+///
+/// A reference's run is its call time and its overhead, kept together. The overhead is what the
+/// calls' wall clock leaves of the process's CPU time, so a run whose calls waited for a CPU has
+/// too little of it, down to none: the least overhead would be the most disturbed run's.
+fn fastest<T: Ord + Default>(runs: Vec<T>) -> T {
+    runs.into_iter().min().unwrap_or_default()
 }
 
 /// The CPUs the timed runs are pinned to, in turn: the caller's, or else those this thread may
 /// use. A core has its own speed, and a run that migrates between them takes any time in between:
 /// on a laptop CPU, one pinned core repeats within 5% where unpinned runs spread over 25%. Going
-/// through the same cores in the same order each time makes calibrations comparable, and the
-/// median is then a typical core's time rather than the first core's.
+/// through the same cores in the same order each time makes calibrations comparable.
 fn timing_cores(control: &Control<'_>) -> Vec<usize> {
     if !control.cores.is_empty() {
         return control.cores.to_vec();

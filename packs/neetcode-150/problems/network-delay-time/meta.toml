@@ -1,6 +1,6 @@
 title = "Network Delay Time"
 difficulty = "Medium"
-topics = ["Advanced Graphs"]
+topics = ["Advanced Graphs", "Heap / Priority Queue"]
 video = "https://www.youtube.com/watch?v=EaphyqKU4PQ"
 
 [signature]

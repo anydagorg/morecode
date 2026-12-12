@@ -103,12 +103,12 @@ pub struct ProblemDetail {
     pub examples: Vec<Example>,
     /// The pack images the statement, hints and article show, by the path as written there.
     pub images: BTreeMap<String, pack::Image>,
-    /// The wiki pages that explain one of its topics or name it.
+    /// The wiki pages that explain one of its topics or name it, those of its main topic first.
     pub wiki: Vec<WikiSummary>,
 }
 
 /// A wiki page as its screen shows it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct WikiDetail {
     /// The index's view of it.
     pub summary: WikiSummary,
@@ -119,8 +119,14 @@ pub struct WikiDetail {
     pub problems: Vec<ProblemSummary>,
     /// The other pages that link to this one.
     pub backlinks: Vec<WikiSummary>,
+    /// The page before this one in the topic it belongs to.
+    pub previous: Option<WikiSummary>,
+    /// The page after this one in the topic it belongs to.
+    pub next: Option<WikiSummary>,
     /// The pack images the page shows, by the path as written there.
     pub images: BTreeMap<String, pack::Image>,
+    /// The visuals it shows, by the path as written there, or why one cannot be shown.
+    pub visuals: BTreeMap<String, Result<pack::Visual, String>>,
 }
 
 /// Why a problem could not be read.
@@ -222,7 +228,7 @@ fn index_row(dir: &Path, pack: &str, problem: pack::ProblemIndex, depth: Depth) 
         title: problem.meta.title,
         difficulty: difficulty(problem.meta.difficulty),
         limits: serde_json::to_string(&problem.meta.limits).expect("limits are plain numbers"),
-        topics: sorted(problem.meta.topics),
+        topics: problem.meta.topics,
         slug: problem.slug,
     }
 }
@@ -233,13 +239,6 @@ fn difficulty(of: pack::Difficulty) -> Difficulty {
         pack::Difficulty::Medium => Difficulty::Medium,
         pack::Difficulty::Hard => Difficulty::Hard,
     }
-}
-
-/// Topics as the index holds them.
-fn sorted(mut topics: Vec<String>) -> Vec<String> {
-    topics.sort();
-    topics.dedup();
-    topics
 }
 
 /// The pack a listed problem comes from.
@@ -379,7 +378,8 @@ impl Catalog {
                 links: &pack.links,
             })
             .collect();
-        let (wiki, found) = wiki::Wiki::gather(&sources, &slugs);
+        let topic_order: Vec<&str> = roadmaps.iter().flat_map(roadmap::Listed::topics).collect();
+        let (wiki, found) = wiki::Wiki::gather(&sources, &slugs, &topic_order);
         diagnostics.extend(found);
         // Pack by pack, as they were loaded; what is not about one pack comes first.
         diagnostics.sort_by_key(|found| packs.iter().position(|pack| pack.dir == found.pack_dir));
@@ -470,8 +470,9 @@ impl Catalog {
         Ok(store.search_problems(query, within.as_deref())?)
     }
 
-    /// The wiki pages whose name passes `text`, by the rules of [`SearchQuery::text`], in the
-    /// order of their titles.
+    /// The wiki pages whose topic and title pass `text`, by the rules of [`SearchQuery::text`]:
+    /// those about no topic, then topic by topic in the roadmaps' order, each topic's overview
+    /// first.
     pub fn wiki(&self, store: &Store, text: Option<&str>) -> Result<Vec<WikiSummary>, StoreError> {
         store.search_wiki(text)
     }
@@ -498,16 +499,24 @@ impl Catalog {
                 .map(|problem| (problem.slug.clone(), problem))
                 .collect()
         };
-        let images = images(
-            &listed.dir.join(pack::WIKI_DIR),
-            std::iter::once(&page.body),
-        );
+        let wiki = listed.dir.join(pack::WIKI_DIR);
+        let images = images(&wiki, std::iter::once(&page.body));
+        let visuals = pack::visual_references(&page.body)
+            .into_iter()
+            .map(|one| {
+                let visual = pack::read_visual(&wiki, &one.path);
+                (one.path, visual.map_err(|reasons| reasons.join("; ")))
+            })
+            .collect();
+        let (previous, next) = self.wiki.beside(slug);
         Ok(Some(WikiDetail {
             summary: WikiSummary {
                 slug: page.slug,
                 pack: listed.summary.pack.clone(),
                 title: page.title,
                 topics: page.topics,
+                // Which page is the overview follows the last load, as its place does.
+                overview: page.overview.filter(|_| listed.summary.overview.is_some()),
             },
             markdown: page.body,
             problems: page
@@ -516,7 +525,10 @@ impl Catalog {
                 .filter_map(|slug| found.remove(slug))
                 .collect(),
             backlinks: self.wiki.linking_to(slug),
+            previous,
+            next,
             images,
+            visuals,
         }))
     }
 
@@ -556,15 +568,14 @@ impl Catalog {
                 .chain(&problem.hints)
                 .chain([&problem.solution]),
         );
-        let topics = sorted(problem.meta.topics);
-        let wiki = self.wiki.about(&problem.slug, &topics);
+        let wiki = self.wiki.about(&problem.slug, &problem.meta.topics);
         Ok(Some(ProblemDetail {
             summary: ProblemSummary {
                 slug: problem.slug,
                 pack: origin.pack.clone(),
                 title: problem.meta.title,
                 difficulty: difficulty(problem.meta.difficulty),
-                topics,
+                topics: problem.meta.topics,
                 status: progress.as_ref().map_or(Status::Todo, |p| p.status),
                 starred: progress.as_ref().is_some_and(|p| p.starred),
                 best_runtime_ns,

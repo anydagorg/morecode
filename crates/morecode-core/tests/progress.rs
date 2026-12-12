@@ -1,4 +1,4 @@
-//! The acceptance tests of progress, drafts, stars, custom cases and time spent. Every test works
+//! The acceptance tests of progress, drafts, stars and custom cases. Every test works
 //! in its own temporary directory.
 
 mod catalog_common;
@@ -96,6 +96,7 @@ fn submission(slug: &str, mode: Mode, verdict: &str, runtime_ns: Option<u64>) ->
         memory_kb: Some(9_000),
         ref_ratio: None,
         error: None,
+        elapsed_seconds: None,
     }
 }
 
@@ -218,7 +219,6 @@ fn starring_while_another_connection_records_loses_neither_change() {
                 let slug = slug(round);
                 ready.wait();
                 progress::set_star(&starring, &slug, true).unwrap();
-                progress::add_time_spent(&starring, &slug, 3).unwrap();
                 progress::save_draft(&starring, &slug, "x = 1").unwrap();
             }
         })
@@ -234,7 +234,6 @@ fn starring_while_another_connection_records_loses_neither_change() {
     for round in 0..ROUNDS {
         let got = progress::of(&recording, &slug(round)).unwrap();
         assert!(got.starred, "round {round}: the star was lost");
-        assert_eq!(got.time_spent_ms, 3_000, "round {round}");
         assert_eq!(got.status, Status::Solved, "round {round}");
         assert!(got.solved_at.is_some() && got.best_submission.is_some());
     }
@@ -265,30 +264,69 @@ fn stars_are_listed_and_change_nothing_else() {
 }
 
 #[test]
-fn time_spent_adds_up_and_saturates() {
+fn solve_times_keep_only_an_accepted_submits_elapsed_time_oldest_first() {
     let world = World::new();
     let store = &world.store;
-    assert_eq!(progress::time_spent(store, "double").unwrap(), 0);
-    assert_eq!(progress::add_time_spent(store, "double", 30).unwrap(), 30);
-    assert_eq!(progress::add_time_spent(store, "double", 0).unwrap(), 30);
-    assert_eq!(progress::add_time_spent(store, "double", 12).unwrap(), 42);
-    assert_eq!(progress::time_spent(store, "double").unwrap(), 42);
-    assert_eq!(
-        progress::of(store, "double").unwrap().status,
-        Status::Todo,
-        "the timer is not an attempt"
-    );
+    let timed = |mode, verdict, seconds| NewSubmission {
+        elapsed_seconds: Some(seconds),
+        ..submission("double", mode, verdict, Some(1))
+    };
 
-    let most = i64::MAX as u64 / 1_000;
+    // A Run, a failed Submit and an accepted Submit without a time all store none.
+    record(store, &timed(Mode::Run, progress::ACCEPTED, 300));
+    record(store, &timed(Mode::Submit, "wrong_answer", 300));
+    record(store, &accepted("double", Some(1)));
+    let found = progress::solve_times(store, "double").unwrap();
+    assert_eq!(found.times, []);
+    assert_eq!(found.best, None);
+
+    world.clock.advance(10);
+    let slow = record(store, &timed(Mode::Submit, progress::ACCEPTED, 300)).id;
+    world.clock.advance(10);
+    let fast = record(store, &timed(Mode::Submit, progress::ACCEPTED, 120)).id;
+    world.clock.advance(10);
+    let same = record(store, &timed(Mode::Submit, progress::ACCEPTED, 120)).id;
+
+    let found = progress::solve_times(store, "double").unwrap();
     assert_eq!(
-        progress::add_time_spent(store, "double", u64::MAX).unwrap(),
-        most
+        found
+            .times
+            .iter()
+            .map(|time| (time.submission, time.seconds, time.created_at))
+            .collect::<Vec<_>>(),
+        [
+            (slow, 300, START_MS + 10),
+            (fast, 120, START_MS + 20),
+            (same, 120, START_MS + 30),
+        ]
     );
     assert_eq!(
-        progress::add_time_spent(store, "double", u64::MAX).unwrap(),
-        most
+        found.best.map(|time| time.submission),
+        Some(fast),
+        "the smallest, and the earliest on a tie"
     );
-    assert_eq!(progress::add_time_spent(store, "double", 1).unwrap(), most);
+    assert_eq!(
+        store.submission(fast).unwrap().unwrap().solve_time_seconds,
+        Some(120),
+        "the history answers it too"
+    );
+}
+
+#[test]
+fn an_absurd_solve_time_is_refused_and_stores_nothing() {
+    let world = World::new();
+    let too_long = NewSubmission {
+        elapsed_seconds: Some(morecode_core::store::MAX_SOLVE_TIME_SECONDS + 1),
+        ..accepted("double", Some(1))
+    };
+    assert!(matches!(
+        progress::record_submission(&world.store, &too_long, &[]),
+        Err(morecode_core::store::StoreError::Invalid {
+            field: "elapsed_seconds",
+            ..
+        })
+    ));
+    assert_eq!(progress::history(&world.store, None, None).unwrap(), []);
 }
 
 #[test]
@@ -666,7 +704,6 @@ enum Op {
     Star(usize, bool),
     SaveDraft(usize, String),
     ResetDraft(usize),
-    AddTime(usize, u64),
     AddCase(usize, i64),
     KeepCase(usize),
     DeleteCase(usize),
@@ -693,13 +730,11 @@ fn ops() -> impl Strategy<Value = Vec<Op>> {
             verdict,
             runtime_ns,
         });
-    let seconds = prop_oneof![4 => 0u64..1_000, 1 => Just(u64::MAX)];
     let op = prop_oneof![
         5 => record,
         2 => (slug.clone(), any::<bool>()).prop_map(|(s, on)| Op::Star(s, on)),
         1 => (slug.clone(), "[a-z]{0,8}").prop_map(|(s, code)| Op::SaveDraft(s, code)),
         1 => slug.clone().prop_map(Op::ResetDraft),
-        2 => (slug.clone(), seconds).prop_map(|(s, n)| Op::AddTime(s, n)),
         1 => (slug.clone(), any::<i64>()).prop_map(|(s, n)| Op::AddCase(s, n)),
         1 => slug.clone().prop_map(Op::KeepCase),
         1 => slug.prop_map(Op::DeleteCase),
@@ -715,7 +750,6 @@ struct Model {
     /// The id and runtime of every accepted Submit, in order.
     accepted: Vec<(i64, Option<u64>)>,
     starred: bool,
-    time_ms: u64,
     draft: Option<String>,
     history: Vec<i64>,
     /// Custom cases: id and input.
@@ -748,7 +782,6 @@ fn check(world: &World, models: &[Model]) -> Result<(), TestCaseError> {
         prop_assert_eq!(got.solved_at, model.solved_at, "{}", slug);
         prop_assert_eq!(got.best_submission, model.best(), "{}", slug);
         prop_assert_eq!(got.starred, model.starred, "{}", slug);
-        prop_assert_eq!(got.time_spent_ms, model.time_ms, "{}", slug);
 
         let draft = progress::load_draft(store, &world.catalog, slug)
             .unwrap()
@@ -813,12 +846,6 @@ fn apply(world: &mut World, models: &mut [Model], op: Op) {
             progress::reset_draft(&world.store, &world.catalog, SLUGS[slug]).unwrap();
             models[slug].draft = None;
         }
-        Op::AddTime(slug, seconds) => {
-            progress::add_time_spent(&world.store, SLUGS[slug], seconds).unwrap();
-            let max = i64::MAX as u64;
-            let model = &mut models[slug];
-            model.time_ms = (model.time_ms + seconds.saturating_mul(1_000).min(max)).min(max);
-        }
         Op::AddCase(slug, n) => {
             let problem = world.problem(SLUGS[slug]);
             let id = progress::add_case(&world.store, &problem, &[json!(n)], None).unwrap();
@@ -864,5 +891,49 @@ proptest! {
         }
         world.reopen();
         check(&world, &models)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(deep::cases(64))]
+
+    /// The best solve time is the smallest one, and the earliest of its ties.
+    #[test]
+    fn the_best_solve_time_is_the_smallest_and_the_earliest_of_its_ties(
+        seconds in proptest::collection::vec(0u64..86_400, 0..50)
+    ) {
+        let world = World::new();
+        let store = &world.store;
+        let mut ids = Vec::new();
+        for (at, seconds) in seconds.iter().enumerate() {
+            let new = NewSubmission {
+                elapsed_seconds: Some(*seconds),
+                ..accepted("double", Some(at as u64))
+            };
+            ids.push(record(store, &new).id);
+        }
+
+        let found = progress::solve_times(store, "double").unwrap();
+        let recorded: Vec<(i64, u64)> = found
+            .times
+            .iter()
+            .map(|time| (time.submission, time.seconds))
+            .collect();
+        let expected: Vec<(i64, u64)> = ids.iter().copied().zip(seconds.iter().copied()).collect();
+        prop_assert_eq!(&recorded, &expected, "oldest first");
+
+        let best = seconds
+            .iter()
+            .copied()
+            .enumerate()
+            .min_by_key(|&(at, seconds)| (seconds, at))
+            .map(|(at, seconds)| (ids[at], seconds));
+        prop_assert_eq!(
+            found.best.as_ref().map(|time| (time.submission, time.seconds)),
+            best
+        );
+        if let Some((_, smallest)) = best {
+            prop_assert!(recorded.iter().all(|&(_, time)| time >= smallest));
+        }
     }
 }

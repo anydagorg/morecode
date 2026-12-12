@@ -10,6 +10,7 @@ import { DiffView } from "./DiffView";
 import { draftSaver } from "./drafts";
 import { formatMemory, formatRatio, formatWhen, VERDICTS, verdictClass } from "./format";
 import { runSession } from "./runs";
+import { SolveTimes } from "./SolveTimes";
 
 type Problem = Schemas["ProblemDetail"];
 type Submission = Schemas["Submission"];
@@ -131,6 +132,7 @@ export function Submissions({ problem, active }: { problem: Problem; active: boo
     () => session.snapshot()?.finished?.submission ?? null,
   );
   const [list, setList] = useState<readonly Submission[]>();
+  const [solves, setSolves] = useState<Schemas["SolveTimes"] | "error">();
   const [error, setError] = useState<Error>();
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState<number>();
@@ -153,6 +155,18 @@ export function Submissions({ problem, active }: { problem: Problem; active: boo
         (failure: unknown) => {
           if (controller.signal.aborted) return;
           setError(failure instanceof Error ? failure : new Error(String(failure)));
+        },
+      );
+    api.client
+      .GET("/api/problems/{slug}/solve-times", {
+        params: { path: { slug: problem.slug } },
+        signal: controller.signal,
+      })
+      .then(unwrap)
+      .then(
+        (found) => setSolves(found),
+        () => {
+          if (!controller.signal.aborted) setSolves("error");
         },
       );
     return () => controller.abort();
@@ -182,50 +196,53 @@ export function Submissions({ problem, active }: { problem: Problem; active: boo
     );
   }
   if (!list) return <Loading />;
-  if (list.length === 0) {
-    return <p className="mc-ws-empty">Nothing run or submitted yet.</p>;
-  }
   const fastest = best(list);
   return (
     <div className="mc-submissions">
-      <table>
-        <thead>
-          <tr>
-            <th>Verdict</th>
-            <th>Cases</th>
-            <th>Runtime</th>
-            <th>Memory</th>
-            <th>When</th>
-          </tr>
-        </thead>
-        <tbody>
-          {list.map((one) => (
-            // The button is the control; a click anywhere on the row does the same.
-            <tr key={one.id} onClick={() => setOpen(one.id)}>
-              <td>
-                <button
-                  type="button"
-                  className={verdictClass(one.verdict)}
-                  aria-label={`Open ${MODES[one.mode]} ${one.id}: ${VERDICTS[one.verdict]}`}
-                >
-                  {VERDICTS[one.verdict]}
-                </button>{" "}
-                <span className="mc-pill">{MODES[one.mode]}</span>
-              </td>
-              <td>
-                {one.passed}/{one.total}
-              </td>
-              <td>{formatRuntime(one.runtime_ns)}</td>
-              <td>{memory(one)}</td>
-              <td>
-                <time dateTime={new Date(one.created_at).toISOString()}>
-                  {formatWhen(one.created_at)}
-                </time>
-              </td>
+      <SolveTimes found={solves} />
+      <h2>Submissions</h2>
+      {list.length === 0 ? (
+        <p className="mc-ws-empty">Nothing run or submitted yet.</p>
+      ) : (
+        <table>
+          <thead>
+            <tr>
+              <th>Verdict</th>
+              <th>Cases</th>
+              <th>Runtime</th>
+              <th>Memory</th>
+              <th>When</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {list.map((one) => (
+              // The button is the control; a click anywhere on the row does the same.
+              <tr key={one.id} onClick={() => setOpen(one.id)}>
+                <td>
+                  <button
+                    type="button"
+                    className={verdictClass(one.verdict)}
+                    aria-label={`Open ${MODES[one.mode]} ${one.id}: ${VERDICTS[one.verdict]}`}
+                  >
+                    {VERDICTS[one.verdict]}
+                  </button>{" "}
+                  <span className="mc-pill">{MODES[one.mode]}</span>
+                </td>
+                <td>
+                  {one.passed}/{one.total}
+                </td>
+                <td>{formatRuntime(one.runtime_ns)}</td>
+                <td>{memory(one)}</td>
+                <td>
+                  <time dateTime={new Date(one.created_at).toISOString()}>
+                    {formatWhen(one.created_at)}
+                  </time>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
       {fastest && <Bars of={fastest} />}
     </div>
   );

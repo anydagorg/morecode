@@ -809,7 +809,7 @@ dependencies = [
 
 [[package]]
 name = "morecode"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "assert_cmd",
  "clap",
@@ -827,7 +827,7 @@ dependencies = [
 
 [[package]]
 name = "morecode-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
@@ -849,7 +849,7 @@ dependencies = [
 
 [[package]]
 name = "morecode-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "morecode-judge",
  "proptest",
@@ -862,7 +862,7 @@ dependencies = [
 
 [[package]]
 name = "morecode-judge"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "libc",
  "proptest",

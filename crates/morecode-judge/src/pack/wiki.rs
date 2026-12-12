@@ -3,12 +3,15 @@
 //!
 //! ```text
 //! +++
-//! title = "Sliding window"
-//! topics = ["Sliding Window"]
+//! title = "Variable window"
+//! topics = ["Sliding Window"]          # the first is the one it belongs to
+//! order = 2                            # optional: its place in that topic
 //! problems = ["longest-substring"]     # optional
 //! +++
 //! See also [two pointers](wiki:two-pointers).
 //! ```
+//!
+//! A topic's first page has `overview = "<the topic in one line>"` instead of an `order`.
 //!
 //! A page is checked on its own here. Whether the pages it links to and the problems it names
 //! exist is for whoever has every pack to say, which the catalog does.
@@ -25,6 +28,7 @@ use super::image::{image_references, is_image_name, locate_image};
 use super::load::{Diagnostic, toml_reason};
 use super::manifest::is_slug;
 use super::statement::{level_one_headings, strip_bom};
+use super::visual::{is_visual, visual_errors};
 
 /// The directory of wiki pages, in a pack. Optional.
 pub const WIKI_DIR: &str = "wiki";
@@ -41,8 +45,13 @@ pub struct WikiPage {
     /// The file's name without `.md`.
     pub slug: String,
     pub title: String,
-    /// The topics the page explains, named as problems name them. Sorted, without duplicates.
+    /// The topics the page explains, named as problems name them, in the order written, without
+    /// duplicates. The page belongs to the first; with none it is about no topic.
     pub topics: Vec<String>,
+    /// The page is its topic's overview, and this is the topic in one line.
+    pub overview: Option<String>,
+    /// Its place among its pack's other pages of the topic, the lowest first.
+    pub order: Option<u32>,
     /// The problems it walks through, in the order written, without duplicates. Whether each
     /// exists is not checked here.
     pub problems: Vec<String>,
@@ -56,6 +65,8 @@ pub struct WikiPage {
 struct FrontMatter {
     title: String,
     topics: Vec<String>,
+    overview: Option<String>,
+    order: Option<u32>,
     #[serde(default)]
     problems: Vec<String>,
 }
@@ -75,6 +86,18 @@ impl WikiPage {
         if front.topics.iter().any(|topic| topic.trim().is_empty()) {
             errors.push("a topic is empty".to_owned());
         }
+        let overview = front.overview.as_deref().map(str::trim);
+        if let Some(idea) = overview {
+            if idea.is_empty() || idea.contains('\n') {
+                errors.push("overview is not the topic in one line".to_owned());
+            }
+            if front.topics.is_empty() {
+                errors.push("overview needs a topic in `topics`".to_owned());
+            }
+            if front.order.is_some() {
+                errors.push("an overview comes first in its topic, so it has no order".to_owned());
+            }
+        }
         for problem in &front.problems {
             if !is_slug(problem) {
                 errors.push(format!("problems lists `{problem}`, which is not a slug"));
@@ -92,15 +115,14 @@ impl WikiPage {
         if !errors.is_empty() {
             return Err(errors);
         }
-        let mut seen = BTreeSet::new();
-        let mut problems = front.problems;
-        problems.retain(|problem| seen.insert(problem.clone()));
-        let topics: BTreeSet<String> = front.topics.into_iter().collect();
+        let overview = overview.map(str::to_owned);
         Ok(Self {
             slug: slug.to_owned(),
             title: title.to_owned(),
-            topics: topics.into_iter().collect(),
-            problems,
+            topics: without_repeats(front.topics),
+            overview,
+            order: front.order,
+            problems: without_repeats(front.problems),
             body: trim_blank_lines(body).to_owned(),
         })
     }
@@ -109,6 +131,13 @@ impl WikiPage {
     pub fn links(&self) -> Vec<String> {
         wiki_links(&self.body)
     }
+}
+
+/// `names` in the order written, each once.
+fn without_repeats(mut names: Vec<String>) -> Vec<String> {
+    let mut seen = BTreeSet::new();
+    names.retain(|name| seen.insert(name.clone()));
+    names
 }
 
 /// The TOML between the two `+++` lines, the text after them and that text's first line number.
@@ -163,8 +192,9 @@ pub fn wiki_links(markdown: &str) -> Vec<String> {
     targets.into_iter().collect()
 }
 
-/// Reads `wiki/` of the pack in `dir`: every valid page, by slug, and what is wrong with the rest,
-/// sorted by path. A pack without the directory has no pages.
+/// Reads `wiki/` of the pack in `dir`: every valid page, by slug, and what is wrong with the rest
+/// and with the pages' [visuals](super::Visual), sorted by path. A pack without the directory has
+/// no pages.
 pub fn load_wiki(dir: &Path) -> (Vec<WikiPage>, Vec<Diagnostic>) {
     let mut pages = Vec::new();
     let mut diagnostics = Vec::new();
@@ -191,20 +221,31 @@ pub fn load_wiki(dir: &Path) -> (Vec<WikiPage>, Vec<Diagnostic>) {
     for name in names {
         let slug = name.to_str().and_then(|name| name.strip_suffix(".md"));
         let Some(slug) = slug.filter(|slug| is_slug(slug)) else {
-            // Images, and the directories that hold them, are the pages' to name.
+            // Images and visuals, and the directories that hold them, are the pages' to name.
             let path = wiki.join(&name);
             let ends_md = path.extension().is_some_and(|e| e == "md");
-            let image = name.to_str().is_some_and(is_image_name);
-            if ends_md || !(image || dir.join(&path).is_dir()) {
+            let shown = name
+                .to_str()
+                .is_some_and(|name| is_image_name(name) || is_visual(name));
+            if ends_md || !(shown || dir.join(&path).is_dir()) {
                 diagnostics.push(wrong(
                     &path,
-                    "not a page or an image; pages are named <slug>.md".to_owned(),
+                    "not a page, an image or a visual; pages are named <slug>.md".to_owned(),
                 ));
             }
             continue;
         };
         match read_page(dir, slug) {
-            Ok(page) => pages.push(page),
+            Ok(page) => {
+                // A wrong visual is shown as a message in its place, so the page is kept.
+                let path = wiki.join(&name);
+                diagnostics.extend(
+                    visual_errors(&dir.join(&wiki), &page.body)
+                        .into_iter()
+                        .map(|reason| wrong(&path, reason)),
+                );
+                pages.push(page);
+            }
             Err(found) => diagnostics.extend(found),
         }
     }
@@ -212,7 +253,8 @@ pub fn load_wiki(dir: &Path) -> (Vec<WikiPage>, Vec<Diagnostic>) {
     (pages, diagnostics)
 }
 
-/// Reads one page of the pack in `dir`, `wiki/<slug>.md`, and no other file.
+/// Reads one page of the pack in `dir`, `wiki/<slug>.md`. Its visuals are not read: see
+/// [`read_visual`](super::read_visual).
 pub fn load_wiki_page(dir: &Path, slug: &str) -> Result<WikiPage, Vec<Diagnostic>> {
     // Checked first, so a slug can never name a path outside `wiki/`.
     if !is_slug(slug) {
@@ -246,6 +288,7 @@ fn read_page(dir: &Path, slug: &str) -> Result<WikiPage, Vec<Diagnostic>> {
         .map_err(|reasons| reasons.into_iter().map(at).collect::<Vec<_>>())?;
     let missing: Vec<Diagnostic> = image_references(&page.body)
         .into_iter()
+        .filter(|reference| !is_visual(reference))
         .filter_map(|reference| {
             let reason = locate_image(&dir.join(WIKI_DIR), &reference).err()?;
             Some(at(format!("image `{reference}`: {reason}")))
@@ -276,7 +319,9 @@ mod tests {
         let expected = WikiPage {
             slug: "sliding-window".into(),
             title: "Sliding window".into(),
-            topics: vec!["Arrays & Hashing".into(), "Sliding Window".into()],
+            topics: vec!["Sliding Window".into(), "Arrays & Hashing".into()],
+            overview: None,
+            order: None,
             problems: vec!["longest-substring".into(), "two-sum".into()],
             body: "Keep a window. See [pointers](wiki:two-pointers).".into(),
         };
@@ -291,6 +336,37 @@ mod tests {
             WikiPage::parse("a", PAGE).unwrap().links(),
             ["two-pointers"]
         );
+    }
+
+    #[test]
+    fn a_page_has_a_place_in_its_topic_or_is_its_overview() {
+        let page = |keys: &str| {
+            WikiPage::parse("a", &format!("+++\ntitle = \"A\"\n{keys}\n+++\nx"))
+                .map(|page| (page.overview, page.order))
+                .map_err(|reasons| reasons.join("\n"))
+        };
+        assert_eq!(
+            page("topics = [\"Trees\"]\noverview = \" One root \""),
+            Ok((Some("One root".into()), None))
+        );
+        assert_eq!(page("topics = [\"Trees\"]\norder = 2"), Ok((None, Some(2))));
+        // A page about no topic has a place among the others like it.
+        assert_eq!(page("topics = []\norder = 0"), Ok((None, Some(0))));
+
+        for idea in ["\" \"", "\"\"\"a\nb\"\"\""] {
+            assert_eq!(
+                page(&format!("topics = [\"Trees\"]\noverview = {idea}")),
+                Err("overview is not the topic in one line".into())
+            );
+        }
+        assert_eq!(
+            page("topics = []\norder = 1\noverview = \"One root\""),
+            Err("overview needs a topic in `topics`\n\
+                 an overview comes first in its topic, so it has no order"
+                .into())
+        );
+        let negative = page("topics = []\norder = -1").unwrap_err();
+        assert!(negative.starts_with("line 4, column 9:"), "{negative}");
     }
 
     #[test]

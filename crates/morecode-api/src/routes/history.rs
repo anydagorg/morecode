@@ -40,6 +40,10 @@ pub(crate) struct Submission {
     /// only an accepted Submit has one.
     #[schema(required = true)]
     ref_ratio: Option<f64>,
+    /// How long an accepted Submit took, in whole seconds; `null` for a Run, another verdict, or
+    /// a submission recorded without a time.
+    #[schema(required = true)]
+    solve_time_seconds: Option<u64>,
     /// Why no case ran.
     #[schema(required = true)]
     error: Option<String>,
@@ -63,6 +67,7 @@ impl From<store::Submission> for Submission {
             runtime_ns: of.runtime_ns,
             memory_kb: of.memory_kb,
             ref_ratio: of.ref_ratio,
+            solve_time_seconds: of.solve_time_seconds,
             error: of.error,
             created_at: of.created_at,
         }

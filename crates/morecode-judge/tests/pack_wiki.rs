@@ -51,6 +51,34 @@ fn the_example_pack_has_two_pages_that_link_to_each_other() {
     );
 }
 
+/// The format before a page had a place in its topic (0.2.0) still loads, as an ordinary page.
+#[test]
+fn a_page_of_the_old_form_is_no_overview_and_has_no_order() {
+    for page in pack::load(&example()).unwrap().wiki {
+        assert_eq!((page.overview, page.order), (None, None), "{}", page.slug);
+    }
+}
+
+#[test]
+fn the_topics_fixture_has_an_overview_and_two_pages_in_order() {
+    let pack = pack::load(&example().with_file_name("wiki-topics")).unwrap();
+    let mut pages: Vec<_> = pack
+        .wiki
+        .iter()
+        .filter(|page| page.topics == ["Trees"])
+        .map(|page| (page.order, page.overview.as_deref(), page.slug.as_str()))
+        .collect();
+    pages.sort();
+    assert_eq!(
+        pages,
+        [
+            (None, Some("One root, two children each"), "trees"),
+            (Some(1), None, "depth-first"),
+            (Some(2), None, "binary-search-trees"),
+        ]
+    );
+}
+
 #[test]
 fn a_bad_page_is_reported_and_the_rest_of_the_pack_loads() {
     let tmp = TempDir::new().unwrap();
@@ -146,7 +174,7 @@ fn slug() -> impl Strategy<Value = String> {
 }
 
 proptest! {
-    /// A page written from its parts reads back as those parts, sorted and without repeats.
+    /// A page written from its parts reads back as those parts, in order and without repeats.
     #[test]
     fn a_written_page_reads_back(
         title in "[A-Za-z0-9 é\"'#+]{0,20}[A-Za-z]",
@@ -170,17 +198,17 @@ proptest! {
 
         let page = WikiPage::parse("page", &text).unwrap();
         prop_assert_eq!(&page.title, title.trim());
-        let mut wanted = topics.clone();
-        wanted.sort();
-        wanted.dedup();
-        prop_assert_eq!(&page.topics, &wanted);
-        let mut named = Vec::new();
-        for problem in problems {
-            if !named.contains(&problem) {
-                named.push(problem);
+        let each_once = |names: &[String]| {
+            let mut kept: Vec<String> = Vec::new();
+            for name in names {
+                if !kept.contains(name) {
+                    kept.push(name.clone());
+                }
             }
-        }
-        prop_assert_eq!(&page.problems, &named);
+            kept
+        };
+        prop_assert_eq!(&page.topics, &each_once(&topics));
+        prop_assert_eq!(&page.problems, &each_once(&problems));
         let mut targets = links;
         targets.sort();
         targets.dedup();

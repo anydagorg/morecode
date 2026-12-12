@@ -1,0 +1,7 @@
+{
+  "caption": "The same four words twice. The blue letters repeat a beginning that an earlier word has: the tree writes it once, so it needs 8 letters and not 13. A green letter ends a word.",
+  "columns": [
+    {"title": "A list", "pictures": [{"kind": "table", "rows": ["1", "2", "3", "4"], "cols": ["1", "2", "3", "4"], "cells": [["c", "a", "r", null], ["c", "a", "r", "d"], ["c", "a", "t", null], ["d", "o", "g", null]], "marks": {"1,0": "open", "1,1": "open", "1,2": "open", "2,0": "open", "2,1": "open"}}]},
+    {"title": "A trie", "pictures": [{"kind": "graph", "nodes": [{"id": "root", "text": "•", "x": 1.5, "y": 0}, {"id": "c", "text": "c", "x": 0.5, "y": 1}, {"id": "ca", "text": "a", "x": 0.5, "y": 2}, {"id": "car", "text": "r", "x": 0, "y": 3}, {"id": "card", "text": "d", "x": 0, "y": 4}, {"id": "cat", "text": "t", "x": 1, "y": 3}, {"id": "d", "text": "d", "x": 2.5, "y": 1}, {"id": "do", "text": "o", "x": 2.5, "y": 2}, {"id": "dog", "text": "g", "x": 2.5, "y": 3}], "edges": [{"from": "root", "to": "c"}, {"from": "c", "to": "ca"}, {"from": "ca", "to": "car"}, {"from": "car", "to": "card"}, {"from": "ca", "to": "cat"}, {"from": "root", "to": "d"}, {"from": "d", "to": "do"}, {"from": "do", "to": "dog"}], "marks": {"car": "done", "card": "done", "cat": "done", "dog": "done"}}]}
+  ]
+}

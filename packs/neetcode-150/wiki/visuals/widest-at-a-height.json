@@ -1,0 +1,6 @@
+{
+  "caption": "Bars of these heights. A rectangle as tall as the bar of 4, in green, reaches until the first lower bar on each side, in red. Here 4 bars fit, in the frame, so its area is 4 × 4 = 16.",
+  "columns": [
+    {"pictures": [{"kind": "array", "cells": ["1", "5", "4", "7", "6", "2"], "window": {"first": 1, "last": 4}, "marks": {"0": "bad", "2": "done", "5": "bad"}}]}
+  ]
+}

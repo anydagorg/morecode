@@ -1,6 +1,6 @@
 title = "Reorder List"
 difficulty = "Medium"
-topics = ["Linked List"]
+topics = ["Linked List", "Two Pointers"]
 video = "https://www.youtube.com/watch?v=S5bfdUTrKLM"
 
 [signature]

@@ -1,6 +1,6 @@
 title = "Reverse Integer"
 difficulty = "Medium"
-topics = ["Bit Manipulation"]
+topics = ["Bit Manipulation", "Math & Geometry"]
 video = "https://www.youtube.com/watch?v=HAgLH58IgJQ"
 
 [signature]

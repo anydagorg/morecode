@@ -1,6 +1,6 @@
 title = "Minimum Window Substring"
 difficulty = "Hard"
-topics = ["Sliding Window"]
+topics = ["Sliding Window", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=jSto0O4AJbM"
 
 [signature]

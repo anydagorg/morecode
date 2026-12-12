@@ -27,7 +27,7 @@ export interface Filters {
   readonly text: string;
   /** Any of these; empty is all. In the order of `DIFFICULTIES`. */
   readonly difficulties: readonly Difficulty[];
-  /** Empty is every topic. */
+  /** Finds a problem under any of its topics, the main one or not. Empty is every topic. */
   readonly topic: string;
   readonly status: Status | "";
   readonly starred: boolean;

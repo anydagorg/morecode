@@ -6,6 +6,7 @@ use std::path::Path;
 
 use morecode::client::Judged;
 use morecode::position::line_column;
+use morecode::visuals::page_markdown;
 use serde_json::Value;
 
 /// A value longer than this is cut where it is shown in a line.
@@ -455,7 +456,7 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     shown
 }
 
-/// One line a page: its slug, title and topics.
+/// One line a page: its slug, title and topics, and what an overview says of its topic.
 fn pages(found: &Value) -> String {
     let rows: Vec<_> = items(found)
         .map(|page| {
@@ -464,6 +465,7 @@ fn pages(found: &Value) -> String {
                 text(&page["slug"]).to_owned(),
                 text(&page["title"]).to_owned(),
                 topics.join(", "),
+                text(&page["overview"]).to_owned(),
             ]
         })
         .collect();
@@ -484,12 +486,19 @@ pub fn wiki_page(page: &Value) -> String {
     if !topics.is_empty() {
         let _ = write!(shown, "\n{}", topics.join(", "));
     }
-    let _ = write!(shown, "\n\n{}", text(&page["markdown"]).trim_end());
+    let _ = write!(shown, "\n\n{}", page_markdown(page).trim_end());
     if items(&page["problems"]).next().is_some() {
         let _ = write!(shown, "\n\nProblems\n{}", problems(&page["problems"]));
     }
     if items(&page["backlinks"]).next().is_some() {
         let _ = write!(shown, "\n\nLinked from\n{}", pages(&page["backlinks"]));
+    }
+    let beside: Vec<String> = [("Previous", "previous"), ("Next", "next")]
+        .into_iter()
+        .filter_map(|(label, key)| Some(format!("{label}: {}", page[key]["slug"].as_str()?)))
+        .collect();
+    if !beside.is_empty() {
+        let _ = write!(shown, "\n\n{}", beside.join("\n"));
     }
     shown
 }
@@ -538,6 +547,29 @@ pub fn history(found: &Value, now: i64) -> String {
         .collect();
     if rows.is_empty() {
         "  nothing run yet".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
+/// A problem's solve times, oldest first, with the best one marked.
+pub fn solve_times(found: &Value, now: i64) -> String {
+    let best = found["best"]["submission"].as_i64();
+    let rows: Vec<_> = items(&found["times"])
+        .map(|time| {
+            let mut row = vec![
+                format!("#{}", time["submission"]),
+                clock(time["seconds"].as_u64().unwrap_or(0)),
+                ago(time["created_at"].as_i64().unwrap_or(0), now),
+            ];
+            if time["submission"].as_i64() == best && best.is_some() {
+                row.push("best".to_owned());
+            }
+            row
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no accepted submission carried a time".to_owned()
     } else {
         table(&rows)
     }
@@ -607,7 +639,26 @@ fn speed(calibration: &Value, now: i64) -> String {
              so `morecode calibrate` measures it again",
         );
     }
+    if let Some(busy) = busy(&calibration["other_work"]) {
+        let _ = write!(
+            shown,
+            "\n  {busy}, so it is likely slower than this machine: it is measured again at the next \
+             start, or run `morecode calibrate` when the machine is idle"
+        );
+    }
     shown
+}
+
+/// What kept the machine busy during a calibration, when it did; `None` when it did not.
+fn busy(other_work: &Value) -> Option<String> {
+    (other_work["busy"] == true).then(|| {
+        // 12, or 1.5 under a CPU quota.
+        let cpus = (other_work["cpus"].as_f64().unwrap_or(0.0) * 10.0).round() / 10.0;
+        format!(
+            "other work kept {:.1} of {cpus} CPUs busy while it measured",
+            other_work["busy_cpus"].as_f64().unwrap_or(0.0),
+        )
+    })
 }
 
 pub fn machine(machine: &Value, now: i64) -> String {
@@ -653,7 +704,9 @@ pub fn calibration(finished: &Value) -> String {
     if let Some(speed) = finished["speed_factor"].as_f64() {
         let timed = finished["timed"].as_u64().unwrap_or(0);
         let _ = write!(shown, "   speed factor {speed:.2}");
-        if timed == 0 && items(&finished["failed"]).next().is_none() {
+        if finished["outcome"] != "calibrated" {
+            // Not kept: the earlier one and its reference times stay.
+        } else if timed == 0 && items(&finished["failed"]).next().is_none() {
             shown.push_str("\n  each problem is timed on its next run");
         } else {
             let _ = write!(
@@ -665,6 +718,16 @@ pub fn calibration(finished: &Value) -> String {
     }
     if let Some(error) = finished["error"].as_str() {
         let _ = write!(shown, "\n  {}", error.trim_end());
+    }
+    // One that was not kept says why in its error, and the earlier one stays as it is.
+    if finished["outcome"] == "calibrated"
+        && let Some(busy) = busy(&finished["other_work"])
+    {
+        let _ = write!(
+            shown,
+            "\n  {busy}, so it is likely slower than this machine: it is measured again at the next \
+             start, or run `morecode calibrate` when the machine is idle"
+        );
     }
     for problem in items(&finished["failed"]) {
         let _ = write!(
@@ -998,6 +1061,21 @@ mod tests {
              processor or sandbox, so `morecode calibrate` measures it again\n"
         ));
         assert!(shown(Value::Null).contains("\n  not calibrated yet\n"));
+
+        let mut busy = stored(true);
+        busy["other_work"] = json!({"busy_cpus": 11.46, "cpus": 12.0, "busy": true});
+        assert!(
+            shown(busy.clone()).contains(
+                "calibrated 2 h ago\n  other work kept 11.5 of 12 CPUs busy while it measured, \
+                 so it is likely slower than this machine: it is measured again at the next start, or \
+                 run `morecode calibrate` when the machine is idle\nsandbox: full"
+            ),
+            "{}",
+            shown(busy)
+        );
+        let mut idle = stored(true);
+        idle["other_work"] = json!({"busy_cpus": 0.3, "cpus": 12, "busy": false});
+        assert!(shown(idle).contains("calibrated 2 h ago\nsandbox: full"));
     }
 
     #[test]
@@ -1097,6 +1175,33 @@ mod tests {
                                 "failed": [], "error": "the benchmark failed"})
             ),
             "  failed\n  the benchmark failed"
+        );
+
+        let busy = json!({"busy_cpus": 11.46, "cpus": 12.0, "busy": true});
+        assert_eq!(
+            calibration(
+                &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
+                                "failed": [], "other_work": busy, "error": null})
+            ),
+            "  calibrated   speed factor 0.70   18 problems timed\n  \
+             other work kept 11.5 of 12 CPUs busy while it measured, so it is likely slower than this \
+             machine: it is measured again at the next start, or run `morecode calibrate` when \
+             the machine is idle"
+        );
+        // Not kept: the error says why, once.
+        assert_eq!(
+            calibration(&json!({"outcome": "busy", "speed_factor": 0.7, "timed": 0,
+                                "failed": [], "other_work": busy, "error": "not kept"})),
+            "  busy   speed factor 0.70\n  not kept"
+        );
+        // Under a CPU quota of one and a half.
+        let quota = json!({"busy_cpus": 1.2, "cpus": 1.5, "busy": true});
+        assert!(
+            calibration(
+                &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
+                                "failed": [], "other_work": quota, "error": null})
+            )
+            .contains("other work kept 1.2 of 1.5 CPUs busy while it measured, so"),
         );
     }
 

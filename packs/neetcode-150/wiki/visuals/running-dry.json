@@ -1,0 +1,14 @@
+{
+  "code": "def first_start(gains):\n    if sum(gains) < 0:\n        return None\n    start = tank = 0\n    for i, gain in enumerate(gains):\n        tank += gain\n        if tank < 0:\n            start = i + 1\n            tank = 0\n    return start",
+  "steps": [
+    {"say": "A round trip. Each number is the fuel you gain or lose on the way to the next place. Together they are 1, so there is enough for a full round. Places count from 0.", "lines": [2], "facts": [{"name": "tank", "value": "0"}], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"]}},
+    {"say": "Start at place 0: the tank has 2.", "lines": [4, 6], "facts": [{"name": "tank", "value": "2"}], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"], "window": {"first": 0, "last": 0}, "pointers": {"start": 0}, "marks": {"0": "now"}}},
+    {"say": "2 + 5 = 7. The tank is not below 0, so go on.", "lines": [5, 6], "facts": [{"name": "tank", "value": "7"}], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"], "window": {"first": 0, "last": 1}, "pointers": {"start": 0}, "marks": {"1": "now"}}},
+    {"say": "7 - 8 = -1. The tank runs dry, so place 0 is no good as a start.", "lines": [6, 7], "facts": [{"name": "tank", "value": "-1"}], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"], "window": {"first": 0, "last": 2, "broken": true}, "pointers": {"start": 0}, "marks": {"2": "now"}}},
+    {"say": "Are places 1 and 2 any better? No: coming from place 0 you pass them with 0 or more in the tank, and still run dry. All of them are out.", "lines": [8], "facts": [{"name": "tank", "value": "-1"}], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"], "marks": {"0": "bad", "1": "bad", "2": "bad"}}},
+    {"say": "Start at place 3: the tank has 3.", "lines": [6, 8], "facts": [{"name": "tank", "value": "3"}], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"], "window": {"first": 3, "last": 3}, "pointers": {"start": 3}, "marks": {"3": "now"}}},
+    {"say": "3 + 1 = 4. The tank is not below 0, so go on.", "lines": [5, 6], "facts": [{"name": "tank", "value": "4"}], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"], "window": {"first": 3, "last": 4}, "pointers": {"start": 3}, "marks": {"4": "now"}}},
+    {"say": "4 - 2 = 2. The tank is not below 0, so go on.", "lines": [5, 6], "facts": [{"name": "tank", "value": "2"}], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"], "window": {"first": 3, "last": 5}, "pointers": {"start": 3}, "marks": {"5": "now"}}},
+    {"say": "Start at place 3, in green. The round goes on with 4, 9 and 1 in the tank, never below 0. Starting where you gain most, at `5`, runs dry at once.", "lines": [10], "picture": {"kind": "array", "cells": ["2", "5", "-8", "3", "1", "-2"], "marks": {"3": "done"}}}
+  ]
+}

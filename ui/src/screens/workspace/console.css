@@ -77,6 +77,11 @@
   color: var(--mc-color-slate);
 }
 
+.mc-run-time {
+  margin: 0 0 var(--mc-ui-space-2);
+  color: var(--mc-color-slate);
+}
+
 .mc-verdict-pass {
   color: var(--mc-color-successText);
 }

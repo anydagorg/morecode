@@ -510,7 +510,14 @@ impl Sandbox {
         ];
 
         let watched = match keeper {
-            Some((reports, go)) => watch_keeper(&mut child, &reports, go, &job.limits, hooks.stop),
+            Some((reports, go)) => watch_keeper(
+                &mut child,
+                &reports,
+                go,
+                &job.limits,
+                self.bwrap.is_some(),
+                hooks.stop,
+            ),
             None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start, hooks.stop),
         };
         // Whatever the payload left running under its uid, wherever it went, then whatever it
@@ -532,7 +539,8 @@ impl Sandbox {
             (Ok(watched), Ok(_)) => watched,
             (Err(error), _) | (Ok(_), Err(error)) => {
                 let _ = child.kill();
-                let _ = child.wait();
+                // Bounded: a child that outlives its `SIGKILL` is the error being returned.
+                let _ = reap(&mut child, GRACE);
                 let [_, stderr, _] = collect(streams, Duration::from_secs(1), &stop_reading);
                 let said = String::from_utf8_lossy(&stderr.bytes);
                 let said = said.trim();
@@ -796,6 +804,8 @@ struct Watched {
 enum Kill {
     Limit(Clock),
     Stopped,
+    /// It made more cgroups in its scope than a run may ([`cgroup::Run::too_many_cgroups`]).
+    TooManyCgroups,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -817,12 +827,21 @@ impl Default for Status {
     }
 }
 
-/// Waits for the keeper's payload, killing it at its limits, and reads its counters.
+/// Waits for the keeper's payload, killing it at its limits, reads its counters, and kills the
+/// whole scope before it returns: the keeper, the payload and whatever they left, wherever in the
+/// scope it went.
+///
+/// Without bubblewrap, once the payload runs, whatever goes wrong with the keeper is the payload's
+/// doing: it may signal its keeper, or write on the keeper's descriptors through `/proc`. A keeper
+/// that ends or garbles its reports then ends the run as if `SIGKILL` had, and one that stops
+/// reporting meets the wall-clock limit. Under bubblewrap (`bwrap`) the payload cannot reach its
+/// keeper, so a keeper that ends or garbles its reports is the sandbox's failure, an `Err`.
 fn watch_keeper(
     child: &mut Child,
     reports: &std::sync::mpsc::Receiver<cgroup::Report>,
     go: io::PipeWriter,
     limits: &Limits,
+    bwrap: bool,
     stop: Option<&dyn Fn() -> bool>,
 ) -> io::Result<Watched> {
     let scope = match reports.recv_timeout(GRACE) {
@@ -830,63 +849,100 @@ fn watch_keeper(
         Ok(other) => return Err(io::Error::other(format!("the keeper said {other:?} first"))),
         Err(_) => return Err(io::Error::other("systemd-run did not start the scope")),
     };
+    // From here on, any return kills the whole scope: dropping `run` does.
     let mut run = cgroup::Run::prepare(&scope, limits, go)?;
     run.go()?;
     let start = Instant::now();
     let mut started = false;
     let mut killed_for = None;
-    let mut killed_at = None;
+    let mut keeper_failed = false;
+    // The payload's status, when the keeper reported it.
     let code = loop {
         match reports.recv_timeout(run.tick(TICK)) {
             Ok(cgroup::Report::Started) => started = true,
-            Ok(cgroup::Report::Exit(code)) => break code,
-            Ok(other) => return Err(io::Error::other(format!("the keeper said {other:?} late"))),
-            Err(RecvTimeoutError::Timeout) => {}
-            Err(RecvTimeoutError::Disconnected) => {
-                return Err(io::Error::other("the keeper died before the payload ended"));
+            Ok(cgroup::Report::Exit(code)) => break Some(code),
+            // The keeper ended, or its reports stopped making sense, before the payload's end.
+            // (The reader ends the reports at one out of order, so a second `cgroup` never
+            // comes.)
+            Ok(cgroup::Report::Cgroup(_)) | Err(RecvTimeoutError::Disconnected) => {
+                keeper_failed = true;
+                break None;
             }
+            Err(RecvTimeoutError::Timeout) => {}
         }
         let cpu = run.sample();
-        if killed_for.is_none() {
-            let kill = if start.elapsed() >= limits.wall_time {
-                Some(Kill::Limit(Clock::Wall))
-            } else if cpu.is_some_and(|cpu| cpu >= limits.cpu_time) {
-                Some(Kill::Limit(Clock::Cpu))
-            } else if stop.is_some_and(|stop| stop()) {
-                Some(Kill::Stopped)
-            } else {
-                None
-            };
-            if let Some(kill) = kill {
-                // `cgroup.kill` reaches whatever is in the leaf, and never a reaped pid.
-                run.kill()?;
-                killed_for = Some(kill);
-                killed_at = Some(Instant::now());
-            }
-        } else if killed_at.is_some_and(|at| at.elapsed() > GRACE) {
-            return Err(io::Error::other("the payload outlived cgroup.kill"));
+        let kill = if start.elapsed() >= limits.wall_time {
+            Some(Kill::Limit(Clock::Wall))
+        } else if cpu.is_some_and(|cpu| cpu >= limits.cpu_time) {
+            Some(Kill::Limit(Clock::Cpu))
+        } else if stop.is_some_and(|stop| stop()) {
+            Some(Kill::Stopped)
+        } else if run.too_many_cgroups() {
+            Some(Kill::TooManyCgroups)
+        } else {
+            None
+        };
+        if kill.is_some() {
+            killed_for = kill;
+            break None;
         }
     };
     let wall = start.elapsed();
+    // A `started` that came in while the clocks were checked.
     if !started {
-        return Err(io::Error::other(format!(
-            "the payload could not join its cgroup (the keeper's status {code})"
-        )));
+        started = reports
+            .try_iter()
+            .any(|report| report == cgroup::Report::Started);
+    }
+    if !started && killed_for != Some(Kill::Stopped) {
+        // Nothing of the payload ran, so nothing of this is its doing.
+        return Err(io::Error::other(match (code, killed_for) {
+            (Some(code), _) => {
+                format!("the payload could not join its cgroup (the keeper's status {code})")
+            }
+            (None, Some(_)) => "the payload did not start within its limits".to_owned(),
+            (None, None) => "the keeper ended before the payload started".to_owned(),
+        }));
+    }
+    if keeper_failed && bwrap {
+        return Err(io::Error::other("the keeper ended before the payload did"));
     }
     let stats = run.stats();
-    // Kills whatever the payload left behind, lets the keeper go, and systemd removes the scope.
-    let _ = run.kill();
-    run.release();
-    child.wait()?;
-    Ok(Watched {
-        status: Status::Code {
+    run.kill()?;
+    // In case the payload moved the keeper out of the scope: it is this server's child and not
+    // reaped yet, so its pid is still its own.
+    let _ = child.kill();
+    // The scope first: waiting for it lifts the throttles again, which a throttled keeper needs
+    // before it can be reaped.
+    run.wait_until_empty(GRACE)?;
+    reap(child, GRACE)?;
+    let status = match code {
+        Some(code) => Status::Code {
             code,
             encodes_signals: true,
         },
+        // Killed at a limit or by the caller, or the keeper is gone: either way the scope's
+        // `cgroup.kill` ended the payload.
+        None => Status::Signal(libc::SIGKILL),
+    };
+    Ok(Watched {
+        status,
         killed_for,
         wall,
         stats,
     })
+}
+
+/// Waits up to `wait` for `child`, already killed, to end, and reaps it.
+fn reap(child: &mut Child, wait: Duration) -> io::Result<()> {
+    let deadline = Instant::now() + wait;
+    while child.try_wait()?.is_none() {
+        if Instant::now() >= deadline {
+            return Err(io::Error::other("the keeper outlived its SIGKILL"));
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    Ok(())
 }
 
 /// Waits for a payload started without the keeper, killing it at its wall-clock limit. The CPU
@@ -979,7 +1035,8 @@ fn classify(watched: &Watched, limits: &Limits) -> Ending {
     match watched.killed_for {
         Some(Kill::Limit(clock)) => return Ending::TimeLimit(clock),
         Some(Kill::Stopped) => return Ending::Stopped,
-        None => {}
+        // The payload's doing, so the `SIGKILL` it was ended with, like any other.
+        Some(Kill::TooManyCgroups) | None => {}
     }
     let signal = match watched.status {
         Status::Signal(signal) => Some(signal),

@@ -1,44 +1,213 @@
-# MoreCode
+<p align="center">
+  <img src="docs/assets/logo.svg" width="96" height="96" alt="The MoreCode logo: a code prompt in a rounded frame, with a blue dot">
+</p>
 
-An offline desktop app for practising coding interview problems, for Linux. Pick a problem, write
-Python, run it against test cases in a sandbox, submit, and keep your history and progress. No
-account, no network, no AI inside the app.
+<h1 align="center">MoreCode</h1>
 
-> **Status:** waves 1 to 3 are shipped: the solve loop, the roadmap and problem sets, and the
-> desktop app that updates itself. Download it from the
-> [releases page](https://github.com/anydagorg/morecode/releases/latest); the plan is in
-> [`docs/plan.md`](docs/plan.md).
+<p align="center">
+  Practise coding interview problems in Python, offline, on your own Linux machine.
+</p>
+
+<p align="center">
+  <a href="https://github.com/anydagorg/morecode/releases/latest">Download</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#the-command-line-and-your-agent">CLI and MCP</a>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/accepted-dark.png">
+    <img src="docs/assets/accepted.png" alt="A problem in MoreCode: the statement on the left, a Python solution on the right, and under it the result, Accepted, with every case passed, the runtime against the reference solution, and a solve time of 14:02 that beats the last best of 18:08">
+  </picture>
+</p>
+
+MoreCode is a desktop app with the whole loop in one window: pick a problem, write Python, run it
+against real test cases, see exactly what failed, fix it, and watch your progress grow. It comes
+with the NeetCode 150, a judge that runs on your machine, and a wiki that explains each technique
+step by step. It is free and open source, and there is no account to make.
+
+## Who it is for
+
+- **You are preparing for interviews in Python** and want a plan to follow, not only a pile of
+  problems. The roadmap says what to learn first, and Blind 75 and NeetCode 150 are ready as lists.
+- **You want to practise anywhere.** On a train or with the Wi-Fi off, everything still works: the
+  problems, the judge, the hints, the solutions and the wiki are on your disk. The app goes online
+  only to look for a newer version of itself, and you can turn that off.
+- **You want to keep your own record.** Your code, history and solve times stay in a folder on your
+  machine, and are never uploaded.
+- **You like the terminal, or practise with an AI agent.** Every feature is also a command and an MCP
+  tool.
+
+It may not be for you yet if you use another language or another desktop: solutions are in **Python
+only**, and the desktop app is for **Linux only**. On another system you can try the
+[Docker image](#docker) in a browser, though it is only tested on Linux. There is no AI inside the
+app, no leaderboard, and no sync between machines.
+
+## Quick start
+
+**1. Install it.** Download the file for your system from the
+[releases page](https://github.com/anydagorg/morecode/releases/latest). On Ubuntu or Debian:
+
+```sh
+sudo apt install ./MoreCode-*-amd64.deb
+```
+
+On any other Linux:
+
+```sh
+chmod +x MoreCode-*.AppImage && ./MoreCode-*.AppImage
+```
+
+arm64, Docker and the details are under [Install](#install).
+
+**2. Solve your first problem.** Open MoreCode, search for `two sum` and pick **Two Sum**. Write your
+solution in the editor, then:
+
+- **Run** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) tries it on the examples and on your own test cases.
+- **Submit** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>) judges it on every case.
+
+Stuck? Open a hint, one at a time, or the solution.
+
+**3. Follow the roadmap.** Once Two Sum says **Accepted**, open **Roadmap**: Arrays & Hashing is at
+the top, and each topic leads to the next.
 
 ## What it does
 
-- Lists problems (a starter pack and the NeetCode 150) and searches them by name, difficulty,
-  topic, status and stars.
-- A workspace: the statement, hints, the solution article and your submissions on the left; a Python
-  editor with ruff linting and formatting on the right; Run and Submit below.
-- A sandboxed judge (bubblewrap, cgroup v2, rlimits, no network) with verdicts, per-case results,
-  runtime and memory, compared with a reference solution on your machine.
-- A roadmap of topics with your progress on each, problem sets of the packs' own and of yours, and a
-  wiki that problems link to.
-- Workers and a memory budget you set, never above what your machine has.
-- A CLI and an MCP server that do everything the app does.
-- Runs as a desktop app (.deb or AppImage) or in a browser from Docker, and the desktop app
-  [updates itself](#updates).
+### Choose what to practise
+
+The NeetCode 150 and a few more, each with its statement, hints, test cases and a written solution.
+Search by name, or filter by difficulty, topic, status and stars. Work through Blind 75 or
+NeetCode 150, or make lists of your own.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/problems-dark.png">
+    <img src="docs/assets/problems.png" alt="The problem list showing Blind 75, 30 of 75 solved, with the problems grouped by topic and each one marked solved, attempted or not started">
+  </picture>
+</p>
+
+### See exactly what went wrong
+
+A wrong answer shows the input, your output and what was expected, with a diff. Keep the failing case
+and every later Run includes it. The editor underlines mistakes as you type, offers quick fixes and
+formats your code, with [ruff](https://docs.astral.sh/ruff/) built in.
+
+Your code runs in a sandbox with no network, and you decide how many workers and how much memory it
+may use. The app says so when your machine cannot give it the full sandbox.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/failed-dark.png">
+    <img src="docs/assets/failed.png" alt="A submission judged Wrong answer, 8 of 10 cases passed: the first failing case is open with its input, the output 11 and the expected 7, and buttons for Diff and Keep as test case. The editor underlines an unused import">
+  </picture>
+</p>
+
+### Know what to learn next
+
+The roadmap puts the topics in order, from arrays to dynamic programming, and shows how far you are in
+each. Select one for its problems and its reading. Nothing is locked: start wherever you like.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/roadmap-dark.png">
+    <img src="docs/assets/roadmap.png" alt="The roadmap: 18 topics joined by the order to learn them in, each with a progress bar. Arrays and Hashing, Two Pointers and Stack are done, and a panel lists the problems and the reading of Sliding Window">
+  </picture>
+</p>
+
+### Understand the technique, not only the answer
+
+The wiki has short pages for every topic on the roadmap, one for each technique: when to reach for
+it, a template to start from, and problems that use it. Its animations go one step at a time, with the line of code
+that each step runs.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wiki-dark.gif">
+    <img src="docs/assets/wiki.gif" alt="The wiki page Variable window, stepping through an animation that finds the longest stretch of abcbad with no repeated letter, with the matching lines of code marked at each step">
+  </picture>
+</p>
+
+The same pages open beside a problem, so you can read without leaving your code.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wiki-beside-dark.png">
+    <img src="docs/assets/wiki-beside.png" alt="A problem with the wiki page Variable window open under its statement, beside the code, with the solve timer running">
+  </picture>
+</p>
+
+### Watch yourself get faster
+
+Start the timer, as a stopwatch or a countdown, and an Accepted submission records how long you took.
+Come back to the problem next week and compare. Every submission is kept with its code, its runtime
+and its memory, and your fastest is measured against the reference solution **on your machine**.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/history-dark.png">
+    <img src="docs/assets/history.png" width="560" alt="The Submissions tab: four solve times going down from 31:40 to a best of 14:02, the list of submissions with verdict, cases, runtime, memory and date, and a bar comparing the best runtime with the reference solution">
+  </picture>
+</p>
+
+<sub>The pictures are of the real app, with demo progress. It has a light and a dark theme, and
+follows your system's.</sub>
+
+## The command line and your agent
+
+The `morecode` command has the same features as the app and works on the same data. What you solve in the terminal
+shows in the app, and the other way round.
+
+```console
+$ morecode problems --topic "sliding window" --status attempted
+  ·  minimum-window-substring  Hard  tried
+
+$ morecode submit climbing-stairs solution.py
+  Accepted  5/5 cases   8 µs   0.2 MB
+  1.1× the reference
+
+$ morecode solve-times longest-substring
+  #26  31:40  22 days ago
+  #32  22:05  16 days ago
+  #46  18:08  7 days ago
+  #56  14:02  just now     best
+```
+
+`morecode --help` lists the rest, and `--json` on any command gives the answer to a script.
+
+`morecode mcp` is an [MCP](https://modelcontextprotocol.io) server, so an agent can be your coach: it
+can pick your next problem, run your code and look at your history. It gets the hints and the solution
+only if it asks for them, so it can help without giving the answer away. Most clients take an entry
+like this one ([more on adding it](docs/architecture/cli-mcp.md#adding-it-to-an-agent)):
+
+```json
+{
+  "mcpServers": {
+    "morecode": { "command": "morecode", "args": ["mcp"] }
+  }
+}
+```
+
+The .deb puts `morecode` on your `PATH`. With the AppImage, [link it once](#the-appimage).
 
 ## Install
 
 Download from the [releases page](https://github.com/anydagorg/morecode/releases/latest). Each
 release has the same files for x86_64 (`amd64` for the .deb) and for arm64:
 
-| Your system | Take | Command |
-|---|---|---|
-| Ubuntu, Debian and others with `apt` | `MoreCode-<version>-amd64.deb`, or `-arm64.deb` | [below](#the-deb-recommended-on-ubuntu-2404-and-later) |
-| Any other Linux (Fedora, Arch, …) | `MoreCode-<version>-x86_64.AppImage`, or `-arm64.AppImage` | [below](#the-appimage) |
-| A browser, no desktop app | the Docker image | [below](#docker) |
+| Your system | Take |
+|---|---|
+| Ubuntu, Debian and others with `apt` | [the .deb](#the-deb): `MoreCode-<version>-amd64.deb`, or `-arm64.deb` |
+| Any other Linux (Fedora, Arch, …) | [the AppImage](#the-appimage): `MoreCode-<version>-x86_64.AppImage`, or `-arm64.AppImage` |
+| A browser, with no desktop app | [the Docker image](#docker) |
 
 To check what you downloaded, put `SHA256SUMS` in the same folder and run
 `sha256sum -c SHA256SUMS --ignore-missing`.
 
-### The .deb (recommended on Ubuntu 24.04 and later)
+Your data is in `~/.local/share/morecode`. Removing or replacing the app leaves it there.
+
+### The .deb
 
 ```sh
 sudo apt install ./MoreCode-*-amd64.deb     # arm64: ./MoreCode-*-arm64.deb
@@ -62,6 +231,9 @@ chmod +x MoreCode-*.AppImage
 ./MoreCode-*.AppImage                       # opens the app
 ```
 
+For the full sandbox, install `bubblewrap` from your distribution as well. `morecode doctor` says what
+level your machine gets.
+
 For the `morecode` command (the CLI and MCP server), link the AppImage once under that name. It runs
 as the command when it is started by the name `morecode`, and as the app by any other:
 
@@ -75,7 +247,10 @@ If `morecode` is not found, log out and in once: Ubuntu puts `~/.local/bin` on `
 only if the folder exists then. Keep the AppImage where the link points; if you move it, run the
 `ln` again.
 
-**Without FUSE.** The AppImage mounts itself with `fusermount3`. Where it is missing it prints
+<details>
+<summary><b>If it says <code>Cannot mount AppImage</code></b> (no FUSE)</summary>
+
+The AppImage mounts itself with `fusermount3`. Where it is missing it prints
 `Cannot mount AppImage, please check your FUSE setup`. Either install it (the package is `fuse3`:
 `sudo apt install fuse3`, `sudo dnf install fuse3` or `sudo pacman -S fuse3`), or run the AppImage
 unpacked, which needs nothing:
@@ -89,12 +264,14 @@ APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1 morecode --version    # the command, thr
 stay in `/tmp` (about 590 MB) until it is cleared. Put both variables in your shell's profile, and in
 the environment of an MCP client. On a machine with `apt`, the .deb needs no FUSE at all.
 
+</details>
+
 ### Docker
 
 For a browser, with no desktop app:
 
 ```sh
-docker pull ghcr.io/anydagorg/morecode:latest      # or a version: …/morecode:0.2.0
+docker pull ghcr.io/anydagorg/morecode:latest
 docker run -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:latest
 ```
 
@@ -118,14 +295,15 @@ MoreCode never goes online. `MORECODE_UPDATES=off` in the environment turns it o
 Settings say. Without a network the app says nothing. More in
 [`docs/architecture/updates.md`](docs/architecture/updates.md).
 
-**0.1.x has no updater**, so if you have 0.1.0 or 0.1.1, install 0.2.0 by hand once as above; from
+**0.1.x has no updater**, so if you have 0.1.0 or 0.1.1, install the latest version by hand once as above; from
 then on it updates itself. Your data stays where it is. The CLI, the MCP server and the Docker image
 do not update themselves.
 
 ## Build it from source
 
-You need Rust through rustup, the Node of `.nvmrc`, and `scripts/fetch-runtime.sh` once. To build the
-packages:
+You need Rust through [rustup](https://rustup.rs), the Node version in `.nvmrc`, and the bundled
+Python and ruff, which `scripts/fetch-runtime.sh` downloads once.
+To build the packages:
 
 ```sh
 npm run package --prefix desktop
@@ -139,17 +317,26 @@ docker build -t morecode:dev .
 docker run -p 127.0.0.1:4400:4400 -v morecode:/data morecode:dev
 ```
 
-[`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CLAUDE.md`](CLAUDE.md) have the rest: the checks, running
-from a checkout, the layers.
+[`CONTRIBUTING.md`](CONTRIBUTING.md) and [`CLAUDE.md`](CLAUDE.md) have the rest: running from a
+checkout, the checks, and how changes are agreed.
 
 ## How it is built
 
-One Rust binary, `morecode`, with three modes: `serve` (the HTTP API and the UI), `cli` and `mcp`.
-Electron only draws the window. Problems are plain files in packs; your progress is in SQLite.
-See [`docs/plan.md`](docs/plan.md) and [`AGENTS.md`](AGENTS.md).
+One Rust binary, `morecode`, is the server, the command line and the MCP server. The server holds the
+catalog, the judge and your progress; the app, the commands and the tools all call the same HTTP
+routes, so they can do the same things. The screens are React, and Electron only draws the window.
+Problems are plain files in [packs](packs/), and your progress is in SQLite. Python and ruff are
+bundled, so the app never uses your system's Python.
+
+[`docs/plan.md`](docs/plan.md) has the design, and [`docs/architecture/`](docs/architecture/README.md)
+one page for each part.
 
 ## Licence
 
-MIT. The starter pack's tests come from [openleetcode](https://github.com/mbucko/openleetcode) (MIT)
-and its hints, articles and reference solutions from [NeetCode](https://github.com/neetcode-gh/leetcode)
-(MIT); see `packs/starter/NOTICE` once it lands.
+[MIT](LICENSE). The problems build on the work of others, with thanks:
+[NeetCode](https://github.com/neetcode-gh/leetcode) (MIT) for the hints, solution articles, reference
+solutions and lists, [openleetcode](https://github.com/mbucko/openleetcode) (MIT) for statements and
+test cases, and [LeetCodeDataset](https://huggingface.co/datasets/newfacade/LeetCodeDataset)
+(Apache-2.0) for test inputs. Each pack's `NOTICE` says what came from where:
+[starter](packs/starter/NOTICE), [neetcode-150](packs/neetcode-150/NOTICE). MoreCode is not affiliated
+with NeetCode or LeetCode.

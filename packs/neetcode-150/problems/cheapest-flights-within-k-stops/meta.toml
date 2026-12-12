@@ -1,6 +1,6 @@
 title = "Cheapest Flights Within K Stops"
 difficulty = "Medium"
-topics = ["Advanced Graphs"]
+topics = ["Advanced Graphs", "Heap / Priority Queue", "2-D Dynamic Programming"]
 video = "https://www.youtube.com/watch?v=5eIK3zUdYmE"
 
 [signature]

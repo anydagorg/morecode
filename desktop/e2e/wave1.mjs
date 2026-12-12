@@ -361,8 +361,8 @@ try {
       async () => (await page.locator(".mc-row").count()) === MEDIUM_WINDOWS,
     );
     await page.getByRole("link", { name: TITLE, exact: true }).click();
-    await until("the workspace", async () =>
-      (await page.evaluate(() => location.hash)).startsWith(`#/workspace/${SLUG}`),
+    await until("the problem", async () =>
+      (await page.evaluate(() => location.hash)).startsWith(`#/problems/${SLUG}`),
     );
 
     const star = page.getByRole("button", { name: `Star ${TITLE}` });

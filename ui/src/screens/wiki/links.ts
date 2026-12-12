@@ -11,13 +11,13 @@ const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 export const wikiPath = (slug: string) => `/wiki/${encodeURIComponent(slug)}`;
 
 /** Where a `wiki:` URL leads in the app; null for any other URL, or one that names no page. */
-export function wikiTarget(url: string): { pathname: string; hash: string } | null {
+export function wikiTarget(url: string): { slug: string; pathname: string; hash: string } | null {
   if (!url.startsWith(WIKI_SCHEME)) return null;
   const rest = url.slice(WIKI_SCHEME.length);
   const at = rest.indexOf("#");
   const slug = at < 0 ? rest : rest.slice(0, at);
   if (!SLUG.test(slug)) return null;
-  return { pathname: wikiPath(slug), hash: at < 0 ? "" : rest.slice(at) };
+  return { slug, pathname: wikiPath(slug), hash: at < 0 ? "" : rest.slice(at) };
 }
 
 /**

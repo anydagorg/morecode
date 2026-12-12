@@ -1,0 +1,72 @@
++++
+title = "Fix one, move two"
+topics = ["Two Pointers"]
+order = 3
+problems = ["3sum"]
++++
+
+With three numbers to find, hold one of them. What remains is a pair with a known sum, and you can
+find that [from both ends](wiki:from-both-ends).
+
+![Finding every three numbers that add up to 0 in a sorted list](visuals/three-that-add-up.json)
+
+The pair is only looked for **after** the number you hold. A triple has one number that comes first
+in the list, and it is found when that one is held. Looking before it would find the same triple
+again.
+
+## Use it when
+
+- The question asks for three numbers with a given sum, or the sum nearest to a target.
+- Each triple counts once, however often its numbers occur. In a sorted list, equal numbers are
+  neighbours, so they are easy to skip.
+
+For two numbers in a list that is not sorted, [look up](wiki:look-up-what-you-need) the partner. If
+the answer is made of places, sorting loses them.
+
+## Template
+
+Here the search for a pair stands by itself, for any target.
+
+```python
+def pairs(nums: list[int], start: int, target: int):
+    """Each two values from `start` on that add up to `target`, once. `nums` is sorted."""
+    left, right = start, len(nums) - 1
+    while left < right:
+        total = nums[left] + nums[right]
+        if total < target:
+            left += 1
+        elif total > target:
+            right -= 1
+        else:
+            yield nums[left], nums[right]
+            left += 1
+            while left < right and nums[left] == nums[left - 1]:
+                left += 1  # an equal number gives the same pair
+
+
+def triples(nums: list[int], target: int) -> list[list[int]]:
+    """Every three values that add up to `target`, once."""
+    nums = sorted(nums)
+    found = []
+    for i, x in enumerate(nums):
+        if i > 0 and x == nums[i - 1]:
+            continue  # an equal number gives the same triples
+        for a, b in pairs(nums, i + 1, target - x):
+            found.append([x, a, b])
+    return found
+```
+
+For four numbers, put one more loop around it. Each number you hold costs a factor of n.
+
+## Cost
+
+**O(n²) time**: one walk of O(n) for each number you hold. Sorting is O(n log n), which is less.
+Trying every triple takes O(n³). For 3,000 numbers that is 4.5 billion triples.
+
+## Common mistakes
+
+- Skipping a number because it is equal to the **next** one. In the animation, `-1, -1, 2` would be
+  lost. Compare it with the one before.
+- Removing repeats with a `set` at the start. A triple may hold equal numbers.
+- Starting `left` at 0. It must start at `i + 1`, or a number is used twice.
+- Stopping after the first pair. One number can be in several triples.

@@ -1,0 +1,8 @@
+title = "Double a Number"
+difficulty = "Easy"
+topics = ["Math"]
+
+[signature]
+method = "double"
+params = [{ name = "n", type = "int" }]
+returns = "int"

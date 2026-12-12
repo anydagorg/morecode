@@ -4,7 +4,6 @@
 #: cgroup = "runtime_error"
 #: rlimits = "runtime_error"
 #: container = "runtime_error"
-#: known_cgroup = "internal_error #83"
 
 
 import os

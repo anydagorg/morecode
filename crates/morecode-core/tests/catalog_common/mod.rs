@@ -148,6 +148,7 @@ impl World {
                 memory_kb: None,
                 ref_ratio: None,
                 error: None,
+                elapsed_seconds: None,
             };
             self.store.insert_submission(&submission, &[]).unwrap()
         });

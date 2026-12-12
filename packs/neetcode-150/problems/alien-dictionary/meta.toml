@@ -1,6 +1,6 @@
 title = "Alien Dictionary"
 difficulty = "Hard"
-topics = ["Advanced Graphs"]
+topics = ["Advanced Graphs", "Graphs"]
 video = "https://www.youtube.com/watch?v=6kTZYvNNyps"
 examples = [1, 2, 3, 4]
 

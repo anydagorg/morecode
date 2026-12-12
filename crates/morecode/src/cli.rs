@@ -54,9 +54,6 @@ pub enum Command {
     /// Read, save or reset the draft code of a problem.
     #[command(subcommand)]
     Draft(Draft),
-    /// Read or add the time spent on a problem.
-    #[command(subcommand)]
-    Time(Time),
     /// Lint Python code.
     Lint {
         /// The file, or `-` for standard input.
@@ -81,7 +78,12 @@ pub enum Command {
         slug: String,
         /// The file, or `-` for standard input.
         file: PathBuf,
+        /// The workspace timer's elapsed seconds, kept if the submission is accepted.
+        #[arg(long, value_name = "SECONDS")]
+        elapsed: Option<u64>,
     },
+    /// Show how long each accepted submission took, oldest first.
+    SolveTimes { slug: String },
     /// Cancel a queued or running job.
     Cancel {
         /// The id `run` or `submit` printed.
@@ -108,7 +110,8 @@ pub enum Command {
     /// Read a set, or make and change your own.
     #[command(subcommand)]
     Set(SetCommand),
-    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each.
+    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each. A problem
+    /// counts under its main topic.
     Roadmap {
         /// The roadmap to see, such as `neetcode`.
         id: Option<String>,
@@ -141,7 +144,7 @@ pub enum Command {
         /// `easy` when left out.
         #[arg(long, ignore_case = true)]
         difficulty: Option<Difficulty>,
-        /// Repeat for several.
+        /// Repeat for several, the main one first.
         #[arg(long = "topic")]
         topics: Vec<String>,
     },
@@ -152,7 +155,7 @@ pub enum Command {
     Wiki {
         /// The page to read; left out, every page is listed.
         slug: Option<String>,
-        /// List only the pages with these words in the title, or this part of the slug.
+        /// List only the pages with these words in the topic and title, or this part of the slug.
         #[arg(long, conflicts_with = "slug")]
         text: Option<String>,
     },
@@ -165,7 +168,8 @@ pub struct Filters {
     pub text: Option<String>,
     #[arg(long, ignore_case = true)]
     pub difficulty: Vec<Difficulty>,
-    /// A topic's name, in any case.
+    /// A topic's name, in any case. Finds the problems that have it as their main topic or as
+    /// another.
     #[arg(long)]
     pub topic: Vec<String>,
     #[arg(long, ignore_case = true)]
@@ -286,14 +290,6 @@ pub enum Draft {
     },
     /// Throw the draft away and go back to the starter code.
     Reset { slug: String },
-}
-
-#[derive(Subcommand)]
-pub enum Time {
-    /// Print the time spent.
-    Show { slug: String },
-    /// Add time spent.
-    Add { slug: String, seconds: u64 },
 }
 
 #[derive(Subcommand)]

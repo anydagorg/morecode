@@ -1,0 +1,76 @@
++++
+title = "Union-find"
+topics = ["Graphs"]
+order = 4
+problems = [
+  "number-of-connected-components-in-an-undirected-graph",
+  "graph-valid-tree",
+  "redundant-connection",
+]
++++
+
+Every group has a leader. Two nodes are connected when they have the same one. To join two groups,
+let one leader follow the other.
+
+![Adding six edges one by one, and finding the one that closes a loop](visuals/joining-groups.json)
+
+Only the leader changes, however large its group is. The others still point to their old leader, and
+from there the way goes on to the new one. So joining is fast, and asking means following the way to
+its end.
+
+## Use it when
+
+- Links come **one at a time**, and in between you ask what is connected.
+- You look for the edge that closes a loop: its two ends have the same leader already.
+- You count groups. Start with one for each node, and take one off for each edge that joins two.
+
+It can't take a link away, and it does not know the way between two nodes. When all the edges are
+there from the start, a [flood fill](wiki:grids-and-flood-fill) counts the groups just as well.
+
+## Template
+
+The animation leaves two things out that keep the ways short: the smaller group follows the larger
+one, and whoever asks moves closer to the leader.
+
+```python
+class UnionFind:
+    def __init__(self, count: int):
+        self.leader = list(range(count))
+        self.size = [1] * count
+        self.groups = count
+
+    def find(self, x: int) -> int:
+        while self.leader[x] != x:
+            self.leader[x] = self.leader[self.leader[x]]  # skip one
+            x = self.leader[x]
+        return x
+
+    def join(self, a: int, b: int) -> bool:
+        """False if the two were connected already."""
+        a, b = self.find(a), self.find(b)
+        if a == b:
+            return False
+        if self.size[a] < self.size[b]:
+            a, b = b, a
+        self.leader[b] = a
+        self.size[a] += self.size[b]
+        self.groups -= 1
+        return True
+```
+
+A graph is a **tree** when it is one group without a loop: no `join` gives `False`, and one group is
+left at the end.
+
+## Cost
+
+**Almost O(1) time** for each call: with both shortcuts, the ways stay a few steps long even for
+millions of nodes. Space is O(n).
+
+## Common mistakes
+
+- `self.leader[b] = a` with the two nodes and not their leaders. The rest of the group of `b` stays
+  behind.
+- Comparing `self.leader[a]` with `self.leader[b]`. Those may be old leaders: ask `find`.
+- Nodes numbered from 1 in a list that begins at 0. Make it one longer, and don't count the extra
+  group.
+- Calling a graph a tree because it has n − 1 edges. It also has to be connected.

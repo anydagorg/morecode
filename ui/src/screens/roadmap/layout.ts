@@ -6,9 +6,18 @@
  */
 
 /** Four boxes, the widest layer of the NeetCode roadmap, fit the app's smallest window. */
-export const NODE = { width: 116, height: 52 };
+export const NODE = { width: 116, height: 80 };
 export const GAP = { x: 12, y: 36 };
 export const PAD = 10;
+
+/** The drawing above a name: 22 px, its top 13 px down for one line and 8 px for two. */
+export const ICON = { size: 22, topOneLine: 13, topTwoLines: 8 } as const;
+
+/** A name's lines: the first baseline 36 px under the icon's top, then 14 px apart. */
+export const LINE = { first: 36, height: 14 } as const;
+
+/** The progress bar: 5 px high, its top 13 px above the box's bottom (8 px below it). */
+export const BAR = { inset: 12, height: 5, bottom: 8 } as const;
 
 export interface Point {
   readonly x: number;
@@ -40,6 +49,28 @@ export interface Layout {
   /** The top left corner of each topic's box, by name. */
   readonly boxes: ReadonlyMap<string, Point>;
   readonly lines: readonly Line[];
+}
+
+/**
+ * Where a node's parts go, from its box's top left corner: the drawing and each baseline of the
+ * name centred on the box's vertical axis, the icon above the name, the bar under both.
+ */
+export function nodeParts({ x, y }: Point, lines: number) {
+  const middle = x + NODE.width / 2;
+  const iconTop = y + (lines > 1 ? ICON.topTwoLines : ICON.topOneLine);
+  return {
+    icon: { x: middle - ICON.size / 2, y: iconTop, size: ICON.size },
+    lines: Array.from({ length: lines }, (_, i) => ({
+      x: middle,
+      y: iconTop + LINE.first + i * LINE.height,
+    })),
+    bar: {
+      x: x + BAR.inset,
+      y: y + NODE.height - BAR.bottom - BAR.height,
+      width: NODE.width - 2 * BAR.inset,
+      height: BAR.height,
+    },
+  };
 }
 
 const rowTop = (layer: number) => PAD + layer * (NODE.height + GAP.y);

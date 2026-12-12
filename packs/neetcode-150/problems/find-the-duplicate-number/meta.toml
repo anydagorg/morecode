@@ -1,6 +1,6 @@
 title = "Find the Duplicate Number"
 difficulty = "Medium"
-topics = ["Linked List"]
+topics = ["Linked List", "Binary Search"]
 video = "https://www.youtube.com/watch?v=wjYnzkAhcNk"
 
 [signature]

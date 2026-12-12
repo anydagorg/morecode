@@ -1,6 +1,6 @@
 title = "Word Search II"
 difficulty = "Hard"
-topics = ["Tries"]
+topics = ["Tries", "Backtracking"]
 video = "https://www.youtube.com/watch?v=asbcE9mZz_U"
 
 [signature]

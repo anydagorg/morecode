@@ -335,7 +335,33 @@ fn the_roadmap_is_listed_and_printed_layer_by_layer() {
 }
 
 #[test]
-fn drafts_and_time_are_kept() {
+fn a_problem_of_two_topics_keeps_their_order_and_counts_under_the_first() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_roadmap();
+    let arrays = "Arrays & Hashing";
+    let total = |topic: &str| -> u64 {
+        let shown = home.ok(&["roadmap", "neetcode"]);
+        let line = shown.lines().find(|l| l.contains(topic)).expect(topic);
+        line.rsplit('/').next().unwrap().parse().unwrap()
+    };
+    let before = (total("Trees"), total(arrays));
+    home.ok(&["new", "two-ways", "--topic", "Trees", "--topic", arrays]);
+
+    contains(
+        &home.ok(&["show", "two-ways"]),
+        &["Easy · Trees, Arrays & Hashing"],
+    );
+    for topic in ["trees", "arrays & hashing"] {
+        let found = home.json(&["problems", "two-ways", "--topic", topic]);
+        assert_eq!(found[0]["topics"], json!(["Trees", arrays]), "{topic}");
+    }
+    assert_eq!((total("Trees"), total(arrays)), (before.0 + 1, before.1));
+}
+
+#[test]
+fn drafts_are_kept() {
     if !has_runtime() {
         return;
     }
@@ -358,11 +384,6 @@ fn drafts_and_time_are_kept() {
         &home.refused(&["draft", "set", "two-sum", "/no/such/file"]),
         &["cannot read /no/such/file"],
     );
-
-    assert_eq!(home.ok(&["time", "show", "two-sum"]), "00:00\n");
-    assert_eq!(home.ok(&["time", "add", "two-sum", "75"]), "01:15\n");
-    assert_eq!(home.json(&["time", "show", "two-sum"])["seconds"], 75);
-    contains(&home.refused(&["time", "show", "nope"]), &["nope"]);
 }
 
 #[test]
@@ -455,8 +476,7 @@ fn run_submit_history_and_cases_are_one_loop() {
     let rejected = home.exits(2, &["submit", "two-sum", &wrong]);
     contains(&rejected, &["Wrong answer", "keep it:"]);
 
-    home.ok(&["time", "add", "two-sum", "1122"]);
-    let accepted = home.output(&["submit", "two-sum", &right]);
+    let accepted = home.output(&["submit", "two-sum", &right, "--elapsed", "1122"]);
     assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
     // The run times the reference if the start-up calibration did not, so it is compared.
     contains(
@@ -518,6 +538,56 @@ fn run_submit_history_and_cases_are_one_loop() {
     );
     contains(
         &home.refused(&["submit", "nope", &right]),
+        &["there is no problem `nope`"],
+    );
+}
+
+#[test]
+fn submit_takes_a_solve_time_and_solve_times_reads_it_oldest_first() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_roomy_time_limits("two-sum");
+    let right = home.file("right.py", TWO_SUM);
+    let wrong = home.file("wrong.py", FIRST_TWO);
+    let times = |home: &Home| home.json(&["solve-times", "two-sum"]);
+
+    assert_eq!(
+        home.ok(&["solve-times", "two-sum"]),
+        "  no accepted submission carried a time\n"
+    );
+    // A time with a verdict that is not Accepted is dropped.
+    home.exits(2, &["submit", "two-sum", &wrong, "--elapsed", "300"]);
+    assert_eq!(times(&home), json!({"times": [], "best": null}));
+
+    let slow = home.json(&["submit", "two-sum", &right, "--elapsed", "300"]);
+    let slow = slow["finished"]["submission"].as_i64().unwrap();
+    let fast = home.json(&["submit", "two-sum", &right, "--elapsed", "120"]);
+    let fast = fast["finished"]["submission"].as_i64().unwrap();
+    let same = home.json(&["submit", "two-sum", &right, "--elapsed", "120"]);
+    let same = same["finished"]["submission"].as_i64().unwrap();
+
+    let found = times(&home);
+    let recorded: Vec<(i64, u64)> = found["times"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|time| {
+            (
+                time["submission"].as_i64().unwrap(),
+                time["seconds"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(recorded, [(slow, 300), (fast, 120), (same, 120)]);
+    assert_eq!(found["best"]["submission"], fast, "the earliest of a tie");
+
+    contains(
+        &home.ok(&["solve-times", "two-sum"]),
+        &["#", "05:00", "02:00", "best"],
+    );
+    contains(
+        &home.refused(&["solve-times", "nope"]),
         &["there is no problem `nope`"],
     );
 }
@@ -706,25 +776,38 @@ fn calibrate_shows_its_progress_and_its_end() {
     }
     let home = Home::new();
 
+    // Made while other work kept the machine busy, a calibration is not kept in place of an
+    // earlier one that was not (#107), here the start-up's or the one before it.
+    let refused = |output: &Output| {
+        let shown = stdout(output);
+        let refused = shown.contains("CPUs busy while it measured") && shown.contains("not kept");
+        assert_eq!(output.status.code(), Some(i32::from(refused)), "{output:?}");
+        refused
+    };
     let output = home.output(&["calibrate", "--all"]);
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
     contains(
         &stderr(&output),
         &["Ctrl-C stops following it", "  timing ", "/18: "],
     );
-    contains(
-        &stdout(&output),
-        &["  calibrated   speed factor ", "18 problems timed"],
-    );
+    let shown = if refused(&output) {
+        ["  busy   speed factor ", "was not kept"]
+    } else {
+        ["  calibrated   speed factor ", "18 problems timed"]
+    };
+    contains(&stdout(&output), &shown);
 
-    let end = home.json(&["calibrate"]);
-    assert_eq!(end["outcome"], "calibrated", "{end}");
+    let output = home.output(&["calibrate", "--json"]);
+    let end: Value = serde_json::from_str(&stdout(&output)).unwrap();
+    let kept = !refused(&output);
+    let outcome = if kept { "calibrated" } else { "busy" };
+    assert_eq!(end["outcome"], outcome, "{end}");
     assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
     assert_eq!(end["timed"], 0, "the machine alone");
-    contains(
-        &home.ok(&["calibrate"]),
-        &["each problem is timed on its next run"],
-    );
+    let output = home.output(&["calibrate"]);
+    if !refused(&output) {
+        let shown = stdout(&output);
+        contains(&shown, &["each problem is timed on its next run"]);
+    }
 }
 
 #[test]
@@ -760,12 +843,13 @@ fn interrupting_calibrate_leaves_the_calibration_going() {
     let ended = following.wait().unwrap();
     assert_eq!(ended.code(), None, "ended by the signal: {ended:?}");
 
-    // Only the calibration that was followed times problems, so this is its end.
+    // Only the calibration that was followed times problems, so this is its end; or it was not
+    // kept in place of the start-up's, as the machine was busy (the start-up's never is refused).
     let log = home.path().join("server.log");
     let deadline = Instant::now() + Duration::from_secs(180);
-    while !std::fs::read_to_string(&log)
-        .unwrap()
-        .contains("morecode: calibrated 18 problems")
+    while !["morecode: calibrated 18 problems", "was not kept"]
+        .iter()
+        .any(|end| std::fs::read_to_string(&log).unwrap().contains(end))
     {
         assert!(Instant::now() < deadline, "it was not finished");
         thread::sleep(Duration::from_millis(100));
@@ -938,7 +1022,18 @@ fn the_wiki_is_listed_searched_and_read() {
             "\n\nLinked from\n  hash-map-lookup  Hash map lookup",
         ],
     );
+    // Captions take the place of what a terminal cannot draw; `--json` has the data itself.
+    contains(
+        &shown,
+        &[
+            "in abcbad** (an animation, 12 steps)\n\n1. Start with an empty window.",
+            "\n12. The longest stretch without a repeat is `cbad`, 4 letters.",
+            "shrinks** (a drawing)\n\nA fixed window keeps",
+        ],
+    );
+    assert!(!shown.contains(".json"), "{shown}");
     let page = home.json(&["wiki", "two-pointers"]);
+    assert!(page["visuals"]["visuals/longest-window.json"]["visual"]["steps"].is_array());
     assert_eq!(page["problems"][0]["status"], "todo");
     assert_eq!(page["backlinks"][0]["slug"], "hash-map-lookup");
     contains(
@@ -952,6 +1047,37 @@ fn the_wiki_is_listed_searched_and_read() {
     );
     let refused: Value = serde_json::from_str(&home.refused(&["wiki", "nope", "--json"])).unwrap();
     assert_eq!(refused["code"], "unknown_page");
+}
+
+/// The order the API, MCP and app tests ask for too.
+#[test]
+fn the_wiki_lists_a_topics_pages_in_order_starting_with_its_overview() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures");
+    for pack in ["example", "wiki-topics"] {
+        copy_dir(&fixtures.join(pack), &home.path().join("packs").join(pack));
+    }
+    assert_eq!(
+        home.ok(&["wiki"]),
+        "  big-o                Big-O\n  \
+         trees                Trees                Trees             One root, two children each\n  \
+         depth-first          Depth-first          Trees\n  \
+         binary-search-trees  Binary search trees  Trees\n  \
+         two-pointers         Two pointers         Two Pointers\n  \
+         hash-map-lookup      Hash map lookup      Arrays & Hashing\n"
+    );
+    contains(
+        &home.ok(&["wiki", "depth-first"]),
+        &["\n\nPrevious: trees\nNext: binary-search-trees\n"],
+    );
+    contains(&home.ok(&["wiki", "trees"]), &["\n\nNext: depth-first\n"]);
+    contains(
+        &home.ok(&["show", "maximum-depth-of-binary-tree"]),
+        &["Wiki: trees, depth-first, binary-search-trees"],
+    );
 }
 
 #[test]

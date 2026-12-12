@@ -1,9 +1,9 @@
 import { BookOpen, FileText, History, Lightbulb, Video } from "lucide-react";
 import { useRef, useState, useSyncExternalStore } from "react";
-import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
+import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
-import { wikiPath } from "../wiki/links";
+import { WikiLink } from "../wiki/WikiLink";
 import { Markdown } from "./Markdown";
 import { Submissions } from "./Submissions";
 
@@ -45,7 +45,7 @@ function VideoLink({ url, title }: { url: string; title: string }) {
   );
 }
 
-/** The wiki pages of the problem's topics, and those that walk through it. */
+/** The wiki pages of the problem's topics, its main one first, and those that walk through it. */
 function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
   if (pages.length === 0) return null;
   return (
@@ -55,7 +55,7 @@ function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
         {pages.map((page) => (
           <li key={page.slug}>
             <BookOpen aria-hidden="true" />
-            <Link to={wikiPath(page.slug)}>{page.title}</Link>
+            <WikiLink slug={page.slug}>{page.title}</WikiLink>
           </li>
         ))}
       </ul>
@@ -71,8 +71,9 @@ function Question({ problem }: { problem: Problem }) {
         <span className={`mc-pill mc-difficulty-${problem.difficulty}`}>
           {DIFFICULTIES[problem.difficulty]}
         </span>
-        {problem.topics.map((topic) => (
-          <span key={topic} className="mc-pill">
+        {problem.topics.map((topic, at) => (
+          <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
+            <TopicIcon topic={topic} size={15} />
             {topic}
           </span>
         ))}

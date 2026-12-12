@@ -1,4 +1,4 @@
-//! Problems: listing, reading and creating them, the time spent on one, and checking a pack.
+//! Problems: listing, reading and creating them, and checking a pack.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -100,7 +100,7 @@ pub(crate) struct Search {
     /// Words of the title, or part of the slug.
     text: Option<String>,
     difficulty: Vec<Difficulty>,
-    /// Topic names, exactly.
+    /// Topic names, exactly. A problem passes under any of its topics, the main one or not.
     topic: Vec<String>,
     status: Vec<Status>,
     starred: Option<bool>,
@@ -148,6 +148,7 @@ pub(crate) struct ProblemSummary {
     pack: String,
     title: String,
     difficulty: Difficulty,
+    /// The main topic first, then the others, in the pack's order.
     topics: Vec<String>,
     status: Status,
     starred: bool,
@@ -299,7 +300,8 @@ pub(crate) struct ProblemDetail {
     /// The pack images the statement, hints and solution show, each a `data:` URL, by the path as
     /// the Markdown writes it.
     images: BTreeMap<String, String>,
-    /// The wiki pages that explain one of its topics or walk through it.
+    /// The wiki pages that explain one of its topics or walk through it, those of its main topic
+    /// first.
     wiki: Vec<WikiPageSummary>,
 }
 
@@ -416,6 +418,7 @@ pub(crate) struct NewProblem {
     title: Option<String>,
     /// `easy` when left out.
     difficulty: Option<Difficulty>,
+    /// The main topic first; each once.
     #[serde(default)]
     topics: Vec<String>,
 }
@@ -502,55 +505,55 @@ pub(crate) async fn create(
 }
 
 #[derive(Serialize, ToSchema)]
-pub(crate) struct TimeSpent {
+pub(crate) struct SolveTime {
+    /// The submission's id in the history.
+    submission: i64,
+    /// How long the accepted Submit took, in whole seconds.
     seconds: u64,
+    /// Milliseconds since the Unix epoch.
+    created_at: i64,
 }
 
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct AddTime {
-    /// Seconds to add.
-    seconds: u64,
+impl From<store::SolveTime> for SolveTime {
+    fn from(of: store::SolveTime) -> Self {
+        Self {
+            submission: of.submission,
+            seconds: of.seconds,
+            created_at: of.created_at,
+        }
+    }
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct SolveTimes {
+    /// Oldest first.
+    times: Vec<SolveTime>,
+    /// The smallest time; on a tie, the earliest. `null` when the problem has none.
+    #[schema(required = true)]
+    best: Option<SolveTime>,
 }
 
 #[utoipa::path(
-    get, path = "/api/problems/{slug}/time", operation_id = "getTimeSpent", tag = "problems",
-    summary = "Read the time spent on a problem",
+    get, path = "/api/problems/{slug}/solve-times", operation_id = "getSolveTimes",
+    tag = "problems",
+    summary = "Read how long each accepted submission took, oldest first, with the best",
     params(("slug" = String, Path)),
-    responses((status = 200, description = "The total", body = TimeSpent), Failures),
+    responses((status = 200, description = "The times and the best", body = SolveTimes), Failures),
 )]
-pub(crate) async fn time(
+pub(crate) async fn solve_times(
     State(state): State<AppState>,
     ApiPath(slug): ApiPath<String>,
-) -> Result<Json<TimeSpent>, ApiError> {
-    let seconds = state
+) -> Result<Json<SolveTimes>, ApiError> {
+    let found = state
         .blocking(move |app| {
             app.require(&slug)?;
-            app.store(|store| progress::time_spent(store, &slug))
+            app.store(|store| progress::solve_times(store, &slug))
         })
         .await?;
-    Ok(Json(TimeSpent { seconds }))
-}
-
-#[utoipa::path(
-    post, path = "/api/problems/{slug}/time", operation_id = "addTimeSpent", tag = "problems",
-    summary = "Add time spent on a problem",
-    params(("slug" = String, Path)),
-    request_body = AddTime,
-    responses((status = 200, description = "The new total", body = TimeSpent), Failures),
-)]
-pub(crate) async fn add_time(
-    State(state): State<AppState>,
-    ApiPath(slug): ApiPath<String>,
-    ApiJson(add): ApiJson<AddTime>,
-) -> Result<Json<TimeSpent>, ApiError> {
-    let seconds = state
-        .blocking(move |app| {
-            app.require(&slug)?;
-            app.store(|store| progress::add_time_spent(store, &slug, add.seconds))
-        })
-        .await?;
-    Ok(Json(TimeSpent { seconds }))
+    Ok(Json(SolveTimes {
+        times: found.times.into_iter().map(Into::into).collect(),
+        best: found.best.map(Into::into),
+    }))
 }
 
 #[derive(Deserialize, ToSchema)]

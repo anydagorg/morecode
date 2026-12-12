@@ -311,3 +311,102 @@ async fn a_run_needing_more_than_the_memory_budget_is_refused() {
     );
     assert_eq!(answer.code(), "run_too_big");
 }
+
+/// Runs or submits `code` with an optional elapsed time and returns its `finished` event.
+async fn finish_with(
+    server: &Server,
+    path: &str,
+    slug: &str,
+    code: &str,
+    elapsed_seconds: Option<u64>,
+) -> Value {
+    let mut body = json!({"slug": slug, "code": code});
+    if let Some(seconds) = elapsed_seconds {
+        body["elapsed_seconds"] = json!(seconds);
+    }
+    let answer = server.post(path, body).await;
+    assert_eq!(answer.status, StatusCode::ACCEPTED, "{}", answer.text);
+    let id = answer.json()["id"].as_u64().unwrap();
+    server.events(id).await.pop().unwrap().data
+}
+
+#[tokio::test]
+async fn a_solve_time_is_kept_for_an_accepted_submit_alone() {
+    let Some(server) = server() else { return };
+    let times = "/api/problems/two-sum/solve-times";
+
+    // A negative time, and one a timer left running for more than a week, are refused before a
+    // run is queued.
+    for elapsed in [
+        json!(-1),
+        json!(morecode_core::store::MAX_SOLVE_TIME_SECONDS + 1),
+    ] {
+        let answer = server
+            .post(
+                "/api/submissions",
+                json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": elapsed}),
+            )
+            .await;
+        assert_eq!(
+            answer.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{elapsed}: {}",
+            answer.text
+        );
+        assert_eq!(answer.code(), "invalid_body", "{elapsed}");
+    }
+    assert_eq!(server.read("/api/submissions").await, json!([]));
+
+    // An accepted Submit without a time adds no solve time, as before.
+    let plain = finish_with(&server, "/api/submissions", "two-sum", TWO_SUM, None).await;
+    assert_eq!(plain["verdict"], "accepted");
+    assert_eq!(server.read(times).await, json!({"times": [], "best": null}));
+
+    // A failed Submit with one, and an accepted Run with one, keep none.
+    let failed = finish_with(&server, "/api/submissions", "two-sum", FIRST_TWO, Some(300)).await;
+    assert_eq!(failed["verdict"], "wrong_answer");
+    let ran = finish_with(&server, "/api/runs", "two-sum", TWO_SUM, Some(300)).await;
+    assert_eq!(ran["verdict"], "accepted");
+    assert_eq!(server.read(times).await, json!({"times": [], "best": null}));
+    let failed_id = failed["submission"].as_i64().unwrap();
+    assert_eq!(
+        server.read(&format!("/api/submissions/{failed_id}")).await["solve_time_seconds"],
+        Value::Null
+    );
+
+    // Accepted ones store it, oldest first; the best is the smallest, the earliest on a tie.
+    let slow = finish_with(&server, "/api/submissions", "two-sum", TWO_SUM, Some(300)).await;
+    let fast = finish_with(&server, "/api/submissions", "two-sum", TWO_SUM, Some(120)).await;
+    let same = finish_with(&server, "/api/submissions", "two-sum", TWO_SUM, Some(120)).await;
+    let ids: Vec<i64> = [&slow, &fast, &same]
+        .iter()
+        .map(|finished| finished["submission"].as_i64().unwrap())
+        .collect();
+    let found = server.read(times).await;
+    let recorded: Vec<(i64, u64)> = found["times"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|time| {
+            (
+                time["submission"].as_i64().unwrap(),
+                time["seconds"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(recorded, [(ids[0], 300), (ids[1], 120), (ids[2], 120)]);
+    let dates: Vec<i64> = found["times"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|time| time["created_at"].as_i64().unwrap())
+        .collect();
+    assert!(dates.is_sorted(), "oldest first: {dates:?}");
+    assert_eq!(found["best"]["submission"], ids[1]);
+    assert_eq!(found["best"]["seconds"], 120);
+    assert_eq!(found["best"]["created_at"], dates[1]);
+    assert_eq!(
+        server.read(&format!("/api/submissions/{}", ids[1])).await["solve_time_seconds"],
+        120
+    );
+}

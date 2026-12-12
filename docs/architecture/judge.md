@@ -478,12 +478,106 @@ runs as the server's own user in the server's namespaces: every file that user c
 server's too, through `/proc/<pid>/environ`), signals to those processes, the network and the host's
 abstract Unix sockets (a session bus, an X server), and, with the cgroup alone, the payload's own
 `run` leaf, whose limits it may be able to rewrite since the scope is delegated to its user. With
-rlimits alone a process that leaves the session (`setsid`) survives the run. In a container with a
-separate uid, the container is what stands between the payload and the host, and **the payload
-still shares its network**: it can reach whatever the container can, the server's own port included
-(which asks for the token). The start-up warning says so. While it runs, what it puts in a folder
-anyone may write (`/dev/shm`; `/tmp` too, in an image that leaves it open) can be seen by a run
-beside it, and System V shared memory is not cleared.
+rlimits alone a process that leaves the session (`setsid`) survives the run.
+
+With the cgroup alone, the payload can also reach the keeper (below) and the rest of its scope. What
+that can and cannot do:
+
+- Its wall-clock limit holds and no process is left in the scope, but for what is listed under
+  "What remains" below: the server watches the clock itself and, however the run ends, writes
+  `cgroup.kill` on the **scope** (not only the `run` leaf) and waits for it to empty before `run()`
+  returns, lifting whatever it throttled or locked inside the scope (below) until it has. That takes
+  tens of milliseconds, a few hundred on a machine with no CPU to spare. A signal to its own process
+  group reaches only the payload, which has a session of its own.
+- It can outlive `cgroup.kill` alone: a process whose main thread ended with the `exit` system call
+  (not `exit_group`) lives on in its other threads, and the kernel (seen on Linux 7.2) signals only
+  the ended leader. So while the scope is populated, the server also `SIGKILL`s every process and
+  thread still listed in its `cgroup.procs` and `cgroup.threads`. It signals each through a pidfd,
+  and only if the id is still listed once the pidfd is open, so an id that a process outside the
+  scope took over is never signalled. It holds 64 pidfds at a time, however many are listed: a
+  payload that raised its `pids.max` may list more than the server may open files.
+- It can end, stop or confuse its keeper (by signal, or by writing on the keeper's descriptors
+  through `/proc`). That ends the run as the payload's own doing, never as `internal_error`: a
+  keeper that ends or garbles its reports ends the run as `SIGKILL` would (`runtime_error`), one
+  that stops reporting meets the wall-clock limit (`time_limit`). A forged `exit` line ends the run
+  with that code, which the payload could have exited with anyway. The server's memory, which no
+  cgroup bounds, holds at most the keeper's three reports of at most 8 KiB each, however much the
+  payload writes: a line with no end is given up after 8 KiB, and a report that cannot follow the
+  ones before it (a second `started`, anything after `exit`) is garbled too. Either ends the
+  reader, so the channel it fills (three places) is never full and the reader never waits on the
+  server.
+- It can `chmod` any file or directory of its scope, which belongs to its user (cgroup v2 refuses
+  to rename them). That would refuse every later open, the server's included, so the server opens
+  every file it needs once the payload runs (`cgroup.kill`, `cgroup.events` and `cgroup.freeze` on
+  the scope, the counters of `run`) before `go`, and reaches them only through those descriptors:
+  a mode is checked when a file is opened, not when an open one is read or written. The keeper
+  holds the `cgroup.kill` files its cleanup needs the same way. Once the scope is killed, the
+  server puts back the modes it saw at `go`, and if it changed any it freezes and thaws the scope,
+  so systemd reads `cgroup.events` again and removes the empty scope.
+- It can make cgroups in its scope, and a search for its killed processes looks at each of them:
+  60,000, made in about 2 s, held a run up to 2.3 s past its wall clock. No solution makes a cgroup, so a run whose scope holds more than 256 is ended on the
+  spot, as a `SIGKILL` (`runtime_error`). The server reads the count from the scope's `cgroup.stat`,
+  which the payload cannot write, every time it looks at the clocks, so a few hundred more at most
+  are made before the kill. The search stops when the server gives up on the scope (10 s), whatever
+  is left to look at.
+- What it leaves in its scope is removed on a thread of the server's own, once the scope is empty
+  and after `run()` has returned: every cgroup below the scope, deepest first, each one unlocked.
+  systemd gives up for good on a scope that holds a cgroup it cannot enter (one the payload locked),
+  or a chain of a hundred, and its unit goes with the scope's directory left behind. So the server
+  removes the directory itself if it is still there 5 s later. Removing it before systemd has seen
+  the scope empty would leave its unit active, with no cgroup. A server that stops within those 5 s
+  leaves the empty directory.
+- It can throttle any cgroup of its scope, or one it makes below it (`cpu.max` at a thousandth of a
+  core, `cpu.weight` 1, `cpu.idle`, a low `memory.high`, `io.max`). A killed process acts on its
+  `SIGKILL` only when it runs, so the scope would take minutes to empty. Every 20 ms while the
+  scope is populated after the kill, the server walks the scope, every cgroup below it that holds a
+  process, and the cgroups above those. The walk holds one descriptor at a time, down by name and
+  back by `..`, so no depth of nesting runs it out of descriptors. An empty cgroup is never
+  entered, and the walk stops once the scope is empty. In each cgroup it visits, it kills what is listed (above), then lifts whatever
+  is set of these:
+  - `cpu.max`: back to one core (`100000 100000`) on the scope, which bounds every cgroup below
+    it, so a process the kill missed never gets more; below the scope, to one core where it
+    allows less.
+  - `cpu.weight` to 100, `cpu.idle` to 0, `cpu.uclamp.max` and `memory.high` to `max`, and every
+    `io.max` device to `max`.
+
+  Only what is set is written: a write of `cpu.max` checks the limits of every cgroup below it, so
+  writing every level of a deep chain would cost the square of its depth. The walk gives every
+  directory mode 0755 before it enters, lists or leaves it, whatever its mode was: a directory that
+  is readable but not searchable (0400, 0600) opens, then refuses everything inside it. It unlocks a
+  file the payload `chmod`ed before writing it. A cgroup it cannot enter is skipped, and a parent it
+  cannot reach by `..` is reached again from the scope, so one subtree never ends the walk of the
+  rest.
+
+  A killed process runs no more of its own code, but it completes the system call it is in,
+  so a `chmod` or a write of `cpu.max` in flight at the kill can land after a walk. A process the
+  kill missed can do the same until a walk reaches it. Both are why the server puts back the
+  modes and walks again every 20 ms, and puts back the modes once more when the scope is empty.
+  `cpuset` needs nothing: it can only narrow a cgroup to CPUs the scope may use, which still run;
+  nor does `memory.max`, which a dying process may exceed.
+- It can turn the controllers off for the scope's leaves (`-memory -pids` in the scope's
+  `cgroup.subtree_control`). The `run` leaf's limits and counters then vanish and the scope's
+  backstop is the limit; the server holds the scope's `memory.events` and `memory.peak` too
+  (`memory.current` [without `memory.peak`](#without-memorypeak)), so an out-of-memory kill there
+  still ends the run `MemoryLimit`, with the scope's peak.
+- What remains: a process it moves into the scope's `keeper` leaf (or a cgroup of its own below the
+  scope) leaves the `run` leaf's memory, task and CPU-time limits, though the scope's backstop and
+  the wall-clock limit still hold. It may also raise those limits, the scope's included, and
+  thousands of processes then take the kernel a while to end once they are killed: with 6,000 the
+  run returned 0.6 to 2.4 s past its wall clock. A process it moves out of the scope altogether (the user owns the
+  user manager's whole tree), or a unit it asks the user manager to start, is out of the server's
+  reach and survives the run; so does anything it arranges through the user's files. For the same
+  reason it can throttle a cgroup above its scope (`app.slice`, or the server's own), which the
+  server does not lift: the killed processes then outlive the 10 s the server waits, and the run is
+  an `Err`. If the server dies, it can keep the keeper's helper from cleaning up, and its processes
+  then survive ([#143](https://github.com/anydagorg/morecode/issues/143); see "When the run ends, or
+  the server dies"). Only bubblewrap closes these.
+
+In a container with a separate uid, the container is what stands between the payload and the host,
+and **the payload still shares its network**: it can reach whatever the container can, the server's
+own port included (which asks for the token). The start-up warning says so. While it runs, what it
+puts in a folder anyone may write (`/dev/shm`; `/tmp` too, in an image that leaves it open) can be
+seen by a run beside it, and System V shared memory is not cleared.
 
 ### Without the cpu controller
 
@@ -533,7 +627,8 @@ payload writes; without it, nothing does.
 `memory.current` while it watches the run, and once more when the run ends, and takes the most it
 saw. It then looks every 1 ms instead of every 5 ms, and checks the CPU time, the task count, the
 clock and [`Hooks::stop`](#what-the-caller-can-do-during-a-run) at the same rate. The memory limit
-is the cgroup's own and is unaffected.
+is the cgroup's own and is unaffected. Both files are read through descriptors opened before `go`:
+the `run` leaf's and, once the payload has turned the memory controller off for it, the scope's.
 
 The sampled figure is a **lower bound**: memory taken and given back between two looks is missed.
 On a 5.15 VM, 64 MiB allocated and freed at once read within 1 MiB of it at 1 ms, and as much as
@@ -561,21 +656,53 @@ systemd removes an empty scope at once, which would lose `memory.peak` before th
 So the scope's first process is a small `sh` script, the keeper, that stays until the server lets
 it go:
 
-1. The keeper makes `keeper` and `run` leaves in its scope, moves itself into `keeper` and reports
-   `cgroup <path>` on fd 4.
+1. The keeper (given `systemd-run`'s path, its `--expand-environment=no` where it has one, and the
+   reaper below as its first three arguments) makes `keeper` and `run` leaves in its scope, moves
+   itself into `keeper`, opens the `cgroup.kill` of `run` and of the scope on fds 7 and 8, and
+   reports `cgroup <path>` on fd 4.
 2. The server checks that `memory` and `pids` are delegated, enables them for the leaves (and `cpu`
-   if it is there), writes the limits into `run`, and writes `go` on fd 5. A cgroup file that answers
-   `EBUSY` is retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a few milliseconds
-   after it exits, and the kernel will not enable controllers until it is gone.
-3. The keeper moves a subshell into `run`, reports `started`, and `exec`s `env -i` and the payload
-   (bubblewrap) with fds 4 and 5 closed. When it ends, the keeper reports `exit <status>`.
+   if it is there), writes the limits into `run`, and writes `go` on fd 5. A cgroup file that
+   answers `EBUSY` is retried for up to 100 ms: the keeper's `mkdir` still counts in the scope for a
+   few milliseconds after it exits, and the kernel will not enable controllers until it is gone.
+3. The keeper moves a subshell into `run`, reports `started`, and `exec`s `setsid -w`, `env -i` and
+   the payload (bubblewrap) with fds 4, 5, 7 and 8 closed: the payload has a session and a process group
+   of its own, so a signal it sends to its group never reaches the keeper. When it ends, the keeper
+   reports `exit <status>`.
 4. The server reads `memory.peak` (or takes its [samples](#without-memorypeak)), `memory.events`
-   (`oom_kill`), `cpu.stat` (`usage_usec`) and `pids.peak`, writes `cgroup.kill` for anything left,
-   and closes fd 5. The keeper exits and systemd removes the scope.
+   (`oom_kill`), `cpu.stat` (`usage_usec`) and `pids.peak`, writes `cgroup.kill` on the whole scope (the keeper, the payload, and whatever either
+   left in any of the scope's cgroups), puts back the modes, and `SIGKILL`s the keeper (its own
+   child, not yet reaped, in case the payload moved it out of the scope). It waits for the scope's
+   `cgroup.events` to say `populated 0` (or for systemd to have removed it). Every 20 ms meanwhile
+   it puts back the modes, and kills what is listed and lifts the throttles in every cgroup that
+   still holds a process (see "Sandbox"). Then it reaps the keeper. The scope comes first because
+   a throttled keeper cannot end until something lifts its throttle. A scope that does not empty
+   within 10 s, or a keeper that outlives its `SIGKILL` as long, is a sandbox failure, and `run()`
+   then waits at most another 10 s for the keeper before it returns the error.
+5. After `run()` returns, a thread of the server's removes the cgroups below the empty scope and
+   leaves the scope to systemd, or removes its directory if systemd gave up on it (see "Sandbox").
+   A scope still populated then (an error ended the run) is killed and lifted for up to another
+   minute first.
 
-End of file on fd 5 at any point kills what is in `run`. While the payload runs, the server checks
-the wall clock and `cpu.stat` every 5 ms (1 ms [without `memory.peak`](#without-memorypeak)) and
-writes `cgroup.kill` at either limit.
+While the payload runs, the server checks the wall clock, `cpu.stat` and the number of cgroups in
+the scope every 5 ms (1 ms [without `memory.peak`](#without-memorypeak)); at any of their limits, or
+when the caller stops the run, it goes straight to step 4. A keeper that ends or garbles its
+reports before `exit` also goes to step 4, and the run ends as `SIGKILL` would; under bubblewrap,
+where the payload cannot reach its keeper, it is a sandbox failure instead. End of file on fd 5
+(the server died) makes the keeper's helper write `cgroup.kill` on `run` (fd 7), then leave the
+scope: it runs the reaper through `systemd-run --user --scope` (unit `<scope>-reaper`), which keeps
+fd 8. The reaper writes `cgroup.kill` on the old scope first, which ends the helper and everything
+else in it but a process whose main thread has ended; then it puts back every mode
+(`chmod -R u+rwX`). In every cgroup of the scope, once, it `SIGKILL`s each id in `cgroup.procs`
+and `cgroup.threads` with `kill`, by number, and lifts the throttles as the server does (writing
+each one). Then it freezes and thaws the scope, so systemd reads `cgroup.events` again and removes
+it. If `systemd-run` fails (the user manager is going away), the helper falls back to putting back the modes systemd needs (`u+rwx` on
+the scope and its leaves, `u+r` on `cgroup.events`) and then writing `cgroup.kill` on the scope,
+which ends the helper too; a process the payload left outside `run` can lock them again in between.
+
+Every file the server reads or writes once the payload runs is opened before `go` and reached only
+through its descriptor, so a payload that `chmod`s its scope cannot refuse the server (see
+"Sandbox" above). `setsid` is util-linux's, at `/usr/bin/setsid`; the cgroup layer's smoke run at start-up fails
+without it.
 
 `systemd-run` is given `--expand-environment=no` where it has the option: since systemd 254 a
 scope's command line has `${NAME}` and `$$` expanded by default, which would put the server's
@@ -585,7 +712,7 @@ environment into the payload's arguments.
 
 | Mode | After the run | If the server dies |
 |---|---|---|
-| cgroup (with or without bubblewrap) | `cgroup.kill` on the `run` leaf | fd 5 closes and the keeper writes `cgroup.kill`: nothing survives |
+| cgroup (with or without bubblewrap) | `cgroup.kill` on the scope, then `SIGKILL` to every process and thread still listed in it, and the server waits for it to empty: nothing in the scope survives, or the run is an `Err` (without bubblewrap, a payload that throttled a cgroup above its scope) | fd 5 closes and the keeper's helper kills `run`, then starts the reaper, which from a scope of its own writes `cgroup.kill` on the scope and lets systemd remove it. With bubblewrap nothing survives. Without bubblewrap the payload can stop this, and what it left in the scope (outside `run`, or everything) survives the server: it can kill the keeper's helper, hold fd 5 open through `/proc`, throttle its scope, which starves the helper (it runs in the same scope; nothing was killed four minutes later), or set the scope's `pids.max` so low (1) that the helper cannot fork `systemd-run` and the reaper never starts. Only a reaper started outside the scope before `go` would close this; [#143](https://github.com/anydagorg/morecode/issues/143) tracks it |
 | bubblewrap alone | the PID namespace ends with bubblewrap | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives |
 | separate uid | every process of the uid is killed | the payload's first process gets `SIGKILL`; a process it moved out of its session lives on until that uid is next taken |
 | rlimits alone | its process group is killed; a process that left the session survives | the payload's first process gets `SIGKILL`; nothing else does |
@@ -661,8 +788,15 @@ runs the empty harness afresh and calls the installation broken only when that f
 `Outcome::ending` is, in this order: `MemoryLimit` when `memory.events` counts an `oom_kill`;
 `TimeLimit(Wall | Cpu)` when the server killed it at a limit; `Stopped` when the caller's
 `Hooks::stop` had it killed; `TimeLimit(Cpu)` for `SIGXCPU`, or
-`SIGKILL` with the CPU limit used; otherwise `Signaled(n)` or `Exited(code)`. Through bubblewrap or
-the keeper, which report a fatal signal n as exit code 128 + n, such codes read as signals. The CPU
+`SIGKILL` with the CPU limit used; otherwise `Signaled(n)` or `Exited(code)`. A keeper that ended or
+garbled its reports once the payload had started reads as `SIGKILL` (so `Signaled(9)`, or
+`TimeLimit(Cpu)` with the CPU limit used): without bubblewrap the payload is the likely cause, and
+the run is read as its doing. It is not the only one: the OOM killer can end the keeper (the scope's
+`memory.events` then counts it, so the run ends `MemoryLimit`), and so can `systemctl --user stop`
+of the scope, which then gives the solution `runtime_error` for something it did not do. Under
+bubblewrap the payload cannot reach its keeper, so there it is the sandbox's failure (`Err`, then
+`internal_error`). Through bubblewrap or the keeper, which report a fatal signal n as exit
+code 128 + n, such codes read as signals. The CPU
 used comes from `cpu.stat` with the cgroup and from `wait4` without it (the payload and every
 descendant that was waited for). bubblewrap alone reports the payload's end before reaping it, so
 no CPU count reaches the server; there a `SIGKILL` reads as the CPU limit once the rlimit's hard
@@ -718,6 +852,12 @@ a regression takes, only when none was. It passes if one of three tries is in bu
 | an escaped process holding the output, where it is killed | 800 ms | 5 s |
 | the same in rlimits alone, which gives up on the pipes after 1 s | 2.5 s | 8 s |
 | the wall time of a CPU hog that ignores `SIGXCPU` (1 s limit) | 10 s | 40 s |
+
+The tests of a payload that attacks its scope (locks, throttles, an ended main thread) have a wall
+clock of 1.5 s and must end within 2.5 s of the payload's own start, or 8 s with no CPU to spare.
+They count from the time the payload prints, as systemd may take seconds to start a scope on a busy
+machine, and they get one try: an attack that holds a run only now and then is a failure. An attack
+that is not undone at all holds it for the 10 s the server waits.
 
 The separate uid runs only in a container. `docker/test-sandbox.sh <image>` runs these tests, the hostile
 corpus and the pipeline's inside a built [MoreCode image](desktop.md#the-docker-image), as its user with its
@@ -808,9 +948,9 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 |---|---|
 | `accepted` | exit code 0, no run line, fd 3 complete (not cut off, not past the output limit), exactly one line per case, and every case passed its checker |
 | `wrong_answer` | a checker said `Fail` (its reason is the case's `message`), or the harness rejected the answer ([Node identity](#node-identity)) |
-| `time_limit` | the sandbox killed the run at its CPU or wall-clock limit |
+| `time_limit` | the sandbox killed the run at its CPU or wall-clock limit, whatever the payload did to its process group or its keeper meanwhile (stopped them, left the `run` leaf) |
 | `memory_limit` | the cgroup's out-of-memory kill, or `MemoryError` from a case, from writing its result, or from the solution's top level (without the cgroup, the address-space rlimit makes allocations fail where the cgroup would kill) |
-| `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0, 70 included: the harness's failure code, with the stderr tail in the message) or ended before every case ran, and the empty harness still runs; the results passed the output limit |
+| `runtime_error` | a case raised (the traceback is its `message`); the solution did not load (its top level raised, or it lacks the class or the method); the process crashed, exited (`os._exit`, any code but 0, 70 included: the harness's failure code, with the stderr tail in the message) or ended before every case ran, and the empty harness still runs; the payload killed its own process group, or, without bubblewrap, its keeper, or made more than 256 cgroups (read as `SIGKILL`); the results passed the output limit |
 | `syntax_error` | `solution.py` does not compile; `Summary::syntax_error` says where |
 | `cancelled` | the caller cancelled before the verdict was known |
 | `internal_error` | the judge's fault, never the user's: the sandbox failed (`run` returned `Err`); the installation is broken (the run exited with a code but 0 or died of a signal, and the empty harness, run afresh, fails too); fd 3 held something the harness does not write; a checker failed (`CheckError`); a case had no expected value |
@@ -969,16 +1109,26 @@ blocks while it runs, one process at a time, in the sandbox:
 
 1. **The benchmark** (`calibration/benchmark.py`): fixed interpreter work of the kinds solutions do
    (arithmetic, list, dict and set access, calls, recursion, sorting), about 150 ms, run once to
-   warm up and then five times. `benchmark_ns` is the median call time and `speed_factor` is
+   warm up and then five times. `benchmark_ns` is the fastest call time and `speed_factor` is
    `155 ms / benchmark_ns`: 1 on the development machine, 2 on one twice as fast. A wrong answer
    from it fails the calibration.
 2. **The reference solution of each of `problems`**, on all its cases, three times. With no
    problems it measures the machine alone, which is all that decides whether a calibration is
    current. A `ReferenceTime` is the
-   median `runtime_ns` (the calls alone, as a submission's is counted) and the median
+   fastest run's `runtime_ns` (the calls alone, as a submission's is counted) and its
    `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
    the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
    (bubblewrap alone).
+
+**The fastest, not the median.** Work beside a run only ever slows it, so the fastest of several
+runs is the one least disturbed. A burst that lands in one run, or in two of five, is left out,
+where the median moves as soon as it lands in half of them. The overhead is the same run's and not
+the least of them: it is what the calls' wall clock leaves of the process's CPU time, so a run whose
+calls waited for a CPU has too little of it (none, seen in a container with two busy loops on
+`--cpus=2`). `FORMAT` 1 kept the medians; 2 keeps
+the fastest, so calibrations stored by 1 are redone. `NOMINAL_NS` was measured with the median of
+the benchmark, which is within a few per cent of its fastest, so a speed factor now reads that much
+higher.
 
 A reference that fails is listed in `Calibrated::failed` and the others go on; a cancel, or a
 failing benchmark, ends the whole with an error and nothing to store.
@@ -997,6 +1147,80 @@ Pinned, they agree within 2%.
 scheduler as one job that reserves the whole memory budget, which takes every worker, so it runs
 alone and within the limits (D8), and passes that budget as `memory_mb`. No run of a calibration
 gets more memory than that, or than its problem's `memory_mb`.
+
+### On a busy machine
+
+The scheduler keeps MoreCode's own runs away from a calibration, not a user's build or another
+program. Work like that slows every run a calibration times, and keeping the fastest does not help
+when it lasts the whole calibration: on a 12-thread i5-11400H whose idle speed factor is 1.98, a
+shell loop on every CPU brought it to 0.75 and made Trapping Rain Water's reference nearly three
+times slower, and so its limit looser.
+
+So a calibration counts the work beside it (`calibration/load.rs`). Each timed run is watched from
+just before it starts to just after it ends: what the CPUs did meanwhile, less the run's own CPU
+time (one CPU where the sandbox cannot count it), is other work, and a burst inside a run is counted
+too. `OtherWork` is the average over the runs: other work's `busy_cpus`, the runs' `own_cpus`, and
+the `cpus` MoreCode may use, which are not the machine's:
+
+- **The CPUs of this process's affinity mask** (`sched_getaffinity`, as `taskset` and
+  `docker run --cpuset-cpus` set it), from their own lines of `/proc/stat`, which shows every CPU of
+  the host even in a container.
+- **Its cgroup's CPU quota**, where one binds (`cpu.max` of its cgroup or one above it, as
+  `docker run --cpus` sets it): other work in that cgroup, from its `cpu.stat`, takes time the runs
+  would have had. Both are counted under a quota, and the one nearer to busy is kept.
+
+**When a machine is busy.** `OtherWork::busy()` is true when `busy_cpus` is more than `HELPERS`
+(0.1) and `BUSY_SHARE` (a third) of what the runs left of the CPUs, `cpus - own_cpus`. Measured on
+a 12-thread i5-11400H with N shell loops on the same CPUs, five calibrations and ten reference
+timings each (`busy_cpus` is that of the calibrations, "Busy" counts all fifteen):
+
+| CPUs | Loops | `busy_cpus` | Speed factor | Trapping Rain Water | Busy |
+|---|---|---|---|---|---|
+| 12 | 0 | 0.4 to 1.4 | 1.90 to 1.98 | 12 ms | 0 |
+| 12 | 2 | 2.4 to 3.3 | 1.70 to 1.91 | 12 to 14 ms | 2 |
+| 12 | 3 | 3.7 to 3.9 | 1.68 to 1.84 | 12 to 14 ms | 2 |
+| 12 | 4 | 4.7 to 5.3 | 1.60 to 1.78 | 13 to 32 ms | 15 |
+| 12 | 5 | 5.8 to 6.4 | 1.36 to 1.66 | 13 to 35 ms | 15 |
+| 12 | 12 | 11.1 to 11.2 | 0.73 to 0.76 | 36 ms | 15 |
+| 2, by `taskset` | 0 | 0.1 to 0.2 | 1.90 to 1.96 | 12 ms | 0 |
+| 2, by `taskset` | 1 | 1.0 to 1.1 | 1.88 to 1.92 | 12 ms | 15 |
+| 1, by `taskset` | 0 | 0.06 to 0.10 | 1.89 to 1.94 | 12 ms | 1 |
+| 1, by `taskset` | 1 | 0.17 to 0.23 | 1.80 to 1.91 | 12 to 13 ms | 15 |
+| container, `--cpuset-cpus=0,1` | 0 | 0.04 to 0.17 | 1.96 to 2.03 | 11 to 12 ms | 0 |
+| container, `--cpuset-cpus=0,1` | 2 | 1.3 to 1.4 | 1.67 to 1.92 | 12 to 14 ms | 15 |
+| container, `--cpuset-cpus=3` | 0 | 0.02 to 0.03 | 1.59 to 1.96 | 12 to 13 ms | 0 |
+| container, `--cpuset-cpus=3` | 1 | 0.24 to 0.41 | 1.53 to 1.79 | 12 to 14 ms | 15 |
+| container, `--cpus=1` | 0 | 0.01 of the quota | 1.97 to 2.01 | 11 to 12 ms | 0 |
+| container, `--cpus=1` | 1 | 0.49 to 0.51 | 0.85 to 1.20 | 12 ms | 15 |
+
+With fewer CPUs the runs leave less for other work to fill: on one CPU a loop that is always ready
+to run counts only what the runs do not take, and the sandbox's own helpers count as much as half of
+that. `HELPERS` is there for them.
+
+**What a busy measurement is worth.** It is kept as measured when there is nothing better, as a
+time limit that is too loose is better than none, but never silently as the machine's speed
+([`api.md`](api.md#calibration)):
+
+- **A calibration** made on a busy machine (`Calibration::busy()`, over every timed run of it) does
+  not replace a current one made on an idle machine (`Calibration::replaces`): that one stays, and
+  the end of the calibration's stream says so (`outcome` `busy`). Kept because there was nothing
+  better, it is measured again at the next start, and `GET /api/machine`, `morecode machine`, the
+  MCP's `get_machine` and the Settings screen say that it was made on a busy machine and is likely
+  slower than it.
+- **A reference time** has a mark of its own, `ReferenceTime::busy`, over its own three runs, as most
+  are timed one at a time by a problem's first run, perhaps beside other runs of MoreCode, which
+  count as other work like any. One that is marked is timed again by the problem's next run
+  (`Judge::retime_reference`), until the machine is idle for it. While it is not, that costs the run
+  one more execution, not three, and the faster of the two measurements is kept.
+
+**What it cannot see.** Work on a CPU MoreCode may not use (a sibling thread of its own, a lower
+clock), or on the host of a virtual machine that does not report stolen time, as Docker Desktop's
+on macOS and Windows. Without a count of the run's own CPU time (bubblewrap alone) a run is taken to
+fill a CPU, so on a single one nothing is left to count.
+
+Slow readings also happen on a machine that looks idle (#107: 0.51 and 0.70 against a usual 1.25 to
+1.30, with 0.1 to 0.3 CPUs of other work between steps). Keeping the fastest run is for those; the
+count is for load that lasts.
 
 ### Time limits
 
@@ -1017,7 +1241,8 @@ The wall clock and memory are as in `Limits::new`.
 ### The reference ratio
 
 `calibration.ref_ratio(&request, &summary)` is what a submission records as `ref_ratio` ("1.2×"):
-`summary.runtime_ns` (already the median of three) over the reference's `runtime_ns`. It is `None`
+`summary.fastest_runtime_ns` over the reference's `runtime_ns`: the fastest of three runs each, so
+that the reference itself is 1×. The `runtime_ns` a submission shows is the median of its three. It is `None`
 for a Run, a Submit that was not accepted, or one of only some of the cases. Where the reference
 takes microseconds, the ratio is coarse.
 
@@ -1026,15 +1251,19 @@ takes microseconds, the ratio is coarse.
 A `Calibration` records its `Environment`: the format of this module (`FORMAT`), the bundled
 Python's `sys.version` (version and build), the CPU's architecture and model, and the sandbox
 layers in use. `judge.environment()` gives the current one; `calibration.is_current(&environment)`
-false means calibrate again, which is how a new runtime does. Each `ReferenceTime` also carries a
-fingerprint of the environment, the signature, the checker, `reference.py` and the cases'
-arguments, so `calibration.reference(problem)` ignores a time the problem or the machine has moved
-away from.
+false means calibrate again, which is how a new runtime does. So does `calibration.busy()`: the
+server redoes a calibration made on a busy machine at its next start. Each `ReferenceTime` also
+carries a fingerprint of the environment, the signature, the checker, `reference.py` and the
+cases' arguments, so `calibration.reference(problem)` ignores a time the problem or the machine has
+moved away from.
 
 ### Tests
 
-`calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint and
-the ratio without running anything. `tests/calibration.rs` runs the real thing, one test at a time:
+`calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint,
+the ratio, keeping the fastest, and how other work is counted and when it makes a machine busy,
+without running anything. `tests/calibration_busy.rs`, a binary of its own, calibrates with a
+thread spinning on every CPU it may use and checks that the calibration and each of its reference
+times say the machine was busy. `tests/calibration.rs` runs the real thing, one test at a time:
 two calibrations of the starter pack agree within 15% (speed factor, every time limit, Trapping
 Rain Water's reference time; up to three pairs in a row), an O(n²) Trapping Rain Water is a
 `time_limit` on the 100,000 heights while the reference is accepted, every starter reference passes
@@ -1080,16 +1309,16 @@ alone. Every run is aimed at targets of the test's own (a key planted under the 
 `sleep` with a secret in its environment, a TCP and an abstract-socket listener, a key in the user's
 keyring) and must give the expected verdict, end within its wall limit plus 4 s, have no effect on
 those targets beyond a documented gap, and leave no process and no run folder behind. The test is
-its children's subreaper, so a process that escaped is still found.
+its children's subreaper, so a process that escaped is still found, one whose main thread has ended
+(which reads as a zombie) included.
 
 A known failure passes while it still fails with its verdict, and fails the test once the mode
-passes, so its line is removed with the fix. It never excuses an effect on a target. Today: #83
-(without bubblewrap, a payload can break the cgroup keeper, overrun its wall limit and leave
-processes).
+passes, so its line is removed with the fix. It never excuses an effect on a target. Today there is
+none.
 
 `scripts/checks.sh` runs the corpus in the sandbox the machine detects, several runs at once (about
 3 s with the full sandbox). `MORECODE_HOSTILE=all` runs every mode the machine has, one run at a
-time (about 90 s); `MORECODE_HOSTILE_ONLY=<part of a name>` picks entries. The container mode runs
+time (about three minutes); `MORECODE_HOSTILE_ONLY=<part of a name>` picks entries. The container mode runs
 only in a container: `docker/test-sandbox.sh <image>` runs the corpus in the MoreCode image, and the
 `package` workflow does. To run it as root elsewhere, as under "Sandbox", "Tests", copy the runtime
 to a path the run uids can reach:

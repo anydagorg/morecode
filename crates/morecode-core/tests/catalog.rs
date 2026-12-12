@@ -439,6 +439,31 @@ fn an_emptied_index_is_filled_again() {
     assert_eq!(world.all(&catalog), ["only"]);
 }
 
+/// An index from before topics kept their order holds them sorted; the problem's files, and so its
+/// hash, are the same.
+#[test]
+fn an_index_with_the_topics_in_another_order_is_written_again() {
+    let world = World::new();
+    let two = Spec {
+        topics: vec!["Trees".into(), "Math".into()],
+        ..spec("two", "Two")
+    };
+    write_pack(&world.user(), "local", &[two]);
+    let mut catalog = world.load();
+    let mut rows = world.store.problems().unwrap();
+    rows[0].topics.sort();
+    world.store.replace_index(&rows).unwrap();
+
+    let reload = catalog.reload(&world.store).unwrap();
+
+    assert!(reload.read.is_empty() && reload.index_written, "{reload:?}");
+    let listed = world.search(&catalog, &SearchQuery::default());
+    assert_eq!(listed[0].topics, ["Trees", "Math"]);
+    let detail = catalog.get(&world.store, "two").unwrap().unwrap();
+    assert_eq!(detail.summary, listed[0]);
+    assert!(!catalog.reload(&world.store).unwrap().index_written);
+}
+
 #[test]
 fn text_matches_a_part_of_the_name_or_the_starts_of_its_words() {
     let world = World::new();
@@ -505,6 +530,7 @@ fn status() -> impl Strategy<Value = Status> {
 
 fn topics() -> impl Strategy<Value = Vec<String>> {
     prop::sample::subsequence(TOPICS.to_vec(), 0..=3)
+        .prop_shuffle()
         .prop_map(|t| t.into_iter().map(str::to_owned).collect())
 }
 
@@ -690,13 +716,11 @@ proptest! {
                 "{:?}", query
             );
             for (summary, wanted) in found.iter().zip(expected) {
-                let mut topics = wanted.spec.topics.clone();
-                topics.sort();
                 let (status, starred, runtime) =
                     wanted.progress.unwrap_or((Status::Todo, false, None));
                 prop_assert_eq!(&summary.title, &wanted.spec.title);
                 prop_assert_eq!(summary.difficulty, wanted.spec.difficulty);
-                prop_assert_eq!(&summary.topics, &topics);
+                prop_assert_eq!(&summary.topics, &wanted.spec.topics, "in the file's order");
                 prop_assert_eq!(summary.status, status);
                 prop_assert_eq!(summary.starred, starred);
                 prop_assert_eq!(summary.best_runtime_ns, runtime);

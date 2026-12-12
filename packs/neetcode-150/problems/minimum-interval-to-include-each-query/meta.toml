@@ -1,6 +1,6 @@
 title = "Minimum Interval to Include Each Query"
 difficulty = "Hard"
-topics = ["Intervals"]
+topics = ["Intervals", "Heap / Priority Queue"]
 video = "https://www.youtube.com/watch?v=5hQ5WWW5awQ"
 
 [signature]

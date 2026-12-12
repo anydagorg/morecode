@@ -1,0 +1,8 @@
+{
+  "caption": "Each has a question that is answered no up to some place, and yes from there on. Green is the first yes: the place of 5, the smallest number, and the slowest speed that is enough.",
+  "columns": [
+    {"title": "A sorted list", "pictures": [{"kind": "row", "cells": ["no", "no", "yes", "yes", "yes"], "names": ["2", "4", "5", "8", "9"], "top": "at least 5?", "below": "number", "marks": {"2": "done"}}]},
+    {"title": "A rotated list", "pictures": [{"kind": "row", "cells": ["no", "no", "no", "yes", "yes"], "names": ["6", "8", "9", "1", "3"], "top": "at most 3?", "below": "number", "marks": {"3": "done"}}]},
+    {"title": "Answers to try", "pictures": [{"kind": "row", "cells": ["no", "no", "yes", "yes", "yes"], "names": ["1", "2", "3", "4", "5"], "top": "6 hours enough?", "below": "speed", "marks": {"2": "done"}}]}
+  ]
+}

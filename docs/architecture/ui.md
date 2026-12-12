@@ -8,7 +8,7 @@
 - **D10.** React, TypeScript and Vite, with AnyDag's theme format (`themes/<name>/theme.json`) and its
   Paper and Paper dark themes. Inter and Fira Code. Lucide icons at 1.8 stroke.
 - **D11.** Wave 1 includes hints, the solution article, the timer, stars, and the submissions history
-  as a tab in the workspace.
+  as a tab on the problem page.
 - No colour literal in `ui/src` outside the theme files: use the `--mc-*` variables.
 - Offline: fonts and assets are bundled. Videos are links shown with their title.
 
@@ -20,6 +20,7 @@
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
 | `src/shell/` | The top bar and its [update button](#the-update-button), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
+| `src/topics/` | A topic's [drawing](#topic-icons), by name, and the open frame any other topic gets |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
 | `src/theme/` | The theme loader and `ThemeProvider` |
 | `codegen/` | The type generator, a package of its own |
@@ -27,9 +28,11 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/problems`, `#/roadmap/<id>`, `#/wiki/<slug>`,
-`#/workspace/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
-`morecode://` without the server knowing any of them, and asset paths are relative.
+The routes are in the URL hash (`#/problems`, `#/problems/<slug>`, `#/roadmap/<id>`,
+`#/wiki/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
+`morecode://` without the server knowing any of them, and asset paths are relative. A problem is
+opened under Problems, which stays current; the old `#/workspace/<slug>` redirects to it, and
+`#/workspace` to the list.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -60,7 +63,7 @@ programs' environments, local sockets) and links to Settings, whose "Full report
 appears in two places:
 
 - on the [Problems](#problems) screen, above the filters;
-- in the [workspace](#workspace), under the header with Run and Submit, above the editor.
+- on [a problem](#a-problem), under the header with Run and Submit, above the editor.
 
 `Shell` wraps the screens in `SandboxNoticeProvider`, which asks `GET /api/machine` once and keeps
 the level, so a screen does not ask again. The notice is a named region (`Sandbox warning`) with its
@@ -83,8 +86,13 @@ keystroke needs no request. `problems/filters.ts` repeats the
 
 - **Filters** are in the hash, named like the route's parameters
   (`#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`),
-  and written with `replace`, so typing adds no history entry and Back from the workspace restores them.
-  The Problems link in the top bar clears them.
+  and written with `replace`, so typing adds no history entry and Back from a problem restores them.
+  From the list, the Problems link in the top bar clears them; from a problem, it returns to the list
+  as it was left, filters and scroll position included (`problems/listView.ts`).
+- **Topics** are shown in the order the server gives, the main one first, here and in a problem's
+  Question tab. The topic filter finds a problem under any of them. Each topic in the table's column
+  is [its drawing and its name](#topic-icons) in one element; the column cuts what does not fit, and
+  the row's tooltip still holds the whole list.
 - **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
   included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
   wrap.
@@ -92,7 +100,7 @@ keystroke needs no request. `problems/filters.ts` repeats the
   problem; a refused one goes back to what the server last confirmed, with a message.
 - **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
-- A click anywhere else on a row opens `#/workspace/<slug>`.
+- A click anywhere else on a row opens `#/problems/<slug>`.
 
 ## Problem sets
 
@@ -107,7 +115,7 @@ before it.
 - **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set.
   One of your lists also has Rename and Delete (which asks first), and lists the problems no pack has
   now, to take out. A bundled set offers no edit controls.
-- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the workspace's header: a
+- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the problem page's header: a
   checkbox for each of your lists and "New list…". The list of sets does not say what each holds,
   so it reads each of yours. It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past
   either end and a click or scroll elsewhere close it.
@@ -123,47 +131,67 @@ before it.
 with its parts in `screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time the screen is
 opened, as no event announces a change of progress.
 
-- **Graph** (`Graph.tsx`), SVG: a node for each topic with its name and a bar of the share solved, a
-  done topic in the success colour, a line from each prerequisite. It is drawn in pixels and never
-  scaled: larger than its area, it scrolls there, and the page does not scroll sideways.
+- **Graph** (`Graph.tsx`), SVG: a node for each topic with its [drawing](#topic-icons), its name and
+  a bar of the share solved, a done topic in the success colour, a line from each prerequisite. The
+  drawing is 22 px above the name, and both are centred on the node's axis; `layout.ts`'s
+  `nodeParts` gives the icon, each line's baseline and the bar for a one- or two-line name, so the
+  node's parts are never placed with numbers of their own. It is drawn in pixels and never scaled:
+  larger than its area, it scrolls there, and the page does not scroll sideways.
 - **Layout** (`layout.ts`, from the server's [layers and positions](catalog.md#roadmaps)): a layer is
-  a centred row. Four boxes fit beside the panel in the app's smallest window (800 px). A line bends
-  only between rows, and one that skips a layer crosses it in a free space between boxes; a property
-  test holds that no line runs through a box.
-- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from the workspace
+  a centred row. A node is 116 × 80 px; four fit beside the panel in the app's smallest window
+  (800 px). A line bends only between rows, and one that skips a layer crosses it in a free space
+  between boxes; a property test holds that no line runs through a box.
+- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from a problem
   restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.
-- **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
-  status and difficulty (each opens the workspace; Up and Down move between them), **Related
-  reading** and **Show in Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the
-  graph.
-- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, and is left out
-  where there are none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
-  fails, the roadmap is shown without it.
+- **Panel** (`TopicPanel.tsx`): the topic's drawing and name, "n of m solved", "after
+  <prerequisites>", its problems with status and difficulty (each opens a problem; Up and Down move
+  between them), **Related reading** and **Show in Problems** (`#/problems?topic=<name>`). Below
+  760 px it goes under the graph. The panel lists and counts the problems whose [main
+  topic](content.md#topics) it is; Show in Problems filters by any topic, so it can list more, and
+  nothing says the two are equal.
+- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, its overview first,
+  then the others that belong to it, then those that explain it too, and is left out where there are
+  none. `GET /api/wiki` is asked once for the screen, not for each topic; if it fails, the roadmap is
+  shown without it.
 
 Nothing is locked: every topic can be opened.
 
-## Workspace
+## A problem
 
-`#/workspace/<slug>`: `screens/Workspace.tsx` with its parts in `screens/workspace/`. It loads the
-problem, its draft and its time together (`GET /api/problems/{slug}`, `/api/drafts/{slug}`,
-`/api/problems/{slug}/time`); a failure is an error state with Try again.
+`#/problems/<slug>`: `screens/Workspace.tsx` (its layout keeps the name) with its parts in
+`screens/workspace/`. It loads the problem and its draft together
+(`GET /api/problems/{slug}`, `/api/drafts/{slug}`); a failure is an error state with Try again.
 
 - **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
   move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
   scrolls.
+- **The wiki beside it** (`WikiPanel.tsx`): under the problem, in the problem's own column, a
+  **Wiki** panel with the page ([the Wiki screen's](#wiki) page view), its own **Open in Wiki** and
+  **Close**, and a page area that scrolls. **Related reading**, a [`wiki:` link](#wiki) in the
+  statement, hints or solution, and Alt+W open it (Alt+W at the page last read beside this problem,
+  or at its first); Alt+W and Escape close it, after an open popover, dialog, tooltip or lint panel
+  has taken Escape. Opening moves the focus to its heading and closing gives it back; the page and
+  its scroll position stay while the problem is open. A `wiki:` link inside it stays in it, at its
+  section when it names one; **Open in Wiki** opens `#/wiki/<slug>`, and a modified click on such a
+  link is the browser's, so the full page opens as it does anywhere. Its divider is dragged or moved with Up and Down (4 % a step): 58 % by default, 20 to 82 %, kept in
+  `localStorage` as the split's is. Below 760 px it stays under the problem and above the code, capped
+  at 420 px, and scrolls rather than pushing the code away.
 - **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
-  [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept.
+  [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept. The
+  Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing: the main one
+  (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's soft background
+  with the accent's text; the others keep the pill's quiet look. `topics` may be empty.
   Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its `wiki`),
-  where there are any.
+  where there are any, and each opens in [the panel](#a-problem).
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
   problem's `images`. An image online is a link, any other shows its alternative text. A
-  [`wiki:` link](#wiki) opens that page in the app, and web links open outside it; any other link
-  does nothing, as the hash holds the app's route. The video is a link with the problem's title, and
-  plain text while the browser says it is offline.
+  [`wiki:` link](#wiki) opens that page in [the panel](#a-problem), and web links open outside it;
+  any other link does nothing, as the hash holds the app's route. The video is a link with the
+  problem's title, and plain text while the browser says it is offline.
 - **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
-  [Add to list](#problem-sets), the save state, the timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
+  [Add to list](#problem-sets), the save state, [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
@@ -213,11 +241,22 @@ Submissions tab.
 
 ### The Submissions tab
 
+Above the list, **Solve times** (`SolveTimes.tsx`) reads `GET /api/problems/{slug}/solve-times` in
+the same two places as the history: each time the tab is shown and when a run ends, so a new Accepted
+Submit with a time appears without a reload. It says how many solves the timer recorded and the best
+("Solved 4 times with the timer. Your best is 12:34."), then one row for each time, oldest first: the
+date, a bar 14 px high whose length is the time against the longest, and the time in the mono font.
+The best bar is the success colour and its time is followed by "best", so colour is not the only
+mark; each row is one list item read as "2 November 2026, 18 minutes 8 seconds, best". Above ten, it
+shows the newest ten, the best even when it is older, and **Show all N**; with none, one line says
+how to get a time, and if the route fails the history still shows.
+
 `Submissions.tsx` reads `GET /api/submissions?slug=` each time the tab is shown and when a run ends:
-the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when. Opening one
-(`GET /api/submissions/{id}`) shows a read-only line diff from its code to the draft as it is now,
-its error where no case ran, and its failing cases, which can be kept. Under the list, two bars
-compare the fastest accepted Submit with the reference solution on this machine (`ref_ratio`).
+the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when, under a
+**Submissions** heading. Opening one (`GET /api/submissions/{id}`) shows a read-only line diff from
+its code to the draft as it is now, its error where no case ran, and its failing cases, which can be
+kept. Under the list, two bars compare the fastest accepted Submit with the reference solution on
+this machine (`ref_ratio`).
 
 ### The draft is never dropped
 
@@ -237,29 +276,126 @@ compare the fastest accepted Submit with the reference solution on this machine 
 
 ### The timer
 
-`Timer.tsx` counts while the problem is open and the window is visible (`visibilitychange`), and
-adds the seconds with `POST /api/problems/{slug}/time` every 10 s, when the window is hidden and when
-the problem is left. Seconds the server did not take go with the next send. A gap of more than 5 s
-between two ticks (the machine slept) is not counted.
+`src/solveTimer.ts` is the state machine, apart from React, with the clock injected;
+`shell/SolveTimer.tsx` holds one timer above the routes, so it outlives the problem screen while
+the Wiki holds it, and `workspace/Timer.tsx` draws the header's group and the zero strip. Opening
+a problem starts nothing. The timer counts with the difference between two `performance.now()`
+readings, never by adding up ticks: a throttled hidden window loses no time, and the clock that
+does not run while the machine sleeps counts no sleep. A countdown that reached zero while hidden
+is at zero with the time it had there when it is seen again.
+
+The header's group, before Reset, Format, Run and Submit: play or pause ("Start the timer" /
+"Pause the timer"), the time (`role="timer"`, named "Solve timer", `00:00` first and `h:mm:ss`
+from an hour), **Reset the timer** once there is a time on it, and the down arrow ("Timer options",
+`aria-expanded`) that opens the popup. Running is the accent's border, soft background and time;
+a countdown at zero the warning's colours; an Accepted submission the success colours, with a
+check for **Start again**. The popup (270 px, under the header, right aligned) switches
+Stopwatch | Countdown. A stopwatch counts up until it is paused or an Accepted Submit freezes it;
+a countdown runs from 15, 25, 45 or a number from 1 to 600 minutes and shows what is left. Changing
+the mode or the minutes resets the timer; Escape or a click elsewhere closes it. At zero a
+countdown stops, and a strip under the header in the warning colours says `Time's up: 25 minutes.`
+with **5 more minutes** (the countdown grows and runs again), **Keep counting** (a stopwatch
+onwards from the total elapsed) and **Reset**. The code is never locked.
+
+Submit sends the timer's elapsed whole seconds as `elapsed_seconds` when it has any time on it,
+and freezes the value at the press, not when the judge answers. The best is read before the new
+time is sent, so an Accepted Submit says `Solved in 14:02, your first time.`,
+`Solved in 14:02, a new best (it was 18:08).` or `Solved in 14:02. Your best is 12:30.`; one with
+no timer time says the timer was not running, so no time was saved. Any other verdict leaves the
+timer as it was, still running.
+
+Leaving the problem resets the timer, with one exception: the full Wiki screen pauses it, and
+`wiki/WikiTimer.tsx` shows above the page, on the accent's soft background, `Timer paused at 12:34.`
+with **Back to <problem title>**. Back on the same problem the time is still paused and does not
+resume by itself; from the Wiki to anything else resets it. A countdown at zero is kept the same way,
+and still asks what to do when the reader is back. The wiki
+panel that a problem may show is not a screen of its own and never pauses the timer.
 
 ## Wiki
 
 `#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
-left and the open page on the right; below 760 px they take turns, and a page links back to **All
-pages**. The pages are read only.
+left, and the open page or the home on the right; below 760 px the list and a page take turns (the
+list then stands for the home), and a page links back to **All pages**. The pages are read only. The
+page itself (`WikiArticle.tsx`, with `useWikiPage` for the request) is [the panel's](#a-problem) too;
+only this screen's wrapper (`WikiPage.tsx`) draws **Back** and the page's topic.
+Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) when a problem was left for the Wiki.
 
-- **The list** (`WikiIndex.tsx`) is `GET /api/wiki`, asked once. A page is under each of its topics,
-  the topics by name, pages without one under "Other". The search filters in the page by the
-  [Problems](#problems) screen's rule (`nameMatcher` in `problems/filters.ts`), which is the
-  server's. Its keys are that screen's, but Up and Down are taken only from the search and the list,
-  as in a page they scroll it. The search text is kept while pages are read, not in the URL.
-- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#workspace) with its
-  `images`, the problems it walks through with their status (each opens the workspace), and the
-  pages that link to it. **Back** is there for the desktop app, which has no other button for it.
-- **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
-  `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
-  as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for
-  it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
+- **By topic** (`topics.ts`). `GET /api/wiki`, asked once, gives the pages in [the order to read
+  them](catalog.md#the-wiki); the screen groups them by the topic each belongs to, the first of its
+  `topics`, and sorts nothing. The pages about no topic are "Basics", with a book for a
+  [drawing](#topic-icons) (`TopicMark.tsx`). An overview is called "Overview" among its topic's
+  pages, and by its title anywhere else.
+- **The list** (`WikiIndex.tsx`) has every topic with its number of pages, one open at a time.
+  Opening one goes to its overview (its first page, if it has none) and clicking it again closes it;
+  following a link to a page opens that page's topic. The search looks at every page, and opens each
+  topic it finds one in: it filters in the page by the [Problems](#problems) screen's rule
+  (`nameMatcher` in `problems/filters.ts`) over the topic and the title, which is the server's. Its
+  keys are that screen's, through topics and pages alike, but Up and Down are taken only from the
+  search and the list, as in a page they scroll it. The search text is kept while pages are read, not
+  in the URL.
+- **The home** (`WikiHome.tsx`), `#/wiki`: every topic with the line its overview gives it, linked to
+  the overview, and links to its other pages.
+- **A page** (`WikiArticle.tsx`, with `WikiPage.tsx` around it here) is `GET /api/wiki/{slug}`: its
+  [Markdown](#a-problem) with its `images`, the problems it walks through with their status (each
+  opens a problem), the pages that link to it, and at the bottom the `previous` and `next` page of
+  the topic (`Beside.tsx`), which in [the panel](#a-problem) stay in the panel. All of it comes with
+  the page, so it needs no list beside it. **Back** is there for the desktop app, which has no other
+  button for it.
+- **Visuals** (`visual/`). `Markdown` draws an image that is one of the page's
+  [`visuals`](content.md#visuals) where it stands. `Visual.tsx` is the player (the picture, its
+  caption, Play, Back, Next and a slider, and the code with the step's lines marked) or a still
+  drawing; `Picture.tsx` draws the four kinds for both, and `visual.css` gives each mark its colour.
+  - Nothing plays by itself. Play goes to the next step at once, then every 1.7 s (`STEP_MS`); any
+    other button, the slider and the arrow keys stop it. Left and Right step it from anywhere in it,
+    but on the slider, which has its own keys, and in code too wide for its box, which they scroll.
+  - **A step is drawn from its own data alone**, so Back undoes Next from any step; a property test
+    holds it to that, and another draws any data the validator lets through.
+  - **Sizes follow the column, not the window**: the code is beside the picture from 700 px (a
+    container query) and under it below that, and a picture is laid out in the pixels it has
+    (`geometry.ts`), so its text stays readable in a 320 px page or a panel that scrolls by itself.
+    Under the picture, the buttons come first and the code shows six lines, scrolled to those of the
+    step, so the panel beside a problem shows the picture and what moves it together.
+    The room of every caption and of every pile of calls is always kept, so the buttons do not move
+    from step to step.
+  - An array's window and pointers slide from step to step; with reduced motion they jump.
+  - The caption is announced as it changes, and every step's caption is in a list for a screen
+    reader; the picture itself is hidden from it.
+  - A visual that cannot be drawn says why in its place, with an error boundary of its own.
+- **Links** (`links.ts`, `WikiLink.tsx`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain
+  text. In a problem it opens [the panel](#a-problem); elsewhere it is a route. A modified click is
+  the browser's, so the full page opens as it does anywhere. `wiki:<slug>#section` also scrolls to
+  the heading and focuses it, in the page or in the panel, never the window. A section is the
+  heading's text as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When
+  to reach for it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
+
+## Topic icons
+
+`topics/TopicIcon.tsx` holds one drawing for each topic of the bundled NeetCode roadmap, keyed by
+the topic's name, which is the name the pack writes: a drawing is never found by a slug, an
+abbreviation or a hue. Any other topic, such as a user's pack may have, gets the open frame, so a
+name is never left without its drawing. The drawings are the approved sheet's, copied as they are:
+a 24 × 24 viewBox, stroked at 1.8, with the rest of the drawing in the text's colour
+(`currentColor`) and the part the sheet gives the accent in the accent. Copying one, changing one,
+or adding a topic:
+
+- Put the shape elements (`path`, `rect`, `circle`) in the `DRAWINGS` map under the exact topic
+  name, inside the 24 × 24 viewBox, and do not rescale a drawing to fit: `size` scales every one
+  alike.
+- Leave the rest unclassed. Give the part the sheet fills with the accent `mc-topic-icon-fill`,
+  and the part it strokes with it `mc-topic-icon-line`; `topics/TopicIcon.css` is the only place
+  those two say which of the theme's variables they use.
+- Every drawing must be its own; two topics that share one fail the test.
+  `scripts/topic-icons.test.mjs` reads the bundled roadmap's `packs/neetcode-150/roadmaps/neetcode.toml`
+  and fails until each of its topics has a drawing, so adding a topic to the roadmap names the
+  drawing that is still missing. It never copies a list of names.
+- The 18 names are in `TOPIC_ICON_NAMES`, and `hasTopicIcon(name)` is what a screen may ask.
+
+The icon is decoration, always with the name and never instead of it: every one is `aria-hidden`
+with no label, so a heading, a pill, a row or a link keeps the accessible name it had. It is 22 px
+in a roadmap node, 15 px beside a name in the problem list and the problem page's pills, 16 px in the
+wiki's list, 28 px on the wiki's home, and 18 px above a wiki page's title and beside the roadmap
+panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE`, `ICON`, `LINE`,
+`BAR` and `nodeParts`), so the node's icon, its name's baselines and its bar are placed once.
 
 ## Settings
 
@@ -277,13 +413,14 @@ shown against the machine they apply to.
   that counts (D8).
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
-- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from
-  `GET /api/machine`, or that the machine was never calibrated, with a warning when it is not
-  `current`. Recalibrate follows `POST /api/machine/calibration` with no body, which measures the
-  machine alone ([api.md](api.md#calibration)), shows each step and how it ended (that each problem
-  is timed on its next run, or, when it joined a calibration of every reference, how many were
-  timed and which were not), and reads the machine again. Leaving the screen stops reading; the
-  calibration goes on.
+- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from `GET
+  /api/machine`, or that the machine was never calibrated, with a warning when it is not `current`
+  and another when `other_work.busy` says it was made on a busy machine. Recalibrate follows `POST
+  /api/machine/calibration` with no body, which measures the machine alone
+  ([api.md](api.md#calibration)), shows each step and how it ended (that each problem is timed on
+  its next run, or, when it joined a calibration of every reference, how many were timed and which
+  were not, or why it was not kept), and reads the machine again: a busy calibration that was kept
+  is then warned of once, in the rows. Leaving the screen stops reading; the calibration goes on.
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
   (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
   running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,

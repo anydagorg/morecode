@@ -1,0 +1,19 @@
+/* A topic's drawing: the text's colour, with one part in the accent (see TopicIcon.tsx). */
+
+.mc-topic-icon {
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mc-topic-icon .mc-topic-icon-fill {
+  fill: var(--mc-color-accent);
+  stroke: none;
+}
+
+.mc-topic-icon .mc-topic-icon-line {
+  stroke: var(--mc-color-accent);
+}

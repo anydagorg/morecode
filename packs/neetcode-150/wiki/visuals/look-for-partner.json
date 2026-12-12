@@ -1,0 +1,16 @@
+{
+  "code": "def pair_with_sum(nums, target):\n    place = {}\n    for i, x in enumerate(nums):\n        needs = target - x\n        if needs in place:\n            return place[needs], i\n        place[x] = i",
+  "steps": [
+    {"say": "Find two numbers that add up to 8. The dictionary of numbers seen is empty.", "lines": [2], "facts": [{"name": "seen", "value": "none"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"]}},
+    {"say": "`4` needs 8 - 4 = 4, and no other one has come by.", "lines": [4, 5], "facts": [{"name": "needs", "value": "4"}, {"name": "seen", "value": "none"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "now"}}},
+    {"say": "Now keep `4` with its index, 0. Doing this first would have made `4` its own partner.", "lines": [7], "facts": [{"name": "seen", "value": "4"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "open"}}},
+    {"say": "`9` needs 8 - 9 = -1, which has not come by.", "lines": [4, 5], "facts": [{"name": "needs", "value": "-1"}, {"name": "seen", "value": "4"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "open", "1": "now"}}},
+    {"say": "Now keep `9` with its index, 1. Blue numbers are in the dictionary.", "lines": [7], "facts": [{"name": "seen", "value": "4 9"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "open", "1": "open"}}},
+    {"say": "`1` needs 8 - 1 = 7, which has not come by.", "lines": [4, 5], "facts": [{"name": "needs", "value": "7"}, {"name": "seen", "value": "4 9"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "open", "1": "open", "2": "now"}}},
+    {"say": "Now keep `1` with its index, 2. Blue numbers are in the dictionary.", "lines": [7], "facts": [{"name": "seen", "value": "4 9 1"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "open", "1": "open", "2": "open"}}},
+    {"say": "`5` needs 8 - 5 = 3, which has not come by.", "lines": [4, 5], "facts": [{"name": "needs", "value": "3"}, {"name": "seen", "value": "4 9 1"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "open", "1": "open", "2": "open", "3": "now"}}},
+    {"say": "Now keep `5` with its index, 3. Blue numbers are in the dictionary.", "lines": [7], "facts": [{"name": "seen", "value": "4 9 1 5"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "open", "1": "open", "2": "open", "3": "open"}}},
+    {"say": "`3` needs 8 - 3 = 5. The dictionary has it, in green, at index 3. One lookup found it, without going back over the list.", "lines": [4, 5, 6], "facts": [{"name": "needs", "value": "5"}, {"name": "seen", "value": "4 9 1 5"}], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"0": "open", "1": "open", "2": "open", "3": "done", "4": "now"}}},
+    {"say": "5 + 3 = 8, at indices 3 and 4, in green. Each number asked one question, and `6` was never needed.", "lines": [6], "picture": {"kind": "array", "cells": ["4", "9", "1", "5", "3", "6"], "marks": {"3": "done", "4": "done"}}}
+  ]
+}

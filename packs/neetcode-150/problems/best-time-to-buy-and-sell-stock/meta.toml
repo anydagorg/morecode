@@ -1,6 +1,6 @@
 title = "Best Time to Buy and Sell Stock"
 difficulty = "Easy"
-topics = ["Sliding Window"]
+topics = ["Sliding Window", "Two Pointers"]
 video = "https://www.youtube.com/watch?v=1pkOgXD63yU"
 
 [signature]

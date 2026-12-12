@@ -1,0 +1,346 @@
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import fc from "fast-check";
+import { StrictMode } from "react";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import type { Schemas } from "../../../api/client";
+import { visuals } from "../../../api/mockVisuals";
+import { Markdown } from "../../workspace/Markdown";
+import { graphPlayer, player, still } from "./arbitrary";
+import { STEP_MS } from "./player";
+import { Visual } from "./Visual";
+
+const consoleError = vi.spyOn(console, "error");
+
+// React reports there what a boundary caught.
+beforeEach(() => void consoleError.mockReset().mockImplementation(() => {}));
+afterEach(() => void vi.useRealTimers());
+
+const WINDOW = "visuals/longest-window.json";
+const fixture = (name: string) => visuals[`visuals/${name}.json`] as Schemas["PageVisual"];
+const steps = (name: string) => (fixture(name).visual as Schemas["VisualPlayer"]).steps;
+
+function show(of: Schemas["PageVisual"], label = "The drawing") {
+  return render(<Visual label={label} of={of} />, { wrapper: StrictMode });
+}
+const button = (name: string) => screen.getByRole("button", { name });
+const click = (name: string) => fireEvent.click(button(name));
+const slider = () => screen.getByRole<HTMLInputElement>("slider", { name: "Step" });
+const said = () => document.querySelector("[aria-live]")?.textContent;
+const count = () => screen.getByText(/^Step \d+ of \d+$/).textContent;
+const plain = (text?: string) => text?.replaceAll("`", "");
+
+test("an animation shows a step's picture, its caption and its lines of the code", () => {
+  show(fixture("longest-window"), "The longest window");
+  const figure = screen.getByRole("figure", { name: "The longest window" });
+  expect(figure.querySelectorAll(".mc-pic-array-cell")).toHaveLength(6);
+  expect(count()).toBe("Step 1 of 12");
+  expect(slider().getAttribute("aria-valuetext")).toBe("Step 1 of 12");
+
+  for (const [i, { say, lines }] of steps("longest-window").entries()) {
+    expect(said()).toBe(plain(say));
+    const marked = [...figure.querySelectorAll("pre > code")].flatMap((line, n) =>
+      line.hasAttribute("data-mark") ? [n + 1] : [],
+    );
+    expect(marked).toEqual([...lines].sort((a, b) => a - b));
+    if (i === 6) {
+      expect(figure.querySelector(".mc-pic-array-window")?.getAttribute("data-mark")).toBe("bad");
+    }
+    click("Next");
+  }
+});
+
+test("a reader gets every step as a list", () => {
+  show(fixture("tree-height"));
+  const list = within(screen.getByRole("list", { name: "All steps" }));
+  expect(list.getAllByRole("listitem").map((item) => item.textContent)).toEqual(
+    steps("tree-height").map((step) => plain(step.say)),
+  );
+});
+
+test("the captions and facts of every step keep their room, so that the buttons stay put", () => {
+  const name = "longest-window";
+  show(fixture(name));
+  const rooms = (inside: string) =>
+    [...document.querySelectorAll(`${inside} > .mc-player-room`)].map((room) => room.textContent);
+  const captions = steps(name).map(({ say }) => plain(say));
+  const facts = steps(name).map((step) =>
+    step.facts.map((fact) => `${fact.name} ${fact.value}`).join(""),
+  );
+  for (let at = 0; at < captions.length; at++) {
+    expect(rooms(".mc-player-say")).toEqual(captions);
+    expect(rooms(".mc-player-facts")).toEqual(facts);
+    click("Next");
+  }
+});
+
+test("code too tall for its box follows the lines of the step", () => {
+  // jsdom lays nothing out: the box is 100 px tall at the top of the page, a line of code 20 px.
+  const tall = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(100);
+  const rect = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  onTestFinished(() => {
+    tall.mockRestore();
+    rect.mockRestore();
+  });
+  rect.mockImplementation(function (this: Element) {
+    const pre = this.closest("pre");
+    if (!pre) return new DOMRect(0, 0, 300, 100);
+    const line = [...pre.children].indexOf(this);
+    return new DOMRect(0, line * 20 - (pre.parentElement?.scrollTop ?? 0), 300, 20);
+  });
+  show(fixture("longest-window"));
+  const box = screen.getByRole("group", { name: "Code" });
+  for (const { lines } of steps("longest-window")) {
+    const top = (Math.min(...lines) - 1) * 20;
+    const height = Math.max(...lines) * 20 - top;
+    // In the middle, or from the first of them where they do not all fit.
+    expect(box.scrollTop).toBe(top - Math.max(0, 100 - height) / 2);
+    click("Next");
+  }
+});
+
+test("Back undoes Next, Next undoes Back, at any step of any kind of picture", () => {
+  for (const [path, of] of Object.entries(visuals)) {
+    if (!of.visual || !("steps" in of.visual)) continue;
+    const { container } = show(of, path);
+    const last = of.visual.steps.length - 1;
+    fc.assert(
+      fc.property(fc.integer({ min: 0, max: last }), (at) => {
+        fireEvent.change(slider(), { target: { value: String(at) } });
+        const before = container.cloneNode(true);
+        const [there, back] = at === last ? ["Back", "Next"] : ["Next", "Back"];
+        click(there as string);
+        expect(container.isEqualNode(before)).toBe(false);
+        click(back as string);
+        expect(container.isEqualNode(before)).toBe(true);
+      }),
+      { numRuns: 25 },
+    );
+    cleanup();
+  }
+});
+
+test("Back undoes Next where the links change from step to step too", () => {
+  const stepped = graphPlayer.chain((visual) =>
+    fc.record({ visual: fc.constant(visual), at: fc.nat({ max: visual.steps.length - 2 }) }),
+  );
+  fc.assert(
+    fc.property(stepped, ({ visual, at }) => {
+      // Of the run before, which may have failed: shrinking needs a clean page.
+      cleanup();
+      const { container } = show({ visual });
+      fireEvent.change(slider(), { target: { value: String(at) } });
+      const before = container.cloneNode(true);
+      click("Next");
+      click("Back");
+      expect(container.isEqualNode(before)).toBe(true);
+    }),
+    { numRuns: 40 },
+  );
+}, 30_000);
+
+/** Where everything of a drawing is: its size, its nodes, and each link and label by its key. */
+function places(container: Element) {
+  const svg = container.querySelector(".mc-picture svg");
+  const by = (name: string, what: string[]) =>
+    [...(svg?.querySelectorAll(`[data-${name}]`) ?? [])].map(
+      (one) =>
+        [
+          one.getAttribute(`data-${name}`) as string,
+          what.map((attribute) => one.getAttribute(attribute)).join(" "),
+        ] as const,
+    );
+  return {
+    size: [svg?.getAttribute("width"), svg?.getAttribute("height")],
+    nodes: [...(svg?.querySelectorAll("rect") ?? [])].map(
+      (rect) => rect.outerHTML.match(/x=.*/)?.[0],
+    ),
+    links: by("edge", ["d"]),
+    labels: by("label", ["x", "y", "style"]),
+  };
+}
+
+test("nothing of a drawing moves as its links come and go", () => {
+  fc.assert(
+    fc.property(graphPlayer, (visual) => {
+      cleanup();
+      const { container } = show({ visual });
+      const seen = new Map<string, string>();
+      const first = places(container);
+      for (const _ of visual.steps) {
+        const now = places(container);
+        expect(now.size).toEqual(first.size);
+        expect(now.nodes).toEqual(first.nodes);
+        for (const [kind, drawn] of [
+          ["link", now.links],
+          ["label", now.labels],
+        ] as const) {
+          for (const [key, place] of drawn) {
+            const id = `${kind} ${key}`;
+            expect(place).toBe(seen.get(id) ?? place);
+            seen.set(id, place);
+          }
+        }
+        click("Next");
+      }
+    }),
+    { numRuns: 60 },
+  );
+}, 30_000);
+
+test("plays only when asked to, stops at the end, and plays again from the start", () => {
+  vi.useFakeTimers();
+  show(fixture("longest-window"));
+  const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+  wait(60_000);
+  expect(count()).toBe("Step 1 of 12");
+
+  click("Play");
+  expect(count()).toBe("Step 2 of 12");
+  wait(STEP_MS - 1);
+  expect(count()).toBe("Step 2 of 12");
+  wait(1);
+  expect(count()).toBe("Step 3 of 12");
+  click("Pause");
+  wait(60_000);
+  expect(count()).toBe("Step 3 of 12");
+
+  click("Play");
+  click("Next");
+  wait(60_000);
+  expect(count()).toBe("Step 5 of 12");
+
+  click("Play");
+  for (let i = 0; i < 12; i++) wait(STEP_MS);
+  expect(count()).toBe("Step 12 of 12");
+  click("Again");
+  expect(count()).toBe("Step 1 of 12");
+  wait(STEP_MS);
+  expect(count()).toBe("Step 2 of 12");
+});
+
+test("the arrow keys step it, from the figure and from its buttons", () => {
+  show(fixture("fewest-coins"));
+  const figure = screen.getByRole("figure");
+  expect(figure.tabIndex).toBe(0);
+  const press = (target: Element, key: string, more = {}) =>
+    fireEvent.keyDown(target, { key, ...more });
+  expect(press(figure, "ArrowRight")).toBe(false);
+  expect(count()).toBe("Step 2 of 14");
+  press(button("Next"), "ArrowRight");
+  expect(count()).toBe("Step 3 of 14");
+  press(figure, "ArrowLeft");
+  press(figure, "ArrowLeft");
+  press(figure, "ArrowLeft");
+  expect(count()).toBe("Step 1 of 14");
+  // Browsers' own: the slider's keys, and Alt and an arrow for the history.
+  expect(press(slider(), "ArrowRight")).toBe(true);
+  expect(press(figure, "ArrowRight", { altKey: true })).toBe(true);
+  expect(press(figure, "ArrowDown")).toBe(true);
+  expect(count()).toBe("Step 1 of 14");
+});
+
+test("a button that has nothing to do says so and keeps the focus", () => {
+  show(fixture("common-letters"));
+  expect(button("Back").getAttribute("aria-disabled")).toBe("true");
+  const last = steps("common-letters").length;
+  fireEvent.change(slider(), { target: { value: String(last - 2) } });
+  button("Next").focus();
+  click("Next");
+  expect(button("Next").getAttribute("aria-disabled")).toBe("true");
+  expect(document.activeElement).toBe(button("Next"));
+  click("Next");
+  expect(count()).toBe(`Step ${last} of ${last}`);
+});
+
+test("a still drawing has its pictures and its caption, and nothing to press", () => {
+  show(fixture("up-and-down"));
+  const figure = screen.getByRole("figure");
+  expect(figure.querySelectorAll("svg")).toHaveLength(2);
+  expect(figure.textContent).toContain("Up: children report");
+  expect(figure.querySelector("figcaption")?.textContent).toMatch(/^Height is reported up/);
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.queryByRole("slider")).toBeNull();
+});
+
+test("any valid data draws, at every step", () => {
+  fc.assert(
+    fc.property(fc.oneof(player, still), (visual) => {
+      const { container } = show({ visual });
+      expect(container.querySelector(".mc-visual-broken")).toBeNull();
+      if ("steps" in visual) {
+        for (const { say } of visual.steps) {
+          expect(said()).toBe(plain(say));
+          expect(container.querySelector(".mc-picture")?.childElementCount).toBeGreaterThan(0);
+          expect(container.innerHTML).not.toMatch(/NaN|undefined|Infinity/);
+          click("Next");
+        }
+      }
+      expect(container.innerHTML).not.toMatch(/NaN|undefined|Infinity/);
+      cleanup();
+    }),
+    { numRuns: 60 },
+  );
+  // Nor does React complain, of two things with one key for example.
+  expect(consoleError).not.toHaveBeenCalled();
+}, 30_000);
+
+/** `json` with one of its values, however deep, replaced by `by`. */
+function spoilt(json: unknown, at: number, by: unknown): unknown {
+  const places: [Record<string, unknown>, string][] = [];
+  const copy = structuredClone({ json });
+  const visit = (value: unknown) => {
+    if (typeof value !== "object" || value === null) return;
+    for (const key of Object.keys(value)) {
+      places.push([value as Record<string, unknown>, key]);
+      visit((value as Record<string, unknown>)[key]);
+    }
+  };
+  visit(copy);
+  const [holder, key] = places[at % places.length] as [Record<string, unknown>, string];
+  holder[key] = by;
+  return copy.json;
+}
+
+test("data that is wrong never blanks the page around it", () => {
+  const anything = fc.oneof(fc.jsonValue(), fc.constant(undefined));
+  const wrong = fc.oneof(
+    anything,
+    fc
+      .tuple(fc.oneof(player, still), fc.nat(), anything)
+      .map(([visual, at, by]) => spoilt(visual, at, by)),
+  );
+  fc.assert(
+    fc.property(wrong, (visual) => {
+      const text = "Before.\n\n![It](visuals/it.json)\n\nAfter.";
+      const of = { "visuals/it.json": { visual } } as Record<string, Schemas["PageVisual"]>;
+      const { container } = render(<Markdown text={text} visuals={of} />);
+      expect(container.textContent).toContain("Before.");
+      expect(container.textContent).toContain("After.");
+      expect(container.querySelector(".mc-visual figure")).not.toBeNull();
+      cleanup();
+    }),
+    { numRuns: 150 },
+  );
+}, 30_000);
+
+test("the page says what is wrong with a file, and shows the rest", () => {
+  const reason = "step 3: lines has 12; the code has lines 1 to 9";
+  const text = `![The heights](visuals/wrong.json)\n\n![The window](${WINDOW})`;
+  const of = { ...visuals, "visuals/wrong.json": { error: reason } };
+  const { container } = render(<Markdown text={text} visuals={of} />);
+  expect(container.textContent).toContain(`The heights cannot be shown: ${reason}`);
+  expect(screen.getByRole("figure", { name: "The window" })).toBeTruthy();
+});
+
+test("a visual inside a sentence is named, and an image of the pack is still an image", () => {
+  const image = "data:image/png;base64,AA==";
+  const text = `See ![the window](${WINDOW}) here.\n\n![A picture](a.png)`;
+  const { container } = render(
+    <Markdown text={text} visuals={visuals} images={{ "a.png": image }} />,
+  );
+  expect(container.textContent).toContain(
+    "See [the window: it must be a paragraph of its own] here.",
+  );
+  expect(screen.queryByRole("figure")).toBeNull();
+  expect(screen.getByRole("img", { name: "A picture" }).getAttribute("src")).toBe(image);
+});

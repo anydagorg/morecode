@@ -1,0 +1,7 @@
+{
+  "caption": "Which O are enclosed by X? Asking each one is hard. Flood from every O on the edge instead, in blue: those are open to the outside. What the flood did not reach, in green, is enclosed.",
+  "columns": [
+    {"title": "Flood from the edge", "pictures": [{"kind": "table", "rows": ["0", "1", "2", "3", "4"], "cols": ["0", "1", "2", "3", "4"], "cells": [["X", "X", "X", "X", "X"], ["X", "O", "O", "X", "X"], ["X", "X", "O", "X", "O"], ["X", "X", "X", "X", "O"], ["X", "O", "X", "X", "X"]], "marks": {"2,4": "open", "3,4": "open", "4,1": "open"}}]},
+    {"title": "What is left", "pictures": [{"kind": "table", "rows": ["0", "1", "2", "3", "4"], "cols": ["0", "1", "2", "3", "4"], "cells": [["X", "X", "X", "X", "X"], ["X", "O", "O", "X", "X"], ["X", "X", "O", "X", "O"], ["X", "X", "X", "X", "O"], ["X", "O", "X", "X", "X"]], "marks": {"1,1": "done", "1,2": "done", "2,2": "done"}}]}
+  ]
+}

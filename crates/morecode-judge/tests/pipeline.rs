@@ -94,6 +94,12 @@ fn an_accepted_submit_is_timed_three_times_and_a_run_once() {
             runtime >= nap && runtime < nap * 3,
             "{mode:?}: {runtime:?} of {took:?}"
         );
+        // The fastest of them, for the reference ratio: no slower than the median.
+        let fastest = summary.fastest_runtime_ns.unwrap();
+        assert!(fastest <= summary.runtime_ns.unwrap() && fastest >= 200_000_000);
+        if mode == Mode::Run {
+            assert_eq!(summary.fastest_runtime_ns, summary.runtime_ns);
+        }
     }
 }
 

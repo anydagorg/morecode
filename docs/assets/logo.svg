@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>MoreCode</title>
+  <!-- The MoreCode application icon, drawn from the mark in ui/src/shell/Mark.tsx. Colours are the
+       paper theme's (themes/paper/theme.json): the tile is brandTile, the frame ink, the dot accent.
+       scripts/icon.sh makes the PNG sizes from this file; edit one, run the other. -->
+  <rect width="64" height="64" rx="14" fill="#F4F0E9"/>
+  <g transform="translate(7,-1)">
+    <path d="M30 13H16A11 11 0 0 0 5 24V42A11 11 0 0 0 16 53H34A11 11 0 0 0 45 42V31M14 26L22 33L14 40M25 42H33"
+          fill="none" stroke="#1E2430" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="42" cy="17" r="6.5" fill="#235EDF"/>
+  </g>
+</svg>

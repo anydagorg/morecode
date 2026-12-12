@@ -1,0 +1,14 @@
+{
+  "code": "def balanced(text):\n    opener = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\n    stack = []\n    for c in text:\n        if c not in opener:\n            stack.append(c)\n        elif stack and stack[-1] == opener[c]:\n            stack.pop()\n        else:\n            return False\n    return not stack",
+  "steps": [
+    {"say": "Is every bracket closed by its own kind, the last one opened first? Nothing is open yet.", "lines": [2, 3], "facts": [{"name": "stack", "value": "empty"}], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"]}},
+    {"say": "`{` opens. It waits on the stack, in blue, until it is closed.", "lines": [4, 5, 6], "facts": [{"name": "stack", "value": "{"}], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"], "marks": {"0": "open"}}},
+    {"say": "`(` opens. It waits on the stack, in blue, until it is closed.", "lines": [4, 5, 6], "facts": [{"name": "stack", "value": "{ ("}], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"], "marks": {"0": "open", "1": "open"}}},
+    {"say": "`)` can only close the bracket opened last, the top of the stack. That is `(`, so they fit.", "lines": [4, 7], "facts": [{"name": "stack", "value": "{ ("}], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"], "marks": {"0": "open", "1": "now", "2": "now"}}},
+    {"say": "Take it off. This pair is finished, in green. The top is now `{`.", "lines": [8], "facts": [{"name": "stack", "value": "{"}], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"], "marks": {"0": "open", "1": "done", "2": "done"}}},
+    {"say": "`[` opens. It waits on the stack, in blue, until it is closed.", "lines": [4, 5, 6], "facts": [{"name": "stack", "value": "{ ["}], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"], "marks": {"0": "open", "1": "done", "2": "done", "3": "open"}}},
+    {"say": "`(` opens. It waits on the stack, in blue, until it is closed.", "lines": [4, 5, 6], "facts": [{"name": "stack", "value": "{ [ ("}], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"], "marks": {"0": "open", "1": "done", "2": "done", "3": "open", "4": "open"}}},
+    {"say": "`]` needs `[` on top, but the top is `(`. It was opened later and is not closed yet, so the two pairs would cross.", "lines": [10], "facts": [{"name": "stack", "value": "{ [ ("}], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"], "marks": {"0": "open", "1": "done", "2": "done", "3": "open", "4": "bad", "5": "bad"}}},
+    {"say": "Not balanced: the two red brackets belong to different pairs. Counting would miss it, as each kind is opened and closed equally often.", "lines": [10], "picture": {"kind": "array", "cells": ["{", "(", ")", "[", "(", "]", ")", "}"], "marks": {"0": "open", "1": "done", "2": "done", "3": "open", "4": "bad", "5": "bad"}}}
+  ]
+}

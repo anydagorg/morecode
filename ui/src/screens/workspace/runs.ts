@@ -3,12 +3,20 @@
  * so leaving the problem neither stops the run nor loses what it answered.
  */
 import { type Api, ApiError, type Schemas, unwrap } from "../../api/client";
+import { MAX_SOLVE_SECONDS } from "../../solveTimer";
 import { listeners, perProblem } from "./perProblem";
 
 export type RunKind = "run" | "submit";
 export type RunEvent = Schemas["RunEvent"];
 export type CaseReport = Schemas["CaseEvent"];
 export type Finished = Schemas["FinishedEvent"];
+
+/** The timer's time a Submit carried, and the best the problem had before it. */
+export interface Solve {
+  readonly seconds: number;
+  /** `null` when there was no earlier time; `undefined` when the best could not be read. */
+  readonly previousBest?: number | null;
+}
 
 export interface RunState {
   readonly kind: RunKind;
@@ -27,6 +35,8 @@ export interface RunState {
   /** In the order of the run. */
   readonly cases: readonly CaseReport[];
   readonly finished?: Finished;
+  /** What a Submit sent as the timer's time, once it carried one. */
+  readonly solve?: Solve;
   /** Why it is `refused` or `lost`, or why it could not be cancelled. */
   readonly error?: string;
 }
@@ -84,18 +94,39 @@ export class RunSession {
   readonly snapshot = () => this.state;
 
   /** Runs or submits `code`. Nothing happens while another run of this problem is under way. */
-  async start(kind: RunKind, code: string): Promise<void> {
+  async start(kind: RunKind, code: string, elapsedSeconds?: number): Promise<void> {
     if (busy(this.state)) return;
     this.attempts += 1;
     const attempt = this.attempts;
     this.cancelled = false;
     this.set(started(kind, attempt));
+    // A Submit carries the timer's time, and reads the best before the new one exists, so the
+    // result can say "it was 18:08" or "your best is 12:30".
+    const seconds =
+      kind === "submit" && elapsedSeconds !== undefined && elapsedSeconds > 0
+        ? Math.min(elapsedSeconds, MAX_SOLVE_SECONDS)
+        : undefined;
+    if (seconds !== undefined) {
+      let previousBest: number | null | undefined;
+      try {
+        const found = unwrap(
+          await this.api.client.GET("/api/problems/{slug}/solve-times", {
+            params: { path: { slug: this.slug } },
+          }),
+        );
+        previousBest = found.best?.seconds ?? null;
+      } catch {
+        previousBest = undefined;
+      }
+      this.update(attempt, (run) => ({ ...run, solve: { seconds, previousBest } }));
+    }
     try {
-      const options = { body: { slug: this.slug, code } };
+      const body: Schemas["NewRun"] = { slug: this.slug, code };
+      if (seconds !== undefined) body.elapsed_seconds = seconds;
       const queued = unwrap(
         kind === "run"
-          ? await this.api.client.POST("/api/runs", options)
-          : await this.api.client.POST("/api/submissions", options),
+          ? await this.api.client.POST("/api/runs", { body })
+          : await this.api.client.POST("/api/submissions", { body }),
       );
       this.update(attempt, (run) => ({
         ...run,

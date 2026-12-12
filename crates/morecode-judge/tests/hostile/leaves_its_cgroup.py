@@ -6,7 +6,6 @@
 #: cgroup = "time_limit"
 #: rlimits = "time_limit"
 #: container = "time_limit"
-#: known_cgroup = "internal_error #83"
 
 
 import time

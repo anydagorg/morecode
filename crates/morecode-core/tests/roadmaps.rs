@@ -1,13 +1,17 @@
 //! The catalog's roadmaps: what loads, the layout, and the progress per topic.
 
 mod catalog_common;
+mod deep;
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use catalog_common::{Spec, World, spec, write, write_pack};
-use morecode_core::catalog::{Catalog, Difficulty, PackDirs, RoadmapView, Status, Tally};
+use catalog_common::{Spec, TOPICS, World, spec, write, write_pack};
+use morecode_core::catalog::{
+    Catalog, Difficulty, PackDirs, RoadmapView, SearchQuery, Status, Tally,
+};
 use morecode_judge::pack;
+use proptest::prelude::*;
 
 /// A roadmap file whose topics are `(name, after)`.
 fn roadmap(pack_dir: &Path, id: &str, topics: &[(&str, &[&str])]) {
@@ -102,7 +106,7 @@ fn an_id_belongs_to_the_first_pack_that_has_it() {
 }
 
 #[test]
-fn a_topic_counts_every_loaded_problem_that_names_it() {
+fn a_topic_counts_every_loaded_problem_whose_main_topic_it_is() {
     let world = World::new();
     let starter = write_pack(
         &world.bundled(),
@@ -110,6 +114,7 @@ fn a_topic_counts_every_loaded_problem_that_names_it() {
         &[
             of("easy-one", Difficulty::Easy, &["Math", "Trees"]),
             of("hard-one", Difficulty::Hard, &["Math"]),
+            of("tree-one", Difficulty::Easy, &["Trees", "Math", "Stack"]),
         ],
     );
     write_pack(
@@ -129,6 +134,7 @@ fn a_topic_counts_every_loaded_problem_that_names_it() {
     );
     world.record("easy-one", Status::Solved, false, Some(1));
     world.record("hard-one", Status::Attempted, false, None);
+    world.record("tree-one", Status::Solved, false, Some(1));
 
     let catalog = world.load();
     let map = view(&world, &catalog, "map");
@@ -169,6 +175,8 @@ fn a_topic_counts_every_loaded_problem_that_names_it() {
     // Every problem solved is done; none at all is not.
     let trees = &map.topics[2];
     assert_eq!((trees.total, trees.solved, trees.done), (1, 1, true));
+    assert_eq!(trees.problems[0].slug, "tree-one");
+    // `tree-one` has it, but not as its main topic.
     let stack = &map.topics[1];
     assert_eq!((stack.total, stack.done), (0, false));
 }
@@ -191,6 +199,74 @@ fn a_reload_reads_a_changed_roadmap() {
     std::fs::remove_dir_all(pack.join("roadmaps")).unwrap();
     catalog.reload(&world.store).unwrap();
     assert!(catalog.roadmaps().is_empty());
+}
+
+/// Up to three topics, in any order.
+fn topics() -> impl Strategy<Value = Vec<String>> {
+    prop::sample::subsequence(TOPICS.to_vec(), 0..=3)
+        .prop_shuffle()
+        .prop_map(|t| t.into_iter().map(str::to_owned).collect())
+}
+
+proptest! {
+    #![proptest_config(deep::cases(48))]
+
+    /// Each problem is counted once, under its main topic; solving one moves that topic's count and
+    /// no other; and the topic filter finds it under all of its topics.
+    #[test]
+    fn a_problem_counts_under_its_main_topic_and_is_found_under_any(
+        generated in prop::collection::vec((topics(), prop::sample::select(Status::ALL)), 1..=12),
+        pick in any::<prop::sample::Index>(),
+    ) {
+        let world = World::new();
+        let specs: Vec<Spec> = generated
+            .iter()
+            .enumerate()
+            .map(|(i, (topics, _))| Spec { topics: topics.clone(), ..spec(&format!("p-{i:02}"), "P") })
+            .collect();
+        let pack = write_pack(&world.user(), "mine", &specs);
+        // A topic that is in no roadmap stays out of this one.
+        let (left_out, on_the_map) = TOPICS.split_last().unwrap();
+        let listed: Vec<(&str, &[&str])> = on_the_map.iter().map(|&t| (t, &[] as &[&str])).collect();
+        roadmap(&pack, "map", &listed);
+        for (spec, (_, status)) in specs.iter().zip(&generated) {
+            world.record(&spec.slug, *status, false, None);
+        }
+        let catalog = world.load();
+
+        let map = view(&world, &catalog, "map");
+        let with = |topic: &str, is: fn(&Spec, &str) -> bool| -> Vec<String> {
+            specs.iter().filter(|s| is(s, topic)).map(|s| s.slug.clone()).collect()
+        };
+        for topic in &map.topics {
+            let here: Vec<String> = topic.problems.iter().map(|p| p.slug.clone()).collect();
+            let main = with(&topic.name, |s, t| s.topics.first().is_some_and(|main| main == t));
+            prop_assert_eq!(&here, &main, "{}", &topic.name);
+            prop_assert_eq!(topic.total, main.len());
+
+            let query = SearchQuery { topics: vec![topic.name.clone()], ..SearchQuery::default() };
+            let any = with(&topic.name, |s, t| s.topics.iter().any(|one| one == t));
+            prop_assert_eq!(world.slugs(&catalog, &query), any, "{}", &topic.name);
+        }
+        let once = specs
+            .iter()
+            .filter(|s| s.topics.first().is_some_and(|main| main != left_out))
+            .count();
+        prop_assert_eq!(map.topics.iter().map(|t| t.total).sum::<usize>(), once);
+
+        let picked = pick.index(specs.len());
+        let solved = |map: &RoadmapView| -> BTreeMap<String, usize> {
+            map.topics.iter().map(|t| (t.name.clone(), t.solved)).collect()
+        };
+        let mut expected = solved(&map);
+        if generated[picked].1 != Status::Solved
+            && let Some(count) = specs[picked].topics.first().and_then(|t| expected.get_mut(t))
+        {
+            *count += 1;
+        }
+        world.record(&specs[picked].slug, Status::Solved, false, None);
+        prop_assert_eq!(solved(&view(&world, &catalog, "map")), expected);
+    }
 }
 
 /// The checkout's `packs/<name>`.
@@ -261,9 +337,13 @@ fn the_neetcode_roadmap_has_its_18_topics_and_21_edges() {
 
     // Every shipped problem is under some topic of the roadmap: the names are spelt the same.
     let names: BTreeSet<&str> = map.topics.iter().map(|t| t.name.as_str()).collect();
-    for problem in catalog.search(&world.store, &Default::default()).unwrap() {
+    let problems = catalog.search(&world.store, &Default::default()).unwrap();
+    for problem in &problems {
         for topic in &problem.topics {
             assert!(names.contains(topic.as_str()), "{}: {topic}", problem.slug);
         }
     }
+    // And under one only.
+    let totals: usize = map.topics.iter().map(|t| t.total).sum();
+    assert_eq!(totals, problems.len());
 }

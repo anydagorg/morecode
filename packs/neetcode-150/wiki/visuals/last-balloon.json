@@ -1,0 +1,7 @@
+{
+  "caption": "When `5` goes first, 3 and 1 become neighbours, so the two sides depend on each other. When `5` goes last, it stands between them all the time: two separate questions.",
+  "columns": [
+    {"title": "Burst 5 first", "pictures": [{"kind": "array", "cells": ["2", "3", "", "1"], "marks": {"1": "bad", "3": "bad"}}]},
+    {"title": "Burst 5 last", "pictures": [{"kind": "array", "cells": ["2", "3", "5", "1"], "marks": {"0": "open", "1": "open", "2": "done", "3": "open"}}]}
+  ]
+}

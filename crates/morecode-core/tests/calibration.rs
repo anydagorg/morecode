@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use morecode_core::calibration::{self, CALIBRATION_KEY, REFERENCE_KEY_PREFIX};
 use morecode_core::store::{Clock, DataDir, Date, ManualClock, Store};
-use morecode_judge::calibration::{Calibration, Environment, ReferenceTime};
+use morecode_judge::calibration::{Calibration, Environment, OtherWork, ReferenceTime};
 
 fn store() -> (tempfile::TempDir, Store) {
     let tmp = tempfile::TempDir::new().unwrap();
@@ -18,6 +18,7 @@ fn time(runtime_ns: u64) -> ReferenceTime {
         key: format!("key-{runtime_ns}"),
         runtime_ns,
         overhead_ns: 30_000_000,
+        busy: false,
     }
 }
 
@@ -35,6 +36,7 @@ fn measured(speed_factor: f64, problems: &[(&str, u64)]) -> Calibration {
             .iter()
             .map(|&(slug, ns)| (slug.to_owned(), time(ns)))
             .collect::<BTreeMap<_, _>>(),
+        other_work: None,
     }
 }
 
@@ -61,6 +63,25 @@ fn a_calibration_is_stored_and_replaced() {
     assert_eq!(calibration::reference(&store, "two-sum").unwrap(), None);
     assert_eq!(calibration::reference(&store, "my-problem").unwrap(), None);
     assert_eq!(store.setting("workers").unwrap().as_deref(), Some("2"));
+}
+
+#[test]
+fn what_other_work_did_is_kept_with_the_calibration() {
+    let (_tmp, store) = store();
+    let busy = Calibration {
+        other_work: Some(OtherWork {
+            busy_cpus: 11.5,
+            cpus: 12.0,
+            own_cpus: 0.65,
+        }),
+        ..measured(0.7, &[("two-sum", 10)])
+    };
+    calibration::save(&store, &busy).unwrap();
+    let loaded = calibration::load(&store).unwrap().unwrap();
+    assert!(loaded.busy());
+    assert_eq!(loaded, busy);
+    let (latest, _) = calibration::latest(&store).unwrap().unwrap();
+    assert!(latest.busy());
 }
 
 #[test]

@@ -1,6 +1,6 @@
 title = "Sliding Window Maximum"
 difficulty = "Hard"
-topics = ["Sliding Window"]
+topics = ["Sliding Window", "Heap / Priority Queue"]
 video = "https://www.youtube.com/watch?v=DfljaUwZsOk"
 
 [signature]

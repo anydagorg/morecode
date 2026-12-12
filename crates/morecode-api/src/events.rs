@@ -156,6 +156,8 @@ impl FinishedEvent {
             passed,
             total,
             runtime_ns,
+            // Only the reference ratio uses it.
+            fastest_runtime_ns: _,
             memory_bytes,
             cpu_time_ns,
             wall_time_ns,

@@ -72,30 +72,125 @@ unique across packs and the starter pack wins. `NOTICE` credits the three source
 
 The pack ships the two [sets](#setsidtoml) it is built around, `sets/blind-75.toml` and
 `sets/neetcode-150.toml`, which include the starter pack's problems. Each has one section per
-roadmap topic it has a problem of, in the roadmap's order (by layer, then the file's order, as
-[`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml) lays them out), and
-within a section the order of NeetCode's list (`.problemSiteData.json` at the pinned commit).
+roadmap topic that is the main topic of one of its problems, in the roadmap's order (by layer, then
+the file's order, as [`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml)
+lays them out), and within a section the order of NeetCode's list (`.problemSiteData.json` at the
+pinned commit).
 **A new problem of the pack is added to its sets and to `pack.toml`'s `problems`**;
 `crates/morecode-core/tests/bundled_sets.rs` fails until it is.
 
 #### Its wiki
 
-`packs/neetcode-150/wiki/` has one [page](#wiki-pages) for each of the roadmap's 18 topics, and two
-general ones, `big-o` and `python-for-interviews`, with no topics. A topic page says what the
-pattern is, the signals that call for it, a Python template, its cost and the common mistakes. Its
-`problems` are the bundled problems of the topic (the starter pack's included) from easiest to
-hardest, so a new problem of a topic is added to that list by hand. The pages are written in our own
-words.
+`packs/neetcode-150/wiki/` explains the roadmap's 18 topics. Each has an overview, and a
+[page](#wiki-pages) for each of its techniques. Sliding Window, Trees and 1-D Dynamic Programming were
+written first and are the pattern for the others. Two general pages, `big-o` and
+`python-for-interviews`, have no topic.
 
-`crates/morecode-judge/tests/content_packs.rs` compiles every fenced `python` block with the bundled
-Python, and checks that each topic of the roadmap has one page, that each page's problems are in order of
-difficulty and that a link to a `#section` names a heading. Compiling does not run a template.
+An overview's `problems` are the bundled problems whose main topic it is (the starter pack's
+included), from easiest to hardest, so a new problem of a topic is added to that list by hand, and to
+the page of its technique.
+
+`crates/morecode-judge/tests/content_packs.rs` checks, for every page, that each fenced `python`
+block compiles, that its problems are in order of difficulty, that a link to a `#section` names a
+heading, and that each topic of the roadmap has one overview. A topic with more than one page counts
+as written, and is then checked with no change to the test: every page has a visual, the technique
+pages have `order` 1, 2, 3, …, each has a template, and [every template solves a
+problem](#a-page-of-a-technique).
+
+#### Writing a topic
+
+How to turn a topic's single page into an overview and its techniques. Read the pages of Sliding
+Window first, in the app and as files: they are short, and show the tone better than rules do.
+
+**Plan.** The names and the order of the pages are in the approved mock (issue #250). Give each bundled
+problem of the topic to the page whose technique solves it; a problem may be on two pages. A page with
+no problem to practise on is not worth having. The page's file name is its title as a slug, with the
+topic in front when the title alone could be about something else (`trees-depth-first`). The old page
+becomes the overview and **keeps its slug**, because problems and pages link to it. Move what is only
+about one technique to its page, and drop nothing useful.
+
+**Words.** Plain words and short sentences, all our own: never copy or rephrase LeetCode, NeetCode or
+anyone else. Explain a term where it is first used. Say **why** a thing works, not only what it does.
+A technique page has 350 to 500 words with its code, an overview 250 to 350.
+
+##### An overview
+
+Front matter: `overview`, one line for the wiki's home, and no `order`. Then:
+
+1. The idea in one or two sentences, with no heading.
+2. A visual, usually a still that shows how the techniques differ, or what goes wrong without them.
+3. `## What does your problem ask?`: a list with a line for each technique. It names what the problem
+   looks like, not the technique, and then links the page: `The longest or the shortest stretch that
+   follows a rule: [Variable window](wiki:variable-window)`.
+4. What holds for the whole topic: its cost, when it does not work and what to use then, a method that
+   every technique shares. Two or three short sections.
+
+##### A page of a technique
+
+Front matter: `order`, from 1, and `problems`, easiest first. Then:
+
+1. The idea in one or two sentences, with no heading, and the step-through visual right after it.
+2. A short paragraph on why it works, where the idea does not say it.
+3. `## Use it when`: the signs in a problem's text. Say when **not** to, with a link to what to use.
+4. `## Template`: Python to copy, with type hints where they help and a comment on the lines people get
+   wrong. The animation already shows the algorithm for one example, so let the template add something:
+   the general form, a second question the technique answers, or the shorter way to write it.
+5. `## Cost`: time and space, in bold where it matters, and the reason.
+6. `## Common mistakes`: three to five. Point at the animation when it shows one.
+
+The app adds the problems and the links to the pages before and after. Do not write them.
+
+**Each template is run.** `content/<pack>/wiki/templates/<page>/<problem>.py` is the few lines that turn
+the page's template into a solution of a bundled problem, one the page lists:
+
+```python
+class Solution:
+    def checkInclusion(self, s1: str, s2: str) -> bool:
+        return has_anagram(s2, s1)
+```
+
+The test puts it after all the `python` blocks of the page and runs the result on every case of the
+problem, as it does a reference solution. So what is tested is the text of the page, not a copy. Every
+function and class of a template must be reached by one of these files. Keep them thin: an idea that is
+needed to solve the problem belongs on the page.
+
+##### A good visual
+
+- **An algorithm is an animation, an idea is a still.** Each page has one or two visuals. How to record
+  one, and the limits, are under [Visuals](#visuals).
+- **Choose the input first.** It is small, 5 to 8 items or nodes, shows the case that makes the technique
+  interesting (the window that shrinks twice, the greedy choice that fails, the node that is fine beside
+  its parent but not its ancestor), and ends in an answer a reader can check by eye. Avoid ties and
+  equal values, unless they are the point.
+- **8 to 20 steps.** Each changes one thing. Show the question and then the decision as two steps when
+  the choice is the point. The last step, after `play(...)`, gives the answer in green and what to
+  remember.
+- **A caption gives the reason**, not the assignment: "`2` is smaller and will leave sooner, so it can no
+  longer become the largest", not "pop 2". It says in words what a colour shows, and never names the
+  "left" or "right" column.
+- **Colours**: `now` is worked on, `open` waits, `done` is finished or the answer, `bad` breaks the rule.
+- **The code fits beside the picture** when its lines have at most 51 characters. Longer ones scroll.
+- **`assert` what a caption claims**, such as what a greedy choice gives, in the source itself.
+- A tree or a graph keeps its nodes in every step; only its edges may change, as the links of a list
+  do. Show building a tree by marking nodes as they are placed, as `tree-build.py` does. If a
+  technique does not fit the four kinds, choose another example, or a still.
+
+##### Checking a topic
+
+1. `build_visuals.py neetcode-150`, then read every step of the JSON and work it out by hand. The
+   recorder makes sure that the picture is what the code did, not that the caption is true.
+2. `cargo test -p morecode-judge --test content_packs` (under a minute).
+3. Look at every page in the app, with its data in a throwaway folder: `cd ui && npm run build`, then
+   `MORECODE_HOME=$(mktemp -d) cargo run -p morecode -- serve`. The server reads the packs when it
+   starts, so restart it after a change. Look at 1280 px and 360 px, light and dark, and **step through
+   every animation**: labels of neighbouring nodes that run into each other show only there.
+4. `scripts/checks.sh`.
 
 ### A problem, step by step
 
 1. **Scaffold.** `scaffold.py <pack> <slug>…` writes what can be derived without judgement:
-   `meta.toml` (title, difficulty, NeetCode's topic, the video link, the signature parsed from
-   LeetCodeDataset's starter code, and a checker guess), `starter.py`, and drafts of
+   `meta.toml` (title, difficulty, NeetCode's topic as the main one, the video link, the signature
+   parsed from LeetCodeDataset's starter code, and a checker guess), `starter.py`, and drafts of
    `reference.py`, `hints.md` (NeetCode's hints) and `solution.md` (NeetCode's article, Python
    only). It also writes a recipe skeleton, and stages what the author works from in
    `.cache/content/staging/<slug>/`, never committed: LeetCode's statement (for the constraints,
@@ -105,7 +200,8 @@ difficulty and that a link to a `#section` names a heading. Compiling does not r
    exists is never overwritten.
 2. **Write.** The author writes `problem.md` in our own words with examples of their own (adapting
    openleetcode's statement where there is one), checks the checker (`custom` with a `check.py`
-   where several answers are right), and shortens the hints and the article. They make the
+   where several answers are right), shortens the hints and the article, and adds the
+   [topics](#topics) of the other approaches after the main one. They make the
    reference typed, in `list[int]` style, and fill in the recipe.
    The reference is the answer the constraints are
    sized for (for Longest Increasing Subsequence, n ≤ 2500, the O(n²) DP), not necessarily the
@@ -183,6 +279,7 @@ and a test keeps it valid.
     tests/001.json, 002.json…  one case per file
     tree.png, images/walk.svg  optional: the images the Markdown shows (see Images)
   wiki/<slug>.md               optional: notes linked from problems and topics
+  wiki/visuals/<name>.json     optional: the animations and drawings they show (see Visuals)
   sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
   roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
 ```
@@ -217,7 +314,7 @@ sorted by slug; without it, every problem is sorted by slug.
 ```toml
 title = "Two Sum"
 difficulty = "Easy"                        # Easy | Medium | Hard
-topics = ["Arrays & Hashing"]              # the starter pack uses NeetCode's roadmap names
+topics = ["Arrays & Hashing"]              # the main topic first (see Topics)
 video = "https://example.org/videos/two-sum"   # optional; shown as a link, never fetched
 examples = [1, 2]                          # optional; case numbers shown as examples (default: the first three)
 
@@ -240,6 +337,28 @@ memory_mb = 256
 
 Unknown keys are errors, so a typo cannot pass silently. That includes a key that belongs to another
 checker kind: `kind = "exact"` with `tolerance = 0.5` is an error.
+
+#### Topics
+
+**The first of `topics` is the problem's main topic**, and the others follow: the topics of its other
+approaches, or of a second method it needs. Their order is kept and shown everywhere. A topic named
+twice is an error; a problem may have none. The bundled packs use NeetCode's roadmap names.
+
+- The [roadmap](catalog.md#roadmaps) lists and counts a problem under its main topic only.
+- The topic filter finds it under any of them.
+- Its [related reading](catalog.md#the-wiki) has the pages of its main topic first.
+
+In the bundled packs, a problem gets a further topic only when **a complete solution that the judge
+accepts really uses it**, on its own or combined with the main one. Most have one to three topics.
+
+- The approach is in the solution article, or is a standard one that is as fast and is a different
+  method, not another way to store the same thing.
+- It respects what the statement asks for: a hash map is no approach to a problem that wants
+  constant memory.
+- A dictionary in passing, sorting, a recursion that is only a loop, a stack in place of recursion
+  and a table cut down to one row are not topics.
+- The wiki says which topic a technique belongs to: a slow and a fast pointer on a chain are
+  `Linked List`, not `Two Pointers`.
 
 #### Types
 
@@ -633,13 +752,14 @@ class Solution:
 ### Wiki pages
 
 `wiki/<slug>.md` is a page of notes: what a pattern is, when to reach for it, a template, the traps.
-The directory is optional and holds only such files; the file's name is the page's slug. A page is
-TOML front matter between two `+++` lines, then Markdown:
+The directory is optional and holds only such files and what they show; the file's name is the page's
+slug. A page is TOML front matter between two `+++` lines, then Markdown:
 
 ```markdown
 +++
-title = "Two pointers"
+title = "From both ends"
 topics = ["Two Pointers"]    # the topics it explains, named exactly as problems name them
+order = 1                    # optional: its place in its topic
 problems = ["two-sum"]       # optional: problems it walks through, by slug
 +++
 
@@ -647,17 +767,142 @@ Walk a sorted list from both ends. On an unsorted one, a [hash map](wiki:hash-ma
 same work without sorting.
 ```
 
+A topic's first page is its overview, and says the topic in one line instead of an `order`:
+
+```toml
+title = "Two pointers"
+topics = ["Two Pointers"]
+overview = "Both ends close in"
+```
+
 - `title` and `topics` are required; `topics` may be empty. Unknown keys are errors.
+- **A page belongs to the first of its `topics`**, as a problem does to its [main topic](#topics): it
+  is listed there once, and is [related reading](catalog.md#the-wiki) for the others too. A page with
+  none is listed under "Basics", before every topic.
+- **`overview`** is not empty, on one line, needs a topic and has no `order` beside it. The wiki's
+  home shows the line.
+- **`order`** is a whole number from 0, the lowest first. It places the page among those its own pack
+  has in the topic; two may share one, and a page without any comes after those that have one, by
+  title. Neither key is needed: a page of a pack made before they existed (0.2.0) loads as it is.
+- The order of the topics is a [roadmap](#roadmaps)'s to say, not a page's; how the pages of several
+  packs come together is in [catalog.md](catalog.md#the-wiki).
 - The Markdown is not empty and has no level-1 heading (the title is shown above it).
 - **A link to another page is `[text](wiki:<slug>)`**, with an optional `#section` after the slug.
   The same form works in a problem's `problem.md`, `hints.md` and `solution.md`. A link shown inside
   code is not a link.
 - A page shows [images](#images) as a problem does, by their path from `wiki/`: `wiki/` or one below
-  it holds them.
+  it holds them. A page alone can also show [visuals](#visuals).
 - Whether the problems and pages named exist is not checked by `pack::validate`, because they may be
   in another pack: the [catalog](catalog.md#the-wiki) reports those once every pack has loaded.
 
-The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/).
+The example pack has [two pages](../../crates/morecode-judge/tests/fixtures/example/wiki/) with
+neither key; the [`wiki-topics`](../../crates/morecode-judge/tests/fixtures/wiki-topics/wiki/) fixture
+has a topic with an overview and two pages.
+
+### Visuals
+
+A wiki page can show an animation of an algorithm, stepped through beside its code, or a still
+drawing. A visual is a JSON file of the pack, shown as an image is, by its path from `wiki/`:
+
+```markdown
+![Adding up 3, 1 and 2](visuals/total.json)
+```
+
+The image is a paragraph of its own, and its text says what the visual shows. The file is **data:
+there is no code in it that a pack could run**. An animation has `code` and `steps`; a drawing has a
+`caption` and one to three `columns` of `pictures`, each column with an optional `title`:
+
+```json
+{
+  "code": "def total(nums):\n    best = 0\n    for i, x in enumerate(nums):\n        best += x\n    return best",
+  "steps": [
+    {"say": "Nothing is added up yet.", "lines": [2], "facts": [{"name": "best", "value": "0"}],
+     "picture": {"kind": "array", "cells": ["3", "1", "2"]}},
+    {"say": "Add `3`.", "lines": [3, 4], "facts": [{"name": "best", "value": "3"}],
+     "picture": {"kind": "array", "cells": ["3", "1", "2"], "marks": {"0": "now"}}}
+  ]
+}
+```
+
+- **Each step holds its whole picture**, not what changed since the one before, so any step can be
+  drawn without the others.
+- `say` is the step's caption and must say in words what the colours show; `` `code` `` in it is set
+  as code. `lines` are the lines of `code` the step is about, from 1. `facts`, optional, are up to
+  four values written under the picture.
+- **`marks`** gives a thing one of four states, the same in every kind: `now` (worked on now) and
+  `open` (begun, or waiting) in the accent, `done` (finished, or the answer) in green, `bad` (what
+  breaks the rule) in red.
+- Columns are side by side on a wide page and one under the other on a narrow one, so a caption
+  names a column by its title, never as "left" or "right".
+
+| `kind` | Is | Its data |
+|---|---|---|
+| `array` | cells with a window and pointers | `cells`; `window` `{first, last, broken}`, both ends included; `pointers`, name to index; `marks` by index |
+| `row` | a table of one row | `cells` (`null`: not filled in yet) over `names`; `top` and `below` say what each is; `arrows`; `marks` by index |
+| `table` | a table of two sides | `rows` and `cols`, the names, `""` for a base case; `cells` by row; `arrows`; `marks` by `"row,column"` |
+| `graph` | a tree or a graph | `nodes` `{id, text, x, y}`, with `y` the row from the top; `edges` `{from, to}`; `directed`; `labels` and `marks` by node id or `"from-to"`; `calls`, those that wait, the first one first |
+
+An arrow is `{from, to, label, mark}`, between keys of `marks`; `label` and `mark` are optional, and
+only a `row`'s have a label. What is empty may be left out. An unknown key or kind is an error.
+
+**Limits**, so that a visual reads well and fits a page 320 px wide: a file of 256 KiB
+(`MAX_VISUAL_BYTES`); 2 to 60 steps; 30 lines of code, 80 characters wide; captions of 240
+characters; 16 cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x` from 0 to 7 and `y`
+from 0 to 5; 8 waiting calls. Texts in cells and nodes are short: the things in a row × (the longest
+text + 1) is at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row
+are at least 1 apart, and an edge does not run over a node. Every step has the shape of the first:
+the same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from
+step to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges
+may go opposite ways, one that skips over nodes of its row is an arc around them, and one to another
+row does not leave its row so flat that it runs into the node beside it.
+
+#### Recording a visual
+
+Nobody writes that JSON by hand. `content/<pack>/wiki/<name>.py` is the algorithm itself, in Python,
+with `show(...)` where a step is, and `scripts/content/build_visuals.py` runs it and writes
+`wiki/visuals/<name>.json`:
+
+```python
+"""A sum, one number at a time."""
+
+from visuals import array, play, show
+
+
+def total(nums):
+    best = 0
+    show("Nothing is added up yet.", array(nums), best=best)
+    for i, x in enumerate(nums):
+        best += x
+        show(f"Add `{x}`.", array(nums, now=i), best=best)
+    return best
+
+
+play(total, [3, 1, 2])
+```
+
+```sh
+runtime/python/bin/python3 -I -B scripts/content/build_visuals.py <pack> [name…]
+cargo run -p morecode -- pack check <the pack's directory>
+```
+
+- The picture and the caption are made from the variables of the run, and the lines marked are those
+  that ran since the step before, so neither can disagree with the code. `at="best +="` marks the
+  line with that text instead; it must run before the next step.
+- The code shown is the function without its `show(...)` calls and without the lines that end with
+  `# hide`, such as one that only prepares a caption. The recorder runs what is left by itself and
+  fails if it gives another answer.
+- `array`, `row` and `table` take the algorithm's own lists. `tree([3, 9, 20, None, None, 15, 7])`
+  and `graph({"a": (0, 0), "b": (1, 0)}, [("a", "b")])` are drawn with `.draw(now=…, done=…)`; a tree
+  lays itself out. `lists(head)` draws linked lists, one to a row, from their nodes' `next` as it
+  is at each `draw`; `linked([1, 2, 3])` makes one, and `draw(prev=prev, curr=curr)` writes those
+  names beside their nodes. `waiting()` gives the calls that have not returned. `still(caption,
+  column(…), …)` is a drawing. Each is documented in
+  [`visuals.py`](../../scripts/content/visuals.py).
+- The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of
+  each kind.
+- `--check`, part of `scripts/checks.sh`, fails when a file is not what its source gives now.
+
+A pack made elsewhere may write the files any way it likes; the app reads only the data.
 
 ### `sets/<id>.toml`
 
@@ -713,7 +958,8 @@ after = ["Arrays & Hashing"]
 | `after` | no | the topics to know first: names of this roadmap, each once |
 
 The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
-in the problems of any pack. A topic with no problem is allowed.
+in the problems of any pack, each under its [main topic](#topics). A topic with no problem is
+allowed.
 
 `packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 18 topics and 21 edges.
 
@@ -723,7 +969,8 @@ in the problems of any pack. A topic with no problem is allowed.
 path; each `Diagnostic` has a `path` relative to the pack and a one-line `reason`. Within a case
 file, each argument and `expected` that does not match its type is a finding of its own, at the
 first place in that value where it goes wrong. An image that is missing, too large, of another type
-or outside the problem's directory is a finding of the Markdown file that names it:
+or outside the problem's directory is a finding of the Markdown file that names it, and so is a
+[visual](#visuals), with the step and the value that is wrong:
 
 ```
 pack.toml: name `example` differs from the pack's directory name `other`
@@ -732,6 +979,7 @@ problems/two-sum/problem.md: image `tree.png`: missing
 problems/two-sum/meta.toml: line 13, column 29: unknown type `integer` (expected int, float, bool, str, ListNode, TreeNode, CyclicListNode, RandomListNode, GraphNode, list[T] or TreeNode in <param>)
 problems/two-sum/tests/002.json: has 1 argument but the signature takes 2 (nums, target)
 problems/two-sum/tests/004.json: args[0] (`nums`, list[int]): at [1]: expected int, found a string
+wiki/two-pointers.md: visual `visuals/total.json`: step 3: lines has 12; the code has lines 1 to 9
 ```
 
 `pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
@@ -739,7 +987,8 @@ hints split and cases read in canonical form, the wiki pages, the sets and the r
 list of diagnostics.
 
 `pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
-the diagnostics of what it left out; it fails only when `pack.toml` is wrong or `problems/` cannot be
+the diagnostics of what it left out (a page whose visual is wrong stays, and says so where the visual
+would be); it fails only when `pack.toml` is wrong or `problems/` cannot be
 read, which leaves no pack.
 `pack::load_index(dir)` is the same, reading of each problem only `meta.toml`, `problem.md`,
 `hints.md` and `solution.md` (`INDEX_FILES`) and checking only those, not their images, so its time
@@ -759,10 +1008,11 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
 | `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
-| `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers` |
+| `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers`, `reading_order` |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
+| `Visual`, `Picture` and their parts, `read_visual`, `visual_references`, `replace_visuals`, `MAX_VISUAL_BYTES` | the [visuals](#visuals) of a page: one parsed and checked, those a page shows, and the page with words in their place |
 | `case_file_name`, `*_FILE`, `*_DIR` | file names |

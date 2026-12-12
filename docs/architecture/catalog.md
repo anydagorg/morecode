@@ -57,8 +57,8 @@ In both, hidden entries and plain files are ignored.
 there and each one's four index files. It reads again only the packs that are new or whose hash
 changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
-database whose index was dropped is filled again too. Each row's `hash` is of that problem's files
-as far as its pack's load reads them.
+database whose index was dropped is filled again too, and so is one an older version wrote with the
+topics sorted. Each row's `hash` is of that problem's files as far as its pack's load reads them.
 Nothing watches the disk: whoever changes a pack calls `reload`. Progress, history and stars are
 kept for a problem that disappears.
 
@@ -91,15 +91,35 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
   a `wiki:<slug>` link to no page (in a page, or in a problem's `problem.md`, `hints.md` or
   `solution.md`) stays in the Markdown as written. Both are diagnostics, and nothing else: the page
   and the problem are listed all the same.
-- **`Catalog::wiki(&store, text)`** is the index: each page's slug, pack, title and topics, ordered
-  by title ignoring case, then slug. `text` filters by the same rules as the problem search's `text`
-  ([below](#search)); a property test holds the two to the same answers.
+- **`Catalog::wiki(&store, text)`** is the index: each page's slug, pack, title, topics and, on an
+  [overview](content.md#wiki-pages), its topic in one line. `text` filters by the same rules as the
+  problem search's `text` ([below](#search)), over the page's topic and title together, so a topic's
+  name finds all its pages; a property test holds the two to the same answers.
+- **The index's order** is the order to read the pages in, and the same in the app, the API, the CLI
+  and MCP. It is worked out after every pack has loaded, so it does not matter which pack has what:
+  1. the pages about no topic;
+  2. the topics of the [roadmaps](#roadmaps), in the order the roadmaps are listed, a topic counting
+     in the first that has it. A roadmap's topics come in its file's order, but each after those it
+     builds on (`Roadmap::reading_order`), so Graphs is before Advanced Graphs whichever the file
+     lists first. This is one line through the graph, where `Catalog::roadmap` gives it by layer;
+  3. the topics in no roadmap, by name ignoring case. Without any roadmap that is all of them.
+
+  Within a topic, its overview, then the other pages that belong to it: pack by pack in load order, and in a pack by `order`, those without one after, then by
+  title ignoring case and slug. A pack's `order` so never moves a page in among another pack's.
+- **A topic has one overview**: the first pack's, then the first slug's. Another is a diagnostic and
+  is listed as an ordinary page without an `order`. A topic may have none (a pack made for 0.2.0).
 - **`Catalog::wiki_page(&store, slug)`** is one page: those, its Markdown, the problems it names
   with the user's progress (in the order written) and its backlinks, the other pages that link to
-  it. It reads the page's file at the time of the call, as `get` does a problem's; a page that no
-  longer loads is `CatalogError::UnloadablePage`. The problems and backlinks follow the last load.
+  it, and `previous` and `next`, its neighbours among the pages of the topic it belongs to (or
+  among those about no topic). It reads the page's file at the time of the call, as `get` does a problem's; a page that no
+  longer loads is `CatalogError::UnloadablePage`. Its `visuals` has each
+  [visual](content.md#visuals) the Markdown shows, by the path as written, or why it cannot be
+  shown: a wrong visual never takes the page away. The problems, the backlinks, the
+  neighbours and which page is the overview follow the last load.
 - **A problem's `wiki`** (in `ProblemDetail`) is the pages whose `topics` include one of the
-  problem's, named exactly, or whose `problems` name it.
+  problem's, named exactly, or whose `problems` name it: those that belong to its [main
+  topic](content.md#topics) first, starting with the overview, then those that explain it too, then
+  the others, each group in the index's order.
 
 ### Roadmaps
 
@@ -115,24 +135,29 @@ prints the same shape:
 - Each topic has a `layer`, the length of the longest path to it from a topic with no
   prerequisites, and a `position` in that layer, from 0, in the file's order. Topics come by layer,
   then position; `edges` are (prerequisite, topic) pairs.
-- A topic's problems are every loaded problem, of any pack, whose `topics` names it exactly, in
-  `Sort::Pack` order, with the user's status on each.
+- A topic's problems are every loaded problem, of any pack, whose [main topic](content.md#topics) (the
+  first of its `topics`) it is, named exactly, in `Sort::Pack` order, with the user's status on each.
+  A problem is therefore under one topic at most, and solving it moves one count. One whose main
+  topic is not in the roadmap is not on it, whatever its other topics.
 - It counts them: `total`, `solved`, `attempted` (submitted, not solved), and `total` and `solved`
   per difficulty. It is `done` when it has at least one problem and all are solved.
+
+The [topic filter](#search) is wider: it finds a problem under any of its topics, so it can list more
+than a topic counts here.
 
 Nothing is locked: a topic is open whatever its prerequisites.
 
 ### Search
 
 `Catalog::search(&store, &SearchQuery)` returns `ProblemSummary`s: slug, pack, title, difficulty,
-topics, status, starred and the best submission's runtime. A problem is listed when it passes every
-filter; an empty set or `None` filters nothing.
+topics (in the pack's order, the main one first), status, starred and the best submission's runtime.
+A problem is listed when it passes every filter; an empty set or `None` filters nothing.
 
 | Filter | Passes when |
 |---|---|
 | `text` | the title contains it, ignoring case; or the slug does; or every word of it starts a word of the title, ignoring case and accents (FTS5). Surrounding white space is ignored |
 | `difficulties` | the problem has any of them |
-| `topics` | the problem has at least one of them, named exactly |
+| `topics` | the problem has at least one of them, its main topic or another, named exactly |
 | `statuses` | its status is any of them; `Todo` is "not started", including problems with no progress row |
 | `starred` | `Some(true)`: starred; `Some(false)`: not starred |
 | `set` | the problem is in the [set](#sets) of that id; a set with no problem lists nothing, and an unknown id is `CatalogError::UnknownSet` |
@@ -197,6 +222,6 @@ bundled one with something wrong that the [index load](#what-loads) does not rea
 `create_problem(user_packs, &NewProblem)` writes a small valid problem (add up a list) to
 `<data dir>/packs/local/problems/<slug>/`, creating the `local` pack if needed, for the user to edit.
 The files are written aside under a hidden name and renamed into place, so a failure leaves nothing.
-It refuses a slug over 80 characters or that is not a slug, an empty title or topic, and a directory
-that exists; whether another pack has the slug is the caller's check (`Catalog::contains`), as is
-the `reload` that lists it.
+It refuses a slug over 80 characters or that is not a slug, an empty title or topic, a repeated
+topic, and a directory that exists; whether another pack has the slug is the caller's check
+(`Catalog::contains`), as is the `reload` that lists it.

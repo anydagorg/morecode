@@ -1,6 +1,6 @@
 title = "Top K Frequent Elements"
 difficulty = "Medium"
-topics = ["Arrays & Hashing"]
+topics = ["Arrays & Hashing", "Heap / Priority Queue"]
 video = "https://www.youtube.com/watch?v=YPTqKIgVk-k"
 
 [signature]

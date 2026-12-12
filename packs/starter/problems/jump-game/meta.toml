@@ -1,6 +1,6 @@
 title = "Jump Game"
 difficulty = "Medium"
-topics = ["Greedy"]
+topics = ["Greedy", "1-D Dynamic Programming"]
 
 [signature]
 method = "canJump"

@@ -1,6 +1,6 @@
 import { List, ListPlus, Search, Star } from "lucide-react";
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { SandboxNotice } from "../shell/SandboxNotice";
@@ -19,7 +19,8 @@ import {
 } from "./problems/filters";
 import { ListNameForm } from "./problems/ListNameForm";
 import { ListsPopover } from "./problems/ListsPopover";
-import { ProblemTable, type TableHandle, workspacePath } from "./problems/ProblemTable";
+import { listScroll, rememberList } from "./problems/listView";
+import { ProblemTable, type TableHandle } from "./problems/ProblemTable";
 import { SetHeader } from "./problems/SetHeader";
 import {
   createList,
@@ -99,6 +100,21 @@ function ProblemList({
   const [sets, setSets] = useState(listed);
   const picked = useSet(api, filters.set);
   const { set, move, reload } = picked;
+
+  // The list as it was left, so the Problems tab and Back return to it.
+  const { pathname, search: params } = useLocation();
+  const [restoreScroll] = useState(() => listScroll(pathname, params));
+  const at = useRef(restoreScroll);
+  const remember = useCallback(
+    (scrollTop: number) => {
+      at.current = scrollTop;
+      rememberList({ pathname, search: params, scrollTop });
+    },
+    [pathname, params],
+  );
+  useLayoutEffect(() => {
+    rememberList({ pathname, search: params, scrollTop: at.current });
+  }, [pathname, params]);
   const [naming, setNaming] = useState(false);
   const newList = useRef<HTMLButtonElement>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -320,6 +336,8 @@ function ProblemList({
             ref={table}
             problems={found}
             scrollKey={filters}
+            restoreScroll={restoreScroll}
+            onScrollTop={remember}
             onStar={toggle}
             onLists={openLists}
             sections={sections}
@@ -416,7 +434,6 @@ function useListKeys(
   table: React.RefObject<TableHandle | null>,
   found: readonly Problem[],
 ) {
-  const navigate = useNavigate();
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.isComposing) return;
@@ -435,7 +452,7 @@ function useListKeys(
         searchBox.current?.select();
       } else if (event.key === "Enter" && inSearch) {
         const first = found[0];
-        if (first) void navigate(workspacePath(first.slug));
+        if (first) table.current?.openRow(first.slug);
       } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         const focused = target.closest<HTMLElement>("[data-position]")?.dataset.position;
         const from = focused === undefined ? -1 : Number(focused);
@@ -447,5 +464,5 @@ function useListKeys(
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [searchBox, table, found, navigate]);
+  }, [searchBox, table, found]);
 }

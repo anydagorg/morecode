@@ -1,0 +1,6 @@
+{
+  "caption": "Looking for `c.t`, where the dot is any letter. The dot goes down to every letter under `c`, in blue. After it only a `t` will do: two words, in green. No search starts again from the root.",
+  "columns": [
+    {"pictures": [{"kind": "graph", "nodes": [{"id": "root", "text": "•", "x": 1.5, "y": 0}, {"id": "c", "text": "c", "x": 1.5, "y": 1}, {"id": "ca", "text": "a", "x": 0.5, "y": 2}, {"id": "co", "text": "o", "x": 2, "y": 2}, {"id": "cu", "text": "u", "x": 3, "y": 2}, {"id": "cat", "text": "t", "x": 0, "y": 3}, {"id": "cab", "text": "b", "x": 1, "y": 3}, {"id": "cot", "text": "t", "x": 2, "y": 3}, {"id": "cup", "text": "p", "x": 3, "y": 3}], "edges": [{"from": "root", "to": "c"}, {"from": "c", "to": "ca"}, {"from": "c", "to": "co"}, {"from": "c", "to": "cu"}, {"from": "ca", "to": "cat"}, {"from": "ca", "to": "cab"}, {"from": "co", "to": "cot"}, {"from": "cu", "to": "cup"}], "marks": {"c": "open", "c-ca": "open", "c-co": "open", "c-cu": "open", "ca": "open", "ca-cat": "done", "cat": "done", "co": "open", "co-cot": "done", "cot": "done", "cu": "open", "root-c": "open"}}]}
+  ]
+}

@@ -1,6 +1,6 @@
 title = "Sort Colors"
 difficulty = "Medium"
-topics = ["Arrays & Hashing"]
+topics = ["Arrays & Hashing", "Two Pointers"]
 
 [signature]
 method = "sortColors"

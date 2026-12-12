@@ -1,6 +1,6 @@
 title = "Word Ladder"
 difficulty = "Hard"
-topics = ["Graphs"]
+topics = ["Graphs", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=h9iTnkgv05E"
 
 [signature]

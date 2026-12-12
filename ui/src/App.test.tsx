@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, type RouteObject } from "react-router";
 import { expect, test, vi } from "vitest";
 import { App } from "./App";
@@ -28,20 +28,43 @@ test("opens on Problems, under the top bar", () => {
   expect(current.textContent).toBe("Problems");
 });
 
-test("navigates between the screens", () => {
+test("navigates between the screens, and has no Workspace tab", () => {
   const { router } = open();
-  for (const name of ["Roadmap", "Workspace", "Settings", "Problems"]) {
+  const nav = screen.getByRole("navigation", { name: "Main" });
+  expect(
+    within(nav)
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Problems", "Roadmap", "Wiki", "Settings"]);
+  expect(screen.queryByRole("link", { name: "Workspace" })).toBeNull();
+  for (const name of ["Roadmap", "Wiki", "Settings", "Problems"]) {
     fireEvent.click(screen.getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
     expect(heading()).toBe(name);
   }
 });
 
-test("takes a problem's slug into the workspace, and says so for an unknown screen", async () => {
-  const { router } = open("/workspace/two-sum");
+test("a problem opens under Problems, and says so for an unknown screen", async () => {
+  const { router } = open("/problems/two-sum");
   expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
+  const current = screen.getByRole("link", { current: "page" });
+  expect(current.textContent).toBe("Problems");
   await act(() => router.navigate("/nowhere"));
   expect(heading()).toBe("No such screen");
+});
+
+test("an old workspace address opens the problem", async () => {
+  const { router } = open("/workspace/two-sum");
+  expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/problems/two-sum");
+  expect(router.state.historyAction).toBe("REPLACE");
+});
+
+test("the old workspace address without a problem opens the list", async () => {
+  const { router } = open("/workspace");
+  await screen.findByRole("table");
+  expect(router.state.location.pathname).toBe("/problems");
+  expect(router.state.historyAction).toBe("REPLACE");
 });
 
 test("shows the theme saved in the mock server's settings", async () => {

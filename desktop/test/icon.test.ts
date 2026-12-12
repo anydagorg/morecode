@@ -24,6 +24,11 @@ describe("the application icon", () => {
     }
   });
 
+  it("is the README's logo", () => {
+    const svg = (path: string) => readFileSync(join(desktop, path), "utf8");
+    expect(svg("../docs/assets/logo.svg")).toBe(svg("build/icon.svg"));
+  });
+
   it("is the window's icon: the 512 px PNG in a checkout, icon.png in a package", () => {
     const checkout = windowIcon({ packaged: false, resources: "/r", app: desktop });
     expect(checkout).toBe(join(desktop, "build/icons/512x512.png"));

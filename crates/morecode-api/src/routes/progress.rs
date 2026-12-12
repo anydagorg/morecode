@@ -28,7 +28,6 @@ pub(crate) struct ProblemProgress {
     /// When it was first solved, in milliseconds since the Unix epoch.
     #[schema(required = true)]
     solved_at: Option<i64>,
-    time_spent_seconds: u64,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -73,7 +72,6 @@ pub(crate) async fn overview(State(state): State<AppState>) -> Result<Json<Progr
                         best_submission: done.as_ref().and_then(|p| p.best_submission),
                         best_runtime_ns: problem.best_runtime_ns,
                         solved_at: done.as_ref().and_then(|p| p.solved_at),
-                        time_spent_seconds: done.map_or(0, |p| p.time_spent_ms / 1_000),
                     }
                 })
                 .collect();

@@ -1,6 +1,6 @@
 title = "Longest Increasing Path in a Matrix"
 difficulty = "Hard"
-topics = ["2-D Dynamic Programming"]
+topics = ["2-D Dynamic Programming", "Graphs"]
 video = "https://www.youtube.com/watch?v=wCc_nd-GiEc"
 
 [signature]

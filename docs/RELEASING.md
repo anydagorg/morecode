@@ -27,6 +27,8 @@ desktop`, into `desktop/out/`):
 - [ ] For 0.2.0, the install block of the notes tells 0.1.x users to install it by hand once, as
       0.1.x has no updater (the template says so; read it on the draft's page after the tag).
 - [ ] The README's "Install" section still matches the packages (names, commands, the FUSE fallback).
+- [ ] The README's screenshots still look like the app (`npm run screenshots --prefix desktop` takes
+      them again).
 
 ## The steps
 

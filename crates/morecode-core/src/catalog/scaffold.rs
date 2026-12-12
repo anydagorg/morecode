@@ -22,6 +22,7 @@ pub struct NewProblem {
     /// `None`: made from the slug (`two-sum` gives `Two Sum`).
     pub title: Option<String>,
     pub difficulty: Difficulty,
+    /// The main topic first.
     pub topics: Vec<String>,
 }
 
@@ -34,7 +35,7 @@ pub enum CreateError {
     )]
     BadSlug(String),
 
-    /// The title or a topic is empty; every reason.
+    /// The title or a topic is empty, or a topic is repeated; every reason.
     #[error("invalid problem: {}", .0.join("; "))]
     Invalid(Vec<String>),
 
@@ -203,7 +204,7 @@ mod tests {
     }
 
     #[test]
-    fn a_bad_slug_an_empty_title_and_a_taken_directory_write_nothing() {
+    fn a_bad_slug_an_empty_title_a_repeated_topic_and_a_taken_directory_write_nothing() {
         let tmp = TempDir::new().unwrap();
         for slug in ["../up", "Two Sum", "", &"a".repeat(81)] {
             assert!(matches!(
@@ -218,6 +219,14 @@ mod tests {
         assert!(matches!(
             create_problem(tmp.path(), &blank),
             Err(CreateError::Invalid(_))
+        ));
+        let twice = NewProblem {
+            topics: vec!["Math".to_owned(), "Math".to_owned()],
+            ..new("twice")
+        };
+        assert!(matches!(
+            create_problem(tmp.path(), &twice),
+            Err(CreateError::Invalid(reasons)) if reasons == ["topic `Math` is listed twice"]
         ));
         assert!(!tmp.path().join(LOCAL_PACK).exists());
 

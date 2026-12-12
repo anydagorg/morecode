@@ -1,6 +1,6 @@
 title = "Set Matrix Zeroes"
 difficulty = "Medium"
-topics = ["Math & Geometry"]
+topics = ["Math & Geometry", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=T41rL0L3Pnw"
 
 [signature]

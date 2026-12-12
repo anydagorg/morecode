@@ -1,0 +1,6 @@
+{
+  "caption": "47 × 36 = 1692. Each digit times each digit, in the column where their places add up. Then, from the ones on, keep the last digit of a column's sum and carry the rest: 42 leaves 2 and carries 4.",
+  "columns": [
+    {"pictures": [{"kind": "table", "rows": ["7×6", "4×6", "7×3", "4×3", "sum"], "cols": ["1000", "100", "10", "1"], "cells": [[null, null, null, "42"], [null, null, "24", null], [null, null, "21", null], [null, "12", null, null], ["1", "6", "9", "2"]], "marks": {"0,3": "open", "1,2": "open", "2,2": "open", "3,1": "open", "4,0": "done", "4,1": "done", "4,2": "done", "4,3": "done"}}]}
+  ]
+}

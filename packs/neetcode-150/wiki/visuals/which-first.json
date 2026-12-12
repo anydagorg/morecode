@@ -1,0 +1,8 @@
+{
+  "caption": "Keep as many meetings as you can. In green, what each order keeps. The one that starts first may last all day, and the shortest may stand in the way of two. The one that ends first leaves the most time.",
+  "columns": [
+    {"title": "Earliest start first: 1", "pictures": [{"kind": "table", "rows": ["1-9", "2-5", "4-6", "5-8"], "cols": ["1", "2", "3", "4", "5", "6", "7", "8"], "cells": [["•", "•", "•", "•", "•", "•", "•", "•"], [null, "•", "•", "•", null, null, null, null], [null, null, null, "•", "•", null, null, null], [null, null, null, null, "•", "•", "•", null]], "marks": {"0,0": "done", "0,1": "done", "0,2": "done", "0,3": "done", "0,4": "done", "0,5": "done", "0,6": "done", "0,7": "done"}}]},
+    {"title": "Shortest first: 1", "pictures": [{"kind": "table", "rows": ["1-9", "2-5", "4-6", "5-8"], "cols": ["1", "2", "3", "4", "5", "6", "7", "8"], "cells": [["•", "•", "•", "•", "•", "•", "•", "•"], [null, "•", "•", "•", null, null, null, null], [null, null, null, "•", "•", null, null, null], [null, null, null, null, "•", "•", "•", null]], "marks": {"2,3": "done", "2,4": "done"}}]},
+    {"title": "Earliest end first: 2", "pictures": [{"kind": "table", "rows": ["1-9", "2-5", "4-6", "5-8"], "cols": ["1", "2", "3", "4", "5", "6", "7", "8"], "cells": [["•", "•", "•", "•", "•", "•", "•", "•"], [null, "•", "•", "•", null, null, null, null], [null, null, null, "•", "•", null, null, null], [null, null, null, null, "•", "•", "•", null]], "marks": {"1,1": "done", "1,2": "done", "1,3": "done", "3,4": "done", "3,5": "done", "3,6": "done"}}]}
+  ]
+}

@@ -1,0 +1,8 @@
+{
+  "caption": "In a quarter turn the first row, in blue, becomes the last column. And 4072 is 4 thousands, no hundreds, 7 tens and 2 ones.",
+  "columns": [
+    {"title": "A matrix", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]], "marks": {"0,0": "open", "0,1": "open", "0,2": "open"}}]},
+    {"title": "The same, turned", "pictures": [{"kind": "table", "rows": ["0", "1", "2"], "cols": ["0", "1", "2"], "cells": [["g", "d", "a"], ["h", "e", "b"], ["i", "f", "c"]], "marks": {"0,2": "open", "1,2": "open", "2,2": "open"}}]},
+    {"title": "A number", "pictures": [{"kind": "row", "cells": ["4", "0", "7", "2"], "names": ["1000", "100", "10", "1"], "top": "digit", "below": "worth"}]}
+  ]
+}

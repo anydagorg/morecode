@@ -1,0 +1,77 @@
++++
+title = "Grids and flood fill"
+topics = ["Graphs"]
+order = 1
+problems = [
+  "number-of-islands",
+  "clone-graph",
+  "max-area-of-island",
+  "surrounded-regions",
+  "pacific-atlantic-water-flow",
+]
++++
+
+Start on one square and spread to every neighbour of the same kind, until there is nothing new. What
+you have then is the whole area, and no square was counted twice.
+
+![Measuring the two islands of a grid](visuals/flood-fill.json)
+
+The walk through the grid and the flood share one set of seen squares. So an island starts a flood
+only once, at the first square of it that you meet.
+
+## Use it when
+
+- You count areas, or need the size of one.
+- You ask what can be reached from somewhere, in a grid or in any other graph.
+- You have to visit a whole graph once, for instance to copy it. Use a dictionary from each node to
+  its copy in place of the set.
+
+This says whether you can get there, not how fast. For the shortest way, see
+[Fewest steps](wiki:fewest-steps).
+
+## Start from the other end
+
+"Is this area enclosed?" is hard to ask of each area, and easy to ask of the edge. Begin where the
+answer is known.
+
+![A flood from the edge of a board shows which areas are enclosed](visuals/from-the-edge.json)
+
+It works for water that runs down to the sea as well: start at the sea and go **up**.
+
+## Template
+
+```python
+def sides(grid: list[list], r: int, c: int):
+    """The squares above, below, to the left and to the right."""
+    for nr, nc in ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1)):
+        if 0 <= nr < len(grid) and 0 <= nc < len(grid[0]):
+            yield nr, nc
+
+
+def flood(starts, neighbours) -> set:
+    """Everything that can be reached from `starts`."""
+    seen = set(starts)
+    waiting = list(seen)
+    while waiting:
+        for other in neighbours(waiting.pop()):
+            if other not in seen:
+                seen.add(other)  # now, not when it is taken
+                waiting.append(other)
+    return seen
+```
+
+`neighbours` is the rule of your problem: the sides that are land, the sides that are not lower, or
+the nodes in a list. With several starts, the result is all that any of them reaches.
+
+## Cost
+
+**O(rows × columns) time and space**: each square is added once, and looked at from at most four
+sides.
+
+## Common mistakes
+
+- Marking a square when it is taken out, not when it is put in. Two neighbours may both add it.
+- A negative index. `grid[-1]` is no error in Python: it is the last row.
+- Recursion on a large grid. An island of 300 × 300 squares can be 90,000 calls deep, far more than
+  Python allows. A list of waiting squares has no such limit.
+- Joining squares that only touch at a corner, when the problem counts four sides.

@@ -1,6 +1,6 @@
 title = "Hand of Straights"
 difficulty = "Medium"
-topics = ["Greedy"]
+topics = ["Greedy", "Heap / Priority Queue", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=amnrMCVd2YI"
 
 [signature]

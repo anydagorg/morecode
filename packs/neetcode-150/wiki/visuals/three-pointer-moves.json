@@ -1,0 +1,8 @@
+{
+  "caption": "From both ends, the pointers close in. Read and write start together, and the reader runs ahead. In the third, one place, in blue, is held while two pointers close in on the rest.",
+  "columns": [
+    {"title": "From both ends", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 0, "right": 5}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 1, "right": 5}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 1, "right": 4}}]},
+    {"title": "Read and write", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"write": 1, "read": 1}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"write": 1, "read": 3}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"write": 2, "read": 4}}]},
+    {"title": "Fix one, move two", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 1, "right": 5}, "marks": {"0": "open"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 2, "right": 5}, "marks": {"0": "open"}}, {"kind": "array", "cells": ["", "", "", "", "", ""], "pointers": {"left": 2, "right": 5}, "marks": {"1": "open"}}]}
+  ]
+}

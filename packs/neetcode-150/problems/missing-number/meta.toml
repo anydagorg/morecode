@@ -1,6 +1,6 @@
 title = "Missing Number"
 difficulty = "Easy"
-topics = ["Bit Manipulation"]
+topics = ["Bit Manipulation", "Math & Geometry", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=WnPLSRLSANE"
 
 [signature]

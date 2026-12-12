@@ -325,6 +325,7 @@ impl Client {
         judging: Judging,
         slug: &str,
         code: &str,
+        elapsed_seconds: Option<u64>,
         queued: impl FnOnce(&Value),
         mut each: impl FnMut(&Value),
     ) -> Result<Judged, Error> {
@@ -332,7 +333,11 @@ impl Client {
             Judging::Run => path(&["runs"]),
             Judging::Submit => path(&["submissions"]),
         };
-        let answer = self.post(&route, &json!({"slug": slug, "code": code}))?;
+        let mut body = json!({"slug": slug, "code": code});
+        if let Some(seconds) = elapsed_seconds {
+            body["elapsed_seconds"] = json!(seconds);
+        }
+        let answer = self.post(&route, &body)?;
         let id = answer["id"]
             .as_u64()
             .ok_or_else(|| Error::Unexpected(format!("a run with no id: {answer}")))?;

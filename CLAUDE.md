@@ -32,11 +32,12 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 
 | Command | What it does |
 |---|---|
-| `scripts/checks.sh` | The fast tier, the pre-push check and CI's `CI passed`: rustfmt, clippy, Rust tests, the fetch script's tests, the starter pack's references against their cases, Biome, the colour check, `tsc`, Vitest |
+| `scripts/checks.sh` | The fast tier, the pre-push check and CI's `CI passed`: rustfmt, clippy, Rust tests, the fetch script's tests, the starter pack's references against their cases, the wiki's visuals against their sources, Biome, the colour check, `tsc`, Vitest |
 | `scripts/fetch-runtime.sh` | Downloads the pinned Python 3.12 and ruff (`runtime.lock`) into `runtime/` and precompiles the stdlib; run it once in a new clone or worktree |
 | `runtime/python/bin/python3 scripts/import-openleetcode.py --all` | Re-imports the starter pack's cases from the pinned openleetcode commit (needs the network; development only) |
 | `runtime/python/bin/python3 -I -B scripts/content/scaffold.py <pack> <slug>…` | Writes a new problem's mechanical files and stages its upstream material in `.cache/content/` (needs the network once; development only) |
 | `runtime/python/bin/python3 -I -B scripts/content/build_cases.py <pack> [slug…]` | Builds a problem's cases from its recipe in `content/<pack>/`, cross-checked against upstream solutions (see `docs/architecture/content.md`, "Building packs") |
+| `runtime/python/bin/python3 -I -B scripts/content/build_visuals.py <pack> [name…]` | Records the animations and drawings of a pack's wiki from `content/<pack>/wiki/` (see `docs/architecture/content.md`, "Visuals"); `--check` says which are stale |
 | `scripts/install-hooks.sh` | Installs the git pre-push hook that runs `scripts/checks.sh` |
 | `scripts/secrets.sh` | gitleaks over the history of the checked-out commit (needs `gitleaks` on `PATH`) |
 | `scripts/cut-release.sh X.Y.Z prepare\|branch\|tag` | The maintainer's release steps; read [`docs/RELEASING.md`](docs/RELEASING.md) first |
@@ -61,6 +62,9 @@ the scripts. Others are added by the issues that create them and listed here as 
   them, with its data in `.dev-home/`.
 - `npm run smoke --prefix desktop`: drive the built app headless against the real server (start-up
   time, reconnecting, who stops the server). Run it after changing `desktop/`.
+- `npm run screenshots --prefix desktop`: take the README's pictures (`docs/assets/`) again, from the
+  built UI and release binary, on demo data of its own. Run it when a screen in them changes, and
+  look at every picture; needs ImageMagick and Chrome.
 - `scripts/e2e.sh`: the wave 1 script of `docs/plan.md` end to end, offline: builds the UI, a release
   binary and the shell, then drives the app (steps 1 to 9, with the CLI and an MCP client) and a
   browser (step 10). CI's `e2e` job; `--no-build` tests what is built, and `--appimage <file>` runs

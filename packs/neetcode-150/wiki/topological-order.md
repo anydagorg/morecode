@@ -1,0 +1,67 @@
++++
+title = "Topological order"
+topics = ["Graphs", "Advanced Graphs"]
+order = 3
+problems = ["course-schedule", "course-schedule-ii", "alien-dictionary"]
++++
+
+Some things must come before others. Count for each how many it still waits for. Take one that waits
+for nothing, cross it off for those behind it, and go on.
+
+![Putting six tasks in an order that respects all arrows](visuals/what-comes-first.json)
+
+Something that waits for nothing can be taken at once: nothing that is left has to come before it.
+So there is never a wrong choice among those that are ready, and often more than one right order.
+
+## Use it when
+
+- The words are "before", "after", "needs", "depends on".
+- You must say whether a plan is possible at all. It is not when some things wait for each other in a
+  circle.
+- The order itself is hidden and has to be worked out from examples.
+
+It needs edges with a direction. For loops in a graph without directions, see
+[Union-find](wiki:union-find).
+
+## Template
+
+```python
+def in_order(nodes, edges) -> list:
+    """The nodes, each behind all that must come before it. Empty if there is a circle."""
+    after = {node: [] for node in nodes}
+    waits = {node: 0 for node in nodes}
+    for first, then in edges:
+        after[first].append(then)
+        waits[then] += 1
+    order = [node for node in after if waits[node] == 0]
+    for node in order:  # the list grows while we go through it
+        for then in after[node]:
+            waits[then] -= 1
+            if waits[then] == 0:
+                order.append(then)
+    return order if len(order) == len(after) else []
+```
+
+The last line finds the circle. Those in one always wait for each other, so none of them is ever
+added, and the order is too short.
+
+## When the order is hidden
+
+A list of words sorted by an unknown alphabet tells you about pairs of letters. Compare each word
+with the next one. Only the **first** place where they differ says something: there, the letter of
+the first word comes before that of the second. Each pair is an edge, and the order of the letters is
+the alphabet.
+
+If there is no such place, the shorter word has to come first. When it does not, the list is wrong.
+
+## Cost
+
+**O(V + E) time and space**: each node is taken once, and each edge is crossed off once.
+
+## Common mistakes
+
+- Turning the pairs round. In *Course Schedule*, `[a, b]` means that `b` comes first.
+- Forgetting nodes without edges. They belong in the order too.
+- Looking for a circle with one set of seen nodes. Two ways to the same node are no circle: in the
+  animation, `f` is reached by `d` and by `e`.
+- Going on after the order has come out too short. Test for the circle first.

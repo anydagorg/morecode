@@ -229,13 +229,203 @@
   color: var(--mc-color-dangerText);
 }
 
-.mc-ws-timer {
+.mc-timer {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  color: var(--mc-color-slate);
+  height: var(--mc-ui-control-md);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
   font-family: var(--mc-font-mono);
   font-variant-numeric: tabular-nums;
+}
+
+.mc-timer-running {
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+}
+
+.mc-timer-zero {
+  border-color: var(--mc-color-warning);
+  background: var(--mc-color-warningSoft);
+}
+
+.mc-timer-accepted {
+  border-color: var(--mc-color-successBorder);
+  background: var(--mc-color-successSoft);
+}
+
+.mc-timer-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  min-width: 26px;
+  padding: 0 5px;
+  border: 0;
+  background: none;
+  color: var(--mc-color-slate);
+  cursor: pointer;
+}
+
+.mc-timer-button:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-timer-play {
+  border-radius: var(--mc-ui-radius-control) 0 0 var(--mc-ui-radius-control);
+}
+
+.mc-timer-button:last-of-type {
+  border-radius: 0 var(--mc-ui-radius-control) var(--mc-ui-radius-control) 0;
+}
+
+.mc-timer .mc-timer-button .lucide {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-timer-time {
+  min-width: 52px;
+  padding: 0 6px;
+  color: var(--mc-color-ink);
+  text-align: center;
+}
+
+.mc-timer-running .mc-timer-time {
+  color: var(--mc-color-accent);
+}
+
+.mc-timer-zero .mc-timer-time {
+  color: var(--mc-color-warningText);
+}
+
+.mc-timer-accepted .mc-timer-time {
+  color: var(--mc-color-successText);
+}
+
+.mc-timer-running .mc-timer-button,
+.mc-timer-zero .mc-timer-button,
+.mc-timer-accepted .mc-timer-button {
+  color: inherit;
+}
+
+.mc-timer-popup {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: var(--mc-ui-layer-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-2);
+  width: 270px;
+  max-width: calc(100vw - 16px);
+  padding: var(--mc-ui-space-3);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-card);
+  box-shadow: var(--mc-ui-elevation-overlay);
+  color: var(--mc-color-ink);
+  font-family: var(--mc-font-sans);
+  text-align: left;
+}
+
+.mc-timer-popup p {
+  margin: 0;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+}
+
+.mc-timer-modes {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-paper100);
+}
+
+.mc-timer-popup .mc-timer-modes button,
+.mc-timer-popup .mc-timer-presets button {
+  min-height: var(--mc-ui-control-sm);
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-slate);
+  cursor: pointer;
+}
+
+.mc-timer-modes button[aria-pressed="true"],
+.mc-timer-presets button[aria-pressed="true"] {
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font-weight: 500;
+}
+
+.mc-timer-presets {
+  display: flex;
+  gap: var(--mc-ui-space-1);
+}
+
+.mc-timer-popup .mc-timer-presets button {
+  flex: 1;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  font-family: var(--mc-font-mono);
+}
+
+.mc-timer-presets button[aria-pressed="true"] {
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
+}
+
+.mc-timer-minutes {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-timer-minutes input {
+  width: 64px;
+  height: var(--mc-ui-control-sm);
+  padding: 0 6px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font-family: var(--mc-font-mono);
+}
+
+.mc-timer-start {
+  justify-content: center;
+  width: 100%;
+}
+
+.mc-timer-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  padding: 6px 10px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-warning);
+  background: var(--mc-color-warningSoft);
+  color: var(--mc-color-warningText);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-timer-notice .lucide[aria-hidden="true"] {
+  width: 15px;
+  height: 15px;
+}
+
+.mc-timer-notice .mc-button {
+  min-height: var(--mc-ui-control-sm);
+  border-color: var(--mc-color-warning);
+  color: var(--mc-color-warningText);
 }
 
 .mc-ws-error {

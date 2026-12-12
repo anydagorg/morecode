@@ -7,6 +7,8 @@ COPY ui/package.json ui/package-lock.json ui/
 RUN npm ci --prefix ui
 COPY ui ui
 COPY themes themes
+# The mock API's visuals, which the type check reads.
+COPY crates/morecode-judge/tests/fixtures/example/wiki/visuals crates/morecode-judge/tests/fixtures/example/wiki/visuals
 RUN npm run build --prefix ui
 
 FROM rust:1.100.1-trixie AS build

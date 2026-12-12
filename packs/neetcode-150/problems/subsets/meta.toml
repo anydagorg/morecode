@@ -1,6 +1,6 @@
 title = "Subsets"
 difficulty = "Medium"
-topics = ["Backtracking"]
+topics = ["Backtracking", "Bit Manipulation"]
 video = "https://www.youtube.com/watch?v=REOH22Xwdkk"
 
 [signature]

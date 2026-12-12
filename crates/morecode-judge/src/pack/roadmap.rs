@@ -1,6 +1,6 @@
 //! `roadmaps/<id>.toml`: a graph of topics, each naming the topics that come before it.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fs;
 use std::io;
 use std::path::Path;
@@ -83,6 +83,22 @@ impl Roadmap {
             errors.push(format!("the topics form a cycle: {}", cycle.join(" → ")));
         }
         errors
+    }
+
+    /// The names of the topics in the order to read them one after the other: the file's, but with a
+    /// topic waiting until every one it comes after has been read.
+    pub fn reading_order(&self) -> Vec<&str> {
+        let mut left: Vec<&RoadmapTopic> = self.topics.iter().collect();
+        let mut read: BTreeSet<&str> = BTreeSet::new();
+        let mut order = Vec::with_capacity(left.len());
+        while !left.is_empty() {
+            let ready = |topic: &&RoadmapTopic| topic.after.iter().all(|n| read.contains(&**n));
+            // A valid roadmap has no cycle, so one is always ready.
+            let next = left.remove(left.iter().position(ready).unwrap_or(0));
+            read.insert(&next.name);
+            order.push(next.name.as_str());
+        }
+        order
     }
 
     /// Each topic's layer, in the order of `topics`: the length of the longest path to it from a
@@ -248,6 +264,18 @@ mod tests {
     }
 
     #[test]
+    fn a_topic_is_read_once_those_before_it_are_and_no_later() {
+        let map = roadmap(&[
+            ("a", &[]),
+            ("d", &["c"]),
+            ("b", &["a"]),
+            ("c", &["a"]),
+            ("e", &[]),
+        ]);
+        assert_eq!(map.reading_order(), ["a", "b", "c", "d", "e"]);
+    }
+
+    #[test]
     fn a_broken_roadmap_says_why() {
         let reasons = |topics: &[(&str, &[&str])]| roadmap(topics).errors();
         assert_eq!(
@@ -319,6 +347,20 @@ mod tests {
                 // No higher than it has to be: one above its highest prerequisite.
                 let highest = topic.after.iter().map(|b| layer_of(b) + 1).max();
                 prop_assert_eq!(layer, highest.unwrap_or(0));
+            }
+        }
+
+        /// Every topic once, after those it names, and the file's order where that allows it.
+        #[test]
+        fn the_reading_order_follows_the_prerequisites_then_the_file(map in acyclic()) {
+            let order = map.reading_order();
+            prop_assert_eq!(order.len(), map.topics.len());
+            for (at, name) in order.iter().enumerate() {
+                let ready = map.topics.iter().find(|topic| {
+                    !order[..at].contains(&topic.name.as_str())
+                        && topic.after.iter().all(|before| order[..at].contains(&before.as_str()))
+                });
+                prop_assert_eq!(Some(*name), ready.map(|topic| topic.name.as_str()));
             }
         }
 

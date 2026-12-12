@@ -1,6 +1,6 @@
 title = "LRU Cache"
 difficulty = "Medium"
-topics = ["Linked List"]
+topics = ["Linked List", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=7ABFKPK2hD4"
 
 [signature]

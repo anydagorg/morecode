@@ -1,6 +1,6 @@
 title = "Merge k Sorted Lists"
 difficulty = "Hard"
-topics = ["Linked List"]
+topics = ["Linked List", "Heap / Priority Queue"]
 video = "https://www.youtube.com/watch?v=q5a5OiGbT6Q"
 
 [signature]

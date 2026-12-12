@@ -1,6 +1,6 @@
 title = "3Sum"
 difficulty = "Medium"
-topics = ["Two Pointers"]
+topics = ["Two Pointers", "Arrays & Hashing"]
 
 [signature]
 method = "threeSum"

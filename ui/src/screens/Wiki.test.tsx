@@ -5,7 +5,7 @@ import { App } from "../App";
 import { createApi } from "../api/client";
 import { createMockApi, refuse } from "../api/mock";
 import { routes } from "../routes";
-import { byTopic } from "./wiki/WikiIndex";
+import { byTopic } from "./wiki/topics";
 
 const LONGEST = "Longest Substring Without Repeating Characters";
 
@@ -25,63 +25,177 @@ const key = (element: Element, name: string) =>
   act(async () => void fireEvent.keyDown(element, { key: name }));
 const heading = (name: string) => screen.findByRole("heading", { level: 1, name });
 const index = () => screen.getByRole("navigation", { name: "Wiki pages" });
+/** Waits for the home. Its heading is not enough: the screen has the same one while it loads. */
+const home = () => screen.findByRole("navigation", { name: "Wiki pages" });
 const article = () => within(screen.getByRole("article"));
 const searchBox = () =>
   screen.getByRole<HTMLInputElement>("searchbox", { name: "Search the wiki" });
 const listed = () => within(index()).getAllByRole("link");
 const titles = () => listed().map((link) => link.textContent);
 
-test("the top bar opens the list of pages, grouped by topic", async () => {
+const topics = () =>
+  within(index())
+    .getAllByRole("button")
+    .map((button) => button.textContent);
+const topic = (name: RegExp) => within(index()).getByRole("button", { name });
+const isOpen = (name: RegExp) => topic(name).getAttribute("aria-expanded") === "true";
+
+test("the top bar opens the home: every topic in the server's order, with its line and pages", async () => {
   const { at } = open("/problems");
   await click(screen.getByRole("link", { name: "Wiki" }));
   expect(at()).toBe("/wiki");
+  await home();
   expect(await heading("Wiki")).toBeTruthy();
-  expect(
-    within(index())
-      .getAllByRole("heading", { level: 2 })
-      .map((one) => one.textContent),
-  ).toEqual(["Arrays & Hashing", "Sliding Window", "Two Pointers"]);
-  expect(titles()).toEqual(["Hash map lookup", "Sliding window", "Two pointers"]);
+  expect(screen.getByText(/^6 pages in 3 topics and the basics, in the order/)).toBeTruthy();
+  const listed = screen
+    .getAllByRole("heading", { level: 2 })
+    .filter((one) => !index().contains(one))
+    .map((one) => {
+      const region = within(one.parentElement as HTMLElement);
+      return [
+        one.textContent,
+        region.queryByRole("paragraph")?.textContent,
+        region.getAllByRole("link").map((link) => link.textContent),
+      ];
+    });
+  expect(listed).toEqual([
+    ["Basics", "Read these once", ["Big-O at a glance"]],
+    // A pack of the old form: a page, but no overview.
+    ["Arrays & Hashing", undefined, ["Hash map lookup"]],
+    ["Two Pointers", "Both ends close in", ["Two Pointers"]],
+    [
+      "Sliding Window",
+      "A frame moves over a row",
+      ["Sliding Window", "Variable window", "Fixed window"],
+    ],
+  ]);
+
+  await click(screen.getByRole("link", { name: "Sliding Window" }));
+  expect(at()).toBe("/wiki/sliding-window");
+  expect(isOpen(/Sliding Window/)).toBe(true);
 });
 
-test("a page is listed under each of its topics, and one without a topic last", () => {
-  const page = (slug: string, topics: string[]) => ({ slug, pack: "p", title: slug, topics });
-  const groups = byTopic([page("a", []), page("b", ["Trees", "Graphs"]), page("c", ["Trees"])]);
-  expect(groups.map(([topic, pages]) => [topic, pages.map((one) => one.slug)])).toEqual([
-    ["Graphs", ["b"]],
-    ["Trees", ["b", "c"]],
-    ["Other", ["a"]],
+test("the list has one topic open at a time, and opening one goes to its overview", async () => {
+  const { at, router } = open("/wiki");
+  await home();
+  expect(topics()).toEqual([
+    "Basics1 page",
+    "Arrays & Hashing1 page",
+    "Two Pointers1 page",
+    "Sliding Window3 pages",
   ]);
+  for (const button of within(index()).getAllByRole("button")) {
+    expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
+  expect(within(index()).queryAllByRole("link")).toEqual([]);
+
+  await click(topic(/Sliding Window/));
+  expect(at()).toBe("/wiki/sliding-window");
+  expect(titles()).toEqual(["Overview", "Variable window", "Fixed window"]);
+  expect(within(index()).getByRole("link", { current: "page" }).textContent).toBe("Overview");
+
+  // Without an overview, its first page.
+  await click(topic(/Arrays/));
+  expect(at()).toBe("/wiki/hash-map-lookup");
+  expect(titles()).toEqual(["Hash map lookup"]);
+  // Again closes it, and the page stays.
+  await click(topic(/Arrays/));
+  expect(within(index()).queryAllByRole("link")).toEqual([]);
+  expect(at()).toBe("/wiki/hash-map-lookup");
+  await click(topic(/Arrays/));
+  expect(isOpen(/Arrays/)).toBe(true);
+
+  // A link from elsewhere opens the page's topic.
+  await act(() => router.navigate("/wiki/fixed-window"));
+  expect(titles()).toEqual(["Overview", "Variable window", "Fixed window"]);
+});
+
+test("a page is under the first topic it names, and the order is the server's", () => {
+  const page = (slug: string, topics: string[], overview: string | null = null) => ({
+    ...{ slug, pack: "p", title: slug, topics, overview },
+  });
+  const groups = byTopic([
+    page("a", []),
+    page("b", ["Trees", "Graphs"], "One root"),
+    page("d", ["Trees"]),
+    page("c", ["Graphs"]),
+  ]);
+  expect(groups.map(({ name, idea, pages }) => [name, idea, pages.map((p) => p.slug)])).toEqual([
+    ["Basics", "Read these once", ["a"]],
+    ["Trees", "One root", ["b", "d"]],
+    ["Graphs", null, ["c"]],
+  ]);
+});
+
+test("a page has its topic above the title, and the topic's pages before and after it", async () => {
+  const { at } = open("/wiki/variable-window");
+  await heading("Variable window");
+  expect(screen.getByRole("article").textContent).toMatch(/^Sliding WindowAll pagesVariable/);
+  const beside = () =>
+    within(article().getByRole("navigation", { name: "More in Sliding Window" }));
+  expect(
+    beside()
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["←Overview", "Fixed window→"]);
+  await click(beside().getByRole("link", { name: "Overview" }));
+  expect(at()).toBe("/wiki/sliding-window");
+  await heading("Sliding window");
+  expect(
+    beside()
+      .getAllByRole("link")
+      .map((link) => link.textContent),
+  ).toEqual(["Variable window→"]);
+
+  // Alone in its topic.
+  await click(topic(/Basics/));
+  await heading("Big-O at a glance");
+  expect(screen.getByRole("article").textContent).toMatch(/^BackBasics/);
+  expect(article().queryByRole("navigation")).toBeNull();
 });
 
 test("searches without asking the server again, and works from the keyboard", async () => {
   const { mock, at } = open("/wiki");
-  await heading("Wiki");
+  await home();
   await key(document.body, "/");
   expect(document.activeElement).toBe(searchBox());
 
   fireEvent.change(searchBox(), { target: { value: "wind" } });
-  expect(titles()).toEqual(["Sliding window"]);
+  // The topic's name counts too, and every topic with a match is open.
+  expect(titles()).toEqual(["Overview", "Variable window", "Fixed window"]);
+  fireEvent.change(searchBox(), { target: { value: "o" } });
+  expect(titles()).toEqual([
+    "Big-O at a glance",
+    "Hash map lookup",
+    "Overview",
+    "Overview",
+    "Variable window",
+    "Fixed window",
+  ]);
   fireEvent.change(searchBox(), { target: { value: "zzz" } });
   expect(index().textContent).toContain("No page matches.");
   fireEvent.change(searchBox(), { target: { value: "" } });
   expect(mock.requests.filter((request) => request.startsWith("GET /api/wiki"))).toHaveLength(1);
 
+  // Up and Down go through the topics and the pages shown.
   await key(searchBox(), "ArrowDown");
-  expect(document.activeElement).toBe(listed()[0]);
-  await key(listed()[0] as Element, "ArrowDown");
-  expect(document.activeElement).toBe(listed()[1]);
-  await key(listed()[1] as Element, "ArrowUp");
-  await key(listed()[0] as Element, "ArrowUp");
+  expect(document.activeElement).toBe(topic(/Basics/));
+  await key(topic(/Basics/), "ArrowDown");
+  expect(document.activeElement).toBe(topic(/Arrays/));
+  await key(topic(/Arrays/), "ArrowUp");
+  await key(topic(/Basics/), "ArrowUp");
   expect(document.activeElement).toBe(searchBox());
 
   fireEvent.change(searchBox(), { target: { value: "two" } });
+  await key(searchBox(), "ArrowDown");
+  await key(topic(/Two Pointers/), "ArrowDown");
+  expect(document.activeElement).toBe(listed()[0]);
   await key(searchBox(), "Enter");
   expect(at()).toBe("/wiki/two-pointers");
   expect(await heading("Two pointers")).toBeTruthy();
   // The search stays while pages are read, and the open one is marked.
   expect(searchBox().value).toBe("two");
-  expect(within(index()).getByRole("link", { current: "page" }).textContent).toBe("Two pointers");
+  expect(within(index()).getByRole("link", { current: "page" }).textContent).toBe("Overview");
 });
 
 test("shows a page with its image, its problems and the pages that link to it", async () => {
@@ -100,7 +214,18 @@ test("shows a page with its image, its problems and the pages that link to it", 
   ]);
 
   await click(problems.getByRole("link", { name: "Two Sum" }));
-  expect(at()).toBe("/workspace/two-sum");
+  expect(at()).toBe("/problems/two-sum");
+});
+
+test("the browser's Back returns to the page a problem was opened from", async () => {
+  const { router, at } = open("/wiki/two-pointers");
+  await heading("Two pointers");
+  const problems = within(article().getByRole("region", { name: "Problems" }));
+  await click(problems.getByRole("link", { name: "Two Sum" }));
+  expect(at()).toBe("/problems/two-sum");
+  await act(() => router.navigate(-1));
+  expect(await heading("Two pointers")).toBeTruthy();
+  expect(at()).toBe("/wiki/two-pointers");
 });
 
 test("a wiki link in a page opens the page at its section", async () => {
@@ -149,29 +274,67 @@ test("offers to try again when the list or a page fails", async () => {
   await waitFor(() => expect(document.body.textContent).toContain("Could not open the page"));
 });
 
-test("a problem lists its related pages, and one click opens one", async () => {
-  const { at } = open("/workspace/two-sum");
+test("a problem shows its main topic first, in its topics and in its related pages", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = ["Two Pointers", "Arrays & Hashing"];
+  }
+  open("/workspace/two-sum", mock);
+  const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
+  expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
+    "Two pointers",
+    "Hash map lookup",
+  ]);
+  const pills = Array.from(document.querySelectorAll(".mc-ws-pills .mc-pill"));
+  expect(pills.map((pill) => pill.textContent)).toEqual([
+    "Easy",
+    "Two Pointers",
+    "Arrays & Hashing",
+  ]);
+  // The main topic, `topics[0]`, is the one with the accent; the others keep the quiet pill.
+  expect(pills[1]?.classList).toContain("mc-pill-main");
+  expect(pills[2]?.classList).not.toContain("mc-pill-main");
+  for (const pill of pills.slice(1)) {
+    expect(pill.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  }
+});
+
+test("a problem with no topic has only its difficulty pill", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "two-sum") problem.topics = [];
+  }
+  open("/workspace/two-sum", mock);
+  await heading("Two Sum");
+  const pills = Array.from(document.querySelectorAll(".mc-ws-pills .mc-pill"));
+  expect(pills.map((pill) => pill.textContent)).toEqual(["Easy"]);
+});
+
+test("a problem lists its related pages, and one click opens one beside it", async () => {
+  const { at } = open("/problems/two-sum");
   const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
   expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Hash map lookup",
     "Two pointers",
   ]);
   await click(reading.getByRole("link", { name: "Two pointers" }));
+  expect(at()).toBe("/problems/two-sum");
+  const panel = within(await screen.findByRole("region", { name: "Wiki" }));
+  expect(await panel.findByRole("heading", { level: 1, name: "Two pointers" })).toBeTruthy();
+
+  await click(screen.getByRole("button", { name: "Open in Wiki" }));
   expect(at()).toBe("/wiki/two-pointers");
   expect(await heading("Two pointers")).toBeTruthy();
-
-  await click(screen.getByRole("button", { name: "Back" }));
-  expect(await heading("Two Sum")).toBeTruthy();
 });
 
 test("a problem without a page has no related reading", async () => {
-  open("/workspace/merge-k-sorted-lists");
+  open("/problems/merge-k-sorted-lists");
   await heading("Merge k Sorted Lists");
   expect(screen.queryByRole("navigation", { name: "Related reading" })).toBeNull();
 });
 
 test.each(["Question", "Hints", "Solution"])(
-  "a wiki link in the %s opens the page in the app",
+  "a wiki link in the %s opens the page beside the problem",
   async (tab) => {
     const mock = createMockApi();
     const { at, router } = open("/problems", mock);
@@ -189,11 +352,16 @@ test.each(["Question", "Hints", "Solution"])(
         solution: tab === "Solution" ? link : "",
       }),
     );
-    await act(() => router.navigate("/workspace/longest-substring"));
+    await act(() => router.navigate("/problems/longest-substring"));
     await heading(LONGEST);
     await click(screen.getByRole("tab", { name: tab }));
     if (tab === "Hints") await click(screen.getByText("Hint 1"));
     await click(within(screen.getByRole("tabpanel")).getByRole("link", { name: "the window" }));
+    expect(at()).toBe("/problems/longest-substring");
+    const panel = within(await screen.findByRole("region", { name: "Wiki" }));
+    expect(await panel.findByRole("heading", { level: 1, name: "Sliding window" })).toBeTruthy();
+
+    await click(screen.getByRole("button", { name: "Open in Wiki" }));
     expect(at()).toBe("/wiki/sliding-window");
     expect(await heading("Sliding window")).toBeTruthy();
   },

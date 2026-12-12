@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
 use crate::client::{self, Client, Judging, path};
+use crate::visuals::page_markdown;
 
 /// The name of every tool the server offers, from the same list it serves.
 pub fn tools() -> Vec<String> {
@@ -83,7 +84,9 @@ async fn call(
 /// run too.
 async fn judge(
     judging: Judging,
-    Solution { slug, code }: Solution,
+    slug: String,
+    code: String,
+    elapsed_seconds: Option<u64>,
     context: RequestContext<RoleServer>,
 ) -> CallToolResult {
     let (queued, id) = oneshot::channel();
@@ -91,7 +94,7 @@ async fn judge(
         let started = |answer: &Value| {
             let _ = queued.send(answer["id"].as_u64());
         };
-        client.judge(judging, &slug, &code, started, |_| {})
+        client.judge(judging, &slug, &code, elapsed_seconds, started, |_| {})
     }));
     let judged = tokio::select! {
         judged = &mut judged => judged,
@@ -156,7 +159,8 @@ struct Filters {
     /// Any of these.
     #[serde(default)]
     difficulty: Vec<Difficulty>,
-    /// Any of these topics, in any case, such as `Sliding Window`.
+    /// Any of these topics, in any case, such as `Sliding Window`, whether a problem's main topic or
+    /// another of its topics.
     #[serde(default)]
     topics: Vec<String>,
     /// Any of these. Unsolved is `["todo", "attempted"]`.
@@ -174,7 +178,7 @@ struct Filters {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct WikiFilter {
-    /// Words of the title, or part of the slug.
+    /// Words of the topic and the title, or part of the slug.
     text: Option<String>,
 }
 
@@ -225,18 +229,20 @@ struct Solution {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Code {
-    /// Python source.
+struct SubmitSolution {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// The whole Python file, as `run_code` takes it.
     code: String,
+    /// The workspace timer's elapsed seconds. Kept only when the submission is accepted.
+    elapsed_seconds: Option<u64>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Spent {
-    /// The problem, such as `two-sum`.
-    slug: String,
-    /// Seconds to add to the time already spent.
-    seconds: u64,
+struct Code {
+    /// Python source.
+    code: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -321,6 +327,7 @@ struct NewProblem {
     /// `easy` when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     difficulty: Option<Difficulty>,
+    /// The main topic first; each once.
     #[serde(default)]
     topics: Vec<String>,
 }
@@ -385,8 +392,8 @@ struct Server;
 impl Server {
     #[tool(
         description = "List, search and filter the practice problems. Each has its slug, title, \
-                       difficulty, topics, status (todo, attempted, solved), star and best \
-                       runtime. Every filter given must pass.",
+                       difficulty, topics (the main one first), status (todo, attempted, \
+                       solved), star and best runtime. Every filter given must pass.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_problems(&self, Parameters(filters): Parameters<Filters>) -> CallToolResult {
@@ -436,9 +443,11 @@ impl Server {
     }
 
     #[tool(
-        description = "List the wiki's pages of notes on patterns and topics: each has its slug, \
-                       title and the topics it explains. `get_problem` names a problem's pages \
-                       in `wiki`.",
+        description = "List the wiki's pages of notes on patterns and topics, in the order to \
+                       read them: topic by topic, each with its overview first. Each has its \
+                       slug, title and the topics it explains, the one it belongs to first; \
+                       `overview` is the topic in one line, null on any other page. \
+                       `get_problem` names a problem's pages in `wiki`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_wiki_pages(
@@ -454,16 +463,21 @@ impl Server {
 
     #[tool(
         description = "Read one wiki page: its Markdown, topics, the problems it walks through \
-                       with their status, and the pages that link to it. A `wiki:<slug>` link in \
-                       the Markdown is another page.",
+                       with their status, the pages that link to it, and the `previous` and \
+                       `next` page of its topic. A `wiki:<slug>` link in the Markdown is another \
+                       page. An animation or a drawing is given by its captions, in its place in \
+                       the Markdown.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_wiki_page(&self, Parameters(Page { slug }): Parameters<Page>) -> CallToolResult {
         call(move |client| {
             let mut page = client.get(&path(&["wiki", &slug]), &[])?;
+            let markdown = page_markdown(&page);
             if let Some(fields) = page.as_object_mut() {
-                // As of `get_problem`: base64 an agent cannot look at.
+                // As of `get_problem`: base64 an agent cannot look at, and drawings likewise.
                 fields.remove("images");
+                fields.remove("visuals");
+                fields.insert("markdown".to_owned(), markdown.into());
             }
             Ok(page)
         })
@@ -509,28 +523,14 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the time the user has spent on a problem, in seconds.",
+        description = "Read how long each accepted submission of a problem took, oldest first, \
+                       with the best one. Each has its `submission` id, `seconds` and \
+                       `created_at` (milliseconds since the Unix epoch); `best` is the smallest, \
+                       the earliest on a tie, and null when none carried a time.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_time_spent(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
-        call(move |client| client.get(&path(&["problems", &slug, "time"]), &[])).await
-    }
-
-    #[tool(
-        description = "Add seconds to the time spent on a problem; answers the new total.",
-        annotations(destructive_hint = false, open_world_hint = false)
-    )]
-    async fn add_time_spent(
-        &self,
-        Parameters(Spent { slug, seconds }): Parameters<Spent>,
-    ) -> CallToolResult {
-        call(move |client| {
-            client.post(
-                &path(&["problems", &slug, "time"]),
-                &json!({"seconds": seconds}),
-            )
-        })
-        .await
+    async fn get_solve_times(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call(move |client| client.get(&path(&["problems", &slug, "solve-times"]), &[])).await
     }
 
     #[tool(
@@ -569,25 +569,33 @@ impl Server {
         Parameters(solution): Parameters<Solution>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        judge(Judging::Run, solution, context).await
+        judge(Judging::Run, solution.slug, solution.code, None, context).await
     }
 
     #[tool(
         description = "Submit a solution against every case of the problem and wait for the \
                        verdict; this is what marks it solved. It stops at the first case that \
-                       fails. Answers the run's `id`, the failing cases in `cases` (`index` from \
-                       0; empty when accepted) and the summary in `finished` (`verdict`, \
-                       `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: an \
-                       accepted one's runtime over the reference solution's, 1.2 being 1.2 \
+                       fails. `elapsed_seconds` is the workspace timer's elapsed time, kept only \
+                       when the verdict is accepted. Answers the run's `id`, the failing cases in \
+                       `cases` (`index` from 0; empty when accepted) and the summary in `finished` \
+                       (`verdict`, `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: \
+                       an accepted one's runtime over the reference solution's, 1.2 being 1.2 \
                        times as long). Long values are cut.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     async fn submit_solution(
         &self,
-        Parameters(solution): Parameters<Solution>,
+        Parameters(solution): Parameters<SubmitSolution>,
         context: RequestContext<RoleServer>,
     ) -> CallToolResult {
-        judge(Judging::Submit, solution, context).await
+        judge(
+            Judging::Submit,
+            solution.slug,
+            solution.code,
+            solution.elapsed_seconds,
+            context,
+        )
+        .await
     }
 
     #[tool(
@@ -720,8 +728,8 @@ impl Server {
     #[tool(
         description = "See a roadmap: its topics by layer, the edges from each prerequisite, and \
                        for each topic the user's solved and attempted counts, whether it is done \
-                       and its problems with their status. Every topic is open, whatever its \
-                       prerequisites.",
+                       and its problems with their status. A problem is under its main topic \
+                       only. Every topic is open, whatever its prerequisites.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_roadmap(
@@ -890,7 +898,10 @@ impl Server {
                        which sandbox layers protect it, and its speed in `calibration` \
                        (`speed_factor`, 2 being twice the speed the time limits were designed \
                        on; `calibrated_at` in milliseconds since the Unix epoch; `current`, \
-                       false when measured on another setup; null before the first one).",
+                       false when measured on another setup; `other_work.busy`, true when other \
+                       work kept the machine busy meanwhile, so the speed reads slower than the \
+                       machine is and it is measured again at the next start; null before the \
+                       first one).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_machine(&self) -> CallToolResult {
@@ -901,7 +912,12 @@ impl Server {
         description = "Measure the machine's speed again and wait for it: it runs alone, after \
                        the runs before it. Each problem's reference solution, which sets its time \
                        limit, is then timed again on its next run. Only needed when verdicts of \
-                       time limit look wrong.",
+                       time limit look wrong. Call it while nothing else keeps the machine busy. \
+                       Two answers concern a busy machine. The error `machine_busy`: this one was \
+                       not kept, and the earlier one, made on an idle machine, stays with its \
+                       reference times. A success with `other_work.busy` true: there was no such \
+                       earlier one, so this one is kept, reads slower than the machine is, and is \
+                       measured again at the next start.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,
@@ -917,10 +933,10 @@ impl Server {
                 if let Some(fields) = end.as_object_mut() {
                     fields.remove("event");
                 }
-                if end["outcome"] == "calibrated" {
-                    answer(&end)
-                } else {
-                    refusal("not_calibrated", &end)
+                match end["outcome"].as_str() {
+                    Some("calibrated") => answer(&end),
+                    Some("busy") => refusal("machine_busy", &end),
+                    _ => refusal("not_calibrated", &end),
                 }
             }
             Err(error) => reply(Err(error)),

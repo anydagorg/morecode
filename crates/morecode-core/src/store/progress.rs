@@ -1,10 +1,10 @@
-//! `progress`: per problem, its status, star, best submission, when it was solved and time spent.
-//! The rules that change it live in [`crate::progress`]; this is storage only.
+//! `progress`: per problem, its status, star, best submission, when it was solved and the old
+//! time column. The rules that change it live in [`crate::progress`]; this is storage only.
 //!
 //! A feature changes one thing with one statement that names only the columns it owns, so two
-//! connections cannot undo each other's changes: the star ([`Store::set_starred`]), the time
-//! ([`Store::add_time_spent`]), and the status, best submission and `solved_at`
-//! ([`Store::record_submission`]).
+//! connections cannot undo each other's changes: the star ([`Store::set_starred`]), and the
+//! status, best submission and `solved_at` ([`Store::record_submission`]). `time_spent_ms` is
+//! kept from the version that stored a time; nothing reads it now.
 
 use rusqlite::{OptionalExtension, Row, Transaction, named_params, params};
 
@@ -71,17 +71,6 @@ ON CONFLICT (slug) DO UPDATE SET
         ELSE progress.best_submission
     END
 RETURNING slug, status, starred, best_submission, solved_at, time_spent_ms";
-
-/// Adds to the time spent, stopping at the largest number the column holds.
-const ADD_TIME: &str = "
-INSERT INTO progress (slug, status, starred, best_submission, solved_at, time_spent_ms)
-VALUES (?1, 'todo', 0, NULL, NULL, ?2)
-ON CONFLICT (slug) DO UPDATE SET time_spent_ms = CASE
-    WHEN progress.time_spent_ms > 9223372036854775807 - excluded.time_spent_ms
-        THEN 9223372036854775807
-    ELSE progress.time_spent_ms + excluded.time_spent_ms
-END
-RETURNING time_spent_ms";
 
 fn from_row(row: &Row<'_>) -> rusqlite::Result<Progress> {
     Ok(Progress {
@@ -174,14 +163,6 @@ impl Store {
         let progress = apply(&tx, new, id, solves, now)?;
         tx.commit()?;
         Ok((id, progress))
-    }
-
-    /// Add `ms` to the time spent on `slug`, creating its row if needed, without touching the
-    /// other columns; returns the total, which stops at `i64::MAX`.
-    pub fn add_time_spent(&self, slug: &str, ms: u64) -> Result<u64> {
-        let ms = i64::try_from(ms).unwrap_or(i64::MAX);
-        let mut stmt = self.conn.prepare_cached(ADD_TIME)?;
-        Ok(stmt.query_row(params![slug, ms], |row| row.get(0))?)
     }
 
     /// The slugs of the starred problems, by slug.

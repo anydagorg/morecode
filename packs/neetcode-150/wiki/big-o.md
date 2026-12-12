@@ -1,6 +1,7 @@
 +++
 title = "Big-O at a glance"
 topics = []
+order = 1
 +++
 
 What the everyday Python operations cost, for lists of `n` items. Averages for `dict` and `set`.

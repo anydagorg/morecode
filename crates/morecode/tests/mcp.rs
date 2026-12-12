@@ -479,7 +479,75 @@ fn run_history_and_cases_are_one_loop() {
 }
 
 #[test]
-fn drafts_time_stars_settings_the_machine_and_packs() {
+fn submit_solution_takes_a_solve_time_and_get_solve_times_reads_it() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let two_sum = json!({"slug": "two-sum"});
+    let times = |mcp: &mut Mcp| mcp.ok("get_solve_times", two_sum.clone());
+
+    assert_eq!(times(&mut mcp), json!({"times": [], "best": null}));
+
+    // A failed Submit's time is dropped.
+    let failed = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": FIRST_TWO, "elapsed_seconds": 300}),
+    );
+    assert_eq!(failed["finished"]["verdict"], "wrong_answer");
+    assert_eq!(times(&mut mcp), json!({"times": [], "best": null}));
+
+    let slow = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 300}),
+    );
+    let slow = slow["finished"]["submission"].as_i64().unwrap();
+    let fast = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 120}),
+    );
+    let fast = fast["finished"]["submission"].as_i64().unwrap();
+    let same = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 120}),
+    );
+    let same = same["finished"]["submission"].as_i64().unwrap();
+
+    let found = times(&mut mcp);
+    let recorded: Vec<(i64, u64)> = found["times"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|time| {
+            (
+                time["submission"].as_i64().unwrap(),
+                time["seconds"].as_u64().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(recorded, [(slow, 300), (fast, 120), (same, 120)]);
+    assert_eq!(found["best"]["submission"], fast, "the earliest of a tie");
+    assert_eq!(
+        mcp.ok("get_submission", json!({"id": fast}))["solve_time_seconds"],
+        120,
+        "the submission answers it too"
+    );
+
+    let refused = mcp.refused(
+        "submit_solution",
+        json!({
+            "slug": "two-sum",
+            "code": TWO_SUM,
+            "elapsed_seconds": 7 * 24 * 60 * 60 + 1,
+        }),
+    );
+    assert_eq!(refused["code"], "invalid_body");
+    mcp.close();
+}
+
+#[test]
+fn drafts_stars_settings_the_machine_and_packs() {
     if !has_runtime() {
         return;
     }
@@ -495,10 +563,6 @@ fn drafts_time_stars_settings_the_machine_and_packs() {
         mcp.ok("reset_draft", two_sum.clone())["code"],
         starter["code"]
     );
-
-    assert_eq!(mcp.ok("get_time_spent", two_sum.clone())["seconds"], 0);
-    mcp.ok("add_time_spent", json!({"slug": "two-sum", "seconds": 75}));
-    assert_eq!(mcp.ok("get_time_spent", two_sum.clone())["seconds"], 75);
 
     assert_eq!(mcp.ok("star_problem", two_sum.clone())["starred"], true);
     // A topic in any case, as the CLI takes it.
@@ -529,9 +593,20 @@ fn drafts_time_stars_settings_the_machine_and_packs() {
 
     let created = mcp.ok(
         "create_problem",
-        json!({"slug": "my-sum", "difficulty": "hard", "topics": ["Math"]}),
+        json!({"slug": "my-sum", "difficulty": "hard", "topics": ["Trees", "Math"]}),
     );
     assert_eq!(created["pack"], "local");
+    // The main topic first, as written, and found under either.
+    let order = json!(["Trees", "Math"]);
+    for topic in ["trees", "math"] {
+        let found = mcp.ok(
+            "list_problems",
+            json!({"text": "my-sum", "topics": [topic]}),
+        );
+        assert_eq!(found[0]["topics"], order, "{topic}");
+    }
+    let read = mcp.ok("get_problem", json!({"slug": "my-sum"}));
+    assert_eq!(read["topics"], order);
     // Relative to where the MCP server runs, not to where `serve` does.
     let report = mcp.ok("check_pack", json!({"path": "packs/local"}));
     assert_eq!(report["valid"], true, "{report}");
@@ -721,6 +796,28 @@ fn calibrate_reads_the_stream_to_its_end() {
 }
 
 #[test]
+fn a_calibration_on_a_busy_machine_that_was_not_kept_is_machine_busy() {
+    let home = stand_in(|route| match route {
+        "POST /api/machine/calibration" => (
+            "text/event-stream",
+            "event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"busy\",\
+             \"speed_factor\":0.7,\"timed\":0,\"failed\":[],\"other_work\":{\"busy_cpus\":11.5,\
+             \"cpus\":12,\"busy\":true},\"error\":\"not kept\"}\n\n"
+                .to_owned(),
+        ),
+        _ => ("application/json", "{}".to_owned()),
+    });
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let refused = mcp.refused("calibrate_machine", json!({}));
+    assert_eq!(refused["code"], "machine_busy", "{refused}");
+    let end: Value = serde_json::from_str(refused["message"].as_str().unwrap()).unwrap();
+    assert_eq!(end["other_work"]["busy"], true, "{end}");
+    assert_eq!(end["error"], "not kept");
+    mcp.close();
+}
+
+#[test]
 fn an_agent_reads_the_wiki() {
     if !has_runtime() {
         return;
@@ -742,11 +839,48 @@ fn an_agent_reads_the_wiki() {
     let page = mcp.ok("get_wiki_page", json!({"slug": "hash-map-lookup"}));
     assert!(page["markdown"].as_str().unwrap().contains("## Template"));
     assert_eq!(page.get("images"), None);
+    // The captions of the visuals, and not their data.
+    let markdown = page["markdown"].as_str().unwrap();
+    assert!(markdown.contains("\n2. Enter `3`. It can't answer yet: go to its left child.\n"));
+    assert!(!markdown.contains(".json"), "{markdown}");
+    assert_eq!(page.get("visuals"), None);
     assert_eq!(slugs(&page["backlinks"]), ["two-pointers"]);
     assert_eq!(
         mcp.refused("get_wiki_page", json!({"slug": "nope"}))["code"],
         "unknown_page"
     );
+    mcp.close();
+}
+
+/// The order the API, CLI and app tests ask for too.
+#[test]
+fn an_agent_gets_a_topics_pages_in_order_starting_with_its_overview() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures");
+    for pack in ["example", "wiki-topics"] {
+        copy_dir(&fixtures.join(pack), &home.path().join("packs").join(pack));
+    }
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let all = mcp.ok("list_wiki_pages", json!({}));
+    assert_eq!(
+        slugs(&all),
+        [
+            "big-o",
+            "trees",
+            "depth-first",
+            "binary-search-trees",
+            "two-pointers",
+            "hash-map-lookup"
+        ]
+    );
+    assert_eq!(all[1]["overview"], "One root, two children each");
+    let page = mcp.ok("get_wiki_page", json!({"slug": "depth-first"}));
+    assert_eq!(page["previous"]["slug"], "trees");
+    assert_eq!(page["next"]["slug"], "binary-search-trees");
     mcp.close();
 }
 

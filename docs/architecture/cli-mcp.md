@@ -41,9 +41,9 @@ their answers into text. `--help` on any command lists its arguments.
 | `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--set ID] [--sort O]` | `GET /api/problems` |
 | `show <slug> [--hints] [--solution]` | `GET /api/problems/{slug}` |
 | `draft get\|set\|reset <slug> [file]` | `/api/drafts/{slug}` |
-| `time show <slug>`, `time add <slug> <seconds>` | `/api/problems/{slug}/time` |
+| `solve-times <slug>` | `GET /api/problems/{slug}/solve-times` |
 | `lint <file>`, `fmt <file> [--write]` | `POST /api/lint`, `POST /api/format` |
-| `run <slug> <file>`, `submit <slug> <file>` | `POST /api/runs`, `POST /api/submissions`, then the events |
+| `run <slug> <file>`, `submit <slug> <file> [--elapsed SECONDS]` | `POST /api/runs`, `POST /api/submissions`, then the events |
 | `cancel <id>` | `DELETE /api/runs/{id}` |
 | `history [slug] [--limit N]`, `history --id N` | `GET /api/submissions`, `GET /api/submissions/{id}` |
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
@@ -57,14 +57,18 @@ their answers into text. `--help` on any command lists its arguments.
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 | `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 
-`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `time`, `case`, `set`,
+`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `case`, `set`,
 `config` and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
-  prints the page's Markdown, then its problems and the pages that link to it.
+  prints the page's Markdown, then its problems, the pages that link to it, and the previous and
+  next page of its topic. `wiki` lists the pages [in the order to read them](catalog.md#the-wiki),
+  an overview with its topic in one line. The captions of a [visual](content.md#visuals) take its
+  place, numbered by step; `--json` has its data.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
-  `solved/total` and a `✓` when it is done.
+  `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
+  `show` prints; `problems --topic` finds it under any.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
 - A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from
@@ -72,11 +76,17 @@ their answers into text. `--help` on any command lists its arguments.
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
   terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
   id, for `cancel`.
-- An accepted `submit` says how its runtime stands to the reference solution's and how long the user
-  took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
+- An accepted `submit` says how its runtime stands to the reference solution's and, when
+  `--elapsed SECONDS` was given, how long the user took: `1.2× the reference · solved in 18:42`.
+  `history` shows the same ratio as `1.2× ref`. `submit --elapsed SECONDS` sends the workspace
+  timer's time, which the server keeps only when the submission is accepted.
+- `solve-times` lists each accepted submission's time, oldest first, with its submission id and how
+  long ago it was; the best is marked `best`.
 - `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
   2 h ago`), says when that calibration is not current (and that `morecode calibrate` measures it
-  again), and `not calibrated yet` before the first.
+  again) or was made while other work kept the machine busy (`other work kept 11.3 of 12 CPUs busy
+  while it measured, so it is likely slower than this machine: …`), and `not calibrated yet` before
+  the first.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
@@ -101,7 +111,9 @@ their answers into text. `--help` on any command lists its arguments.
   follows the calibration's [stream](api.md#calibration), or the one already going: each step on
   stderr (`measuring the machine`, then with `--all` `timing 3/18: two-sum`), then the outcome, the
   speed factor, and either how many problems were timed with any left without a reference time, or
-  that each is timed on its next run, on stdout. Ctrl-C ends
+  that each is timed on its next run, on stdout. Made on a busy machine, it says what other work
+  kept busy, and that it is measured again at the next start or why it was not kept; one that was
+  not kept (`busy`) is exit code 1, like any outcome but `calibrated`. Ctrl-C ends
   the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
@@ -160,9 +172,9 @@ another.
 | `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `set`, `sort`] | `GET /api/problems` |
 | `get_problem` | `slug`, [`hints`, `solution`] | `GET /api/problems/{slug}` |
 | `get_draft`, `save_draft`, `reset_draft` | `slug`, `code` to save | `/api/drafts/{slug}` |
-| `get_time_spent`, `add_time_spent` | `slug`, `seconds` to add | `/api/problems/{slug}/time` |
+| `get_solve_times` | `slug` | `GET /api/problems/{slug}/solve-times` |
 | `lint_code`, `format_code` | `code` | `POST /api/lint`, `POST /api/format` |
-| `run_code`, `submit_solution` | `slug`, `code` | `POST /api/runs`, `POST /api/submissions`, then the events |
+| `run_code`, `submit_solution` | `slug`, `code`; [`elapsed_seconds`] for a Submit | `POST /api/runs`, `POST /api/submissions`, then the events |
 | `cancel_run` | `id` | `DELETE /api/runs/{id}` |
 | `list_submissions`, `get_submission` | [`slug`, `limit`]; `id` | `/api/submissions` |
 | `list_test_cases` | `slug` | `GET /api/problems/{slug}/cases` |
@@ -196,12 +208,15 @@ another.
   length in between; so do `finished`'s `error`, `stdout` and `stderr`. Code is never cut.
 - `get_problem` leaves out the hints and the solution article unless asked, so an agent can coach
   without spoiling. It always leaves out `images`: base64 an agent cannot look at, whose
-  alternative text is in the Markdown.
-- `get_progress` lists only the problems started, starred or timed; the counts cover all.
+  alternative text is in the Markdown. So does `get_wiki_page`, which has the captions of each
+  [visual](content.md#visuals) in its place in the Markdown, not its drawing data.
+- `get_progress` lists only the problems started or starred; the counts cover all.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
-- `calibrate_machine` waits for the `finished` event and answers it; any outcome but `calibrated`
-  is an error `not_calibrated`. `all_references: true` is the CLI's `--all`.
+- `calibrate_machine` waits for the `finished` event and answers it; `busy` (made on a busy
+  machine, and not kept) is an error `machine_busy`, and any other outcome but `calibrated` an error
+  `not_calibrated`, each with the event as its message. One made on a busy machine and kept is a
+  success whose `other_work.busy` is true. `all_references: true` is the CLI's `--all`.
 - `check_pack` takes a relative `path` from the MCP server's working directory.
 
 A client that cancels a `run_code` or `submit_solution` call (`notifications/cancelled`) cancels the
@@ -290,5 +305,5 @@ cli `star` is offered but no feature in docs/parity.json lists it
 So a new route, command or tool fails until you add the feature (or the `landed` door) that lists it.
 The exceptions are what is not a feature: the health and OpenAPI routes (`GET /api/health`,
 `GET /api/openapi.json`), the CLI's `serve`, `doctor` and `mcp`, and the parent commands `draft`,
-`time`, `case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
+`case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
 exception the code no longer offers fails too, so the list cannot hide a name that comes back.
