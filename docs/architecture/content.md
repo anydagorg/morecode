@@ -171,9 +171,9 @@ needed to solve the problem belongs on the page.
 - **Colours**: `now` is worked on, `open` waits, `done` is finished or the answer, `bad` breaks the rule.
 - **The code fits beside the picture** when its lines have at most 51 characters. Longer ones scroll.
 - **`assert` what a caption claims**, such as what a greedy choice gives, in the source itself.
-- A tree or a graph keeps its nodes and edges in every step. Show building one by marking nodes as they
-  are placed, as `tree-build.py` does. If a technique does not fit the four kinds, choose another
-  example, or a still.
+- A tree or a graph keeps its nodes in every step; only its edges may change, as the links of a list
+  do. Show building a tree by marking nodes as they are placed, as `tree-build.py` does. If a
+  technique does not fit the four kinds, choose another example, or a still.
 
 ##### Checking a topic
 
