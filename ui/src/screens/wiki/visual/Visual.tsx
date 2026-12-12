@@ -103,8 +103,6 @@ function Player({ label, of }: { label: string; of: Schemas["VisualPlayer"] }) {
 
   const step = steps[at];
   if (!step) throw new Error("it has no steps");
-  // The room of the longest caption is always there, so that the buttons stay under the pointer.
-  const longest = steps.reduce((most, one) => (one.say.length > most.length ? one.say : most), "");
   return (
     <figure
       className="mc-player"
@@ -121,9 +119,14 @@ function Player({ label, of }: { label: string; of: Schemas["VisualPlayer"] }) {
         <p aria-live="polite">
           <Caption text={step.say} />
         </p>
-        <p className="mc-player-room" aria-hidden="true">
-          <Caption text={longest} />
-        </p>
+        {/* Every caption keeps its room, so that the buttons stay under the pointer. The one that
+            wraps onto the most lines depends on the width, and need not be the longest. */}
+        {steps.map((one, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: a step is its place.
+          <p key={i} className="mc-player-room" aria-hidden="true">
+            <Caption text={one.say} />
+          </p>
+        ))}
       </div>
       {/* biome-ignore lint/a11y/useSemanticElements: a <section> would be one more landmark. */}
       <div
@@ -178,7 +181,7 @@ function Player({ label, of }: { label: string; of: Schemas["VisualPlayer"] }) {
           aria-valuetext={`Step ${at + 1} of ${steps.length}`}
           onChange={(event) => dispatch({ type: "go", to: Number(event.target.value) })}
         />
-        <span className="mc-player-count">
+        <span className="mc-player-count" data-widest={`Step ${steps.length} of ${steps.length}`}>
           Step {at + 1} of {steps.length}
         </span>
       </div>

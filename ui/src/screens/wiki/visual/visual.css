@@ -180,6 +180,14 @@
   white-space: nowrap;
 }
 
+/* As wide at every step, or the bar would wrap from step 10 on. */
+.mc-player-count::before {
+  content: attr(data-widest);
+  display: block;
+  height: 0;
+  visibility: hidden;
+}
+
 /* Wide enough, the code is beside the picture. */
 @container mc-visual (min-width: 700px) {
   .mc-player {

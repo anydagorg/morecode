@@ -397,13 +397,30 @@ function GraphView({ picture, all, width }: ViewProps<"graph">) {
           );
         })}
       </Svg>
-      {calls != null && <Calls calls={calls} deepest={deepest} />}
+      {calls != null && (
+        <Calls
+          calls={calls}
+          deepest={deepest}
+          widest={Math.max(0, ...all.flatMap((one) => one.calls ?? []).map((call) => call.length))}
+        />
+      )}
     </div>
   );
 }
 
-/** The calls that wait, the newest on top. The room for the deepest moment is always there. */
-function Calls({ calls, deepest }: { calls: readonly string[]; deepest: readonly string[] }) {
+/**
+ * The calls that wait, the newest on top. The room for the deepest moment is always there, and each
+ * is as wide as the `widest` of any moment, in characters, so that a line of them wraps the same.
+ */
+function Calls({
+  calls,
+  deepest,
+  widest,
+}: {
+  calls: readonly string[];
+  deepest: readonly string[];
+  widest: number;
+}) {
   return (
     <div className="mc-pic-calls">
       <span>Waiting calls</span>
@@ -414,6 +431,7 @@ function Calls({ calls, deepest }: { calls: readonly string[]; deepest: readonly
             // biome-ignore lint/suspicious/noArrayIndexKey: a call is its place in the stack.
             key={i}
             className="mc-pic-mono"
+            style={{ width: `calc(${widest}ch + 10px)` }}
             data-mark={i === calls.length - 1 ? "now" : undefined}
             data-absent={i >= calls.length || undefined}
           >
