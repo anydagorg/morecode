@@ -2,6 +2,35 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.3.0
+
+### Features
+
+- **catalog:** keep the order of a problem's topics, the first being its main one (#266)
+- **catalog:** order the wiki's pages under their topics, starting with an overview (#272)
+- **content:** add the other topics of the bundled problems (#271)
+- **content:** wiki pages for sliding window, trees and 1-D DP (#280)
+- **content:** links that change from step to step in wiki visuals (#282)
+- **content:** wiki pages for 2-D DP, greedy, intervals, math and bits (#286)
+- **content:** wiki pages for tries, heaps, backtracking and graphs (#287)
+- **content:** wiki pages for arrays, pointers, stacks, searches and lists (#289)
+- **progress:** keep how long each accepted submission took (#268)
+- **ui:** open a problem under Problems and remove the Workspace tab (#267)
+- **ui:** an icon for every topic (#269)
+- **ui:** show a problem's solve times (#273)
+- **ui:** step-through animations and drawings in a wiki page (#275)
+- **ui:** read the wiki beside the problem (#276)
+- **ui:** a solve timer you start, pause and reset (#277)
+
+### Fixes
+
+- **content:** make the XOR animation fit the wiki panel (#290)
+- **docker:** give the image's UI stage the mock visuals its type check reads (#293)
+- **judge:** keep the fastest calibration runs and say when the machine was busy (#157)
+- **judge:** keep the cgroup keeper's run whole without bubblewrap (#115)
+- **ui:** keep an animation's buttons under its picture (#283)
+- **ui:** keep a problem's difficulty on one line in the wiki's list (#291)
+
 ## 0.2.0
 
 ### Features
