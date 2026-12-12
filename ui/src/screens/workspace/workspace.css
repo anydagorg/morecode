@@ -401,6 +401,7 @@
 }
 
 .mc-timer-start {
+  justify-content: center;
   width: 100%;
 }
 
