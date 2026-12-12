@@ -72,19 +72,21 @@ fn a_calibration_made_while_every_cpu_is_busy_says_so() {
         .other_work
         .expect("/proc/stat can be read, so the other work is counted");
     say(&format!(
-        "with every CPU busy: speed factor {:.3}, other work kept {:.2} of {} CPUs busy, {:.0}% \
-         of the {:.2} its runs left, in {:.1} s",
+        "with every CPU busy: speed factor {:.3}, other work kept {:.2} of {} CPUs busy, of \
+         the {:.2} its runs left, in {:.1} s",
         calibration.speed_factor,
         other.busy_cpus,
         other.cpus,
-        other.share() * 100.0,
         other.room(),
         started.elapsed().as_secs_f64()
     ));
     assert!(calibration.busy(), "{other:?}");
+    for (slug, time) in &calibration.problems {
+        assert!(time.busy, "{slug}: {time:?}");
+    }
     // Every CPU the runs did not use was busy: nearly all of the room is counted, on one CPU (where
     // the runs leave 0.4 of it) as on many.
-    assert!(other.share() >= 0.9, "{other:?}");
+    assert!(other.busy_cpus >= other.room() * 0.8, "{other:?}");
     let usable = std::thread::available_parallelism().map_or(1.0, |n| n.get() as f64);
     assert!(
         other.cpus >= usable && other.cpus < usable + 1.0,

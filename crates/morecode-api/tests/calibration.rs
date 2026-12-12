@@ -75,6 +75,33 @@ fn idle(calibration: Calibration) -> Calibration {
     with_other_work(calibration, 0.2)
 }
 
+/// Marks the stored calibration as made on a busy machine, so that the next one is kept however
+/// busy this one is while the tests run.
+fn forget_idle(server: &Server) {
+    let stored = stored(server).expect("calibrated");
+    calibration::save(&store(server), &with_other_work(stored, 11.5)).unwrap();
+}
+
+/// What `slug`'s reference took, marked as measured on an idle machine: one measured on a busy
+/// one, as this may be, is timed again by the next run.
+fn settled(server: &Server, slug: &str) -> ReferenceTime {
+    let time = ReferenceTime {
+        busy: false,
+        ..reference_time(server, slug).expect("timed by a run")
+    };
+    calibration::save_reference(&store(server), slug, &time).unwrap();
+    time
+}
+
+/// Whether a calibration can tell that the machine is busy; says so when a check is skipped.
+fn counts_other_work() -> bool {
+    let counts = std::fs::read_to_string("/proc/stat").is_ok();
+    if !counts {
+        eprintln!("skipped a busy machine: it cannot say what its CPUs did");
+    }
+    counts
+}
+
 /// Keeps one thread spinning per CPU until dropped.
 struct EveryCpuBusy {
     stop: Arc<AtomicBool>,
@@ -211,17 +238,10 @@ async fn a_busy_calibration_is_redone_at_the_next_start_and_never_replaces_an_id
             .request(Method::POST, "/api/machine/calibration", None)
             .await
     };
-    let end: Value = answer
-        .text
-        .lines()
-        .rev()
-        .find_map(|line| line.strip_prefix("data:"))
-        .map(|data| serde_json::from_str(data.trim()).unwrap())
-        .unwrap();
-    if std::fs::read_to_string("/proc/stat").is_err() {
-        eprintln!("skipped the busy calibration: the machine cannot say what its CPUs did");
+    if !counts_other_work() {
         return;
     }
+    let end = ending(&answer.text);
     assert_eq!(end["event"], "finished", "{end}");
     assert_eq!(end["outcome"], "busy", "{end}");
     assert_eq!(end["other_work"]["busy"], true, "{end}");
@@ -234,6 +254,44 @@ async fn a_busy_calibration_is_redone_at_the_next_start_and_never_replaces_an_id
         reported(&server).await["speed_factor"],
         earlier.speed_factor
     );
+}
+
+/// The first run of a problem times its reference, perhaps beside other work (#107).
+#[tokio::test]
+async fn a_reference_timed_on_a_busy_machine_is_timed_again_by_the_next_run() {
+    let _alone = alone().await;
+    let Some(server) = server() else { return };
+    let slug = "two-sum";
+    if counts_other_work() {
+        let _busy = EveryCpuBusy::start();
+        server.finish("/api/runs", slug, TWO_SUM).await;
+        let first = reference_time(&server, slug).expect("kept: better than the ceiling");
+        assert!(first.busy, "{first:?}");
+        // Still busy: timed again, and the faster is kept.
+        server.finish("/api/runs", slug, TWO_SUM).await;
+        let second = reference_time(&server, slug).unwrap();
+        assert!(second.busy, "{second:?}");
+        assert!(second.runtime_ns <= first.runtime_ns && second.overhead_ns <= first.overhead_ns);
+    } else {
+        server.finish("/api/runs", slug, TWO_SUM).await;
+    }
+    // As a build on every CPU could leave it. However busy this machine is, it is timed again.
+    let slow = ReferenceTime {
+        runtime_ns: 60_000_000_000,
+        overhead_ns: 60_000_000_000,
+        busy: true,
+        ..settled(&server, slug)
+    };
+    calibration::save_reference(&store(&server), slug, &slow).unwrap();
+    server.finish("/api/runs", slug, TWO_SUM).await;
+    let again = reference_time(&server, slug).unwrap();
+    assert!(again.runtime_ns < slow.runtime_ns / 2, "{again:?}");
+    assert!(again.overhead_ns < slow.overhead_ns / 2, "{again:?}");
+
+    // One made on an idle machine is not.
+    let idle = settled(&server, slug);
+    server.finish("/api/runs", slug, TWO_SUM).await;
+    assert_eq!(reference_time(&server, slug), Some(idle));
 }
 
 #[tokio::test]
@@ -334,13 +392,14 @@ async fn a_problems_first_run_after_start_up_times_its_reference_and_the_next_re
     assert_eq!(reference_time(&server, "two-sum"), None, "not at start-up");
 
     server.finish("/api/runs", "two-sum", TWO_SUM).await;
-    let first = reference_time(&server, "two-sum").expect("timed by the run");
+    let first = settled(&server, "two-sum");
     server.finish("/api/runs", "two-sum", TWO_SUM).await;
     // Another measurement would not give the same nanoseconds.
     assert_eq!(reference_time(&server, "two-sum"), Some(first.clone()));
     assert_eq!(reference_time(&server, "3sum"), None, "never run");
 
     // Calibrating again forgets it, so the next run times it afresh.
+    forget_idle(&server);
     let answer = server
         .request(Method::POST, "/api/machine/calibration", None)
         .await;
@@ -378,8 +437,16 @@ async fn timing_every_reference_is_not_answered_by_a_calibration_of_the_machine_
     };
     let (machine_alone, all) = tokio::join!(machine_alone, rest);
     assert_eq!(ending(&machine_alone.text)["timed"], 0);
-    assert_eq!(ending(&all.text)["timed"], starter_problems());
-    assert_eq!(stored(&server).unwrap().problems.len(), starter_problems());
+    let steps = format!("\"total\":{}", starter_problems() + 1);
+    assert!(all.text.contains(&steps), "{}", all.text);
+    // Not kept when other work kept the machine busy for it and not for the first one.
+    let end = ending(&all.text);
+    let timed = match end["outcome"].as_str().unwrap() {
+        "busy" if end["other_work"]["busy"] == true => 0,
+        _ => starter_problems(),
+    };
+    assert_eq!(end["timed"], timed, "{end}");
+    assert_eq!(stored(&server).unwrap().problems.len(), timed);
 
     for body in [json!({"references": "some"}), json!({"all": true})] {
         let answer = server.post("/api/machine/calibration", body.clone()).await;
@@ -404,7 +471,7 @@ async fn a_submitted_reference_has_a_ratio_and_a_quadratic_trap_is_a_time_limit(
     .unwrap();
     let finished = server.finish("/api/submissions", slug, &reference).await;
     assert_eq!(finished["verdict"], "accepted", "{finished}");
-    let kept = reference_time(&server, slug).expect("timed and kept");
+    let kept = settled(&server, slug);
 
     let id = finished["submission"].as_i64().unwrap();
     let detail = server.read(&format!("/api/submissions/{id}")).await;

@@ -975,7 +975,7 @@ blocks while it runs, one process at a time, in the sandbox:
 2. **The reference solution of each of `problems`**, on all its cases, three times. With no
    problems it measures the machine alone, which is all that decides whether a calibration is
    current. A `ReferenceTime` is the
-   median `runtime_ns` (the calls alone, as a submission's is counted) and the median
+   fastest `runtime_ns` (the calls alone, as a submission's is counted) and the fastest
    `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
    the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
    (bubblewrap alone).
@@ -1013,24 +1013,66 @@ when it lasts the whole calibration: on a 12-thread i5-11400H whose idle speed f
 shell loop on every CPU brought it to 0.75 and made Trapping Rain Water's reference nearly three
 times slower, and so its limit looser.
 
-So a calibration counts the work beside it. Each timed run is watched from just before it starts
-to just after it ends, in `/proc/stat` (`calibration/load.rs`): what the CPUs did meanwhile, less
-the run's own CPU time (one CPU where the sandbox cannot count it), is other work, and a burst
-inside a run is counted too. `Calibration::other_work` is the average over every timed run:
-`busy_cpus` of `cpus`, `None` where `/proc/stat` cannot be read. `Calibration::busy()` is true when
-other work kept more than half the CPUs busy (`BUSY_SHARE`, and at least half of one CPU,
-`BUSY_FLOOR`). On the i5-11400H, an idle machine counts 0.7 of 12 CPUs (the sandbox's own
-processes are some of it), three CPUs of other work moved the speed factor by 4% and counted 3.8,
-six moved it by 25% and counted 7.1, and twelve counted 11.3.
+So a calibration counts the work beside it (`calibration/load.rs`). Each timed run is watched from
+just before it starts to just after it ends: what the CPUs did meanwhile, less the run's own CPU
+time (one CPU where the sandbox cannot count it), is other work, and a burst inside a run is counted
+too. `OtherWork` is the average over the runs: other work's `busy_cpus`, the runs' `own_cpus`, and
+the `cpus` MoreCode may use, which are not the machine's:
 
-What a busy calibration measured is kept as measured, as a time limit that is too loose is
-better than none, but it is never silently the machine's speed ([`api.md`](api.md#calibration)):
+- **The CPUs of this process's affinity mask** (`sched_getaffinity`, as `taskset` and
+  `docker run --cpuset-cpus` set it), from their own lines of `/proc/stat`, which shows every CPU of
+  the host even in a container.
+- **Its cgroup's CPU quota**, where one binds (`cpu.max` of its cgroup or one above it, as
+  `docker run --cpus` sets it): other work in that cgroup, from its `cpu.stat`, takes time the runs
+  would have had. Both are counted under a quota, and the one nearer to busy is kept.
 
-- it does not replace a current calibration made on an idle machine: that one stays, and the end
-  of the calibration's stream says so (`outcome` `busy`);
-- kept because there was nothing better, it is measured again at the next start, and
-  `GET /api/machine`, `morecode machine`, the MCP's `get_machine` and the Settings screen say that
-  it was made on a busy machine and is likely slower than it.
+**When a machine is busy.** `OtherWork::busy()` is true when `busy_cpus` is more than `HELPERS`
+(0.1) and `BUSY_SHARE` (a third) of what the runs left of the CPUs, `cpus - own_cpus`. Measured on
+a 12-thread i5-11400H with N shell loops beside it, five calibrations and ten reference timings each
+(`busy_cpus` is that of the calibrations):
+
+| CPUs | Loops | `busy_cpus` | Speed factor | Trapping Rain Water | Busy |
+|---|---|---|---|---|---|
+| 12 | 0 | 0.4 to 1.3 | 1.90 to 1.98 | 12 ms | no |
+| 12 | 2 | 2.3 to 3.2 | 1.70 to 1.91 | 12 to 14 ms | no |
+| 12 | 3 | 3.7 to 3.9 | 1.68 to 1.84 | 12 to 14 ms | at the edge |
+| 12 | 4 | 4.7 to 5.4 | 1.60 to 1.78 | 13 to 32 ms | yes |
+| 12 | 5 | 5.8 to 6.5 | 1.36 to 1.66 | 13 to 35 ms | yes |
+| 12 | 12 | 11.2 | 0.73 to 0.76 | 36 ms | yes |
+| 2 (`taskset`) | 0 | 0.1 to 0.2 | 1.87 to 1.98 | 12 ms | no |
+| 2 (`taskset`) | 1 | 1.0 to 1.1 | 1.84 to 1.91 | 12 ms | yes |
+| 1 (`taskset`) | 0 | 0.06 to 0.11 | 1.82 to 1.89 | 12 ms | no |
+| 1 (`taskset`) | 1 | 0.18 to 0.23 | 1.81 to 1.90 | 12 to 13 ms | yes |
+| container, `--cpuset-cpus=3` | 0 | 0.01 to 0.02 | 1.89 to 1.96 | 12 ms | no |
+| container, `--cpuset-cpus=3` | 1 | 0.29 to 0.45 | 1.58 to 1.82 | 13 to 14 ms | yes |
+| container, `--cpus=1` | 0 | 0.01 | 1.88 to 1.99 | 11 to 13 ms | no |
+| container, `--cpus=1` | 1 | 0.49 to 0.52 | 0.81 to 1.18 | 11 to 13 ms | yes |
+| container, `--cpus=2` | 2 | 1.3 | 0.75 to 1.36 | 12 to 46 ms | yes |
+
+With fewer CPUs the runs leave less for other work to fill: on one CPU a loop that is always ready
+to run counts only what the runs do not take, and the sandbox's own helpers count as much as half of
+that. `HELPERS` is there for them.
+
+**What a busy measurement is worth.** It is kept as measured when there is nothing better, as a
+time limit that is too loose is better than none, but never silently as the machine's speed
+([`api.md`](api.md#calibration)):
+
+- **A calibration** made on a busy machine (`Calibration::busy()`, over every timed run of it) does
+  not replace a current one made on an idle machine (`Calibration::replaces`): that one stays, and
+  the end of the calibration's stream says so (`outcome` `busy`). Kept because there was nothing
+  better, it is measured again at the next start, and `GET /api/machine`, `morecode machine`, the
+  MCP's `get_machine` and the Settings screen say that it was made on a busy machine and is likely
+  slower than it.
+- **A reference time** has a mark of its own, `ReferenceTime::busy`, over its own three runs, as most
+  are timed one at a time by a problem's first run, perhaps beside other runs of MoreCode, which
+  count as other work like any. One that is marked is timed again by the problem's next run
+  (`Judge::retime_reference`), until the machine is idle for it. While it is not, that costs the run
+  one more execution, not three, and the faster of the two measurements is kept.
+
+**What it cannot see.** Work on a CPU MoreCode may not use (a sibling thread of its own, a lower
+clock), or on the host of a virtual machine that does not report stolen time, as Docker Desktop's
+on macOS and Windows. Without a count of the run's own CPU time (bubblewrap alone) a run is taken to
+fill a CPU, so on a single one nothing is left to count.
 
 Slow readings also happen on a machine that looks idle (#107: 0.51 and 0.70 against a usual 1.25 to
 1.30, with 0.1 to 0.3 CPUs of other work between steps). Keeping the fastest run is for those; the
@@ -1055,7 +1097,8 @@ The wall clock and memory are as in `Limits::new`.
 ### The reference ratio
 
 `calibration.ref_ratio(&request, &summary)` is what a submission records as `ref_ratio` ("1.2×"):
-`summary.runtime_ns` (already the median of three) over the reference's `runtime_ns`. It is `None`
+`summary.fastest_runtime_ns` over the reference's `runtime_ns`: the fastest of three runs each, so
+that the reference itself is 1×. The `runtime_ns` a submission shows is the median of its three. It is `None`
 for a Run, a Submit that was not accepted, or one of only some of the cases. Where the reference
 takes microseconds, the ratio is coarse.
 
@@ -1075,7 +1118,8 @@ moved away from.
 `calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint,
 the ratio, keeping the fastest, and how other work is counted and when it makes a machine busy,
 without running anything. `tests/calibration_busy.rs`, a binary of its own, calibrates with a
-thread spinning on every CPU and checks that the calibration says the machine was busy. `tests/calibration.rs` runs the real thing, one test at a time:
+thread spinning on every CPU it may use and checks that the calibration and each of its reference
+times say the machine was busy. `tests/calibration.rs` runs the real thing, one test at a time:
 two calibrations of the starter pack agree within 15% (speed factor, every time limit, Trapping
 Rain Water's reference time; up to three pairs in a row), an O(n²) Trapping Rain Water is a
 `time_limit` on the 100,000 heights while the reference is accepted, every starter reference passes

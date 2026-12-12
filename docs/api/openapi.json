@@ -2425,7 +2425,7 @@
         "properties": {
           "busy": {
             "type": "boolean",
-            "description": "Whether that made the machine busy: other work kept more than 60% of what the\ncalibration's own runs left of those CPUs busy. Such a calibration is likely slower than\nthe machine, so its time limits are looser than they should be. It is measured again at\nthe next start, and it never replaces one made on an idle machine."
+            "description": "Whether that made the machine busy: other work kept more than about a third of what the\ncalibration's own runs left of those CPUs busy. Such a calibration is likely slower than\nthe machine, so its time limits are looser than they should be. It is measured again at\nthe next start, and it never replaces one made on an idle machine."
           },
           "busy_cpus": {
             "type": "number",

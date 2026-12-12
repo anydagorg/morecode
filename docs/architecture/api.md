@@ -111,8 +111,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
   fast), `calibrated_at` (milliseconds since the Unix epoch), `current`, `false` when it was
   measured with another runtime, processor or sandbox (the next start redoes it), and `other_work`
   (`busy_cpus` of `cpus`, the CPUs MoreCode may use or its CPU quota, and `busy` when that was more
-  than 60% of what the calibration's own runs left of them: the next start redoes it too; `null`
-  where the machine cannot say). The route only reads; it never starts a calibration.
+  than about a third of what the calibration's own runs left of them: the next start redoes it too;
+  `null` where the machine cannot say). The route only reads; it never starts a calibration.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
@@ -170,7 +170,7 @@ may follow one run. The server keeps finished runs' events for the last 64 runs 
 A finished run is written with `progress::record_submission` before `finished` is sent, so a client
 that reads `submission` can use it at once. A **cancelled** run is not recorded, nor is one that
 never reached the judge. Input and expected value are kept whole, so a failing case can be kept.
-An accepted Submit also records `ref_ratio`, its runtime over the reference solution's, which
+An accepted Submit also records `ref_ratio`, its fastest runtime over the reference solution's, which
 its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give.
 
 ## Calibration
@@ -186,17 +186,17 @@ while one of the machine alone is going queues a second one behind it.
 
 A calibration made while other work kept the machine busy ([judge.md](judge.md#on-a-busy-machine))
 is saved only when there is no current calibration made on an idle machine to keep instead; when
-there is, it ends `busy` and saves nothing. So does one made beside noticeable other work that reads
-more than 15% slower than that one. A busy one that was kept is redone at the next start.
+there is, it ends `busy`, saves nothing and forgets no reference time. A busy one that was kept is redone at the next start.
 
 - **At start-up**, when there is no stored calibration, it is from another machine, runtime or
-  sandbox, or it was made on a busy machine (`AppState::calibrate_if_needed`). It is queued before the first request is taken, so a
-  run sent meanwhile waits for it (`queued`, then `started`). It is a job like a run, so it takes a
+  sandbox, or it was made on a busy machine (`AppState::calibrate_if_needed`). It is queued before
+  the first request is taken, so a run sent meanwhile waits for it (`queued`, then `started`). It is a job like a run, so it takes a
   job id, and shows in `/api/machine`'s `load`.
 - **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
   `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
-  benchmark) and one `finished` (`outcome` `calibrated`, `cancelled` or `failed`, `speed_factor`,
-  `timed`, `failed` with each untimed problem's `slug` and `reason`, `error`). Without `all` there
+  benchmark) and one `finished` (`outcome` `calibrated`, `busy` (measured on a busy
+  machine and not kept), `cancelled` or `failed`, `speed_factor` as measured, `timed`, `failed` with
+  each untimed problem's `slug` and `reason`, `other_work` as in `GET /api/machine`, `error`). Without `all` there
   is one step, `timed` is 0 and `failed` is empty. Each reader gets the
   state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
   the calibration.
@@ -204,8 +204,9 @@ more than 15% slower than that one. A busy one that was kept is redone at the ne
 **A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
 time (its first run since the last calibration, or since it or the machine changed) is timed first,
 inside the run's own job, and the time is kept for the next run. Such a timing may share the machine
-with other runs, which only makes its limit more generous until the next calibration. A reference
-that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
+with other runs or other programs. When they kept it busy the time is kept, as a limit that is too
+generous is better than the ceiling, but marked so, and the problem's next run times it again
+([judge.md](judge.md#on-a-busy-machine)). A reference that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
 
 ## The store, and not blocking
 

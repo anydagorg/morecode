@@ -18,6 +18,7 @@ fn time(runtime_ns: u64) -> ReferenceTime {
         key: format!("key-{runtime_ns}"),
         runtime_ns,
         overhead_ns: 30_000_000,
+        busy: false,
     }
 }
 

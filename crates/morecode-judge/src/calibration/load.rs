@@ -6,24 +6,13 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
-/// A calibration was made on a busy machine when other work kept more than this share of the room
-/// its own runs left busy ([`OtherWork::share`]), and more than [`BUSY_FLOOR`] CPUs.
-pub const BUSY_SHARE: f64 = 0.6;
+/// A machine was busy when other work kept more than this share of what its own runs left of the
+/// CPUs busy, on top of [`HELPERS`]. See `docs/architecture/judge.md` for the measurements.
+pub const BUSY_SHARE: f64 = 1.0 / 3.0;
 
-/// However small the room, other work under this many CPUs never makes a machine busy. On one CPU,
-/// the rest of the system and the sandbox's own helpers take 0.12 to 0.16 of it, which in a
-/// container, where the runs keep it busy longer, is most of the room; a busy loop beside them
-/// takes 0.27 to 0.41.
-pub const BUSY_FLOOR: f64 = 0.2;
-
-/// A calibration was made beside noticeable other work when the machine was busy, or other work
-/// kept more than this share of the room busy and more than [`LOADED_FLOOR`] CPUs. It is then not
-/// kept in place of one made on an idle machine that it reads markedly slower than
-/// ([`MARKEDLY_SLOWER`](super::MARKEDLY_SLOWER)).
-pub const LOADED_SHARE: f64 = 0.25;
-
-/// Other work under this many CPUs is not noticeable ([`BUSY_FLOOR`] says what one CPU counts).
-pub const LOADED_FLOOR: f64 = 0.25;
+/// CPUs that are no sign of other work: what the sandbox's own helpers and the rest of an idle
+/// system take beside a run, which is most of what a run leaves of a single CPU.
+pub const HELPERS: f64 = 0.1;
 
 /// What other work did while a calibration measured.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -46,28 +35,16 @@ impl OtherWork {
         (self.cpus - self.own_cpus).max(0.0)
     }
 
-    /// The share of the room that other work kept busy, from 0 to 1. Other work can take no more
-    /// than the room: on one CPU that a busy loop shares with the runs, it counts 0.4 CPUs and
-    /// fills the room.
-    pub fn share(&self) -> f64 {
-        let room = self.room();
-        if room > 0.0 {
-            (self.busy_cpus / room).min(1.0)
-        } else {
-            0.0
-        }
+    /// How far other work went towards making the machine busy: 1 is the most that does not,
+    /// [`HELPERS`] and [`BUSY_SHARE`] of the room.
+    fn pressure(&self) -> f64 {
+        self.busy_cpus / (HELPERS + self.room() * BUSY_SHARE)
     }
 
-    /// Whether the machine was busy: other work kept more than [`BUSY_SHARE`] of the room busy.
-    /// What such a calibration measured is likely slower than the machine is.
+    /// Whether the machine was busy: what was measured beside this is likely slower than the
+    /// machine is.
     pub fn busy(&self) -> bool {
-        self.busy_cpus > BUSY_FLOOR && self.share() > BUSY_SHARE
-    }
-
-    /// Whether other work was noticeable: the machine was busy, or other work kept more than
-    /// [`LOADED_SHARE`] of the room busy.
-    pub fn loaded(&self) -> bool {
-        self.busy() || (self.busy_cpus > LOADED_FLOOR && self.share() > LOADED_SHARE)
+        self.pressure() > 1.0
     }
 }
 
@@ -255,6 +232,30 @@ impl Watch {
         }
     }
 
+    pub fn usable(&self) -> &Usable {
+        &self.usable
+    }
+
+    /// Adds what `other` watched.
+    pub fn absorb(&mut self, other: &Watch) {
+        self.own += other.own;
+        self.on_cpus += other.on_cpus;
+        self.in_quota += other.in_quota;
+        self.quota_watched += other.quota_watched;
+        self.watched += other.watched;
+        if other.watched > 0.0 {
+            self.cpus = other.cpus;
+        }
+        if other.quota.is_some() {
+            self.quota = other.quota;
+        }
+    }
+
+    /// Whether other work kept the machine busy over every run watched ([`OtherWork::busy`]).
+    pub fn busy(&self) -> bool {
+        self.other_work().is_some_and(|other| other.busy())
+    }
+
     fn sample(&self) -> Sample {
         let stat = std::fs::read_to_string("/proc/stat")
             .ok()
@@ -335,7 +336,7 @@ impl Watch {
             cpus: quota,
             own_cpus,
         };
-        Some(if in_quota.share() > on_cpus.share() {
+        Some(if in_quota.pressure() > on_cpus.pressure() {
             in_quota
         } else {
             on_cpus

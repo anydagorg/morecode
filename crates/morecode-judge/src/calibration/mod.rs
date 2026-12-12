@@ -13,7 +13,7 @@ mod load;
 #[cfg(test)]
 mod tests;
 
-pub use load::{BUSY_FLOOR, BUSY_SHARE, LOADED_FLOOR, LOADED_SHARE, OtherWork};
+pub use load::{BUSY_SHARE, HELPERS, OtherWork};
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -54,11 +54,6 @@ const NOMINAL_NS: u64 = 155_000_000;
 /// Timed runs of the benchmark, after one to warm the machine up.
 const BENCHMARK_RUNS: usize = 5;
 
-/// A calibration made beside noticeable other work ([`OtherWork::loaded`]) whose speed factor is
-/// under this share of a current one made on an idle machine does not replace it: 15% slower,
-/// where calibrations of an idle machine agree within a few per cent.
-pub const MARKEDLY_SLOWER: f64 = 0.85;
-
 /// What a calibration was measured on. A calibration is current only on the same one.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Environment {
@@ -84,6 +79,11 @@ pub struct ReferenceTime {
     /// The rest of the process: Python's start-up, loading, decoding the cases. CPU time, or wall
     /// clock where the sandbox cannot count CPU time, less `runtime_ns`.
     pub overhead_ns: u64,
+    /// Whether other work kept the machine busy while it was measured ([`OtherWork::busy`]): it is
+    /// then likely slower than the machine is, and is measured again when it is next needed
+    /// ([`Judge::retime_reference`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub busy: bool,
 }
 
 impl ReferenceTime {
@@ -92,20 +92,25 @@ impl ReferenceTime {
         self.key == key(environment, problem)
     }
 
+    /// What to keep of this, just measured, and of `earlier`, measured on a busy machine. One
+    /// measured on a machine that was not busy stands alone. Of two busy ones the faster of each
+    /// time is kept, as other work only ever slows a run, and it is still busy.
+    fn or_faster(self, earlier: &ReferenceTime) -> Self {
+        if !self.busy || self.key != earlier.key {
+            return self;
+        }
+        ReferenceTime {
+            runtime_ns: self.runtime_ns.min(earlier.runtime_ns),
+            overhead_ns: self.overhead_ns.min(earlier.overhead_ns),
+            ..self
+        }
+    }
+
     /// `runtime_ns` over the reference's: 1.2 is "1.2× the reference". `None` when the
     /// reference's time is zero.
     pub fn ratio(&self, runtime_ns: u64) -> Option<f64> {
         (self.runtime_ns > 0).then(|| runtime_ns as f64 / self.runtime_ns as f64)
     }
-}
-
-/// Why a calibration was not kept in place of the earlier one ([`Calibration::replaces`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum NotKept {
-    /// It was made on a busy machine.
-    Busy,
-    /// It was made beside noticeable other work and reads markedly slower.
-    Slower,
 }
 
 /// A calibration of this machine. Serializable as it is.
@@ -138,28 +143,13 @@ impl Calibration {
         self.other_work.is_some_and(|other| other.busy())
     }
 
-    /// Whether other work was noticeable while this was measured ([`OtherWork::loaded`]).
-    pub fn loaded(&self) -> bool {
-        self.other_work.is_some_and(|other| other.loaded())
-    }
-
     /// Whether this, just measured, is kept in place of `earlier`, the calibration stored before
-    /// it. It is, unless `earlier` is a current one made on a machine that was not busy and this
-    /// one was made on a busy machine, or beside noticeable other work and reads markedly slower
-    /// ([`MARKEDLY_SLOWER`]): `earlier` then says more about this machine.
-    pub fn replaces(&self, earlier: Option<&Calibration>) -> Result<(), NotKept> {
-        let Some(earlier) =
-            earlier.filter(|earlier| earlier.is_current(&self.environment) && !earlier.busy())
-        else {
-            return Ok(());
-        };
-        if self.busy() {
-            Err(NotKept::Busy)
-        } else if self.loaded() && self.speed_factor < earlier.speed_factor * MARKEDLY_SLOWER {
-            Err(NotKept::Slower)
-        } else {
-            Ok(())
-        }
+    /// it. It is, unless this one was made on a busy machine and `earlier` is a current one that
+    /// was not: `earlier` then says more about this machine.
+    pub fn replaces(&self, earlier: Option<&Calibration>) -> bool {
+        !self.busy()
+            || earlier
+                .is_none_or(|earlier| earlier.busy() || !earlier.is_current(&self.environment))
     }
 
     /// The reference time of `problem`, if this calibration has one for the problem as it is now.
@@ -322,7 +312,10 @@ impl Judge {
                 step: Step::Reference(&problem.slug),
             });
             let environment = &calibration.environment;
-            match self.time_watched(environment, problem, memory_mb, control, &mut watch) {
+            let mut one = Watch::new(watch.usable().clone());
+            let timed = self.time_watched(environment, problem, memory_mb, control, &mut one, None);
+            watch.absorb(&one);
+            match timed {
                 Ok(time) => {
                     calibration.problems.insert(problem.slug.clone(), time);
                 }
@@ -338,7 +331,7 @@ impl Judge {
     }
 
     /// The reference time of one problem: what [`calibrate`](Self::calibrate) does for each, for
-    /// a problem added or changed since (a user's pack). `environment` is this machine's.
+    /// a problem that has none yet. `environment` is this machine's.
     pub fn time_reference(
         &self,
         environment: &Environment,
@@ -346,15 +339,34 @@ impl Judge {
         memory_mb: u64,
         control: &Control<'_>,
     ) -> Result<ReferenceTime, CalibrationError> {
+        let mut watch = Watch::default();
+        self.time_watched(environment, problem, memory_mb, control, &mut watch, None)
+    }
+
+    /// The reference time of one problem whose `earlier` one was measured on a busy machine
+    /// ([`ReferenceTime::busy`]). When the machine is still busy it stops after one run, so that
+    /// asking each time it is needed costs little, and answers the faster of the two, still busy.
+    pub fn retime_reference(
+        &self,
+        environment: &Environment,
+        problem: &Problem,
+        earlier: &ReferenceTime,
+        memory_mb: u64,
+        control: &Control<'_>,
+    ) -> Result<ReferenceTime, CalibrationError> {
+        let mut watch = Watch::default();
+        let earlier = Some(earlier);
         self.time_watched(
             environment,
             problem,
             memory_mb,
             control,
-            &mut Watch::default(),
+            &mut watch,
+            earlier,
         )
     }
 
+    /// Times one problem's reference, watched by `watch`, which has watched nothing yet.
     fn time_watched(
         &self,
         environment: &Environment,
@@ -362,6 +374,7 @@ impl Judge {
         memory_mb: u64,
         control: &Control<'_>,
         watch: &mut Watch,
+        earlier: Option<&ReferenceTime>,
     ) -> Result<ReferenceTime, CalibrationError> {
         let memory = u64::from(problem.meta.limits.memory_mb).min(memory_mb);
         let limits = Limits::new(CEILING, u32::try_from(memory).unwrap_or(u32::MAX));
@@ -383,11 +396,19 @@ impl Judge {
             watch.end(watching, timing.cpu_time);
             runtimes.push(timing.runtime_ns);
             overheads.push(overhead_ns(&timing));
+            if earlier.is_some() && watch.busy() {
+                break;
+            }
         }
-        Ok(ReferenceTime {
+        let time = ReferenceTime {
             key: key(environment, problem),
             runtime_ns: fastest(runtimes),
             overhead_ns: fastest(overheads),
+            busy: watch.busy(),
+        };
+        Ok(match earlier {
+            Some(earlier) => time.or_faster(earlier),
+            None => time,
         })
     }
 

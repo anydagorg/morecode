@@ -27,6 +27,7 @@ fn reference(runtime_ms: u64, overhead_ms: u64) -> ReferenceTime {
         key: key(&environment(), &problem()),
         runtime_ns: runtime_ms * 1_000_000,
         overhead_ns: overhead_ms * 1_000_000,
+        busy: false,
     }
 }
 
@@ -174,92 +175,118 @@ fn a_calibration_of_the_first_format_reads_back_without_other_work() {
     assert!(!calibration.busy(), "nothing says it was");
 }
 
+/// Other work, what the runs kept busy and the CPUs, as measured on a 12-thread i5-11400H
+/// (docs/architecture/judge.md, "On a busy machine"): the highest counts of an idle machine, and
+/// the lowest of one that slowed what was measured.
 #[test]
-fn busy_and_loaded_are_shares_of_the_room_the_runs_left() {
-    // Twelve CPUs, of which the runs kept 0.65 busy: a room of 11.35. Measured on a 12-thread
-    // i5-11400H (docs/architecture/judge.md, "On a busy machine").
-    let twelve = |busy_cpus| other(busy_cpus, 12.0, 0.65);
-    assert!(!twelve(0.7).loaded(), "idle");
-    assert!(twelve(3.0).loaded(), "two busy loops");
-    assert!(!twelve(6.7).busy(), "five");
-    assert!(twelve(6.9).busy(), "six");
-    assert!(twelve(11.3).busy(), "twelve");
-    // One CPU, which a busy loop shares with the runs: they keep 0.6 of it, and the loop fills
-    // the rest. Idle, the sandbox's own helpers and the rest of the system take about 0.15 of it:
-    // nearly half of the room, but not a quarter of a CPU.
-    let one = |busy_cpus| other(busy_cpus, 1.0, 0.6);
-    assert!((one(0.39).share() - 0.975).abs() < 1e-9);
-    assert!(one(0.39).busy());
-    assert!(one(0.3).busy(), "a busy loop in a container");
-    // Spinning threads of the test itself left the runs 0.27 of it, and took all of that.
-    let little_room = other(0.22, 1.0, 0.75);
-    assert!(little_room.busy() && little_room.loaded(), "busy is loaded");
-    assert!(!one(0.16).loaded());
-    // Two CPUs: idle, then one loop and two.
-    let two = |busy_cpus| other(busy_cpus, 2.0, 0.62);
-    assert!(!two(0.33).loaded());
-    assert!(two(1.06).busy());
-    assert!(two(1.36).busy());
-    // However small the room, a fifth of a CPU is never busy, and a quarter never loaded: an idle
-    // CPU in a container, where the runs keep it busy longer.
-    assert!(!other(0.16, 1.0, 0.88).busy());
-    assert!(!other(0.16, 1.0, 0.88).loaded());
-    assert!(!other(0.2, 2.0, 1.4).loaded());
-    assert_eq!(other(0.5, 1.0, 1.0).share(), 0.0, "no room");
-    // Stored before the runs' own share was: the room is every CPU.
-    let text = r#"{"busy_cpus": 7.5, "cpus": 12}"#;
-    let old: OtherWork = serde_json::from_str(text).unwrap();
-    assert_eq!(old.own_cpus, 0.0);
-    assert!(old.busy());
+fn busy_is_more_than_the_helpers_and_a_third_of_what_the_runs_left() {
+    let idle = [
+        (1.36, 12.0, 0.81, "12 CPUs"),
+        (3.6, 12.0, 0.75, "three busy loops, 5% slower"),
+        (0.92, 4.0, 0.66, "4 CPUs"),
+        (0.33, 2.0, 0.65, "2 CPUs"),
+        (0.18, 1.0, 0.62, "1 CPU, a short reference"),
+        (0.13, 1.0, 0.75, "1 CPU, a longer one"),
+        (0.11, 1.0, 0.80, "1 CPU, the benchmark"),
+        (
+            0.04,
+            1.0,
+            0.96,
+            "a container with 1 CPU, which its runs fill",
+        ),
+        (0.04, 1.5, 0.97, "a container with a quota of 1.5"),
+        (0.23, 2.0, 0.98, "a container with 2 CPUs"),
+    ];
+    for (busy_cpus, cpus, own_cpus, what) in idle {
+        assert!(!other(busy_cpus, cpus, own_cpus).busy(), "{what}");
+    }
+    let busy = [
+        (
+            4.45,
+            12.0,
+            0.75,
+            "four busy loops, which can make a reference 2.7 times slower",
+        ),
+        (5.9, 12.0, 0.75, "five"),
+        (11.3, 12.0, 0.65, "twelve"),
+        (2.04, 4.0, 0.74, "two busy loops on 4 CPUs"),
+        (1.0, 2.0, 0.79, "one busy loop on 2 CPUs"),
+        (0.73, 2.0, 0.79, "one in a container with 2 CPUs"),
+        (0.17, 1.0, 0.83, "one on 1 CPU, beside the benchmark"),
+        (0.26, 1.0, 0.74, "one on 1 CPU, beside a reference"),
+        (0.23, 1.0, 0.77, "one in a container with 1 CPU"),
+        (0.70, 1.5, 0.65, "one in a container with a quota of 1.5"),
+    ];
+    for (busy_cpus, cpus, own_cpus, what) in busy {
+        assert!(other(busy_cpus, cpus, own_cpus).busy(), "{what}");
+    }
     let mut calibration = calibration(reference(10, 30));
     assert!(!calibration.busy());
-    calibration.other_work = Some(twelve(11.3));
+    calibration.other_work = Some(other(11.3, 12.0, 0.65));
     assert!(calibration.busy());
 }
 
 #[test]
 fn a_calibration_is_kept_unless_a_better_one_of_this_machine_is_there() {
-    let made = |busy_cpus: Option<f64>, speed_factor: f64, runtime: &str| Calibration {
+    let made = |busy_cpus: Option<f64>, runtime: &str| Calibration {
         environment: Environment {
             runtime: runtime.to_owned(),
             ..environment()
         },
-        speed_factor,
         other_work: busy_cpus.map(|busy_cpus| other(busy_cpus, 12.0, 0.65)),
         ..calibration(reference(10, 30))
     };
     let runtime = &environment().runtime;
-    let idle = made(Some(0.7), 2.0, runtime);
-    let unknown = made(None, 2.0, runtime);
-    let busy = made(Some(11.3), 0.77, runtime);
-    let elsewhere = made(Some(0.7), 2.0, "3.11.9 (main)");
-    // Made on an idle machine: kept, whatever was there, even when slower.
-    let slower_idle = made(Some(0.7), 1.2, runtime);
+    let idle = made(Some(0.7), runtime);
+    let unknown = made(None, runtime);
+    let busy = made(Some(11.3), runtime);
+    let elsewhere = made(Some(0.7), "3.11.9 (main)");
+    // Made on an idle machine: kept, whatever was there.
     for earlier in [None, Some(&idle), Some(&busy), Some(&elsewhere)] {
-        assert_eq!(idle.replaces(earlier), Ok(()));
-        assert_eq!(unknown.replaces(earlier), Ok(()));
-        assert_eq!(slower_idle.replaces(earlier), Ok(()));
+        assert!(idle.replaces(earlier));
+        assert!(unknown.replaces(earlier));
     }
     // Made on a busy machine: kept unless one of this machine that was not busy is there.
-    assert_eq!(busy.replaces(Some(&idle)), Err(NotKept::Busy));
-    assert_eq!(busy.replaces(Some(&unknown)), Err(NotKept::Busy));
-    assert_eq!(busy.replaces(None), Ok(()));
-    assert_eq!(busy.replaces(Some(&made(Some(9.0), 0.8, runtime))), Ok(()));
-    assert_eq!(busy.replaces(Some(&elsewhere)), Ok(()));
-    // Beside noticeable work (4 busy loops on 12 CPUs): kept unless markedly slower than one of
-    // this machine that was not busy.
-    let loaded = |speed_factor| made(Some(5.2), speed_factor, runtime);
-    assert!(!loaded(1.0).busy() && loaded(1.0).loaded());
-    assert_eq!(loaded(1.47).replaces(Some(&idle)), Err(NotKept::Slower));
-    assert_eq!(loaded(1.69).replaces(Some(&idle)), Err(NotKept::Slower));
-    assert_eq!(loaded(1.71).replaces(Some(&idle)), Ok(()));
+    assert!(!busy.replaces(Some(&idle)));
+    assert!(!busy.replaces(Some(&unknown)));
+    assert!(busy.replaces(None));
+    assert!(busy.replaces(Some(&busy)));
+    assert!(busy.replaces(Some(&elsewhere)));
+}
+
+#[test]
+fn a_reference_timed_again_keeps_the_faster_until_the_machine_is_idle() {
+    let busy = |runtime_ms, overhead_ms| ReferenceTime {
+        busy: true,
+        ..reference(runtime_ms, overhead_ms)
+    };
+    // Still busy: the faster of each, and still to be timed again.
+    assert_eq!(busy(30, 50).or_faster(&busy(35, 40)), busy(30, 40));
+    assert_eq!(busy(40, 30).or_faster(&busy(35, 40)), busy(35, 30));
+    // On an idle machine what it measured stands, even when slower.
     assert_eq!(
-        loaded(1.47).replaces(Some(&loaded(1.9))),
-        Err(NotKept::Slower)
+        reference(12, 45).or_faster(&busy(35, 60)),
+        reference(12, 45)
     );
-    assert_eq!(loaded(1.47).replaces(Some(&busy)), Ok(()));
-    assert_eq!(loaded(1.47).replaces(Some(&elsewhere)), Ok(()));
-    assert_eq!(loaded(1.47).replaces(None), Ok(()));
+    assert_eq!(
+        reference(12, 45).or_faster(&busy(11, 40)),
+        reference(12, 45)
+    );
+    // Never from a time of something else.
+    let another = ReferenceTime {
+        key: "another".to_owned(),
+        ..busy(1, 1)
+    };
+    assert_eq!(busy(30, 50).or_faster(&another), busy(30, 50));
+    // Stored before this was recorded, it reads back as not busy, and is written as it was.
+    let text = serde_json::to_string(&reference(1, 2)).unwrap();
+    assert!(!text.contains("busy"), "{text}");
+    assert_eq!(
+        serde_json::from_str::<ReferenceTime>(&text).unwrap(),
+        reference(1, 2)
+    );
+    let text = serde_json::to_string(&busy(1, 2)).unwrap();
+    assert!(serde_json::from_str::<ReferenceTime>(&text).unwrap().busy);
 }
 
 /// `/proc/stat` with `busy` and `idle` ticks on each of four CPUs.
@@ -358,6 +385,24 @@ fn other_work_is_what_kept_the_cpus_busy_beside_the_run() {
 }
 
 #[test]
+fn a_watch_adds_up_what_others_watched() {
+    let second = Duration::from_secs(1);
+    let mut whole = load::Watch::new(anywhere());
+    let mut together = load::Watch::new(anywhere());
+    for (busy, seconds) in [(75, 1), (100, 3), (30, 2)] {
+        let mut one = load::Watch::new(anywhere());
+        for watch in [&mut whole, &mut one] {
+            let sample = stat(busy, 100 - busy);
+            watch.add(stat(0, 0), sample, second * seconds, Some(second / 2));
+        }
+        together.absorb(&one);
+    }
+    together.absorb(&load::Watch::new(anywhere()));
+    assert_eq!(together.other_work(), whole.other_work());
+    assert!(whole.busy());
+}
+
+#[test]
 fn a_run_whose_cpu_time_is_unknown_counts_as_one_cpu() {
     let second = Duration::from_secs(1);
     let mut watch = load::Watch::new(anywhere());
@@ -439,7 +484,7 @@ proptest! {
     ) {
         let mut problem = problem();
         problem.meta.limits.time_factor = factor;
-        let time = ReferenceTime { key: String::new(), runtime_ns, overhead_ns };
+        let time = ReferenceTime { key: String::new(), runtime_ns, overhead_ns, busy: false };
         let limits = time_limits(&problem, Some(&time), cases);
         let cpu = limits.cpu_time;
         let floor = CASE_FLOOR * cases as u32;

@@ -904,7 +904,12 @@ impl Server {
         description = "Measure the machine's speed again and wait for it: it runs alone, after \
                        the runs before it. Each problem's reference solution, which sets its time \
                        limit, is then timed again on its next run. Only needed when verdicts of \
-                       time limit look wrong.",
+                       time limit look wrong. Call it while nothing else keeps the machine busy. \
+                       Two answers concern a busy machine. The error `machine_busy`: this one was \
+                       not kept, and the earlier one, made on an idle machine, stays with its \
+                       reference times. A success with `other_work.busy` true: there was no such \
+                       earlier one, so this one is kept, reads slower than the machine is, and is \
+                       measured again at the next start.",
         annotations(
             destructive_hint = false,
             idempotent_hint = true,
