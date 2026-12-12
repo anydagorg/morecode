@@ -81,6 +81,11 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   const body = document.querySelector<HTMLElement>(".mc-ws-wiki-body");
   if (body) body.scrollTop = 123;
 
+  // Resizing moves nothing else either.
+  const separator = screen.getByRole("separator", { name: "Resize the wiki" });
+  await act(async () => fireEvent.keyDown(separator, { key: "ArrowUp" }));
+  expect(separator.getAttribute("aria-valuenow")).toBe("62");
+
   await key("Escape");
   expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
 

@@ -166,19 +166,30 @@ error state with Try again.
 - **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
   move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
   scrolls.
+- **The wiki beside it** (`WikiPanel.tsx`): under the problem, in the problem's own column, a
+  **Wiki** panel with the page ([the Wiki screen's](#wiki) page view), its own **Open in Wiki** and
+  **Close**, and a page area that scrolls. **Related reading**, a [`wiki:` link](#wiki) in the
+  statement, hints or solution, and Alt+W open it; Alt+W and Escape close it, after an open popover,
+  dialog, tooltip or lint panel has taken Escape. Opening moves the focus to its heading and closing
+  gives it back; the page and its scroll position stay while the problem is open. A `wiki:` link
+  inside it stays in it, at its section when it names one; **Open in Wiki** opens `#/wiki/<slug>`, and
+  a modified click on such a link is the browser's, so the full page opens as it does anywhere. Its
+  divider is dragged or moved with Up and Down (4 % a step): 58 % by default, 20 to 82 %, kept in
+  `localStorage` as the split's is. Below 760 px it stays under the problem and above the code, capped
+  at 420 px, and scrolls rather than pushing the code away.
 - **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
   [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept. The
   Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing: the main one
   (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's soft background
   with the accent's text; the others keep the pill's quiet look. `topics` may be empty.
   Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its `wiki`),
-  where there are any.
+  where there are any, and each opens in [the panel](#a-problem).
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
   problem's `images`. An image online is a link, any other shows its alternative text. A
-  [`wiki:` link](#wiki) opens that page in the app, and web links open outside it; any other link
-  does nothing, as the hash holds the app's route. The video is a link with the problem's title, and
-  plain text while the browser says it is offline.
+  [`wiki:` link](#wiki) opens that page in [the panel](#a-problem), and web links open outside it;
+  any other link does nothing, as the hash holds the app's route. The video is a link with the
+  problem's title, and plain text while the browser says it is offline.
 - **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
   [Add to list](#problem-sets), the save state, the timer, Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor.
@@ -263,7 +274,9 @@ between two ticks (the machine slept) is not counted.
 
 `#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
 left and the open page on the right; below 760 px they take turns, and a page links back to **All
-pages**. The pages are read only.
+pages**. The pages are read only. The page itself (`WikiArticle.tsx`) is the one
+[the panel beside a problem](#a-problem) shows; only this screen's wrapper (`WikiPage.tsx`) draws
+**Back** and **All pages**.
 
 - **The list** (`WikiIndex.tsx`) is `GET /api/wiki`, asked once. A page is under each of its topics,
   the topics by name with [their drawings](#topic-icons), pages without one under "Other" with the
@@ -271,14 +284,17 @@ pages**. The pages are read only.
   [Problems](#problems) screen's rule (`nameMatcher` in `problems/filters.ts`), which is the
   server's. Its keys are that screen's, but Up and Down are taken only from the search and the list,
   as in a page they scroll it. The search text is kept while pages are read, not in the URL.
-- **A page** (`WikiPage.tsx`) is `GET /api/wiki/{slug}`: its [Markdown](#a-problem) with its
+- **A page** (`WikiArticle.tsx`, with `WikiPage.tsx` around it on this screen) is
+  `GET /api/wiki/{slug}`: its [Markdown](#a-problem) with its
   `images`, [the topic pills](#topic-icons), the problems it walks through with their status (each
   opens a problem), and the pages that link to it. **Back** is there for the desktop app, which has
   no other button for it.
-- **Links** (`links.ts`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain text.
-  `wiki:<slug>#section` also scrolls to the heading and focuses it. A section is the heading's text
-  as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When to reach for
-  it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
+- **Links** (`links.ts`, `WikiLink.tsx`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain
+  text. In a problem it opens [the panel](#a-problem); elsewhere it is a route. A modified click is
+  the browser's, so the full page opens as it does anywhere. `wiki:<slug>#section` also scrolls to
+  the heading and focuses it, in the page or in the panel, never the window. A section is the
+  heading's text as GitHub names it: lowercase, without punctuation, a hyphen for each space ("When
+  to reach for it?" is `when-to-reach-for-it`); a repeated heading gets `-1`, `-2`.
 
 ## Topic icons
 
