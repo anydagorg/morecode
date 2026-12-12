@@ -280,13 +280,14 @@ shown against the machine they apply to.
   that counts (D8).
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
-- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from
-  `GET /api/machine`, or that the machine was never calibrated, with a warning when it is not
-  `current`. Recalibrate follows `POST /api/machine/calibration` with no body, which measures the
-  machine alone ([api.md](api.md#calibration)), shows each step and how it ended (that each problem
-  is timed on its next run, or, when it joined a calibration of every reference, how many were
-  timed and which were not), and reads the machine again. Leaving the screen stops reading; the
-  calibration goes on.
+- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from `GET
+  /api/machine`, or that the machine was never calibrated, with a warning when it is not `current`
+  and another when `other_work.busy` says it was made on a busy machine. Recalibrate follows `POST
+  /api/machine/calibration` with no body, which measures the machine alone
+  ([api.md](api.md#calibration)), shows each step and how it ended (that each problem is timed on
+  its next run, or, when it joined a calibration of every reference, how many were timed and which
+  were not, or why it was not kept), and reads the machine again: a busy calibration that was kept
+  is then warned of once, in the rows. Leaving the screen stops reading; the calibration goes on.
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
   (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
   running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,

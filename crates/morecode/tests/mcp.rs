@@ -732,6 +732,28 @@ fn calibrate_reads_the_stream_to_its_end() {
 }
 
 #[test]
+fn a_calibration_on_a_busy_machine_that_was_not_kept_is_machine_busy() {
+    let home = stand_in(|route| match route {
+        "POST /api/machine/calibration" => (
+            "text/event-stream",
+            "event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"busy\",\
+             \"speed_factor\":0.7,\"timed\":0,\"failed\":[],\"other_work\":{\"busy_cpus\":11.5,\
+             \"cpus\":12,\"busy\":true},\"error\":\"not kept\"}\n\n"
+                .to_owned(),
+        ),
+        _ => ("application/json", "{}".to_owned()),
+    });
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let refused = mcp.refused("calibrate_machine", json!({}));
+    assert_eq!(refused["code"], "machine_busy", "{refused}");
+    let end: Value = serde_json::from_str(refused["message"].as_str().unwrap()).unwrap();
+    assert_eq!(end["other_work"]["busy"], true, "{end}");
+    assert_eq!(end["error"], "not kept");
+    mcp.close();
+}
+
+#[test]
 fn an_agent_reads_the_wiki() {
     if !has_runtime() {
         return;

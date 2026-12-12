@@ -77,7 +77,9 @@ their answers into text. `--help` on any command lists its arguments.
   took: `1.2× the reference · solved in 18:42`. `history` shows the same ratio as `1.2× ref`.
 - `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
   2 h ago`), says when that calibration is not current (and that `morecode calibrate` measures it
-  again), and `not calibrated yet` before the first.
+  again) or was made while other work kept the machine busy (`other work kept 11.3 of 12 CPUs busy
+  while it measured, so it is likely slower than this machine: …`), and `not calibrated yet` before
+  the first.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
@@ -102,7 +104,9 @@ their answers into text. `--help` on any command lists its arguments.
   follows the calibration's [stream](api.md#calibration), or the one already going: each step on
   stderr (`measuring the machine`, then with `--all` `timing 3/18: two-sum`), then the outcome, the
   speed factor, and either how many problems were timed with any left without a reference time, or
-  that each is timed on its next run, on stdout. Ctrl-C ends
+  that each is timed on its next run, on stdout. Made on a busy machine, it says what other work
+  kept busy, and that it is measured again at the next start or why it was not kept; one that was
+  not kept (`busy`) is exit code 1, like any outcome but `calibrated`. Ctrl-C ends
   the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
@@ -201,8 +205,10 @@ another.
 - `get_progress` lists only the problems started, starred or timed; the counts cover all.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
-- `calibrate_machine` waits for the `finished` event and answers it; any outcome but `calibrated`
-  is an error `not_calibrated`. `all_references: true` is the CLI's `--all`.
+- `calibrate_machine` waits for the `finished` event and answers it; `busy` (made on a busy
+  machine, and not kept) is an error `machine_busy`, and any other outcome but `calibrated` an error
+  `not_calibrated`, each with the event as its message. One made on a busy machine and kept is a
+  success whose `other_work.busy` is true. `all_references: true` is the CLI's `--all`.
 - `check_pack` takes a relative `path` from the MCP server's working directory.
 
 A client that cancels a `run_code` or `submit_solution` call (`notifications/cancelled`) cancels the
