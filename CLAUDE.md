@@ -62,6 +62,9 @@ the scripts. Others are added by the issues that create them and listed here as 
   them, with its data in `.dev-home/`.
 - `npm run smoke --prefix desktop`: drive the built app headless against the real server (start-up
   time, reconnecting, who stops the server). Run it after changing `desktop/`.
+- `npm run screenshots --prefix desktop`: take the README's pictures (`docs/assets/`) again, from the
+  built UI and release binary, on demo data of its own. Run it when a screen in them changes, and
+  look at every picture; needs ImageMagick and Chrome.
 - `scripts/e2e.sh`: the wave 1 script of `docs/plan.md` end to end, offline: builds the UI, a release
   binary and the shell, then drives the app (steps 1 to 9, with the CLI and an MCP client) and a
   browser (step 10). CI's `e2e` job; `--no-build` tests what is built, and `--appimage <file>` runs
