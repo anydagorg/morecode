@@ -1,6 +1,7 @@
 //! The wiki pages of every loaded pack: which pack has each slug, what each page names and links
 //! to, and what those references reach once every pack has been read.
 
+use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -15,6 +16,8 @@ pub(super) struct ReadPage {
     slug: String,
     title: String,
     topics: Vec<String>,
+    overview: Option<String>,
+    order: Option<u32>,
     problems: Vec<String>,
     links: Vec<String>,
 }
@@ -26,6 +29,8 @@ impl From<WikiPage> for ReadPage {
             slug: page.slug,
             title: page.title,
             topics: page.topics,
+            overview: page.overview,
+            order: page.order,
             problems: page.problems,
         }
     }
@@ -88,17 +93,36 @@ pub(super) struct Page {
 /// Every listed page.
 #[derive(Debug, Default)]
 pub(super) struct Wiki {
-    /// In the index's order: by title ignoring case, then slug.
+    /// In the index's order (see [`Wiki::gather`]).
     pages: Vec<Page>,
+}
+
+/// Where a topic's pages come in the index: first those about no topic, then the topics of the
+/// roadmaps, as `topic_order` has them, then the others by name.
+fn topic_place(topic: Option<&str>, topic_order: &[&str]) -> (u8, usize, String, String) {
+    let Some(topic) = topic else {
+        return (0, 0, String::new(), String::new());
+    };
+    match topic_order.iter().position(|name| *name == topic) {
+        Some(at) => (1, at, String::new(), String::new()),
+        None => (2, 0, fold(topic), topic.to_owned()),
+    }
 }
 
 impl Wiki {
     /// Lists the pages of `sources`, in the order the packs load: the first pack to have a slug
-    /// wins. `problems` are the listed problems and where each comes from. Gives what is wrong: the
-    /// pages left out for their slug, and every name of a problem or a page that no pack has.
+    /// wins, and the first to have an overview of a topic. `problems` are the listed problems and
+    /// where each comes from; `topic_order` is the topics in the order to read them.
+    ///
+    /// The index's order is topic by topic, each page under the one it belongs to: the overview,
+    /// then each pack's pages by their `order`, those without one after, and by title.
+    ///
+    /// Also gives what is wrong: the pages left out for their slug, the overviews a topic has no
+    /// place for, and every name of a problem or a page that no pack has.
     pub fn gather(
         sources: &[Source<'_>],
         problems: &BTreeMap<String, Origin>,
+        topic_order: &[&str],
     ) -> (Self, Vec<Diagnostic>) {
         let mut owners: BTreeMap<&str, usize> = BTreeMap::new();
         for (at, source) in sources.iter().enumerate() {
@@ -108,6 +132,7 @@ impl Wiki {
         }
 
         let mut pages = Vec::new();
+        let mut overviews: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
         let mut diagnostics = Vec::new();
         for (at, source) in sources.iter().enumerate() {
             let mut report = |path: PathBuf, reason: String| {
@@ -149,17 +174,47 @@ impl Wiki {
                         report(path.clone(), no_page(target));
                     }
                 }
-                pages.push(Page {
+                let mut overview = page.overview.clone();
+                if overview.is_some()
+                    && let Some(topic) = page.topics.first()
+                {
+                    match overviews.get(topic.as_str()) {
+                        Some((pack, slug)) => {
+                            overview = None;
+                            report(
+                                path,
+                                format!(
+                                    "is listed as an ordinary page: `{topic}` already has an \
+                                     overview, `{slug}` of the pack `{pack}`"
+                                ),
+                            );
+                        }
+                        None => {
+                            overviews.insert(topic, (source.pack, &page.slug));
+                        }
+                    }
+                }
+                let place = (
+                    topic_place(page.topics.first().map(String::as_str), topic_order),
+                    Reverse(overview.is_some()),
+                    at,
+                    (page.order.is_none(), page.order),
+                    fold(&page.title),
+                    page.slug.clone(),
+                );
+                let page = Page {
                     summary: WikiSummary {
                         slug: page.slug.clone(),
                         pack: source.pack.to_owned(),
                         title: page.title.clone(),
                         topics: page.topics.clone(),
+                        overview,
                     },
                     dir: source.dir.to_owned(),
                     problems: named,
                     links: page.links.clone(),
-                });
+                };
+                pages.push((place, page));
             }
             for link in source.links {
                 // A problem skipped for its slug is another pack's to report.
@@ -177,7 +232,8 @@ impl Wiki {
                 }
             }
         }
-        pages.sort_by_cached_key(|page| (fold(&page.summary.title), page.summary.slug.clone()));
+        pages.sort_by(|(a, _), (b, _)| a.cmp(b));
+        let pages = pages.into_iter().map(|(_, page)| page).collect();
         (Self { pages }, diagnostics)
     }
 
@@ -190,8 +246,23 @@ impl Wiki {
         self.pages.iter().find(|page| page.summary.slug == slug)
     }
 
+    /// The pages of the same topic that come just before `slug` and just after it. The pages about
+    /// no topic follow each other too.
+    pub fn beside(&self, slug: &str) -> (Option<WikiSummary>, Option<WikiSummary>) {
+        let Some(at) = self.pages.iter().position(|page| page.summary.slug == slug) else {
+            return (None, None);
+        };
+        let topic = self.pages[at].summary.topic();
+        let same = |at: Option<usize>| {
+            let page = &self.pages.get(at?)?.summary;
+            (page.topic() == topic).then(|| page.clone())
+        };
+        (same(at.checked_sub(1)), same(at.checked_add(1)))
+    }
+
     /// The pages that explain one of `topics` or walk through `problem`, in the index's order but
-    /// with those of the first topic, the problem's main one, before the others.
+    /// with those that belong to the first topic, the problem's main one, before the others, then
+    /// those that explain it too.
     pub fn about(&self, problem: &str, topics: &[String]) -> Vec<WikiSummary> {
         let mut pages: Vec<WikiSummary> = self
             .pages
@@ -208,7 +279,9 @@ impl Wiki {
             .collect();
         if let Some(main) = topics.first() {
             // A stable sort, so each group stays in the index's order.
-            pages.sort_by_key(|page| !page.topics.contains(main));
+            pages.sort_by_key(|page| {
+                Reverse((page.topic() == Some(main), page.topics.contains(main)))
+            });
         }
         pages
     }

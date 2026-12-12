@@ -1,6 +1,7 @@
 +++
 title = "Intervals"
 topics = ["Intervals"]
+overview = "Spans that overlap"
 problems = [
   "meeting-rooms",
   "merge-intervals",

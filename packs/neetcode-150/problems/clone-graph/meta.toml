@@ -1,6 +1,6 @@
 title = "Clone Graph"
 difficulty = "Medium"
-topics = ["Graphs"]
+topics = ["Graphs", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=mQeF6bN8hMk"
 
 [signature]

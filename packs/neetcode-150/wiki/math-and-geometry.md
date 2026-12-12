@@ -1,6 +1,7 @@
 +++
 title = "Math and geometry"
 topics = ["Math & Geometry"]
+overview = "Shapes, angles and numbers"
 problems = [
   "happy-number",
   "plus-one",

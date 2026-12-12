@@ -261,6 +261,20 @@ test("resizes with the arrows and the pointer, and keeps the size", async () => 
   expect(separator().getAttribute("aria-valuenow")).toBe("60");
 });
 
+test("the topic's previous and next pages stay in the panel", async () => {
+  const { at } = await open();
+  await altW();
+  await pageTitle("Sliding window");
+  const beside = within(panel()).getByRole("navigation", { name: "More in Sliding Window" });
+  await click(within(beside).getByRole("link", { name: "Variable window" }));
+  await pageTitle("Variable window");
+  expect(at()).toBe("/problems/longest-substring");
+
+  await click(within(panel()).getByRole("link", { name: "Overview" }));
+  await pageTitle("Sliding window");
+  expect(at()).toBe("/problems/longest-substring");
+});
+
 test("an open popover takes Escape before the panel", async () => {
   await open();
   await altW();

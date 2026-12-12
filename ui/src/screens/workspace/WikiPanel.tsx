@@ -1,6 +1,7 @@
 import { BookOpen, ExternalLink, X } from "lucide-react";
 import {
   type CSSProperties,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -11,7 +12,7 @@ import { useNavigate } from "react-router";
 import type { Api, Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
 import { wikiPath } from "../wiki/links";
-import { WikiArticle } from "../wiki/WikiArticle";
+import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { type WikiOpener, WikiOpenProvider } from "../wiki/WikiLink";
 import { LeftPane } from "./LeftPane";
 
@@ -52,6 +53,18 @@ const reads = new WeakMap<Api, LastRead>();
 
 /** What Escape belongs to before the panel: a dialog, a tooltip, the lint panel. */
 const ESCAPE_TAKEN = '[role="dialog"], [role="tooltip"], .cm-panel, .cm-tooltip';
+
+/** The page the panel shows, read with the Wiki screen's hook and drawn with its page view. */
+function PanelPage({
+  page,
+  scrollRoot,
+}: {
+  page: Page;
+  scrollRoot: RefObject<HTMLDivElement | null>;
+}) {
+  const load = useWikiPage(page.slug);
+  return <WikiArticle load={load} hash={page.hash} nonce={page.at} scrollRoot={scrollRoot} />;
+}
 
 /**
  * The problem's column: the problem, then the wiki panel under it. The split keeps the code
@@ -229,15 +242,7 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
             </button>
           </div>
           <div className="mc-ws-wiki-body" ref={body}>
-            {page && (
-              <WikiArticle
-                key={page.slug}
-                slug={page.slug}
-                hash={page.hash}
-                nonce={page.at}
-                scrollRoot={body}
-              />
-            )}
+            {page && <PanelPage key={page.slug} page={page} scrollRoot={body} />}
           </div>
         </section>
       </div>

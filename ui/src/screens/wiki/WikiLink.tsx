@@ -22,18 +22,29 @@ const plain = (event: MouseEvent<HTMLAnchorElement>) =>
 export function WikiLink({
   slug,
   hash = "",
+  rel,
+  className,
   children,
 }: {
   slug: string;
   hash?: string;
+  rel?: string;
+  className?: string;
   children: ReactNode;
 }) {
   const open = useContext(Opening);
   const to = `${wikiPath(slug)}${hash}`;
-  if (!open) return <Link to={to}>{children}</Link>;
+  if (!open)
+    return (
+      <Link to={to} rel={rel} className={className}>
+        {children}
+      </Link>
+    );
   return (
     <a
       href={`#${to}`}
+      rel={rel}
+      className={className}
       onClick={(event) => {
         if (!plain(event)) return;
         event.preventDefault();

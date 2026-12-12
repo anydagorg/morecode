@@ -1,12 +1,15 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { WikiArticle } from "./WikiArticle";
+import { TopicMark } from "./TopicMark";
+import { topicName, topicOf } from "./topics";
+import { useWikiPage, WikiArticle } from "./WikiArticle";
 
 /**
- * The way back to the list, which a narrow window does not show beside the page, and Back, which
- * the desktop app has no other button for: it returns to the problem a link was followed from.
+ * The page's topic (a `Topic`'s `id`), once it is known; the way back to the list, which a narrow
+ * window does not show beside the page; and Back, which the desktop app has no other button for: it
+ * returns to the problem a link was followed from.
  */
-function PageNav() {
+function PageNav({ topic }: { topic: string | undefined }) {
   const navigate = useNavigate();
   const first = useLocation().key === "default";
   return (
@@ -17,6 +20,12 @@ function PageNav() {
           Back
         </button>
       )}
+      {topic !== undefined && (
+        <>
+          <TopicMark topic={topic} size={18} />
+          <span>{topicName(topic)}</span>
+        </>
+      )}
       <Link className="mc-wiki-all" to="/wiki">
         All pages
       </Link>
@@ -24,13 +33,14 @@ function PageNav() {
   );
 }
 
-/** One page of the Wiki screen: the page, and the way back to the rest of the wiki. */
+/** One page of the Wiki screen: the page and the topic above it, and the way back to the rest. */
 export function WikiPage({ slug }: { slug: string }) {
   const { hash, key } = useLocation();
+  const load = useWikiPage(slug);
   return (
     <article className="mc-wiki-page">
-      <PageNav />
-      <WikiArticle slug={slug} hash={hash} nonce={key} />
+      <PageNav topic={load.status === "ready" ? topicOf(load.data) : undefined} />
+      <WikiArticle load={load} hash={hash} nonce={key} />
     </article>
   );
 }

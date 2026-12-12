@@ -5,7 +5,7 @@ mod common;
 use std::fs;
 
 use axum::http::{Method, StatusCode};
-use common::{add_example_pack, server, server_with};
+use common::{add_example_pack, add_fixture_pack, server, server_with};
 use serde_json::json;
 
 #[tokio::test]
@@ -15,11 +15,11 @@ async fn the_index_lists_and_searches_the_pages() {
     };
     let lookup = json!({
         "slug": "hash-map-lookup", "pack": "example", "title": "Hash map lookup",
-        "topics": ["Arrays & Hashing"],
+        "topics": ["Arrays & Hashing"], "overview": null,
     });
     let pointers = json!({
         "slug": "two-pointers", "pack": "example", "title": "Two pointers",
-        "topics": ["Two Pointers"],
+        "topics": ["Two Pointers"], "overview": null,
     });
     assert_eq!(server.read("/api/wiki").await, json!([lookup, pointers]));
     assert_eq!(server.read("/api/wiki?text=poi").await, json!([pointers]));
@@ -35,6 +35,52 @@ async fn the_index_lists_and_searches_the_pages() {
     assert_eq!(problem["wiki"], json!([lookup]));
     let problem = server.read("/api/problems/n-queens").await;
     assert_eq!(problem["wiki"], json!([]));
+}
+
+/// The order the CLI, MCP and app tests ask for too.
+#[tokio::test]
+async fn a_topics_pages_come_in_order_starting_with_its_overview() {
+    let Some(server) = server_with(|data| {
+        add_example_pack(data);
+        add_fixture_pack(data, "wiki-topics");
+    }) else {
+        return;
+    };
+    let slugs = |pages: &serde_json::Value| -> Vec<String> {
+        let slug = |page: &serde_json::Value| page["slug"].as_str().unwrap().to_owned();
+        pages.as_array().unwrap().iter().map(slug).collect()
+    };
+    let all = server.read("/api/wiki").await;
+    assert_eq!(
+        slugs(&all),
+        [
+            "big-o",
+            "trees",
+            "depth-first",
+            "binary-search-trees",
+            "two-pointers",
+            "hash-map-lookup"
+        ]
+    );
+    assert_eq!(all[1]["overview"], "One root, two children each");
+    assert_eq!(all[2]["overview"], json!(null));
+    // The text looks at the topic's name too.
+    let found = server.read("/api/wiki?text=tree%20first").await;
+    assert_eq!(slugs(&found), ["depth-first"]);
+    let problem = server
+        .read("/api/problems/maximum-depth-of-binary-tree")
+        .await;
+    assert_eq!(
+        slugs(&problem["wiki"]),
+        ["trees", "depth-first", "binary-search-trees"]
+    );
+
+    let page = server.read("/api/wiki/depth-first").await;
+    assert_eq!(page["previous"], all[1]);
+    assert_eq!(page["next"], all[3]);
+    let page = server.read("/api/wiki/trees").await;
+    assert_eq!(page["overview"], "One root, two children each");
+    assert_eq!(page["previous"], json!(null));
 }
 
 #[tokio::test]

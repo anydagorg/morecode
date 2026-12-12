@@ -105,6 +105,11 @@ pub fn server_with(prepare: impl FnOnce(&Path)) -> Option<Server> {
 /// Copies the judge's example pack, which has two wiki pages, into `data`'s user packs. Its one
 /// problem is the starter pack's too, so only the pages are added.
 pub fn add_example_pack(data: &Path) {
+    add_fixture_pack(data, "example");
+}
+
+/// Copies a pack of the judge's fixtures into `data`'s user packs.
+pub fn add_fixture_pack(data: &Path, name: &str) {
     fn copy(from: &Path, to: &Path) {
         std::fs::create_dir_all(to).unwrap();
         for entry in std::fs::read_dir(from).unwrap() {
@@ -117,9 +122,11 @@ pub fn add_example_pack(data: &Path) {
             }
         }
     }
-    let example =
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
-    copy(&example, &DataDir::new(data).packs_dir().join("example"));
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures");
+    copy(
+        &fixtures.join(name),
+        &DataDir::new(data).packs_dir().join(name),
+    );
 }
 
 /// A fresh server, or `None` (the test skipped) without the runtime.

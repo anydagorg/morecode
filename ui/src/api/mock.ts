@@ -341,26 +341,28 @@ type MockPage = Schemas["WikiPageSummary"] & {
 const ARROWS =
   "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='16'%3E%3Cpath d='M0 8l12-6v12zM120 8l-12-6v12z'/%3E%3C/svg%3E";
 
+/** In the server's order: the pages about no topic, then by topic, each topic's overview first. */
 function wikiPages(): MockPage[] {
   return [
+    {
+      slug: "big-o",
+      pack: "starter",
+      title: "Big-O at a glance",
+      topics: [],
+      overview: null,
+      problems: [],
+      markdown: "What an operation costs as the input grows.",
+      images: {},
+    },
     {
       slug: "hash-map-lookup",
       pack: "starter",
       title: "Hash map lookup",
       topics: ["Arrays & Hashing"],
+      overview: null,
       problems: [],
       markdown:
         "Remember what you have seen in a `dict`.\n\nWhen the input is sorted, [two pointers](wiki:two-pointers#traps) need no extra memory.",
-      images: {},
-    },
-    {
-      slug: "sliding-window",
-      pack: "starter",
-      title: "Sliding window",
-      topics: ["Sliding Window"],
-      problems: ["longest-substring"],
-      markdown:
-        "Keep a window over the input and slide it.\n\n## When to reach for it\n\nThe answer is a run of neighbours. It is [two pointers](wiki:two-pointers) going the same way.\n\n## Traps\n\nShrink the window until it is valid again, not just once.",
       images: {},
     },
     {
@@ -368,20 +370,54 @@ function wikiPages(): MockPage[] {
       pack: "starter",
       title: "Two pointers",
       topics: ["Two Pointers"],
+      overview: "Both ends close in",
       problems: ["two-sum"],
       markdown:
         "Walk a sorted list from both ends.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
       images: { "arrows.svg": ARROWS },
     },
+    {
+      slug: "sliding-window",
+      pack: "starter",
+      title: "Sliding window",
+      topics: ["Sliding Window"],
+      overview: "A frame moves over a row",
+      problems: ["longest-substring"],
+      markdown:
+        "Keep a window over the input and slide it.\n\n## When to reach for it\n\nThe answer is a run of neighbours. It is [two pointers](wiki:two-pointers) going the same way.\n\n## Traps\n\nShrink the window until it is valid again, not just once.",
+      images: {},
+    },
+    {
+      slug: "variable-window",
+      pack: "starter",
+      title: "Variable window",
+      topics: ["Sliding Window"],
+      overview: null,
+      problems: ["longest-substring"],
+      markdown:
+        "Grow the window on the right, and shrink it from the left when it breaks the rule.",
+      images: {},
+    },
+    {
+      slug: "fixed-window",
+      pack: "starter",
+      title: "Fixed window",
+      topics: ["Sliding Window"],
+      overview: null,
+      problems: [],
+      markdown: "Move a window of one width along the row.",
+      images: {},
+    },
   ];
 }
 
-const pageSummary = ({ slug, pack, title, topics }: MockPage): Schemas["WikiPageSummary"] => ({
+const pageSummary = ({
   slug,
   pack,
   title,
   topics,
-});
+  overview,
+}: MockPage): Schemas["WikiPageSummary"] => ({ slug, pack, title, topics, overview });
 
 /** A pack case that is no example, so only a Submit tries it. */
 const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
@@ -621,14 +657,19 @@ export function createMockApi() {
       if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
       return answer(problem, request);
     };
-  /** A problem's `wiki`: the pages of its topics, the main one's first, and those that name it. */
+  /**
+   * A problem's `wiki`: the pages of its topics and those that name it, first those that belong to
+   * its main topic, then those that explain it too.
+   */
   const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) => {
     const [main = ""] = topics;
+    const rank = (page: MockPage) =>
+      page.topics[0] === main ? 0 : page.topics.includes(main) ? 1 : 2;
     return data.wiki
       .filter(
         (page) => page.problems.includes(slug) || page.topics.some((one) => topics.includes(one)),
       )
-      .sort((a, b) => Number(b.topics.includes(main)) - Number(a.topics.includes(main)))
+      .sort((a, b) => rank(a) - rank(b))
       .map(pageSummary);
   };
   const detail = (problem: Schemas["ProblemSummary"]): Schemas["ProblemDetail"] => {
@@ -884,7 +925,10 @@ export function createMockApi() {
         const text = (new URL(request.url).searchParams.get("text") ?? "").trim().toLowerCase();
         return json(
           data.wiki
-            .filter(({ slug, title }) => slug.includes(text) || title.toLowerCase().includes(text))
+            .filter(
+              ({ slug, title, topics: [topic = ""] }) =>
+                slug.includes(text) || `${topic} ${title}`.trim().toLowerCase().includes(text),
+            )
             .map(pageSummary),
         );
       },
@@ -894,6 +938,9 @@ export function createMockApi() {
       (_request, { slug = "" }) => {
         const page = data.wiki.find((one) => one.slug === slug);
         if (!page) return refuse(404, "unknown_page", `there is no wiki page \`${slug}\``);
+        const same = data.wiki.filter((other) => other.topics[0] === page.topics[0]);
+        const at = same.indexOf(page);
+        const beside = (other: MockPage | undefined) => (other ? pageSummary(other) : null);
         const linksHere = new RegExp(`\\]\\(wiki:${page.slug}[)#]`);
         return json({
           ...pageSummary(page),
@@ -905,6 +952,8 @@ export function createMockApi() {
           backlinks: data.wiki
             .filter((other) => other !== page && linksHere.test(other.markdown))
             .map(pageSummary),
+          previous: beside(same[at - 1]),
+          next: beside(same[at + 1]),
         } satisfies Schemas["WikiPage"]);
       },
     ],

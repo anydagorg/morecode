@@ -1,6 +1,6 @@
 title = "Palindromic Substrings"
 difficulty = "Medium"
-topics = ["1-D Dynamic Programming"]
+topics = ["1-D Dynamic Programming", "Two Pointers", "2-D Dynamic Programming"]
 video = "https://www.youtube.com/watch?v=4RACzI5-du8"
 
 [signature]

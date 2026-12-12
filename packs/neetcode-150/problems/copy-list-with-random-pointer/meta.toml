@@ -1,6 +1,6 @@
 title = "Copy List With Random Pointer"
 difficulty = "Medium"
-topics = ["Linked List"]
+topics = ["Linked List", "Arrays & Hashing"]
 video = "https://www.youtube.com/watch?v=5Y2EiZST97Y"
 
 [signature]

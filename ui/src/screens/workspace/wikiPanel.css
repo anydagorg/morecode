@@ -129,7 +129,7 @@
   font-weight: var(--mc-ui-weight-strong);
 }
 
-.mc-ws-wiki-body .mc-ws-title {
+.mc-ws-wiki-body .mc-wiki-title {
   margin-bottom: var(--mc-ui-space-2);
 }
 

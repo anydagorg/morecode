@@ -1,6 +1,6 @@
 title = "Valid Parenthesis String"
 difficulty = "Medium"
-topics = ["Greedy"]
+topics = ["Greedy", "2-D Dynamic Programming", "Stack"]
 video = "https://www.youtube.com/watch?v=QhPdNS143Qg"
 
 [signature]

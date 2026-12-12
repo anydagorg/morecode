@@ -347,7 +347,7 @@ fn every_wiki_link_to_a_section_names_a_heading_of_its_page() {
 }
 
 #[test]
-fn each_roadmap_topic_has_one_page_and_lists_its_problems_easiest_first() {
+fn each_roadmap_topic_has_one_overview_and_every_page_lists_its_problems_easiest_first() {
     let pages = wiki_pages();
     let mut difficulties = BTreeMap::new();
     let mut topics = Vec::new();
@@ -367,12 +367,12 @@ fn each_roadmap_topic_has_one_page_and_lists_its_problems_easiest_first() {
     }
     assert!(!topics.is_empty(), "no pack has a roadmap");
     for topic in &topics {
-        let about: Vec<&str> = pages
+        let overviews: Vec<&str> = pages
             .iter()
-            .filter(|page| page.topics.contains(topic))
+            .filter(|page| page.overview.is_some() && page.topics.first() == Some(topic))
             .map(|page| page.slug.as_str())
             .collect();
-        assert_eq!(about.len(), 1, "{topic}: {about:?}");
+        assert_eq!(overviews.len(), 1, "{topic}: {overviews:?}");
     }
     for page in &pages {
         let ranks: Vec<u8> = page

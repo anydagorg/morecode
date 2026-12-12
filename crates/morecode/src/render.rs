@@ -455,7 +455,7 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     shown
 }
 
-/// One line a page: its slug, title and topics.
+/// One line a page: its slug, title and topics, and what an overview says of its topic.
 fn pages(found: &Value) -> String {
     let rows: Vec<_> = items(found)
         .map(|page| {
@@ -464,6 +464,7 @@ fn pages(found: &Value) -> String {
                 text(&page["slug"]).to_owned(),
                 text(&page["title"]).to_owned(),
                 topics.join(", "),
+                text(&page["overview"]).to_owned(),
             ]
         })
         .collect();
@@ -490,6 +491,13 @@ pub fn wiki_page(page: &Value) -> String {
     }
     if items(&page["backlinks"]).next().is_some() {
         let _ = write!(shown, "\n\nLinked from\n{}", pages(&page["backlinks"]));
+    }
+    let beside: Vec<String> = [("Previous", "previous"), ("Next", "next")]
+        .into_iter()
+        .filter_map(|(label, key)| Some(format!("{label}: {}", page[key]["slug"].as_str()?)))
+        .collect();
+    if !beside.is_empty() {
+        let _ = write!(shown, "\n\n{}", beside.join("\n"));
     }
     shown
 }
