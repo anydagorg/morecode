@@ -131,11 +131,12 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
         Command::Lint { file } => lint(&session, &file, &prepared.code())?,
         Command::Fmt { file, write } => format(&session, &file, write, prepared.code())?,
         Command::Run { slug, .. } => {
-            return judge(&session, Judging::Run, &slug, &prepared.code());
+            return judge(&session, Judging::Run, &slug, &prepared.code(), None);
         }
-        Command::Submit { slug, .. } => {
-            return judge(&session, Judging::Submit, &slug, &prepared.code());
+        Command::Submit { slug, elapsed, .. } => {
+            return judge(&session, Judging::Submit, &slug, &prepared.code(), elapsed);
         }
+        Command::SolveTimes { slug } => solve_times(&session, &slug)?,
         Command::Cancel { id } => {
             client.delete(&path(&["runs", &id.to_string()]))?;
             session.show(&Value::Null, |_| format!("cancelled run {id}"));
@@ -387,6 +388,15 @@ fn time(session: &Session, command: Time) -> Result<(), Failure> {
     Ok(())
 }
 
+/// How long each accepted submission of a problem took, oldest first, with the best.
+fn solve_times(session: &Session, slug: &str) -> Result<(), Failure> {
+    let found = session
+        .client
+        .get(&path(&["problems", slug, "solve-times"]), &[])?;
+    session.show(&found, |it| render::solve_times(it, now_ms()));
+    Ok(())
+}
+
 fn lint(session: &Session, file: &Path, code: &str) -> Result<(), Failure> {
     let answer = session
         .client
@@ -454,7 +464,13 @@ fn format(session: &Session, file: &Path, write: bool, code: String) -> Result<(
 }
 
 /// Runs or submits, showing each case as it ends on stderr and the result on stdout.
-fn judge(session: &Session, judging: Judging, slug: &str, code: &str) -> Result<ExitCode, Failure> {
+fn judge(
+    session: &Session,
+    judging: Judging,
+    slug: &str,
+    code: &str,
+    elapsed_seconds: Option<u64>,
+) -> Result<ExitCode, Failure> {
     let client = &session.client;
     // For the parameters' names, and what a failing case has to say.
     let problem = client.get(&path(&["problems", slug]), &[])?;
@@ -465,6 +481,7 @@ fn judge(session: &Session, judging: Judging, slug: &str, code: &str) -> Result<
         judging,
         slug,
         code,
+        elapsed_seconds,
         |queued| {
             total = queued["total"].as_u64().unwrap_or(0);
             if quiet {

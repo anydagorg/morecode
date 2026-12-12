@@ -1,6 +1,7 @@
 import { FileQuestion } from "lucide-react";
-import { Navigate, type RouteObject, useRouteError } from "react-router";
+import { Navigate, type RouteObject, useParams, useRouteError } from "react-router";
 import { Problems } from "./screens/Problems";
+import { problemPath } from "./screens/problems/ProblemTable";
 import { Roadmap } from "./screens/Roadmap";
 import { Settings } from "./screens/Settings";
 import { Wiki } from "./screens/Wiki";
@@ -14,6 +15,12 @@ function ShellError() {
   return <ErrorState error={error instanceof Error ? error : new Error(String(error))} />;
 }
 
+/** The old address of a problem, and of the empty screen: both go where they are now. */
+function WorkspaceRedirect() {
+  const { slug } = useParams();
+  return <Navigate to={slug ? problemPath(slug) : "/problems"} replace />;
+}
+
 export const routes: RouteObject[] = [
   {
     path: "/",
@@ -22,8 +29,9 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/problems" replace /> },
       { path: "problems", element: <Problems /> },
+      { path: "problems/:slug", element: <Workspace /> },
       { path: "roadmap/:id?", element: <Roadmap /> },
-      { path: "workspace/:slug?", element: <Workspace /> },
+      { path: "workspace/:slug?", element: <WorkspaceRedirect /> },
       { path: "wiki/:slug?", element: <Wiki /> },
       { path: "settings", element: <Settings /> },
       { path: "*", element: <EmptyState icon={FileQuestion} title="No such screen" /> },

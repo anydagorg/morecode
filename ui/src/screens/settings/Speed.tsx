@@ -4,6 +4,7 @@ import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
 
 type Calibration = Schemas["MachineCalibration"];
+type OtherWork = Schemas["OtherWork"];
 type Event = Schemas["CalibrationEvent"];
 type End = Extract<Event, { event: "finished" }>;
 type Step = Exclude<Event, End>;
@@ -16,6 +17,16 @@ type Run =
   | { readonly status: "broken"; readonly message: string };
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/**
+ * What kept the machine busy while a calibration measured, as a sentence's start. `cpus` is 12, or
+ * 1.5 under a CPU quota.
+ */
+const busyText = (other: OtherWork) =>
+  `Other work kept ${other.busy_cpus.toFixed(1)} of ${Number(other.cpus.toFixed(1))} CPUs busy while it measured`;
+
+const SLOWER =
+  "so it is likely slower than this machine. It is measured again at the next start; or Recalibrate when the machine is idle.";
 
 function stepText(step: Step | null): string {
   if (!step) return "Starting the calibration…";
@@ -107,6 +118,11 @@ export function Speed({
             It was measured with another runtime, processor or sandbox. Recalibrate.
           </p>
         )}
+        {calibration?.other_work?.busy && (
+          <p className="mc-settings-stale">
+            {busyText(calibration.other_work)}, {SLOWER}
+          </p>
+        )}
         <button
           type="button"
           className="mc-button"
@@ -135,6 +151,10 @@ export function Speed({
   );
 }
 
+/**
+ * How a Recalibrate ended. A busy calibration that was kept is warned of once, in the rows above,
+ * which show the machine read again; one that was not kept says why in its error.
+ */
 function Result({ end }: { end: End }) {
   if (end.outcome !== "calibrated") {
     return (

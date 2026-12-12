@@ -96,6 +96,7 @@ fn submission(slug: &str, mode: Mode, verdict: &str, runtime_ns: Option<u64>) ->
         memory_kb: Some(9_000),
         ref_ratio: None,
         error: None,
+        elapsed_seconds: None,
     }
 }
 
@@ -262,6 +263,72 @@ fn stars_are_listed_and_change_nothing_else() {
         Status::Todo,
         "a star is not an attempt"
     );
+}
+
+#[test]
+fn solve_times_keep_only_an_accepted_submits_elapsed_time_oldest_first() {
+    let world = World::new();
+    let store = &world.store;
+    let timed = |mode, verdict, seconds| NewSubmission {
+        elapsed_seconds: Some(seconds),
+        ..submission("double", mode, verdict, Some(1))
+    };
+
+    // A Run, a failed Submit and an accepted Submit without a time all store none.
+    record(store, &timed(Mode::Run, progress::ACCEPTED, 300));
+    record(store, &timed(Mode::Submit, "wrong_answer", 300));
+    record(store, &accepted("double", Some(1)));
+    let found = progress::solve_times(store, "double").unwrap();
+    assert_eq!(found.times, []);
+    assert_eq!(found.best, None);
+
+    world.clock.advance(10);
+    let slow = record(store, &timed(Mode::Submit, progress::ACCEPTED, 300)).id;
+    world.clock.advance(10);
+    let fast = record(store, &timed(Mode::Submit, progress::ACCEPTED, 120)).id;
+    world.clock.advance(10);
+    let same = record(store, &timed(Mode::Submit, progress::ACCEPTED, 120)).id;
+
+    let found = progress::solve_times(store, "double").unwrap();
+    assert_eq!(
+        found
+            .times
+            .iter()
+            .map(|time| (time.submission, time.seconds, time.created_at))
+            .collect::<Vec<_>>(),
+        [
+            (slow, 300, START_MS + 10),
+            (fast, 120, START_MS + 20),
+            (same, 120, START_MS + 30),
+        ]
+    );
+    assert_eq!(
+        found.best.map(|time| time.submission),
+        Some(fast),
+        "the smallest, and the earliest on a tie"
+    );
+    assert_eq!(
+        store.submission(fast).unwrap().unwrap().solve_time_seconds,
+        Some(120),
+        "the history answers it too"
+    );
+}
+
+#[test]
+fn an_absurd_solve_time_is_refused_and_stores_nothing() {
+    let world = World::new();
+    let too_long = NewSubmission {
+        elapsed_seconds: Some(morecode_core::store::MAX_SOLVE_TIME_SECONDS + 1),
+        ..accepted("double", Some(1))
+    };
+    assert!(matches!(
+        progress::record_submission(&world.store, &too_long, &[]),
+        Err(morecode_core::store::StoreError::Invalid {
+            field: "elapsed_seconds",
+            ..
+        })
+    ));
+    assert_eq!(progress::history(&world.store, None, None).unwrap(), []);
 }
 
 #[test]
@@ -864,5 +931,49 @@ proptest! {
         }
         world.reopen();
         check(&world, &models)?;
+    }
+}
+
+proptest! {
+    #![proptest_config(deep::cases(64))]
+
+    /// The best solve time is the smallest one, and the earliest of its ties.
+    #[test]
+    fn the_best_solve_time_is_the_smallest_and_the_earliest_of_its_ties(
+        seconds in proptest::collection::vec(0u64..86_400, 0..50)
+    ) {
+        let world = World::new();
+        let store = &world.store;
+        let mut ids = Vec::new();
+        for (at, seconds) in seconds.iter().enumerate() {
+            let new = NewSubmission {
+                elapsed_seconds: Some(*seconds),
+                ..accepted("double", Some(at as u64))
+            };
+            ids.push(record(store, &new).id);
+        }
+
+        let found = progress::solve_times(store, "double").unwrap();
+        let recorded: Vec<(i64, u64)> = found
+            .times
+            .iter()
+            .map(|time| (time.submission, time.seconds))
+            .collect();
+        let expected: Vec<(i64, u64)> = ids.iter().copied().zip(seconds.iter().copied()).collect();
+        prop_assert_eq!(&recorded, &expected, "oldest first");
+
+        let best = seconds
+            .iter()
+            .copied()
+            .enumerate()
+            .min_by_key(|&(at, seconds)| (seconds, at))
+            .map(|(at, seconds)| (ids[at], seconds));
+        prop_assert_eq!(
+            found.best.as_ref().map(|time| (time.submission, time.seconds)),
+            best
+        );
+        if let Some((_, smallest)) = best {
+            prop_assert!(recorded.iter().all(|&(_, time)| time >= smallest));
+        }
     }
 }
