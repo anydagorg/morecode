@@ -1,0 +1,563 @@
+/*
+ * The visuals of a wiki page. Their size follows the column they are in, not the window: a page is
+ * also shown in a panel beside a problem. Colours come from the theme, as everywhere (see
+ * shell.css), and a mark has the same one on every kind of picture:
+ * `now` and `open` the accent, `done` the success colour, `bad` the danger colour.
+ */
+
+.mc-visual {
+  container: mc-visual / inline-size;
+  margin: 14px 0;
+}
+
+/* The page's limit for a line of its text. */
+.mc-wiki-page .mc-visual :is(p, ul, ol) {
+  max-width: none;
+}
+
+.mc-visual > figure {
+  position: relative;
+  margin: 0;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-paper);
+  overflow: hidden;
+  /* Not the page's, which is larger. */
+  font-size: 14px;
+  line-height: 22px;
+  overflow-wrap: normal;
+}
+
+/* Inside, as the corners are cut. */
+.mc-visual > figure:focus-visible {
+  outline-offset: -2px;
+}
+
+.mc-visual p {
+  margin: 0;
+}
+
+.mc-visual svg {
+  display: block;
+  flex: none;
+}
+
+.mc-visual [data-mark] {
+  --mark: var(--mc-color-accent);
+  --mark-soft: var(--mc-color-accentSoft);
+}
+
+.mc-visual [data-mark="done"] {
+  --mark: var(--mc-color-successText);
+  --mark-soft: var(--mc-color-successSoft);
+}
+
+.mc-visual [data-mark="bad"] {
+  --mark: var(--mc-color-dangerText);
+  --mark-soft: var(--mc-color-dangerSoft);
+}
+
+.mc-pic-mono {
+  font-family: var(--mc-font-mono);
+  font-variant-ligatures: none;
+}
+
+/* ---------------------------------------------------------------- the player */
+
+.mc-player {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.mc-player-picture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  min-height: 180px;
+  padding: 18px 16px 6px;
+}
+
+.mc-player-say {
+  display: grid;
+  min-height: 56px;
+  padding: 6px 16px 10px;
+}
+
+.mc-player-say > p {
+  grid-area: 1 / 1;
+}
+
+/* Another font would make its line a pixel taller. */
+.mc-player-say code {
+  line-height: 1;
+}
+
+.mc-player-room {
+  visibility: hidden;
+}
+
+.mc-player-code {
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  background: var(--mc-color-card);
+  overflow-x: auto;
+}
+
+.mc-player-code:focus-visible {
+  outline-offset: -2px;
+}
+
+/* `.mc-md` gives blocks of code their own box. */
+.mc-visual .mc-player-code pre {
+  width: max-content;
+  min-width: 100%;
+  margin: 0;
+  padding: var(--mc-ui-space-3) 0;
+  border-radius: 0;
+  background: none;
+  overflow: visible;
+}
+
+.mc-visual .mc-player-code code {
+  display: block;
+  padding: 0 14px;
+  border-radius: 0;
+  background: none;
+  font-size: 12.5px;
+  font-variant-ligatures: none;
+  line-height: 21px;
+}
+
+.mc-visual .mc-player-code code[data-mark] {
+  background: var(--mc-color-accentSoft);
+  box-shadow: inset 3px 0 var(--mc-color-accent);
+}
+
+.mc-code-keyword {
+  color: var(--mc-color-hues-violet);
+}
+
+.mc-code-comment {
+  color: var(--mc-color-slate);
+}
+
+.mc-player-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  background: var(--mc-color-card);
+}
+
+.mc-player-bar .mc-button {
+  min-height: 32px;
+}
+
+.mc-player-bar .mc-button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.mc-player-bar .mc-player-play {
+  min-width: 82px;
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accent);
+  color: var(--mc-color-card);
+}
+
+.mc-player-bar input {
+  flex: 1 1 110px;
+  min-width: 0;
+  height: 24px;
+  accent-color: var(--mc-color-accent);
+}
+
+.mc-player-count {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* As wide at every step, or the bar would wrap from step 10 on. */
+.mc-player-count::before {
+  content: attr(data-widest);
+  display: block;
+  height: 0;
+  visibility: hidden;
+}
+
+/* Wide enough, the code is beside the picture. */
+@container mc-visual (min-width: 700px) {
+  .mc-player {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto;
+  }
+
+  .mc-player-code {
+    display: grid;
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-content: center;
+    border-top: 0;
+    border-left: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  }
+
+  .mc-player-bar {
+    grid-column: 1 / 3;
+  }
+}
+
+/* ---------------------------------------------------------------- still drawings */
+
+.mc-still {
+  padding: 18px 16px var(--mc-ui-space-3);
+}
+
+.mc-still-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+  gap: var(--mc-ui-space-4);
+}
+
+.mc-visual .mc-still-title {
+  margin-bottom: var(--mc-ui-space-2);
+  font-size: var(--mc-ui-text-md);
+  font-weight: var(--mc-ui-weight-strong);
+  text-align: center;
+}
+
+.mc-still figcaption {
+  margin-top: 10px;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-md);
+  line-height: var(--mc-ui-leading-md);
+  text-align: center;
+}
+
+.mc-visual .mc-visual-broken {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mc-ui-space-2);
+  padding: var(--mc-ui-space-3) var(--mc-ui-space-4);
+  color: var(--mc-color-slate);
+  overflow-wrap: anywhere;
+}
+
+.mc-visual-broken .lucide {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+}
+
+/* ---------------------------------------------------------------- pictures */
+
+/* Centred where it fits; what does not scrolls from its start. */
+.mc-picture {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: safe center;
+  overflow-x: auto;
+}
+
+.mc-pic-facts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--mc-ui-space-1) 20px;
+  margin-top: 10px;
+  color: var(--mc-color-slate);
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-ui-text-md);
+  line-height: 20px;
+}
+
+.mc-pic-facts b {
+  color: var(--mc-color-ink);
+  font-weight: 500;
+}
+
+.mc-pic-array {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  width: 100%;
+  font-family: var(--mc-font-mono);
+  font-weight: 500;
+}
+
+.mc-pic-array-cell {
+  display: grid;
+  place-items: center;
+  height: 46px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  background: var(--mc-color-card);
+}
+
+.mc-pic-array-cell:not(:first-child) {
+  margin-left: -1px;
+}
+
+.mc-pic-array-small .mc-pic-array-cell {
+  height: 24px;
+}
+
+.mc-pic-array-cell[data-outside] {
+  color: var(--mc-color-slate);
+}
+
+.mc-pic-array-window {
+  position: absolute;
+  top: -6px;
+  bottom: -6px;
+  border: 3px solid var(--mark);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--mark) 12%, transparent);
+  transition:
+    left 0.35s,
+    width 0.35s;
+}
+
+.mc-pic-array-small .mc-pic-array-window {
+  top: -3px;
+  bottom: -3px;
+  border-width: 2.5px;
+  border-radius: 6px;
+  background: var(--mark-soft);
+}
+
+.mc-pic-array-pointer {
+  position: absolute;
+  color: var(--mc-color-accent);
+  font-family: var(--mc-font-sans);
+  font-size: var(--mc-ui-text-sm);
+  line-height: 16px;
+  transform: translateX(-50%);
+  transition: left 0.35s;
+}
+
+.mc-pic-array-cell[data-mark] {
+  background: var(--mark-soft);
+  color: var(--mark);
+}
+
+/* Boxes, squares and nodes. */
+:is(.mc-pic-box, .mc-pic-square, .mc-pic-node-circle, .mc-pic-node-box) rect {
+  fill: var(--mc-color-card);
+  stroke: var(--mc-color-outline);
+}
+
+.mc-pic-node-circle rect {
+  stroke: var(--mc-color-slate);
+  stroke-width: 2;
+}
+
+.mc-pic-square[data-base] rect {
+  fill: var(--mc-color-paper100);
+}
+
+.mc-pic-box[data-used] rect {
+  stroke: var(--mc-color-ink);
+}
+
+:is(.mc-pic-box, .mc-pic-node-circle, .mc-pic-node-box)[data-mark] rect {
+  fill: var(--mark-soft);
+  stroke: var(--mark);
+}
+
+:is(.mc-pic-box, .mc-pic-node-box)[data-mark] rect {
+  stroke-width: 2.5;
+}
+
+/* The grid of a table stays; the frame is inside the square. */
+.mc-pic-square[data-mark] rect {
+  fill: var(--mark-soft);
+}
+
+.mc-pic-square[data-mark] .mc-pic-square-frame {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 2.5;
+}
+
+/* The node at work stands out from those that wait for it. */
+.mc-pic-node-circle[data-mark="now"] rect {
+  fill: var(--mark);
+}
+
+/* A node the animation has not come to yet. */
+.mc-player .mc-pic-node-circle:not([data-mark]) rect {
+  stroke: var(--mc-color-outline);
+}
+
+.mc-picture text {
+  fill: var(--mc-color-ink);
+  text-anchor: middle;
+}
+
+:is(.mc-pic-box, .mc-pic-square) .mc-pic-mono {
+  font-weight: 500;
+}
+
+.mc-pic-node-circle[data-mark="now"] text {
+  fill: var(--mc-color-card);
+}
+
+.mc-pic-node-box:is([data-mark="now"], [data-mark="open"]) text {
+  fill: var(--mark);
+}
+
+.mc-picture text:is([data-empty], .mc-pic-axis) {
+  fill: var(--mc-color-slate);
+}
+
+.mc-picture .mc-pic-axis[data-mark] {
+  fill: var(--mark);
+  font-weight: 600;
+}
+
+.mc-picture .mc-pic-label {
+  font-weight: 600;
+}
+
+.mc-picture .mc-pic-label[data-mark] {
+  fill: var(--mark);
+}
+
+/* Lines. Without a mark it was looked at, and not taken. */
+.mc-pic-arc path,
+.mc-pic-arrow,
+.mc-pic-edge {
+  fill: none;
+  stroke: var(--mc-color-muted);
+  stroke-linecap: round;
+}
+
+.mc-pic-arc path {
+  stroke-width: 1.6;
+}
+
+.mc-pic-edge {
+  stroke-width: 2;
+}
+
+.mc-pic-arrow {
+  stroke-width: 2.5;
+}
+
+.mc-pic-arc circle {
+  fill: var(--mc-color-muted);
+}
+
+.mc-picture .mc-pic-arc text {
+  fill: var(--mc-color-slate);
+  font-size: 14px;
+  paint-order: stroke;
+  stroke: var(--mc-color-paper);
+  stroke-linejoin: round;
+  stroke-width: 6;
+}
+
+.mc-pic-arc[data-mark] path {
+  stroke: var(--mark);
+  stroke-width: 3.2;
+}
+
+.mc-pic-arc[data-mark] circle {
+  fill: var(--mark);
+}
+
+.mc-picture .mc-pic-arc[data-mark] text {
+  fill: var(--mark);
+  font-weight: 600;
+}
+
+:is(.mc-pic-arrow, .mc-pic-edge)[data-mark] {
+  stroke: var(--mark);
+}
+
+/* The waiting calls: a pile that grows upwards beside the tree, or a line under it. */
+.mc-pic-graph {
+  display: grid;
+  justify-items: center;
+  gap: var(--mc-ui-space-3);
+}
+
+.mc-pic-graph-beside {
+  grid-template-columns: auto auto;
+  gap: var(--mc-ui-space-5);
+}
+
+.mc-pic-calls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-visual .mc-pic-calls ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  position: relative;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-pic-graph-beside .mc-pic-calls {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+.mc-visual .mc-pic-graph-beside .mc-pic-calls ul {
+  flex: 1;
+  flex-direction: column-reverse;
+  flex-wrap: nowrap;
+}
+
+.mc-pic-calls li {
+  box-sizing: border-box;
+  min-width: 72px;
+  height: 24px;
+  margin: 0;
+  padding: 0 4px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: 6px;
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font-size: 11.5px;
+  line-height: 22px;
+  text-align: center;
+}
+
+.mc-pic-calls li[data-mark] {
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+}
+
+.mc-pic-calls li[data-absent] {
+  visibility: hidden;
+}
+
+.mc-pic-calls .mc-pic-calls-none {
+  position: absolute;
+  bottom: 0;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--mc-color-slate);
+  padding: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-pic-array-window,
+  .mc-pic-array-pointer {
+    transition: none;
+  }
+}

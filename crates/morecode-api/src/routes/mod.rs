@@ -13,6 +13,7 @@ mod runs;
 mod sets;
 mod settings;
 mod solving;
+mod visuals;
 mod wiki;
 
 use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityRequirement, SecurityScheme};

@@ -140,6 +140,51 @@ async fn a_pages_images_come_with_it() {
 }
 
 #[tokio::test]
+async fn a_pages_visuals_come_with_it_and_a_wrong_one_says_why() {
+    let Some(server) = server_with(|data| {
+        add_example_pack(data);
+        let wiki = data.join("packs/example/wiki");
+        fs::write(wiki.join("visuals/cut.json"), "{\"steps\": 1}").unwrap();
+        let page = "+++\ntitle = \"Broken\"\ntopics = []\n+++\n\n![A](visuals/cut.json)\n\n\
+                    ![B](visuals/gone.json)\n\n![C](visuals/two-windows.json)\n";
+        fs::write(wiki.join("broken.md"), page).unwrap();
+    }) else {
+        return;
+    };
+    let page = server.read("/api/wiki/two-pointers").await;
+    let window = &page["visuals"]["visuals/longest-window.json"];
+    assert_eq!(window["error"], json!(null));
+    let step = &window["visual"]["steps"][4];
+    assert_eq!(step["lines"], json!([4, 5]));
+    assert_eq!(
+        step["picture"],
+        json!({
+            "kind": "array", "cells": ["a", "b", "c", "b", "a", "d"],
+            "window": {"first": 0, "last": 3, "broken": true},
+            "pointers": {"left": 0, "right": 3}, "marks": {"1": "bad", "3": "bad"},
+        })
+    );
+
+    // The page with the wrong ones is listed and read, with the others in it.
+    let page = server.read("/api/wiki/broken").await;
+    let visuals = &page["visuals"];
+    assert_eq!(
+        visuals["visuals/gone.json"],
+        json!({"visual": null, "error": "missing"})
+    );
+    let cut = &visuals["visuals/cut.json"];
+    assert_eq!(cut["visual"], json!(null));
+    assert!(
+        cut["error"]
+            .as_str()
+            .unwrap()
+            .contains("expected a sequence"),
+        "{cut}"
+    );
+    assert!(visuals["visuals/two-windows.json"]["visual"]["caption"].is_string());
+}
+
+#[tokio::test]
 async fn without_pages_the_wiki_is_empty() {
     let Some(server) = server() else { return };
     assert_eq!(server.read("/api/wiki").await, json!([]));

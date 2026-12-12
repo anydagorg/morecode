@@ -124,7 +124,7 @@ export function WikiArticle({
     <>
       <h1 className="mc-wiki-title">{page.title}</h1>
       <div ref={body}>
-        <Markdown text={page.markdown} images={page.images} />
+        <Markdown text={page.markdown} images={page.images} visuals={page.visuals} />
       </div>
       <Problems problems={page.problems} />
       <Backlinks pages={page.backlinks} />

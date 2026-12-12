@@ -1,0 +1,7 @@
+{
+  "caption": "A fixed window keeps its width and moves one step at a time. A variable window grows until the rule breaks, then shrinks until it holds.",
+  "columns": [
+    {"title": "Fixed window", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 0, "last": 2}}, {"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 1, "last": 3}}, {"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 2, "last": 4}}]},
+    {"title": "Variable window", "pictures": [{"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 0, "last": 2}}, {"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 0, "last": 4}}, {"kind": "array", "cells": ["", "", "", "", "", "", "", ""], "window": {"first": 2, "last": 4}}]}
+  ]
+}

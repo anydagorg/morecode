@@ -6,6 +6,7 @@ use std::path::Path;
 
 use morecode::client::Judged;
 use morecode::position::line_column;
+use morecode::visuals::page_markdown;
 use serde_json::Value;
 
 /// A value longer than this is cut where it is shown in a line.
@@ -485,7 +486,7 @@ pub fn wiki_page(page: &Value) -> String {
     if !topics.is_empty() {
         let _ = write!(shown, "\n{}", topics.join(", "));
     }
-    let _ = write!(shown, "\n\n{}", text(&page["markdown"]).trim_end());
+    let _ = write!(shown, "\n\n{}", page_markdown(page).trim_end());
     if items(&page["problems"]).next().is_some() {
         let _ = write!(shown, "\n\nProblems\n{}", problems(&page["problems"]));
     }

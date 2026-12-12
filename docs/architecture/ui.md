@@ -170,8 +170,9 @@ error state with Try again.
 - **The wiki beside it** (`WikiPanel.tsx`): under the problem, in the problem's own column, a
   **Wiki** panel with the page ([the Wiki screen's](#wiki) page view), its own **Open in Wiki** and
   **Close**, and a page area that scrolls. **Related reading**, a [`wiki:` link](#wiki) in the
-  statement, hints or solution, and Alt+W open it; Alt+W and Escape close it, after an open popover,
-  dialog, tooltip or lint panel has taken Escape. Opening moves the focus to its heading and closing
+  statement, hints or solution, and Alt+W open it (Alt+W at the page last read beside this problem,
+  or at its first); Alt+W and Escape close it, after an open popover, dialog, tooltip or lint panel
+  has taken Escape. Opening moves the focus to its heading and closing
   gives it back; the page and its scroll position stay while the problem is open. A `wiki:` link
   inside it stays in it, at its section when it names one; **Open in Wiki** opens `#/wiki/<slug>`, and
   a modified click on such a link is the browser's, so the full page opens as it does anywhere. Its
@@ -300,6 +301,24 @@ only this screen's wrapper (`WikiPage.tsx`) draws **Back** and the page's topic.
   the topic (`Beside.tsx`), which in [the panel](#a-problem) stay in the panel. All of it comes with
   the page, so it needs no list beside it. **Back** is there for the desktop app, which has no other
   button for it.
+- **Visuals** (`visual/`). `Markdown` draws an image that is one of the page's
+  [`visuals`](content.md#visuals) where it stands. `Visual.tsx` is the player (the picture, its
+  caption, the code with the step's lines marked, then Play, Back, Next and a slider) or a still
+  drawing; `Picture.tsx` draws the four kinds for both, and `visual.css` gives each mark its colour.
+  - Nothing plays by itself. Play goes to the next step at once, then every 1.7 s (`STEP_MS`); any
+    other button, the slider and the arrow keys stop it. Left and Right step it from anywhere in it,
+    but on the slider, which has its own keys, and in code too wide for its box, which they scroll.
+  - **A step is drawn from its own data alone**, so Back undoes Next from any step; a property test
+    holds it to that, and another draws any data the validator lets through.
+  - **Sizes follow the column, not the window**: the code is beside the picture from 700 px (a
+    container query) and under it below that, and a picture is laid out in the pixels it has
+    (`geometry.ts`), so its text stays readable in a 320 px page or a panel that scrolls by itself.
+    The room of every caption and of every pile of calls is always kept, so the buttons do not move
+    from step to step.
+  - An array's window and pointers slide from step to step; with reduced motion they jump.
+  - The caption is announced as it changes, and every step's caption is in a list for a screen
+    reader; the picture itself is hidden from it.
+  - A visual that cannot be drawn says why in its place, with an error boundary of its own.
 - **Links** (`links.ts`, `WikiLink.tsx`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain
   text. In a problem it opens [the panel](#a-problem); elsewhere it is a route. A modified click is
   the browser's, so the full page opens as it does anywhere. `wiki:<slug>#section` also scrolls to

@@ -48,8 +48,14 @@ interface LastRead {
   hash: string;
 }
 
-/** The last page read in the panel, for as long as the app lives. */
-const reads = new WeakMap<Api, LastRead>();
+/** The last page read beside each problem, by its slug, for as long as the app lives. */
+const reads = new WeakMap<Api, Map<string, LastRead>>();
+
+function readsOf(api: Api) {
+  const known = reads.get(api) ?? new Map<string, LastRead>();
+  reads.set(api, known);
+  return known;
+}
 
 /** What Escape belongs to before the panel: a dialog, a tooltip, the lint panel. */
 const ESCAPE_TAKEN = '[role="dialog"], [role="tooltip"], .cm-panel, .cm-tooltip';
@@ -100,9 +106,9 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
         if (body.current) body.current.scrollTop = 0;
       }
       setPage((last) => ({ slug, hash, at: (last?.at ?? 0) + 1 }));
-      reads.set(api, { slug, hash });
+      readsOf(api).set(problem.slug, { slug, hash });
     },
-    [api],
+    [api, problem.slug],
   );
 
   const close = useCallback(() => {
@@ -136,14 +142,14 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
         close();
         return;
       }
-      const last = reads.get(api);
+      const last = readsOf(api).get(problem.slug);
       if (last) open(last.slug, last.hash);
       else if (first) open(first, "");
     };
     // Before the editor: Alt+W is the panel's, wherever the focus is.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [api, close, first, open]);
+  }, [api, close, first, open, problem.slug]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {

@@ -185,24 +185,31 @@ test("opens related reading, follows a wiki link at its section, and leaves modi
   expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
 });
 
-test("the last page read opens again, the problem's first page opens first, and no page does nothing", async () => {
+test("Alt+W opens the problem's first page, then the last one read beside it, and no other problem's", async () => {
   const { router } = await open();
+  const go = async (path: string) => {
+    await act(async () => void router.navigate(path));
+    await screen.findByRole("tablist");
+    await waitFor(() => view());
+  };
   await altW();
   await pageTitle("Sliding window");
+  await click(within(panel()).getByRole("link", { name: "two pointers" }));
+  await pageTitle("Two pointers");
   await key("Escape");
 
-  await act(async () => void router.navigate("/problems/merge-k-sorted-lists"));
-  await screen.findByRole("tablist");
-  await waitFor(() => view());
-  await altW();
-  await pageTitle("Sliding window");
-  await key("Escape");
-
-  // Another visit, with nothing read yet: a problem without a page opens no panel.
-  cleanup();
-  await open("/problems/merge-k-sorted-lists");
+  // This one has no page, so it opens no panel.
+  await go("/problems/merge-k-sorted-lists");
   await altW();
   expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+
+  await go("/problems/two-sum");
+  await altW();
+  await pageTitle("Hash map lookup");
+
+  await go("/problems/longest-substring");
+  await altW();
+  await pageTitle("Two pointers");
 });
 
 test("resizes with the arrows and the pointer, and keeps the size", async () => {
