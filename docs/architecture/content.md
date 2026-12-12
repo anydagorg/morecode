@@ -851,7 +851,10 @@ characters; 16 cells in a row and 9 × 12 in a table; 20 nodes and 30 edges, `x`
 from 0 to 5; 8 waiting calls. Texts in cells and nodes are short: the things in a row × (the longest
 text + 1) is at most 36 for `array` and `row`, 28 for `table` and 40 for `graph`. Nodes of one row
 are at least 1 apart, and an edge does not run over a node. Every step has the shape of the first:
-the same number of cells, the same names, the same nodes and edges.
+the same number of cells, the same names, the same nodes. The `edges` of a `graph` may change from
+step to step, as the links of a list do, and the drawing keeps still. In a `directed` graph two edges
+may go opposite ways, one that skips over nodes of its row is an arc around them, and one to another
+row does not leave its row so flat that it runs into the node beside it.
 
 #### Recording a visual
 
@@ -890,7 +893,9 @@ cargo run -p morecode -- pack check <the pack's directory>
   fails if it gives another answer.
 - `array`, `row` and `table` take the algorithm's own lists. `tree([3, 9, 20, None, None, 15, 7])`
   and `graph({"a": (0, 0), "b": (1, 0)}, [("a", "b")])` are drawn with `.draw(now=…, done=…)`; a tree
-  lays itself out. `waiting()` gives the calls that have not returned. `still(caption,
+  lays itself out. `lists(head)` draws linked lists, one to a row, from their nodes' `next` as it
+  is at each `draw`; `linked([1, 2, 3])` makes one, and `draw(prev=prev, curr=curr)` writes those
+  names beside their nodes. `waiting()` gives the calls that have not returned. `still(caption,
   column(…), …)` is a drawing. Each is documented in
   [`visuals.py`](../../scripts/content/visuals.py).
 - The example pack's sources, [`content/example/wiki/`](../../content/example/wiki/), have one of

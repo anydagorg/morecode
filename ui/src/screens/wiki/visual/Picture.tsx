@@ -8,9 +8,10 @@ import type { Schemas } from "../../../api/client";
 import {
   ARC_TOP,
   arcHeight,
+  arcPath,
   arrowPath,
-  edgeEnds,
   edgeKey,
+  everyEdge,
   fitFont,
   LABEL_FONT,
   layoutGraph,
@@ -340,7 +341,9 @@ function GraphView({ picture, all, width }: ViewProps<"graph">) {
     if (label.length > (widest.get(key)?.length ?? 0)) widest.set(key, label);
   }
   const beside = calls != null && width >= CALLS_BESIDE;
-  const layout = layoutGraph(picture, widest, beside ? width - CALLS_WIDTH : width);
+  // With every edge of every step, so that nothing moves as edges come and go.
+  const ever = { ...picture, edges: everyEdge(picture, all) };
+  const layout = layoutGraph(ever, widest, beside ? width - CALLS_WIDTH : width);
   const { halfWidth, halfHeight, font, box } = layout;
   const deepest = all.reduce<readonly string[]>(
     (most, one) => ((one.calls?.length ?? 0) > most.length ? (one.calls ?? []) : most),
@@ -353,9 +356,21 @@ function GraphView({ picture, all, width }: ViewProps<"graph">) {
           const [from, to] = [layout.nodes.get(edge.from), layout.nodes.get(edge.to)];
           if (!from || !to) return null;
           const key = edgeKey(edge);
-          const [a, b] = edgeEnds(layout, from, to);
-          const path = directed ? arrowPath(a, b, 7) : `M${from.x} ${from.y}L${to.x} ${to.y}`;
-          return <path key={key} className="mc-pic-edge" data-mark={marks[key]} d={path} />;
+          const route = directed ? layout.routes.get(key) : undefined;
+          const path = !route
+            ? `M${from.x} ${from.y}L${to.x} ${to.y}`
+            : route.bend
+              ? arcPath(route.from, route.bend, route.to, 7)
+              : arrowPath(route.from, route.to, 7);
+          return (
+            <path
+              key={key}
+              className="mc-pic-edge"
+              data-edge={key}
+              data-mark={marks[key]}
+              d={path}
+            />
+          );
         })}
         {nodes.map(({ id, text }) => {
           const { x, y } = layout.nodes.get(id) as Point;
@@ -385,6 +400,7 @@ function GraphView({ picture, all, width }: ViewProps<"graph">) {
               <text
                 key={key}
                 className="mc-pic-label"
+                data-label={key}
                 data-mark={marks[key]}
                 x={at.x}
                 y={at.y}
