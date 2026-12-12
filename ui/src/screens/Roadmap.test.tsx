@@ -94,7 +94,7 @@ test("a node is a focusable link, which is what Tab and Enter work with", async 
   await click(trees);
   expect(heading()).toBe("Trees");
   expect(panel().textContent).toContain("after Binary Search, Linked List");
-  expect(panel().textContent).toContain("No problem has this topic yet.");
+  expect(panel().textContent).toContain("No problem has this as its main topic yet.");
   // Selecting replaces the entry, so Back leaves the roadmap rather than stepping through topics.
   expect(router.state.historyAction).toBe("REPLACE");
 });
@@ -124,6 +124,25 @@ test("Show in Problems opens the Problems screen filtered by the topic", async (
     "Arrays & Hashing",
   );
   expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
+});
+
+test("a problem counts under its main topic only, and Show in Problems finds it under the others", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) {
+    if (problem.slug === "longest-substring") problem.topics = ["Sliding Window", "Tries"];
+  }
+  const { location } = await open("/roadmap?topic=Sliding+Window", mock);
+  expect(problemLinks()).toHaveLength(1);
+  expect(node("Sliding Window").getAttribute("aria-label")).toBe("Sliding Window, 0 of 1 solved");
+
+  await click(node("Tries"));
+  expect(node("Tries").getAttribute("aria-label")).toBe("Tries, 0 of 0 solved");
+  expect(panel().textContent).toContain("No problem has this as its main topic yet.");
+  await click(within(panel()).getByRole("link", { name: "Show in Problems" }));
+  expect(location()).toBe("/problems?topic=Tries");
+  const table = await screen.findByRole("table");
+  expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
+  expect(within(table).getByText("Sliding Window, Tries")).toBeTruthy();
 });
 
 test("lists the topic's wiki pages, read once, and one click opens a page", async () => {

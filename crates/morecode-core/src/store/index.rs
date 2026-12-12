@@ -5,9 +5,9 @@
 //! made by a different layout ([`INDEX_VERSION`]), all of them are dropped and created empty, and
 //! the catalog fills them again. No user table refers to them.
 
-use std::collections::{BTreeSet, HashMap};
-
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params};
+use rusqlite::{
+    Connection, OptionalExtension, Row, Transaction, TransactionBehavior, params, types::Type,
+};
 
 use super::Store;
 use super::error::Result;
@@ -137,11 +137,11 @@ pub struct IndexProblem {
     pub limits: String,
     /// The hash of the problem's files, to tell when the index is stale.
     pub hash: String,
-    /// Sorted, without duplicates, when read back.
+    /// The main topic first, then the others, in the pack's order.
     pub topics: Vec<String>,
 }
 
-const PROBLEM_COLUMNS: &str = "slug, pack, position, title, difficulty, limits, hash";
+const PROBLEM_COLUMNS: &str = "slug, pack, position, title, difficulty, limits, hash, topic_list";
 
 fn problem_from_row(row: &Row<'_>) -> rusqlite::Result<IndexProblem> {
     Ok(IndexProblem {
@@ -152,7 +152,7 @@ fn problem_from_row(row: &Row<'_>) -> rusqlite::Result<IndexProblem> {
         difficulty: row.get(4)?,
         limits: row.get(5)?,
         hash: row.get(6)?,
-        topics: Vec::new(),
+        topics: topics_from_column(row, 7)?,
     })
 }
 
@@ -163,7 +163,7 @@ impl Store {
         tx.execute_batch("DELETE FROM problem_topics; DELETE FROM problems;")?;
         {
             let mut problem = tx.prepare(&format!(
-                "INSERT INTO problems ({PROBLEM_COLUMNS}, title_folded, topic_list) \
+                "INSERT INTO problems ({PROBLEM_COLUMNS}, title_folded) \
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)"
             ))?;
             let mut topic =
@@ -177,8 +177,8 @@ impl Store {
                     p.difficulty,
                     p.limits,
                     p.hash,
+                    serde_json::json!(p.topics).to_string(),
                     fold(&p.title),
-                    topic_list(&p.topics)
                 ])?;
                 for name in &p.topics {
                     topic.execute(params![p.slug, name])?;
@@ -191,24 +191,14 @@ impl Store {
 
     /// One problem, with its topics.
     pub fn problem(&self, slug: &str) -> Result<Option<IndexProblem>> {
-        let found = self
+        Ok(self
             .conn
             .query_row(
                 &format!("SELECT {PROBLEM_COLUMNS} FROM problems WHERE slug = ?1"),
                 [slug],
                 problem_from_row,
             )
-            .optional()?;
-        let Some(mut problem) = found else {
-            return Ok(None);
-        };
-        let mut stmt = self
-            .conn
-            .prepare_cached("SELECT topic FROM problem_topics WHERE slug = ?1 ORDER BY topic")?;
-        problem.topics = stmt
-            .query_map([slug], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        Ok(Some(problem))
+            .optional()?)
     }
 
     /// Every problem, in display order (by pack, then position in the pack, then slug), with
@@ -217,24 +207,9 @@ impl Store {
         let mut stmt = self.conn.prepare_cached(&format!(
             "SELECT {PROBLEM_COLUMNS} FROM problems ORDER BY pack, position, slug"
         ))?;
-        let mut problems: Vec<IndexProblem> = stmt
+        let problems = stmt
             .query_map([], problem_from_row)?
             .collect::<rusqlite::Result<_>>()?;
-        let at: HashMap<String, usize> = problems
-            .iter()
-            .enumerate()
-            .map(|(at, p)| (p.slug.clone(), at))
-            .collect();
-        let mut stmt = self
-            .conn
-            .prepare_cached("SELECT slug, topic FROM problem_topics ORDER BY slug, topic")?;
-        let mut rows = stmt.query([])?;
-        while let Some(row) = rows.next()? {
-            let slug: String = row.get(0)?;
-            if let Some(&at) = at.get(&slug) {
-                problems[at].topics.push(row.get(1)?);
-            }
-        }
         Ok(problems)
     }
 
@@ -254,11 +229,13 @@ impl Store {
     }
 }
 
-/// The topics as the search reads them back: a JSON array, sorted, without duplicates. It repeats
-/// `problem_topics`, so that listing needs no query per problem.
-fn topic_list(topics: &[String]) -> String {
-    let topics: BTreeSet<&str> = topics.iter().map(String::as_str).collect();
-    serde_json::Value::from_iter(topics).to_string()
+/// The topics of a `topic_list` column, a JSON array in the pack's order. It repeats
+/// `problem_topics`, which has no order and serves the topic filter, so that listing needs no query
+/// per problem.
+pub(super) fn topics_from_column(row: &Row<'_>, at: usize) -> rusqlite::Result<Vec<String>> {
+    let topics: String = row.get(at)?;
+    serde_json::from_str(&topics)
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(at, Type::Text, Box::new(e)))
 }
 
 /// Each word becomes a quoted prefix term, so no input is read as an FTS5 operator.

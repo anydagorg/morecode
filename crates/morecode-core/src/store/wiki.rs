@@ -1,10 +1,11 @@
 //! The index of wiki pages: the FTS5 table `wiki_pages`, a cache of the packs like the other index
 //! tables.
 
-use rusqlite::{Row, named_params, params, types::Type};
+use rusqlite::{Row, named_params, params};
 
 use super::Store;
 use super::error::Result;
+use super::index::topics_from_column;
 use super::search::{fold, text_parameters};
 
 /// A wiki page as the index lists it.
@@ -28,13 +29,11 @@ WHERE :text IS NULL
 ORDER BY title_folded, slug";
 
 fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<WikiSummary> {
-    let topics: String = row.get(3)?;
     Ok(WikiSummary {
         slug: row.get(0)?,
         pack: row.get(1)?,
         title: row.get(2)?,
-        topics: serde_json::from_str(&topics)
-            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(3, Type::Text, Box::new(e)))?,
+        topics: topics_from_column(row, 3)?,
     })
 }
 

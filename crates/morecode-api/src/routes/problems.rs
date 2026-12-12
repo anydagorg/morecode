@@ -100,7 +100,7 @@ pub(crate) struct Search {
     /// Words of the title, or part of the slug.
     text: Option<String>,
     difficulty: Vec<Difficulty>,
-    /// Topic names, exactly.
+    /// Topic names, exactly. A problem passes under any of its topics, the main one or not.
     topic: Vec<String>,
     status: Vec<Status>,
     starred: Option<bool>,
@@ -148,6 +148,7 @@ pub(crate) struct ProblemSummary {
     pack: String,
     title: String,
     difficulty: Difficulty,
+    /// The main topic first, then the others, in the pack's order.
     topics: Vec<String>,
     status: Status,
     starred: bool,
@@ -299,7 +300,8 @@ pub(crate) struct ProblemDetail {
     /// The pack images the statement, hints and solution show, each a `data:` URL, by the path as
     /// the Markdown writes it.
     images: BTreeMap<String, String>,
-    /// The wiki pages that explain one of its topics or walk through it.
+    /// The wiki pages that explain one of its topics or walk through it, those of its main topic
+    /// first.
     wiki: Vec<WikiPageSummary>,
 }
 
@@ -416,6 +418,7 @@ pub(crate) struct NewProblem {
     title: Option<String>,
     /// `easy` when left out.
     difficulty: Option<Difficulty>,
+    /// The main topic first; each once.
     #[serde(default)]
     topics: Vec<String>,
 }

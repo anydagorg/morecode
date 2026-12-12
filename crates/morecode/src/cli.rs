@@ -108,7 +108,8 @@ pub enum Command {
     /// Read a set, or make and change your own.
     #[command(subcommand)]
     Set(SetCommand),
-    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each.
+    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each. A problem
+    /// counts under its main topic.
     Roadmap {
         /// The roadmap to see, such as `neetcode`.
         id: Option<String>,
@@ -141,7 +142,7 @@ pub enum Command {
         /// `easy` when left out.
         #[arg(long, ignore_case = true)]
         difficulty: Option<Difficulty>,
-        /// Repeat for several.
+        /// Repeat for several, the main one first.
         #[arg(long = "topic")]
         topics: Vec<String>,
     },
@@ -165,7 +166,8 @@ pub struct Filters {
     pub text: Option<String>,
     #[arg(long, ignore_case = true)]
     pub difficulty: Vec<Difficulty>,
-    /// A topic's name, in any case.
+    /// A topic's name, in any case. Finds the problems that have it as their main topic or as
+    /// another.
     #[arg(long)]
     pub topic: Vec<String>,
     #[arg(long, ignore_case = true)]

@@ -103,7 +103,7 @@ pub struct ProblemDetail {
     pub examples: Vec<Example>,
     /// The pack images the statement, hints and article show, by the path as written there.
     pub images: BTreeMap<String, pack::Image>,
-    /// The wiki pages that explain one of its topics or name it.
+    /// The wiki pages that explain one of its topics or name it, those of its main topic first.
     pub wiki: Vec<WikiSummary>,
 }
 
@@ -222,7 +222,7 @@ fn index_row(dir: &Path, pack: &str, problem: pack::ProblemIndex, depth: Depth) 
         title: problem.meta.title,
         difficulty: difficulty(problem.meta.difficulty),
         limits: serde_json::to_string(&problem.meta.limits).expect("limits are plain numbers"),
-        topics: sorted(problem.meta.topics),
+        topics: problem.meta.topics,
         slug: problem.slug,
     }
 }
@@ -233,13 +233,6 @@ fn difficulty(of: pack::Difficulty) -> Difficulty {
         pack::Difficulty::Medium => Difficulty::Medium,
         pack::Difficulty::Hard => Difficulty::Hard,
     }
-}
-
-/// Topics as the index holds them.
-fn sorted(mut topics: Vec<String>) -> Vec<String> {
-    topics.sort();
-    topics.dedup();
-    topics
 }
 
 /// The pack a listed problem comes from.
@@ -556,15 +549,14 @@ impl Catalog {
                 .chain(&problem.hints)
                 .chain([&problem.solution]),
         );
-        let topics = sorted(problem.meta.topics);
-        let wiki = self.wiki.about(&problem.slug, &topics);
+        let wiki = self.wiki.about(&problem.slug, &problem.meta.topics);
         Ok(Some(ProblemDetail {
             summary: ProblemSummary {
                 slug: problem.slug,
                 pack: origin.pack.clone(),
                 title: problem.meta.title,
                 difficulty: difficulty(problem.meta.difficulty),
-                topics,
+                topics: problem.meta.topics,
                 status: progress.as_ref().map_or(Status::Todo, |p| p.status),
                 starred: progress.as_ref().is_some_and(|p| p.starred),
                 best_runtime_ns,

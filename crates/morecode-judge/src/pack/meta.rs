@@ -13,7 +13,8 @@ pub struct Meta {
     pub title: String,
     /// How hard the problem is.
     pub difficulty: Difficulty,
-    /// Topic names, in the pack's vocabulary (the starter pack uses NeetCode's roadmap names).
+    /// Topic names, in the pack's vocabulary (the starter pack uses NeetCode's roadmap names),
+    /// each once. The first is the problem's main topic; the others follow.
     #[serde(default)]
     pub topics: Vec<String>,
     /// A link to a video walkthrough, shown as a link; never fetched.
@@ -83,9 +84,11 @@ impl Meta {
         if self.title.trim().is_empty() {
             errors.push("title is empty".to_owned());
         }
-        for topic in &self.topics {
+        for (i, topic) in self.topics.iter().enumerate() {
             if topic.trim().is_empty() {
                 errors.push("a topic is empty".to_owned());
+            } else if self.topics[..i].contains(topic) {
+                errors.push(format!("topic `{topic}` is listed twice"));
             }
         }
         if let Some(url) = &self.video
@@ -705,6 +708,20 @@ kind = "unordered"
         assert!(
             errors.contains(&"checker `in-place` needs a None return, not list[int]".to_owned()),
             "{errors:?}"
+        );
+    }
+
+    #[test]
+    fn topics_keep_their_order_and_each_is_named_once() {
+        let with = |topics: &str| {
+            Meta::parse(&TWO_SUM.replace(r#"["Arrays & Hashing"]"#, topics)).unwrap()
+        };
+        let meta = with(r#"["Two Pointers", "Arrays & Hashing"]"#);
+        assert_eq!(meta.topics, ["Two Pointers", "Arrays & Hashing"]);
+        assert_eq!(meta.errors(), Vec::<String>::new());
+        assert_eq!(
+            with(r#"["Trees", "Stack", "Trees"]"#).errors(),
+            ["topic `Trees` is listed twice"]
         );
     }
 

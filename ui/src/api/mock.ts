@@ -295,7 +295,7 @@ function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadm
     Math.max(0, ...(after.get(name) ?? []).map((before) => layerOf(before) + 1));
   const layers = NEETCODE.map(([name]) => layerOf(name));
   const topics = NEETCODE.map(([name], at): Schemas["RoadmapTopic"] => {
-    const of = problems.filter((problem) => problem.topics.includes(name));
+    const of = problems.filter((problem) => problem.topics[0] === name);
     const tally = (list: typeof of) => ({
       total: list.length,
       solved: list.filter(({ status }) => status === "solved").length,
@@ -621,13 +621,16 @@ export function createMockApi() {
       if (!problem) return refuse(404, "unknown_problem", `No pack has a problem "${slug}"`);
       return answer(problem, request);
     };
-  /** A problem's `wiki`: the pages of its topics and those that name it. */
-  const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) =>
-    data.wiki
+  /** A problem's `wiki`: the pages of its topics, the main one's first, and those that name it. */
+  const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) => {
+    const [main = ""] = topics;
+    return data.wiki
       .filter(
         (page) => page.problems.includes(slug) || page.topics.some((one) => topics.includes(one)),
       )
+      .sort((a, b) => Number(b.topics.includes(main)) - Number(a.topics.includes(main)))
       .map(pageSummary);
+  };
   const detail = (problem: Schemas["ProblemSummary"]): Schemas["ProblemDetail"] => {
     const base = details(
       problem,

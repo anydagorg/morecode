@@ -85,6 +85,8 @@ keystroke needs no request. `problems/filters.ts` repeats the
   (`#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`),
   and written with `replace`, so typing adds no history entry and Back from the workspace restores them.
   The Problems link in the top bar clears them.
+- **Topics** are shown in the order the server gives, the main one first, here and in the workspace's
+  Question tab. The topic filter finds a problem under any of them.
 - **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
   included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
   wrap.
@@ -136,7 +138,8 @@ opened, as no event announces a change of progress.
 - **Panel** (`TopicPanel.tsx`): the topic, "n of m solved", "after <prerequisites>", its problems with
   status and difficulty (each opens the workspace; Up and Down move between them), **Related
   reading** and **Show in Problems** (`#/problems?topic=<name>`). Below 760 px it goes under the
-  graph.
+  graph. The panel lists and counts the problems whose [main topic](content.md#topics) it is; Show in
+  Problems filters by any topic, so it can list more, and nothing says the two are equal.
 - **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, and is left out
   where there are none. `GET /api/wiki` is asked once for the screen, not for each topic; if it
   fails, the roadmap is shown without it.

@@ -2,11 +2,11 @@
 
 use std::collections::HashMap;
 
-use rusqlite::{Row, named_params, types::Type};
+use rusqlite::{Row, named_params};
 
 use super::Store;
 use super::error::Result;
-use super::index::{Difficulty, fts_query};
+use super::index::{Difficulty, fts_query, topics_from_column};
 use super::progress::Status;
 
 text_enum! {
@@ -36,7 +36,7 @@ pub struct SearchQuery {
     pub text: Option<String>,
     /// Any of these difficulties.
     pub difficulties: Vec<Difficulty>,
-    /// At least one of these topics, named exactly.
+    /// At least one of these topics, named exactly, whether the problem's main one or not.
     pub topics: Vec<String>,
     /// Any of these statuses. [`Status::Todo`] is "not started".
     pub statuses: Vec<Status>,
@@ -55,7 +55,7 @@ pub struct ProblemSummary {
     pub pack: String,
     pub title: String,
     pub difficulty: Difficulty,
-    /// Sorted, without duplicates.
+    /// The main topic first, then the others, in the pack's order.
     pub topics: Vec<String>,
     pub status: Status,
     pub starred: bool,
@@ -123,14 +123,12 @@ fn json_set<'a>(values: impl Iterator<Item = &'a str>) -> Option<String> {
 }
 
 fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<ProblemSummary> {
-    let topics: String = row.get(4)?;
     Ok(ProblemSummary {
         slug: row.get(0)?,
         pack: row.get(1)?,
         title: row.get(2)?,
         difficulty: row.get(3)?,
-        topics: serde_json::from_str(&topics)
-            .map_err(|e| rusqlite::Error::FromSqlConversionFailure(4, Type::Text, Box::new(e)))?,
+        topics: topics_from_column(row, 4)?,
         status: row.get(5)?,
         starred: row.get(6)?,
         best_runtime_ns: row.get(7)?,
