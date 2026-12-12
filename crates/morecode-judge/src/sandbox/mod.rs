@@ -804,6 +804,8 @@ struct Watched {
 enum Kill {
     Limit(Clock),
     Stopped,
+    /// It made more cgroups in its scope than a run may ([`cgroup::Run::too_many_cgroups`]).
+    TooManyCgroups,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -875,6 +877,8 @@ fn watch_keeper(
             Some(Kill::Limit(Clock::Cpu))
         } else if stop.is_some_and(|stop| stop()) {
             Some(Kill::Stopped)
+        } else if run.too_many_cgroups() {
+            Some(Kill::TooManyCgroups)
         } else {
             None
         };
@@ -1031,7 +1035,8 @@ fn classify(watched: &Watched, limits: &Limits) -> Ending {
     match watched.killed_for {
         Some(Kill::Limit(clock)) => return Ending::TimeLimit(clock),
         Some(Kill::Stopped) => return Ending::Stopped,
-        None => {}
+        // The payload's doing, so the `SIGKILL` it was ended with, like any other.
+        Some(Kill::TooManyCgroups) | None => {}
     }
     let signal = match watched.status {
         Status::Signal(signal) => Some(signal),

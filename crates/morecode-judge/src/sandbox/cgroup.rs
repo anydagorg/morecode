@@ -107,8 +107,18 @@ const BUSY_FOR: Duration = Duration::from_millis(100);
 const LIFT_EVERY: Duration = Duration::from_millis(20);
 
 /// How long a scope still populated when its run is dropped (an error ended the run) is killed and
-/// lifted in the background before its cgroups are removed anyway.
+/// lifted in the background before its cgroups are removed anyway, and how long removing them may
+/// take.
 const CLEAN_UP_FOR: Duration = Duration::from_secs(60);
+
+/// The most cgroups a run's scope may hold, its two leaves included. No solution makes one; a
+/// payload that can (there is no bubblewrap) could make tens of thousands, and looking for its
+/// killed processes in them would hold the run past its limits.
+const MOST_CGROUPS: u64 = 256;
+
+/// How many processes [`kill_members`] holds a pidfd for at once: a payload may start thousands,
+/// more than the server may open files.
+const KILLED_AT_ONCE: usize = 64;
 
 /// How long systemd is given to remove an empty scope once the server has removed the cgroups
 /// below it. After that, systemd has given up on it (its unit is gone) and the server removes the
@@ -343,6 +353,8 @@ struct Scope {
     events: Held,
     /// The scope's `cgroup.freeze`, only to make systemd read `cgroup.events` again.
     freeze: Held,
+    /// The scope's `cgroup.stat`, which counts the cgroups below it.
+    stat: Held,
     counters: Counters,
     /// The scope and its two leaves, whose modes systemd needs back to remove them.
     dirs: [Held; 3],
@@ -520,13 +532,7 @@ impl Run {
         if let Some(cpu) = cpu {
             leaf.write(cpu, ONE_CORE)?;
         }
-        let scope = Scope {
-            kill: scope.hold("cgroup.kill", OFlags::WRONLY)?,
-            events: scope.hold("cgroup.events", OFlags::RDONLY)?,
-            freeze: scope.hold("cgroup.freeze", OFlags::WRONLY)?,
-            counters: Counters::hold(&leaf, &scope)?,
-            dirs: [scope.child("keeper")?.held()?, leaf.held()?, scope.held()?],
-        };
+        let scope = Scope::hold(scope, leaf)?;
         Ok(Self {
             scope: Arc::new(scope),
             go,
@@ -563,6 +569,16 @@ impl Run {
         self.scope.counters.cpu()
     }
 
+    /// Whether the payload made more cgroups than [`MOST_CGROUPS`] in its scope.
+    pub(super) fn too_many_cgroups(&self) -> bool {
+        self.scope
+            .stat
+            .read()
+            .ok()
+            .and_then(|stat| key(&stat, "nr_descendants"))
+            .is_some_and(|cgroups| cgroups > MOST_CGROUPS)
+    }
+
     pub(super) fn stats(&mut self) -> Stats {
         self.scope.counters.stats(&mut self.seen)
     }
@@ -571,8 +587,7 @@ impl Run {
 impl Drop for Run {
     fn drop(&mut self) {
         let _ = self.scope.kill();
-        // Off the run's path: removing what the payload left takes as long as it made it, and
-        // its memory holds tens of thousands of cgroups.
+        // Off the run's path: systemd may take seconds to give up on the scope.
         let scope = Arc::clone(&self.scope);
         let spawned = std::thread::Builder::new()
             .name("morecode-scope".to_owned())
@@ -584,6 +599,17 @@ impl Drop for Run {
 }
 
 impl Scope {
+    fn hold(scope: Dir, leaf: Dir) -> io::Result<Self> {
+        Ok(Self {
+            kill: scope.hold("cgroup.kill", OFlags::WRONLY)?,
+            events: scope.hold("cgroup.events", OFlags::RDONLY)?,
+            freeze: scope.hold("cgroup.freeze", OFlags::WRONLY)?,
+            stat: scope.hold("cgroup.stat", OFlags::RDONLY)?,
+            counters: Counters::hold(&leaf, &scope)?,
+            dirs: [scope.child("keeper")?.held()?, leaf.held()?, scope.held()?],
+        })
+    }
+
     /// Kills every process in the scope, and puts back the modes systemd needs to see the scope
     /// empty and remove it. A scope systemd has already removed, being empty, has nothing left to
     /// kill.
@@ -607,8 +633,7 @@ impl Scope {
     /// Waits up to `wait` for the scope to hold no process, after [`kill`](Self::kill). Every
     /// [`LIFT_EVERY`] while it is populated, it puts back the modes, kills every process and
     /// thread still listed in a populated cgroup of the scope, and lifts their throttles: see
-    /// [`walk`](Self::walk). Nothing is walked once the scope is empty, so the cgroups a payload
-    /// left, however many, cost the run nothing.
+    /// [`walk`](Self::walk).
     fn wait_until_empty(&self, wait: Duration) -> io::Result<()> {
         let deadline = Instant::now() + wait;
         let mut lift_at = Instant::now() + LIFT_EVERY;
@@ -621,11 +646,13 @@ impl Scope {
             }
             if now >= lift_at {
                 self.restore();
-                self.walk(Walk::Lift);
+                self.walk(Walk::Lift, deadline);
                 lift_at = Instant::now() + LIFT_EVERY;
             }
             std::thread::sleep(Duration::from_millis(1));
         }
+        // A `chmod` in flight at the kill may have landed since. Nothing is left to do another.
+        self.restore();
         Ok(())
     }
 
@@ -640,10 +667,7 @@ impl Scope {
     fn clean_up(&self) {
         // Empty already, unless an error ended the run before its scope was.
         let _ = self.wait_until_empty(CLEAN_UP_FOR);
-        self.walk(Walk::Remove);
-        // Makes systemd read `cgroup.events` again, if it still watches the scope.
-        let _ = self.freeze.write("1");
-        let _ = self.freeze.write("0");
+        self.walk(Walk::Remove, Instant::now() + CLEAN_UP_FOR);
         let deadline = Instant::now() + SYSTEMD_REMOVES_WITHIN;
         while !self.removed() {
             if Instant::now() >= deadline {
@@ -678,8 +702,8 @@ impl Scope {
     /// from running to their end: a `cpu.max` of a thousandth of a core, the least `cpu.weight`,
     /// `cpu.idle`, a low `memory.high`, an `io.max`. A killed process acts on its `SIGKILL` only
     /// once it runs, so the scope would not empty for a long while. An empty cgroup is never
-    /// entered (a payload may leave tens of thousands), and the walk stops once the scope is
-    /// empty. [`Walk::Remove`] removes every cgroup below the scope, deepest first.
+    /// entered, and the walk stops once the scope is empty. [`Walk::Remove`] removes every cgroup
+    /// below the scope, deepest first. Either stops at `deadline`, however many cgroups are left.
     ///
     /// The walk goes depth first through one descriptor at a time (down by name, back up by
     /// `..`), so no depth of nesting runs the server out of descriptors. Every directory is given
@@ -687,7 +711,8 @@ impl Scope {
     /// is written: the server is their owner. A cgroup that cannot be entered is skipped, and a
     /// parent that cannot be reached by `..` is reached again from the scope, so one subtree never
     /// ends the walk of the rest.
-    fn walk(&self, walk: Walk) {
+    fn walk(&self, walk: Walk, deadline: Instant) {
+        let late = || Instant::now() >= deadline;
         let scope = &self.dirs[2].file;
         unlock(scope);
         let Ok(mut current) = rustix::fs::openat(scope, ".", Dir::FLAGS, Mode::empty()) else {
@@ -700,7 +725,7 @@ impl Scope {
         let mut pending: Vec<Vec<CString>> = Vec::new();
         loop {
             // Nothing left to lift for: a deep chain takes a while to walk.
-            if walk == Walk::Lift && !self.populated() {
+            if late() || walk == Walk::Lift && !self.populated() {
                 return;
             }
             unlock(&current);
@@ -708,7 +733,7 @@ impl Scope {
             if walk == Walk::Lift {
                 kill_members(&current);
                 lift_one(&current, path.is_empty());
-                below.retain(|name| may_be_populated(&current, name));
+                below.retain(|name| !late() && may_be_populated(&current, name));
             }
             pending.push(below);
             loop {
@@ -852,28 +877,28 @@ fn enough_cpu(max: &str, scope: bool) -> bool {
 /// an id that a process outside the scope took over after its own died is never signalled.
 fn kill_members(dir: &OwnedFd) {
     for file in ["cgroup.procs", "cgroup.threads"] {
-        let Some(ids) = listed(dir, file) else {
-            continue;
-        };
-        let opened: Vec<(i32, OwnedFd)> = ids
-            .into_iter()
-            .filter_map(|id| {
-                let pid = Pid::from_raw(id)?;
-                let pidfd = rustix::process::pidfd_open(pid, PidfdFlags::empty())
-                    // A thread that does not lead its group.
-                    .or_else(|_| rustix::process::pidfd_open(pid, PIDFD_THREAD));
-                Some((id, pidfd.ok()?))
-            })
-            .collect();
-        if opened.is_empty() {
-            continue;
-        }
-        let Some(still) = listed(dir, file) else {
-            continue;
-        };
-        for (id, pidfd) in opened {
-            if still.contains(&id) {
-                let _ = rustix::process::pidfd_send_signal(&pidfd, Signal::KILL);
+        let ids = listed(dir, file).unwrap_or_default();
+        for ids in ids.chunks(KILLED_AT_ONCE) {
+            let opened: Vec<(i32, OwnedFd)> = ids
+                .iter()
+                .filter_map(|&id| {
+                    let pid = Pid::from_raw(id)?;
+                    let pidfd = rustix::process::pidfd_open(pid, PidfdFlags::empty())
+                        // A thread that does not lead its group.
+                        .or_else(|_| rustix::process::pidfd_open(pid, PIDFD_THREAD));
+                    Some((id, pidfd.ok()?))
+                })
+                .collect();
+            if opened.is_empty() {
+                continue;
+            }
+            let Some(still) = listed(dir, file) else {
+                break;
+            };
+            for (id, pidfd) in opened {
+                if still.contains(&id) {
+                    let _ = rustix::process::pidfd_send_signal(&pidfd, Signal::KILL);
+                }
             }
         }
     }
@@ -1156,6 +1181,8 @@ fn key(text: &str, name: &str) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use proptest::prelude::*;
 
     use super::*;
@@ -1326,6 +1353,122 @@ mod tests {
         assert_eq!(key(stat, "usage"), None);
         let events = "low 0\nhigh 0\nmax 4\noom 2\noom_kill 1\noom_group_kill 1\n";
         assert_eq!(key(events, "oom_kill"), Some(1));
+    }
+
+    /// A folder standing in for a scope, with `cgroups` cgroups in it besides its leaves, and for
+    /// the `cgroup.kill` only a real one has.
+    fn fake_scope(cgroups: usize) -> (tempfile::TempDir, Scope) {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path();
+        for file in ["cgroup.kill", "cgroup.freeze", "cgroup.stat"] {
+            fs::write(path.join(file), "").unwrap();
+        }
+        let names = (0..cgroups).map(|n| format!("c{n}"));
+        for name in ["keeper".to_owned(), "run".to_owned()]
+            .into_iter()
+            .chain(names)
+        {
+            fs::create_dir(path.join(name)).unwrap();
+        }
+        for dir in [path.to_owned(), path.join("run")] {
+            for file in [
+                "cpu.stat",
+                "pids.current",
+                "memory.events",
+                "memory.current",
+            ] {
+                fs::write(dir.join(file), "").unwrap();
+            }
+        }
+        fs::write(path.join("cgroup.events"), "populated 1\n").unwrap();
+        let opened = Dir::open(path).unwrap();
+        let leaf = opened.child("run").unwrap();
+        (dir, Scope::hold(opened, leaf).unwrap())
+    }
+
+    #[test]
+    fn a_walk_stops_at_its_deadline() {
+        let (dir, scope) = fake_scope(50);
+        let left = || {
+            fs::read_dir(dir.path())
+                .unwrap()
+                .flatten()
+                .filter(|entry| {
+                    entry.file_name().to_str().unwrap().starts_with('c') && entry.path().is_dir()
+                })
+                .count()
+        };
+        fs::write(dir.path().join("cpu.max"), "max 100000").unwrap();
+        for walk in [Walk::Lift, Walk::Remove] {
+            scope.walk(walk, Instant::now());
+        }
+        assert_eq!(left(), 50);
+        let max = || fs::read_to_string(dir.path().join("cpu.max")).unwrap();
+        assert_eq!(max(), "max 100000");
+        let later = Instant::now() + Duration::from_secs(60);
+        scope.walk(Walk::Remove, later);
+        assert_eq!(left(), 0);
+        // Never back to `max`: a process the kill missed would get every core.
+        scope.walk(Walk::Lift, later);
+        assert_eq!(max(), "100000 100000");
+    }
+
+    #[test]
+    fn an_empty_scope_has_its_modes_back() {
+        let (dir, scope) = fake_scope(0);
+        let events = dir.path().join("cgroup.events");
+        let mode = || fs::metadata(&events).unwrap().permissions().mode() & 0o777;
+        let before = mode();
+        fs::write(&events, "populated 0\n").unwrap();
+        // As a `chmod` the kill found half done: systemd cannot see that the scope is empty.
+        fs::set_permissions(&events, fs::Permissions::from_mode(0o000)).unwrap();
+        scope.wait_until_empty(Duration::ZERO).unwrap();
+        assert_eq!(mode(), before);
+    }
+
+    #[test]
+    fn a_process_listed_after_more_than_the_server_may_open_is_killed() {
+        use std::os::unix::process::ExitStatusExt;
+        use std::process::Command;
+
+        const NAME: &str = concat!(
+            "sandbox::cgroup::tests::",
+            "a_process_listed_after_more_than_the_server_may_open_is_killed"
+        );
+        const FEW_FILES: &str = "MORECODE_TEST_FEW_FILES";
+        if std::env::var_os(FEW_FILES).is_none() {
+            // Again in a process of its own, which may open 128 files.
+            let out = Command::new("/bin/sh")
+                .args(["-c", r#"ulimit -n 128 && exec "$0" --exact "$1""#])
+                .arg(std::env::current_exe().unwrap())
+                .arg(NAME)
+                .env(FEW_FILES, "1")
+                .output()
+                .unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(out.status.success() && said.contains("1 passed"), "{said}");
+            return;
+        }
+        let sleeper = || Command::new("sleep").arg("60").spawn().unwrap();
+        let [mut first, mut last] = [sleeper(), sleeper()];
+        // One process listed a thousand times takes as many pidfds as a thousand of them.
+        let mut listed = format!("{}\n", first.id()).repeat(1000);
+        listed.push_str(&format!("{}\n", last.id()));
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("cgroup.procs"), listed).unwrap();
+        kill_members(&Dir::open(dir.path()).unwrap().fd);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let mut ended = last.try_wait().unwrap();
+        while ended.is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+            ended = last.try_wait().unwrap();
+        }
+        for child in [&mut first, &mut last] {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        let signal = ended.and_then(|status| status.signal());
+        assert_eq!(signal, Some(libc::SIGKILL), "the last process is left");
     }
 
     /// Folders standing in for a `run` leaf and its scope, and the counters held in them.
