@@ -1,0 +1,72 @@
+/* Solve times above the submissions. Colours come from the theme, as everywhere. */
+
+.mc-solve-summary {
+  margin: 0 0 var(--mc-ui-space-2);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-solve-summary strong {
+  color: var(--mc-color-ink);
+  font-family: var(--mc-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-solve-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-solve-row {
+  display: grid;
+  grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) 104px;
+  gap: var(--mc-ui-space-2);
+  align-items: center;
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-solve-date {
+  color: var(--mc-color-slate);
+  white-space: nowrap;
+}
+
+.mc-solve-track {
+  display: block;
+  min-width: 0;
+}
+
+.mc-solve-bar {
+  display: block;
+  height: 14px;
+  border-radius: var(--mc-metric-radius-bar);
+  background: var(--mc-color-outline);
+}
+
+.mc-solve-bar-best {
+  background: var(--mc-color-success);
+}
+
+.mc-solve-time {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 6px;
+  font-family: var(--mc-font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.mc-solve-best {
+  color: var(--mc-color-successText);
+  font-family: var(--mc-font-sans);
+  font-size: var(--mc-ui-text-xs);
+  font-weight: 500;
+}
+
+.mc-solve-all {
+  margin-top: var(--mc-ui-space-2);
+}
