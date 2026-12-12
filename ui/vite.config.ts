@@ -19,6 +19,8 @@ export default defineConfig({
         extends: true,
         test: {
           name: "tests",
+          // These measure no time: the limit only stops one that hangs, and a busy machine is slow.
+          testTimeout: 30_000,
           exclude: [...configDefaults.exclude, TIMING],
           sequence: { groupOrder: 0 },
         },
