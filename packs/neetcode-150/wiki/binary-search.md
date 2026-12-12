@@ -1,6 +1,7 @@
 +++
 title = "Binary search"
 topics = ["Binary Search"]
+overview = "Half is thrown away each time"
 problems = [
   "binary-search",
   "search-a-2d-matrix",

@@ -5,13 +5,14 @@ import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
+import { WikiHome } from "./wiki/WikiHome";
 import { WikiIndex } from "./wiki/WikiIndex";
 import { WikiPage } from "./wiki/WikiPage";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
 import "./wiki/wiki.css";
 
-/** `/wiki/:slug?`: the pages by topic on the left, the open one on the right. */
+/** `/wiki/:slug?`: the pages by topic on the left; the open one, or the wiki's home, on the right. */
 export function Wiki() {
   const { slug } = useParams();
   const api = useApi();
@@ -43,16 +44,8 @@ export function Wiki() {
   }
   return (
     <div className={slug ? "mc-wiki mc-wiki-open" : "mc-wiki"}>
-      <WikiIndex pages={result.data} />
-      {slug ? (
-        <WikiPage key={slug} slug={slug} />
-      ) : (
-        <div className="mc-wiki-page">
-          <EmptyState icon={BookOpen} title="Wiki">
-            <p>Pick a page to read about a topic or a pattern.</p>
-          </EmptyState>
-        </div>
-      )}
+      <WikiIndex pages={result.data} slug={slug} />
+      {slug ? <WikiPage key={slug} slug={slug} /> : <WikiHome pages={result.data} />}
     </div>
   );
 }

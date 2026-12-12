@@ -856,6 +856,38 @@ fn an_agent_reads_the_wiki() {
     mcp.close();
 }
 
+/// The order the API, CLI and app tests ask for too.
+#[test]
+fn an_agent_gets_a_topics_pages_in_order_starting_with_its_overview() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures");
+    for pack in ["example", "wiki-topics"] {
+        copy_dir(&fixtures.join(pack), &home.path().join("packs").join(pack));
+    }
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let all = mcp.ok("list_wiki_pages", json!({}));
+    assert_eq!(
+        slugs(&all),
+        [
+            "big-o",
+            "trees",
+            "depth-first",
+            "binary-search-trees",
+            "two-pointers",
+            "hash-map-lookup"
+        ]
+    );
+    assert_eq!(all[1]["overview"], "One root, two children each");
+    let page = mcp.ok("get_wiki_page", json!({"slug": "depth-first"}));
+    assert_eq!(page["previous"]["slug"], "trees");
+    assert_eq!(page["next"]["slug"], "binary-search-trees");
+    mcp.close();
+}
+
 #[test]
 fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
     if !has_runtime() {

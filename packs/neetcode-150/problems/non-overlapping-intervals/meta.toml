@@ -1,6 +1,6 @@
 title = "Non-overlapping Intervals"
 difficulty = "Medium"
-topics = ["Intervals"]
+topics = ["Intervals", "Greedy"]
 video = "https://www.youtube.com/watch?v=nONCGxWoUfM"
 
 [signature]

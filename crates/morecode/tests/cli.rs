@@ -1055,6 +1055,37 @@ fn the_wiki_is_listed_searched_and_read() {
     assert_eq!(refused["code"], "unknown_page");
 }
 
+/// The order the API, MCP and app tests ask for too.
+#[test]
+fn the_wiki_lists_a_topics_pages_in_order_starting_with_its_overview() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures");
+    for pack in ["example", "wiki-topics"] {
+        copy_dir(&fixtures.join(pack), &home.path().join("packs").join(pack));
+    }
+    assert_eq!(
+        home.ok(&["wiki"]),
+        "  big-o                Big-O\n  \
+         trees                Trees                Trees             One root, two children each\n  \
+         depth-first          Depth-first          Trees\n  \
+         binary-search-trees  Binary search trees  Trees\n  \
+         two-pointers         Two pointers         Two Pointers\n  \
+         hash-map-lookup      Hash map lookup      Arrays & Hashing\n"
+    );
+    contains(
+        &home.ok(&["wiki", "depth-first"]),
+        &["\n\nPrevious: trees\nNext: binary-search-trees\n"],
+    );
+    contains(&home.ok(&["wiki", "trees"]), &["\n\nNext: depth-first\n"]);
+    contains(
+        &home.ok(&["show", "maximum-depth-of-binary-tree"]),
+        &["Wiki: trees, depth-first, binary-search-trees"],
+    );
+}
+
 #[test]
 fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
     if !has_runtime() {

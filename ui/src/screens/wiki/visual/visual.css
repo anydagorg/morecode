@@ -10,13 +10,9 @@
   margin: 14px 0;
 }
 
-/* A visual may be wider than a comfortable line of text. */
-.mc-wiki-page > :has(> .mc-md > .mc-visual) {
-  max-width: 900px;
-}
-
-.mc-wiki-page .mc-md:has(> .mc-visual) > :not(.mc-visual) {
-  max-width: 80ch;
+/* The page's limit for a line of its text. */
+.mc-wiki-page .mc-visual :is(p, ul, ol) {
+  max-width: none;
 }
 
 .mc-visual > figure {
@@ -26,6 +22,9 @@
   border-radius: var(--mc-ui-radius-surface);
   background: var(--mc-color-paper);
   overflow: hidden;
+  /* Not the page's, which is larger. */
+  font-size: 14px;
+  line-height: 22px;
   overflow-wrap: normal;
 }
 

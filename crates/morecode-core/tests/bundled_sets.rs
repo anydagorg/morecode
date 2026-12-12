@@ -12,6 +12,48 @@ use morecode_core::catalog::{Catalog, PackDirs, ProblemSummary, SearchQuery, Sor
 /// The starter pack's problems that are not of the NeetCode 150.
 const NOT_NEETCODE: [&str; 2] = ["remove-duplicates-from-sorted-array", "sort-colors"];
 
+/// The order of the approved design (#250).
+#[test]
+fn the_wiki_lists_the_basics_then_the_topics_in_the_roadmaps_order() {
+    let world = World::new();
+    let dirs = PackDirs {
+        bundled: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")),
+        user: world.user(),
+    };
+    let catalog = Catalog::load(dirs, &world.store).unwrap();
+    let pages = catalog.wiki(&world.store, None).unwrap();
+    let mut topics: Vec<&str> = pages.iter().filter_map(|page| page.topic()).collect();
+    topics.dedup();
+    assert_eq!(
+        topics,
+        [
+            "Arrays & Hashing",
+            "Two Pointers",
+            "Stack",
+            "Binary Search",
+            "Sliding Window",
+            "Linked List",
+            "Trees",
+            "Tries",
+            "Heap / Priority Queue",
+            "Backtracking",
+            "Intervals",
+            "Greedy",
+            "Graphs",
+            "Advanced Graphs",
+            "1-D Dynamic Programming",
+            "2-D Dynamic Programming",
+            "Bit Manipulation",
+            "Math & Geometry",
+        ]
+    );
+    let basics = pages.iter().take_while(|page| page.topic().is_none());
+    assert_eq!(
+        basics.map(|page| page.slug.as_str()).collect::<Vec<_>>(),
+        ["big-o", "python-for-interviews"]
+    );
+}
+
 #[test]
 fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
     let world = World::new();

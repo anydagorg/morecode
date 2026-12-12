@@ -32,6 +32,25 @@ fn write_page(
     );
 }
 
+/// A page of `topic` with `place` as the line of its front matter that says where it comes.
+fn write_placed(pack: &Path, slug: &str, title: &str, topic: &str, place: &str) {
+    write(
+        pack.join(format!("wiki/{slug}.md")),
+        &format!("+++\ntitle = \"{title}\"\ntopics = [\"{topic}\"]\n{place}\n+++\n\nText.\n"),
+    );
+}
+
+fn write_roadmap(pack: &Path, id: &str, topics: &[(&str, &[&str])]) {
+    let topics: String = topics
+        .iter()
+        .map(|(name, after)| format!("\n[[topics]]\nname = \"{name}\"\nafter = {after:?}\n"))
+        .collect();
+    write(
+        pack.join(format!("roadmaps/{id}.toml")),
+        &format!("title = \"{id}\"\ndescription = \"Topics.\"\n{topics}"),
+    );
+}
+
 fn topical(slug: &str, topic: &str) -> Spec {
     Spec {
         topics: vec![topic.into()],
@@ -94,6 +113,7 @@ fn a_problem_has_the_pages_of_its_topics_and_those_that_name_it() {
             pack: "local".into(),
             title: "Sliding window".into(),
             topics: vec!["Sliding Window".into()],
+            overview: None,
         }
     );
     let detail = catalog.get(&world.store, "sum").unwrap().unwrap();
@@ -123,14 +143,137 @@ fn the_pages_of_the_main_topic_come_first() {
     let catalog = world.load();
     let about = |slug| catalog.get(&world.store, slug).unwrap().unwrap().wiki;
 
-    // Each group by title.
+    // First the pages that belong to the main topic, then one that explains it too.
     assert_eq!(
         slugs(&about("tree")),
-        ["roots", "shapes", "zigzag", "a-walk", "maths"]
+        ["roots", "zigzag", "shapes", "a-walk", "maths"]
     );
     assert_eq!(
         slugs(&about("sum")),
         ["maths", "shapes", "a-walk", "roots", "zigzag"]
+    );
+}
+
+#[test]
+fn a_topics_pages_are_its_overview_then_by_their_order_then_by_title() {
+    let world = World::new();
+    let pack = write_pack(&world.user(), "local", &[topical("leaf", "Trees")]);
+    write_placed(&pack, "b-old", "an old page", "Trees", "");
+    write_placed(&pack, "a-old", "Older page", "Trees", "");
+    write_placed(
+        &pack,
+        "search",
+        "Binary search trees",
+        "Trees",
+        "order = 10",
+    );
+    write_placed(&pack, "levels", "Level by level", "Trees", "order = 2");
+    write_placed(&pack, "depth", "Depth-first", "Trees", "order = 1");
+    write_placed(&pack, "trees", "Trees", "Trees", "overview = \"One root\"");
+    // No roadmap: topics by name, ignoring case, after the pages about none.
+    write_placed(&pack, "maths", "Maths", "math", "overview = \"Numbers\"");
+    write_page(&pack, "zeros", "Zeros", &[], &[], "x");
+    let catalog = world.load();
+    assert_eq!(catalog.diagnostics(), []);
+
+    let pages = catalog.wiki(&world.store, None).unwrap();
+    assert_eq!(
+        slugs(&pages),
+        [
+            "zeros", "maths", "trees", "depth", "levels", "search", "b-old", "a-old"
+        ]
+    );
+    let overviews: Vec<_> = pages.iter().filter_map(|p| p.overview.as_deref()).collect();
+    assert_eq!(overviews, ["Numbers", "One root"]);
+    // A problem's reading and a search keep that order.
+    let leaf = catalog.get(&world.store, "leaf").unwrap().unwrap();
+    assert_eq!(slugs(&leaf.wiki), slugs(&pages[2..]));
+    let found = catalog.wiki(&world.store, Some("e")).unwrap();
+    assert_eq!(slugs(&found), slugs(&[&pages[..1], &pages[2..]].concat()));
+
+    // The neighbours stop at the topic's ends.
+    let beside = |slug: &str| {
+        let page = catalog.wiki_page(&world.store, slug).unwrap().unwrap();
+        (page.previous.map(|p| p.slug), page.next.map(|p| p.slug))
+    };
+    assert_eq!(beside("zeros"), (None, None));
+    assert_eq!(beside("trees"), (None, Some("depth".into())));
+    assert_eq!(
+        beside("search"),
+        (Some("levels".into()), Some("b-old".into()))
+    );
+    assert_eq!(beside("a-old"), (Some("b-old".into()), None));
+}
+
+#[test]
+fn the_topics_come_in_the_order_of_the_first_roadmap_that_has_them() {
+    let world = World::new();
+    // The roadmaps are in other packs than the pages, and one loads after them.
+    let first = write_pack(&world.bundled(), "starter", &[spec("first", "First")]);
+    write_roadmap(
+        &first,
+        "main",
+        &[
+            ("Trees", &["Stack"]),
+            ("Stack", &[]),
+            ("Graphs", &["Trees"]),
+        ],
+    );
+    let pages = write_pack(&world.user(), "a-pages", &[spec("one", "One")]);
+    for topic in ["Arrays", "Graphs", "Heaps", "Stack", "Trees", "Zigzags"] {
+        write_placed(&pages, &topic.to_lowercase(), topic, topic, "");
+    }
+    write_page(&pages, "both", "Both", &["Graphs", "Stack"], &[], "x");
+    let last = write_pack(&world.user(), "z-map", &[spec("two", "Two")]);
+    write_roadmap(&last, "more", &[("Zigzags", &[]), ("Graphs", &[])]);
+    let catalog = world.load();
+    assert_eq!(catalog.diagnostics(), []);
+
+    // A page of two topics is under the first it names.
+    assert_eq!(
+        slugs(&catalog.wiki(&world.store, None).unwrap()),
+        [
+            "stack", "trees", "both", "graphs", "zigzags", "arrays", "heaps"
+        ]
+    );
+}
+
+#[test]
+fn the_packs_pages_of_one_topic_follow_each_other_under_the_first_overview() {
+    let world = World::new();
+    let a = write_pack(&world.bundled(), "starter", &[spec("first", "First")]);
+    write_placed(&a, "trees", "Trees", "Trees", "overview = \"One root\"");
+    write_placed(&a, "depth", "Depth-first", "Trees", "order = 1");
+    write_placed(&a, "levels", "Level by level", "Trees", "order = 2");
+    let b = write_pack(&world.user(), "b", &[spec("two", "Two")]);
+    write_placed(
+        &b,
+        "my-trees",
+        "A view of mine",
+        "Trees",
+        "overview = \"Mine\"",
+    );
+    write_placed(&b, "my-first", "My first", "Trees", "order = 1");
+    write_placed(&b, "stacks", "Stacks", "Stack", "overview = \"Last on\"");
+    let catalog = world.load();
+
+    let pages = catalog.wiki(&world.store, None).unwrap();
+    assert_eq!(
+        slugs(&pages),
+        ["stacks", "trees", "depth", "levels", "my-first", "my-trees"]
+    );
+    assert_eq!(pages[5].overview, None);
+    let mine = catalog
+        .wiki_page(&world.store, "my-trees")
+        .unwrap()
+        .unwrap();
+    assert_eq!(mine.summary, pages[5]);
+    assert_eq!(
+        reasons(catalog.diagnostics()),
+        [
+            "b/wiki/my-trees.md: is listed as an ordinary page: `Trees` already has an overview, \
+             `trees` of the pack `starter`"
+        ]
     );
 }
 
@@ -343,10 +486,11 @@ fn name() -> impl Strategy<Value = String> {
 proptest! {
     #![proptest_config(deep::cases(32))]
 
-    /// The wiki's title filter and the problem search agree on every text, given the same names.
+    /// The wiki's text filter, over a page's topic and title, and the problem search agree on
+    /// every text, given the same names.
     #[test]
     fn pages_are_searched_as_problems_are(
-        titles in prop::collection::vec(name(), 1..6),
+        titles in prop::collection::vec((prop::option::of(name()), name()), 1..6),
         texts in prop::collection::vec(
             prop_oneof![
                 "[a-zA-Z0-9é \\-\"*()]{0,8}",
@@ -360,11 +504,15 @@ proptest! {
         let specs: Vec<Spec> = titles
             .iter()
             .enumerate()
-            .map(|(n, title)| spec(&format!("item-{n}"), title))
+            .map(|(n, (topic, title))| {
+                let topic = topic.iter().map(|topic| format!("{topic} "));
+                spec(&format!("item-{n}"), &(topic.collect::<String>() + title))
+            })
             .collect();
         let pack = write_pack(&world.user(), "local", &specs);
-        for item in &specs {
-            write_page(&pack, &item.slug, &item.title, &[], &[], "x");
+        for (item, (topic, title)) in specs.iter().zip(&titles) {
+            let topics: Vec<&str> = topic.as_deref().into_iter().collect();
+            write_page(&pack, &item.slug, title, &topics, &[], "x");
         }
         let catalog = world.load();
         for text in texts {

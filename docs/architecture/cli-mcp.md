@@ -63,8 +63,10 @@ their answers into text. `--help` on any command lists its arguments.
 
 - A `<file>` of `-` is standard input.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
-  prints the page's Markdown, then its problems and the pages that link to it. The captions of a
-  [visual](content.md#visuals) take its place, numbered by step; `--json` has its data.
+  prints the page's Markdown, then its problems, the pages that link to it, and the previous and
+  next page of its topic. `wiki` lists the pages [in the order to read them](catalog.md#the-wiki),
+  an overview with its topic in one line. The captions of a [visual](content.md#visuals) take its
+  place, numbered by step; `--json` has its data.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
   `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
   `show` prints; `problems --topic` finds it under any.

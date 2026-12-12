@@ -1,6 +1,7 @@
 +++
 title = "2-D dynamic programming"
 topics = ["2-D Dynamic Programming"]
+overview = "Fill a table, read the corner"
 problems = [
   "unique-paths",
   "longest-common-subsequence",
