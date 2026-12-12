@@ -27,7 +27,7 @@ When the nodes stay in one list and only turn around, see [Reversing](wiki:linke
 
 ## Template
 
-With many lists, a [heap](wiki:heap-priority-queue) says which front is the smallest.
+With many lists, a [heap](wiki:heap-scheduling) says which front is the smallest.
 
 ```python
 from heapq import heapify, heappop, heappush

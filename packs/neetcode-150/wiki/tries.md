@@ -9,62 +9,39 @@ problems = [
 ]
 +++
 
-A tree of letters: each path from the root spells a prefix, and words that share a beginning share
-nodes. A nested `dict` is enough.
+A trie is a tree of letters. Each path from the root spells the beginning of a word, and words that
+begin alike share that part of the path.
 
-## Signals
+![Four words as a list and as a trie, with the letters that the trie writes only once](visuals/shared-letters.json)
 
-- Many words are searched for at once.
-- The question is about **prefixes**: autocomplete, "does any word start with this?".
-- You build a candidate letter by letter and want to stop as soon as no word can follow.
-- A search has wildcards that may match any letter.
+## What does your problem ask?
 
-If you only ask whether whole words exist, a `set` is simpler.
+- Whether a word, or any word with some beginning, is in a collection, also when a letter may be
+  anything: [Insert and search](wiki:tries-insert-and-search)
+- Which of many words are hidden in a grid of letters:
+  [Search a board](wiki:tries-search-a-board)
 
-## Template
+A beginning of a word is called a **prefix**: `c`, `ca` and `cat` are the prefixes of `cat`.
 
-```python
-END = "$"  # marks the end of a word; pick a key that no letter can be
+## Why it is fast
 
+You go down one letter at a time. Each step leaves out every word that begins differently, without
+looking at any of them. So finding a word of length L takes **O(L) time**, whether the trie holds
+ten words or a million.
 
-def build(words: list[str]) -> dict:
-    root: dict = {}
-    for word in words:
-        node = root
-        for letter in word:
-            node = node.setdefault(letter, {})
-        node[END] = True
-    return root
+It also remembers where you are. When you build a text letter by letter, one step down tells you
+whether any word can still follow. With a plain list of words you would have to start again for
+each letter.
 
+## In the code
 
-def walk(root: dict, text: str) -> dict | None:
-    node = root
-    for letter in text:
-        if letter not in node:
-            return None
-        node = node[letter]
-    return node
+A nested `dict` is enough: each node is a dictionary from a letter to the next node. One extra key,
+which can't be a letter, says that a word ends there. A class with two attributes works too, and is
+only longer.
 
+Space is at most one node for each letter of all the words.
 
-def has_word(root: dict, word: str) -> bool:
-    node = walk(root, word)
-    return node is not None and END in node
+## When it does not help
 
-
-def has_prefix(root: dict, prefix: str) -> bool:
-    return walk(root, prefix) is not None
-```
-
-## Cost
-
-Inserting or finding a word of length L is **O(L)**, however many words there are. Space is at most
-the total number of letters.
-
-## Common mistakes
-
-- No end marker, so every prefix looks like a word.
-- Restarting from the root for each extra letter during a search: carry the node along.
-- Reporting a word once per way of spelling it: remove its marker when you find it.
-- Keeping dead branches. Deleting a node with nothing left below it prunes the rest of the search.
-
-Searching a grid with a trie is [backtracking](wiki:backtracking) where the trie says when to stop.
+If you only ask whether **whole** words are there, use a `set`: it is shorter, and just as fast. For
+a single word and no prefixes, you don't need either.

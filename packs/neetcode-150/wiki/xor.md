@@ -20,7 +20,7 @@ odd or even, and that does not depend on who came first.
 - You must add without `+`, or ask in which bits two numbers differ.
 
 When a number comes three times, XOR does not cancel it. Counting in a [hash
-map](wiki:arrays-and-hashing) always works, with O(n) space.
+map](wiki:counting-and-grouping) always works, with O(n) space.
 
 ## Template
 

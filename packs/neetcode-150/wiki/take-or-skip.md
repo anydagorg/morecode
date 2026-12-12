@@ -20,7 +20,7 @@ exists, so the larger of the two is right.
 - Each item can be used **at most once** to reach a total.
 
 When items can be used again and again, [fill a table](wiki:fill-a-table) by amount. When you must
-list every choice, and not only the best, use [backtracking](wiki:backtracking).
+list every choice, and not only the best, use [backtracking](wiki:subsets).
 
 ## Template
 

@@ -20,8 +20,8 @@ is what a quarter turn does.
 - You read the cells in an unusual order: a spiral, or along the diagonals.
 - Cells have to be rewritten because of others in their row or column.
 
-For walks from cell to cell, such as islands, see [graphs](wiki:graphs). When a cell's value is
-built from its neighbours', see [Grid paths](wiki:grid-paths).
+For walks from cell to cell, such as islands, see [graphs](wiki:grids-and-flood-fill). When a cell's
+value is built from its neighbours', see [Grid paths](wiki:grid-paths).
 
 ## Template
 
