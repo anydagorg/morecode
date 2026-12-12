@@ -167,7 +167,7 @@
     },
     {
       "id": "settings",
-      "what": "Read and change the theme, workers and memory budget",
+      "what": "Read and change the theme, text sizes, workers and memory budget",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],

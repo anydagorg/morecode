@@ -73,8 +73,8 @@ a {
 }
 
 .mc-mark {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
 }
 
 .mc-mark-dot {
@@ -103,8 +103,8 @@ a {
 }
 
 .mc-nav .lucide {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
 }
 
 .mc-nav > a:hover {
@@ -171,8 +171,8 @@ a {
 }
 
 .mc-state .lucide {
-  width: 32px;
-  height: 32px;
+  width: calc(32px * var(--mc-text-scale));
+  height: calc(32px * var(--mc-text-scale));
   color: var(--mc-color-muted);
 }
 

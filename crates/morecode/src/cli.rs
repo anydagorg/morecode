@@ -328,7 +328,8 @@ pub enum Case {
 pub enum Config {
     /// Print every setting, or one.
     Get { key: Option<String> },
-    /// Change a setting: `theme`, `workers` or `memory_budget_mb`.
+    /// Change a setting: `theme`, `code_size_px`, `app_text_percent`, `workers` or
+    /// `memory_budget_mb`.
     Set { key: String, value: String },
 }
 

@@ -1,4 +1,4 @@
-import { TopicIcon } from "../../topics/TopicIcon";
+import { grown, TopicIcon } from "../../topics/TopicIcon";
 
 /** A topic's drawing, by the topic's `id`; the pages about no topic, whose `id` is empty, get a book. */
 export function TopicMark({ topic, size }: { topic: string; size: number }) {
@@ -8,6 +8,7 @@ export function TopicMark({ topic, size }: { topic: string; size: number }) {
       className="mc-topic-icon"
       width={size}
       height={size}
+      style={grown(size)}
       viewBox="0 0 24 24"
       aria-hidden="true"
       focusable="false"

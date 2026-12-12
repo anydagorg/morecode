@@ -2,7 +2,7 @@
 
 .mc-wiki {
   display: grid;
-  grid-template-columns: minmax(0, 260px) minmax(0, 1fr);
+  grid-template-columns: minmax(0, calc(260px * var(--mc-text-scale))) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   height: 100%;
 }
@@ -38,8 +38,8 @@
 }
 
 .mc-wiki-timer .lucide {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
 }
 
 .mc-wiki-timer .mc-button {
@@ -61,7 +61,7 @@
 }
 
 .mc-wiki-index .mc-search input {
-  min-height: 32px;
+  min-height: calc(32px * var(--mc-text-scale));
 }
 
 .mc-wiki-index h2 {
@@ -74,7 +74,7 @@
   align-items: center;
   gap: var(--mc-ui-space-2);
   width: 100%;
-  min-height: 32px;
+  min-height: calc(32px * var(--mc-text-scale));
   padding: 3px var(--mc-ui-space-2);
   border: 0;
   border-radius: var(--mc-ui-radius-control);
@@ -103,7 +103,8 @@
 
 .mc-wiki-index li a {
   display: block;
-  padding: var(--mc-ui-space-1) var(--mc-ui-space-2) var(--mc-ui-space-1) 32px;
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2) var(--mc-ui-space-1)
+    calc(32px * var(--mc-text-scale));
   border-radius: var(--mc-ui-radius-control);
   color: var(--mc-color-ink);
   text-decoration: none;
@@ -143,8 +144,8 @@
 
 .mc-wiki-title {
   margin: var(--mc-ui-space-1) 0 var(--mc-ui-space-2);
-  font-size: 24px;
-  line-height: 30px;
+  font-size: calc(24px * var(--mc-text-scale));
+  line-height: calc(30px * var(--mc-text-scale));
   font-weight: 650;
   letter-spacing: -0.01em;
 }
@@ -156,7 +157,10 @@
 
 .mc-wiki-topics {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(270px, 100%), 1fr));
+  grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(calc(270px * var(--mc-text-scale)), 100%), 1fr)
+    );
   gap: 22px 28px;
   margin-top: 18px;
 }
@@ -164,7 +168,7 @@
 /* The drawing, then everything else beside it. */
 .mc-wiki-topics section {
   display: grid;
-  grid-template-columns: 32px minmax(0, 1fr);
+  grid-template-columns: calc(32px * var(--mc-text-scale)) minmax(0, 1fr);
   column-gap: var(--mc-ui-space-3);
   align-content: start;
 }
@@ -180,7 +184,7 @@
 
 .mc-wiki-topics h2 {
   margin: 0;
-  font-size: 15px;
+  font-size: calc(15px * var(--mc-text-scale));
   font-weight: var(--mc-ui-weight-strong);
 }
 
@@ -248,7 +252,7 @@
 }
 
 .mc-wiki-beside .mc-button {
-  min-height: 32px;
+  min-height: calc(32px * var(--mc-text-scale));
   font-size: var(--mc-ui-text-md);
   text-decoration: none;
 }
@@ -258,8 +262,8 @@
 }
 
 .mc-wiki-nav .lucide {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
 }
 
 .mc-wiki-all {
@@ -284,8 +288,8 @@
 
 .mc-wiki-problems .lucide {
   display: block;
-  width: 16px;
-  height: 16px;
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
 }
 
 /* Narrow, the list and a page take turns. */

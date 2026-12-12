@@ -186,7 +186,7 @@ another.
 | `list_sets`, `get_set` | ; `id` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
 | `add_to_set`, `remove_from_set`, `move_in_set` | `id`, `slug`, and `position` to move | `/api/sets/{id}/problems/{slug}` |
-| `get_settings`, `update_settings` | [`theme`, `workers`, `memory_budget_mb`] to update | `/api/settings` |
+| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `workers`, `memory_budget_mb`] to update | `/api/settings` |
 | `get_machine`, `calibrate_machine` | | `GET /api/machine`, `POST /api/machine/calibration` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |

@@ -308,6 +308,12 @@ struct SettingsUpdate {
     /// `system`, or the name of a theme.
     #[serde(skip_serializing_if = "Option::is_none")]
     theme: Option<String>,
+    /// The size of the text in the code editor, in pixels: from 10 to 28.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code_size_px: Option<u32>,
+    /// The size of all other text in the app, in percent: 90, 100, 110, 125 or 150.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    app_text_percent: Option<u32>,
     /// How many runs may go at once: from 1 to the cores `get_machine` reports.
     #[serde(skip_serializing_if = "Option::is_none")]
     workers: Option<u32>,
@@ -870,7 +876,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the settings: theme, workers and memory budget.",
+        description = "Read the settings: theme, text sizes, workers and memory budget.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {

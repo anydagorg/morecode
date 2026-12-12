@@ -67,6 +67,8 @@ solution in the editor, then:
 
 - **Run** (<kbd>Ctrl</kbd>+<kbd>Enter</kbd>) tries it on the examples and on your own test cases.
 - **Submit** (<kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Enter</kbd>) judges it on every case.
+- <kbd>Ctrl</kbd>+<kbd>+</kbd>, <kbd>Ctrl</kbd>+<kbd>−</kbd>, or <kbd>Ctrl</kbd> and the wheel change the
+  size of the code over the editor, and of the app's text anywhere else.
 
 Stuck? Open a hint, one at a time, or the solution.
 

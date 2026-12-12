@@ -198,6 +198,33 @@ async function lifecycle() {
   await bridged(page);
   console.log("the page has the bridge, before and after a reload, and no Node");
 
+  // The page sets its own text sizes: the window has no zoom, not even one an older version left.
+  const roles = await app.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu().items.flatMap(({ submenu }) => submenu.items.map(({ role }) => role)),
+  );
+  assert(roles.includes("reload"), "the menu has lost its shortcuts");
+  assert(!roles.some((role) => /zoom/i.test(role ?? "")), "the menu takes the zoom shortcuts");
+  const zoomFactor = (set) =>
+    app.evaluate(({ BrowserWindow }, factor) => {
+      const { webContents } = BrowserWindow.getAllWindows()[0];
+      if (factor) webContents.setZoomFactor(factor);
+      return webContents.getZoomFactor();
+    }, set);
+  assert.equal(await zoomFactor(1.5), 1.5);
+  await page.reload();
+  await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  assert.equal(await zoomFactor(), 1);
+  await page.getByRole("link", { name: "Problems", exact: true }).hover();
+  await page.keyboard.press("Control+=");
+  const sized = () =>
+    page.evaluate(async () => [
+      document.documentElement.style.getPropertyValue("--mc-text-scale"),
+      (await (await fetch("/api/settings")).json()).app_text_percent,
+    ]);
+  await until("the text size to be saved", async () => (await sized())[1] === 110);
+  assert.deepEqual([await sized(), await zoomFactor()], [["1.1", 110], 1]);
+  console.log("the zoom shortcuts set the page's text size, and the window has no zoom");
+
   // A body goes through, and a run's events stream back.
   const run = await page.evaluate(async () => {
     const send = (path, method, body) =>

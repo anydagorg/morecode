@@ -18,7 +18,7 @@
 |---|---|
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
-| `src/shell/` | The top bar and its [update button](#the-update-button), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it) |
+| `src/shell/` | The top bar and its [update button](#the-update-button), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/topics/` | A topic's [drawing](#topic-icons), by name, and the open frame any other topic gets |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
@@ -195,7 +195,9 @@ Nothing is locked: every topic can be opened.
   [console](#the-console) is under the editor.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
-  300 lines under 16 ms.
+  300 lines under 16 ms. The **status line** under it has the cursor's line and column, the
+  indentation, and the [code's size](#text-sizes) between − and +; a press on the size goes back to
+  the default. A change of size keeps the line at the top of the view where it is.
 - **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
   (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
   from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
@@ -405,6 +407,10 @@ shown against the machine they apply to.
 - **Theme.** The cards are `system` and each folder in `themes/`. A pick applies at once and is saved
   with `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal
   is shown.
+- **Text size** (`settings/TextSize.tsx`). The app's text as five buttons, the code as a slider and
+  the status line's − and +, a preview of both, and **Back to the default sizes**. A change applies
+  at once and is saved ([Text sizes](#text-sizes)). The button pressed stays under the pointer
+  while the page around it grows.
 - **Limits.** Workers and the memory budget are sliders whose ends are the machine's: workers from 1
   to `cores`, the budget from `min_memory_budget_mb` to `max_memory_budget_mb`. A sentence says how
   many runs at once and how much memory each gets. "Save limits" is off until a value changed, and
@@ -431,6 +437,31 @@ shown against the machine they apply to.
   `onState` and stops when it leaves the screen.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
+
+## Text sizes
+
+Two settings that never change each other: `code_size_px`, the text of the editor and of nothing
+else (10 to 28, 13 by default), and `app_text_percent`, all other text, code samples and results
+included (90, 100, 110, 125 or 150). `theme/sizes.ts` has the values; the server refuses any other.
+
+- **Shortcuts** (`shell/TextSize.tsx`). Ctrl/Cmd with +, − or 0, and Ctrl/Cmd with the wheel, which
+  is also what a pinch on a touchpad sends, change **what the pointer is over**: the code over the
+  editor and its status line (`data-zoom="code"`), the app's text anywhere else. With the pointer
+  out of the window the focus decides. The new size shows for a moment over what changed. They are
+  caught on the window, so the browser's own zoom, which would enlarge both, is not reached; the
+  desktop window has none ([desktop.md](desktop.md#the-window)).
+- **Saving** (`shell/sizeSaver.ts`). One `PATCH /api/settings` 300 ms after the last change, and at
+  once as the page closes. What the server does not take stays on screen and is sent again with the
+  next change; Settings says why. As with the theme, a copy in `localStorage` spares the next start
+  a jump, and the settings win over it.
+- **The app's text** is the theme's, scaled: `withTextSize` multiplies `ui.text`, `ui.leading`,
+  `ui.control` and `ui.row`, so `useTheme().theme` and the `--mc-*` variables agree (the problem list
+  counts on the height of its rows). Spaces stay, so that more fits. A length written in a stylesheet
+  that has to grow with the text (an icon, a column of a table) is
+  `calc(15px * var(--mc-text-scale))`. The roadmap and the wiki's pictures are laid out in their own
+  pixels and enlarged with `zoom`; a `--mc-ui-text-*` inside them is divided by the scale, as it has
+  grown already.
+- **The code** is `--ws-code`, set on the editor's element by `CodeEditor.tsx`.
 
 ## Themes
 

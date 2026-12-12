@@ -7,7 +7,7 @@
   flex: 1 1 0;
   height: var(--mc-ui-control-md);
   /* Room for the widest button. Not the message, which would put all this on a row of its own. */
-  min-width: 160px;
+  min-width: calc(160px * var(--mc-text-scale));
   align-items: center;
   justify-content: flex-end;
 }
@@ -41,8 +41,8 @@
 
 .mc-update-note .lucide,
 .mc-update-button .lucide {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
 }
 
 .mc-update-button {
@@ -79,21 +79,21 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 20px;
-  height: 20px;
+  width: calc(20px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
 }
 
 .mc-update-icon .lucide {
-  width: 12px;
-  height: 12px;
+  width: calc(12px * var(--mc-text-scale));
+  height: calc(12px * var(--mc-text-scale));
 }
 
 .mc-update-dot {
   position: absolute;
   top: 0;
   right: 0;
-  width: 9px;
-  height: 9px;
+  width: calc(9px * var(--mc-text-scale));
+  height: calc(9px * var(--mc-text-scale));
   border: 2px solid var(--mc-color-card);
   border-radius: 50%;
   background: var(--mc-color-accent);

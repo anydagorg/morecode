@@ -1161,7 +1161,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, workers or memory budget",
+        "summary": "Change the theme, text sizes, workers or memory budget",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -3677,10 +3677,24 @@
         "type": "object",
         "required": [
           "theme",
+          "code_size_px",
+          "app_text_percent",
           "workers",
           "memory_budget_mb"
         ],
         "properties": {
+          "app_text_percent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The size of all other text, as a share of the theme's.",
+            "minimum": 0
+          },
+          "code_size_px": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The size of the text in the code editor, and of nothing else.",
+            "minimum": 0
+          },
           "memory_budget_mb": {
             "type": "integer",
             "format": "int64",
@@ -3703,6 +3717,24 @@
         "type": "object",
         "description": "Only the settings given are changed.",
         "properties": {
+          "app_text_percent": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "90, 100, 110, 125 or 150.",
+            "minimum": 0
+          },
+          "code_size_px": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "From 10 to 28.",
+            "minimum": 0
+          },
           "memory_budget_mb": {
             "type": [
               "integer",

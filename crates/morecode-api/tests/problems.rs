@@ -288,7 +288,13 @@ async fn stars_show_in_the_list_and_the_progress() {
 async fn settings_are_kept_and_never_above_the_machine() {
     let Some(server) = server() else { return };
     // Half of the two cores, a quarter of the 8 GB.
-    let defaults = json!({"theme": "system", "workers": 1, "memory_budget_mb": 2048});
+    let defaults = json!({
+        "theme": "system",
+        "code_size_px": 13,
+        "app_text_percent": 100,
+        "workers": 1,
+        "memory_budget_mb": 2048,
+    });
     assert_eq!(server.read("/api/settings").await, defaults);
 
     for (body, code) in [
@@ -301,6 +307,17 @@ async fn settings_are_kept_and_never_above_the_machine() {
         // Refused as a whole: the good half is not kept either.
         (json!({"theme": "paper", "workers": 3}), "invalid_workers"),
         (json!({"theme": "../x", "workers": 2}), "invalid_theme"),
+        (json!({"code_size_px": 9}), "invalid_code_size_px"),
+        (json!({"code_size_px": 29}), "invalid_code_size_px"),
+        (
+            json!({"code_size_px": 4_294_967_309_u64}),
+            "invalid_code_size_px",
+        ),
+        (
+            json!({"app_text_percent": 120, "theme": "paper"}),
+            "invalid_app_text_percent",
+        ),
+        (json!({"code_size_px": 16, "workers": 3}), "invalid_workers"),
         (json!({"colour": "red"}), "invalid_body"),
     ] {
         let answer = server
@@ -311,7 +328,13 @@ async fn settings_are_kept_and_never_above_the_machine() {
     }
     assert_eq!(server.read("/api/settings").await, defaults);
 
-    let wanted = json!({"theme": "paper-dark", "workers": 2, "memory_budget_mb": 1024});
+    let wanted = json!({
+        "theme": "paper-dark",
+        "code_size_px": 28,
+        "app_text_percent": 125,
+        "workers": 2,
+        "memory_budget_mb": 1024,
+    });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
         .await;

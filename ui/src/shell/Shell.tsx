@@ -4,28 +4,33 @@ import { NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { listView } from "../screens/problems/listView";
+import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Mark } from "./Mark";
 import { SandboxNoticeProvider } from "./SandboxNotice";
 import { SolveTimerProvider } from "./SolveTimer";
 import { Loading } from "./states";
+import { TextSizeProvider } from "./TextSize";
 import { UpdateButton } from "./UpdateButton";
 
-/** Takes the theme from the settings. Without an answer, the one on screen stays. */
+/** Takes the theme and the sizes from the settings. Without an answer, those on screen stay. */
 function useSavedTheme() {
   const api = useApi();
-  const { adopt } = useTheme();
+  const { adopt, adoptSizes } = useTheme();
   useEffect(() => {
     const controller = new AbortController();
     api.client
       .GET("/api/settings", { signal: controller.signal })
       .then((result) => {
-        if (!controller.signal.aborted) adopt(unwrap(result).theme);
+        if (controller.signal.aborted) return;
+        const settings = unwrap(result);
+        adopt(settings.theme);
+        adoptSizes(sizesOf(settings));
       })
       .catch(() => {});
     return () => controller.abort();
-  }, [api, adopt]);
+  }, [api, adopt, adoptSizes]);
 }
 
 function TopBar() {
@@ -67,16 +72,18 @@ export function Shell() {
   return (
     <SolveTimerProvider>
       <SandboxNoticeProvider>
-        <div className="mc-app">
-          <TopBar />
-          <main className="mc-main">
-            <ErrorBoundary resetKey={pathname}>
-              <Suspense fallback={<Loading />}>
-                <Outlet />
-              </Suspense>
-            </ErrorBoundary>
-          </main>
-        </div>
+        <TextSizeProvider>
+          <div className="mc-app">
+            <TopBar />
+            <main className="mc-main">
+              <ErrorBoundary resetKey={pathname}>
+                <Suspense fallback={<Loading />}>
+                  <Outlet />
+                </Suspense>
+              </ErrorBoundary>
+            </main>
+          </div>
+        </TextSizeProvider>
       </SandboxNoticeProvider>
     </SolveTimerProvider>
   );

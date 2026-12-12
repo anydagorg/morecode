@@ -644,7 +644,14 @@ fn settings_and_the_machine() {
 
     contains(
         &home.ok(&["config", "get"]),
-        &["theme", "system", "workers", "memory_budget_mb"],
+        &[
+            "theme",
+            "system",
+            "code_size_px",
+            "app_text_percent",
+            "workers",
+            "memory_budget_mb",
+        ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
     assert_eq!(home.ok(&["config", "set", "workers", "1"]), "workers = 1\n");
@@ -652,6 +659,14 @@ fn settings_and_the_machine() {
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"
+    );
+    assert_eq!(
+        home.ok(&["config", "set", "code_size_px", "16"]),
+        "code_size_px = 16\n"
+    );
+    contains(
+        &home.refused(&["config", "set", "app_text_percent", "120"]),
+        &["90, 100, 110, 125 or 150"],
     );
     // The server holds the limits, and its message says what they are.
     contains(

@@ -14,8 +14,13 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import { type Ref, useEffect, useImperativeHandle, useRef } from "react";
+import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import { useTextSize } from "../../shell/TextSize";
+import { ZoomControl } from "../../shell/ZoomControl";
 import { editorTheme } from "./editorTheme";
+
+/** The spaces of one level of indentation. */
+const INDENT = 4;
 
 /** Quiet time after a keystroke before the code is linted. */
 const LINT_DELAY = 400;
@@ -65,6 +70,16 @@ function replaceCode(view: EditorView, code: string, silently: boolean): void {
   });
 }
 
+interface Cursor {
+  readonly line: number;
+  readonly column: number;
+}
+
+function cursorOf({ doc, selection }: EditorState): Cursor {
+  const line = doc.lineAt(selection.main.head);
+  return { line: line.number, column: selection.main.head - line.from + 1 };
+}
+
 export function CodeEditor({
   initialCode,
   onChange,
@@ -83,6 +98,18 @@ export function CodeEditor({
   const callbacks = useRef({ onChange, lint });
   callbacks.current = { onChange, lint };
   const code = useRef(initialCode);
+  const { code: size } = useTextSize();
+  const [cursor, setCursor] = useState<Cursor>({ line: 1, column: 1 });
+
+  // Before the effect that builds the editor, which measures its text. The line at the top of the
+  // view stays there.
+  useLayoutEffect(() => {
+    const place = view.current?.scrollSnapshot();
+    host.current?.style.setProperty("--ws-code", `${size}px`);
+    if (!view.current) return;
+    view.current.requestMeasure();
+    if (place) view.current.dispatch({ effects: place });
+  }, [size]);
 
   useEffect(() => {
     const parent = host.current;
@@ -102,8 +129,8 @@ export function CodeEditor({
           indentOnInput(),
           bracketMatching(),
           closeBrackets(),
-          indentUnit.of("    "),
-          EditorState.tabSize.of(4),
+          indentUnit.of(" ".repeat(INDENT)),
+          EditorState.tabSize.of(INDENT),
           python(),
           keymap.of([
             ...closeBracketsKeymap,
@@ -122,6 +149,12 @@ export function CodeEditor({
           editorTheme,
           EditorView.contentAttributes.of({ "aria-label": "Code" }),
           EditorView.updateListener.of((update) => {
+            if (update.docChanged || update.selectionSet) {
+              const now = cursorOf(update.state);
+              setCursor((last) =>
+                last.line === now.line && last.column === now.column ? last : now,
+              );
+            }
             if (!update.docChanged) return;
             code.current = update.state.doc.toString();
             if (update.transactions.some((transaction) => transaction.annotation(silent))) return;
@@ -153,5 +186,17 @@ export function CodeEditor({
     [],
   );
 
-  return <div className="mc-ws-editor" ref={host} />;
+  return (
+    <div className="mc-ws-code" data-zoom="code">
+      <div className="mc-ws-editor" ref={host} />
+      <div className="mc-ws-status">
+        <span>
+          Line {cursor.line}, column {cursor.column}
+        </span>
+        <span>Spaces: {INDENT}</span>
+        <span className="mc-ws-gap" />
+        <ZoomControl />
+      </div>
+    </div>
+  );
 }

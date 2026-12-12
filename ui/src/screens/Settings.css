@@ -34,8 +34,8 @@
 }
 
 .mc-settings .lucide {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
   color: var(--mc-color-slate);
 }
 
@@ -55,7 +55,7 @@
 
 .mc-settings-themes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc(180px * var(--mc-text-scale)), 1fr));
   gap: var(--mc-ui-space-3);
   margin: 0;
   padding: 0;
@@ -106,7 +106,7 @@
 
 .mc-settings-field {
   display: grid;
-  grid-template-columns: 9rem 1fr 6.5rem;
+  grid-template-columns: calc(9rem * var(--mc-text-scale)) 1fr calc(6.5rem * var(--mc-text-scale));
   align-items: center;
   column-gap: var(--mc-ui-space-3);
   row-gap: var(--mc-ui-space-1);
@@ -229,7 +229,7 @@
 
 .mc-settings-channels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc(180px * var(--mc-text-scale)), 1fr));
   gap: var(--mc-ui-space-3);
   margin: 0 0 var(--mc-ui-space-2);
   padding: 0;
