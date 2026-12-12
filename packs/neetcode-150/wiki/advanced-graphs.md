@@ -12,74 +12,47 @@ problems = [
 ]
 +++
 
-[Graph](wiki:graphs) problems with weights or hidden structure: shortest paths, cheapest ways to
-connect everything, and orderings you have to work out before you can sort them.
+Here the edges have a cost, and the fewest steps are no longer the cheapest way. What "cheapest"
+means depends on the question.
 
-## Signals
+![One graph with costs, and three different cheapest answers](visuals/three-routes.json)
 
-- **Dijkstra:** the cheapest or fastest route, with non-negative costs.
-- **Bellman-Ford:** a limit on the number of edges, or negative costs.
-- **Minimum spanning tree:** connect all points at the lowest total cost.
-- **Topological sort** on edges you must deduce, such as an unknown alphabet from a sorted word
-  list.
-- **Eulerian path:** use every edge exactly once.
+## What does your problem ask?
 
-## Template
+- The cheapest, fastest or safest way from one node to the others:
+  [Cheapest route](wiki:cheapest-route)
+- The lowest total that joins everything: [Connect everything cheaply](wiki:connect-everything-cheaply)
+- The cheapest way with at most `k` stops, or with costs below 0: [Limited stops](wiki:limited-stops)
+- An order you have to work out from clues, such as an unknown alphabet:
+  [Topological order](wiki:topological-order#when-the-order-is-hidden)
+- A trip that uses every edge exactly once: see below.
+
+If every step costs the same, a plain queue is simpler and faster: see
+[Fewest steps](wiki:fewest-steps).
+
+## Use every ticket once
+
+Walk on until you are stuck. That node is the end of the trip, so write it down. Then step back to
+the last node that still has an unused ticket, and go on from there. The trip comes out back to
+front.
 
 ```python
-import heapq
-
-
-def dijkstra(graph: dict, start) -> dict:
-    """graph[node] is a list of (neighbour, cost) pairs."""
-    best = {start: 0}
-    heap = [(0, start)]
-    while heap:
-        cost, node = heapq.heappop(heap)
-        if cost > best[node]:
-            continue  # an old entry
-        for other, step in graph.get(node, []):
-            if other not in best or cost + step < best[other]:
-                best[other] = cost + step
-                heapq.heappush(heap, (best[other], other))
-    return best
-
-
-def bellman_ford(count: int, edges, start: int, rounds: int) -> list[float]:
-    best = [float("inf")] * count
-    best[start] = 0
-    for _ in range(rounds):  # at most this many edges on a path
-        previous = best.copy()
-        for a, b, cost in edges:
-            best[b] = min(best[b], previous[a] + cost)
-    return best
-
-
-def use_every_edge(graph: dict, start) -> list:
-    """Hierholzer: graph[node] lists its neighbours, and is emptied."""
-    stack, path = [start], []
-    while stack:
-        while graph.get(stack[-1]):
-            stack.append(graph[stack[-1]].pop())
-        path.append(stack.pop())  # stuck: this node comes last of what is left
-    return path[::-1]
+def every_edge_once(tickets: dict[str, list[str]], start: str) -> list[str]:
+    """`tickets[place]` lists where one can go from there. It is emptied."""
+    path, trip = [start], []
+    while path:
+        if tickets.get(path[-1]):
+            path.append(tickets[path[-1]].pop())
+        else:
+            trip.append(path.pop())  # stuck: last of what is left
+    return trip[::-1]
 ```
 
-When a path costs as much as its **largest** step rather than their sum, Dijkstra still works with
-`max(cost, step)` in place of `cost + step`.
-
-For a minimum spanning tree, sort the edges by cost and keep each one that joins two separate parts
-([union-find](wiki:graphs#template)), or grow from one node with a heap (Prim).
+It works when such a trip exists, which the problem promises. Simply taking the first ticket each
+time can get stuck too early, with tickets left over.
 
 ## Cost
 
-Dijkstra **O((V + E) log V)**; Bellman-Ford O(rounds × E); sorting edges for a spanning tree
-O(E log E); topological sort and Hierholzer O(V + E), plus any sorting of neighbours.
-
-## Common mistakes
-
-- Dijkstra with negative costs.
-- Settling a node when it is pushed instead of when it is popped.
-- Bellman-Ford reading this round's updates when paths are limited: copy first.
-- Deducing an order: only the **first** differing letter of two neighbouring words says anything,
-  and a longer word before its own prefix means no order exists.
+With V nodes and E edges, the cheapest routes take O(E log V) time with a heap. Sorting the edges to
+connect everything takes O(E log E). A limit of `k` stops takes O(k × E), and a trip over every edge
+O(E).
