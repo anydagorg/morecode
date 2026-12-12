@@ -23,9 +23,9 @@ number, not all of it.
 - The picked items must be **next to each other**, as in the best sum or product. Then only the item
   just before matters, and two numbers replace the table.
 
-When two texts are compared, two places name a smaller problem: see [2-D dynamic
-programming](wiki:2-d-dynamic-programming). For the longest *stretch* with a rule about what is in
-it, use a [variable window](wiki:variable-window).
+When two texts are compared, two places name a smaller problem: see
+[2-D dynamic programming](wiki:2-d-dynamic-programming). For the longest *stretch* with a rule about
+what is in it, use a [variable window](wiki:variable-window).
 
 ## Template
 
@@ -56,8 +56,8 @@ def best_product(nums: list[int]) -> int:
 ```
 
 `longest_rising` is a faster form of the animation. A run with a smaller end is easier to go on
-from, so keep only the smallest end for each length. Those ends are sorted, so [binary
-search](wiki:binary-search) finds the place of `x`.
+from, so keep only the smallest end for each length. Those ends are sorted, so
+[binary search](wiki:binary-search) finds the place of `x`.
 
 ## Cost
 

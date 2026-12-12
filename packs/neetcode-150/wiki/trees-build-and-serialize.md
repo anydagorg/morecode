@@ -8,8 +8,7 @@ problems = [
 ]
 +++
 
-A list that names each root before its two sides tells you which node comes next, but not where the
-left side ends. Find that out and the tree builds itself, root first.
+Build the root first, then its two sides in the same way. The only hard question is which values belong to the left side and which to the right.
 
 ## From two lists
 

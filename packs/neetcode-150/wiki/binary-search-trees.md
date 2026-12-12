@@ -26,8 +26,8 @@ That one rule gives you two tools:
 - You need the `k`-th smallest, the next larger value, or everything between two values.
 
 In a tree without that order you can't leave a side out: use a plain
-[depth-first](wiki:trees-depth-first) walk. For a sorted list, use [binary
-search](wiki:binary-search).
+[depth-first](wiki:trees-depth-first) walk. For a sorted list, use
+[binary search](wiki:binary-search).
 
 ## Template
 

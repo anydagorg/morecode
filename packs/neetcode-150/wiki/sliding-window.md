@@ -34,7 +34,7 @@ long as each update is cheap.
 
 ## When it does not work
 
-The longest and shortest kind needs a rule with a direction: adding an item can only push the window
-towards breaking it, and removing one towards mending it. Sums with negative numbers have no such
-direction, as adding a number may make the sum smaller. Use [prefix sums](wiki:arrays-and-hashing)
-there.
+The longest and shortest kind needs a rule with a direction: adding an item only ever pushes the
+window one way, and removing one pushes it back. "No letter twice" is such a rule, as another letter
+can only break it. Sums with negative numbers are not: the next number may make the sum larger or
+smaller. Use [prefix sums](wiki:arrays-and-hashing) there.

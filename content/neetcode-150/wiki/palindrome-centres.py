@@ -9,7 +9,9 @@ def longest(s):
         left = centre // 2
         right = left + centre % 2
         start = ["for centre", "left = centre", "right = left"]  # hide
-        while left >= 0 and right < len(s) and s[left] == s[right]:
+        while left >= 0 and right < len(s):
+            if s[left] != s[right]:
+                break
             more = right - left + 1 > len(best)  # hide
             if right - left + 1 > len(best):
                 best = s[left:right + 1]
@@ -19,13 +21,19 @@ def longest(s):
                     f"{same(s, left, right)} `{s[left : right + 1]}` is a palindrome of "
                     f"{right - left + 1} letters.",
                     array(s, (left, right), left=left, right=right),
-                    at=[*start, "while left", "best = s["],
+                    at=[*start, "while left", "if s[left]", "best = s["],
                     best=best,
                 )
                 start = []  # hide
             left -= 1
             right += 1
-        show(stopped(s, left, right), picture(s, left, right), at=[*start, "while left"], best=best)
+        inside = left >= 0 and right < len(s)  # hide
+        show(
+            stopped(s, left, right),
+            picture(s, left, right),
+            at=[*start, "while left", *(["if s[left]", "break"] if inside else [])],
+            best=best,
+        )
     return best
 
 

@@ -77,8 +77,10 @@ def allowed(low, high):
 
 
 def draw():
+    """The limits are written beside the nodes at work: those of finished ones would run together."""
     stack = [node for node in waiting_nodes() if node not in good and node not in bad]
-    return t.draw(now=stack[-1:], open=stack, done=good, bad=bad, labels=limits)
+    labels = {node: limit for node, limit in limits.items() if node not in good}
+    return t.draw(now=stack[-1:], open=stack, done=good, bad=bad, labels=labels)
 
 
 def waiting_nodes():
@@ -95,6 +97,6 @@ show(
         open=[5, 8],
         done=good,
         bad=next(node for node in bad if node.val == 4),
-        labels=limits,
+        labels={node: limits[node] for node in bad},
     ),
 )

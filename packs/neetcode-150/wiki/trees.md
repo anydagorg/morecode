@@ -30,11 +30,11 @@ problems are solved by asking the same question about the two smaller trees.
 
 - Something that depends on what is below a node, or on the path above it:
   [Depth-first](wiki:trees-depth-first)
-- Something about rows, or the nearest node of some kind: [Level by
-  level](wiki:trees-level-by-level)
+- Something about rows, or the nearest node of some kind:
+  [Level by level](wiki:trees-level-by-level)
 - Something about a tree whose values are in order: [Binary search trees](wiki:binary-search-trees)
-- A tree made from lists or text, or text made from a tree: [Build and
-  serialize](wiki:trees-build-and-serialize)
+- A tree made from lists or text, or text made from a tree:
+  [Build and serialize](wiki:trees-build-and-serialize)
 
 ## In the code
 

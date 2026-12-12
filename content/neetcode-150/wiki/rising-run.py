@@ -64,7 +64,8 @@ while best[path[-1]] > 1:
     path.append(next(j for j in range(i) if nums[j] < nums[i] and best[j] == best[i] - 1))
 path.reverse()
 show(
-    f"The answer is the largest cell, {answer}, and not the last one: {words([nums[i] for i in path])}, "
-    f"in green. Always taking the next larger number gives 3 and 8, a run of only 2.",
+    f"The answer is the largest cell, {answer}, not the last one. The run is "
+    f"{words([nums[i] for i in path])}, in green. Always taking the next larger "
+    "number gives 3 and 8, a run of only 2.",
     draw(nums, best, done=path, arrows=[(a, b, None, "done") for a, b in zip(path, path[1:])]),
 )

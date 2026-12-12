@@ -9,11 +9,11 @@ waits, finished = [], []
 
 
 def build(preorder, inorder):
-    place = {value: i for i, value in enumerate(inorder)}
+    place = {v: i for i, v in enumerate(inorder)}
     roots = iter(preorder)
     left_over = list(preorder)  # hide
     show(
-        "The grey nodes are not placed yet. The next value of the preorder list is always the root of "
+        "No node is placed yet. The next value of the preorder list is always the root of "
         "the part being built.",
         draw(),
         at=["place =", "roots ="],
@@ -79,7 +79,7 @@ def draw(now=None):
 
 def facts(left_over, part):
     return {
-        "preorder left": " ".join(map(str, left_over)) or "none",
+        "still to place": " ".join(map(str, left_over)) or "none",
         "this part": " ".join(map(str, part)),
     }
 
@@ -95,5 +95,5 @@ show(
     f"All {len(preorder)} values are placed, each once. Looking up the place in a dictionary, and not "
     "by searching the list, is what keeps every step cheap.",
     t.draw(done=list(t)),
-    **{"preorder left": "none"},
+    **{"still to place": "none"},
 )

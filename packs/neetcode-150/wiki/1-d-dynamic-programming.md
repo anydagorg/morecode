@@ -26,13 +26,13 @@ smaller problem.
 ## What does your problem ask?
 
 - Pick items, but not two neighbours, or each one at most once: [Take or skip](wiki:take-or-skip)
-- The fewest, or how many ways, to reach an amount or the end of a text: [Fill a
-  table](wiki:fill-a-table)
+- The fewest, or how many ways, to reach an amount or the end of a text:
+  [Fill a table](wiki:fill-a-table)
 - The longest or the best run you can pick in order: [Subsequences](wiki:subsequences)
 - Text that reads the same both ways: [Palindromes](wiki:palindromes)
 
-When it takes two numbers to name a smaller problem, such as a place in each of two texts, see [2-D
-dynamic programming](wiki:2-d-dynamic-programming).
+When it takes two numbers to name a smaller problem, such as a place in each of two texts, see
+[2-D dynamic programming](wiki:2-d-dynamic-programming).
 
 ## Four steps, every time
 

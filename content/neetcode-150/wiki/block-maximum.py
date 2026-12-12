@@ -6,7 +6,7 @@ from visuals import array, play, show
 
 
 def largest(nums, k):
-    waiting = deque()  # indices; their values only fall
+    waiting = deque()  # indices, largest in front
     found = []
     for right, x in enumerate(nums):
         out = []  # hide
@@ -17,7 +17,7 @@ def largest(nums, k):
             show(
                 f"`{x}` comes in. {some(out)} "
                 f"{'are' if len(out) > 1 else 'is'} smaller and will leave sooner, so "
-                f"{'they' if len(out) > 1 else 'it'} can never be the largest again. Drop "
+                f"{'they' if len(out) > 1 else 'it'} can no longer become the largest. Drop "
                 f"{'them' if len(out) > 1 else 'it'} from the back.",
                 draw(nums, k, right, waiting),
                 at=["while waiting", "waiting.pop()"],
@@ -62,7 +62,7 @@ def arrives(nums, x, before, late, front):
             "window: its time is over, so it leaves."
         )
     if before == 0:
-        return f"`{x}` comes in and waits. The window is not full yet."
+        return f"`{x}` comes in and waits. What waits is blue. The window is not full yet."
     return (
         f"`{x}` comes in. It is smaller than `{front}`, but it will stay longer, so it waits behind: "
         "its turn may come."

@@ -21,7 +21,8 @@ place breaks it too, so that start is finished and `left` can move on for good.
 ## Use it when
 
 - The question asks for the longest or the shortest **substring or subarray** that follows a rule.
-- Adding an item can only push towards breaking the rule, and removing one towards mending it.
+- Adding an item can only push one way, and removing one pushes back. For the longest window that is
+  towards breaking the rule, for the shortest towards meeting it.
 - You can keep what the rule needs, such as counts, up to date as items come and go.
 
 For sums with negative numbers, use [prefix sums](wiki:arrays-and-hashing). When the width is given,

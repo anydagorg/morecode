@@ -81,16 +81,110 @@ pinned commit).
 
 #### Its wiki
 
-`packs/neetcode-150/wiki/` has one [page](#wiki-pages) for each of the roadmap's 18 topics, its
-overview, and two general ones, `big-o` and `python-for-interviews`, with no topics. An overview says
-what the pattern is, the signals that call for it, a Python template, its cost and the common
-mistakes. Its `problems` are the bundled problems whose main topic it is (the starter pack's
-included) from easiest to hardest, so a new problem of a topic is added to that list by hand. The
-pages are written in our own words.
+`packs/neetcode-150/wiki/` explains the roadmap's 18 topics. Each has an overview; a *written* topic
+also has a [page](#wiki-pages) for each of its techniques. Sliding Window, Trees and 1-D Dynamic
+Programming are written, and are the pattern for the others, whose overview is still one page that
+holds everything. Two general pages, `big-o` and `python-for-interviews`, have no topic.
 
-`crates/morecode-judge/tests/content_packs.rs` compiles every fenced `python` block with the bundled
-Python, and checks that each topic of the roadmap has one overview, that each page's problems are in order of
-difficulty and that a link to a `#section` names a heading. Compiling does not run a template.
+An overview's `problems` are the bundled problems whose main topic it is (the starter pack's
+included), from easiest to hardest, so a new problem of a topic is added to that list by hand, and to
+the page of its technique.
+
+`crates/morecode-judge/tests/content_packs.rs` checks, for every page, that each fenced `python`
+block compiles, that its problems are in order of difficulty, that a link to a `#section` names a
+heading, and that each topic of the roadmap has one overview. A topic with more than one page counts
+as written, and is then checked with no change to the test: every page has a visual, the technique
+pages have `order` 1, 2, 3, …, each has a template, and [every template solves a
+problem](#a-page-of-a-technique).
+
+#### Writing a topic
+
+How to turn a topic's single page into an overview and its techniques. Read the pages of Sliding
+Window first, in the app and as files: they are short, and show the tone better than rules do.
+
+**Plan.** The names and the order of the pages are in the approved mock (issue #250). Give each bundled
+problem of the topic to the page whose technique solves it; a problem may be on two pages. A page with
+no problem to practise on is not worth having. The page's file name is its title as a slug, with the
+topic in front when the title alone could be about something else (`trees-depth-first`). The old page
+becomes the overview and **keeps its slug**, because problems and pages link to it. Move what is only
+about one technique to its page, and drop nothing useful.
+
+**Words.** Plain words and short sentences, all our own: never copy or rephrase LeetCode, NeetCode or
+anyone else. Explain a term where it is first used. Say **why** a thing works, not only what it does.
+A technique page has 350 to 500 words with its code, an overview 250 to 350.
+
+##### An overview
+
+Front matter: `overview`, one line for the wiki's home, and no `order`. Then:
+
+1. The idea in one or two sentences, with no heading.
+2. A visual, usually a still that shows how the techniques differ, or what goes wrong without them.
+3. `## What does your problem ask?`: a list with a line for each technique. It names what the problem
+   looks like, not the technique, and then links the page: `The longest or the shortest stretch that
+   follows a rule: [Variable window](wiki:variable-window)`.
+4. What holds for the whole topic: its cost, when it does not work and what to use then, a method that
+   every technique shares. Two or three short sections.
+
+##### A page of a technique
+
+Front matter: `order`, from 1, and `problems`, easiest first. Then:
+
+1. The idea in one or two sentences, with no heading, and the step-through visual right after it.
+2. A short paragraph on why it works, where the idea does not say it.
+3. `## Use it when`: the signs in a problem's text. Say when **not** to, with a link to what to use.
+4. `## Template`: Python to copy, with type hints where they help and a comment on the lines people get
+   wrong. The animation already shows the algorithm for one example, so let the template add something:
+   the general form, a second question the technique answers, or the shorter way to write it.
+5. `## Cost`: time and space, in bold where it matters, and the reason.
+6. `## Common mistakes`: three to five. Point at the animation when it shows one.
+
+The app adds the problems and the links to the pages before and after. Do not write them.
+
+**Each template is run.** `content/<pack>/wiki/templates/<page>/<problem>.py` is the few lines that turn
+the page's template into a solution of a bundled problem, one the page lists:
+
+```python
+class Solution:
+    def checkInclusion(self, s1: str, s2: str) -> bool:
+        return has_anagram(s2, s1)
+```
+
+The test puts it after all the `python` blocks of the page and runs the result on every case of the
+problem, as it does a reference solution. So what is tested is the text of the page, not a copy. Every
+function and class of a template must be reached by one of these files. Keep them thin: an idea that is
+needed to solve the problem belongs on the page.
+
+##### A good visual
+
+- **An algorithm is an animation, an idea is a still.** Each page has one or two visuals. How to record
+  one, and the limits, are under [Visuals](#visuals).
+- **Choose the input first.** It is small, 5 to 8 items or nodes, shows the case that makes the technique
+  interesting (the window that shrinks twice, the greedy choice that fails, the node that is fine beside
+  its parent but not its ancestor), and ends in an answer a reader can check by eye. Avoid ties and
+  equal values, unless they are the point.
+- **8 to 20 steps.** Each changes one thing. Show the question and then the decision as two steps when
+  the choice is the point. The last step, after `play(...)`, gives the answer in green and what to
+  remember.
+- **A caption gives the reason**, not the assignment: "`2` is smaller and will leave sooner, so it can no
+  longer become the largest", not "pop 2". It says in words what a colour shows, and never names the
+  "left" or "right" column.
+- **Colours**: `now` is worked on, `open` waits, `done` is finished or the answer, `bad` breaks the rule.
+- **The code fits beside the picture** when its lines have at most 51 characters. Longer ones scroll.
+- **`assert` what a caption claims**, such as what a greedy choice gives, in the source itself.
+- A tree or a graph keeps its nodes and edges in every step. Show building one by marking nodes as they
+  are placed, as `tree-build.py` does. If a technique does not fit the four kinds, choose another
+  example, or a still.
+
+##### Checking a topic
+
+1. `build_visuals.py neetcode-150`, then read every step of the JSON and work it out by hand. The
+   recorder makes sure that the picture is what the code did, not that the caption is true.
+2. `cargo test -p morecode-judge --test content_packs` (under a minute).
+3. Look at every page in the app, with its data in a throwaway folder: `cd ui && npm run build`, then
+   `MORECODE_HOME=$(mktemp -d) cargo run -p morecode -- serve`. The server reads the packs when it
+   starts, so restart it after a change. Look at 1280 px and 360 px, light and dark, and **step through
+   every animation**: labels of neighbouring nodes that run into each other show only there.
+4. `scripts/checks.sh`.
 
 ### A problem, step by step
 
