@@ -65,7 +65,8 @@ their answers into text. `--help` on any command lists its arguments.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
   prints the page's Markdown, then its problems and the pages that link to it.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
-  `solved/total` and a `✓` when it is done.
+  `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
+  `show` prints; `problems --topic` finds it under any.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
 - A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from

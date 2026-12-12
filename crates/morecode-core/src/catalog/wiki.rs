@@ -190,9 +190,11 @@ impl Wiki {
         self.pages.iter().find(|page| page.summary.slug == slug)
     }
 
-    /// The pages that explain one of `topics` or walk through `problem`.
+    /// The pages that explain one of `topics` or walk through `problem`, in the index's order but
+    /// with those of the first topic, the problem's main one, before the others.
     pub fn about(&self, problem: &str, topics: &[String]) -> Vec<WikiSummary> {
-        self.pages
+        let mut pages: Vec<WikiSummary> = self
+            .pages
             .iter()
             .filter(|page| {
                 page.problems.iter().any(|named| named == problem)
@@ -203,7 +205,12 @@ impl Wiki {
                         .any(|topic| topics.contains(topic))
             })
             .map(|page| page.summary.clone())
-            .collect()
+            .collect();
+        if let Some(main) = topics.first() {
+            // A stable sort, so each group stays in the index's order.
+            pages.sort_by_key(|page| !page.topics.contains(main));
+        }
+        pages
     }
 
     /// The other pages that link to `slug`.

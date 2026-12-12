@@ -158,7 +158,8 @@ struct Filters {
     /// Any of these.
     #[serde(default)]
     difficulty: Vec<Difficulty>,
-    /// Any of these topics, in any case, such as `Sliding Window`.
+    /// Any of these topics, in any case, such as `Sliding Window`, whether a problem's main topic or
+    /// another of its topics.
     #[serde(default)]
     topics: Vec<String>,
     /// Any of these. Unsolved is `["todo", "attempted"]`.
@@ -334,6 +335,7 @@ struct NewProblem {
     /// `easy` when left out.
     #[serde(skip_serializing_if = "Option::is_none")]
     difficulty: Option<Difficulty>,
+    /// The main topic first; each once.
     #[serde(default)]
     topics: Vec<String>,
 }
@@ -398,8 +400,8 @@ struct Server;
 impl Server {
     #[tool(
         description = "List, search and filter the practice problems. Each has its slug, title, \
-                       difficulty, topics, status (todo, attempted, solved), star and best \
-                       runtime. Every filter given must pass.",
+                       difficulty, topics (the main one first), status (todo, attempted, \
+                       solved), star and best runtime. Every filter given must pass.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_problems(&self, Parameters(filters): Parameters<Filters>) -> CallToolResult {
@@ -752,8 +754,8 @@ impl Server {
     #[tool(
         description = "See a roadmap: its topics by layer, the edges from each prerequisite, and \
                        for each topic the user's solved and attempted counts, whether it is done \
-                       and its problems with their status. Every topic is open, whatever its \
-                       prerequisites.",
+                       and its problems with their status. A problem is under its main topic \
+                       only. Every topic is open, whatever its prerequisites.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_roadmap(

@@ -95,7 +95,8 @@ pub struct TopicView {
     pub by_difficulty: ByDifficulty,
     /// Every problem is solved, and there is at least one.
     pub done: bool,
-    /// Every loaded problem with this topic, in pack order.
+    /// Every loaded problem whose main topic this is, in pack order. Each is under one topic at
+    /// most, so that solving it moves one count.
     pub problems: Vec<ProblemSummary>,
 }
 
@@ -163,7 +164,7 @@ impl Catalog {
                 let position = layers[..at].iter().filter(|&&l| l == layer).count();
                 let of_topic = problems
                     .iter()
-                    .filter(|p| p.topics.contains(&topic.name))
+                    .filter(|p| p.topics.first() == Some(&topic.name))
                     .cloned()
                     .collect();
                 TopicView::new(&topic.name, layer, position as u32, of_topic)

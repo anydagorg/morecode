@@ -597,9 +597,20 @@ fn drafts_time_stars_settings_the_machine_and_packs() {
 
     let created = mcp.ok(
         "create_problem",
-        json!({"slug": "my-sum", "difficulty": "hard", "topics": ["Math"]}),
+        json!({"slug": "my-sum", "difficulty": "hard", "topics": ["Trees", "Math"]}),
     );
     assert_eq!(created["pack"], "local");
+    // The main topic first, as written, and found under either.
+    let order = json!(["Trees", "Math"]);
+    for topic in ["trees", "math"] {
+        let found = mcp.ok(
+            "list_problems",
+            json!({"text": "my-sum", "topics": [topic]}),
+        );
+        assert_eq!(found[0]["topics"], order, "{topic}");
+    }
+    let read = mcp.ok("get_problem", json!({"slug": "my-sum"}));
+    assert_eq!(read["topics"], order);
     // Relative to where the MCP server runs, not to where `serve` does.
     let report = mcp.ok("check_pack", json!({"path": "packs/local"}));
     assert_eq!(report["valid"], true, "{report}");

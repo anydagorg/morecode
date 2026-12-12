@@ -47,13 +47,26 @@ fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
         for (title, section) in titles.iter().zip(&set.sections) {
             for slug in &section.problems {
                 assert_eq!(
-                    problems[slug.as_str()].topics,
-                    [*title],
+                    problems[slug.as_str()].topics.first().map(String::as_str),
+                    Some(*title),
                     "{}: {slug}",
                     set.id
                 );
             }
         }
+    }
+
+    // The roadmap counts under each topic what NeetCode lists there, whatever other topics the
+    // problems have.
+    for (topic, section) in roadmap.topics.iter().zip(&neetcode.sections) {
+        let counted: BTreeSet<&str> = topic
+            .problems
+            .iter()
+            .map(|p| p.slug.as_str())
+            .filter(|slug| !NOT_NEETCODE.contains(slug))
+            .collect();
+        let listed = section.problems.iter().map(String::as_str).collect();
+        assert_eq!(counted, listed, "{}", topic.name);
     }
 
     // The NeetCode 150 is every problem of the two packs but the starter's own.

@@ -335,6 +335,32 @@ fn the_roadmap_is_listed_and_printed_layer_by_layer() {
 }
 
 #[test]
+fn a_problem_of_two_topics_keeps_their_order_and_counts_under_the_first() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_roadmap();
+    let arrays = "Arrays & Hashing";
+    let total = |topic: &str| -> u64 {
+        let shown = home.ok(&["roadmap", "neetcode"]);
+        let line = shown.lines().find(|l| l.contains(topic)).expect(topic);
+        line.rsplit('/').next().unwrap().parse().unwrap()
+    };
+    let before = (total("Trees"), total(arrays));
+    home.ok(&["new", "two-ways", "--topic", "Trees", "--topic", arrays]);
+
+    contains(
+        &home.ok(&["show", "two-ways"]),
+        &["Easy · Trees, Arrays & Hashing"],
+    );
+    for topic in ["trees", "arrays & hashing"] {
+        let found = home.json(&["problems", "two-ways", "--topic", topic]);
+        assert_eq!(found[0]["topics"], json!(["Trees", arrays]), "{topic}");
+    }
+    assert_eq!((total("Trees"), total(arrays)), (before.0 + 1, before.1));
+}
+
+#[test]
 fn drafts_and_time_are_kept() {
     if !has_runtime() {
         return;

@@ -357,7 +357,7 @@
           {
             "name": "topic",
             "in": "query",
-            "description": "Topic names, exactly.",
+            "description": "Topic names, exactly. A problem passes under any of its topics, the main one or not.",
             "required": false,
             "schema": {
               "type": "array",
@@ -2379,7 +2379,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The main topic first; each once."
           }
         },
         "additionalProperties": false
@@ -2594,7 +2595,7 @@
                 "items": {
                   "$ref": "#/components/schemas/WikiPageSummary"
                 },
-                "description": "The wiki pages that explain one of its topics or walk through it."
+                "description": "The wiki pages that explain one of its topics or walk through it, those of its main topic\nfirst."
               }
             }
           }
@@ -2753,7 +2754,8 @@
             "type": "array",
             "items": {
               "type": "string"
-            }
+            },
+            "description": "The main topic first, then the others, in the pack's order."
           }
         }
       },
@@ -3011,7 +3013,7 @@
             "items": {
               "$ref": "#/components/schemas/RoadmapProblem"
             },
-            "description": "Every problem with this topic, by pack and then the pack's order."
+            "description": "Every problem whose main topic (the first of its `topics`) this is, by pack and then the\npack's order. The counts are of these; the `topic` filter of `GET /api/problems` also finds\nthe problems that have it as another topic."
           },
           "solved": {
             "type": "integer",
