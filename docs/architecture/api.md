@@ -9,8 +9,8 @@ hands it over.
 - **D1.** The HTTP API is the only way into the core: the UI, the CLI and MCP all use it.
 - **D2, D12.** `morecode serve` serves the same UI to the desktop window and to a browser (port 4400
   in Docker).
-- **D8.** The server refuses a workers or memory setting above what the machine has, whichever client
-  sends it.
+- **D8.** The server works out how many runs may go at once, and in how much memory, from what the
+  machine has. No client can change it.
 
 ## `morecode serve`
 
@@ -63,7 +63,7 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished` |
 | 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `syntax_error` (format of code that does not parse) |
+| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `syntax_error` (format of code that does not parse) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -112,13 +112,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
-- `GET /api/machine`: `calibration` is the stored [calibration](#calibration), `null` on a machine
-  never calibrated: `speed_factor` (1 is the machine the limits were designed on, 2 one twice as
-  fast), `calibrated_at` (milliseconds since the Unix epoch), `current`, `false` when it was
-  measured with another runtime, processor or sandbox (the next start redoes it), and `other_work`
-  (`busy_cpus` of `cpus`, the CPUs MoreCode may use or its CPU quota, and `busy` when that was more
-  than about a third of what the calibration's own runs left of them: the next start redoes it too;
-  `null` where the machine cannot say). The route only reads; it never starts a calibration.
+- `GET /api/machine`: what the machine has, `workers` and `memory_budget_mb`
+  ([what runs may take of it](core.md#limits)), the scheduler's `load` and the sandbox.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
 - `GET /api/problems/{slug}/solve-times`: how long each accepted Submit of the problem took,
@@ -129,8 +124,6 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.
-- `POST /api/machine/calibration` takes an optional `{references}` (`on_first_use`, the default,
-  or `all`) and answers with a [stream](#calibration).
 
 ### One declaration
 
@@ -188,34 +181,6 @@ A Submit that passed every case also records `ref_ratio`, its CPU time over the 
 carried `elapsed_seconds` records it too, as `solve_time_seconds`, but only when the verdict is
 Accepted; a Submit with another verdict, and every Run, drops it.
 
-## Calibration
-
-The [judge measures](judge.md#calibration), [core keeps](core.md#calibration), and
-`src/calibration.rs` says when. A calibration is one scheduler job that reserves the whole memory
-budget, so it takes every worker and runs alone. It measures the machine's speed and saves it,
-which forgets every reference time kept before; a cancelled or failed one saves nothing. It times
-no reference unless asked for `all`, which times that of every problem the catalog lists: minutes
-on a large catalog, during which runs wait, so it is for pack authors and unattended runs. Asking
-while a calibration that does at least as much is queued or running follows it; asking for `all`
-while one of the machine alone is going queues a second one behind it.
-
-A calibration made while other work kept the machine busy ([judge.md](judge.md#on-a-busy-machine))
-is saved only when there is no current calibration made on an idle machine to keep instead; when
-there is, it ends `busy`, saves nothing and forgets no reference time. A busy one that was kept is redone at the next start.
-
-- **At start-up**, when there is no stored calibration, it is from another machine, runtime or
-  sandbox, or it was made on a busy machine (`AppState::calibrate_if_needed`). It is queued before
-  the first request is taken, so a run sent meanwhile waits for it (`queued`, then `started`). It is a job like a run, so it takes a
-  job id, and shows in `/api/machine`'s `load`.
-- **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
-  `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
-  benchmark) and one `finished` (`outcome` `calibrated`, `busy` (measured on a busy
-  machine and not kept), `cancelled` or `failed`, `speed_factor` as measured, `timed`, `failed` with
-  each untimed problem's `slug` and `reason`, `other_work` as in `GET /api/machine`, `error`). Without `all` there
-  is one step, `timed` is 0 and `failed` is empty. Each reader gets the
-  state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
-  the calibration.
-
 ## The store, and not blocking
 
 A `Store` is one SQLite connection (`Send`, not `Sync`) and its calls block, so no handler holds
@@ -223,8 +188,8 @@ one. `AppState::blocking` moves the work to tokio's blocking pool, where `App::s
 idle connection (opening one if none is, keeping at most 4 afterwards). WAL lets them read while one
 writes. A run's thread records its result the same way. The catalog is behind a `RwLock`, written
 only when a problem is created. The judge runs code only inside a scheduler job, on that job's
-thread; asking what this machine is (`Judge::environment`, which starts the bundled Python the first
-time) is the one thing done outside one.
+thread. A Run is submitted to share the machine with others, a Submit to [run
+alone](core.md#slots), so that nothing MoreCode does slows what it measures.
 
 Nothing watches the packs on disk: files edited by hand show on the next read of the problem, but a
 new or renamed problem, or a changed title, appears in the list after a restart.

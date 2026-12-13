@@ -163,15 +163,14 @@ Step 4 departs from the script's words: no example of Longest Substring expects 
 user's (`"abba"`, expected 2) makes a second buggy version fail with 3 against 2, and the case kept
 is the failing example of the first (4 against 3); the next Run has to include it and pass it, and
 step 6 finds both cases after the restart. Step 2 counts the Medium problems before it picks the
-topic, as the pack's only Sliding Window problem would be the one row either way. Step 9 sets one
-worker on the Settings screen, opens the problem, and only then holds the worker with a Submit of
-another problem through the API (Run and Submit are off while the problem's own run goes on): the
+topic, as the pack's only Sliding Window problem would be the one row either way. Step 9 opens
+the problem, and only then holds the machine with a Submit of another problem through the API (Run and Submit are off while the problem's own run goes on): the
 held job ends at its time limit after a few seconds.
 
 **Budgets**, printed with what was measured: the cold start (a new data directory and no server,
 after a first launch elsewhere has read the files into the page cache) to the problem list under
 1.5 s, a search keystroke under 16 ms (the median, in the page) and a Two Sum Run, queued to
-verdict, under 300 ms (the median of five, after the calibration). Each is multiplied by
+verdict, under 300 ms (the median of five). Each is multiplied by
 `MORECODE_E2E_FACTOR`: 4 in CI and 2 elsewhere by default, as a shared runner's timings are noisy.
 
 `MORECODE_E2E_DISPLAY=xvfb` draws in an `xvfb-run` display (CI), `x11` on `$DISPLAY`; the default is

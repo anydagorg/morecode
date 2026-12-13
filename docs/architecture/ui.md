@@ -409,8 +409,9 @@ panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE
 
 ## Settings
 
-`screens/Settings.tsx` reads `GET /api/settings` and `GET /api/machine` together, so the limits are
-shown against the machine they apply to.
+`screens/Settings.tsx` reads `GET /api/machine`; the theme and the text sizes are already in use when
+it opens. There is no setting for how many runs go at once or how much memory they take: the server
+picks both ([core.md](core.md#limits)).
 
 - **Theme.** The cards are `system` and each folder in `themes/`. A pick applies at once and is saved
   with `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal
@@ -419,22 +420,8 @@ shown against the machine they apply to.
   the status line's − and +, a preview of both, and **Back to the default sizes**. A change applies
   at once and is saved ([Text sizes](#text-sizes)). The button pressed stays under the pointer
   while the page around it grows.
-- **Limits.** Workers and the memory budget are sliders whose ends are the machine's: workers from 1
-  to `cores`, the budget from `min_memory_budget_mb` to `max_memory_budget_mb`. A sentence says how
-  many runs at once and how much memory each gets. "Save limits" is off until a value changed, and
-  sends only the values that changed. A refusal from the server (422) is shown inline; nothing is
-  saved. The sliders cannot reach a value the server would refuse, but the server's check is the one
-  that counts (D8).
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
-- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from `GET
-  /api/machine`, or that the machine was never calibrated, with a warning when it is not `current`
-  and another when `other_work.busy` says it was made on a busy machine. Recalibrate follows `POST
-  /api/machine/calibration` with no body, which measures the machine alone
-  ([api.md](api.md#calibration)), shows each step and how it ended (that each problem is timed on
-  its next run, or, when it joined a calibration of every reference, how many were timed and which
-  were not, or why it was not kept), and reads the machine again: a busy calibration that was kept
-  is then warned of once, in the rows. Leaving the screen stops reading; the calibration goes on.
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
   (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
   running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,

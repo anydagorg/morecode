@@ -26,7 +26,7 @@ must go nowhere else.
 
 `get`, `post`, `put`, `patch` and `delete` give the route's JSON (`null` for 204) or an `Error`
 with the API's `code` and `message`; `judge` queues a Run or a Submit and waits for its `finished`
-event, and `calibrate` does the same for a calibration, both handing each event to the caller;
+event, handing each event to the caller;
 `topic_names` turns topics written in any case into the packs' spelling; `path` builds an address
 from percent-encoded parts. The calls block. A client holds one server's address and token, so a
 long-lived process connects again for each piece of work.
@@ -53,7 +53,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
 | `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
-| `machine`, `calibrate` | `GET /api/machine`, `POST /api/machine/calibration` |
+| `machine` | `GET /api/machine` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 | `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 
@@ -84,11 +84,8 @@ their answers into text. `--help` on any command lists its arguments.
   timer's time, which the server keeps only when the submission is accepted.
 - `solve-times` lists each accepted submission's time, oldest first, with its submission id and how
   long ago it was; the best is marked `best`.
-- `machine` shows the calibrated speed and how long ago it was measured (`speed 1.25× · calibrated
-  2 h ago`), says when that calibration is not current (and that `morecode calibrate` measures it
-  again) or was made while other work kept the machine busy (`other work kept 11.3 of 12 CPUs busy
-  while it measured, so it is likely slower than this machine: …`), and `not calibrated yet` before
-  the first.
+- `machine` shows the cores and the memory, how many runs may go at once and in how much memory, what
+  is running, and the sandbox's report.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
@@ -98,10 +95,10 @@ their answers into text. `--help` on any command lists its arguments.
 | Exit code | When |
 |---|---|
 | 0 | success; also a `run` that was judged, whatever it found |
-| 1 | a refused or failed request, a wrong command line, a `run` that was cancelled or that MoreCode could not do, a `calibrate` whose outcome is not `calibrated`, a pack that `pack check` finds wrong, a degraded sandbox for `doctor` |
+| 1 | a refused or failed request, a wrong command line, a `run` that was cancelled or that MoreCode could not do, a pack that `pack check` finds wrong, a degraded sandbox for `doctor` |
 | 2 | a `submit` whose verdict is not Accepted |
 
-### `lint` and `calibrate`
+### `lint`
 
 - `lint` prints one `file:line:column: CODE message` for each diagnostic, with `  fix: <what ruff
   would do>` below when it has a fix; `<stdin>` is the file for `-`, and `no problem found` stands
@@ -109,21 +106,12 @@ their answers into text. `--help` on any command lists its arguments.
   the column in characters) are worked out from the code sent (`position.rs`, which the MCP's
   `lint_code` uses too), with lines and columns as ruff counts them: a lone `\r` ends a line, and a
   leading byte order mark is not a column. Finding something is still exit code 0.
-- `calibrate` measures the machine; `calibrate --all` also times every problem's reference. It
-  follows the calibration's [stream](api.md#calibration), or the one already going: each step on
-  stderr (`measuring the machine`, then with `--all` `timing 3/18: two-sum`), then the outcome, the
-  speed factor, and either how many problems were timed with any left without a reference time, or
-  that each is timed on its next run, on stdout. Made on a busy machine, it says what other work
-  kept busy, and that it is measured again at the next start or why it was not kept; one that was
-  not kept (`busy`) is exit code 1, like any outcome but `calibrated`. Ctrl-C ends
-  the following only: the server goes on calibrating. `--json` prints the `finished` event alone.
 
 ### Tests
 
 `crates/morecode/tests/cli.rs` runs the binary against a server that its first command starts on a
 temporary data directory (skipped without the bundled runtime, failing under
-`MORECODE_REQUIRE_SANDBOX`), and against a stand-in server for what the real one cannot be made to
-do, such as a calibration that fails.
+`MORECODE_REQUIRE_SANDBOX`), and against a stand-in server to see the requests it sends.
 `render.rs` holds the plan's terminal examples as unit tests.
 
 ## The MCP server
@@ -188,8 +176,8 @@ another.
 | `list_sets`, `get_set` | ; `id` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
 | `add_to_set`, `remove_from_set`, `move_in_set` | `id`, `slug`, and `position` to move | `/api/sets/{id}/problems/{slug}` |
-| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `workers`, `memory_budget_mb`] to update | `/api/settings` |
-| `get_machine`, `calibrate_machine` | | `GET /api/machine`, `POST /api/machine/calibration` |
+| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`] to update | `/api/settings` |
+| `get_machine` | | `GET /api/machine` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |
 | `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
@@ -215,10 +203,6 @@ another.
 - `get_progress` lists only the problems started or starred; the counts cover all.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
-- `calibrate_machine` waits for the `finished` event and answers it; `busy` (made on a busy
-  machine, and not kept) is an error `machine_busy`, and any other outcome but `calibrated` an error
-  `not_calibrated`, each with the event as its message. One made on a busy machine and kept is a
-  success whose `other_work.busy` is true. `all_references: true` is the CLI's `--all`.
 - `check_pack` takes a relative `path` from the MCP server's working directory.
 
 A client that cancels a `run_code` or `submit_solution` call (`notifications/cancelled`) cancels the
@@ -228,7 +212,7 @@ run too. Closing stdin ends `morecode mcp`; the `serve` it started goes on.
 
 `crates/morecode/tests/mcp.rs` is an MCP client over the process's stdio against a real server
 (skipped without the bundled runtime, as the CLI's tests), including wave 1's "list the unsolved
-Medium problems and submit one", and against a stand-in for calibration's stream.
+Medium problems and submit one".
 
 ## Parity
 
