@@ -257,5 +257,5 @@ test("with no bridge the Settings screen renders as before, with no Updates sect
   await openSettings();
   expect(screen.queryByRole("heading", { level: 2, name: "Updates" })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: "Check for updates" })).toBeNull();
-  expect(screen.getByRole("heading", { level: 2, name: "Limits" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2, name: "This machine" })).toBeTruthy();
 });

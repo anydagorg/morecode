@@ -440,8 +440,6 @@ pub struct Judge {
     /// The empty run's peak, once measured; a failed measure is not kept, so the next run tries
     /// again.
     baseline: OnceLock<u64>,
-    /// The bundled Python's `sys.version`, once asked.
-    version: OnceLock<String>,
 }
 
 impl Judge {
@@ -450,7 +448,6 @@ impl Judge {
             sandbox,
             runtime,
             baseline: OnceLock::new(),
-            version: OnceLock::new(),
         }
     }
 
@@ -480,43 +477,6 @@ impl Judge {
             .then_some(outcome.usage.peak_memory)
             .flatten()?;
         Some(*self.baseline.get_or_init(|| peak))
-    }
-
-    /// The bundled Python's `sys.version`: its version and when it was built.
-    pub(crate) fn python_version(&self) -> Result<String, String> {
-        if let Some(version) = self.version.get() {
-            return Ok(version.clone());
-        }
-        let job = Job::new(self.runtime.python())
-            .read_only(self.runtime.root())
-            .args(["-I", "-B", "-c", "import sys; print(sys.version)"]);
-        let outcome = self
-            .sandbox
-            .run(&job)
-            .map_err(|error| format!("the sandbox failed: {error}"))?;
-        let version = String::from_utf8_lossy(&outcome.stdout.bytes);
-        let version = version.trim();
-        if outcome.ending != Ending::Exited(0) || version.is_empty() {
-            return Err(format!(
-                "the bundled Python did not say its version ({})",
-                describe(outcome.ending)
-            ));
-        }
-        Ok(self.version.get_or_init(|| version.to_owned()).clone())
-    }
-
-    /// A sandbox job running the harness over `count` `cases`, within `limits`.
-    pub(crate) fn run_job<'c>(
-        &self,
-        harness: &Harness,
-        code: &str,
-        cases: impl IntoIterator<Item = &'c [Json]>,
-        limits: &Limits,
-        count: usize,
-        cores: &[usize],
-    ) -> Job {
-        let limits = sandbox_limits(limits, count);
-        self.job(harness, code, cases, limits, cores)
     }
 
     /// One execution of `job` for its timings alone: nothing is judged. An error unless the

@@ -6,7 +6,8 @@ use std::fs;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
-use common::{TOKEN, server, starter_pack};
+use common::{TOKEN, TWO_SUM, server, server_with, starter_pack};
+use morecode_core::store::{DataDir, Store};
 use serde_json::{Value, json};
 
 fn slugs(list: &Value) -> Vec<&str> {
@@ -285,28 +286,21 @@ async fn stars_show_in_the_list_and_the_progress() {
 }
 
 #[tokio::test]
-async fn settings_are_kept_and_never_above_the_machine() {
+async fn settings_are_kept_and_a_refused_one_changes_nothing() {
     let Some(server) = server() else { return };
-    // Half of the two cores, a quarter of the 8 GB.
     let defaults = json!({
         "theme": "system",
         "code_size_px": 13,
         "app_text_percent": 100,
-        "workers": 1,
-        "memory_budget_mb": 2048,
     });
     assert_eq!(server.read("/api/settings").await, defaults);
 
     for (body, code) in [
-        (json!({"workers": 3}), "invalid_workers"),
-        (json!({"workers": 0}), "invalid_workers"),
-        (
-            json!({"memory_budget_mb": 8192}),
-            "invalid_memory_budget_mb",
-        ),
         // Refused as a whole: the good half is not kept either.
-        (json!({"theme": "paper", "workers": 3}), "invalid_workers"),
-        (json!({"theme": "../x", "workers": 2}), "invalid_theme"),
+        (
+            json!({"theme": "../x", "code_size_px": 16}),
+            "invalid_theme",
+        ),
         (json!({"code_size_px": 9}), "invalid_code_size_px"),
         (json!({"code_size_px": 29}), "invalid_code_size_px"),
         (
@@ -317,7 +311,9 @@ async fn settings_are_kept_and_never_above_the_machine() {
             json!({"app_text_percent": 120, "theme": "paper"}),
             "invalid_app_text_percent",
         ),
-        (json!({"code_size_px": 16, "workers": 3}), "invalid_workers"),
+        // The server picks the run limits itself.
+        (json!({"theme": "paper", "workers": 2}), "invalid_body"),
+        (json!({"memory_budget_mb": 1024}), "invalid_body"),
         (json!({"colour": "red"}), "invalid_body"),
     ] {
         let answer = server
@@ -332,19 +328,46 @@ async fn settings_are_kept_and_never_above_the_machine() {
         "theme": "paper-dark",
         "code_size_px": 28,
         "app_text_percent": 125,
-        "workers": 2,
-        "memory_budget_mb": 1024,
     });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
         .await;
     assert_eq!(answer.json(), wanted);
-    let machine = server.read("/api/machine").await;
-    assert_eq!(machine["workers"], 2);
-    assert_eq!(machine["memory_budget_mb"], 1024);
 
     let server = server.restart();
     assert_eq!(server.read("/api/settings").await, wanted);
+}
+
+/// What 0.3.0 kept in the settings, beside what is still read.
+#[tokio::test]
+async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
+    let Some(server) = server_with(|data| {
+        let store = Store::open(DataDir::new(data)).unwrap();
+        for (key, value) in [
+            ("theme", r#""paper-dark""#),
+            ("workers", "2"),
+            ("memory_budget_mb", "512"),
+            (
+                "calibration",
+                r#"{"version":3,"environment":{},"benchmark_ns":1,"speed_factor":1.5}"#,
+            ),
+            ("reference_time.two-sum", r#"{"runtime_ns":1}"#),
+        ] {
+            store.set_setting(key, value).unwrap();
+        }
+    }) else {
+        return;
+    };
+    assert_eq!(
+        server.read("/api/settings").await,
+        json!({"theme": "paper-dark", "code_size_px": 13, "app_text_percent": 100})
+    );
+    // Half of the two cores, a quarter of the 8 GB.
+    let machine = server.read("/api/machine").await;
+    assert_eq!(machine["workers"], 1);
+    assert_eq!(machine["memory_budget_mb"], 2048);
+    let finished = server.finish("/api/submissions", "two-sum", TWO_SUM).await;
+    assert_eq!(finished["verdict"], "accepted", "{finished}");
 }
 
 #[tokio::test]
@@ -353,8 +376,6 @@ async fn the_machine_says_what_it_has_and_how_runs_are_isolated() {
     let machine = server.read("/api/machine").await;
     assert_eq!(machine["cores"], 2);
     assert_eq!(machine["memory_mb"], 8192);
-    assert_eq!(machine["max_memory_budget_mb"], 6144);
-    assert_eq!(machine["min_memory_budget_mb"], 512);
     assert_eq!(
         machine["load"],
         json!({"used_workers": 0, "reserved_mb": 0, "queued": 0, "running": 0})

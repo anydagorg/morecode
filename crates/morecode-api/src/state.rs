@@ -9,12 +9,11 @@ use std::ops::Deref;
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
 
 use morecode_core::catalog::{Catalog, PackDirs};
-use morecode_core::resources::{self, Machine};
+use morecode_core::resources::Machine;
 use morecode_core::scheduler::Scheduler;
 use morecode_core::store::{Clock, DataDir, OpenReport, Store, StoreError, SystemClock};
 use morecode_judge::Judge;
 
-use crate::calibration;
 use crate::error::ApiError;
 use crate::runs::Runs;
 
@@ -62,16 +61,6 @@ impl Stores {
     }
 }
 
-/// Why the server's state could not be built.
-#[derive(Debug, thiserror::Error)]
-pub enum StartError {
-    #[error(transparent)]
-    Store(#[from] StoreError),
-
-    #[error(transparent)]
-    Limits(#[from] morecode_core::resources::LimitsError),
-}
-
 /// The server's one set of everything.
 pub struct App {
     pub(crate) stores: Arc<Stores>,
@@ -79,7 +68,6 @@ pub struct App {
     pub(crate) scheduler: Scheduler,
     pub(crate) judge: Arc<Judge>,
     pub(crate) runs: Arc<Runs>,
-    pub(crate) calibration: calibration::Current,
 }
 
 impl App {
@@ -119,13 +107,13 @@ impl Deref for AppState {
 
 impl AppState {
     /// Opens the store in `data`, loads the packs in `packs` and starts the scheduler for
-    /// `machine` with the stored limits. Blocks.
+    /// `machine`. Blocks.
     pub fn new(
         data: DataDir,
         packs: PackDirs,
         machine: Machine,
         judge: Arc<Judge>,
-    ) -> Result<Self, StartError> {
+    ) -> Result<Self, StoreError> {
         Self::with_clock(data, packs, machine, judge, Arc::new(SystemClock))
     }
 
@@ -137,22 +125,18 @@ impl AppState {
         machine: Machine,
         judge: Arc<Judge>,
         clock: Arc<dyn Clock>,
-    ) -> Result<Self, StartError> {
+    ) -> Result<Self, StoreError> {
         let stores = Stores::open(data, clock)?;
-        let (catalog, limits) = stores.with(|store| {
-            let catalog = Catalog::load(packs, store)?;
-            let limits = resources::load_limits(store, &machine)?;
-            Ok::<_, StoreError>((catalog, limits))
-        })??;
+        let catalog = stores.with(|store| Catalog::load(packs, store))??;
         let (runs, listener) = Runs::new();
-        let scheduler = Scheduler::with_listener(machine, limits, listener)?;
+        let limits = machine.limits();
+        let scheduler = Scheduler::with_listener(machine, limits, listener);
         Ok(Self(Arc::new(App {
             stores: Arc::new(stores),
             catalog: RwLock::new(catalog),
             scheduler,
             judge,
             runs,
-            calibration: calibration::Current::default(),
         })))
     }
 
@@ -168,19 +152,6 @@ impl AppState {
             .iter()
             .map(ToString::to_string)
             .collect()
-    }
-
-    /// Queues a calibration, as the server does at start-up, when the stored one is missing or
-    /// was measured on another machine, runtime or sandbox. Says whether it did; a failure is
-    /// logged, and runs then time each reference as they need it. Blocks.
-    pub fn calibrate_if_needed(&self) -> bool {
-        calibration::start_if_needed(self).unwrap_or_else(|error| {
-            eprintln!(
-                "morecode: this machine was not calibrated: {}",
-                error.message
-            );
-            false
-        })
     }
 
     /// Cancels every run, queued or running, and refuses new ones.

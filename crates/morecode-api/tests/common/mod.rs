@@ -102,6 +102,11 @@ pub fn server_with(prepare: impl FnOnce(&Path)) -> Option<Server> {
     Some(open(data, judge))
 }
 
+/// A fresh server on `machine`, or `None` (the test skipped) without the runtime.
+pub fn server_on(machine: Machine) -> Option<Server> {
+    Some(open_on(machine, TempDir::new().unwrap(), judge()?))
+}
+
 /// Copies the judge's example pack, which has two wiki pages, into `data`'s user packs. Its one
 /// problem is the starter pack's too, so only the pages are added.
 pub fn add_example_pack(data: &Path) {
@@ -135,12 +140,16 @@ pub fn server() -> Option<Server> {
 }
 
 fn open(data: TempDir, judge: Arc<Judge>) -> Server {
+    open_on(Machine::new([0, 1], 8192), data, judge)
+}
+
+fn open_on(machine: Machine, data: TempDir, judge: Arc<Judge>) -> Server {
     let dir = DataDir::new(data.path());
     let packs = PackDirs {
         bundled: Some(starter_only()),
         user: dir.packs_dir(),
     };
-    let state = AppState::new(dir, packs, Machine::new([0, 1], 8192), judge).unwrap();
+    let state = AppState::new(dir, packs, machine, judge).unwrap();
     let router = router(state.clone(), Token::fixed(TOKEN));
     Server {
         data,

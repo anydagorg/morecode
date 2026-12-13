@@ -1,4 +1,4 @@
-//! What the machine has, and the run limits the user sets within it (D8).
+//! What the machine has, and the run limits that follow from it (D8).
 //!
 //! [`Machine::detect`] reads the cores and memory this process may use: the CPU affinity mask
 //! (only the CPUs that are online) and `/proc/meminfo`, each further limited by cgroup quotas (`cpu.max` and `memory.max` in
@@ -6,18 +6,14 @@
 //! container the container's limits count, not the host's. [`Machine::detect_at`] reads the same
 //! files under another root, which is how the tests use fake `/proc` and `/sys/fs/cgroup` trees.
 //!
-//! The user's [`Limits`] (settings `workers` and `memory_budget_mb`) can never exceed
-//! [`Machine::max_workers`] and [`Machine::max_memory_mb`]: [`Machine::validate`] refuses higher
-//! values with a [`LimitsError`] naming the field, the value and the range, which every door (API,
-//! CLI, MCP) shows as is. [`load_limits`] and [`save_limits`] keep them in the store.
+//! Nobody sets the [`Limits`]: [`Machine::limits`] works them out, always within
+//! [`Machine::cores`] and [`Machine::max_memory_mb`].
 //!
 //! Memory is counted in MB of 1024 × 1024 bytes throughout.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::thread;
-
-use crate::store::{Store, StoreError};
 
 /// Memory kept for the system and MoreCode itself: [`Machine::max_memory_mb`] is the machine's
 /// memory minus this.
@@ -27,18 +23,12 @@ pub const SYSTEM_RESERVE_MB: u64 = 2048;
 /// has less than this in all.
 pub const MIN_MAX_MEMORY_MB: u64 = 1024;
 
-/// The smallest memory budget: what the largest problem of the bundled packs needs. Lower only on a machine
-/// whose [`Machine::max_memory_mb`] is lower.
+/// The smallest memory budget: what the largest problem of the bundled packs needs. Lower only on a
+/// machine whose [`Machine::max_memory_mb`] is lower.
 pub const MIN_MEMORY_BUDGET_MB: u64 = 512;
 
 /// The memory assumed when `/proc/meminfo` cannot be read and no cgroup sets a limit.
 pub const FALLBACK_MEMORY_MB: u64 = 1024;
-
-/// The settings key of [`Limits::workers`].
-pub const WORKERS_KEY: &str = "workers";
-
-/// The settings key of [`Limits::memory_budget_mb`].
-pub const MEMORY_BUDGET_KEY: &str = "memory_budget_mb";
 
 const MB: u64 = 1024 * 1024;
 
@@ -198,12 +188,7 @@ impl Machine {
         self.memory_limited_by_cgroup
     }
 
-    /// The most `workers` can be: one per core.
-    pub fn max_workers(&self) -> u32 {
-        self.cores()
-    }
-
-    /// The most `memory_budget_mb` can be: the memory less [`SYSTEM_RESERVE_MB`], but at least
+    /// The most memory runs may be given: the memory less [`SYSTEM_RESERVE_MB`], but at least
     /// [`MIN_MAX_MEMORY_MB`] (or all of it, on a machine with less).
     pub fn max_memory_mb(&self) -> u64 {
         self.memory_mb
@@ -211,63 +196,21 @@ impl Machine {
             .max(MIN_MAX_MEMORY_MB.min(self.memory_mb))
     }
 
-    /// The least `memory_budget_mb` can be: [`MIN_MEMORY_BUDGET_MB`], or
-    /// [`Self::max_memory_mb`] if that is lower.
-    pub fn min_memory_mb(&self) -> u64 {
-        MIN_MEMORY_BUDGET_MB.min(self.max_memory_mb())
-    }
-
-    /// The limits used until the user sets their own: half the cores (at least 1) and a quarter
-    /// of the memory (within [`Self::min_memory_mb`] and [`Self::max_memory_mb`]).
-    pub fn default_limits(&self) -> Limits {
-        Limits {
-            workers: (self.cores() / 2).max(1),
-            memory_budget_mb: (self.memory_mb / 4)
-                .clamp(self.min_memory_mb(), self.max_memory_mb()),
-        }
-    }
-
-    /// Apply `update` to `current` and check the result fits this machine. Both fields are
-    /// checked, `workers` first; nothing changes on an error.
-    pub fn validate(&self, current: Limits, update: LimitsUpdate) -> Result<Limits, LimitsError> {
-        let workers = match update.workers {
-            None => current.workers,
-            Some(value) => match u32::try_from(value) {
-                Ok(w) if (1..=self.max_workers()).contains(&w) => w,
-                _ => {
-                    return Err(LimitsError::Workers {
-                        value,
-                        min: 1,
-                        max: self.max_workers(),
-                    });
-                }
-            },
-        };
-        let memory_budget_mb = match update.memory_budget_mb {
-            None => current.memory_budget_mb,
-            Some(value) if (self.min_memory_mb()..=self.max_memory_mb()).contains(&value) => value,
-            Some(value) => {
-                return Err(LimitsError::MemoryBudget {
-                    value,
-                    min: self.min_memory_mb(),
-                    max: self.max_memory_mb(),
-                });
-            }
-        };
-        Ok(Limits {
-            workers,
-            memory_budget_mb,
+    /// The limits runs go under: half the cores (at least 1) and a quarter of the memory, but at
+    /// least [`MIN_MEMORY_BUDGET_MB`].
+    pub fn limits(&self) -> Limits {
+        self.clamp(Limits {
+            workers: self.cores() / 2,
+            memory_budget_mb: (self.memory_mb / 4).max(MIN_MEMORY_BUDGET_MB),
         })
     }
 
-    /// `limits` brought within this machine: each value clamped to its range. For values stored
-    /// on a bigger machine, or before a container's limits were lowered.
+    /// `limits` brought within this machine: from one worker to one per core, and no more memory
+    /// than [`Self::max_memory_mb`].
     pub fn clamp(&self, limits: Limits) -> Limits {
         Limits {
-            workers: limits.workers.clamp(1, self.max_workers()),
-            memory_budget_mb: limits
-                .memory_budget_mb
-                .clamp(self.min_memory_mb(), self.max_memory_mb()),
+            workers: limits.workers.clamp(1, self.cores()),
+            memory_budget_mb: limits.memory_budget_mb.clamp(1, self.max_memory_mb()),
         }
     }
 }
@@ -285,7 +228,7 @@ impl Limits {
     /// The worker slots a run needing `memory_mb` takes: each worker brings
     /// `memory_budget_mb / workers` of memory, so this is
     /// `ceil(memory_mb / (memory_budget_mb / workers))`, at least 1. More than
-    /// [`Self::workers`] exactly when `memory_mb` exceeds the budget: such a run can never start.
+    /// [`Self::workers`] exactly when `memory_mb` exceeds the budget.
     pub fn slots_for(&self, memory_mb: u64) -> u64 {
         let workers = u128::from(self.workers.max(1));
         let budget = u128::from(self.memory_budget_mb.max(1));
@@ -301,97 +244,6 @@ impl Limits {
         let reserved = u128::from(slots) * u128::from(self.memory_budget_mb) / workers;
         u64::try_from(reserved).unwrap_or(u64::MAX)
     }
-}
-
-/// A change to some of the [`Limits`]; `None` keeps the current value. Values are `u64` so a
-/// door can pass on whatever number the user typed and get it back in the error.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct LimitsUpdate {
-    /// The new [`Limits::workers`].
-    pub workers: Option<u64>,
-    /// The new [`Limits::memory_budget_mb`].
-    pub memory_budget_mb: Option<u64>,
-}
-
-/// A limit the machine cannot give. The API answers it with HTTP 422; the CLI and MCP show the
-/// message as is.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum LimitsError {
-    /// `workers` is 0 or above the cores this process may use.
-    #[error("workers must be from {min} to {max} (the cores this machine has), not {value}")]
-    Workers { value: u64, min: u32, max: u32 },
-
-    /// `memory_budget_mb` is below the smallest budget or above the memory this machine can
-    /// spare.
-    #[error(
-        "memory_budget_mb must be from {min} to {max} MB (this machine's memory less a reserve \
-         for the system), not {value}"
-    )]
-    MemoryBudget { value: u64, min: u64, max: u64 },
-}
-
-impl LimitsError {
-    /// The settings key the error is about.
-    pub fn field(&self) -> &'static str {
-        match self {
-            Self::Workers { .. } => WORKERS_KEY,
-            Self::MemoryBudget { .. } => MEMORY_BUDGET_KEY,
-        }
-    }
-}
-
-/// Why [`save_limits`] did not save.
-#[derive(Debug, thiserror::Error)]
-pub enum SaveLimitsError {
-    /// A value does not fit the machine; nothing was written.
-    #[error(transparent)]
-    Limits(#[from] LimitsError),
-
-    /// The store failed.
-    #[error(transparent)]
-    Store(#[from] StoreError),
-}
-
-/// The limits in the store, each brought within `machine` ([`Machine::clamp`]). A value that is
-/// not set, or not a whole number, is the machine's default.
-pub fn load_limits(store: &Store, machine: &Machine) -> Result<Limits, StoreError> {
-    let defaults = machine.default_limits();
-    let number = |key| -> Result<Option<u64>, StoreError> {
-        Ok(store
-            .setting(key)?
-            .and_then(|json| serde_json::from_str::<u64>(&json).ok()))
-    };
-    let workers =
-        number(WORKERS_KEY)?.map_or(defaults.workers, |w| u32::try_from(w).unwrap_or(u32::MAX));
-    let memory_budget_mb = number(MEMORY_BUDGET_KEY)?.unwrap_or(defaults.memory_budget_mb);
-    Ok(machine.clamp(Limits {
-        workers,
-        memory_budget_mb,
-    }))
-}
-
-/// Validate `update` against `machine` and the stored limits, then store the fields it sets,
-/// both or neither. Returns the limits now in force. To store and apply them as one step, which
-/// is safe when two updates come at once, use [`crate::scheduler::Scheduler::save_limits`]:
-/// calling this and then [`crate::scheduler::Scheduler::set_limits`] from two threads at once
-/// can leave the scheduler on the limits that were stored first.
-pub fn save_limits(
-    store: &Store,
-    machine: &Machine,
-    update: LimitsUpdate,
-) -> Result<Limits, SaveLimitsError> {
-    let limits = machine.validate(load_limits(store, machine)?, update)?;
-    let workers = limits.workers.to_string();
-    let memory = limits.memory_budget_mb.to_string();
-    let mut values = Vec::with_capacity(2);
-    if update.workers.is_some() {
-        values.push((WORKERS_KEY, workers.as_str()));
-    }
-    if update.memory_budget_mb.is_some() {
-        values.push((MEMORY_BUDGET_KEY, memory.as_str()));
-    }
-    store.set_settings(&values)?;
-    Ok(limits)
 }
 
 fn read(root: &Path, relative: &str) -> Option<String> {

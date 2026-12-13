@@ -270,15 +270,6 @@ struct Submission {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Calibrate {
-    /// Time every problem's reference solution now too. Takes minutes on a large catalog; for
-    /// checking a pack.
-    #[serde(default)]
-    all_references: bool,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 struct NewCase {
     /// The problem, such as `two-sum`.
     slug: String,
@@ -314,12 +305,6 @@ struct SettingsUpdate {
     /// The size of all other text in the app, in percent: 90, 100, 110, 125 or 150.
     #[serde(skip_serializing_if = "Option::is_none")]
     app_text_percent: Option<u32>,
-    /// How many runs may go at once: from 1 to the cores `get_machine` reports.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    workers: Option<u32>,
-    /// The memory all running runs may hold together, in the range `get_machine` reports.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    memory_budget_mb: Option<u64>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -882,7 +867,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the settings: theme, text sizes, workers and memory budget.",
+        description = "Read the settings: the theme and the text sizes.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {
@@ -890,8 +875,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Change the settings given and leave the others; answers them all. The \
-                       machine's limits are enforced.",
+        description = "Change the settings given and leave the others; answers them all.",
         annotations(
             destructive_hint = true,
             idempotent_hint = true,
@@ -906,53 +890,13 @@ impl Server {
     }
 
     #[tool(
-        description = "See the machine: cores, memory, the limits in force, what is running now, \
-                       which sandbox layers protect it, and its speed in `calibration` \
-                       (`speed_factor`, 2 being twice the speed the time limits were designed \
-                       on; `calibrated_at` in milliseconds since the Unix epoch; `current`, \
-                       false when measured on another setup; `other_work.busy`, true when other \
-                       work kept the machine busy meanwhile, so the speed reads slower than the \
-                       machine is and it is measured again at the next start; null before the \
-                       first one).",
+        description = "See the machine: cores, memory, how much runs may take of them (a Submit \
+                       always runs alone), what is running now and which sandbox layers protect \
+                       it.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_machine(&self) -> CallToolResult {
         call(|client| client.get(&path(&["machine"]), &[])).await
-    }
-
-    #[tool(
-        description = "Measure the machine's speed again and wait for it: it runs alone, after \
-                       the runs before it. Each problem's reference solution, which sets its time \
-                       limit, is then timed again on its next run. Only needed when verdicts of \
-                       time limit look wrong. Call it while nothing else keeps the machine busy. \
-                       Two answers concern a busy machine. The error `machine_busy`: this one was \
-                       not kept, and the earlier one, made on an idle machine, stays with its \
-                       reference times. A success with `other_work.busy` true: there was no such \
-                       earlier one, so this one is kept, reads slower than the machine is, and is \
-                       measured again at the next start.",
-        annotations(
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn calibrate_machine(
-        &self,
-        Parameters(Calibrate { all_references }): Parameters<Calibrate>,
-    ) -> CallToolResult {
-        match blocking(move |client| client.calibrate(all_references, |_| {})).await {
-            Ok(mut end) => {
-                if let Some(fields) = end.as_object_mut() {
-                    fields.remove("event");
-                }
-                match end["outcome"].as_str() {
-                    Some("calibrated") => answer(&end),
-                    Some("busy") => refusal("machine_busy", &end),
-                    _ => refusal("not_calibrated", &end),
-                }
-            }
-            Err(error) => reply(Err(error)),
-        }
     }
 
     #[tool(

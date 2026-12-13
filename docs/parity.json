@@ -167,7 +167,7 @@
     },
     {
       "id": "settings",
-      "what": "Read and change the theme, text sizes, workers and memory budget",
+      "what": "Read and change the theme and the text sizes",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],
@@ -175,19 +175,11 @@
     },
     {
       "id": "machine",
-      "what": "See the machine's resources, limits, sandbox layers and speed",
+      "what": "See the machine's resources, limits and sandbox layers",
       "status": "done",
       "rest": ["GET /api/machine"],
       "cli": ["machine"],
       "mcp": ["get_machine"]
-    },
-    {
-      "id": "calibrate",
-      "what": "Measure the machine's speed again, optionally timing every reference",
-      "status": "done",
-      "rest": ["POST /api/machine/calibration"],
-      "cli": ["calibrate"],
-      "mcp": ["calibrate_machine"]
     },
     {
       "id": "new-problem",

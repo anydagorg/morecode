@@ -109,17 +109,6 @@ impl Run {
             Outcome::Cancelled(CancelReason::ShutDown) => {
                 (Verdict::Cancelled, "the server is shutting down".to_owned())
             }
-            Outcome::Cancelled(CancelReason::TooBig {
-                memory_mb,
-                budget_mb,
-            }) => (
-                Verdict::Cancelled,
-                SubmitError::TooBig {
-                    memory_mb,
-                    budget_mb,
-                }
-                .to_string(),
-            ),
             Outcome::Finished | Outcome::Failed(_) => (
                 Verdict::InternalError,
                 "MoreCode could not run this; its log says why".to_owned(),
@@ -205,7 +194,8 @@ impl Runs {
         self.known().get(&id).cloned()
     }
 
-    /// Queues `work` and keeps its run under the job's id.
+    /// Queues `work` and keeps its run under the job's id. A Submit runs alone, so that nothing
+    /// MoreCode does slows what it measures.
     pub(crate) fn submit(
         &self,
         scheduler: &Scheduler,
@@ -216,7 +206,13 @@ impl Runs {
         // Held across `submit`, so the listener's thread finds the run for the job's first event.
         let mut known = self.known();
         let sent = Arc::clone(&run);
-        let job = scheduler.submit(memory_mb, move |context| work.execute(&sent, context))?;
+        let alone = work.mode == Mode::Submit;
+        let job = move |context: &RunContext| work.execute(&sent, context);
+        let job = if alone {
+            scheduler.submit_alone(memory_mb, job)?
+        } else {
+            scheduler.submit(memory_mb, job)?
+        };
         known.insert(job.id(), run);
         forget_old(&mut known);
         Ok(job.id())
