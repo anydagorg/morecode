@@ -52,6 +52,13 @@ const shown = (label: string) =>
   [...region().querySelectorAll("dt")].find((term) => term.textContent === label)
     ?.nextElementSibling?.textContent;
 
+/** The card that compares a Submit with the reference. */
+const compared = () =>
+  inConsole()
+    .queryAllByRole("figure", { name: "Your solution against the reference solution" })
+    .map((card) => card.textContent);
+const explained = () => region().querySelector(".mc-run-say")?.textContent;
+
 /** A stream the test writes to as it goes, as a run that takes its time. */
 function liveStream() {
   let controller!: ReadableStreamDefaultController<Uint8Array>;
@@ -82,6 +89,7 @@ const cancelled: Schemas["RunEvent"] = {
   cpu_time_ns: null,
   wall_time_ns: null,
   ref_ratio: null,
+  comparison: null,
   failed_case: null,
   error: "the run was cancelled",
   syntax_error: null,
@@ -96,7 +104,7 @@ test("a failing Run shows the case, Keep adds it, and the next Run includes it",
   await write(SOLUTION("print(s)\n        return 3"));
   await click(button("Run"));
   await said("Wrong answer");
-  expect(region().textContent).toContain("Run · 1 of 2 cases passed · 38 ms · 12.5 MB");
+  expect(region().textContent).toContain("Run · 1 of 2 cases correct · 38 ms · 12.5 MB");
   expect(caseTabs()).toEqual(["Case 1: Accepted", "Case 2: Wrong answer"]);
   // The first failing case is the one shown.
   expect(shown("Input")).toBe('s = "abba"');
@@ -147,7 +155,12 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
   await said("Wrong answer");
   await write(SOLUTION("return len(s)"));
   await click(button("Submit"));
-  await said("Submit · 3 of 3 cases passed · 38 ms · 12.5 MB · 1.3× the reference");
+  await said("Submit · 3 of 3 cases correct");
+  expect(compared()).toEqual([
+    "CPU time1.3× the referenceYours13 msReference10 msMemory" +
+      "About the same as the referenceYours12.5 MBReference12.4 MB",
+  ]);
+  expect(screen.queryByRole("button", { name: "Show a hint" })).toBeNull();
   expect(region().textContent).toContain("Accepted");
   expect(caseTabs()).toEqual(["Case 1: Accepted", "Case 2: Accepted", "Case 3: Accepted"]);
   await write(SOLUTION("return 7"));
@@ -161,14 +174,14 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
     "Open Run 1: Wrong answer",
   ]);
   expect(rows[0]?.textContent).toContain("3/3");
-  expect(rows[0]?.textContent).toContain("38 ms");
+  expect(rows[0]?.textContent).toContain("13 ms");
   expect(rows[0]?.textContent).toContain("12.5 MB");
   expect(rows[0]?.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-01T09:02:00.000Z");
   const bars = within(panel()).getByRole("figure", {
     name: "Your best run against the reference solution",
   });
-  expect(bars.textContent).toContain("38 ms");
-  expect(bars.textContent).toContain("30 ms");
+  expect(bars.textContent).toContain("13 ms");
+  expect(bars.textContent).toContain("10 ms");
   expect(bars.textContent).toContain("1.3×");
 
   await click(within(panel()).getByRole("button", { name: "Open Run 1: Wrong answer" }));
@@ -318,6 +331,99 @@ test("a stream that ends early can be read again, and a forgotten run says where
   mock.on("GET /api/runs/{id}/events", () => refuse(404, "unknown_run", "there is no run `1`"));
   await click(button("Reconnect"));
   await said("The server no longer has this run.");
+});
+
+test("a Submit that works but is too slow fails, says why, and leads to a hint", async () => {
+  const { mock } = await open();
+  await write(SOLUTION("return len(s)  # slow"));
+  await click(button("Submit"));
+  await said("Works, but too slow");
+  expect(region().textContent).toContain("Submit · 3 of 3 cases correct");
+  expect(explained()).toBe(
+    "Your logic is right: all 3 cases gave the correct answer. It is not accepted because it " +
+      "takes 852× the CPU time of the reference solution. Look for an approach that does less work.",
+  );
+  expect(compared()[0]).toContain("852× the reference · limit 50×");
+  // Not solved, so it has no time.
+  expect(region().textContent).not.toContain("Solved in");
+  expect(mock.data.submissions[0]).toMatchObject({ verdict: "too_slow", solve_time_seconds: null });
+
+  // The slowest case is the one to look at.
+  expect(caseTabs()).toEqual([
+    "Case 1: Accepted",
+    "Case 2: Accepted",
+    "Case 3: Accepted, the slowest",
+  ]);
+  expect(shown("CPU time")).toBe("9.0 ms, the slowest case");
+
+  await click(button("Show a hint"));
+  const tab = screen.getByRole("tab", { name: "Hints" });
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tab);
+  const hints = screen.getByRole("tabpanel", { name: "Hints" });
+  const unfolded = [...hints.querySelectorAll("details")].map((hint) => hint.open);
+  expect(unfolded[0]).toBe(true);
+  expect(unfolded.slice(1)).not.toContain(true);
+});
+
+test("says which of memory and time a Submit used too much of, and tips off a slowish one", async () => {
+  await open();
+  await write(SOLUTION("return len(s)  # heavy"));
+  await click(button("Submit"));
+  await said("Works, but uses too much memory");
+  expect(explained()).toContain(
+    "because it uses 183 MB more memory than the reference solution. Look for an approach that " +
+      "keeps less at once.",
+  );
+  expect(compared()[0]).toContain("Memory183 MB more · limit 100 MB more");
+
+  await write(SOLUTION("return len(s)  # slow # heavy"));
+  await click(button("Submit"));
+  await said("Works, but too slow and uses too much memory");
+  expect(explained()).toContain(
+    "takes 852× the CPU time of the reference solution and uses 183 MB more memory.",
+  );
+
+  await write(SOLUTION("return len(s)  # tip"));
+  await click(button("Submit"));
+  await said("Accepted");
+  expect(explained()).toBe(
+    "There is probably a faster approach: this one takes 13× the CPU time of the reference solution.",
+  );
+  expect(button("Show a hint")).toBeTruthy();
+});
+
+test("a Submit the time limit stopped is never said to work", async () => {
+  await open();
+  await write(SOLUTION("return len(s)  # stuck"));
+  await click(button("Submit"));
+  await said("Too slow to finish");
+  expect(explained()).toBe(
+    "The first 2 cases gave the correct answer, so the idea may be right. Case 3 was still " +
+      "running after 10 s. The reference solution finishes all 3 in 10 ms.",
+  );
+  expect(compared()).toEqual([
+    "CPU timeOver 971× the reference · limit 50×Yours> 10 sReference10 ms",
+  ]);
+  expect(region().textContent).not.toContain("Your logic is right");
+});
+
+test("a Submit says what it is doing, step by step", async () => {
+  const mock = createMockApi();
+  const stream = liveStream();
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  await open(mock);
+  await click(button("Submit"));
+  await stream.send({ event: "started", total: 3 });
+  await stream.send({ event: "step", step: "reference" });
+  await said("Running the reference…");
+  await stream.send({ event: "step", step: "solution" });
+  await said("Running your solution: 0 of 3 cases done");
+  await stream.send({ event: "step", step: "comparing" });
+  await said("Comparing the two…");
+  await stream.send(cancelled);
+  await stream.end();
+  await said("Cancelled");
 });
 
 test("shows a syntax error, and a traceback with the case that raised", async () => {

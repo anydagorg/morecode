@@ -75,7 +75,7 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
     design: null,
     round_trip: null,
     checker: { kind: "exact" },
-    limits: { time_factor: 3, memory_mb: 256 },
+    limits: { time_factor: 50, memory_mb: 256, extra_memory_mb: 100 },
     video: "https://example.org/videos/walkthrough",
     statement: `Solve **${summary.title}**.\n\n## Constraints\n\n- \`0 <= len(s) <= 5 * 10^4\``,
     hints: ["Think of a window.", "Slide it along."],
@@ -535,6 +535,45 @@ function judge(
   return { cases: judged, syntax: null };
 }
 
+const MB = 1024 * 1024;
+
+/**
+ * How a right solution compares with the reference. A comment in the code says what it costs:
+ * `# slow`, `# heavy` (both may be there), `# tip`, or `# stuck`, which the time limit stops at
+ * the last case.
+ */
+function compare(code: string): {
+  verdict: Schemas["Verdict"];
+  runtime_ns: number;
+  memory_bytes: number;
+  comparison: Schemas["Comparison"];
+} {
+  const has = (word: string) => code.includes(`# ${word}`);
+  const stopped = has("stuck");
+  const too_slow = stopped || has("slow");
+  const too_much_memory = !stopped && has("heavy");
+  const faster_approach = !too_slow && has("tip");
+  const ratio = stopped ? 971 : too_slow ? 852.4 : faster_approach ? 12.9 : 1.25;
+  const reference_runtime_ns = 10_300_000;
+  const over = [too_slow && "too_slow", too_much_memory && "too_much_memory"].filter(Boolean);
+  return {
+    verdict: stopped ? "time_limit" : ((over.join("_and_") || "accepted") as Schemas["Verdict"]),
+    runtime_ns: ratio * reference_runtime_ns,
+    memory_bytes: (too_much_memory ? 195.5 : 12.5) * MB,
+    comparison: {
+      reference_runtime_ns,
+      reference_memory_bytes: 12.4 * MB,
+      ratio,
+      time_factor: 50,
+      extra_memory_bytes: 100 * MB,
+      too_slow,
+      too_much_memory,
+      faster_approach,
+      stopped,
+    },
+  };
+}
+
 /** What ruff says about the one mistake the mock knows: an import that is never used. */
 function lint(code: string): Schemas["Lint"] {
   const diagnostics: Schemas["Diagnostic"][] = [];
@@ -793,14 +832,26 @@ export function createMockApi() {
               })),
             ];
       const { cases, syntax } = judge(code, wanted, mode);
+      const right = !syntax && cases.every(({ verdict }) => verdict === "accepted");
+      const cost = mode === "submit" && right ? compare(code) : null;
+      const last = cases.at(-1);
+      if (cost?.comparison.stopped && last) {
+        Object.assign(last, { verdict: "time_limit", output: null });
+      }
       const failed = cases.findIndex(({ verdict }) => verdict !== "accepted");
-      const verdict = syntax ? "syntax_error" : (cases[failed]?.verdict ?? "accepted");
+      const verdict = syntax
+        ? "syntax_error"
+        : (cases[failed]?.verdict ?? cost?.verdict ?? "accepted");
+      /** The last case is the big one. */
+      const time = (index: number) => (index === cases.length - 1 ? 9 : 1) * 1_000_000;
       const passed = cases.filter((one) => one.verdict === "accepted").length;
       const id = runs.size + 1;
       const submission = nextSubmission;
       nextSubmission += 1;
-      const runtime_ns = syntax ? null : 38_000_000;
-      const ref_ratio = mode === "submit" && verdict === "accepted" ? 1.25 : null;
+      const runtime_ns = syntax ? null : (cost?.runtime_ns ?? 38_000_000);
+      const memory_bytes = syntax ? null : (cost?.memory_bytes ?? 12.5 * MB);
+      const comparison = cost?.comparison ?? null;
+      const ref_ratio = comparison && !comparison.stopped ? comparison.ratio : null;
       data.submissions.unshift({
         id: submission,
         slug,
@@ -811,7 +862,7 @@ export function createMockApi() {
         passed,
         total: wanted.length,
         runtime_ns,
-        memory_kb: syntax ? null : 12_800,
+        memory_kb: memory_bytes === null ? null : memory_bytes / 1024,
         ref_ratio,
         error: syntax ? `SyntaxError on line ${syntax.line}: ${syntax.message}` : null,
         solve_time_seconds:
@@ -821,19 +872,22 @@ export function createMockApi() {
           ...one,
           index,
           stderr: null,
-          time_ns: 1_000_000,
+          time_ns: time(index),
         })),
       });
       runs.set(id, [
         { event: "queued", position: 0 },
         { event: "started", total: wanted.length },
+        ...(mode === "submit" ? (["reference", "solution"] as const) : []).map(
+          (step): Schemas["RunEvent"] => ({ event: "step", step }),
+        ),
         ...cases.map((one, index): Schemas["RunEvent"] => ({
           ...one,
           event: "case",
           index,
           output_truncated: false,
           stderr: "",
-          time_ns: 1_000_000,
+          time_ns: time(index),
         })),
         {
           event: "finished",
@@ -841,10 +895,11 @@ export function createMockApi() {
           passed,
           total: wanted.length,
           runtime_ns,
-          memory_bytes: syntax ? null : 12_800 * 1024,
+          memory_bytes,
+          comparison,
           ref_ratio,
           cpu_time_ns: null,
-          wall_time_ns: null,
+          wall_time_ns: comparison?.stopped ? 10_200_000_000 : null,
           failed_case: failed < 0 ? null : failed,
           error: null,
           syntax_error: syntax,

@@ -491,6 +491,12 @@ fn judge(
                     "waiting for a worker, {} ahead",
                     event["position"]
                 )),
+                // Not worth a line of a log: it is gone in a moment.
+                Some("step") if terminal => {
+                    if let Some(step) = event["step"].as_str().and_then(render::step) {
+                        let _ = write!(io::stderr(), "\r\x1b[K{step}");
+                    }
+                }
                 Some("case") => {
                     let case = render::case_progress(event);
                     if terminal {

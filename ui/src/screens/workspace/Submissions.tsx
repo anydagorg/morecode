@@ -57,8 +57,8 @@ function Bars({ of }: { of: Timed }) {
         </div>
       ))}
       <figcaption>
-        Your best accepted run takes {formatRatio(of.ref_ratio)} the time of the reference solution
-        on this machine.
+        Your best accepted run takes {formatRatio(of.ref_ratio)} the CPU time of the reference
+        solution on this machine.
       </figcaption>
     </figure>
   );
@@ -92,7 +92,8 @@ function Detail({ problem, id }: { problem: Problem; id: number }) {
       <p className="mc-run-summary">
         <strong className={verdictClass(one.verdict)}>{VERDICTS[one.verdict]}</strong>
         <span>
-          {MODES[one.mode]} · {one.passed} of {one.total} passed · {formatRuntime(one.runtime_ns)} ·{" "}
+          {MODES[one.mode]} · {one.passed} of {one.total} correct · {formatRuntime(one.runtime_ns)}{" "}
+          {one.ref_ratio !== null && `(${formatRatio(one.ref_ratio)} the reference) `}·{" "}
           {memory(one)} · {formatWhen(one.created_at)}
         </span>
       </p>
@@ -209,7 +210,7 @@ export function Submissions({ problem, active }: { problem: Problem; active: boo
             <tr>
               <th>Verdict</th>
               <th>Cases</th>
-              <th>Runtime</th>
+              <th>CPU time</th>
               <th>Memory</th>
               <th>When</th>
             </tr>

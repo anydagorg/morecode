@@ -2,6 +2,7 @@ import { BookmarkCheck, BookmarkPlus } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
+import { formatRuntime } from "../problems/ProblemTable";
 import { customCases } from "./customCases";
 import { DiffView } from "./DiffView";
 import { valueLines } from "./diff";
@@ -14,6 +15,7 @@ export interface JudgedCase {
   readonly index: number;
   readonly name: string;
   readonly verdict: Schemas["Verdict"];
+  readonly time_ns?: number | null;
   readonly input?: unknown;
   readonly expected?: unknown;
   readonly output?: unknown;
@@ -98,10 +100,12 @@ interface Props {
   submission: number | null;
   /** Whether the run has ended, and with it whether `submission` is final. */
   recorded?: boolean;
+  /** Whether it took the most time of a solution that costs too much. */
+  slowest?: boolean;
 }
 
 /** One case: what went in, what came out, what was expected, and what explains it. */
-export function CaseView({ problem, judged, submission, recorded = true }: Props) {
+export function CaseView({ problem, judged, submission, recorded = true, slowest }: Props) {
   const [diff, setDiff] = useState(false);
   const failed = judged.verdict !== "accepted";
   const input = Array.isArray(judged.input) ? judged.input : [];
@@ -131,6 +135,11 @@ export function CaseView({ problem, judged, submission, recorded = true }: Props
         )}
         {!diff && judged.expected != null && (
           <Value label="Expected">{compact(judged.expected)}</Value>
+        )}
+        {judged.time_ns != null && (
+          <Value label="CPU time">
+            {`${formatRuntime(judged.time_ns)}${slowest ? ", the slowest case" : ""}`}
+          </Value>
         )}
         {/* The server bounds these, and the end of a traceback says the most: nothing is cut. */}
         {judged.stdout && <Value label="Stdout">{judged.stdout}</Value>}
