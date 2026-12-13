@@ -5,8 +5,8 @@
 //! stderr; `MORECODE_REQUIRE_SANDBOX` turns the skip into a failure, as in the judge's tests.
 
 use std::collections::{BTreeSet, HashMap};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -582,18 +582,16 @@ fn drafts_stars_settings_the_machine_and_packs() {
 
     let settings = mcp.ok("get_settings", json!({}));
     assert_eq!(settings["theme"], "system");
-    let changed = mcp.ok("update_settings", json!({"workers": 1}));
-    assert_eq!(changed["workers"], 1);
-    assert_eq!(changed["theme"], "system");
     let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
     let changed = mcp.ok("update_settings", sizes);
     assert_eq!(changed["code_size_px"], 18);
     assert_eq!(changed["app_text_percent"], 125);
+    assert_eq!(changed["theme"], "system");
     assert_eq!(
-        mcp.refused("update_settings", json!({"workers": 100000}))["code"],
-        "invalid_workers"
+        mcp.refused("update_settings", json!({"code_size_px": 9}))["code"],
+        "invalid_code_size_px"
     );
-    assert_eq!(mcp.ok("get_machine", json!({}))["workers"], 1);
+    assert!(mcp.ok("get_machine", json!({}))["cores"].as_u64() >= Some(1));
 
     let created = mcp.ok(
         "create_problem",
@@ -636,7 +634,6 @@ fn a_run_is_cancelled_by_its_tool_or_by_giving_up_the_call() {
     }
     let home = Home::new();
     let (mut mcp, _) = Mcp::start(&home);
-    mcp.ok("update_settings", json!({"workers": 1}));
     // The server numbers its jobs; learn where it is.
     let first = mcp.ok("run_code", json!({"slug": "two-sum", "code": TWO_SUM}));
     let next = first["id"].as_u64().unwrap() + 1;
@@ -727,97 +724,6 @@ fn code_is_linted_and_formatted() {
         mcp.refused("format_code", json!({"code": "def f(:"}))["code"],
         "syntax_error"
     );
-    mcp.close();
-}
-
-/// A server that answers each route with what a test gives, for what the real one cannot do yet.
-fn stand_in(answers: fn(&str) -> (&'static str, String)) -> Home {
-    let home = Home::new();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let info = ServerInfo {
-        host: "127.0.0.1".parse().unwrap(),
-        port: listener.local_addr().unwrap().port(),
-        pid: std::process::id(),
-        token: "stand-in-token".to_owned(),
-    };
-    let json = serde_json::to_string(&info).unwrap();
-    std::fs::write(home.path().join("server.json"), json).unwrap();
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut reader = BufReader::new(stream.unwrap());
-            let mut head = String::new();
-            while !head.ends_with("\r\n\r\n") {
-                if reader.read_line(&mut head).unwrap() == 0 {
-                    break;
-                }
-            }
-            let lower = head.to_lowercase();
-            // Closing over bytes not read resets the connection, so a body must say its length.
-            assert!(!lower.contains("transfer-encoding:"), "chunked: {head}");
-            let length = lower
-                .lines()
-                .find_map(|line| line.strip_prefix("content-length:").map(str::to_owned))
-                .map_or(0, |value| value.trim().parse().unwrap());
-            reader.read_exact(&mut vec![0; length]).unwrap();
-            let route = head.split(" HTTP/").next().unwrap();
-            let (kind, answer) = answers(route);
-            let _ = write!(
-                reader.get_mut(),
-                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
-                 Connection: close\r\n\r\n{answer}",
-                answer.len()
-            );
-        }
-    });
-    home
-}
-
-#[test]
-fn calibrate_reads_the_stream_to_its_end() {
-    let home = stand_in(|route| {
-        match route {
-        "POST /api/machine/calibration" => (
-            "text/event-stream",
-            "event: queued\ndata: {\"event\":\"queued\"}\n\n\
-             :keep-alive\n\n\
-             event: progress\ndata: {\"event\":\"progress\",\"done\":0,\"total\":2,\"slug\":null}\n\n\
-             event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"calibrated\",\
-             \"speed_factor\":1.5,\"timed\":2,\"failed\":[],\"error\":null}\n\n"
-                .to_owned(),
-        ),
-        _ => ("application/json", "{}".to_owned()),
-    }
-    });
-    let (mut mcp, _) = Mcp::start(&home);
-
-    let end = json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 2, "failed": [], "error": null});
-    assert_eq!(mcp.ok("calibrate_machine", json!({})), end);
-    assert_eq!(
-        mcp.ok("calibrate_machine", json!({"all_references": true})),
-        end
-    );
-    mcp.close();
-}
-
-#[test]
-fn a_calibration_on_a_busy_machine_that_was_not_kept_is_machine_busy() {
-    let home = stand_in(|route| match route {
-        "POST /api/machine/calibration" => (
-            "text/event-stream",
-            "event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"busy\",\
-             \"speed_factor\":0.7,\"timed\":0,\"failed\":[],\"other_work\":{\"busy_cpus\":11.5,\
-             \"cpus\":12,\"busy\":true},\"error\":\"not kept\"}\n\n"
-                .to_owned(),
-        ),
-        _ => ("application/json", "{}".to_owned()),
-    });
-    let (mut mcp, _) = Mcp::start(&home);
-
-    let refused = mcp.refused("calibrate_machine", json!({}));
-    assert_eq!(refused["code"], "machine_busy", "{refused}");
-    let end: Value = serde_json::from_str(refused["message"].as_str().unwrap()).unwrap();
-    assert_eq!(end["other_work"]["busy"], true, "{end}");
-    assert_eq!(end["error"], "not kept");
     mcp.close();
 }
 

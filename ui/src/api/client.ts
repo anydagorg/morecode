@@ -35,15 +35,11 @@ export function unwrap<T>(result: { data?: T; error?: unknown; response: Respons
 export interface Api {
   /** Typed from `docs/api/openapi.json`. */
   readonly client: Client<paths>;
-  /**
-   * Follows an event stream until the server closes it or `signal` aborts. `method` is `POST` for
-   * a route that starts what it streams.
-   */
+  /** Follows an event stream until the server closes it or `signal` aborts. */
   readonly events: (
     path: `/api/${string}`,
     onEvent: (event: ServerEvent) => void,
     signal?: AbortSignal,
-    method?: "GET" | "POST",
   ) => Promise<void>;
 }
 
@@ -60,11 +56,10 @@ export function createApi({
   const root = baseUrl.replace(/\/$/, "");
   return {
     client: createClient<paths>({ baseUrl: root, fetch }),
-    async events(path, onEvent, signal, method = "GET") {
+    async events(path, onEvent, signal) {
       try {
         const response = await fetch(
           new Request(root + path, {
-            method,
             headers: { accept: "text/event-stream" },
             signal: signal ?? null,
           }),

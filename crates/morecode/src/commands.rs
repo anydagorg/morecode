@@ -170,9 +170,8 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
         Command::Config(command) => config(&session, command)?,
         Command::Machine => {
             let machine = client.get(&path(&["machine"]), &[])?;
-            session.show(&machine, |it| render::machine(it, now_ms()));
+            session.show(&machine, render::machine);
         }
-        Command::Calibrate { all } => return calibrate(&session, all),
         Command::Wiki { slug: None, text } => {
             let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
             let pages = client.get(&path(&["wiki"]), &query)?;
@@ -392,37 +391,6 @@ fn lint(session: &Session, file: &Path, code: &str) -> Result<(), Failure> {
     };
     session.show(&answer, |it| render::diagnostics(it, &name, code));
     Ok(())
-}
-
-/// Follows a calibration, showing its steps on stderr and how it ended on stdout.
-fn calibrate(session: &Session, all: bool) -> Result<ExitCode, Failure> {
-    let quiet = session.json;
-    let terminal = io::stderr().is_terminal();
-    if !quiet {
-        note("calibrating (Ctrl-C stops following it, not the calibration)");
-    }
-    let finished = session.client.calibrate(all, |event| {
-        if quiet {
-            return;
-        }
-        match render::calibration_step(event) {
-            // One line that follows the calibration.
-            Some(step) if terminal => {
-                let _ = write!(io::stderr(), "\r\x1b[K{step}");
-            }
-            Some(step) => note(step),
-            None if terminal && event["event"] == "finished" => {
-                let _ = write!(io::stderr(), "\r\x1b[K");
-            }
-            None => {}
-        }
-    })?;
-    session.show(&finished, render::calibration);
-    Ok(if finished["outcome"] == "calibrated" {
-        ExitCode::SUCCESS
-    } else {
-        ExitCode::from(FAILED)
-    })
 }
 
 fn format(session: &Session, file: &Path, write: bool, code: String) -> Result<(), Failure> {

@@ -117,7 +117,7 @@ const FIXED = `class Solution:
         return best
 `;
 const TWO_SUM = readFileSync(join(PROBLEMS.get("two-sum"), "reference.py"), "utf8");
-// Holds the only worker until its time limit, or until it is cancelled.
+// Runs alone, as every Submit does, so it holds the machine until its time limit, or until it is cancelled.
 const ASLEEP = `import time
 
 
@@ -235,8 +235,7 @@ async function showResult() {
 /** The summary of a finished run: kind, cases, runtime, memory and the rest. */
 async function finished(verdict) {
   const shown = consoleRegion().locator("strong", { hasText: new RegExp(`^${verdict}$`) });
-  // The first Run waits for the calibration of a first start.
-  await shown.waitFor({ timeout: 180_000 });
+  await shown.waitFor({ timeout: 60_000 });
   await until(
     "the run to end",
     async () => (await consoleRegion().getAttribute("aria-busy")) === "false",
@@ -492,15 +491,6 @@ try {
   );
 
   await step("Budget: a Two Sum run", async () => {
-    // The first start calibrates the machine, and a run waits for it.
-    await until(
-      "the calibration",
-      async () => {
-        const { calibration, load } = (await api("/api/machine")).body;
-        return calibration?.current && load.queued === 0 && load.running === 0;
-      },
-      120_000,
-    );
     const times = await page.evaluate(async (code) => {
       const taken = [];
       for (let i = 0; i < 6; i++) {
@@ -582,18 +572,7 @@ try {
     },
   );
 
-  await step("9. With workers set to 1, a second submission waits in the queue", async () => {
-    await page.getByRole("link", { name: "Settings" }).first().click();
-    const workers = page.getByRole("slider", { name: "Workers" });
-    await workers.focus();
-    await page.keyboard.press("Home");
-    const save = page.getByRole("button", { name: "Save limits" });
-    if (await save.isEnabled()) {
-      await save.click();
-      await until("the limits to be saved", async () => !(await save.isEnabled()));
-    }
-    await until("one worker", async () => (await api("/api/settings")).body.workers === 1);
-
+  await step("9. A Submit runs alone: a second one waits in the queue", async () => {
     // The problem is opened first: the sleeper ends at its time limit, a few seconds after it
     // starts, so only the click on Submit comes between its start and the queued job.
     const row = await openProblem(TITLE);

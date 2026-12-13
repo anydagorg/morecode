@@ -11,7 +11,6 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use morecode_core::catalog::CatalogError;
 use morecode_core::progress::CaseError;
-use morecode_core::resources::SaveLimitsError;
 use morecode_core::scheduler::SubmitError;
 use morecode_core::sets::SetError;
 use morecode_core::store::StoreError;
@@ -147,22 +146,6 @@ impl From<CaseError> for ApiError {
             CaseError::NoCase { .. } => Self::not_found("unknown_case", message),
             CaseError::Passed { .. } => Self::refused("case_passed", message),
             CaseError::NoInput { .. } => Self::refused("case_without_input", message),
-        }
-    }
-}
-
-impl From<SaveLimitsError> for ApiError {
-    fn from(error: SaveLimitsError) -> Self {
-        match error {
-            SaveLimitsError::Limits(refused) => {
-                // The code names the setting at fault: `invalid_workers`, `invalid_memory_budget_mb`.
-                let code = match refused.field() {
-                    morecode_core::resources::WORKERS_KEY => "invalid_workers",
-                    _ => "invalid_memory_budget_mb",
-                };
-                Self::refused(code, refused.to_string())
-            }
-            SaveLimitsError::Store(error) => error.into(),
         }
     }
 }

@@ -15,16 +15,6 @@ impl Store {
         Ok(stmt.query_row([key], |row| row.get(0)).optional()?)
     }
 
-    /// The value of `key` and when it was last written, in milliseconds since the Unix epoch.
-    pub fn setting_with_time(&self, key: &str) -> Result<Option<(String, i64)>> {
-        let mut stmt = self
-            .conn
-            .prepare_cached("SELECT value, updated_at FROM settings WHERE key = ?1")?;
-        Ok(stmt
-            .query_row([key], |row| Ok((row.get(0)?, row.get(1)?)))
-            .optional()?)
-    }
-
     /// Every setting, by key.
     pub fn settings(&self) -> Result<Vec<(String, String)>> {
         let mut stmt = self
@@ -56,16 +46,6 @@ impl Store {
     /// A value that is not one whole JSON value is refused ([`StoreError::Invalid`]) before
     /// anything is written.
     pub fn set_settings(&self, values: &[(&str, &str)]) -> Result<()> {
-        self.write_settings(None, values)
-    }
-
-    /// [`set_settings`](Self::set_settings), after removing every key that starts with
-    /// `prefix`, in the same transaction.
-    pub fn set_settings_replacing(&self, prefix: &str, values: &[(&str, &str)]) -> Result<()> {
-        self.write_settings(Some(prefix), values)
-    }
-
-    fn write_settings(&self, replaced: Option<&str>, values: &[(&str, &str)]) -> Result<()> {
         if values
             .iter()
             .any(|(_, value)| serde_json::from_str::<serde_json::Value>(value).is_err())
@@ -77,12 +57,6 @@ impl Store {
         }
         let now = self.now_ms();
         let tx = self.write()?;
-        if let Some(prefix) = replaced {
-            tx.execute(
-                "DELETE FROM settings WHERE substr(key, 1, length(?1)) = ?1",
-                [prefix],
-            )?;
-        }
         {
             let mut stmt = tx.prepare_cached(
                 "INSERT OR REPLACE INTO settings (key, value, updated_at) VALUES (?1, ?2, ?3)",
@@ -112,41 +86,41 @@ mod tests {
     fn set_settings_writes_every_value_or_none() {
         let tmp = tempfile::TempDir::new().unwrap();
         let store = Store::open(DataDir::new(tmp.path())).unwrap();
-        store.set_setting("workers", "1").unwrap();
+        store.set_setting("theme", "1").unwrap();
 
         // A value that is not JSON: refused before anything is written.
-        let refused = store.set_settings(&[("workers", "2"), ("memory_budget_mb", "lots")]);
+        let refused = store.set_settings(&[("theme", "2"), ("code_size_px", "lots")]);
         assert!(matches!(refused, Err(StoreError::Invalid { .. })));
-        assert_eq!(store.setting("workers").unwrap().as_deref(), Some("1"));
-        assert_eq!(store.setting("memory_budget_mb").unwrap(), None);
+        assert_eq!(store.setting("theme").unwrap().as_deref(), Some("1"));
+        assert_eq!(store.setting("code_size_px").unwrap(), None);
 
         // The second write fails inside the transaction: the first is rolled back.
         store
             .conn
             .execute_batch(
-                "CREATE TEMP TRIGGER refuse_budget BEFORE INSERT ON main.settings \
-                 WHEN NEW.key = 'memory_budget_mb' BEGIN SELECT RAISE(ABORT, 'refused'); END;",
+                "CREATE TEMP TRIGGER refuse_size BEFORE INSERT ON main.settings \
+                 WHEN NEW.key = 'code_size_px' BEGIN SELECT RAISE(ABORT, 'refused'); END;",
             )
             .unwrap();
         assert!(
             store
-                .set_settings(&[("workers", "2"), ("memory_budget_mb", "512")])
+                .set_settings(&[("theme", "2"), ("code_size_px", "16")])
                 .is_err()
         );
-        assert_eq!(store.setting("workers").unwrap().as_deref(), Some("1"));
-        assert_eq!(store.setting("memory_budget_mb").unwrap(), None);
+        assert_eq!(store.setting("theme").unwrap().as_deref(), Some("1"));
+        assert_eq!(store.setting("code_size_px").unwrap(), None);
 
         store
             .conn
-            .execute_batch("DROP TRIGGER refuse_budget;")
+            .execute_batch("DROP TRIGGER refuse_size;")
             .unwrap();
         store
-            .set_settings(&[("workers", "2"), ("memory_budget_mb", "512")])
+            .set_settings(&[("theme", "2"), ("code_size_px", "16")])
             .unwrap();
-        assert_eq!(store.setting("workers").unwrap().as_deref(), Some("2"));
+        assert_eq!(store.setting("theme").unwrap().as_deref(), Some("2"));
         assert_eq!(
-            store.setting("memory_budget_mb").unwrap().as_deref(),
-            Some("512")
+            store.setting("code_size_px").unwrap().as_deref(),
+            Some("16")
         );
     }
 }

@@ -96,8 +96,7 @@ A wrong answer shows the input, your output and what was expected, with a diff. 
 and every later Run includes it. The editor underlines mistakes as you type, offers quick fixes and
 formats your code, with [ruff](https://docs.astral.sh/ruff/) built in.
 
-Your code runs in a sandbox with no network, and you decide how many workers and how much memory it
-may use. The app says so when your machine cannot give it the full sandbox.
+Your code runs in a sandbox with no network, within the memory its problem allows. The app says so when your machine cannot give it the full sandbox.
 
 <p align="center">
   <picture>

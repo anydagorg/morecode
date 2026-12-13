@@ -303,21 +303,6 @@ impl Client {
         events(stream, &format!("run {id}"), each)
     }
 
-    /// Calibrates the machine, or joins the calibration already going, calling `each` for every
-    /// event, and returns the `finished` event that ends them. The calibration goes on when the
-    /// caller stops reading.
-    /// With `all_references`, every problem's reference solution is timed too.
-    pub fn calibrate(
-        &self,
-        all_references: bool,
-        each: impl FnMut(&Value),
-    ) -> Result<Value, Error> {
-        let path = path(&["machine", "calibration"]);
-        let body = all_references.then(|| json!({"references": "all"}));
-        let stream = self.send(Method::POST, &path, body.as_ref())?;
-        events(stream, "the calibration", each)
-    }
-
     /// Queues a Run or a Submit of `code` and waits for it to end. `queued` is called with the
     /// server's answer (the run's id, to cancel it with), then `each` with every event.
     pub fn judge(

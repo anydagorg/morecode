@@ -8,7 +8,7 @@ refer to its table. Update an area's file in the same pull request that changes 
 | [`core.md`](core.md) | store, progress, settings, scheduler, resources | `crates/morecode-core` |
 | [`catalog.md`](catalog.md) | loading, indexing and searching packs | `crates/morecode-core` |
 | [`content.md`](content.md) | the pack format and the starter pack | `crates/morecode-judge`, `packs/` |
-| [`judge.md`](judge.md) | runtime, harness, checkers, sandbox, calibration | `crates/morecode-judge` |
+| [`judge.md`](judge.md) | runtime, harness, checkers, sandbox, comparison with the reference | `crates/morecode-judge` |
 | [`api.md`](api.md) | HTTP routes, SSE, the token gate, OpenAPI | `crates/morecode-api` |
 | [`cli-mcp.md`](cli-mcp.md) | the CLI, the MCP server and parity | `crates/morecode` |
 | [`ui.md`](ui.md) | screens, themes, the API client | `ui/` |

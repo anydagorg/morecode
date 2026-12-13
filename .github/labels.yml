@@ -40,7 +40,7 @@
   description: "Statement, editor, run and submit console"
 - name: "area: judge"
   color: "5319e7"
-  description: "Harness, codecs, checkers, sandbox, runtime, calibration"
+  description: "Harness, codecs, checkers, sandbox, runtime, comparison"
 - name: "area: progress"
   color: "5319e7"
   description: "History, drafts, stars, custom cases"

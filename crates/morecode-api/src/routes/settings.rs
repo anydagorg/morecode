@@ -1,10 +1,9 @@
-//! The theme, the text sizes, and the workers and memory budget.
+//! The theme and the text sizes.
 
 use std::ops::RangeInclusive;
 
 use axum::Json;
 use axum::extract::State;
-use morecode_core::resources::LimitsUpdate;
 use morecode_core::store::Store;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -33,10 +32,6 @@ pub(crate) struct Settings {
     code_size_px: u32,
     /// The size of all other text, as a share of the theme's.
     app_text_percent: u32,
-    /// How many runs may go at once.
-    workers: u32,
-    /// The memory all running runs may hold together.
-    memory_budget_mb: u64,
 }
 
 /// Only the settings given are changed.
@@ -48,9 +43,6 @@ pub(crate) struct SettingsUpdate {
     code_size_px: Option<u64>,
     /// 90, 100, 110, 125 or 150.
     app_text_percent: Option<u64>,
-    /// From 1 to the cores `/api/machine` reports.
-    workers: Option<u64>,
-    memory_budget_mb: Option<u64>,
 }
 
 fn theme(store: &Store) -> Result<String, morecode_core::store::StoreError> {
@@ -100,15 +92,12 @@ fn checked(
 }
 
 fn current(app: &App) -> Result<Settings, ApiError> {
-    let limits = app.scheduler.limits();
     Ok(Settings {
         theme: app.store(theme)?,
         code_size_px: app
             .store(|store| size(store, CODE_SIZE_KEY, is_code_size, DEFAULT_CODE_SIZE))?,
         app_text_percent: app
             .store(|store| size(store, APP_TEXT_KEY, is_app_text, DEFAULT_APP_TEXT))?,
-        workers: limits.workers,
-        memory_budget_mb: limits.memory_budget_mb,
     })
 }
 
@@ -135,7 +124,7 @@ fn is_theme_name(name: &str) -> bool {
 
 #[utoipa::path(
     patch, path = "/api/settings", operation_id = "updateSettings", tag = "settings",
-    summary = "Change the theme, text sizes, workers or memory budget",
+    summary = "Change the theme or the text sizes",
     request_body = SettingsUpdate,
     responses((status = 200, description = "The settings now", body = Settings), Failures),
 )]
@@ -166,14 +155,7 @@ pub(crate) async fn patch(
                 "invalid_app_text_percent",
                 "app_text_percent must be 90, 100, 110, 125 or 150",
             )?;
-            let limits = LimitsUpdate {
-                workers: update.workers,
-                memory_budget_mb: update.memory_budget_mb,
-            };
-            if limits != LimitsUpdate::default() {
-                app.store(|store| app.scheduler.save_limits(store, limits))?;
-            }
-            let looks: Vec<(&str, String)> = [
+            let values: Vec<(&str, String)> = [
                 (
                     THEME_KEY,
                     update.theme.as_deref().map(serde_json::Value::from),
@@ -184,12 +166,12 @@ pub(crate) async fn patch(
             .into_iter()
             .filter_map(|(key, value)| Some((key, value?.to_string())))
             .collect();
-            if !looks.is_empty() {
-                let looks: Vec<(&str, &str)> = looks
+            if !values.is_empty() {
+                let values: Vec<(&str, &str)> = values
                     .iter()
                     .map(|(key, value)| (*key, value.as_str()))
                     .collect();
-                app.store(|store| store.set_settings(&looks))?;
+                app.store(|store| store.set_settings(&values))?;
             }
             current(app)
         })

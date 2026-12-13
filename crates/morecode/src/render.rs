@@ -697,118 +697,21 @@ pub fn settings(settings: &Value) -> String {
     table(&rows)
 }
 
-/// The calibrated speed, as `GET /api/machine` reports it: `null` until the first calibration.
-fn speed(calibration: &Value, now: i64) -> String {
-    let Some(factor) = calibration["speed_factor"].as_f64() else {
-        return "not calibrated yet".to_owned();
-    };
-    let when = ago(calibration["calibrated_at"].as_i64().unwrap_or(0), now);
-    let mut shown = format!("speed {factor:.2}× · calibrated {when}");
-    if calibration["current"] == false {
-        shown.push_str(
-            "\n  not current: it was measured with another runtime, processor or sandbox, \
-             so `morecode calibrate` measures it again",
-        );
-    }
-    if let Some(busy) = busy(&calibration["other_work"]) {
-        let _ = write!(
-            shown,
-            "\n  {busy}, so it is likely slower than this machine: it is measured again at the next \
-             start, or run `morecode calibrate` when the machine is idle"
-        );
-    }
-    shown
-}
-
-/// What kept the machine busy during a calibration, when it did; `None` when it did not.
-fn busy(other_work: &Value) -> Option<String> {
-    (other_work["busy"] == true).then(|| {
-        // 12, or 1.5 under a CPU quota.
-        let cpus = (other_work["cpus"].as_f64().unwrap_or(0.0) * 10.0).round() / 10.0;
-        format!(
-            "other work kept {:.1} of {cpus} CPUs busy while it measured",
-            other_work["busy_cpus"].as_f64().unwrap_or(0.0),
-        )
-    })
-}
-
-pub fn machine(machine: &Value, now: i64) -> String {
+pub fn machine(machine: &Value) -> String {
     let load = &machine["load"];
+    let workers = machine["workers"].as_u64().unwrap_or(1);
     format!(
         "  {} cores · {} MB of memory\n  \
-         workers {} · memory budget {} MB ({} to {})\n  \
-         {} running, {} queued\n  \
-         {}\n{}",
+         up to {workers} run{} at once, in {} MB; a Submit runs alone\n  \
+         {} running, {} queued\n{}",
         machine["cores"],
         machine["memory_mb"],
-        machine["workers"],
+        if workers == 1 { "" } else { "s" },
         machine["memory_budget_mb"],
-        machine["min_memory_budget_mb"],
-        machine["max_memory_budget_mb"],
         load["running"],
         load["queued"],
-        speed(&machine["calibration"], now),
         text(&machine["sandbox"]["report"]).trim_end(),
     )
-}
-
-/// A step of a calibration as it begins; `None` for the event that ends it.
-pub fn calibration_step(event: &Value) -> Option<String> {
-    match event["event"].as_str()? {
-        "queued" => Some("  waiting to start".to_owned()),
-        "progress" => Some(match event["slug"].as_str() {
-            // The first step is the benchmark of the machine, so the problems count from 1.
-            Some(slug) => format!(
-                "  timing {}/{}: {slug}",
-                event["done"],
-                event["total"].as_u64().unwrap_or(1).saturating_sub(1),
-            ),
-            None => "  measuring the machine".to_owned(),
-        }),
-        _ => None,
-    }
-}
-
-/// How a calibration ended, and the problems it could not time.
-pub fn calibration(finished: &Value) -> String {
-    let mut shown = format!("  {}", text(&finished["outcome"]));
-    if let Some(speed) = finished["speed_factor"].as_f64() {
-        let timed = finished["timed"].as_u64().unwrap_or(0);
-        let _ = write!(shown, "   speed factor {speed:.2}");
-        if finished["outcome"] != "calibrated" {
-            // Not kept: the earlier one and its reference times stay.
-        } else if timed == 0 && items(&finished["failed"]).next().is_none() {
-            shown.push_str("\n  each problem is timed on its next run");
-        } else {
-            let _ = write!(
-                shown,
-                "   {timed} problem{} timed",
-                if timed == 1 { "" } else { "s" },
-            );
-        }
-    }
-    if let Some(error) = finished["error"].as_str() {
-        let _ = write!(shown, "\n  {}", error.trim_end());
-    }
-    // One that was not kept says why in its error, and the earlier one stays as it is.
-    if finished["outcome"] == "calibrated"
-        && let Some(busy) = busy(&finished["other_work"])
-    {
-        let _ = write!(
-            shown,
-            "\n  {busy}, so it is likely slower than this machine: it is measured again at the next \
-             start, or run `morecode calibrate` when the machine is idle"
-        );
-    }
-    for problem in items(&finished["failed"]) {
-        let _ = write!(
-            shown,
-            "\n  {} has no reference time: {}",
-            text(&problem["slug"]),
-            text(&problem["reason"]).trim_end(),
-        );
-    }
-    shown
 }
 
 /// ruff's findings in `code`, read from `file`: `sol.py:3:8: F401 `os` imported but unused`, and
@@ -1192,40 +1095,15 @@ mod tests {
     }
 
     #[test]
-    fn the_machine_says_how_fast_it_is_and_since_when() {
-        let shown = |calibration: Value| {
-            let answer =
-                json!({"calibration": calibration, "sandbox": {"report": "sandbox: full\n"}});
-            machine(&answer, 2 * 3_600_000)
-        };
-        let stored =
-            |current: bool| json!({"speed_factor": 1.254, "calibrated_at": 0, "current": current});
-
-        let current = shown(stored(true));
-        assert!(
-            current.contains("\n  speed 1.25× · calibrated 2 h ago\nsandbox: full"),
-            "{current}"
+    fn the_machine_says_what_it_has_and_what_runs_may_take() {
+        let answer = json!({"cores": 8, "memory_mb": 16384, "workers": 4, "memory_budget_mb": 4096,
+            "load": {"running": 1, "queued": 2}, "sandbox": {"report": "sandbox: full\n"}});
+        assert_eq!(
+            machine(&answer),
+            "  8 cores · 16384 MB of memory\n  \
+             up to 4 runs at once, in 4096 MB; a Submit runs alone\n  \
+             1 running, 2 queued\nsandbox: full"
         );
-        assert!(shown(stored(false)).contains(
-            "calibrated 2 h ago\n  not current: it was measured with another runtime, \
-             processor or sandbox, so `morecode calibrate` measures it again\n"
-        ));
-        assert!(shown(Value::Null).contains("\n  not calibrated yet\n"));
-
-        let mut busy = stored(true);
-        busy["other_work"] = json!({"busy_cpus": 11.46, "cpus": 12.0, "busy": true});
-        assert!(
-            shown(busy.clone()).contains(
-                "calibrated 2 h ago\n  other work kept 11.5 of 12 CPUs busy while it measured, \
-                 so it is likely slower than this machine: it is measured again at the next start, or \
-                 run `morecode calibrate` when the machine is idle\nsandbox: full"
-            ),
-            "{}",
-            shown(busy)
-        );
-        let mut idle = stored(true);
-        idle["other_work"] = json!({"busy_cpus": 0.3, "cpus": 12, "busy": false});
-        assert!(shown(idle).contains("calibrated 2 h ago\nsandbox: full"));
     }
 
     #[test]
@@ -1285,73 +1163,6 @@ mod tests {
         assert_eq!(
             diagnostics(&json!({"diagnostics": []}), "sol.py", code),
             "  no problem found"
-        );
-    }
-
-    #[test]
-    fn a_calibration_says_its_steps_and_how_it_ended() {
-        let progress = |done: u64, slug: Value| {
-            calibration_step(&json!({"event": "progress", "done": done, "total": 19, "slug": slug}))
-        };
-        assert_eq!(
-            progress(0, Value::Null).as_deref(),
-            Some("  measuring the machine")
-        );
-        assert_eq!(
-            progress(3, json!("two-sum")).as_deref(),
-            Some("  timing 3/18: two-sum")
-        );
-        assert_eq!(calibration_step(&json!({"event": "finished"})), None);
-
-        assert_eq!(
-            calibration(
-                &json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 1,
-                                "failed": [{"slug": "mine", "reason": "no reference"}],
-                                "error": null})
-            ),
-            "  calibrated   speed factor 1.50   1 problem timed\n  \
-             mine has no reference time: no reference"
-        );
-        assert_eq!(
-            calibration(
-                &json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 0,
-                                "failed": [], "error": null})
-            ),
-            "  calibrated   speed factor 1.50\n  each problem is timed on its next run"
-        );
-        assert_eq!(
-            calibration(
-                &json!({"outcome": "failed", "speed_factor": null, "timed": 0,
-                                "failed": [], "error": "the benchmark failed"})
-            ),
-            "  failed\n  the benchmark failed"
-        );
-
-        let busy = json!({"busy_cpus": 11.46, "cpus": 12.0, "busy": true});
-        assert_eq!(
-            calibration(
-                &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
-                                "failed": [], "other_work": busy, "error": null})
-            ),
-            "  calibrated   speed factor 0.70   18 problems timed\n  \
-             other work kept 11.5 of 12 CPUs busy while it measured, so it is likely slower than this \
-             machine: it is measured again at the next start, or run `morecode calibrate` when \
-             the machine is idle"
-        );
-        // Not kept: the error says why, once.
-        assert_eq!(
-            calibration(&json!({"outcome": "busy", "speed_factor": 0.7, "timed": 0,
-                                "failed": [], "other_work": busy, "error": "not kept"})),
-            "  busy   speed factor 0.70\n  not kept"
-        );
-        // Under a CPU quota of one and a half.
-        let quota = json!({"busy_cpus": 1.2, "cpus": 1.5, "busy": true});
-        assert!(
-            calibration(
-                &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
-                                "failed": [], "other_work": quota, "error": null})
-            )
-            .contains("other work kept 1.2 of 1.5 CPUs busy while it measured, so"),
         );
     }
 

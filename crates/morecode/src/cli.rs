@@ -125,15 +125,6 @@ pub enum Command {
     Config(Config),
     /// See the machine's resources, limits and sandbox layers.
     Machine,
-    /// Measure the machine's speed again, and wait for it.
-    ///
-    /// Each problem's reference solution, which sets its time limit, is then timed on its next
-    /// run. Ctrl-C stops following the calibration, which goes on in the server.
-    Calibrate {
-        /// Time every problem's reference solution now too (minutes on a large catalog).
-        #[arg(long)]
-        all: bool,
-    },
     /// Create a problem from a template, in your `local` pack.
     New {
         /// Lowercase words joined by hyphens.
@@ -328,8 +319,7 @@ pub enum Case {
 pub enum Config {
     /// Print every setting, or one.
     Get { key: Option<String> },
-    /// Change a setting: `theme`, `code_size_px`, `app_text_percent`, `workers` or
-    /// `memory_budget_mb`.
+    /// Change a setting: `theme`, `code_size_px` or `app_text_percent`.
     Set { key: String, value: String },
 }
 

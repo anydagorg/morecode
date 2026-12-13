@@ -6,7 +6,6 @@
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
@@ -519,10 +518,6 @@ fn run_submit_history_and_cases_are_one_loop() {
     contains(&home.refused(&["history", "nope"]), &["nope"]);
 
     contains(&history, &["× ref"]);
-    // The start-up calibration takes every worker, so the runs above waited for it.
-    let machine = home.ok(&["machine"]);
-    contains(&machine, &["  speed ", "× · calibrated "]);
-    assert!(!machine.contains("not current"), "{machine}");
     contains(
         &home.ok(&["progress"]),
         &["1 solved · 0 attempted · 17 not started", "✓  two-sum"],
@@ -642,18 +637,9 @@ fn settings_and_the_machine() {
 
     contains(
         &home.ok(&["config", "get"]),
-        &[
-            "theme",
-            "system",
-            "code_size_px",
-            "app_text_percent",
-            "workers",
-            "memory_budget_mb",
-        ],
+        &["theme", "system", "code_size_px", "app_text_percent"],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
-    assert_eq!(home.ok(&["config", "set", "workers", "1"]), "workers = 1\n");
-    assert_eq!(home.json(&["config", "get", "workers"]), 1);
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"
@@ -666,10 +652,10 @@ fn settings_and_the_machine() {
         &home.refused(&["config", "set", "app_text_percent", "120"]),
         &["90, 100, 110, 125 or 150"],
     );
-    // The server holds the limits, and its message says what they are.
+    // The server picks the run limits itself.
     contains(
-        &home.refused(&["config", "set", "workers", "100000"]),
-        &["workers must be from 1 to"],
+        &home.refused(&["config", "set", "workers", "2"]),
+        &["workers"],
     );
     contains(
         &home.refused(&["config", "set", "nonsense", "1"]),
@@ -680,7 +666,10 @@ fn settings_and_the_machine() {
         &["there is no setting `nonsense`"],
     );
 
-    contains(&home.ok(&["machine"]), &["cores", "workers 1", "sandbox: "]);
+    contains(
+        &home.ok(&["machine"]),
+        &["cores", "a Submit runs alone", "sandbox: "],
+    );
     assert!(home.json(&["machine"])["cores"].as_u64().unwrap() >= 1);
 }
 
@@ -782,94 +771,6 @@ fn lint_points_at_the_line_and_column_and_fmt_formats() {
     contains(&home.refused(&["fmt", &broken]), &["morecode: "]);
 }
 
-#[test]
-fn calibrate_shows_its_progress_and_its_end() {
-    if !has_runtime() {
-        return;
-    }
-    let home = Home::new();
-
-    // Made while other work kept the machine busy, a calibration is not kept in place of an
-    // earlier one that was not (#107), here the start-up's or the one before it.
-    let refused = |output: &Output| {
-        let shown = stdout(output);
-        let refused = shown.contains("CPUs busy while it measured") && shown.contains("not kept");
-        assert_eq!(output.status.code(), Some(i32::from(refused)), "{output:?}");
-        refused
-    };
-    let output = home.output(&["calibrate", "--all"]);
-    contains(
-        &stderr(&output),
-        &["Ctrl-C stops following it", "  timing ", "/18: "],
-    );
-    let shown = if refused(&output) {
-        ["  busy   speed factor ", "was not kept"]
-    } else {
-        ["  calibrated   speed factor ", "18 problems timed"]
-    };
-    contains(&stdout(&output), &shown);
-
-    let output = home.output(&["calibrate", "--json"]);
-    let end: Value = serde_json::from_str(&stdout(&output)).unwrap();
-    let kept = !refused(&output);
-    let outcome = if kept { "calibrated" } else { "busy" };
-    assert_eq!(end["outcome"], outcome, "{end}");
-    assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
-    assert_eq!(end["timed"], 0, "the machine alone");
-    let output = home.output(&["calibrate"]);
-    if !refused(&output) {
-        let shown = stdout(&output);
-        contains(&shown, &["each problem is timed on its next run"]);
-    }
-}
-
-#[test]
-fn interrupting_calibrate_leaves_the_calibration_going() {
-    if !has_runtime() {
-        return;
-    }
-    let home = Home::new();
-    let mut following = Command::new(env!("CARGO_BIN_EXE_morecode"))
-        .env("MORECODE_HOME", home.path())
-        .env("MORECODE_PACKS", &home.packs)
-        // Long enough to be interrupted; it queues behind the start-up calibration.
-        .args(["calibrate", "--all"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        // A group of its own, so that the signal reaches it as a terminal's Ctrl-C would.
-        .process_group(0)
-        .spawn()
-        .unwrap();
-    let mut said = BufReader::new(following.stderr.take().unwrap());
-    let mut line = String::new();
-    while !line.contains("timing ") && !line.contains("measuring ") {
-        line.clear();
-        assert_ne!(said.read_line(&mut line).unwrap(), 0, "no step was shown");
-    }
-    let server = home.server().unwrap();
-
-    let interrupted = Command::new("kill")
-        .args(["-INT", "--", &format!("-{}", following.id())])
-        .status()
-        .unwrap();
-    assert!(interrupted.success());
-    let ended = following.wait().unwrap();
-    assert_eq!(ended.code(), None, "ended by the signal: {ended:?}");
-
-    // Only the calibration that was followed times problems, so this is its end; or it was not
-    // kept in place of the start-up's, as the machine was busy (the start-up's never is refused).
-    let log = home.path().join("server.log");
-    let deadline = Instant::now() + Duration::from_secs(180);
-    while !["morecode: calibrated 18 problems", "was not kept"]
-        .iter()
-        .any(|end| std::fs::read_to_string(&log).unwrap().contains(end))
-    {
-        assert!(Instant::now() < deadline, "it was not finished");
-        thread::sleep(Duration::from_millis(100));
-    }
-    assert_eq!(home.server(), Some(server));
-}
-
 /// A server that answers each route with what a test gives, and remembers what it was sent.
 struct StandIn {
     home: Home,
@@ -922,36 +823,7 @@ fn stand_in(answers: fn(&str) -> String) -> StandIn {
     StandIn { home, requests }
 }
 
-/// An end the real server cannot be made to give on demand, over a stand-in.
-#[test]
-fn a_calibration_that_did_not_calibrate_is_exit_code_1() {
-    let stand = stand_in(|_| {
-        "event: queued\ndata: {\"event\":\"queued\"}\n\n\
-         event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"failed\",\
-         \"speed_factor\":null,\"timed\":0,\"failed\":[],\"error\":\"no benchmark\"}\n\n"
-            .to_owned()
-    });
-    let home = &stand.home;
-
-    let output = home.output(&["calibrate"]);
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
-    assert_eq!(stdout(&output), "  failed\n  no benchmark\n");
-    contains(&stderr(&output), &["waiting to start"]);
-    let end: Value = serde_json::from_str(&home.exits(1, &["calibrate", "--json"])).unwrap();
-    assert_eq!(end["error"], "no benchmark");
-
-    let requests = stand.requests.lock().unwrap();
-    let asked = requests
-        .iter()
-        .find(|request| request.starts_with("POST /api/machine/calibration "))
-        .unwrap();
-    contains(
-        &asked.to_lowercase(),
-        &["authorization: bearer stand-in-token", "content-length: 0"],
-    );
-}
-
-/// The other request with no body: a `PUT`.
+/// A request with no body: a `PUT`.
 #[test]
 fn a_request_with_nothing_to_send_says_its_length_is_0() {
     let stand = stand_in(|_| "{\"slug\":\"two-sum\",\"starred\":true}".to_owned());

@@ -5,7 +5,6 @@
 
 mod auth;
 mod backups;
-mod calibration;
 mod error;
 mod events;
 mod routes;
@@ -23,7 +22,7 @@ use axum::middleware;
 use error::ApiError;
 
 pub use auth::Token;
-pub use state::{AppState, StartError};
+pub use state::AppState;
 
 /// The server's router: the routes and the UI, all behind the token.
 pub fn router(state: AppState, token: Token) -> Router {
