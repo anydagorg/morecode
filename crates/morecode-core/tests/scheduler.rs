@@ -529,7 +529,7 @@ fn op() -> impl Strategy<Value = Op> {
         8 => (0u64..=5000).prop_map(Op::Submit),
         4 => any::<usize>().prop_map(Op::Cancel),
         6 => any::<usize>().prop_map(Op::Finish),
-        4 => (1u32..=8, 256u64..=4096).prop_map(|(w, b)| Op::SetLimits(w, b)),
+        4 => (1u32..=8, 512u64..=4096).prop_map(|(w, b)| Op::SetLimits(w, b)),
         // Raising the limits while jobs wait must start them at once: make that common.
         2 => Just(Op::SetLimits(8, 8192)),
         1 => Just(Op::Shutdown),
@@ -590,7 +590,7 @@ proptest! {
 
     #[test]
     fn the_admission_rule_holds_under_any_sequence(
-        initial in (1u32..=8, 256u64..=4096),
+        initial in (1u32..=8, 512u64..=4096),
         ops in prop::collection::vec(op(), 1..40),
     ) {
         let machine = machine();

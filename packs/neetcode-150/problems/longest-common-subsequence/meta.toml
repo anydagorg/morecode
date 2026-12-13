@@ -10,3 +10,8 @@ params = [
   { name = "text1", type = "str" },
   { name = "text2", type = "str" },
 ]
+
+[limits]
+# A recursion with a cache over every pair is a good solution, and keeps far more than the reference.
+memory_mb = 512
+extra_memory_mb = 450

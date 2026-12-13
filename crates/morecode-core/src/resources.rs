@@ -27,9 +27,9 @@ pub const SYSTEM_RESERVE_MB: u64 = 2048;
 /// has less than this in all.
 pub const MIN_MAX_MEMORY_MB: u64 = 1024;
 
-/// The smallest memory budget: what the most modest problem needs. Lower only on a machine
+/// The smallest memory budget: what the largest problem of the bundled packs needs. Lower only on a machine
 /// whose [`Machine::max_memory_mb`] is lower.
-pub const MIN_MEMORY_BUDGET_MB: u64 = 256;
+pub const MIN_MEMORY_BUDGET_MB: u64 = 512;
 
 /// The memory assumed when `/proc/meminfo` cannot be read and no cgroup sets a limit.
 pub const FALLBACK_MEMORY_MB: u64 = 1024;

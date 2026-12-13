@@ -164,7 +164,7 @@ impl Calibration {
         time_limits(problem, self.reference(problem), cases)
     }
 
-    /// The comparison with the reference to record on a submission: `summary`'s fastest runtime
+    /// The comparison with the reference to record on a submission: `summary`'s runtime
     /// over the reference's, the fastest of its runs too, so that the reference itself is 1×.
     /// Only for an accepted Submit of the whole problem, the one case set the reference was timed
     /// on; `None` otherwise, or without a reference time.
@@ -175,8 +175,7 @@ impl Calibration {
         if !whole {
             return None;
         }
-        self.reference(request.problem)?
-            .ratio(summary.fastest_runtime_ns.or(summary.runtime_ns)?)
+        self.reference(request.problem)?.ratio(summary.runtime_ns?)
     }
 }
 

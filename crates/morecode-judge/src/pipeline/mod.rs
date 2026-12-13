@@ -12,13 +12,14 @@
 //! - **Submit** ([`Mode::Submit`]) stops at the first case that does not pass: the run is killed,
 //!   and that case, with its input, output and expected value, is the last one reported. An
 //!   accepted Submit is run twice more, and its summary reports the median of the three
-//!   ([`TIMED_RUNS`]).
+//!   ([`TIMED_RUNS`]). One that asks to be [compared](Request::compare) runs the reference
+//!   solution beside it, and a correct solution that costs far more is not accepted
+//!   ([`comparison`](crate::comparison)).
 //!
 //! A case without an expected value (a custom case the user gave none) gets one from the
 //! problem's reference solution, run first in the sandbox with the same limits; under the `custom`
-//! checker, `check.py`'s `expected` makes it from the reference's call. Time limits are taken as
-//! given; [`calibration`](crate::calibration) works them out. The rules, the verdicts and the
-//! state machine are in `docs/architecture/judge.md`, "Pipeline".
+//! checker, `check.py`'s `expected` makes it from the reference's call. The rules, the verdicts and
+//! the state machine are in `docs/architecture/judge.md`, "Pipeline".
 
 mod machine;
 #[cfg(test)]
@@ -34,6 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
 use crate::check::{self, CheckJob, CheckRun, CheckRunner, Observed};
+use crate::comparison::{self, Comparison, Cost};
 use crate::harness::{self, CaseResult, Harness, Line, Report, SyntaxError};
 use crate::pack::{self, Checker, Problem, ReturnType, Signature};
 use crate::runtime::Runtime;
@@ -46,7 +48,7 @@ use machine::{End, Ended, Input, Judged, Machine, Prepared, exception_message, r
 /// the interpreter need about 128 MiB of it.
 pub const MEMORY_FLOOR: u64 = 64 << 20;
 
-/// How many times an accepted Submit, and a reference solution at calibration, are timed (D7).
+/// How many times an accepted Submit is timed, and the reference solution it is compared with.
 pub const TIMED_RUNS: usize = 3;
 
 /// What `stdout` and `stderr` keep of the process's own output (outside the cases).
@@ -79,13 +81,20 @@ pub enum Mode {
 }
 
 /// How a run, or one case of it, ended. Serialized (and [`as_str`](Self::as_str)) in
-/// snake_case: `accepted`, `wrong_answer`, `time_limit`, `memory_limit`, `runtime_error`,
-/// `syntax_error`, `cancelled`, `internal_error`.
+/// snake_case: `accepted`, `too_slow`, `too_much_memory`, `too_slow_and_too_much_memory`,
+/// `wrong_answer`, `time_limit`, `memory_limit`, `runtime_error`, `syntax_error`, `cancelled`,
+/// `internal_error`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     /// Every case passed (for a case: it passed).
     Accepted,
+    /// Every case passed, but a Submit took far more CPU time than the reference solution.
+    TooSlow,
+    /// Every case passed, but a Submit used far more memory than the reference solution.
+    TooMuchMemory,
+    /// Every case passed, but a Submit cost far more of both.
+    TooSlowAndTooMuchMemory,
     /// The checker rejected an answer.
     WrongAnswer,
     /// The run passed its CPU or wall-clock time limit.
@@ -106,8 +115,11 @@ pub enum Verdict {
 
 impl Verdict {
     /// Every verdict, in the order above.
-    pub const ALL: [Verdict; 8] = [
+    pub const ALL: [Verdict; 11] = [
         Verdict::Accepted,
+        Verdict::TooSlow,
+        Verdict::TooMuchMemory,
+        Verdict::TooSlowAndTooMuchMemory,
         Verdict::WrongAnswer,
         Verdict::TimeLimit,
         Verdict::MemoryLimit,
@@ -121,6 +133,9 @@ impl Verdict {
     pub fn as_str(self) -> &'static str {
         match self {
             Verdict::Accepted => "accepted",
+            Verdict::TooSlow => "too_slow",
+            Verdict::TooMuchMemory => "too_much_memory",
+            Verdict::TooSlowAndTooMuchMemory => "too_slow_and_too_much_memory",
             Verdict::WrongAnswer => "wrong_answer",
             Verdict::TimeLimit => "time_limit",
             Verdict::MemoryLimit => "memory_limit",
@@ -180,9 +195,13 @@ impl Limits {
     pub fn new(cpu_time: Duration, memory_mb: u32) -> Self {
         Self {
             cpu_time,
-            wall_time: cpu_time * 2 + Duration::from_secs(1),
+            wall_time: Self::wall_for(cpu_time),
             memory: u64::from(memory_mb) << 20,
         }
+    }
+
+    pub(crate) fn wall_for(cpu_time: Duration) -> Duration {
+        cpu_time * 2 + Duration::from_secs(1)
     }
 }
 
@@ -286,7 +305,11 @@ pub struct Request<'a> {
     pub mode: Mode,
     /// The cases, in the order to run and report them. Submit runs [`TestCase::all_of`].
     pub cases: &'a [TestCase],
+    /// A Submit that compares with the reference loosens the times where the reference is slow.
     pub limits: Limits,
+    /// Whether a Submit runs the reference solution too, on the same cases, and is not accepted
+    /// when it costs far more ([`Comparison`]). A Run never does.
+    pub compare: bool,
 }
 
 /// Why [`Judge::run`] refused a request: nothing ran and no event was sent.
@@ -307,17 +330,33 @@ impl fmt::Display for Refused {
 
 impl std::error::Error for Refused {}
 
-/// What a run sends, in this order: `Started`, the cases, `Finished`.
+/// What a run sends, in this order: `Started`, the cases, `Finished`. A compared Submit sends
+/// each [`Step`] as it begins.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "event", rename_all = "snake_case")]
 pub enum Event {
     /// The run has begun; `total` cases are to run. Sent at once, before the reference solution
     /// (for cases without an expected value) or the solution runs.
     Started { total: usize },
+    /// A Submit that is [compared](Request::compare) goes on to its next step.
+    Step { step: Step },
     /// One case, judged; cases come in order from 0.
     Case(CaseReport),
     /// The run is over; nothing follows.
     Finished(Summary),
+}
+
+/// What a compared Submit is doing, in this order. One that a limit or a failure ends stops at
+/// the step it reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Step {
+    /// The reference solution runs.
+    Reference,
+    /// The solution runs: its cases follow.
+    Solution,
+    /// Every case passed; the two are timed again, in turns.
+    Comparing,
 }
 
 /// One case's result.
@@ -326,7 +365,7 @@ pub struct CaseReport {
     /// The case's position in [`Request::cases`], from 0.
     pub index: usize,
     pub verdict: Verdict,
-    /// The method call alone, in nanoseconds; `None` for a case stopped by a limit or a crash
+    /// The method call alone, in nanoseconds of CPU time; `None` for a case stopped by a limit or a crash
     /// before it returned.
     pub time_ns: Option<u64>,
     /// The arguments, one JSON value per parameter.
@@ -356,15 +395,19 @@ pub struct Summary {
     pub passed: u32,
     /// Cases in the request.
     pub total: u32,
-    /// The sum of the cases' call times, in nanoseconds; `None` when no case returned. For an
-    /// accepted Submit it is the median of [`TIMED_RUNS`] executions, and so can differ from the
-    /// sum of the [`CaseReport::time_ns`] sent, which are the first's; `memory_bytes`,
-    /// `cpu_time_ns` and `wall_time_ns` are those of the same execution.
+    /// The sum of the cases' call times, in nanoseconds of CPU time; `None` when no case returned.
+    /// For a Submit in which every case passed it is the fastest of [`TIMED_RUNS`] executions, as
+    /// other work only ever slows a run, and so can differ from the sum of the
+    /// [`CaseReport::time_ns`] sent, which are the first's; `memory_bytes`, `cpu_time_ns` and
+    /// `wall_time_ns` are those of the same execution.
     pub runtime_ns: Option<u64>,
-    /// The fastest of those executions' call times: what a reference ratio compares, as a
-    /// reference time is the fastest of its runs too ([`crate::calibration::Calibration::ref_ratio`]).
-    /// `runtime_ns` for any other run.
-    pub fastest_runtime_ns: Option<u64>,
+    /// The solution next to the reference; only for a Submit that asked for it
+    /// ([`Request::compare`]) and passed every case, whatever its verdict, or was stopped by the
+    /// time limit ([`Comparison::stopped`]).
+    pub comparison: Option<Comparison>,
+    /// Why a Submit that asked for it was not compared, though it passed every case: the
+    /// reference solution failed. It is accepted, as nothing says it costs too much.
+    pub not_compared: Option<String>,
     /// Peak memory of the run less the empty harness's ([`Judge::baseline_memory`]), in bytes;
     /// `None` without the sandbox's cgroup layer, when the empty run's could not be measured, or
     /// for a run that ended before it was read.
@@ -549,44 +592,92 @@ impl Judge {
         })
     }
 
-    /// For a Submit that is about to be reported accepted: runs it [`TIMED_RUNS`] − 1 more times
-    /// and puts the median execution's measures in the summary. A repeat that fails, or is
-    /// cancelled, is left out: the verdict is already known.
-    fn take_median(&self, job: &Job, cases: usize, cancel: &dyn Cancel, sent: &mut [Event]) {
-        for event in sent {
-            let Event::Finished(summary) = event else {
-                continue;
-            };
-            if summary.verdict != Verdict::Accepted {
-                continue;
+    /// For a Submit in which every case passed: runs it [`TIMED_RUNS`] − 1 more times, puts the
+    /// fastest execution's measures in `summary`, and judges them against `beside`, the reference's
+    /// job and first execution. The reference is then run as often, in turns, so that whatever
+    /// slows the machine meanwhile slows both; when one execution of each already takes
+    /// [`comparison::SHORT`], neither is run again. A repeat that fails, or is cancelled, is left
+    /// out: every case is known to pass.
+    fn settle(
+        &self,
+        job: &Job,
+        beside: Option<&Beside<'_>>,
+        cases: usize,
+        cancel: &dyn Cancel,
+        summary: &mut Summary,
+    ) {
+        // What the summary says of the first execution.
+        let nanos = |ns: Option<u64>| ns.map(Duration::from_nanos);
+        let (Some(runtime_ns), Some(wall_time)) = (summary.runtime_ns, nanos(summary.wall_time_ns))
+        else {
+            return;
+        };
+        let mut runs = vec![Timing {
+            runtime_ns,
+            memory_bytes: summary.memory_bytes,
+            cpu_time: nanos(summary.cpu_time_ns),
+            wall_time,
+        }];
+        let mut reference: Vec<Timing> = beside.iter().map(|beside| beside.first).collect();
+        let once = runs.iter().chain(&reference).map(|run| run.runtime_ns);
+        let again = beside.is_none()
+            || once.fold(0, u64::saturating_add) < comparison::SHORT.as_nanos() as u64;
+        for round in 1..if again { TIMED_RUNS } else { 1 } {
+            let mut both = [
+                (Some(job), &mut runs),
+                (beside.map(|beside| &beside.job), &mut reference),
+            ];
+            // The reference ran first, so each goes first in turn.
+            if round % 2 == 0 {
+                both.reverse();
             }
-            // What the summary says of the first execution.
-            let nanos = |ns: Option<u64>| ns.map(Duration::from_nanos);
-            let (Some(runtime_ns), Some(wall_time)) =
-                (summary.runtime_ns, nanos(summary.wall_time_ns))
-            else {
-                continue;
-            };
-            let mut runs = vec![Timing {
-                runtime_ns,
-                memory_bytes: summary.memory_bytes,
-                cpu_time: nanos(summary.cpu_time_ns),
-                wall_time,
-            }];
-            for _ in 1..TIMED_RUNS {
-                if let Ok((timing, _)) = self.timed(job, cases, cancel) {
+            for (job, runs) in both {
+                if let Some(job) = job
+                    && let Ok((timing, _)) = self.timed(job, cases, cancel)
+                {
                     runs.push(timing);
                 }
             }
-            runs.sort_by_key(|run| run.runtime_ns);
-            let median = &runs[(runs.len() - 1) / 2];
-            let ns = |time: Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
-            summary.runtime_ns = Some(median.runtime_ns);
-            summary.fastest_runtime_ns = Some(runs[0].runtime_ns);
-            summary.memory_bytes = median.memory_bytes;
-            summary.cpu_time_ns = median.cpu_time.map(ns);
-            summary.wall_time_ns = Some(ns(median.wall_time));
         }
+        let fastest = |runs: &[Timing]| runs.iter().copied().min_by_key(|run| run.runtime_ns);
+        let Some(best) = fastest(&runs) else { return };
+        let ns = |time: Duration| u64::try_from(time.as_nanos()).unwrap_or(u64::MAX);
+        summary.runtime_ns = Some(best.runtime_ns);
+        summary.memory_bytes = best.memory_bytes;
+        summary.cpu_time_ns = best.cpu_time.map(ns);
+        summary.wall_time_ns = Some(ns(best.wall_time));
+        if let Some((beside, reference)) = beside.zip(fastest(&reference)) {
+            let compared = Comparison::new(beside.limits, best.cost(), reference.cost());
+            summary.verdict = compared.verdict();
+            summary.comparison = Some(compared);
+        }
+    }
+
+    /// The reference solution's first execution, on the cases of `request`, and the job to run it
+    /// again.
+    fn beside<'a>(
+        &self,
+        request: &Request<'a>,
+        prepared: &[Prepared],
+        control: &Control<'_>,
+    ) -> Result<Beside<'a>, Untimed> {
+        let problem = request.problem;
+        let harness = Harness::for_problem(&problem.meta);
+        // It decides how long the solution gets, so it gets the longest itself.
+        let limits = Limits {
+            cpu_time: comparison::LONGEST_STOP,
+            wall_time: Limits::wall_for(comparison::LONGEST_STOP),
+            ..request.limits
+        };
+        let args = prepared.iter().map(|p| p.case.args.as_slice());
+        let limits = sandbox_limits(&limits, prepared.len());
+        let job = self.job(&harness, &problem.reference, args, limits, control.cores);
+        let (first, _) = self.timed(&job, prepared.len(), control.cancel)?;
+        Ok(Beside {
+            job,
+            first,
+            limits: &problem.meta.limits,
+        })
     }
 
     /// The empty harness (a `Solution` whose one method does nothing, no case), run afresh.
@@ -685,9 +776,37 @@ impl Judge {
             return Ok(summary.expect("a cancelled run is finished"));
         }
 
+        // The reference goes first: how long it takes says how long the solution may.
+        let mut not_compared = None;
+        let compare = request.compare && request.mode == Mode::Submit;
+        let step = |step| vec![Event::Step { step }];
+        let beside = if compare {
+            send(step(Step::Reference), &mut summary);
+            match self.beside(request, &prepared, control) {
+                Ok(beside) => {
+                    send(step(Step::Solution), &mut summary);
+                    Some(beside)
+                }
+                Err(Untimed::Cancelled) => {
+                    send(machine.feed(Input::Cancel), &mut summary);
+                    return Ok(summary.expect("a cancelled run is finished"));
+                }
+                Err(Untimed::Failed(why)) => {
+                    not_compared = Some(format!("the reference solution failed: {why}"));
+                    None
+                }
+            }
+        } else {
+            None
+        };
+        let limits = beside.as_ref().map_or(request.limits, |beside| {
+            let took = beside.first.cpu_time.unwrap_or(beside.first.wall_time);
+            comparison::with_reference(request.limits, took)
+        });
+
         let problem = request.problem;
         let harness = Harness::for_problem(&problem.meta);
-        let limits = sandbox_limits(&request.limits, prepared.len());
+        let limits = sandbox_limits(&limits, prepared.len());
         let args = prepared.iter().map(|p| p.case.args.as_slice());
         let job = self.job(&harness, request.code, args, limits.clone(), control.cores);
         let runner = SandboxRunner {
@@ -816,7 +935,30 @@ impl Judge {
             };
             let mut sent = machine.feed(Input::End(ended));
             if request.mode == Mode::Submit {
-                self.take_median(&job, prepared.len(), control.cancel, &mut sent);
+                let finished = sent.pop();
+                // The run's end can be what judged the last cases: they go before the repeats.
+                send(std::mem::take(&mut sent), &mut summary);
+                if let Some(Event::Finished(mut done)) = finished {
+                    let beside = beside.as_ref();
+                    match (done.verdict, beside) {
+                        (Verdict::Accepted, _) => {
+                            if beside.is_some() {
+                                send(step(Step::Comparing), &mut summary);
+                            }
+                            self.settle(&job, beside, prepared.len(), control.cancel, &mut done);
+                            done.not_compared = not_compared;
+                        }
+                        (Verdict::TimeLimit, Some(beside)) => {
+                            done.comparison = Some(Comparison::stopped(
+                                beside.limits,
+                                done.cpu_time_ns.unwrap_or(0),
+                                beside.first.cost(),
+                            ));
+                        }
+                        _ => {}
+                    }
+                    sent.push(Event::Finished(done));
+                }
             }
             send(sent, &mut summary);
         }
@@ -1017,6 +1159,22 @@ pub(crate) struct Timing {
     /// The whole process.
     pub cpu_time: Option<Duration>,
     pub wall_time: Duration,
+}
+
+impl Timing {
+    fn cost(&self) -> Cost {
+        Cost {
+            runtime_ns: self.runtime_ns,
+            memory_bytes: self.memory_bytes,
+        }
+    }
+}
+
+/// The reference solution a Submit is compared with: the job that runs it, and its first run.
+struct Beside<'a> {
+    job: Job,
+    first: Timing,
+    limits: &'a pack::Limits,
 }
 
 /// Why an execution gave no [`Timing`].

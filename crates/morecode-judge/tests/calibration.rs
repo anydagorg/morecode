@@ -85,6 +85,7 @@ fn submit(
         mode: Mode::Submit,
         cases: &cases,
         limits,
+        compare: false,
     };
     let ratio = calibration.ref_ratio(&request, &summary);
     (summary, ratio)

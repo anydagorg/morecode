@@ -181,7 +181,7 @@ fn meta() -> impl Strategy<Value = Meta> {
         vec(any::<u32>(), 0..4),
         signature(),
         checker(),
-        (finite_f64(), any::<u32>()),
+        (finite_f64(), any::<u32>(), any::<u32>()),
     )
         .prop_map(
             |(title, difficulty, topics, video, examples, signature, checker, limits)| Meta {
@@ -195,6 +195,7 @@ fn meta() -> impl Strategy<Value = Meta> {
                 limits: Limits {
                     time_factor: limits.0,
                     memory_mb: limits.1,
+                    extra_memory_mb: limits.2,
                 },
                 // Design problems and round trips: `design_roundtrip.rs`.
                 design: None,

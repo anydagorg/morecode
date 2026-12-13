@@ -17,5 +17,6 @@ params = [
 kind = "unordered"
 
 [limits]
-time_factor = 3.0
+time_factor = 50.0
 memory_mb = 256
+extra_memory_mb = 100

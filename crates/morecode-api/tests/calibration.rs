@@ -1,5 +1,5 @@
-//! Calibration through the server: at start-up, on demand, the limits runs get from it and the
-//! ratio a submission records. These measure time, so they take a lock and run one at a time.
+//! Calibration through the server: at start-up and on demand. These measure time, so they take a
+//! lock and run one at a time.
 
 mod common;
 
@@ -9,20 +9,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use axum::http::{Method, StatusCode};
-use common::{ASLEEP, Server, TWO_SUM, parse_events, server, starter_pack};
+use common::{ASLEEP, Server, parse_events, server, starter_pack};
 use morecode_core::calibration;
 use morecode_core::store::{DataDir, Store};
-use morecode_judge::calibration::{Calibration, OtherWork, ReferenceTime};
+use morecode_judge::calibration::{Calibration, OtherWork};
 use serde_json::{Value, json};
 use tokio::sync::{Mutex, MutexGuard};
-
-const QUADRATIC_TRAP: &str = "class Solution:
-    def trap(self, height):
-        water = 0
-        for i, h in enumerate(height):
-            water += min(max(height[: i + 1]), max(height[i:])) - h
-        return water
-";
 
 async fn alone() -> MutexGuard<'static, ()> {
     static LOCK: Mutex<()> = Mutex::const_new(());
@@ -43,10 +35,6 @@ fn store(server: &Server) -> Store {
 
 fn stored(server: &Server) -> Option<Calibration> {
     calibration::load(&store(server)).unwrap()
-}
-
-fn reference_time(server: &Server, slug: &str) -> Option<ReferenceTime> {
-    calibration::reference(&store(server), slug).unwrap()
 }
 
 /// Queues the start-up calibration, as `serve` does, and waits for it.
@@ -73,24 +61,6 @@ fn with_other_work(calibration: Calibration, busy_cpus: f64) -> Calibration {
 
 fn idle(calibration: Calibration) -> Calibration {
     with_other_work(calibration, 0.2)
-}
-
-/// Marks the stored calibration as made on a busy machine, so that the next one is kept however
-/// busy this one is while the tests run.
-fn forget_idle(server: &Server) {
-    let stored = stored(server).expect("calibrated");
-    calibration::save(&store(server), &with_other_work(stored, 11.5)).unwrap();
-}
-
-/// What `slug`'s reference took, marked as measured on an idle machine: one measured on a busy
-/// one, as this may be, is timed again by the next run.
-fn settled(server: &Server, slug: &str) -> ReferenceTime {
-    let time = ReferenceTime {
-        busy: false,
-        ..reference_time(server, slug).expect("timed by a run")
-    };
-    calibration::save_reference(&store(server), slug, &time).unwrap();
-    time
 }
 
 /// Whether a calibration can tell that the machine is busy; says so when a check is skipped.
@@ -256,44 +226,6 @@ async fn a_busy_calibration_is_redone_at_the_next_start_and_never_replaces_an_id
     );
 }
 
-/// The first run of a problem times its reference, perhaps beside other work (#107).
-#[tokio::test]
-async fn a_reference_timed_on_a_busy_machine_is_timed_again_by_the_next_run() {
-    let _alone = alone().await;
-    let Some(server) = server() else { return };
-    let slug = "two-sum";
-    if counts_other_work() {
-        let _busy = EveryCpuBusy::start();
-        server.finish("/api/runs", slug, TWO_SUM).await;
-        let first = reference_time(&server, slug).expect("kept: better than the ceiling");
-        assert!(first.busy, "{first:?}");
-        // Still busy: timed again, and the faster is kept.
-        server.finish("/api/runs", slug, TWO_SUM).await;
-        let second = reference_time(&server, slug).unwrap();
-        assert!(second.busy, "{second:?}");
-        assert!(second.runtime_ns <= first.runtime_ns);
-    } else {
-        server.finish("/api/runs", slug, TWO_SUM).await;
-    }
-    // As a build on every CPU could leave it. However busy this machine is, it is timed again.
-    let slow = ReferenceTime {
-        runtime_ns: 60_000_000_000,
-        overhead_ns: 60_000_000_000,
-        busy: true,
-        ..settled(&server, slug)
-    };
-    calibration::save_reference(&store(&server), slug, &slow).unwrap();
-    server.finish("/api/runs", slug, TWO_SUM).await;
-    let again = reference_time(&server, slug).unwrap();
-    assert!(again.runtime_ns < slow.runtime_ns / 2, "{again:?}");
-    assert!(again.overhead_ns < slow.overhead_ns / 2, "{again:?}");
-
-    // One made on an idle machine is not.
-    let idle = settled(&server, slug);
-    server.finish("/api/runs", slug, TWO_SUM).await;
-    assert_eq!(reference_time(&server, slug), Some(idle));
-}
-
 #[tokio::test]
 async fn calibrating_on_demand_reports_progress_and_takes_every_worker() {
     let _alone = alone().await;
@@ -394,33 +326,6 @@ async fn calibrating_on_demand_reports_progress_and_takes_every_worker() {
 }
 
 #[tokio::test]
-async fn a_problems_first_run_after_start_up_times_its_reference_and_the_next_reuses_it() {
-    let _alone = alone().await;
-    let Some(server) = server() else { return };
-    assert!(start_up(&server).await);
-    assert_eq!(reference_time(&server, "two-sum"), None, "not at start-up");
-
-    server.finish("/api/runs", "two-sum", TWO_SUM).await;
-    let first = settled(&server, "two-sum");
-    server.finish("/api/runs", "two-sum", TWO_SUM).await;
-    // Another measurement would not give the same nanoseconds.
-    assert_eq!(reference_time(&server, "two-sum"), Some(first.clone()));
-    assert_eq!(reference_time(&server, "3sum"), None, "never run");
-
-    // Calibrating again forgets it, so the next run times it afresh.
-    forget_idle(&server);
-    let answer = server
-        .request(Method::POST, "/api/machine/calibration", None)
-        .await;
-    let end = ending(&answer.text);
-    assert_eq!(end["outcome"], "calibrated", "{end}");
-    assert_eq!(end["timed"], 0);
-    assert_eq!(reference_time(&server, "two-sum"), None);
-    server.finish("/api/runs", "two-sum", TWO_SUM).await;
-    assert!(reference_time(&server, "two-sum").is_some_and(|time| time != first));
-}
-
-#[tokio::test]
 async fn timing_every_reference_is_not_answered_by_a_calibration_of_the_machine_alone() {
     let _alone = alone().await;
     let Some(server) = server() else { return };
@@ -462,71 +367,6 @@ async fn timing_every_reference_is_not_answered_by_a_calibration_of_the_machine_
         assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
         assert_eq!(answer.code(), "invalid_body");
     }
-}
-
-#[tokio::test]
-async fn a_submitted_reference_has_a_ratio_and_a_quadratic_trap_is_a_time_limit() {
-    let _alone = alone().await;
-    let Some(server) = server() else { return };
-    // No calibration: the run times the reference itself, and keeps the time.
-    let slug = "trapping-rain-water";
-    assert_eq!(reference_time(&server, slug), None);
-    let reference = std::fs::read_to_string(
-        starter_pack()
-            .join("problems")
-            .join(slug)
-            .join("reference.py"),
-    )
-    .unwrap();
-    let finished = server.finish("/api/submissions", slug, &reference).await;
-    assert_eq!(finished["verdict"], "accepted", "{finished}");
-    let kept = settled(&server, slug);
-
-    let id = finished["submission"].as_i64().unwrap();
-    let detail = server.read(&format!("/api/submissions/{id}")).await;
-    let ratio = detail["ref_ratio"].as_f64().expect("compared");
-    assert!(ratio > 0.2 && ratio < 5.0, "{ratio}");
-    assert_eq!(finished["ref_ratio"], detail["ref_ratio"], "{finished}");
-    let listed = server.read(&format!("/api/submissions?slug={slug}")).await;
-    assert_eq!(listed[0]["ref_ratio"], detail["ref_ratio"], "{listed}");
-
-    let finished = server
-        .finish("/api/submissions", slug, QUADRATIC_TRAP)
-        .await;
-    assert_eq!(finished["verdict"], "time_limit", "{finished}");
-    assert_eq!(finished["ref_ratio"], Value::Null);
-    // Far below the ten seconds of an untimed problem.
-    assert!(finished["cpu_time_ns"].as_u64().unwrap_or(0) < 5_000_000_000);
-    assert_eq!(reference_time(&server, slug), Some(kept), "timed once");
-    let id = finished["submission"].as_i64().unwrap();
-    let detail = server.read(&format!("/api/submissions/{id}")).await;
-    assert_eq!(detail["ref_ratio"], Value::Null);
-
-    // A Run is compared with nothing.
-    let finished = server.finish("/api/runs", "two-sum", TWO_SUM).await;
-    assert_eq!(finished["ref_ratio"], Value::Null);
-    let id = finished["submission"].as_i64().unwrap();
-    let detail = server.read(&format!("/api/submissions/{id}")).await;
-    assert_eq!(detail["ref_ratio"], Value::Null);
-}
-
-#[tokio::test]
-async fn a_changed_reference_is_timed_again() {
-    let _alone = alone().await;
-    let Some(server) = server() else { return };
-    let created = server
-        .post("/api/problems", json!({"slug": "mine"}))
-        .await
-        .json();
-    let dir = std::path::PathBuf::from(created["path"].as_str().unwrap());
-    let code = std::fs::read_to_string(dir.join("reference.py")).unwrap();
-
-    server.finish("/api/runs", "mine", &code).await;
-    let first = reference_time(&server, "mine").expect("timed");
-    std::fs::write(dir.join("reference.py"), format!("{code}\n# edited\n")).unwrap();
-    server.finish("/api/runs", "mine", &code).await;
-    let second = reference_time(&server, "mine").expect("timed again");
-    assert_ne!(first.key, second.key);
 }
 
 #[tokio::test]

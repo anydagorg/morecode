@@ -659,6 +659,7 @@ fn run(
             mode: Mode::Submit,
             cases,
             limits,
+            compare: false,
         };
         let mut events = Vec::new();
         let summary = judge

@@ -66,9 +66,20 @@ fn a_correct_solution_is_accepted_in_both_modes() {
 
 /// Two Sum after a nap, which takes no CPU: each execution takes at least `seconds`.
 fn napping_two_sum(seconds: f64) -> String {
+    two_sum_after(&format!("__import__('time').sleep({seconds})"))
+}
+
+/// Two Sum after `seconds` of CPU time.
+fn busy_two_sum(seconds: f64) -> String {
+    two_sum_after(&format!(
+        "t = __import__('time').thread_time; end = t() + {seconds}\n        while t() < end: pass"
+    ))
+}
+
+fn two_sum_after(what: &str) -> String {
     TWO_SUM.replace(
         "        seen = {}\n",
-        &format!("        __import__('time').sleep({seconds})\n        seen = {{}}\n"),
+        &format!("        {what}\n        seen = {{}}\n"),
     )
 }
 
@@ -79,27 +90,21 @@ fn an_accepted_submit_is_timed_three_times_and_a_run_once() {
         return;
     };
     let problem = two_sum();
-    let code = napping_two_sum(0.2);
+    let code = busy_two_sum(0.2);
     let one_case = &cases()[..1];
-    let nap = Duration::from_millis(200);
+    let each = Duration::from_millis(200);
     for (mode, executions) in [(Mode::Run, 1), (Mode::Submit, 3)] {
         let started = Instant::now();
         let (events, summary) = run(judge, &problem, &code, mode, one_case);
         let took = started.elapsed();
         assert_eq!(summary.verdict, Verdict::Accepted, "{mode:?}: {events:#?}");
-        assert!(took >= nap * executions, "{mode:?} took {took:?}");
-        // The median of the executions, not their sum.
+        assert!(took >= each * executions, "{mode:?} took {took:?}");
+        // The fastest of the executions, not their sum.
         let runtime = Duration::from_nanos(summary.runtime_ns.unwrap());
         assert!(
-            runtime >= nap && runtime < nap * 3,
+            runtime >= each && runtime < each * 2,
             "{mode:?}: {runtime:?} of {took:?}"
         );
-        // The fastest of them, for the reference ratio: no slower than the median.
-        let fastest = summary.fastest_runtime_ns.unwrap();
-        assert!(fastest <= summary.runtime_ns.unwrap() && fastest >= 200_000_000);
-        if mode == Mode::Run {
-            assert_eq!(summary.fastest_runtime_ns, summary.runtime_ns);
-        }
     }
 }
 
@@ -125,6 +130,7 @@ fn a_cancel_during_the_repeats_leaves_the_submit_accepted() {
             wall_time: Duration::from_secs(30),
             ..limits()
         },
+        compare: false,
     };
     let delay = Duration::from_secs(1);
     // From the cancel to the end of the run. A cancel the repeats ignore leaves two naps to sit
@@ -149,7 +155,10 @@ fn a_cancel_during_the_repeats_leaves_the_submit_accepted() {
             .unwrap();
         let after = reported.get().expect("the case's event").elapsed();
         assert_eq!(summary.verdict, Verdict::Accepted, "{summary:?}");
-        assert!(summary.runtime_ns.unwrap() >= 3_000_000_000, "{summary:?}");
+        assert!(
+            summary.wall_time_ns.unwrap() >= 3_000_000_000,
+            "{summary:?}"
+        );
         after.saturating_sub(delay)
     });
 }
@@ -436,6 +445,7 @@ fn a_run_without_cases_is_refused() {
         mode: Mode::Run,
         cases: &[],
         limits: limits(),
+        compare: false,
     };
     let mut events = Vec::new();
     let refused = judge.run(&request, &Control::default(), &mut |event| {
@@ -462,6 +472,7 @@ fn started_comes_at_once_before_the_reference_runs() {
         mode: Mode::Run,
         cases: &cases,
         limits: limits(),
+        compare: false,
     };
     let start = Instant::now();
     let mut started = None;
@@ -565,6 +576,7 @@ fn cancel_a_large_output(judge: &Judge) -> Duration {
         mode: Mode::Run,
         cases: &cases,
         limits,
+        compare: false,
     };
     let cancel = AtomicBool::new(false);
     let control = Control {

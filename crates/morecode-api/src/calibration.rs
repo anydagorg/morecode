@@ -1,15 +1,14 @@
 //! Calibration (D7) as the server does it: one scheduler job that reserves the whole memory
 //! budget, so it runs alone, started at start-up when the stored one is missing, from another
-//! machine or runtime, or made while the machine was busy, and on demand; and the reference time a
-//! run takes its limits from.
+//! machine or runtime, or made while the machine was busy, and on demand.
 //!
-//! It measures the machine. A problem's reference is timed when a run first needs it
-//! ([`for_run`]), unless a calibration is asked to time them all ([`References::All`]).
+//! It measures the machine, and times every problem's reference when asked to
+//! ([`References::All`]). No verdict uses it: a Submit runs the reference itself
+//! ([`morecode_judge::comparison`]).
 //!
 //! Whoever asks while a calibration that does what they want is queued or running follows it. One
 //! made while other work kept the machine busy does not replace one made on an idle machine.
 
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use morecode_core::calibration;
@@ -439,79 +438,6 @@ fn log_lines(end: &CalibrationEnd) -> Vec<String> {
     lines
 }
 
-/// What a run of `problem` takes its limits and ratio from: its reference time on this machine,
-/// timed now and kept if there is none (the problem's first run since the last calibration, or
-/// since it changed), and timed again when the one it has was made while other work, another run
-/// among it, kept the machine busy. `None` when the runtime cannot say what this machine is; a reference that
-/// cannot be timed gives a calibration without it, whose limits are the ceiling. Blocks.
-///
-/// Only the environment and this problem's time are filled in: nothing else decides a limit.
-pub(crate) fn for_run(
-    judge: &Judge,
-    stores: &Stores,
-    problem: &Problem,
-    memory_mb: u64,
-    control: &Control<'_>,
-) -> Option<Calibration> {
-    let environment = match judge.environment() {
-        Ok(environment) => environment,
-        Err(error) => {
-            eprintln!("morecode: no time limit for `{}`: {error}", problem.slug);
-            return None;
-        }
-    };
-    let stored = stores
-        .with(|store| calibration::reference(store, &problem.slug))
-        .and_then(|stored| stored)
-        .unwrap_or_else(|error| {
-            eprintln!("morecode: cannot read a reference time: {error}");
-            None
-        })
-        .filter(|time| time.is_for(&environment, problem));
-    let measured = match &stored {
-        Some(time) if !time.busy => None,
-        Some(busy) => Some(judge.retime_reference(&environment, problem, busy, memory_mb, control)),
-        None => Some(judge.time_reference(&environment, problem, memory_mb, control)),
-    };
-    let time = match measured {
-        None => stored,
-        Some(Ok(time)) => {
-            if stored.as_ref() != Some(&time) {
-                let kept = stores
-                    .with(|store| calibration::save_reference(store, &problem.slug, &time))
-                    .and_then(|kept| kept);
-                if let Err(error) = kept {
-                    eprintln!("morecode: a reference time was not kept: {error}");
-                }
-            }
-            if time.busy && stored.is_none() {
-                eprintln!(
-                    "morecode: `{}` was timed while other work kept the machine busy, so its \
-                     time limit may be loose; its next run times it again",
-                    problem.slug
-                );
-            }
-            Some(time)
-        }
-        // The run itself ends cancelled.
-        Some(Err(CalibrationError::Cancelled)) => stored,
-        Some(Err(error)) => {
-            eprintln!(
-                "morecode: `{}` has no new reference time: {error}",
-                problem.slug
-            );
-            stored
-        }
-    };
-    Some(Calibration {
-        environment,
-        benchmark_ns: 0,
-        speed_factor: 0.0,
-        problems: BTreeMap::from_iter(time.map(|time| (problem.slug.clone(), time))),
-        other_work: None,
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -526,7 +452,7 @@ mod tests {
             },
             benchmark_ns: 100_000_000,
             speed_factor,
-            problems: BTreeMap::new(),
+            problems: Default::default(),
             other_work: Some(measured::OtherWork {
                 busy_cpus,
                 cpus: 12.0,

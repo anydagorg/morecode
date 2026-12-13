@@ -5,6 +5,7 @@
 
 pub mod calibration;
 pub mod check;
+pub mod comparison;
 pub mod harness;
 pub mod pack;
 pub mod pipeline;

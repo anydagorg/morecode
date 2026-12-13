@@ -1721,7 +1721,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The method call alone.",
+            "description": "The CPU time of the method call alone.",
             "minimum": 0
           },
           "verdict": {
@@ -1774,6 +1774,68 @@
           }
         },
         "additionalProperties": false
+      },
+      "Comparison": {
+        "type": "object",
+        "description": "A correct solution next to the problem's reference solution, run on the same cases beside it.",
+        "required": [
+          "reference_runtime_ns",
+          "reference_memory_bytes",
+          "ratio",
+          "time_factor",
+          "extra_memory_bytes",
+          "too_slow",
+          "too_much_memory",
+          "faster_approach",
+          "stopped"
+        ],
+        "properties": {
+          "extra_memory_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How much more memory than the reference is too much.",
+            "minimum": 0
+          },
+          "faster_approach": {
+            "type": "boolean",
+            "description": "Fast enough, but there is probably a faster approach."
+          },
+          "ratio": {
+            "type": "number",
+            "format": "double",
+            "description": "The solution's CPU time over the reference's (1.2 is \"1.2× the reference\")."
+          },
+          "reference_memory_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The reference's `memory_bytes`; `null` where the sandbox cannot measure memory.",
+            "minimum": 0
+          },
+          "reference_runtime_ns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The reference's `runtime_ns`.",
+            "minimum": 0
+          },
+          "stopped": {
+            "type": "boolean",
+            "description": "The time limit stopped the solution: `ratio` is what it had reached by then, and whether\nit is correct is not known."
+          },
+          "time_factor": {
+            "type": "number",
+            "format": "double",
+            "description": "The ratio past which a solution is too slow."
+          },
+          "too_much_memory": {
+            "type": "boolean"
+          },
+          "too_slow": {
+            "type": "boolean"
+          }
+        }
       },
       "CreatedProblem": {
         "type": "object",
@@ -1930,9 +1992,21 @@
           "stderr",
           "submission",
           "record_error",
+          "comparison",
           "ref_ratio"
         ],
         "properties": {
+          "comparison": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Comparison",
+                "description": "How the solution compares with the reference; only a Submit that passed every case, or that\nthe time limit stopped, has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cpu_time_ns": {
             "type": [
               "integer",
@@ -1982,7 +2056,7 @@
               "null"
             ],
             "format": "double",
-            "description": "The runtime over the reference solution's on this machine (1.2 is \"1.2× the reference\");\nonly an accepted Submit has one."
+            "description": "`comparison.ratio` of a solution that was not stopped, as the history keeps it."
           },
           "runtime_ns": {
             "type": [
@@ -1990,7 +2064,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The sum of the cases' call times.",
+            "description": "The CPU time of the cases' calls, summed.",
             "minimum": 0
           },
           "stderr": {
@@ -2893,18 +2967,26 @@
         "type": "object",
         "required": [
           "time_factor",
-          "memory_mb"
+          "memory_mb",
+          "extra_memory_mb"
         ],
         "properties": {
+          "extra_memory_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A correct Submit that uses this much more memory than the reference uses too much.",
+            "minimum": 0
+          },
           "memory_mb": {
             "type": "integer",
             "format": "int32",
+            "description": "The most memory a run may use.",
             "minimum": 0
           },
           "time_factor": {
             "type": "number",
             "format": "double",
-            "description": "The time limit as a multiple of the reference solution's time."
+            "description": "A correct Submit that takes more times the reference's CPU time than this is too slow."
           }
         }
       },
@@ -3417,6 +3499,25 @@
             }
           },
           {
+            "type": "object",
+            "description": "A Submit goes on to its next step.",
+            "required": [
+              "step",
+              "event"
+            ],
+            "properties": {
+              "event": {
+                "type": "string",
+                "enum": [
+                  "step"
+                ]
+              },
+              "step": {
+                "$ref": "#/components/schemas/RunStep"
+              }
+            }
+          },
+          {
             "allOf": [
               {
                 "$ref": "#/components/schemas/CaseEvent"
@@ -3460,6 +3561,15 @@
           }
         ],
         "description": "One event of a run's stream. The SSE event's name is the value of `event`."
+      },
+      "RunStep": {
+        "type": "string",
+        "description": "What a Submit is doing, in this order; one that fails ends at the step it reached.",
+        "enum": [
+          "reference",
+          "solution",
+          "comparing"
+        ]
       },
       "Sandbox": {
         "type": "object",
@@ -4234,6 +4344,9 @@
         "description": "How a run, or one case of it, ended.",
         "enum": [
           "accepted",
+          "too_slow",
+          "too_much_memory",
+          "too_slow_and_too_much_memory",
           "wrong_answer",
           "time_limit",
           "memory_limit",
