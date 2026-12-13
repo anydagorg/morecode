@@ -107,7 +107,9 @@
   height: calc(16px * var(--mc-text-scale));
 }
 
+/* Positioned, so the text for screen readers scrolls here and does not stretch the page. */
 .mc-ws-wiki-body {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;

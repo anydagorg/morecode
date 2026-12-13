@@ -137,7 +137,13 @@ a {
   color: var(--mc-color-accent);
 }
 
+/*
+ * The only box that may scroll a whole screen: the document never does. A box that scrolls and holds
+ * more than plain text is positioned, or the absolute elements in it (the text for screen readers)
+ * are placed against the document, which then grows past the window (docs/architecture/ui.md).
+ */
 .mc-main {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;

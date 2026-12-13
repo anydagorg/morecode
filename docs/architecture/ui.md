@@ -39,6 +39,34 @@ shell, under an error boundary that clears on navigation and a `Suspense` bounda
 `useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
 what it returns (`Loading`, `ErrorState`, `EmptyState`).
 
+### What may scroll
+
+**The document never scrolls.** The app is as high as the window, the top bar stays in view, and what
+does not fit scrolls in a box under it:
+
+| Screen | What scrolls |
+|---|---|
+| Settings, and an empty or error state | `.mc-main`, the box around every screen |
+| Problems | the table (`.mc-table-view`) |
+| Roadmap | the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
+| Wiki | the list (`.mc-wiki-index`) and the page (`.mc-wiki-page`) |
+| A problem | its tab (`.mc-ws-panel`), the wiki's page (`.mc-ws-wiki-body`), the editor, the console (`.mc-console-body`) |
+| The Roadmap, the Wiki and a problem in one column (760 px) | `.mc-main`; the graph sideways, and the wiki beside a problem still by itself |
+
+Small parts scroll in place too: a wide block of code, a picture, a visual's code, a case's value.
+
+**A box that scrolls and holds more than plain text is `position: relative`.** Text for screen readers
+only (`.mc-sr-only`) is `position: absolute`, and a box that is not positioned neither clips nor
+scrolls it: it is placed against the document, as deep as it is in the box, and the document grows past
+the window to hold it. The window then has a scroll of its own, which takes the top bar out of view,
+leaves the space under the app empty, and stays when the window is enlarged
+([#306](https://github.com/anydagorg/morecode/issues/306)). Do not hide that with `overflow: hidden` on
+the document: `scrollIntoView` scrolls such a box all the same.
+
+`desktop/e2e/layout.mjs` holds this in Chrome and in the desktop app
+([desktop.md](desktop.md#the-end-to-end-test)). A new screen, or a new box that scrolls, goes in its
+list.
+
 ## The update button
 
 `shell/UpdateButton.tsx`, the last item of the top bar, at its right end. It shows what the

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The end-to-end test: the wave 1 script of docs/plan.md, on the built app, with no network.
 # Steps 1 to 9 drive the Electron app (desktop/e2e/wave1.mjs), with the CLI for step 7 and an MCP
-# client for step 8; step 10 opens a `morecode serve` in Chrome (desktop/e2e/browser.mjs). The
+# client for step 8; step 10 opens a `morecode serve` in Chrome (desktop/e2e/browser.mjs). Then
+# desktop/e2e/layout.mjs resizes every screen, in Chrome and in the app: the window never scrolls. The
 # packages are tested for a release, by .github/workflows/e2e.yml: steps 1 to 9 on the AppImage
 # (--appimage, here) and step 10 on the Docker image.
 #
@@ -91,4 +92,7 @@ if [[ -n "${CI:-}" && "$level" != full ]]; then
   exit 1
 fi
 offline "${display[@]}" node desktop/e2e/wave1.mjs
-[[ -n "$appimage" ]] || offline node desktop/e2e/browser.mjs
+if [[ -z "$appimage" ]]; then
+  offline node desktop/e2e/browser.mjs
+  offline "${display[@]}" node desktop/e2e/layout.mjs
+fi
