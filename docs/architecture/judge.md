@@ -11,9 +11,9 @@ resolution and calibration. It knows nothing of HTTP or SQLite.
   `/box` writable), cgroup v2 limits delegated with `systemd-run --user --scope`, and rlimits. It is
   detected at start-up and falls back to rlimits with a visible warning. In Docker the container is
   the sandbox and each run gets its own uid.
-- **D7.** A time limit is a multiple of the reference solution's time on this machine. A
-  calibration run measures the machine; each reference is timed when it is first needed. Submit
-  reports the median of three timed runs.
+- **D7.** A Submit runs the problem's reference solution beside the user's, on the same cases, and
+  compares their CPU time and memory, so how fast the machine is cancels out. A correct solution
+  that costs far more is not accepted: it "works, but is too slow".
 - Results travel on file descriptor 3, never stdout, so user `print`s cannot forge them.
 
 ## The bundled runtime
@@ -227,14 +227,14 @@ from `pack::load` or `Case::decode`, already checked and canonical.
    If its top level raises, or it lacks the class or the method, that is one `load_error` line and
    the run ends.
 5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order,
-   the node-identity types as in [Node identity](#node-identity)), creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
-   reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
+   the node-identity types as in [Node identity](#node-identity)), creates a new instance of the class, calls the method between two reads of the CPU
+   clock (`Stopwatch`, [Metrics](#metrics)), encodes the return value and, if asked, the arguments after the call, and writes the line.
    While the case runs, `sys.stdout` and `sys.stderr` are per-case buffers.
    - **A design problem** (`content.md`, "Design problems and round trips"): decodes the
      constructor's arguments, creates the instance, then makes each call of `calls` on it in order,
      decoding its arguments by the method's parameter types and encoding its result by its return
      type (`null` for `None`, whatever came back). `output` is the list of results. `time_ns` is the
-     constructor and the calls alone, each between two `time.perf_counter_ns()` reads. An exception
+     constructor and the calls alone, each between two reads of the CPU clock. An exception
      names the call it came from: `message` ends with `(in call 6, top())` and the traceback starts
      with `In call 6, top():`; a result that cannot be written is an `OutputError` naming it (`the
      result of call 2, get(1), is a set, …`).
@@ -273,7 +273,7 @@ their order to that reader.
 | `after` | `ok`, when asked | the arguments after the call, one per parameter, encoded like `output`; asked for by `Harness::for_problem` when the checker is `in-place` or `custom` |
 | `rejected` | `ok`, when the harness rejects the answer itself | why: a returned copy shares a node with an argument, or a returned `TreeNode in <param>` is not a node of that tree ([Node identity](#node-identity)); `output` is still written, or `null` when it cannot be |
 | `type`, `message`, `traceback` | `exception` | the class name, `str(exc)`, and the traceback trimmed to frames in `solution.py` (the innermost 50, with a count of the rest) and the exception line, cut at 64 KiB; for an `OutputError`, just `OutputError: <message>` |
-| `time_ns` | always | the call alone, in ns; for an exception, until it raised |
+| `time_ns` | always | the call alone, in ns of CPU time; for an exception, until it raised |
 | `stdout`, `stderr` | always | what the case wrote to `sys.stdout` / `sys.stderr` (including `.buffer`), the first 64 KiB of UTF-8 each |
 | `stdout_truncated`, `stderr_truncated` | always | whether that was cut |
 
@@ -933,11 +933,12 @@ request with no case is refused (`Err(Refused::NoCases)`: nothing runs, no event
    solution's. A damaged runtime (no `encodings`, no `threading.py`, no `lib/`) is caught this way,
    and `os._exit(70)`, `os._exit(127)` or a forged `bwrap: ` line stays the user's
    `runtime_error`.
-7. **Times an accepted Submit twice more** (`TIMED_RUNS` is 3, D7): the same job, nothing judged
-   and no event, on the same cores. The summary's `runtime_ns`, `memory_bytes`, `cpu_time_ns` and
-   `wall_time_ns` are those of the execution with the median runtime. A repeat that fails (a limit,
-   a crash, an exception) or is cancelled is left out, and the verdict stays `accepted`: it was
-   known. With one repeat left out, the lower of the two is taken. A Run is timed once.
+7. **Times a Submit in which every case passed twice more** (`TIMED_RUNS` is 3): the same job,
+   nothing judged, on the same cores. The summary's `runtime_ns`, `memory_bytes`, `cpu_time_ns` and
+   `wall_time_ns` are those of the fastest execution. A repeat that fails (a limit, a crash, an
+   exception) or is cancelled is left out: every case is known to pass. A Run is timed once. With
+   `Request::compare`, the reference runs first and is timed beside it, and the verdict comes from
+   the two ([Comparison with the reference](#comparison-with-the-reference)).
 8. **Sends `Finished`** with the `Summary`, and returns it.
 
 ### Verdicts
@@ -947,6 +948,7 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 | Verdict | When |
 |---|---|
 | `accepted` | exit code 0, no run line, fd 3 complete (not cut off, not past the output limit), exactly one line per case, and every case passed its checker |
+| `too_slow`, `too_much_memory`, `too_slow_and_too_much_memory` | as `accepted`, but a Submit cost far more than the reference ([Comparison with the reference](#comparison-with-the-reference)); never a case's verdict |
 | `wrong_answer` | a checker said `Fail` (its reason is the case's `message`), or the harness rejected the answer ([Node identity](#node-identity)) |
 | `time_limit` | the sandbox killed the run at its CPU or wall-clock limit, whatever the payload did to its process group or its keeper meanwhile (stopped them, left the `run` leaf) |
 | `memory_limit` | the cgroup's out-of-memory kill, or `MemoryError` from a case, from writing its result, or from the solution's top level (without the cgroup, the address-space rlimit makes allocations fail where the cgroup would kill) |
@@ -955,7 +957,7 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 | `cancelled` | the caller cancelled before the verdict was known |
 | `internal_error` | the judge's fault, never the user's: the sandbox failed (`run` returned `Err`); the installation is broken (the run exited with a code but 0 or died of a signal, and the empty harness, run afresh, fails too); fd 3 held something the harness does not write; a checker failed (`CheckError`); a case had no expected value |
 
-A case's verdict is one of the first five, or `internal_error`. The run's verdict is the process's
+A case's verdict is `accepted`, `wrong_answer`, `time_limit`, `memory_limit`, `runtime_error` or `internal_error`. The run's verdict is the process's
 own end when it stopped early (a limit, a crash: that outranks a wrong answer before it), else the
 first case that did not pass, else `accepted`. The case the process was on when it stopped is sent
 with that verdict and no time; the cases after it never ran and are not sent.
@@ -964,7 +966,9 @@ with that verdict and no time; the cases after it never ran and are not sent.
 
 `Event` serializes with an `event` tag, ready for SSE: `{"event":"started","total":3}`,
 `{"event":"case","index":0,"verdict":"accepted","time_ns":2140,"input":[[3,8,11,4],7],"expected":[0,3],"output":[0,3],"output_truncated":false,"message":null,"stdout":"","stderr":""}`,
-`{"event":"finished","verdict":"accepted","passed":3,"total":3,"runtime_ns":6420,"memory_bytes":131072,"cpu_time_ns":31000000,"wall_time_ns":44000000,"failed_case":null,"error":null,"syntax_error":null,"stdout":"","stderr":""}`.
+`{"event":"finished","verdict":"accepted","passed":3,"total":3,"runtime_ns":6420,"comparison":null,"not_compared":null,"memory_bytes":131072,"cpu_time_ns":31000000,"wall_time_ns":44000000,"failed_case":null,"error":null,"syntax_error":null,"stdout":"","stderr":""}`.
+A compared Submit also sends `{"event":"step","step":"reference"}`, then `solution` before its first
+case and `comparing` once every case has passed, as each begins.
 `input` is the whole JSON array of arguments and `expected` one JSON value, neither cut short, as
 `progress::record_submission` wants them. Under `in-place`, `output` is the argument after the call.
 What is sent on is cut, never what is judged: past `REPORTED_KEPT` (64 KiB) of JSON, `output` is a
@@ -1004,9 +1008,14 @@ and that feeding the same inputs again gives the same events.
 
 ### Metrics
 
-- **Per case**: `time_ns`, the method call alone (the harness's `perf_counter_ns`).
+- **Per case**: `time_ns`, the CPU time of the method call alone, so that other work on the machine
+  does not count. It is the thread's clock (`thread_time_ns`), which is exact. The process's clock
+  also counts the threads a solution starts, but under a CPU limit, which the sandbox sets, the
+  kernel moves it only at its timer's ticks (up to 10 ms), and many solutions take microseconds: it
+  is used only when it is more than 20 ms ahead of the thread's. Time asleep counts in neither; the
+  wall-clock limit bounds it.
 - **Runtime**: `Summary::runtime_ns`, the sum of the cases' call times; `None` when no case
-  returned. For an accepted Submit it is the median of three executions (step 7), so it need not be
+  returned. For a Submit in which every case passed it is the fastest of three executions (step 7), so it need not be
   the sum of the `time_ns` the `Case` events carried, which are the first execution's.
 - **Memory**: the cgroup's `memory.peak` for the run (sampled from `memory.current` before Linux
   5.19, see [Without memory.peak](#without-memorypeak)) less `Judge::baseline_memory()`, the peak of
@@ -1022,7 +1031,7 @@ and that feeding the same inputs again gives the same events.
 
 `Limits { cpu_time, wall_time, memory }` bound the whole process (Python's start-up, loading the
 solution, every case); `Limits::new(cpu, memory_mb)` sets the wall clock at twice the CPU time
-plus a second. The pipeline takes them as given; [Calibration](#calibration) works them out. The
+plus a second. [`comparison`](#comparison-with-the-reference) has those of a Run and of a Submit. The
 memory limit is never set below `MEMORY_FLOOR` (64 MiB): without the cgroup the sandbox caps the address space at twice the limit,
 and the harness's 64 MiB thread stack and the interpreter need about 128 MiB of it. `Limits::output`
 is `output_limit(cases)`: 1 MiB per case plus 8 MiB, from 16 to 256 MiB, room for each case's 64 KiB
@@ -1096,11 +1105,64 @@ during a 150 MiB answer ends the run in 0.1 s (76 s before).
 `scripts/test_starter_tools.py` parses every problem's `starter.py` and `reference.py` (`ast`, no
 code runs) and checks the class, the method and its parameters against `meta.toml`.
 
+## Comparison with the reference
+
+Interview problems are sized so that the wanted approach is quick and the naive one is not. A limit
+in seconds says little about which one a solution is: on a fast machine comparing every pair of
+10,000 values takes under two seconds, and it used to be accepted (#300). So a Submit
+(`Request::compare`) runs `reference.py` next to the solution and judges the solution by the ratio.
+`comparison.rs` has the rule and its numbers, and runs nothing; the pipeline measures.
+
+1. **The reference runs first**, on the same cases, for at most 60 s of CPU (`LONGEST_STOP`).
+2. **The solution runs**, and is stopped after 10 s of CPU (`STOP`), or ten times what the
+   reference's whole process took where that is more, up to 60 s. That is far past "too slow", so
+   that most slow solutions finish and can be told that they work. One that fails a case, or is
+   stopped, ends here.
+3. **The two are timed again**, in turns, each first in turn, for three executions of each, when one
+   of each took less than a second together (`SHORT`). Longer ones are timed once, or twice when
+   the ratio is within a factor of two of the problem's limit (`CLOSE`). The fastest of each counts.
+4. **The verdict.** Both measures leave out Python's start-up and the harness:
+
+| | Not accepted when | Because |
+|---|---|---|
+| CPU time | over `time_factor` (50) × the reference's, plus 200 ms (`TIME_SLACK`) | many references take microseconds, where a multiple alone says nothing |
+| Memory | over the reference's plus `extra_memory_mb` (100 MB) | a table where the reference keeps one row is hundreds of times its memory, and a few megabytes |
+
+An accepted solution over 10 × the reference's CPU time plus 10 ms (`TIP_FACTOR`, `TIP_SLACK`) has
+`faster_approach` set: there is probably one. `Summary::comparison` has the reference's measures, the
+ratio, the limits and the three findings. One the time limit stopped has it too, with `stopped` set
+and the ratio it had reached (`Comparison::stopped`): nothing says that it works. Without the cgroup
+no memory is measured, so only CPU time is compared.
+
+**Nothing carries over between the runs.** Each execution is a process of its own in a fresh box, so
+no Python cache does; what the machine's caches keep, taking turns shares out. Over ten runs in turns
+of one program against itself, the CPU times were within 7% on an idle machine and on a busy one,
+where the wall clock's differed by a factor of two.
+
+**A reference that fails** (a pack's fault) leaves the solution accepted, as nothing says that it
+costs too much: `Summary::not_compared` says why, and the server logs it.
+
+**Where the numbers come from.** Every approach that NeetCode's articles label for the NeetCode 150,
+516 of them, was submitted (i5-11400H, full sandbox). Of
+those that passed every case, the good ones were nearly all under 20×, with a logarithm more than the
+reference reaching 30×, and the naive ones that took over a second were mostly over 100×. Fifty is
+between, and the tip covers what is under it. A good solution that needs more memory than the reference says so in its problem's
+`meta.toml`: a recursion with a cache over every pair of two strings (Longest Common Subsequence needs
+355 MB) is a right answer in an interview.
+
+**A Run** is not compared. It has 5 s of CPU (`RUN_STOP`): its cases are small, and an endless loop is the
+usual reason to reach it.
+
+`comparison.rs` tests the rule on those measurements and as properties; `tests/comparison.rs` runs
+it: the reference against itself, a quadratic solution, memory, a stopped one, a broken reference, a
+cancel, and the steps.
+
 ## Calibration
 
-`morecode_judge::calibration` measures the machine and turns the measurements into time limits
-(D7). The judge measures and computes; `morecode_core::calibration` stores the data
-([`core.md`](core.md#calibration)). Nothing here knows SQLite.
+`morecode_judge::calibration` measures how fast the machine is. No verdict uses it since a Submit
+runs its reference beside it; it and the speed in Settings go with #301. The judge measures and
+computes; `morecode_core::calibration` stores the data ([`core.md`](core.md#calibration)). Nothing
+here knows SQLite.
 
 ### What it measures
 
@@ -1221,30 +1283,6 @@ fill a CPU, so on a single one nothing is left to count.
 Slow readings also happen on a machine that looks idle (#107: 0.51 and 0.70 against a usual 1.25 to
 1.30, with 0.1 to 0.3 CPUs of other work between steps). Keeping the fastest run is for those; the
 count is for load that lasts.
-
-### Time limits
-
-`time_limits(problem, reference, cases)`, or `calibration.limits(problem, cases)`, gives the
-`pipeline::Limits` of a run of `cases` cases. The CPU time is
-
-```
-min(10 s, overhead + max(time_factor × reference runtime, 100 ms × cases))
-```
-
-with `time_factor` from `meta.toml` (3 by default). The 100 ms per case (`CASE_FLOOR`) is shared by
-the run's cases, as the limit is the whole process's and not each call's: the starter problems'
-references take microseconds (Trapping Rain Water, with 100,000 heights, 20 ms), so their limits
-are the floor plus the overhead, about 0.5 to 1.6 s. The 10 s (`CEILING`) bounds the whole. With no
-reference time the CPU time is the ceiling, so an unmeasured problem is never failed unfairly.
-The wall clock and memory are as in `Limits::new`.
-
-### The reference ratio
-
-`calibration.ref_ratio(&request, &summary)` is what a submission records as `ref_ratio` ("1.2×"):
-`summary.fastest_runtime_ns` over the reference's `runtime_ns`: the fastest of three runs each, so
-that the reference itself is 1×. The `runtime_ns` a submission shows is the median of its three. It is `None`
-for a Run, a Submit that was not accepted, or one of only some of the cases. Where the reference
-takes microseconds, the ratio is coarse.
 
 ### When to calibrate again
 

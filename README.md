@@ -19,7 +19,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/accepted-dark.png">
-    <img src="docs/assets/accepted.png" alt="A problem in MoreCode: the statement on the left, a Python solution on the right, and under it the result, Accepted, with every case passed, the runtime against the reference solution, and a solve time of 14:02 that beats the last best of 18:08">
+    <img src="docs/assets/accepted.png" alt="A problem in MoreCode: the statement on the left, a Python solution on the right, and under it the result, Accepted, with every case correct, its CPU time and memory beside the reference solution's, and a solve time of 14:02 that beats the last best of 18:08">
   </picture>
 </p>
 
@@ -102,7 +102,7 @@ may use. The app says so when your machine cannot give it the full sandbox.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/failed-dark.png">
-    <img src="docs/assets/failed.png" alt="A submission judged Wrong answer, 8 of 10 cases passed: the first failing case is open with its input, the output 11 and the expected 7, and buttons for Diff and Keep as test case. The editor underlines an unused import">
+    <img src="docs/assets/failed.png" alt="A submission judged Wrong answer, 8 of 10 cases correct: the first failing case is open with its input, the output 11 and the expected 7, and buttons for Diff and Keep as test case. The editor underlines an unused import">
   </picture>
 </p>
 
@@ -143,13 +143,17 @@ The same pages open beside a problem, so you can read without leaving your code.
 ### Watch yourself get faster
 
 Start the timer, as a stopwatch or a countdown, and an Accepted submission records how long you took.
-Come back to the problem next week and compare. Every submission is kept with its code, its runtime
-and its memory, and your fastest is measured against the reference solution **on your machine**.
+Come back to the problem next week and compare. Every submission is kept with its code, its CPU time
+and its memory.
+
+Each one also runs next to the reference solution **on your machine**. A solution that gives every
+right answer but takes far more time or memory is not accepted: MoreCode says that it works, and what
+to look for instead, however fast your computer is.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/history-dark.png">
-    <img src="docs/assets/history.png" width="560" alt="The Submissions tab: four solve times going down from 31:40 to a best of 14:02, the list of submissions with verdict, cases, runtime, memory and date, and a bar comparing the best runtime with the reference solution">
+    <img src="docs/assets/history.png" width="560" alt="The Submissions tab: four solve times going down from 31:40 to a best of 14:02, the list of submissions with verdict, cases, CPU time, memory and date, and a bar comparing the best one with the reference solution">
   </picture>
 </p>
 

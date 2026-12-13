@@ -11,7 +11,7 @@
 //!   the case it was on is reported with that verdict and the cases after it never run.
 //! - **Submit** ([`Mode::Submit`]) stops at the first case that does not pass: the run is killed,
 //!   and that case, with its input, output and expected value, is the last one reported. An
-//!   accepted Submit is run twice more, and its summary reports the median of the three
+//!   accepted Submit is run twice more, and its summary reports the fastest of the three
 //!   ([`TIMED_RUNS`]). One that asks to be [compared](Request::compare) runs the reference
 //!   solution beside it, and a correct solution that costs far more is not accepted
 //!   ([`comparison`](crate::comparison)).
@@ -596,7 +596,7 @@ impl Judge {
     /// fastest execution's measures in `summary`, and judges them against `beside`, the reference's
     /// job and first execution. The reference is then run as often, in turns, so that whatever
     /// slows the machine meanwhile slows both; when one execution of each already takes
-    /// [`comparison::SHORT`], neither is run again. A repeat that fails, or is cancelled, is left
+    /// [`comparison::SHORT`], they are run again only for a close call. A repeat that fails, or is cancelled, is left
     /// out: every case is known to pass.
     fn settle(
         &self,
@@ -619,10 +619,12 @@ impl Judge {
             wall_time,
         }];
         let mut reference: Vec<Timing> = beside.iter().map(|beside| beside.first).collect();
-        let once = runs.iter().chain(&reference).map(|run| run.runtime_ns);
-        let again = beside.is_none()
-            || once.fold(0, u64::saturating_add) < comparison::SHORT.as_nanos() as u64;
-        for round in 1..if again { TIMED_RUNS } else { 1 } {
+        let executions = beside.map_or(TIMED_RUNS, |beside| {
+            let [solution, reference] = [runs[0].cost(), beside.first.cost()];
+            let together = solution.runtime_ns.saturating_add(reference.runtime_ns);
+            Comparison::new(beside.limits, solution, reference).runs(Duration::from_nanos(together))
+        });
+        for round in 1..executions {
             let mut both = [
                 (Some(job), &mut runs),
                 (beside.map(|beside| &beside.job), &mut reference),

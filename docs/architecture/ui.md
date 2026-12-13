@@ -226,12 +226,20 @@ beside its progress. Pressed before the server has answered with an id, it is se
 
 `Console.tsx` is folded away until a run, with two views:
 
-- **Result:** the verdict, the cases passed, runtime and memory ("< 0.1 MB" for what the judge
-  counts as next to nothing), an accepted Submit's `ref_ratio` ("1.2× the reference"), a syntax or load error, anything printed outside the cases, and a tab
+- **Result:** the verdict and the cases that were correct; a Run's runtime and memory ("< 0.1 MB" for
+  what the judge counts as next to nothing); a syntax or load error, anything printed outside the cases, and a tab
   for each case (the first failing one is open). A case (`CaseView.tsx`) shows its input, output,
   expected value, stdout, stderr and traceback; a wrong answer's message only where the two values
   do not explain it (a custom checker, or no expected value), as the CLI does. **Diff** compares the
   expected value with the output, one element to a line (`diff.ts`).
+  For a Submit judged next to the reference (`finished.comparison`), `Comparison.tsx` adds a card
+  with two rows, CPU time and memory, each with a bar for the solution and one for the reference, the
+  ratio or the difference, and the limit when it was not accepted. Above it, "Works, but too slow"
+  and its siblings say that the logic is right and what it costs too much of; an accepted one that
+  takes over ten times as long gets a tip; one the time limit stopped says how far it got, and never
+  that it works. Those open on their slowest case, marked with a clock, and have **Show a hint**,
+  which opens the first hint on the problem's side. While it runs, the `step` events say "Running
+  the reference…", "Running your solution: 12 of 48 cases done" and "Comparing the two…".
 - **Test cases** (`CasesEditor.tsx`): add, edit and delete the user's cases, one JSON value for each
   parameter. There is no route to change a case, so an edit adds the new one and deletes the old one:
   it moves to the end of the list.
@@ -254,7 +262,7 @@ shows the newest ten, the best even when it is older, and **Show all N**; with n
 how to get a time, and if the route fails the history still shows.
 
 `Submissions.tsx` reads `GET /api/submissions?slug=` each time the tab is shown and when a run ends:
-the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when, under a
+the newest 100 Runs and Submits, with verdict, cases, CPU time, memory and when, under a
 **Submissions** heading. Opening one (`GET /api/submissions/{id}`) shows a read-only line diff from
 its code to the draft as it is now, its error where no case ran, and its failing cases, which can be
 kept. Under the list, two bars compare the fastest accepted Submit with the reference solution on

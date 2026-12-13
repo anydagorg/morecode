@@ -12,7 +12,7 @@ use std::time::Duration;
 use serde::Serialize;
 
 use crate::pack;
-use crate::pipeline::{Limits, Verdict};
+use crate::pipeline::{Limits, TIMED_RUNS, Verdict};
 
 /// How many times the reference's CPU time a solution may take before it is too slow, unless the
 /// problem says otherwise (`time_factor` in `meta.toml`).
@@ -48,9 +48,13 @@ pub const LONGEST_STOP: Duration = Duration::from_secs(60);
 /// usual reason to reach it, and should not take long to say so.
 pub const RUN_STOP: Duration = Duration::from_secs(5);
 
-/// The two are timed again only while one execution of each takes less than this together: longer
-/// ones are steady enough, and the user waits for them.
+/// The two are timed [`TIMED_RUNS`] times while one execution of each takes less than this
+/// together: longer ones are steadier, and the user waits for them.
 pub const SHORT: Duration = Duration::from_secs(1);
+
+/// Longer ones are still timed twice when the first ratio is within this many times the problem's
+/// limit, on either side: one execution a busy machine slowed must not decide that.
+pub const CLOSE: f64 = 2.0;
 
 /// What one solution costs: the fastest of its executions, and its peak memory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -121,6 +125,19 @@ impl Comparison {
             faster_approach: false,
             stopped: true,
             ..Self::new(limits, solution, reference)
+        }
+    }
+
+    /// How often to time the two in all, judging by this comparison of one execution of each,
+    /// which took `together`.
+    pub(crate) fn runs(&self, together: Duration) -> usize {
+        let close = self.time_factor / CLOSE..=self.time_factor * CLOSE;
+        if together < SHORT {
+            TIMED_RUNS
+        } else if close.contains(&self.ratio) {
+            2
+        } else {
+            1
         }
     }
 
@@ -224,6 +241,22 @@ mod tests {
             assert_eq!(comparison.verdict(), verdict, "{name}: {comparison:?}");
             assert_eq!(comparison.faster_approach, tip, "{name}: {comparison:?}");
         }
+    }
+
+    #[test]
+    fn short_runs_and_close_calls_are_timed_again() {
+        let runs = |solution_ms: f64, reference_ms: f64| {
+            let together = Duration::from_secs_f64((solution_ms + reference_ms) / 1e3);
+            compare(cost(solution_ms, 0), cost(reference_ms, 0)).runs(together)
+        };
+        assert_eq!(runs(3.0, 2.0), 3);
+        assert_eq!(runs(980.0, 10.0), 3);
+        // 852×, and 11×: another execution would not change the verdict.
+        assert_eq!(runs(1700.0, 2.0), 1);
+        assert_eq!(runs(9600.0, 890.0), 1);
+        // 40× and 80×: it could.
+        assert_eq!(runs(4000.0, 100.0), 2);
+        assert_eq!(runs(8000.0, 100.0), 2);
     }
 
     #[test]

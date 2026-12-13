@@ -78,7 +78,9 @@ their answers into text. `--help` on any command lists its arguments.
   id, for `cancel`.
 - An accepted `submit` says how its runtime stands to the reference solution's and, when
   `--elapsed SECONDS` was given, how long the user took: `1.2× the reference · solved in 18:42`.
-  `history` shows the same ratio as `1.2× ref`. `submit --elapsed SECONDS` sends the workspace
+  One that works but costs too much is not accepted (exit code 2), and says what it used too much of,
+  the limit, and what kind of approach to look for; an accepted one far slower than the reference
+  says that there is probably a faster approach. `history` shows the same ratio as `1.2× ref`. `submit --elapsed SECONDS` sends the workspace
   timer's time, which the server keeps only when the submission is accepted.
 - `solve-times` lists each accepted submission's time, oldest first, with its submission id and how
   long ago it was; the best is marked `best`.
