@@ -76,7 +76,14 @@ function PanelPage({
  * The problem's column: the problem, then the wiki panel under it. The split keeps the code
  * column its full width, and the panel never replaces the problem.
  */
-export function ProblemColumn({ problem }: { problem: Problem }) {
+export function ProblemColumn({
+  problem,
+  hintAsked = 0,
+}: {
+  problem: Problem;
+  /** Rises each time the first hint is asked for. */
+  hintAsked?: number;
+}) {
   const api = useApi();
   const navigate = useNavigate();
   const [page, setPage] = useState<Page | null>(null);
@@ -180,7 +187,7 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
         ref={column}
         style={{ "--ws-wiki": percent } as CSSProperties}
       >
-        <LeftPane problem={problem} />
+        <LeftPane problem={problem} hintAsked={hintAsked} />
         {/* biome-ignore lint/a11y/useSemanticElements: an <hr> cannot be focused and dragged. */}
         <div
           className="mc-ws-wiki-resize"

@@ -581,12 +581,18 @@ impl Server {
     #[tool(
         description = "Submit a solution against every case of the problem and wait for the \
                        verdict; this is what marks it solved. It stops at the first case that \
-                       fails. `elapsed_seconds` is the workspace timer's elapsed time, kept only \
+                       fails. The problem's reference solution runs beside it, and a solution \
+                       that passes every case but costs far more is not accepted: its verdict is \
+                       `too_slow`, `too_much_memory` or `too_slow_and_too_much_memory`, so its \
+                       logic is right and it needs a better approach. `elapsed_seconds` is the workspace timer's elapsed time, kept only \
                        when the verdict is accepted. Answers the run's `id`, the failing cases in \
-                       `cases` (`index` from 0; empty when accepted) and the summary in `finished` \
-                       (`verdict`, `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: \
-                       an accepted one's runtime over the reference solution's, 1.2 being 1.2 \
-                       times as long). Long values are cut.",
+                       `cases` (`index` from 0; empty when every case passed) and the summary in \
+                       `finished` (`verdict`, `passed`, `total`, `runtime_ns`: CPU time, \
+                       `submission`, and `comparison` with the reference: `ratio`, its CPU time \
+                       over the reference's, 1.2 being 1.2 times as long; the limits \
+                       `time_factor` and `extra_memory_bytes`; `faster_approach`, true when an \
+                       accepted one could probably be much faster; and `stopped`, true when the \
+                       time limit ended it first). Long values are cut.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     async fn submit_solution(
@@ -620,8 +626,8 @@ impl Server {
 
     #[tool(
         description = "List past Runs and Submits, newest first, with their verdicts and, for \
-                       an accepted Submit, `ref_ratio`: its runtime over the reference \
-                       solution's. `get_submission` has the code and cases of one.",
+                       a Submit that passed every case, `ref_ratio`: its CPU time over the \
+                       reference solution's. `get_submission` has the code and cases of one.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_submissions(
@@ -639,9 +645,9 @@ impl Server {
     }
 
     #[tool(
-        description = "Read one past Run or Submit: its code, verdict, `ref_ratio` (an accepted \
-                       Submit's runtime over the reference solution's) and cases (`index` from \
-                       0). Long values are cut.",
+        description = "Read one past Run or Submit: its code, verdict, `ref_ratio` (the CPU \
+                       time of a Submit that passed every case over the reference solution's) and \
+                       cases (`index` from 0). Long values are cut.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_submission(

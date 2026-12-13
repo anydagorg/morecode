@@ -92,21 +92,6 @@ impl Home {
         }
     }
 
-    /// A copy of the starter pack in which `slug` has the longest time limit there is, whatever
-    /// its reference takes. For a test of something else: a limit calibrated on a busy machine
-    /// can end a correct run as `Time limit exceeded`.
-    fn with_roomy_time_limits(mut self, slug: &str) -> Self {
-        let packs = self.path().join("bundled");
-        let starter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/starter");
-        copy_dir(&starter, &packs.join("starter"));
-        let meta = packs.join("starter/problems").join(slug).join("meta.toml");
-        let mut text = std::fs::read_to_string(&meta).unwrap();
-        text.push_str("\n[limits]\ntime_factor = 1e9\n");
-        std::fs::write(meta, text).unwrap();
-        self.packs = packs;
-        self
-    }
-
     /// Adds the checkout's NeetCode roadmap, in a user pack with no problems of its own. Before
     /// the first command, which starts the server.
     fn with_the_neetcode_roadmap(self) -> Self {
@@ -391,7 +376,7 @@ fn run_submit_history_and_cases_are_one_loop() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new().with_roomy_time_limits("two-sum");
+    let home = Home::new();
     let wrong = home.file("wrong.py", FIRST_TWO);
     let right = home.file("right.py", TWO_SUM);
     contains(&home.ok(&["history"]), &["nothing run yet"]);
@@ -478,12 +463,25 @@ fn run_submit_history_and_cases_are_one_loop() {
 
     let accepted = home.output(&["submit", "two-sum", &right, "--elapsed", "1122"]);
     assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
-    // The run times the reference if the start-up calibration did not, so it is compared.
     contains(
         &stdout(&accepted),
         &["  Accepted  ", "× the reference · solved in 18:42"],
     );
     contains(&stderr(&accepted), &["✓ case 1"]);
+
+    // It works, but costs far more than the reference: not accepted.
+    let slow = home.file(
+        "slow.py",
+        &TWO_SUM.replacen("):\n", "):\n        sum(range(5_000_000))\n", 1),
+    );
+    contains(
+        &home.exits(2, &["submit", "two-sum", &slow]),
+        &[
+            "  Works, but too slow  ",
+            "Your logic is right",
+            "× the CPU time of the reference solution (limit 50×)",
+        ],
+    );
 
     let judged = home.json(&["submit", "two-sum", &right]);
     assert_eq!(judged["finished"]["verdict"], "accepted");
@@ -504,7 +502,7 @@ fn run_submit_history_and_cases_are_one_loop() {
     contains(
         &history,
         &[
-            "#6  two-sum  run     Accepted",
+            "#7  two-sum  run     Accepted",
             "#1  two-sum  run",
             "just now",
         ],
@@ -547,7 +545,7 @@ fn submit_takes_a_solve_time_and_solve_times_reads_it_oldest_first() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new().with_roomy_time_limits("two-sum");
+    let home = Home::new();
     let right = home.file("right.py", TWO_SUM);
     let wrong = home.file("wrong.py", FIRST_TWO);
     let times = |home: &Home| home.json(&["solve-times", "two-sum"]);

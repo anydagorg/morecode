@@ -1,5 +1,5 @@
 import { BookOpen, FileText, History, Lightbulb, Video } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
@@ -85,13 +85,17 @@ function Question({ problem }: { problem: Problem }) {
   );
 }
 
-function Hints({ hints, images }: Pick<Problem, "hints" | "images">) {
+function Hints({
+  hints,
+  images,
+  asked,
+}: Pick<Problem, "hints" | "images"> & { /** Opens the first one. */ asked: boolean }) {
   if (hints.length === 0) return <p>This problem has no hint.</p>;
   return (
     <>
       {hints.map((hint, i) => (
         // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
-        <details key={i} className="mc-ws-hint">
+        <details key={i} className="mc-ws-hint" open={asked && i === 0}>
           <summary>Hint {i + 1}</summary>
           <Markdown text={hint} images={images} />
         </details>
@@ -101,9 +105,16 @@ function Hints({ hints, images }: Pick<Problem, "hints" | "images">) {
 }
 
 /** The statement side. A panel that is not shown stays mounted, so its folds are kept. */
-export function LeftPane({ problem }: { problem: Problem }) {
+export function LeftPane({ problem, hintAsked }: { problem: Problem; hintAsked: number }) {
   const [tab, setTab] = useState<Tab>("question");
   const tabs = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (hintAsked === 0) return;
+    setTab("hints");
+    // Also brings it into view where the two sides are one column.
+    tabs.current?.querySelector<HTMLElement>("#mc-tab-hints")?.focus();
+  }, [hintAsked]);
 
   const move = (event: React.KeyboardEvent) => {
     const at = TABS.findIndex(({ id }) => id === tab);
@@ -150,7 +161,9 @@ export function LeftPane({ problem }: { problem: Problem }) {
           hidden={tab !== id}
         >
           {id === "question" && <Question problem={problem} />}
-          {id === "hints" && <Hints hints={problem.hints} images={problem.images} />}
+          {id === "hints" && (
+            <Hints hints={problem.hints} images={problem.images} asked={hintAsked > 0} />
+          )}
           {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
           {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
         </div>

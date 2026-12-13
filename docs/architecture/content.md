@@ -205,8 +205,9 @@ needed to solve the problem belongs on the page.
    reference typed, in `list[int]` style, and fill in the recipe.
    The reference is the answer the constraints are
    sized for (for Longest Increasing Subsequence, n ≤ 2500, the O(n²) DP), not necessarily the
-   fastest one: the time limit is a multiple of its time (D7), so a faster reference would fail the
-   classic answer.
+   fastest one: a Submit fails when it takes many times the reference's CPU time (D7), so a much
+   faster reference would fail the classic answer. Where a good solution needs over 100 MB more
+   than the reference, raise `extra_memory_mb` (and `memory_mb`, which stops any run).
 3. **Recipe.** `content/<pack>/<slug>.py` describes the inputs:
 
    | Name | Required | What |
@@ -331,8 +332,9 @@ params = [
 kind = "unordered"
 
 [limits]                                   # optional, every key has a default
-time_factor = 3.0                          # time limit = factor × the reference's time (D7)
-memory_mb = 256
+time_factor = 50.0                         # too slow past this many times the reference (D7)
+extra_memory_mb = 100                      # too much memory past the reference's plus this
+memory_mb = 256                            # a run that needs more is stopped
 ```
 
 Unknown keys are errors, so a typo cannot pass silently. That includes a key that belongs to another

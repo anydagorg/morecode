@@ -1,13 +1,14 @@
-import { Check, ChevronDown, CircleSlash, LoaderCircle, Square, X } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { Check, ChevronDown, CircleSlash, Clock, LoaderCircle, Square, X } from "lucide-react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
 import { formatTime } from "../../solveTimer";
 import { formatRuntime } from "../problems/ProblemTable";
 import { CasesEditor } from "./CasesEditor";
 import { CaseView, isCustom } from "./CaseView";
+import { Comparison, Explanation, HintButton, isCompared, isCostly } from "./Comparison";
 import { customCases } from "./customCases";
-import { formatMemory, formatRatio, VERDICTS, verdictClass } from "./format";
+import { formatMemory, VERDICTS, verdictClass } from "./format";
 import { busy, type CaseReport, type Finished, type RunSession, type RunState } from "./runs";
 
 type Problem = Schemas["ProblemDetail"];
@@ -17,21 +18,34 @@ export type ConsoleView = "result" | "cases";
 const KINDS = { run: "Run", submit: "Submit" } as const;
 const count = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
 
+/** What a run under way is doing. */
+function progress({ phase, position, step, cases, total }: RunState): string {
+  if (phase === "queued" && position !== undefined) {
+    return `Waiting in the queue, position ${position + 1}`;
+  }
+  if (phase !== "running") return "Starting…";
+  if (step === "reference") return "Running the reference…";
+  if (step === "comparing") return "Comparing the two…";
+  return `Running${step ? " your solution" : ""}: ${cases.length} of ${count(total ?? 0)} done`;
+}
+
 function Summary({ run }: { run: RunState }) {
   const { finished, kind } = run;
   if (finished) {
+    // Its card has the measures.
+    const compared = isCompared(finished);
     return (
       <>
         <strong className={verdictClass(finished.verdict)}>{VERDICTS[finished.verdict]}</strong>
         <span>
           {[
             KINDS[kind],
-            `${finished.passed} of ${count(finished.total)} passed`,
-            finished.runtime_ns !== null && formatRuntime(finished.runtime_ns),
-            finished.verdict !== "syntax_error" &&
+            `${finished.passed} of ${count(finished.total)} correct`,
+            !compared && finished.runtime_ns !== null && formatRuntime(finished.runtime_ns),
+            !compared &&
+              finished.verdict !== "syntax_error" &&
               finished.memory_bytes !== null &&
               formatMemory(finished.memory_bytes),
-            finished.ref_ratio !== null && `${formatRatio(finished.ref_ratio)} the reference`,
           ]
             .filter(Boolean)
             .join(" · ")}
@@ -40,15 +54,10 @@ function Summary({ run }: { run: RunState }) {
     );
   }
   if (run.phase === "lost" || run.phase === "refused") return null;
-  const waiting = run.phase === "queued" && run.position !== undefined;
   return (
     <>
       <LoaderCircle className="mc-spin" aria-hidden="true" />
-      <strong>
-        {waiting && `Waiting in the queue, position ${(run.position ?? 0) + 1}`}
-        {run.phase === "running" && `Running: ${run.cases.length} of ${count(run.total ?? 0)} done`}
-        {!waiting && run.phase !== "running" && "Starting…"}
-      </strong>
+      <strong>{progress(run)}</strong>
       <span>{KINDS[kind]}</span>
     </>
   );
@@ -95,7 +104,9 @@ function Notes({ run, finished }: { run: RunState; finished?: Finished }) {
           {syntax.text && `\n    ${syntax.text.trim()}`}
         </pre>
       )}
-      {!syntax && finished?.error && <pre className="mc-run-error">{finished.error}</pre>}
+      {!syntax && finished?.error && !isCompared(finished) && (
+        <pre className="mc-run-error">{finished.error}</pre>
+      )}
       {finished?.record_error && (
         <p className="mc-ws-error" role="alert">
           This run is not in the history: {finished.record_error}
@@ -120,15 +131,34 @@ function Notes({ run, finished }: { run: RunState; finished?: Finished }) {
 const caseName = (judged: CaseReport) =>
   `Case ${judged.index + 1}${isCustom(judged) ? " (yours)" : ""}`;
 
-/** A tab for each case that has been judged; the first that failed is shown until one is picked. */
+/**
+ * A tab for each case that has been judged. Until one is picked the first that failed is shown,
+ * or the slowest of a solution that works and costs too much.
+ */
 function Cases({ problem, run }: { problem: Problem; run: RunState }) {
   const [picked, setPicked] = useState<number>();
   const tabs = useRef<HTMLDivElement>(null);
   const { cases, finished } = run;
-  const shown =
-    cases.find(({ index }) => index === picked) ??
-    cases.find(({ verdict }) => verdict !== "accepted") ??
-    cases[0];
+  const failed = cases.find(({ verdict }) => verdict !== "accepted");
+  const slowest =
+    !failed && isCompared(finished) && isCostly(finished)
+      ? cases.reduce<CaseReport | undefined>(
+          (most, one) => ((one.time_ns ?? 0) > (most?.time_ns ?? -1) ? one : most),
+          undefined,
+        )
+      : undefined;
+  const shown = cases.find(({ index }) => index === picked) ?? failed ?? slowest ?? cases[0];
+
+  // Dozens of tabs scroll on their own: the one shown is brought into view, and nothing else moves.
+  const at = shown?.index;
+  useEffect(() => {
+    const list = tabs.current;
+    const tab = list?.querySelector<HTMLElement>(`[data-case="${at}"]`);
+    if (!list || !tab) return;
+    const [outer, inner] = [list.getBoundingClientRect(), tab.getBoundingClientRect()];
+    if (inner.top < outer.top) list.scrollTop += inner.top - outer.top;
+    else if (inner.bottom > outer.bottom) list.scrollTop += inner.bottom - outer.bottom;
+  }, [at]);
   if (!shown) return null;
 
   const move = (event: React.KeyboardEvent) => {
@@ -152,7 +182,14 @@ function Cases({ problem, run }: { problem: Problem; run: RunState }) {
       <div className="mc-case-tabs" role="tablist" aria-label="Cases" ref={tabs} onKeyDown={move}>
         {cases.map((judged) => {
           const passed = judged.verdict === "accepted";
-          const Icon = passed ? Check : judged.verdict === "cancelled" ? CircleSlash : X;
+          const slow = judged === slowest;
+          const Icon = slow
+            ? Clock
+            : passed
+              ? Check
+              : judged.verdict === "cancelled"
+                ? CircleSlash
+                : X;
           return (
             <button
               key={judged.index}
@@ -160,8 +197,8 @@ function Cases({ problem, run }: { problem: Problem; run: RunState }) {
               role="tab"
               id={`mc-case-tab-${judged.index}`}
               data-case={judged.index}
-              className={verdictClass(judged.verdict)}
-              aria-label={`${caseName(judged)}: ${VERDICTS[judged.verdict]}`}
+              className={slow ? "mc-verdict-stopped" : verdictClass(judged.verdict)}
+              aria-label={`${caseName(judged)}: ${VERDICTS[judged.verdict]}${slow ? ", the slowest" : ""}`}
               aria-selected={judged === shown}
               aria-controls="mc-case-panel"
               tabIndex={judged === shown ? 0 : -1}
@@ -178,6 +215,7 @@ function Cases({ problem, run }: { problem: Problem; run: RunState }) {
           key={shown.index}
           problem={problem}
           judged={shown}
+          slowest={shown === slowest}
           submission={finished?.submission ?? null}
           recorded={finished !== undefined}
         />
@@ -191,11 +229,13 @@ function Result({
   session,
   run,
   onRetry,
+  onHint,
 }: {
   problem: Problem;
   session: RunSession;
   run: RunState | null;
   onRetry: () => void;
+  onHint: () => void;
 }) {
   if (!run) {
     return <p className="mc-ws-empty">Run tries the examples and your test cases.</p>;
@@ -214,6 +254,13 @@ function Result({
         )}
       </div>
       <SolveTime run={run} />
+      {isCompared(run.finished) && (
+        <>
+          <Explanation of={run.finished} />
+          <Comparison of={run.finished} />
+          {isCostly(run.finished) && problem.hints.length > 0 && <HintButton onHint={onHint} />}
+        </>
+      )}
       {run.error && (
         <p className="mc-ws-error" role="alert">
           {run.phase === "lost" && "Lost touch with this run: "}
@@ -243,6 +290,7 @@ export function Console({
   view,
   onView,
   onRetry,
+  onHint,
 }: {
   problem: Problem;
   session: RunSession;
@@ -250,6 +298,8 @@ export function Console({
   view: ConsoleView | null;
   onView: (view: ConsoleView | null) => void;
   onRetry: () => void;
+  /** Shows the problem's first hint. */
+  onHint: () => void;
 }) {
   const api = useApi();
   const store = customCases(api, problem.slug);
@@ -297,7 +347,7 @@ export function Console({
       </div>
       {/* Kept mounted, so that the case picked and a half-typed case are still there. */}
       <div className="mc-console-body" hidden={view !== "result"}>
-        <Result problem={problem} session={session} run={run} onRetry={onRetry} />
+        <Result problem={problem} session={session} run={run} onRetry={onRetry} onHint={onHint} />
       </div>
       <div className="mc-console-body" hidden={view !== "cases"}>
         <CasesEditor problem={problem} />

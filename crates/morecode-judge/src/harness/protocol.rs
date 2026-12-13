@@ -15,7 +15,7 @@ pub struct CaseResult {
     /// What the call did.
     #[serde(flatten)]
     pub outcome: Outcome,
-    /// How long the method call took, in nanoseconds (`time.perf_counter_ns`); decoding the
+    /// The CPU time the method call took, in nanoseconds, its own threads included; decoding the
     /// arguments, creating the instance and encoding the result are not counted.
     pub time_ns: u64,
     /// What the case printed to `sys.stdout`, at most 64 KiB of UTF-8.

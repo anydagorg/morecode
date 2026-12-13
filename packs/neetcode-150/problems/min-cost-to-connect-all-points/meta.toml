@@ -9,3 +9,7 @@ returns = "int"
 params = [
   { name = "points", type = "list[list[int]]" },
 ]
+
+[limits]
+# Prim's over a full adjacency list is a good solution, and keeps far more than the reference.
+extra_memory_mb = 200

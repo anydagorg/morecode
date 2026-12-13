@@ -242,7 +242,7 @@ async function finished(verdict) {
     async () => (await consoleRegion().getAttribute("aria-busy")) === "false",
   );
   const summary = await shown.locator("xpath=following-sibling::span[1]").textContent();
-  assert.match(summary, / of \d+ cases? passed/);
+  assert.match(summary, / of \d+ cases? correct/);
   return summary.split(" · ");
 }
 
@@ -410,7 +410,7 @@ try {
     await editor().press("Control+Enter");
     await showResult();
     const summary = await finished("Wrong answer");
-    assert.equal(summary[1], `${examples + 1} of ${examples + 2} cases passed`);
+    assert.equal(summary[1], `${examples + 1} of ${examples + 2} cases correct`);
     // The kept case is in this Run, and passes.
     const kept = caseTab(`Case ${examples + 1} (yours): Accepted`);
     await kept.click();
@@ -428,11 +428,17 @@ try {
     await showResult();
     const summary = await finished("Accepted");
     console.log(`  ${summary.join(" · ")}`);
-    const [kind, cases, runtime, memory] = summary;
+    const [kind, cases] = summary;
     assert.equal(kind, "Submit");
-    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases passed`);
-    assert.match(runtime, /^\d+(\.\d+)? (µs|ms|s)$/);
-    assert.match(memory, /^(< 0\.1|\d+(\.\d+)?) MB$/);
+    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases correct`);
+    // The card under the verdict has both, next to the reference solution's.
+    const card = consoleRegion().getByRole("figure", {
+      name: "Your solution against the reference solution",
+    });
+    const compared = await card.textContent();
+    console.log(`  ${compared}`);
+    assert.match(compared, /^CPU time[\d.]+× the referenceYours\d+(\.\d+)? (µs|ms|s)Reference/);
+    assert.match(compared, /Memory.*Yours(< 0\.1|\d+(\.\d+)?) MBReference/);
     // The draft reaches the server before the app is closed.
     await page
       .getByRole("status")
@@ -627,7 +633,7 @@ try {
     // 409 if its time limit ended it first.
     assert([204, 409].includes(cancelled.status), JSON.stringify(cancelled));
     const [kind, cases] = await finished("Accepted");
-    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases passed`);
+    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases correct`);
   });
 
   await step("Nothing left the machine, and closing the app stops its server", async () => {

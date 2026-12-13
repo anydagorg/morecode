@@ -34,8 +34,11 @@ fn capitalised(word: &str) -> String {
 pub fn verdict(code: &str) -> &str {
     match code {
         "accepted" => "Accepted",
+        "too_slow" => "Works, but too slow",
+        "too_much_memory" => "Works, but uses too much memory",
+        "too_slow_and_too_much_memory" => "Works, but too slow and uses too much memory",
         "wrong_answer" => "Wrong answer",
-        "time_limit" => "Time limit exceeded",
+        "time_limit" => "Too slow to finish",
         "memory_limit" => "Memory limit exceeded",
         "runtime_error" => "Runtime error",
         "syntax_error" => "Syntax error",
@@ -59,10 +62,12 @@ fn runtime(ns: u64) -> String {
     }
 }
 
-/// A runtime over the reference solution's: `1.2×`. A second decimal keeps a tiny one from
+/// A runtime over the reference solution's: `1.2×`, `852×`. A second decimal keeps a tiny one from
 /// reading as nothing.
 fn times(ratio: f64) -> String {
-    if ratio < 0.095 {
+    if ratio >= 9.95 {
+        format!("{ratio:.0}×")
+    } else if ratio < 0.095 {
         format!("{ratio:.2}×")
     } else {
         format!("{ratio:.1}×")
@@ -195,6 +200,67 @@ pub fn case_progress(case: &Value) -> String {
     shown
 }
 
+/// What a correct solution costs too much of, or that a faster approach is likely; what the one
+/// the time limit stopped had reached. `None` when there is nothing to say.
+fn cost(finished: &Value) -> Option<String> {
+    let compared = &finished["comparison"];
+    let ratio = times(compared["ratio"].as_f64()?);
+    if compared["stopped"] == true {
+        let reference = compared["reference_runtime_ns"].as_u64().map(runtime)?;
+        return (compared["too_slow"] == true).then(|| {
+            format!(
+                "  Stopped at {ratio} the CPU time of the reference solution, which finishes every \
+                 case in {reference}."
+            )
+        });
+    }
+    let mut over = Vec::new();
+    let mut less = Vec::new();
+    if compared["too_slow"] == true {
+        let limit = times(compared["time_factor"].as_f64()?);
+        over.push(format!(
+            "takes {ratio} the CPU time of the reference solution (limit {limit})"
+        ));
+        less.push("does less work");
+    }
+    if compared["too_much_memory"] == true {
+        let more = finished["memory_bytes"]
+            .as_u64()?
+            .saturating_sub(compared["reference_memory_bytes"].as_u64()?);
+        let limit = compared["extra_memory_bytes"].as_u64()?;
+        over.push(format!(
+            "uses {} more memory than the reference solution (limit {})",
+            megabytes(more),
+            megabytes(limit)
+        ));
+        less.push("keeps less at once");
+    }
+    if !over.is_empty() {
+        return Some(format!(
+            "  Your logic is right: every case gave the correct answer. It is not accepted because \
+             it {}.\n  Look for an approach that {}.",
+            over.join(" and "),
+            less.join(" and ")
+        ));
+    }
+    (compared["faster_approach"] == true).then(|| {
+        format!(
+            "  There is probably a faster approach: this one takes {ratio} the CPU time of the \
+             reference solution."
+        )
+    })
+}
+
+/// What a Submit is doing, as it goes on to it.
+pub fn step(step: &str) -> Option<&'static str> {
+    match step {
+        "reference" => Some("  running the reference solution"),
+        "solution" => Some("  running your solution"),
+        "comparing" => Some("  comparing the two"),
+        _ => None,
+    }
+}
+
 /// The end of a Run or a Submit. `spent` is the time the user took to solve it, in seconds.
 pub fn result(slug: &str, problem: &Value, judged: &Judged, spent: Option<u64>) -> String {
     let finished = &judged.finished;
@@ -210,13 +276,18 @@ pub fn result(slug: &str, problem: &Value, judged: &Judged, spent: Option<u64>) 
     if let Some(bytes) = finished["memory_bytes"].as_u64() {
         let _ = write!(shown, "   {}", megabytes(bytes));
     }
+    // One that is not accepted says it below, with what it means.
     let compared = finished["ref_ratio"]
         .as_f64()
+        .filter(|_| finished["verdict"] == "accepted")
         .map(|ratio| format!("{} the reference", times(ratio)));
     let solved = spent.map(|seconds| format!("solved in {}", clock(seconds)));
     let after: Vec<String> = compared.into_iter().chain(solved).collect();
     if !after.is_empty() {
         let _ = write!(shown, "\n  {}", after.join(" · "));
+    }
+    if let Some(cost) = cost(finished) {
+        let _ = write!(shown, "\n{cost}");
     }
     let syntax = &finished["syntax_error"];
     if !syntax.is_null() {
@@ -997,6 +1068,85 @@ mod tests {
         assert_eq!(
             result("longest-substring", &substring(), &judged, Some(1122)),
             "  Accepted  11/11 cases   41 ms   14.2 MB\n  solved in 18:42"
+        );
+    }
+
+    /// A Submit whose comparison with the reference differs from a plain one in `with`.
+    fn compared(verdict: &str, with: Value) -> Judged {
+        let mut comparison = json!({
+            "reference_runtime_ns": 1_990_000, "reference_memory_bytes": 1 << 20, "ratio": 1.2,
+            "time_factor": 50.0, "extra_memory_bytes": 100 << 20, "too_slow": false,
+            "too_much_memory": false, "faster_approach": false, "stopped": false,
+        });
+        for (name, value) in with.as_object().unwrap() {
+            comparison[name] = value.clone();
+        }
+        Judged {
+            queued: json!({"id": 1}),
+            cases: Vec::new(),
+            finished: json!({"verdict": verdict, "passed": 48, "total": 48,
+                             "runtime_ns": 1_690_000_000, "memory_bytes": 184 << 20,
+                             "ref_ratio": comparison["ratio"], "comparison": comparison}),
+        }
+    }
+
+    #[test]
+    fn a_solution_that_works_but_costs_too_much_says_so_and_what_to_look_for() {
+        let shown = |verdict, with| {
+            result(
+                "longest-substring",
+                &substring(),
+                &compared(verdict, with),
+                None,
+            )
+        };
+        assert_eq!(
+            shown("too_slow", json!({"ratio": 851.6, "too_slow": true})),
+            "  Works, but too slow  48/48 cases   1.7 s   184.0 MB\n  \
+             Your logic is right: every case gave the correct answer. It is not accepted because \
+             it takes 852× the CPU time of the reference solution (limit 50×).\n  \
+             Look for an approach that does less work."
+        );
+        let memory = shown("too_much_memory", json!({"too_much_memory": true}));
+        assert!(
+            memory.starts_with("  Works, but uses too much memory  48/48 cases")
+                && memory.contains(
+                    "because it uses 183.0 MB more memory than the reference solution (limit \
+                     100.0 MB)."
+                )
+                && memory.ends_with("Look for an approach that keeps less at once."),
+            "{memory}"
+        );
+        let both = shown(
+            "too_slow_and_too_much_memory",
+            json!({"ratio": 164.0, "too_slow": true, "too_much_memory": true}),
+        );
+        assert!(
+            both.contains("takes 164× the CPU time")
+                && both.contains(" and uses 183.0 MB more")
+                && both.ends_with("that does less work and keeps less at once."),
+            "{both}"
+        );
+        let tip = shown("accepted", json!({"ratio": 12.9, "faster_approach": true}));
+        assert!(
+            tip.ends_with(
+                "\n  13× the reference\n  There is probably a faster approach: this one takes 13× \
+                 the CPU time of the reference solution."
+            ),
+            "{tip}"
+        );
+        let stopped = shown(
+            "time_limit",
+            json!({"ratio": 5025.0, "too_slow": true, "stopped": true}),
+        );
+        assert!(
+            stopped.starts_with("  Too slow to finish  ")
+                && !stopped.contains("right")
+                && stopped.ends_with(
+                    "Stopped at 5025× the CPU time of the reference solution, which finishes \
+                     every case in 2.0 ms."
+                ),
+            "{stopped}"
         );
     }
 

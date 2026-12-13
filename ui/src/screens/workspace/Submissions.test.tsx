@@ -185,6 +185,7 @@ test("a new accepted submission with a time appears without a reload", async () 
     cpu_time_ns: null,
     wall_time_ns: null,
     ref_ratio: 1.25,
+    comparison: null,
     failed_case: null,
     error: null,
     syntax_error: null,

@@ -66,7 +66,15 @@ function Lists({ slug, title }: { slug: string; title: string }) {
 }
 
 /** The workspace's header, the editor under it and the console under that. */
-export function CodePane({ problem, code }: { problem: Problem; code: string }) {
+export function CodePane({
+  problem,
+  code,
+  onHint,
+}: {
+  problem: Problem;
+  code: string;
+  onHint: () => void;
+}) {
   const api = useApi();
   const timer = useSolveTimer();
   const editor = useRef<EditorHandle>(null);
@@ -273,6 +281,7 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
         view={view}
         onView={setView}
         onRetry={() => start(run?.kind ?? "run")}
+        onHint={onHint}
       />
     </section>
   );

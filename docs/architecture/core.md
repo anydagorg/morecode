@@ -309,7 +309,7 @@ compete for the same two CPUs while the others idle.
 - `max_workers` = cores.
 - `max_memory_mb` = memory − 2048 (`SYSTEM_RESERVE_MB`), at least 1024 (`MIN_MAX_MEMORY_MB`),
   but never more than the memory itself. A container limited to 2 GB gets 1024; to 4 GB, 2048.
-- `min_memory_mb` = 256 (`MIN_MEMORY_BUDGET_MB`), or `max_memory_mb` if lower.
+- `min_memory_mb` = 512 (`MIN_MEMORY_BUDGET_MB`), or `max_memory_mb` if lower.
 
 ### Limits: `workers` and `memory_budget_mb`
 

@@ -51,8 +51,8 @@ fn other(busy_cpus: f64, cpus: f64, own_cpus: f64) -> OtherWork {
 
 #[test]
 fn the_limit_is_the_factor_times_the_reference_between_the_floor_and_the_ceiling() {
-    let problem = problem();
-    assert_eq!(problem.meta.limits.time_factor, 3.0);
+    let mut problem = problem();
+    problem.meta.limits.time_factor = 3.0;
     let cpu = |runtime_ms, overhead_ms, cases| {
         time_limits(&problem, Some(&reference(runtime_ms, overhead_ms)), cases).cpu_time
     };
@@ -115,17 +115,18 @@ fn the_ratio_is_of_an_accepted_submit_of_the_whole_problem() {
         mode: Mode::Submit,
         cases: &cases,
         limits: calibration.limits(&problem, cases.len()),
+        compare: false,
     };
     let summary = Summary {
         verdict: Verdict::Accepted,
         passed: 3,
         total: 3,
-        // The median of three executions, and the fastest, which is what the reference's is.
-        runtime_ns: Some(13_000_000),
-        fastest_runtime_ns: Some(12_000_000),
+        runtime_ns: Some(12_000_000),
         memory_bytes: None,
         cpu_time_ns: None,
         wall_time_ns: None,
+        comparison: None,
+        not_compared: None,
         failed_case: None,
         error: None,
         syntax_error: None,

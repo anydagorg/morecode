@@ -151,8 +151,9 @@ MORECODE_UPDATE_OPENAPI=1 cargo test -p morecode-api --test openapi
 `POST /api/runs` (Run: the examples, then the user's cases) and `POST /api/submissions` (Submit:
 every case of the pack) answer 202 with `{id, total, skipped}`. The run is a
 [scheduler](core.md#the-scheduler) job needing the problem's `memory_mb` (at least the judge's 64 MiB
-floor); more than the whole budget is 422 `run_too_big`. Its time limit is the
-[calibrated](#calibration) one. It is pinned to the scheduler's cores only where a cpuset set them
+floor); more than the whole budget is 422 `run_too_big`. A Submit also runs the
+reference solution and is judged against it ([judge.md](judge.md#comparison-with-the-reference)).
+It is pinned to the scheduler's cores only where a cpuset set them
 aside (`Machine::pins_runs`).
 
 ### Events
@@ -165,8 +166,9 @@ document):
 |---|---|
 | `queued` | `position` (0 is next). Sent while it waits, and may be sent once even for a run that starts at once. |
 | `started` | `total` |
+| `step` | `step`: what a Submit goes on to, `reference` (the reference solution runs), `solution` (its cases follow) or `comparing` (every case passed) |
 | `case` | the judge's [case report](judge.md#events), with `name` (`pack:3`, `custom:7`) |
-| `finished` | the judge's summary, with `submission` (its id in the history, or `null`), `record_error` and `ref_ratio` ([below](#what-is-recorded), or `null`) |
+| `finished` | the judge's summary, with `submission` (its id in the history, or `null`), `record_error`, `comparison` with the reference (`null` for a Run, and for a Submit that failed a case) and `ref_ratio` ([below](#what-is-recorded), or `null`) |
 
 **The stream ends after exactly one `finished`**, whatever happened: a run cancelled while queued
 has verdict `cancelled`, and one MoreCode failed to run has `internal_error`. Reading a stream gives
@@ -181,8 +183,8 @@ may follow one run. The server keeps finished runs' events for the last 64 runs 
 A finished run is written with `progress::record_submission` before `finished` is sent, so a client
 that reads `submission` can use it at once. A **cancelled** run is not recorded, nor is one that
 never reached the judge. Input and expected value are kept whole, so a failing case can be kept.
-An accepted Submit also records `ref_ratio`, its fastest runtime over the reference solution's, which
-its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give. A Submit that
+A Submit that passed every case also records `ref_ratio`, its CPU time over the reference solution's
+(`comparison.ratio`), accepted or not, which its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give. A Submit that
 carried `elapsed_seconds` records it too, as `solve_time_seconds`, but only when the verdict is
 Accepted; a Submit with another verdict, and every Run, drops it.
 
@@ -213,13 +215,6 @@ there is, it ends `busy`, saves nothing and forgets no reference time. A busy on
   is one step, `timed` is 0 and `failed` is empty. Each reader gets the
   state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
   the calibration.
-
-**A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
-time (its first run since the last calibration, or since it or the machine changed) is timed first,
-inside the run's own job, and the time is kept for the next run. Such a timing may share the machine
-with other runs or other programs. When they kept it busy the time is kept, as a limit that is too
-generous is better than the ceiling, but marked so, and the problem's next run times it again
-([judge.md](judge.md#on-a-busy-machine)). A reference that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
 
 ## The store, and not blocking
 

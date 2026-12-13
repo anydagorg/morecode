@@ -314,7 +314,7 @@ fn a_memory_budget_above_the_machine_is_refused() {
         error,
         LimitsError::MemoryBudget {
             value: 15 * 1024,
-            min: 256,
+            min: 512,
             max: 14 * 1024
         }
     );

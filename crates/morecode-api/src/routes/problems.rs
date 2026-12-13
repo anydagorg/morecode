@@ -258,9 +258,12 @@ impl From<pack::Checker> for Checker {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct ProblemLimits {
-    /// The time limit as a multiple of the reference solution's time.
+    /// A correct Submit that takes more times the reference's CPU time than this is too slow.
     time_factor: f64,
+    /// The most memory a run may use.
     memory_mb: u32,
+    /// A correct Submit that uses this much more memory than the reference uses too much.
+    extra_memory_mb: u32,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -348,6 +351,7 @@ impl From<Detail> for ProblemDetail {
             limits: ProblemLimits {
                 time_factor: of.limits.time_factor,
                 memory_mb: of.limits.memory_mb,
+                extra_memory_mb: of.limits.extra_memory_mb,
             },
             video: of.video,
             statement: of.statement,

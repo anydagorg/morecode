@@ -524,13 +524,17 @@ pub const DEFAULT_TOLERANCE: f64 = 1e-5;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Limits {
-    /// The time limit as a multiple of the reference solution's time on this machine (D7).
-    /// Defaults to `3.0`.
+    /// How many times the reference solution's CPU time a solution may take before it is too slow
+    /// (D7). Defaults to [`TIME_FACTOR`](crate::comparison::TIME_FACTOR).
     #[serde(default = "default_time_factor")]
     pub time_factor: f64,
     /// The memory limit in MiB. Defaults to `256`.
     #[serde(default = "default_memory_mb")]
     pub memory_mb: u32,
+    /// How much more memory than the reference solution a solution may use, in MiB, before it is
+    /// too much. Defaults to [`EXTRA_MEMORY_MB`](crate::comparison::EXTRA_MEMORY_MB).
+    #[serde(default = "default_extra_memory_mb")]
+    pub extra_memory_mb: u32,
 }
 
 impl Default for Limits {
@@ -538,16 +542,21 @@ impl Default for Limits {
         Limits {
             time_factor: default_time_factor(),
             memory_mb: default_memory_mb(),
+            extra_memory_mb: default_extra_memory_mb(),
         }
     }
 }
 
 fn default_time_factor() -> f64 {
-    3.0
+    crate::comparison::TIME_FACTOR
 }
 
 fn default_memory_mb() -> u32 {
     256
+}
+
+fn default_extra_memory_mb() -> u32 {
+    crate::comparison::EXTRA_MEMORY_MB
 }
 
 const PYTHON_KEYWORDS: &[&str] = &[

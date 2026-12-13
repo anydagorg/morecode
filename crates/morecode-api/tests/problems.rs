@@ -354,7 +354,7 @@ async fn the_machine_says_what_it_has_and_how_runs_are_isolated() {
     assert_eq!(machine["cores"], 2);
     assert_eq!(machine["memory_mb"], 8192);
     assert_eq!(machine["max_memory_budget_mb"], 6144);
-    assert_eq!(machine["min_memory_budget_mb"], 256);
+    assert_eq!(machine["min_memory_budget_mb"], 512);
     assert_eq!(
         machine["load"],
         json!({"used_workers": 0, "reserved_mb": 0, "queued": 0, "running": 0})

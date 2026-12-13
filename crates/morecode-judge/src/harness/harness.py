@@ -50,11 +50,37 @@ TRACEBACK_FRAMES = 50
 # The lowest descriptor the result pipe is moved to, away from the well-known 3.
 RESULT_FD_MIN = 512
 
-_perf_counter_ns = time.perf_counter_ns
+_thread_time_ns = time.thread_time_ns
+_process_time_ns = time.process_time_ns
 _dumps = json.dumps
 # Bound now, so a solution that replaces `os.getpid` or `os._exit` cannot change who writes.
 _getpid = os.getpid
 _exit = os._exit
+
+
+# --- Timing --------------------------------------------------------------------------------------
+
+# How far the process's CPU clock may run ahead of the thread's and still be only its coarseness.
+CLOCK_TICKS_NS = 20_000_000
+
+
+class Stopwatch:
+    """The CPU time since it was made: not the clock on the wall, so that other work on the machine
+    does not count.
+
+    The thread's clock is exact. The process's also counts the threads a solution starts, but under
+    a CPU limit, which the sandbox sets, the kernel moves it only at its timer's ticks (1 to 10 ms),
+    and many solutions take microseconds. So it is believed only well past the thread's.
+    """
+
+    def __init__(self):
+        self.process = _process_time_ns()
+        self.thread = _thread_time_ns()
+
+    def elapsed_ns(self):
+        thread = _thread_time_ns() - self.thread
+        process = _process_time_ns() - self.process
+        return process if process - thread > CLOCK_TICKS_NS else thread
 
 
 # --- The result channel ------------------------------------------------------------------------
@@ -938,11 +964,11 @@ def run_case(index, cls, raw_args, solution_path):
         args = decode_args(raw_args)
         instance = cls()
         method = getattr(instance, SPEC["method"])
-        start = _perf_counter_ns()
+        watch = Stopwatch()
         try:
             returned = method(*args)
         finally:
-            elapsed = _perf_counter_ns() - start
+            elapsed = watch.elapsed_ns()
             # A forked process ends as the method returns or raises, before encoding anything,
             # with the status its parent would see from a plain Python process.
             only_the_harness(exit_code(sys.exception()))
@@ -1026,11 +1052,11 @@ class Calls:
         self.at = None
 
     def call(self, fn, *args):
-        start = _perf_counter_ns()
+        watch = Stopwatch()
         try:
             return fn(*args)
         finally:
-            self.ns += _perf_counter_ns() - start
+            self.ns += watch.elapsed_ns()
             # A forked process ends as the call returns or raises, before encoding anything.
             only_the_harness(exit_code(sys.exception()))
 

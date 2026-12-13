@@ -88,7 +88,7 @@ try {
     await page.getByRole("button", { name: "Run", exact: true }).click();
     const result = page.getByRole("region", { name: "Console" });
     await result.locator("strong", { hasText: /^Accepted$/ }).waitFor({ timeout: 60_000 });
-    assert.match(await result.textContent(), /Run · (\d+) of \1 cases passed/);
+    assert.match(await result.textContent(), /Run · (\d+) of \1 cases correct/);
     assert.deepEqual(offsite, []);
   });
   console.log("\nStep 10 passed.");

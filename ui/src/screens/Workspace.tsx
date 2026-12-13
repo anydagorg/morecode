@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Navigate, useParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -25,6 +25,8 @@ export function Workspace() {
 function ProblemWorkspace({ slug }: { slug: string }) {
   const api = useApi();
   const timer = useSolveTimer();
+  /** How often a result asked for a hint, which the problem's side then shows. */
+  const [hintAsked, setHintAsked] = useState(0);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const saver = draftSaver(api, slug);
@@ -56,8 +58,8 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const { problem, code } = result.data;
   return (
     <Split
-      left={<ProblemColumn problem={problem} />}
-      right={<CodePane problem={problem} code={code} />}
+      left={<ProblemColumn problem={problem} hintAsked={hintAsked} />}
+      right={<CodePane problem={problem} code={code} onHint={() => setHintAsked((n) => n + 1)} />}
     />
   );
 }
