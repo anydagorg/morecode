@@ -191,8 +191,8 @@ Nothing is locked: every topic can be opened.
 `screens/workspace/`. It loads the problem and its draft together
 (`GET /api/problems/{slug}`, `/api/drafts/{slug}`); a failure is an error state with Try again.
 
-- **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
-  move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
+- **Layout.** The problem on the left, over the wiki when it is open, and the code on the right, over
+  the console, with [a handle on each boundary](#the-panes). Below 760 px they stack and the screen
   scrolls.
 - **The wiki beside it** (`WikiPanel.tsx`): under the problem, in the problem's own column, a
   **Wiki** panel with the page ([the Wiki screen's](#wiki) page view), its own **Open in Wiki** and
@@ -202,9 +202,8 @@ Nothing is locked: every topic can be opened.
   has taken Escape. Opening moves the focus to its heading and closing gives it back; the page and
   its scroll position stay while the problem is open. A `wiki:` link inside it stays in it, at its
   section when it names one; **Open in Wiki** opens `#/wiki/<slug>`, and a modified click on such a
-  link is the browser's, so the full page opens as it does anywhere. Its divider is dragged or moved with Up and Down (4 % a step): 58 % by default, 20 to 82 %, kept in
-  `localStorage` as the split's is. Below 760 px it stays under the problem and above the code, capped
-  at 420 px, and scrolls rather than pushing the code away.
+  link is the browser's, so the full page opens as it does anywhere. Below 760 px it stays under the
+  problem and above the code, capped at 420 px, and scrolls rather than pushing the code away.
 - **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
   [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept. The
   Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing: the main one
@@ -229,6 +228,37 @@ Nothing is locked: every topic can be opened.
 - **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
   (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
   from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
+
+### The panes
+
+`ResizeHandle.tsx` is the one handle, a 9 px band with a grip, for the three boundaries:
+
+| Boundary | Sizes | Default | `localStorage` |
+|---|---|---|---|
+| The problem and the code | the problem's column | 44 %: at 1280 px the header is on one row | `morecode.workspace.split` |
+| The problem and the wiki | the wiki, when it is open | 58 % | `morecode.workspace.wiki` |
+| The editor and the console | the console, when it is open | 50 % | `morecode.workspace.console` |
+
+It is dragged, or moved with the arrows (2 % a press, 10 % with Shift), Home and End; a double click
+goes back to the default. It is a `separator` that can be focused, and its value is the pane's share in
+percent, with how far it can go now. Dragging selects no text and leaves the focus where it was.
+
+**The smallest sizes are the panes' `min-width` and `min-height` in the stylesheet**, in pixels that
+grow with the [text](#text-sizes), and the handle reads them from there:
+
+| Pane | 100 % text | 150 % text |
+|---|---|---|
+| The code, wide: its header stays within two rows | 380 px | 490 px |
+| The problem, wide: its tabs stay within two rows | 240 px | 305 px |
+| The editor, high, over its status line | 100 px | 100 px |
+| The problem, the wiki and the console, high | 120 px | 180 px |
+
+Where both widths do not fit (under 805 px at 150 %), the code keeps its own. What is saved is the size
+that was picked: a smaller window limits what is shown, and a larger one brings it back.
+
+In one column only the wiki has a handle, as the rest is as high as what is in it.
+`desktop/e2e/resize.mjs` holds all this in Chrome ([desktop.md](desktop.md#the-end-to-end-test)). A
+control added to a pane's bar can need a larger smallest size: that test says so.
 
 ### Editor keys
 

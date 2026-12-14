@@ -12,6 +12,7 @@ import { Console, type ConsoleView } from "./Console";
 import { customCases } from "./customCases";
 import { toDiagnostics } from "./diagnostics";
 import { draftSaver } from "./drafts";
+import { ResizeHandle } from "./ResizeHandle";
 import { busy, type RunKind, runSession, type Solve } from "./runs";
 import { Timer, TimerNotice } from "./Timer";
 
@@ -65,7 +66,7 @@ function Lists({ slug, title }: { slug: string; title: string }) {
   );
 }
 
-/** The workspace's header, the editor under it and the console under that. */
+/** The workspace's header, the editor under it and the console under that, with its handle. */
 export function CodePane({
   problem,
   code,
@@ -275,6 +276,14 @@ export function CodePane({
         </p>
       )}
       <CodeEditor ref={editor} initialCode={code} onChange={onChange} lint={lint} />
+      <ResizeHandle
+        pane="below"
+        label="Resize the console"
+        variable="--ws-console"
+        initial={50}
+        storageKey="morecode.workspace.console"
+        hidden={view === null}
+      />
       <Console
         problem={problem}
         session={session}

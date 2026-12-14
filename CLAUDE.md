@@ -67,9 +67,10 @@ the scripts. Others are added by the issues that create them and listed here as 
   look at every picture; needs ImageMagick and Chrome.
 - `scripts/e2e.sh`: the wave 1 script of `docs/plan.md` end to end, offline: builds the UI, a release
   binary and the shell, then drives the app (steps 1 to 9, with the CLI and an MCP client) and a
-  browser (step 10), then resizes every screen in both, as the window itself must never scroll. CI's
-  `e2e` job; `--no-build` tests what is built, and `--appimage <file>` runs steps 1 to 9 on a built
-  AppImage, as a release does (`docs/architecture/desktop.md`).
+  browser (step 10), then resizes every screen in both, as the window itself must never scroll, and
+  drags the handles between a problem's panes. CI's `e2e` job; `--no-build` tests what is built, and
+  `--appimage <file>` runs steps 1 to 9 on a built AppImage, as a release does
+  (`docs/architecture/desktop.md`).
 - `npm run package --prefix desktop`: build the AppImage and the .deb into `desktop/out/`;
   `desktop/scripts/package-smoke.sh` tries them on a clean Ubuntu 24.04 container, offline.
 - `desktop/scripts/apparmor-smoke.sh <deb>`: the .deb on this machine itself (not a container), with

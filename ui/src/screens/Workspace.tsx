@@ -7,7 +7,7 @@ import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { CodePane } from "./workspace/CodePane";
 import { draftSaver } from "./workspace/drafts";
-import { Split } from "./workspace/Split";
+import { ResizeHandle } from "./workspace/ResizeHandle";
 import { ProblemColumn } from "./workspace/WikiPanel";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
@@ -57,9 +57,17 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   if (result.status === "loading") return <Loading />;
   const { problem, code } = result.data;
   return (
-    <Split
-      left={<ProblemColumn problem={problem} hintAsked={hintAsked} />}
-      right={<CodePane problem={problem} code={code} onHint={() => setHintAsked((n) => n + 1)} />}
-    />
+    <div className="mc-ws">
+      <ProblemColumn problem={problem} hintAsked={hintAsked} />
+      <ResizeHandle
+        pane="left"
+        label="Resize the problem"
+        variable="--ws-split"
+        // At 1280 px the header is then on one row, with the timer running.
+        initial={44}
+        storageKey="morecode.workspace.split"
+      />
+      <CodePane problem={problem} code={code} onHint={() => setHintAsked((n) => n + 1)} />
+    </div>
   );
 }

@@ -1,13 +1,5 @@
 import { BookOpen, ExternalLink, X } from "lucide-react";
-import {
-  type CSSProperties,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { Api, Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
@@ -15,26 +7,9 @@ import { wikiPath } from "../wiki/links";
 import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { type WikiOpener, WikiOpenProvider } from "../wiki/WikiLink";
 import { LeftPane } from "./LeftPane";
+import { ResizeHandle } from "./ResizeHandle";
 
 type Problem = Schemas["ProblemDetail"];
-
-/** The panel's height, as the split's width is kept. */
-const KEY = "morecode.workspace.wiki";
-const DEFAULT = 58;
-const MIN = 20;
-const MAX = 82;
-const STEP = 4;
-
-const clamp = (percent: number) => Math.min(MAX, Math.max(MIN, percent));
-
-function saved(): number {
-  try {
-    const percent = Number(localStorage.getItem(KEY));
-    return percent ? clamp(percent) : DEFAULT;
-  } catch {
-    return DEFAULT;
-  }
-}
 
 interface Page {
   slug: string;
@@ -88,8 +63,6 @@ export function ProblemColumn({
   const navigate = useNavigate();
   const [page, setPage] = useState<Page | null>(null);
   const [showing, setShowing] = useState(false);
-  const [percent, setPercent] = useState(saved);
-  const column = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   /** Where the panel was left, so that closing and opening it again keeps the reader's place. */
@@ -170,58 +143,18 @@ export function ProblemColumn({
     return () => window.removeEventListener("keydown", onKey, true);
   }, [close]);
 
-  const resize = (next: number) => {
-    const value = clamp(next);
-    setPercent(value);
-    try {
-      localStorage.setItem(KEY, String(value));
-    } catch {
-      // The next visit starts from the default.
-    }
-  };
-
   return (
     <WikiOpenProvider open={open}>
-      <div
-        className={showing ? "mc-ws-column mc-ws-column-wiki" : "mc-ws-column"}
-        ref={column}
-        style={{ "--ws-wiki": percent } as CSSProperties}
-      >
+      <div className={showing ? "mc-ws-column mc-ws-column-wiki" : "mc-ws-column"}>
         <LeftPane problem={problem} hintAsked={hintAsked} />
-        {/* biome-ignore lint/a11y/useSemanticElements: an <hr> cannot be focused and dragged. */}
-        <div
-          className="mc-ws-wiki-resize"
-          role="separator"
-          aria-label="Resize the wiki"
-          aria-orientation="horizontal"
-          aria-valuemin={MIN}
-          aria-valuemax={MAX}
-          aria-valuenow={Math.round(percent)}
+        <ResizeHandle
+          pane="below"
+          label="Resize the wiki"
+          variable="--ws-wiki"
+          initial={58}
+          storageKey="morecode.workspace.wiki"
           hidden={!showing}
-          tabIndex={0}
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-            const { top = 0, height = 0 } = column.current?.getBoundingClientRect() ?? {};
-            if (height > 0) resize(((top + height - event.clientY) / height) * 100);
-          }}
-          onKeyDown={(event) => {
-            const next =
-              event.key === "ArrowUp"
-                ? percent + STEP
-                : event.key === "ArrowDown"
-                  ? percent - STEP
-                  : undefined;
-            if (next === undefined) return;
-            event.preventDefault();
-            resize(next);
-          }}
-        >
-          <span className="mc-ws-wiki-grip" aria-hidden="true" />
-        </div>
+        />
         <section
           className="mc-ws-wiki"
           aria-labelledby="mc-ws-wiki-title"

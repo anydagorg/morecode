@@ -1,5 +1,5 @@
 import { EditorView } from "@codemirror/view";
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, expect, test, vi } from "vitest";
 import { App } from "../App";
@@ -87,7 +87,7 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   // Resizing moves nothing else either.
   const separator = screen.getByRole("separator", { name: "Resize the wiki" });
   await act(async () => fireEvent.keyDown(separator, { key: "ArrowUp" }));
-  expect(separator.getAttribute("aria-valuenow")).toBe("62");
+  expect(separator.getAttribute("aria-valuenow")).toBe("60");
 
   await key("Escape");
   expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
@@ -210,62 +210,6 @@ test("Alt+W opens the problem's first page, then the last one read beside it, an
   await go("/problems/longest-substring");
   await altW();
   await pageTitle("Two pointers");
-});
-
-test("resizes with the arrows and the pointer, and keeps the size", async () => {
-  await open();
-  await altW();
-  await pageTitle("Sliding window");
-  const separator = () => screen.getByRole("separator", { name: "Resize the wiki" });
-  expect(separator().getAttribute("aria-orientation")).toBe("horizontal");
-  expect(separator().getAttribute("aria-valuenow")).toBe("58");
-
-  await act(async () => fireEvent.keyDown(separator(), { key: "ArrowUp" }));
-  await act(async () => fireEvent.keyDown(separator(), { key: "ArrowUp" }));
-  expect(separator().getAttribute("aria-valuenow")).toBe("66");
-  await act(async () => fireEvent.keyDown(separator(), { key: "ArrowDown" }));
-  expect(separator().getAttribute("aria-valuenow")).toBe("62");
-
-  // The pointer moves the divider: a fifth of 500 px up from the bottom is 60 %.
-  const rect = Element.prototype.getBoundingClientRect;
-  vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-    if (this.classList.contains("mc-ws-column")) {
-      return {
-        top: 0,
-        bottom: 500,
-        left: 0,
-        right: 1000,
-        width: 1000,
-        height: 500,
-        x: 0,
-        y: 0,
-        toJSON: () => ({}),
-      } as DOMRect;
-    }
-    return rect.call(this);
-  });
-  let captured: number | undefined;
-  const divider = separator() as HTMLElement;
-  divider.setPointerCapture = (id: number) => {
-    captured = id;
-  };
-  divider.hasPointerCapture = (id: number) => captured === id;
-  await act(async () => fireEvent.pointerDown(divider, { pointerId: 3, clientY: 400 }));
-  await act(async () => fireEvent.pointerMove(divider, { pointerId: 3, clientY: 200 }));
-  expect(separator().getAttribute("aria-valuenow")).toBe("60");
-  await act(async () => fireEvent.pointerMove(divider, { pointerId: 3, clientY: 500 }));
-  expect(separator().getAttribute("aria-valuenow")).toBe("20");
-  await act(async () => fireEvent.pointerMove(divider, { pointerId: 3, clientY: -50 }));
-  expect(separator().getAttribute("aria-valuenow")).toBe("82");
-  await act(async () => fireEvent.pointerMove(divider, { pointerId: 3, clientY: 200 }));
-  expect(localStorage.getItem("morecode.workspace.wiki")).toBe("60");
-
-  // A new visit keeps it, as the split's width is kept.
-  cleanup();
-  await open();
-  await altW();
-  await pageTitle("Sliding window");
-  expect(separator().getAttribute("aria-valuenow")).toBe("60");
 });
 
 test("the topic's previous and next pages stay in the panel", async () => {
