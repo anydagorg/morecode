@@ -48,6 +48,14 @@ def last_up_to(nums: list[int], limit: int) -> int:
     return first_true(0, len(nums), lambda i: nums[i] > limit) - 1
 ```
 
+The list of the animation, where 6 comes three times:
+
+```python example
+nums = [1, 3, 3, 5, 6, 6, 6, 9]
+find(nums, 6)  # 4: the first of the three
+last_up_to(nums, 6)  # 6: the last of them
+```
+
 The last yes is always the place before the first no. So one loop answers both questions, and there
 is only one to get right. In Python, [`bisect`](wiki:python-for-interviews#heapq-and-bisect) has it
 built in: `bisect_left` is the first place that is at least `x`, `bisect_right` the first that is

@@ -50,6 +50,12 @@ def best_order(row: list[int]) -> int:
     return best(0, len(walls) - 1)
 ```
 
+The four balloons of the drawings:
+
+```python example
+best_order([2, 3, 5, 1])  # 50: burst 3, 2, 1, then 5
+```
+
 For another problem, change what `last` means and what it is worth. For a stick to cut, it is the
 **first** cut, and it costs the length of the piece: after it, the two parts are apart for good.
 

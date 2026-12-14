@@ -58,6 +58,17 @@ class UnionFind:
         return True
 ```
 
+The six edges of the animation, with 0 for `a`, 1 for `b` and so on:
+
+```python example
+edges = [(0, 1), (2, 3), (1, 2), (0, 3), (4, 5), (2, 5)]
+groups = UnionFind(6)
+[groups.join(a, b) for a, b in edges]
+# [True, True, True, False, True, True]
+
+groups.groups  # 1: everything is connected
+```
+
 A graph is a **tree** when it is one group without a loop: no `join` gives `False`, and one group is
 left at the end.
 

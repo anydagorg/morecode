@@ -56,6 +56,13 @@ def all_balanced(n: int) -> list[str]:
     return found
 ```
 
+The text of the animation, and the same without the pair that crosses:
+
+```python example
+closers("{()[(])}")  # None
+closers("{()[]}")  # {1: 2, 3: 4, 0: 5}: the outer pair closes last
+```
+
 `all_balanced` never builds a wrong text and throws it away. Each bracket it adds keeps the text
 correct so far, so every path ends in an answer. Trying choices like this is
 [backtracking](wiki:backtracking).

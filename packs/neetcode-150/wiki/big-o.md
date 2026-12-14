@@ -6,6 +6,35 @@ order = 1
 
 What the everyday Python operations cost, for lists of `n` items. Averages for `dict` and `set`.
 
+## What the letters mean
+
+Count the steps, then see what becomes of them when `n` is ten times as large.
+
+```python example
+def loop_in_a_loop(n: int) -> int:
+    """O(n²): every item with every item."""
+    steps = 0
+    for i in range(n):
+        for j in range(n):
+            steps += 1
+    return steps
+
+
+def halving(n: int) -> int:
+    """O(log n): half of what is left goes away at each step."""
+    steps = 0
+    while n > 1:
+        n //= 2
+        steps += 1
+    return steps
+
+
+loop_in_a_loop(100), halving(100)  # (10000, 6)
+loop_in_a_loop(1000), halving(1000)  # (1000000, 9)
+```
+
+The first takes a hundred times as many steps, the second only three more.
+
 ## Reading the constraints
 
 The size of the input hints at the cost the problem expects. Python manages around ten million

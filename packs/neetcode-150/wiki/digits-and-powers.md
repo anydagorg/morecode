@@ -13,6 +13,23 @@ an exponent of a billion takes only 30 rounds.
 Squaring doubles the exponent. So the powers 1, 2, 4, 8 and so on cost one multiplication each.
 Every exponent is a sum of some of them, and the remainder by 2 says which.
 
+## The example in code
+
+```python example
+def power(base: int, exponent: int) -> int:
+    """`base` to the power `exponent`, which is not negative."""
+    square, result = base, 1
+    while exponent:
+        if exponent % 2:  # this power is part of the sum
+            result *= square
+        square *= square  # the exponent doubles
+        exponent //= 2
+    return result
+
+
+power(3, 11)  # 177147: 3 × 9 × 6561
+```
+
 ## Use it when
 
 - The digits of a number are added, turned around or compared.
@@ -48,6 +65,12 @@ def multiply(a: str, b: str) -> str:
 `multiply` first adds up every column, then carries once:
 
 ![47 times 36 on paper, each product in its column](visuals/where-products-land.json)
+
+The numbers of the drawing:
+
+```python example
+multiply("47", "36")  # "1692"
+```
 
 To add 1 to a list of digits, go from the last one: a 9 becomes 0 and the next one is raised, any
 other digit is raised and you are done. If you run off the front, put a 1 there.

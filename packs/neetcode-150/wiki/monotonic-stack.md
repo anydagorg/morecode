@@ -14,6 +14,24 @@ What waits never rises: a larger item would have settled the smaller ones below 
 means just that, always going one way. So as soon as the top is not smaller than the new item,
 nothing below it is either, and you can stop looking.
 
+## The example in code
+
+```python example
+def days_until_warmer(temps: list[int]) -> list[int]:
+    """For each day, how many days later it is warmer, or 0."""
+    days = [0] * len(temps)
+    waiting = []  # the days without a warmer one so far
+    for i, x in enumerate(temps):
+        while waiting and temps[waiting[-1]] < x:
+            day = waiting.pop()
+            days[day] = i - day
+        waiting.append(i)
+    return days
+
+
+days_until_warmer([22, 19, 15, 20, 17, 25, 24])  # [5, 2, 1, 2, 1, 0, 0]
+```
+
 ## Use it when
 
 - For every item you need the **next** larger or smaller one, or the one before.
@@ -49,6 +67,12 @@ def lower_around(nums: list[int]) -> tuple[list[int], list[int]]:
 def largest_rectangle(heights: list[int]) -> int:
     before, after = lower_around(heights)
     return max(h * (b - a - 1) for h, a, b in zip(heights, before, after))
+```
+
+The bars of the drawing:
+
+```python example
+largest_rectangle([1, 5, 4, 7, 6, 2])  # 16: four bars, 4 tall
 ```
 
 With `>=`, the first of two equal bars stops at the second and comes out too narrow. The last of

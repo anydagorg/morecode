@@ -19,6 +19,26 @@ The right one to move is the one that is **finished**. When the sum is too large
 with the smallest number left, the best it could hope for. Nothing can save it, so it goes. `left`
 may still find a partner, so it has to stay.
 
+## The example in code
+
+```python example
+def pair_with_sum(nums: list[int], target: int) -> tuple | None:
+    """The places of two numbers of a sorted list with this sum."""
+    left, right = 0, len(nums) - 1
+    while left < right:
+        total = nums[left] + nums[right]
+        if total == target:
+            return left, right
+        if total < target:
+            left += 1  # too small even with the largest one left
+        else:
+            right -= 1  # too large even with the smallest one left
+    return None
+
+
+pair_with_sum([1, 3, 4, 6, 8, 11], 10)  # (2, 3): 4 + 6
+```
+
 ## Use it when
 
 - The list is sorted, and you look for a pair with a given sum, or one close to it.

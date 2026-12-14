@@ -32,6 +32,19 @@ A list is the stack. `stack.append(x)` puts on, `stack.pop()` takes off, `stack[
 top. All three are O(1). Ask `if stack` before you look: an empty one has no top. And look at what
 is left at the end, as those items were never settled.
 
+These are the brackets of the drawing:
+
+```python example
+waiting = []
+for sign in "([]{":
+    if sign in "([{":
+        waiting.append(sign)  # waits until it is closed
+    else:
+        waiting.pop()  # closes the one that came last
+
+waiting  # ["(", "{"]: still open
+```
+
 When the one that came **first** must go first, you need a
 [deque](wiki:python-for-interviews#collections).
 

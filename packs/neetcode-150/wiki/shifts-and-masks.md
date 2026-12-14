@@ -13,6 +13,21 @@ number that says which bits to keep. With the two you can get at any bit.
 Here the mask is `x - 1`. It is made so that everything above the lowest 1 is the same as in `x`,
 and from there on everything is the opposite. So `&` keeps the first part and clears the second.
 
+## The example in code
+
+```python example
+def count_ones(x: int) -> int:
+    """How many ones `x` has in bits; `x` is not negative."""
+    count = 0
+    while x:
+        x &= x - 1  # clears the lowest 1
+        count += 1
+    return count
+
+
+count_ones(44)  # 3: 32 + 8 + 4
+```
+
 ## Use it when
 
 - The question is about single bits: how many, in what order, is this one set?

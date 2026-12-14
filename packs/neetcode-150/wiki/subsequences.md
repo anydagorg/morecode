@@ -17,6 +17,22 @@ there**: it goes on from the best earlier run it fits behind, or it starts a new
 "Ends there" is what makes it work. To know whether 5 can join a run, you only need the run's last
 number, not all of it.
 
+## The example in code
+
+```python example
+def longest_run(nums: list[int]) -> int:
+    """How many numbers the longest rising run has."""
+    best = []  # best[i]: the longest run that ends at nums[i]
+    for x in nums:
+        # the runs that x fits behind
+        before = [b for y, b in zip(nums, best) if y < x]
+        best.append(1 + max(before, default=0))
+    return max(best)
+
+
+longest_run([3, 8, 4, 1, 5, 2])  # 3: the run 3, 4, 5
+```
+
 ## Use it when
 
 - You pick items in their order, with gaps allowed, and neighbours in the pick must follow a rule.

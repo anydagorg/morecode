@@ -51,6 +51,20 @@ def cheapest(start, neighbours, join=add) -> dict:
     return best
 ```
 
+With the roads of the animation, each written down for both of its ends:
+
+```python example
+roads = {
+    "a": [("b", 2), ("c", 3)],
+    "b": [("a", 2), ("c", 2), ("d", 7)],
+    "c": [("a", 3), ("b", 2), ("d", 4), ("e", 6)],
+    "d": [("b", 7), ("c", 4), ("e", 1)],
+    "e": [("c", 6), ("d", 1)],
+}
+
+cheapest("a", roads.get)  # {"a": 0, "b": 2, "c": 3, "d": 7, "e": 8}
+```
+
 With `join=max`, a way costs as much as its largest step. Going on can still never make it cheaper,
 so the reason above holds.
 

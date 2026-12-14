@@ -16,6 +16,29 @@ would still be connected.
 
 The result has n − 1 edges for n nodes and no loop. It is called a *minimum spanning tree*.
 
+## The example in code
+
+```python example
+def connect(edges: list[tuple]) -> int:
+    """The lowest total that connects all. An edge is (cost, a, b)."""
+    group = {}  # for each node, the set of those it is connected to
+    total = 0
+    for cost, a, b in sorted(edges):  # the cheapest first
+        one, other = group.get(a, {a}), group.get(b, {b})
+        if b in one:
+            continue  # connected already
+        total += cost
+        joined = one | other
+        for node in joined:
+            group[node] = joined
+    return total
+
+
+edges = [(2, "a", "b"), (3, "a", "c"), (2, "b", "c"), (7, "b", "d")]
+edges += [(4, "c", "d"), (6, "c", "e"), (1, "d", "e")]
+connect(edges)  # 9: 1 + 2 + 2 + 4
+```
+
 ## Use it when
 
 - Everything has to be **connected**, and the total of the costs should be as low as possible: cables,
@@ -27,7 +50,7 @@ animation, `a`-`c` is left out, though it is the cheapest way from `a` to `c`.
 
 ## Two ways to do it
 
-The animation is *Kruskal's* algorithm. It suits a list of edges, with
+The example is *Kruskal's* algorithm. It suits a list of edges, with
 [union-find](wiki:union-find) for the groups. *Prim's* grows a single group from one node and always
 adds the nearest node outside it. It suits problems where any two nodes can be joined, as there is no
 list of edges to make or to sort.

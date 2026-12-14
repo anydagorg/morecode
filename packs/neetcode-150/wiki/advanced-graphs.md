@@ -30,6 +30,26 @@ means depends on the question.
 If every step costs the same, a plain queue is simpler and faster: see
 [Fewest steps](wiki:fewest-steps).
 
+## In the code
+
+A graph with costs is a dictionary from an edge to its cost. These are the three answers of the
+drawing:
+
+```python example
+from itertools import pairwise
+
+costs = {"ab": 2, "ac": 3, "bc": 2, "bd": 7, "cd": 4, "ce": 6, "de": 1}
+
+
+def cost_of(route: str) -> int:
+    return sum(costs[a + b] for a, b in pairwise(route))
+
+
+cost_of("acde")  # 8: the cheapest from a to e
+cost_of("ace")  # 9: the cheapest with one stop at most
+sum(costs[edge] for edge in ["de", "ab", "bc", "cd"])  # 9: joins all
+```
+
 ## Use every ticket once
 
 Walk on until you are stuck. That node is the end of the trip, so write it down. Then step back to
@@ -47,6 +67,15 @@ def every_edge_once(tickets: dict[str, list[str]], start: str) -> list[str]:
             trip.append(path.pop())  # stuck: last of what is left
     return trip[::-1]
 ```
+
+Two tickets from `a` and one back:
+
+```python example
+tickets = {"a": ["b", "c"], "b": ["a"]}
+every_edge_once(tickets, "a")  # ["a", "b", "a", "c"]
+```
+
+It went to `c` first and got stuck there, so `c` is the end of the trip.
 
 It works when such a trip exists, which the problem promises. Simply taking the first ticket each
 time can get stuck too early, with tickets left over.

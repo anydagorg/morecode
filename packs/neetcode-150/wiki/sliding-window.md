@@ -32,6 +32,24 @@ Checking every stretch by itself looks at the same items again and again, O(n²)
 only moves forward: each item comes in once and goes out at most once. That makes **O(n) time**, as
 long as each update is cheap.
 
+Here no number is negative, and the rule is that the sum is at most `limit`:
+
+```python example
+def longest_within(nums: list[int], limit: int) -> int:
+    """The most neighbours with a sum of at most `limit`."""
+    left = total = best = 0
+    for right, x in enumerate(nums):
+        total += x  # comes in
+        while total > limit:
+            total -= nums[left]  # goes out
+            left += 1
+        best = max(best, right - left + 1)
+    return best
+
+
+longest_within([1, 2, 1, 2, 3, 4, 1, 1], 6)  # 4: 1 + 2 + 1 + 2
+```
+
 ## When it does not work
 
 The longest and shortest kind needs a rule with a direction: adding an item only ever pushes the

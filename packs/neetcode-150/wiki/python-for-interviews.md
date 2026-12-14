@@ -9,12 +9,12 @@ The parts of the standard library and the idioms that save the most code. Costs 
 
 ## collections
 
-```python
+```python example
 from collections import Counter, defaultdict, deque
 
 counts = Counter("banana")        # {"a": 3, "n": 2, "b": 1}
 counts.most_common(2)             # [("a", 3), ("n", 2)]
-counts["z"]                       # 0, not a KeyError
+counts["z"]                       # 0: not a KeyError
 same_letters = Counter("listen") == Counter("silent")
 
 graph = defaultdict(list)         # a missing key starts as []
@@ -22,12 +22,12 @@ graph["a"].append("b")
 
 queue = deque([1, 2, 3])
 queue.appendleft(0)
-queue.popleft()                   # O(1), unlike list.pop(0)
+queue.popleft()                   # 0: O(1), unlike list.pop(0)
 ```
 
 ## heapq and bisect
 
-```python
+```python example
 import heapq
 from bisect import bisect_left, bisect_right
 

@@ -16,6 +16,30 @@ something that one pointer alone could not know.
 
 ![Finding where a loop begins, with one pointer twice as fast as the other](visuals/find-the-loop.json)
 
+## The example in code
+
+```python example
+def loop_start(head):
+    """The node where the loop begins, or None if there is no loop."""
+    slow = fast = head
+    while fast and fast.next:
+        slow, fast = slow.next, fast.next.next
+        if slow is fast:  # they can only meet in a loop
+            slow = head
+            while slow is not fast:  # now both take one step
+                slow, fast = slow.next, fast.next
+            return slow
+    return None
+
+
+nodes = [ListNode(x) for x in range(1, 8)]
+for node, after in zip(nodes, nodes[1:]):
+    node.next = after
+nodes[6].next = nodes[2]  # 7 leads back to 3
+
+loop_start(nodes[0]).val  # 3
+```
+
 ## Use it when
 
 - **A loop?** One goes twice as fast. If the list ends, it gets to the end. If not, it comes round

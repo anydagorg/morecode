@@ -53,6 +53,24 @@ class WindowMax:
         return self.waiting[0]
 ```
 
+For the blocks of the animation, one value comes in at each step, and one goes out:
+
+```python example
+def largest_of_each(nums: list[int], k: int) -> list[int]:
+    """The largest value of every block of `k`."""
+    window, found = WindowMax(), []
+    for i, x in enumerate(nums):
+        window.push(x)
+        if i >= k:
+            window.pop(nums[i - k])
+        if i >= k - 1:  # the first block is complete
+            found.append(window.largest())
+    return found
+
+
+largest_of_each([6, 2, 4, 3, 5, 1], 3)  # [6, 4, 5, 5]
+```
+
 For the smallest value, turn `<` into `>`.
 
 ## Cost

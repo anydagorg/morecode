@@ -21,6 +21,20 @@ Solve it for the two children, then combine. Each node waits until its children 
 Trust the calls. When you write the function, take for granted that it is right for the two smaller
 trees, and only write how to combine their answers.
 
+## The example in code
+
+```python example
+def height(node) -> int:
+    """How many nodes there are on the longest way down."""
+    if not node:
+        return 0
+    return 1 + max(height(node.left), height(node.right))
+
+
+root = TreeNode(3, TreeNode(9), TreeNode(20, TreeNode(15), TreeNode(7)))
+height(root)  # 3
+```
+
 ## Up or down?
 
 Decide which way the information travels before you write the function.

@@ -12,6 +12,21 @@ one that goes out. The items between them stay, so there is no need to look at t
 
 Negative numbers do no harm here. The width never depends on the sum, so there is nothing to decide.
 
+## The example in code
+
+```python example
+def best_block(nums: list[int], k: int) -> int:
+    """The largest sum of `k` neighbours."""
+    total = best = sum(nums[:k])  # the first block
+    for right in range(k, len(nums)):
+        total += nums[right] - nums[right - k]  # one in, one out
+        best = max(best, total)
+    return best
+
+
+best_block([4, -1, 2, 6, -3, 5, 1], 3)  # 8: 6 - 3 + 5
+```
+
 ## Use it when
 
 - The width is given: "every `k` days", "all blocks of `k`".

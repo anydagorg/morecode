@@ -56,6 +56,12 @@ def triples(nums: list[int], target: int) -> list[list[int]]:
     return found
 ```
 
+The numbers of the animation:
+
+```python example
+triples([2, -4, -1, 5, -4, -1], 0)  # [[-4, -1, 5], [-1, -1, 2]]
+```
+
 For four numbers, put one more loop around it. Each number you hold costs a factor of n.
 
 ## Cost

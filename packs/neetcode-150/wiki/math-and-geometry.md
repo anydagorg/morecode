@@ -26,6 +26,30 @@ is worth, and the code follows from it.
 - To work on a number digit by digit, or on one too large to handle at once: [Digits and
   powers](wiki:digits-and-powers)
 
+## In the code
+
+Both drawings, each from one line that says where a thing is:
+
+```python example
+def turned(grid: list[str]) -> list[str]:
+    """The same letters after a quarter turn to the right."""
+    n = len(grid)
+    result = [[""] * n for _ in range(n)]
+    for r in range(n):
+        for c in range(n):
+            result[c][n - 1 - r] = grid[r][c]  # row 0 is the last column
+    return ["".join(row) for row in result]
+
+
+def digit(number: int, worth: int) -> int:
+    # drop the digits after it, then those before it
+    return number // worth % 10
+
+
+turned(["abc", "def", "ghi"])  # ["gda", "heb", "ifc"]
+digit(4072, 10)  # 7: the tens
+```
+
 ## Points in a plane
 
 Some problems give points and ask for a shape. Don't try every group of four. Choose the points that

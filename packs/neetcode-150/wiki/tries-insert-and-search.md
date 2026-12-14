@@ -57,7 +57,20 @@ def find(root: dict, text: str) -> list[dict]:
 ```
 
 A prefix is there when `find` gives any node. A word is there when one of those nodes has the mark:
-`any(END in node for node in find(root, word))`.
+
+```python example
+def is_word(root: dict, text: str) -> bool:
+    return any(END in node for node in find(root, text))
+
+
+root = {}
+for word in ["car", "card", "cat", "do"]:
+    insert(root, word)
+
+len(find(root, "ca"))  # 1: a prefix
+is_word(root, "ca")  # False
+is_word(root, "c.t")  # True: cat
+```
 
 ## Cost
 

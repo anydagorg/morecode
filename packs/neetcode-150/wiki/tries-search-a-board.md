@@ -64,6 +64,14 @@ def words_on(board: list[list[str]], words: list[str]) -> list[str]:
     return found
 ```
 
+The board and the words of the animation:
+
+```python example
+board = [list("car"), list("ote"), list("wsn")]
+words_on(board, ["cat", "car", "cow", "cod", "rat"])
+# ["cow", "cat", "car", "rat"]
+```
+
 ## Cost
 
 From each square the walk goes at most as deep as the longest word, L letters. After the first step

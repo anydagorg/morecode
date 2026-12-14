@@ -17,6 +17,26 @@ you know it for the cell.
 It does not matter how a path came to the cell above, only that it did. That is why one number for
 each cell is enough, however many paths there are.
 
+## The example in code
+
+One row is enough. Before a cell is changed, it still holds the number of the cell above it.
+
+```python example
+def count_paths(grid: list[str]) -> int:
+    """The paths to the last corner, right or down. `#` is a wall."""
+    paths = [1] + [0] * (len(grid[0]) - 1)
+    for row in grid:
+        for c, cell in enumerate(row):
+            if cell == "#":
+                paths[c] = 0  # no path goes through here
+            elif c > 0:
+                paths[c] += paths[c - 1]  # from above, and from the left
+    return paths[-1]
+
+
+count_paths(["..#.", "....", ".#.."])  # 4
+```
+
 ## Use it when
 
 - You move through a grid and can't come back: only right or down, or only upwards.

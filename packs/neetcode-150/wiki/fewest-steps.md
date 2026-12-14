@@ -54,6 +54,22 @@ The dictionary is also the set of seen nodes. `neighbours` may work the neighbou
 asked. For words, try each letter in each place and keep what is in the word list: with 5,000 words
 that is far less than comparing all pairs.
 
+Here are the words of the animation, with their neighbours worked out when asked:
+
+```python example
+words = ["cat", "cut", "cot", "hut", "dot", "cog", "dog"]
+
+
+def one_letter_away(word: str) -> list[str]:
+    def changes(other: str) -> int:
+        return sum(x != y for x, y in zip(word, other))
+
+    return [other for other in words if changes(other) == 1]
+
+
+distances(["cat"], one_letter_away)["dog"]  # 3: by cot, then dot or cog
+```
+
 ## Cost
 
 **O(V + E) time**, O(V) space: each node joins the queue once. In a grid, both are

@@ -20,6 +20,24 @@ The number `start` carries that rule: it says where the items begin that may sti
 items need one rule more. Sort, so that they are neighbours, and at each place in the answer try only
 the first of them.
 
+## The example in code
+
+This shorter form gives the subsets back instead of sharing one partial answer:
+
+```python example
+def subsets(nums: list[int], start: int = 0) -> list[list[int]]:
+    """The subsets of a sorted list from `start` on, each once."""
+    found = [[]]  # take nothing more
+    for i in range(start, len(nums)):
+        if i > start and nums[i] == nums[i - 1]:
+            continue  # the same choice at the same place
+        found += [[nums[i], *rest] for rest in subsets(nums, i + 1)]
+    return found
+
+
+subsets([1, 2, 2])  # [[], [1], [1, 2], [1, 2, 2], [2], [2, 2]]
+```
+
 ## Use it when
 
 - You must list every subset, or every group that reaches a total.
