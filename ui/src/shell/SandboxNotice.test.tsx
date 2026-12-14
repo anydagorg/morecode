@@ -111,12 +111,18 @@ test("it follows you from the Problems screen to the problem until it is dismiss
   expect(screen.getAllByRole("region", { name: "Sandbox warning" })).toHaveLength(1);
 });
 
-test("the link opens Settings, which has the report", async () => {
+test("the link opens Settings at This machine, over the screen it is on", async () => {
   const { router } = await problems("degraded");
   await shown();
-  await act(async () =>
-    fireEvent.click(screen.getByRole("link", { name: "See the sandbox report in Settings" })),
-  );
-  await waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
-  expect(await screen.findByText("Full report")).toBeTruthy();
+  const link = screen.getByRole("link", { name: "See the sandbox report in Settings" });
+  await act(async () => fireEvent.click(link));
+  const heading = await screen.findByRole("heading", { level: 2, name: "This machine" });
+  await waitFor(() => expect(document.activeElement).toBe(heading));
+  expect(screen.getByRole("dialog", { name: "Settings" }).contains(heading)).toBe(true);
+  expect(screen.getByText("Full report")).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/problems");
+
+  await act(async () => fireEvent.keyDown(heading, { key: "Escape" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(document.activeElement).toBe(link);
 });

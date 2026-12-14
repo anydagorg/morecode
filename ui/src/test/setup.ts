@@ -19,3 +19,15 @@ afterEach(() => {
   localStorage.clear();
   document.documentElement.removeAttribute("style");
 });
+
+// jsdom has no modal dialog: enough of one for what the app asks of it. That a real one keeps what
+// is behind it from being clicked and read is the browser's, and `desktop/e2e` sees it.
+if (typeof HTMLDialogElement !== "undefined") {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.open = true;
+    this.querySelector<HTMLElement>("button, input, a[href]")?.focus();
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.open = false;
+  };
+}

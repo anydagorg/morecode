@@ -1,3 +1,4 @@
+import fc from "fast-check";
 import { expect, test } from "vitest";
 import {
   accept,
@@ -17,6 +18,7 @@ import {
   shownSeconds,
   start,
   submitSeconds,
+  type TimerScreenAddress,
   type TimerState,
   tick,
   visit,
@@ -24,8 +26,8 @@ import {
 
 const A = { kind: "problem", slug: "a" } as const;
 const B = { kind: "problem", slug: "b" } as const;
-const WIKI = { kind: "wiki" } as const;
-const OTHER = { kind: "other" } as const;
+const AWAY = { kind: "away" } as const;
+const LIST = { kind: "list" } as const;
 
 /** A timer on problem `a`, with the title the Wiki bar shows. */
 function opened(now = 0): TimerState {
@@ -138,11 +140,11 @@ test("the time sent is never over the countdown or a week", () => {
   expect(submitSeconds(state, (MAX_SOLVE_SECONDS + 1_000) * 1_000)).toBe(MAX_SOLVE_SECONDS);
 });
 
-test("leaving resets, another problem starts afresh, but the Wiki pauses and comes back", () => {
+test("the list and another problem reset, and any other screen pauses and comes back", () => {
   let state = tick(start(opened(0), 0), 10_000);
-  expect(visit(state, OTHER, 10_000).phase).toBe("idle");
-  expect(visit(state, OTHER, 10_000).slug).toBeNull();
-  expect(shownSeconds(visit(state, OTHER, 10_000))).toBe(0);
+  expect(visit(state, LIST, 10_000).phase).toBe("idle");
+  expect(visit(state, LIST, 10_000).slug).toBeNull();
+  expect(shownSeconds(visit(state, LIST, 10_000))).toBe(0);
 
   // Another problem, from the problem list or straight from this one.
   state = visit(state, B, 10_000);
@@ -150,15 +152,15 @@ test("leaving resets, another problem starts afresh, but the Wiki pauses and com
   expect(state.phase).toBe("idle");
   expect(shownSeconds(state)).toBe(0);
 
-  // The full Wiki pauses this problem at its time.
+  // Another screen, such as the Wiki or the Roadmap, pauses this problem at its time.
   state = tick(start(opened(0), 0), 754_000);
-  state = visit(state, WIKI, 754_000);
+  state = visit(state, AWAY, 754_000);
   expect(state.phase).toBe("paused");
   expect(state.pausedFrom).toBe("a");
   expect(state.title).toBe("Problem A");
   expect(shownSeconds(state)).toBe(754);
-  // Another page on the Wiki keeps it.
-  state = visit(state, WIKI, 1_000_000);
+  // Moving on among those screens keeps it.
+  state = visit(state, AWAY, 1_000_000);
   expect(state.pausedFrom).toBe("a");
   expect(shownSeconds(state)).toBe(754);
 
@@ -172,23 +174,51 @@ test("leaving resets, another problem starts afresh, but the Wiki pauses and com
   state = tick(state, 2_002_000);
   expect(shownSeconds(state)).toBe(756);
 
-  // From the Wiki to anything but that problem resets it.
-  state = visit(visit(state, WIKI, 3_000_000), B, 3_000_000);
+  // From there to the list, or to another problem, resets it.
+  expect(visit(visit(state, AWAY, 3_000_000), LIST, 3_000_000).phase).toBe("idle");
+  state = visit(visit(state, AWAY, 3_000_000), B, 3_000_000);
   expect(state.slug).toBe("b");
   expect(state.phase).toBe("idle");
   expect(shownSeconds(state)).toBe(0);
 });
 
-test("a countdown at zero is still at zero after the Wiki", () => {
-  // It ends a moment before the Wiki opens, and no tick saw it.
-  let state = visit(start(countdown(15), 0), WIKI, 15 * 60_000 + 100);
+test("a countdown at zero is still at zero after another screen", () => {
+  // It ends a moment before another screen opens, and no tick saw it.
+  let state = visit(start(countdown(15), 0), AWAY, 15 * 60_000 + 100);
   expect(state.phase).toBe("zero");
   expect(state.pausedFrom).toBe("a");
   state = visit(state, A, 2_000_000);
   expect(state.phase).toBe("zero");
   expect(state.pausedFrom).toBeNull();
   expect(submitSeconds(state, 2_000_000)).toBe(900);
-  expect(visit(visit(state, WIKI, 0), B, 0).phase).toBe("idle");
+  expect(visit(visit(state, AWAY, 0), B, 0).phase).toBe("idle");
+});
+
+test("whatever the moves, a held time is the same until the problem is back", () => {
+  const moves = fc.constantFrom<TimerScreenAddress>(A, B, AWAY, LIST);
+  fc.assert(
+    fc.property(fc.array(moves), (path) => {
+      let state = tick(start(opened(0), 0), 90_000);
+      // The only way to still hold A's time: away from it, and nowhere else since, then back.
+      let held = true;
+      let now = 90_000;
+      for (const next of path) {
+        now += 1_000;
+        held &&= next === AWAY || next === A;
+        state = tick(visit(state, next, now), now);
+        if (!held) break;
+        const away = state.screen === "away";
+        expect(state.pausedFrom).toBe(away ? "a" : null);
+        if (away) expect(state.phase).toBe("paused");
+      }
+      if (!held) return;
+      const back = visit(state, A, now + 1_000);
+      // Running if it never left; otherwise paused at the time it was left with.
+      expect(back.slug).toBe("a");
+      expect(shownSeconds(back)).toBeGreaterThanOrEqual(90);
+      expect(["running", "paused"]).toContain(back.phase);
+    }),
+  );
 });
 
 test("the store moves on with an injected clock", () => {

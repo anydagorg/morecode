@@ -118,7 +118,7 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
   };
 
   const heading = (
-    <h2 id="settings-updates">
+    <h2 id="settings-updates" tabIndex={-1}>
       <Download className="lucide" aria-hidden="true" />
       Updates
     </h2>

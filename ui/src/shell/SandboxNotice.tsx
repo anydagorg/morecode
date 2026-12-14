@@ -1,8 +1,8 @@
 import { ShieldAlert, X } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { SettingsLink } from "./SettingsDialog";
 import "./SandboxNotice.css";
 
 type Level = Schemas["Machine"]["sandbox"]["level"];
@@ -58,7 +58,7 @@ export function SandboxNotice() {
       <p className="mc-sandbox-text">
         <strong>The sandbox is degraded.</strong> A run or a submission is not fully isolated: your
         code can read the files this user can read, see other programs' environments and reach local
-        sockets. <Link to="/settings">See the sandbox report in Settings</Link>.
+        sockets. <SettingsLink section="machine">See the sandbox report in Settings</SettingsLink>.
       </p>
       <button
         type="button"
