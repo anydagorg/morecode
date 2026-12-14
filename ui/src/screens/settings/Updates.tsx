@@ -153,6 +153,7 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
     !checking &&
     (state.kind === "idle" || (state.kind === "error" && state.stage === "download"));
   const line = checkError === null ? stateLine(state) : `The check failed: ${checkError}`;
+  const releasePage = checkError === null && state.kind === "error" ? state.releasePage : undefined;
 
   return (
     <section className="mc-settings-section" aria-labelledby="settings-updates">
@@ -217,6 +218,14 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
 
       <p className="mc-settings-summary" role="status">
         {line}
+        {releasePage !== undefined && (
+          <>
+            {" "}
+            <a className="mc-settings-release" href={releasePage} target="_blank" rel="noreferrer">
+              Release page
+            </a>
+          </>
+        )}
       </p>
       <div className="mc-settings-actions">
         <button

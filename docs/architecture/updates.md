@@ -295,7 +295,7 @@ quit stopped the server it started. Run as root (a container), it calls `apt-get
 |---|---|
 | 0 | relaunch |
 | 126: the user dismissed the dialog | back to `ready`, "Update cancelled", no second dialog, nothing changed |
-| 127: not authorized, or no authentication agent | `error`, `stage: "install"`, "Could not get permission to install: download it from <the release page>" |
+| 127: not authorized, or no authentication agent | `error`, `stage: "install"`, "Could not get permission to install", with `releasePage` set to the release's page |
 | anything else (`apt-get` failed) | `error`, `stage: "install"`, with the last line of `apt-get`'s stderr |
 | the copy's sha512 is not the manifest's, or its folder is not private | `error`, `stage: "install"`, "Not installed: …", and `pkexec` is not run |
 
@@ -334,6 +334,8 @@ export type UpdateState =
       readonly version: string;
       readonly stage: "download" | "install";
       readonly message: string;
+      /** The release page, when the .deb can be installed by hand. */
+      readonly releasePage?: string;
     };
 
 export type CheckResult =
@@ -346,7 +348,7 @@ export type RestartResult =
 
 export interface DesktopBridge {
   /** Bumped when this interface changes; the UI uses only a version it knows. */
-  readonly version: 1;
+  readonly version: 2;
   readonly appVersion: string;
   readonly updates: {
     state(): Promise<UpdateState>;
@@ -371,6 +373,9 @@ declare global {
   `updates:restart`, `updates:settings`, `updates:set-settings`). Each state change is sent to the
   window as `updates:changed`. A handler answers only the main window's main frame on
   `morecode://app/`. It checks the argument's shape and refuses anything else.
+- **The release page.** A 127 from `pkexec` gives the install error a `releasePage`: the release's
+  page on GitHub, where the .deb can be downloaded by hand. No other install or download failure sets
+  it. The UI offers it as a link that opens outside the app.
 - **Versions apart.** The UI comes from the server and the bridge from the shell, and after an update
   they can differ for a while. A UI with no bridge, or with a `version` it does not know, renders no
   button and no Updates section. The 0.1.x shell has no bridge.
@@ -390,7 +395,9 @@ declare global {
   beside it for a few seconds, and the button stays.
 - `installing`: **Installing…**, disabled.
 - `error`: a warning icon, the short message (the full one in the tooltip) and **Retry**, which calls
-  `retry()`. A download error downloads again. An install error goes back to `ready`.
+  `retry()`. When the shell gives a `releasePage`, a **Release page** link opens it in the system
+  browser, outside the note whose message is cut with an ellipsis, so it stays visible and clickable
+  at every width. A download error downloads again. An install error goes back to `ready`.
 
 Its colours are `--mc-*` variables only, the ring's stroke included. It is never in the way of the
 navigation. At the app's smallest width (800 px) it shows only its icon, and the text moves to the
@@ -403,7 +410,8 @@ tooltip.
   MoreCode never goes online." Disabled, with the reason, when `forcedOff`;
 - **Channel**: Stable, or Nightly, "a build of `develop` each night; it can break". Under it: "Going
   back to Stable keeps this version until a stable one is newer";
-- **Check now**, with its answer: "Up to date", the version found, or why the check failed;
+- **Check now**, with its answer: "Up to date", the version found, or why the check failed; an
+  install error with a release page also links it;
 - the time of the last check, and why updates are `unsupported` when they are.
 
 ## Release assets and manifests
@@ -507,13 +515,14 @@ CI job that talks to GitHub for updates.
     allowed; a release without this architecture's manifest is never picked.
   - `state.ts` as a model-based test over random event sequences: no state is left except by its
     transitions, a check error from `checking` always lands in `idle`, and `disabled` makes no
-    request.
+    request; an install error carries its release page and Retry drops it.
   - `settings.ts`: a missing, corrupt or wrong-typed file gives the defaults, and
     `MORECODE_UPDATES=off` wins.
   - `deb.ts` with a stand-in `pkexec` and `apt-get` (`test/updates-deb.test.ts`): 126 runs it
-    once and lands in `ready`, 127 and an `apt-get` failure land in `error`, and 0 relaunches; a
-    download changed after it was `ready`, or a folder others can write, runs nothing. The same
-    through the updater with electron-updater's real `DebUpdater` on the fake feed.
+    once and lands in `ready`, 127 lands in `error` with the release page and an `apt-get` failure
+    does not, and 0 relaunches; a download changed after it was `ready`, or a folder others can
+    write, runs nothing. The same through the updater with electron-updater's real `DebUpdater` on
+    the fake feed.
   - The which-kind table, and the classifier of silent errors.
 - **A fake feed** (`desktop/test/fake-feed.ts`): an HTTP server on 127.0.0.1 that answers the release
   list and serves a release's files and manifests, at GitHub's own paths
@@ -524,8 +533,9 @@ CI job that talks to GitHub for updates.
   the toggle off the server sees no request.
 - **The bridge:** a test that `ui/src/shell/desktop.ts` and `desktop/src/bridge.ts` are the same, and
   that a handler refuses another frame and a malformed argument.
-- **UI (Vitest):** the button in each state with a fake bridge, none without one; the Settings
-  section, its toggle and channel; neither in the mock API.
+- **UI (Vitest):** the button in each state with a fake bridge, none without one, and an install
+  error's release page as a link; the Settings section, its toggle and channel; neither in the mock
+  API.
 - **The update smoke test** (`desktop/scripts/update-smoke.sh` and `update-smoke.mjs`, in
   `package.yml` after `package-smoke.sh`; [desktop.md](desktop.md#trying-the-updates)): the built
   packages update themselves, in an offline container, to the same build as `99.0.0`, which the fake

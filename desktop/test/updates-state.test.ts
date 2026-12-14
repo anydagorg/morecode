@@ -139,6 +139,23 @@ describe("each row of the design's table", () => {
     });
   });
 
+  it("installing: a release page is carried to the error, and dropped by Retry", () => {
+    const page = "https://github.com/anydagorg/morecode/releases/tag/v0.2.1";
+    const error = reached(STATES.installing, {
+      type: "install-failed",
+      message: "Could not get permission to install",
+      releasePage: page,
+    });
+    expect(error).toEqual({
+      kind: "error",
+      version: v,
+      stage: "install",
+      message: "Could not get permission to install",
+      releasePage: page,
+    });
+    expect(reached(error, { type: "retry" })).toEqual(STATES.ready);
+  });
+
   it("installing: a successful install relaunches the app, which leaves the state alone", () => {
     // The app quits: no event follows.
     expect(reached(STATES.installing, { type: "check" })).toEqual(STATES.installing);

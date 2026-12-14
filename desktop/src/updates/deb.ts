@@ -157,7 +157,8 @@ export async function installDeb(update: Downloaded, options: DebOptions): Promi
       if (exit.code === NOT_AUTHORIZED) {
         return {
           outcome: "failed",
-          message: `Could not get permission to install: download it from ${releasePage(update.tag)}`,
+          message: "Could not get permission to install",
+          releasePage: releasePage(update.tag),
         };
       }
     }

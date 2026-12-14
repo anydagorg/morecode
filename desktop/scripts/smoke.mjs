@@ -110,7 +110,7 @@ async function bridged(page) {
     };
   });
   assert.deepEqual(seen.node, ["undefined", "undefined"]);
-  assert.equal(seen.version, 1);
+  assert.equal(seen.version, 2);
   assert.equal(seen.appVersion, version);
   assert.equal(seen.stop, "function");
   assert.equal(seen.malformed, "refused");

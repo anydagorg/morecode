@@ -68,7 +68,7 @@ const SCREENS = [
 function bridge() {
   const settings = { enabled: true, channel: "stable", forcedOff: false };
   window.morecodeDesktop = {
-    version: 1,
+    version: 2,
     appVersion: "0.0.0",
     updates: {
       state: async () => ({ kind: "idle", checkedAt: null }),

@@ -64,7 +64,7 @@ describe("the preload", () => {
     expect(Object.keys(bridge).sort()).toEqual([...MEMBERS].sort());
     expect(Object.keys(bridge.updates).sort()).toEqual([...METHODS].sort());
     for (const method of Object.values(bridge.updates)) expect(typeof method).toBe("function");
-    expect(bridge.version).toBe(1);
+    expect(bridge.version).toBe(2);
     expect(bridge.appVersion).toBe("9.8.7");
   });
 

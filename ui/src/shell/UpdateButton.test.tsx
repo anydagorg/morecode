@@ -32,7 +32,7 @@ function fakeBridge(first: UpdateState) {
     settings: vi.fn(),
     setSettings: vi.fn(),
   };
-  const bridge: DesktopBridge = { version: 1, appVersion: "0.2.0", updates };
+  const bridge: DesktopBridge = { version: 2, appVersion: "0.2.0", updates };
   vi.stubGlobal("morecodeDesktop", bridge);
   const tell = (state: UpdateState) =>
     act(() => {
@@ -80,7 +80,7 @@ test("without a bridge there is no button", async () => {
 
 test("a bridge of another version is not used", async () => {
   const { updates } = fakeBridge(ready);
-  vi.stubGlobal("morecodeDesktop", { version: 2, appVersion: "9.0.0", updates });
+  vi.stubGlobal("morecodeDesktop", { version: 1, appVersion: "9.0.0", updates });
   const { container } = render(<UpdateButton />);
   await act(async () => {});
   expect(container.innerHTML).toBe("");
@@ -229,6 +229,7 @@ test.each(["download", "install"] as const)(
     expect(screen.getByRole("status").title).toBe(full);
     expect(container.querySelector(".mc-update-note .lucide-triangle-alert")).not.toBeNull();
     expect(screen.getByRole("button").title).toBe(`${full}. Retry`);
+    expect(screen.queryByRole("link", { name: "Release page" })).toBeNull();
 
     await click("Retry");
     expect(updates.retry).toHaveBeenCalledTimes(1);
@@ -237,6 +238,30 @@ test.each(["download", "install"] as const)(
     screen.getByRole("button", { name: "Restart to update" });
   },
 );
+
+test("an install error with a release page offers it as a link outside the app", async () => {
+  const page = "https://github.com/anydagorg/morecode/releases/tag/v0.2.1";
+  const { updates, tell, container } = await show({
+    kind: "error",
+    version: VERSION,
+    stage: "install",
+    message: "Could not get permission to install",
+    releasePage: page,
+  });
+  const link = screen.getByRole<HTMLAnchorElement>("link", { name: "Release page" });
+  expect(link.href).toBe(page);
+  expect(link.target).toBe("_blank");
+  expect(link.rel).toBe("noreferrer");
+  // The message is what the note cuts; the link sits outside it and stays in reach.
+  expect(container.querySelector(".mc-update-note")?.contains(link)).toBe(false);
+  link.focus();
+  expect(document.activeElement).toBe(link);
+
+  await click("Retry");
+  expect(updates.retry).toHaveBeenCalledTimes(1);
+  tell(ready);
+  expect(screen.queryByRole("link", { name: "Release page" })).toBeNull();
+});
 
 test("a refused retry leaves the error, to be tried again", async () => {
   const { updates } = await show({

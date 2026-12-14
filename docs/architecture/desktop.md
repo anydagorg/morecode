@@ -326,9 +326,9 @@ then:
 
 Cancelling the dialog changes nothing: the app goes on, and **Restart to update** stays. When the
 dialog cannot be shown (no polkit agent, or you may not administer the machine) or `apt-get` fails,
-the button shows why, and the release page has the .deb to install by hand
-(`sudo apt install ./MoreCode-*.deb`). Run as root, as in a container, the app calls `apt-get`
-itself.
+the button shows why; when it cannot get permission, it also links the release page, which has the
+.deb to install by hand (`sudo apt install ./MoreCode-*.deb`). Run as root, as in a container, the app
+calls `apt-get` itself.
 
 **How the AppImage does it.** Its runtime leaves the name it was run by in `$ARGV0`.
 [`appimage-launcher.sh`](../../desktop/packaging/appimage-launcher.sh) stands where AppRun expects the

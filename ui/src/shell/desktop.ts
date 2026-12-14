@@ -23,6 +23,8 @@ export type UpdateState =
       readonly version: string;
       readonly stage: "download" | "install";
       readonly message: string;
+      /** The release page, when the .deb can be installed by hand. */
+      readonly releasePage?: string;
     };
 
 export type CheckResult =
@@ -39,7 +41,7 @@ export type RestartResult =
 
 export interface DesktopBridge {
   /** Bumped when this interface changes; the UI uses only a version it knows. */
-  readonly version: 1;
+  readonly version: 2;
   readonly appVersion: string;
   readonly updates: {
     state(): Promise<UpdateState>;
@@ -81,5 +83,5 @@ export const IPC = {
  */
 export function useDesktop(): DesktopBridge | null {
   const bridge = typeof window === "undefined" ? undefined : window.morecodeDesktop;
-  return bridge?.version === 1 ? bridge : null;
+  return bridge?.version === 2 ? bridge : null;
 }

@@ -141,6 +141,12 @@
   background: var(--mc-color-paper100);
 }
 
+.mc-settings-release {
+  color: var(--mc-color-dangerText);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
 .mc-settings-actions {
   display: flex;
   justify-content: flex-end;
