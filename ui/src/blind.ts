@@ -1,0 +1,33 @@
+/*
+ * The setting `blind`: hide a problem's topics until it is solved. The app never calls it that. Which
+ * problems it hides now is the server's to say, with each problem (`topics_hidden`); the setting
+ * itself is for what is not about one problem, such as the order of a list.
+ */
+import { type Api, unwrap } from "./api/client";
+
+const saves = new WeakMap<Api, Promise<unknown>>();
+
+/** Saves go one after the other, so the last change is the one the server keeps. */
+export function saveBlind(api: Api, blind: boolean): Promise<void> {
+  const save = blindSettled(api).then(async () => {
+    unwrap(await api.client.PATCH("/api/settings", { body: { blind } }));
+  });
+  saves.set(
+    api,
+    save.catch(() => {}),
+  );
+  return save;
+}
+
+/**
+ * A read that the setting changes waits for this: a screen opened right after the switch would
+ * otherwise show the answer of before it.
+ */
+export async function blindSettled(api: Api): Promise<void> {
+  await saves.get(api);
+}
+
+export async function readBlind(api: Api, signal?: AbortSignal): Promise<boolean> {
+  await blindSettled(api);
+  return unwrap(await api.client.GET("/api/settings", { signal: signal ?? null })).blind;
+}

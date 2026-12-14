@@ -54,10 +54,15 @@ function PanelPage({
 export function ProblemColumn({
   problem,
   hintAsked = 0,
+  topicsHidden,
+  onShowTopics,
 }: {
   problem: Problem;
   /** Rises each time the first hint is asked for. */
   hintAsked?: number;
+  /** Nothing may name the problem's topics, a wiki page about it included. */
+  topicsHidden: boolean;
+  onShowTopics: () => void;
 }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -122,6 +127,8 @@ export function ProblemColumn({
         close();
         return;
       }
+      // Its pages are about its topics, the last one read too.
+      if (topicsHidden) return;
       const last = readsOf(api).get(problem.slug);
       if (last) open(last.slug, last.hash);
       else if (first) open(first, "");
@@ -129,7 +136,7 @@ export function ProblemColumn({
     // Before the editor: Alt+W is the panel's, wherever the focus is.
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [api, close, first, open, problem.slug]);
+  }, [api, close, first, open, problem.slug, topicsHidden]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -146,7 +153,12 @@ export function ProblemColumn({
   return (
     <WikiOpenProvider open={open}>
       <div className={showing ? "mc-ws-column mc-ws-column-wiki" : "mc-ws-column"}>
-        <LeftPane problem={problem} hintAsked={hintAsked} />
+        <LeftPane
+          problem={problem}
+          hintAsked={hintAsked}
+          topicsHidden={topicsHidden}
+          onShowTopics={onShowTopics}
+        />
         <ResizeHandle
           pane="below"
           label="Resize the wiki"

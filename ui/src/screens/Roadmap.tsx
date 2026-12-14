@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { readBlind } from "../blind";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { Graph } from "./roadmap/Graph";
@@ -23,9 +24,14 @@ export function Roadmap() {
     async (signal: AbortSignal) => {
       const wanted = id ?? unwrap(await api.client.GET("/api/roadmaps", { signal }))[0]?.id;
       if (wanted === undefined) return null;
-      return unwrap(
-        await api.client.GET("/api/roadmaps/{id}", { params: { path: { id: wanted } }, signal }),
-      );
+      const [roadmap, blind] = await Promise.all([
+        api.client
+          .GET("/api/roadmaps/{id}", { params: { path: { id: wanted } }, signal })
+          .then(unwrap),
+        // Only for a link: the roadmap opens without an answer.
+        readBlind(api, signal).catch(() => false),
+      ]);
+      return { roadmap, blind };
     },
     [api, id],
   );
@@ -50,14 +56,14 @@ export function Roadmap() {
       </>
     );
   }
-  const roadmap = result.data;
-  if (!roadmap) {
+  if (!result.data) {
     return (
       <EmptyState icon={RouteIcon} title="Roadmap">
         <p>No problem pack has a roadmap.</p>
       </EmptyState>
     );
   }
+  const { roadmap, blind } = result.data;
   const topic = roadmap.topics.find((one) => one.name === params.get("topic"));
   return (
     <div className="mc-roadmap">
@@ -71,6 +77,7 @@ export function Roadmap() {
         roadmap={roadmap}
         topic={topic}
         pages={wiki.status === "ready" ? wiki.data : []}
+        topicsHidden={blind}
       />
     </div>
   );

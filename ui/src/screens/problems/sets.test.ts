@@ -13,6 +13,7 @@ const summary = (name: string): Schemas["ProblemSummary"] => ({
   title: name.toUpperCase(),
   difficulty: "easy",
   topics: [],
+  topics_hidden: false,
   status: "todo",
   starred: false,
   best_runtime_ns: null,

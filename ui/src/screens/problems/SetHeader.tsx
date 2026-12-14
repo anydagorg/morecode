@@ -9,15 +9,18 @@ type Mode = "view" | "renaming" | "deleting";
 
 /**
  * The picked set's progress, over all its problems whatever the other filters say. One of your
- * lists can also be renamed and deleted here; a pack's set offers nothing to change.
+ * lists can also be renamed and deleted here; a pack's set offers nothing to change. `order` says how
+ * the list is sorted, when that is not the set's own order.
  */
 export function SetHeader({
   set,
+  order,
   onRename,
   onDelete,
   onRemove,
 }: {
   set: ProblemSet;
+  order?: string | undefined;
   onRename: (title: string) => Promise<void>;
   onDelete: () => Promise<void>;
   /** Takes out a problem that no pack has, which has no row to do it from. */
@@ -61,6 +64,7 @@ export function SetHeader({
           </span>
         ))}
         <span className="mc-set-gap" />
+        {order && <span className="mc-list-order">{order}</span>}
         {own && mode === "view" && (
           <>
             <button

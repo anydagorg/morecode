@@ -92,7 +92,9 @@ const Row = memo(function Row({
     if (to !== undefined) onMove?.(slug, to);
   };
   const StatusIcon = STATUS_ICONS[problem.status];
-  const topics = problem.topics.join(", ");
+  // Not even in a tooltip or for a screen reader: the line above the list says why it is empty.
+  const named = problem.topics_hidden ? [] : problem.topics;
+  const topics = named.join(", ") || undefined;
   return (
     <tr
       className={drop ? `mc-row mc-drop-${drop}` : "mc-row"}
@@ -180,7 +182,7 @@ const Row = memo(function Row({
       </td>
       <td className={`mc-difficulty-${problem.difficulty}`}>{DIFFICULTIES[problem.difficulty]}</td>
       <td className="mc-topics" title={topics} aria-label={topics}>
-        {problem.topics.map((topic) => (
+        {named.map((topic) => (
           <span key={topic} className="mc-topic-tag">
             <TopicIcon topic={topic} size={15} />
             <span>{topic}</span>

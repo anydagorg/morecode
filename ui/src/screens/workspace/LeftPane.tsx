@@ -1,5 +1,6 @@
-import { BookOpen, FileText, History, Lightbulb, Video } from "lucide-react";
+import { BookOpen, EyeOff, FileText, History, Lightbulb, Video } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { flushSync } from "react-dom";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
@@ -63,24 +64,51 @@ function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
   );
 }
 
-function Question({ problem }: { problem: Problem }) {
+interface HiddenTopics {
+  /** Says that the topics are hidden, in their place, and nothing that names them. */
+  readonly topicsHidden: boolean;
+  readonly onShowTopics: () => void;
+}
+
+function Question({ problem, topicsHidden, onShowTopics }: { problem: Problem } & HiddenTopics) {
+  const pills = useRef<HTMLParagraphElement>(null);
+  const show = () => {
+    flushSync(onShowTopics);
+    // The button is gone: the focus stays where it was, on what it showed.
+    pills.current?.focus();
+  };
   return (
     <>
       <h1 className="mc-ws-title">{problem.title}</h1>
-      <p className="mc-ws-pills">
+      <p className="mc-ws-pills" ref={pills} tabIndex={-1}>
         <span className={`mc-pill mc-difficulty-${problem.difficulty}`}>
           {DIFFICULTIES[problem.difficulty]}
         </span>
-        {problem.topics.map((topic, at) => (
-          <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
-            <TopicIcon topic={topic} size={15} />
-            {topic}
+        {topicsHidden ? (
+          <span className="mc-pill mc-pill-hidden">
+            <EyeOff aria-hidden="true" />
+            Topic hidden
+            <button
+              type="button"
+              className="mc-pill-show"
+              aria-label="Show the topic"
+              onClick={show}
+            >
+              Show
+            </button>
           </span>
-        ))}
+        ) : (
+          problem.topics.map((topic, at) => (
+            <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
+              <TopicIcon topic={topic} size={15} />
+              {topic}
+            </span>
+          ))
+        )}
       </p>
-      <Markdown text={problem.statement} images={problem.images} />
+      <Markdown text={problem.statement} images={problem.images} wikiHidden={topicsHidden} />
       {problem.video && <VideoLink url={problem.video} title={problem.title} />}
-      <RelatedReading pages={problem.wiki} />
+      {!topicsHidden && <RelatedReading pages={problem.wiki} />}
     </>
   );
 }
@@ -105,7 +133,11 @@ function Hints({
 }
 
 /** The statement side. A panel that is not shown stays mounted, so its folds are kept. */
-export function LeftPane({ problem, hintAsked }: { problem: Problem; hintAsked: number }) {
+export function LeftPane({
+  problem,
+  hintAsked,
+  ...topics
+}: { problem: Problem; hintAsked: number } & HiddenTopics) {
   const [tab, setTab] = useState<Tab>("question");
   const tabs = useRef<HTMLDivElement>(null);
 
@@ -160,7 +192,7 @@ export function LeftPane({ problem, hintAsked }: { problem: Problem; hintAsked: 
           aria-labelledby={`mc-tab-${id}`}
           hidden={tab !== id}
         >
-          {id === "question" && <Question problem={problem} />}
+          {id === "question" && <Question problem={problem} {...topics} />}
           {id === "hints" && (
             <Hints hints={problem.hints} images={problem.images} asked={hintAsked > 0} />
           )}

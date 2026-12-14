@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from "react";
 import { type Api, type Schemas, unwrap } from "../../api/client";
 
-type Problem = Schemas["ProblemSummary"];
+type Problem = Pick<Schemas["ProblemSummary"], "slug" | "title" | "starred">;
 
 /**
  * Stars show at once and are saved behind. The requests for one problem go one after the other, so

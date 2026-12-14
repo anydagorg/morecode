@@ -22,7 +22,7 @@ export const STATUSES: Readonly<Record<Status, string>> = {
 };
 
 export interface Filters {
-  /** A set's id: only its problems, in its order. Empty is all problems. */
+  /** A set's id: only its problems. Empty is all problems. */
   readonly set: string;
   readonly text: string;
   /** Any of these; empty is all. In the order of `DIFFICULTIES`. */
@@ -114,10 +114,29 @@ export interface Indexed extends Name {
 
 export const index = (problem: Problem): Indexed => ({ problem, ...nameOf(problem.title) });
 
+const RANK: Readonly<Record<Difficulty, number>> = { easy: 0, medium: 1, hard: 2 };
+
 /**
- * The set's problems, in its order, as `GET /api/problems?set=` lists them: what the other filters
- * then search.
+ * The order in which a set's problems, or all of them, are shown and gone through: as they come or,
+ * while topics are `hidden`, the easiest first, then by title. A pack and a set group their problems
+ * by topic, so their own order would give it away. It is the order of `GET /api/problems`.
  */
+export function inOrder<T extends Pick<Problem, "slug" | "title" | "difficulty">>(
+  problems: readonly T[],
+  hidden: boolean,
+): readonly T[] {
+  if (!hidden) return problems;
+  return problems
+    .map((problem) => ({ problem, title: fold(problem.title) }))
+    .sort(
+      ({ problem: a, title }, { problem: b, title: other }) =>
+        RANK[a.difficulty] - RANK[b.difficulty] ||
+        (title < other ? -1 : title > other ? 1 : a.slug < b.slug ? -1 : 1),
+    )
+    .map(({ problem }) => problem);
+}
+
+/** The problems of a set, given the slugs in the order to show: what the other filters search. */
 export function inSet(list: readonly Indexed[], slugs: readonly string[]): Indexed[] {
   const bySlug = new Map(list.map((entry) => [entry.problem.slug, entry]));
   return slugs.flatMap((slug) => bySlug.get(slug) ?? []);

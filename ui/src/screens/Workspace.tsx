@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from "react";
 import { Navigate, useParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { blindSettled } from "../blind";
 import { useSolveTimer } from "../shell/SolveTimer";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { CodePane } from "./workspace/CodePane";
 import { draftSaver } from "./workspace/drafts";
 import { ResizeHandle } from "./workspace/ResizeHandle";
+import { onSolved } from "./workspace/runs";
 import { ProblemColumn } from "./workspace/WikiPanel";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
@@ -27,11 +29,16 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const timer = useSolveTimer();
   /** How often a result asked for a hint, which the problem's side then shows. */
   const [hintAsked, setHintAsked] = useState(0);
+  /** Its topics were asked for, or the problem was solved; for this visit. */
+  const [topicsShown, setTopicsShown] = useState(false);
+  const showTopics = useCallback(() => setTopicsShown(true), []);
+  // From the first moment: a Submit of an earlier visit may be accepted before the problem is read.
+  useEffect(() => onSolved(api, (solved) => solved === slug && setTopicsShown(true)), [api, slug]);
   const load = useCallback(
     async (signal: AbortSignal) => {
       const saver = draftSaver(api, slug);
       // A save still on its way would otherwise be missed by the read of the draft.
-      await saver.settled();
+      await Promise.all([saver.settled(), blindSettled(api)]);
       const options = { params: { path: { slug } }, signal };
       const [problem, draft] = await Promise.all([
         api.client.GET("/api/problems/{slug}", options).then(unwrap),
@@ -58,7 +65,12 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const { problem, code } = result.data;
   return (
     <div className="mc-ws">
-      <ProblemColumn problem={problem} hintAsked={hintAsked} />
+      <ProblemColumn
+        problem={problem}
+        hintAsked={hintAsked}
+        topicsHidden={problem.topics_hidden && !topicsShown}
+        onShowTopics={showTopics}
+      />
       <ResizeHandle
         pane="left"
         label="Resize the problem"

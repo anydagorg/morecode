@@ -37,7 +37,8 @@ opened under Problems, which stays current; the old `#/workspace/<slug>` redirec
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
 `useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
-what it returns (`Loading`, `ErrorState`, `EmptyState`).
+what it returns (`Loading`, `ErrorState`, `EmptyState`). Its `refresh` asks again behind what is shown,
+and keeps that if the request fails; `reload` shows the loading state.
 
 ### What may scroll
 
@@ -127,11 +128,37 @@ keystroke needs no request. `problems/filters.ts` repeats the
 - **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
   included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
   wrap.
+- **Pick one**, after the filters, opens a problem that passes them and is not solved, at random
+  (`GET /api/pick`). It is off when none is left.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message.
 - **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/problems/<slug>`.
+
+### Hidden topics
+
+With **Hide topics until a problem is solved** on ([Settings](#settings)), nothing on a problem that
+is not solved says what it is about. The server decides for each problem
+([`topics_hidden`](catalog.md#hidden-topics)); the setting itself, read by `blind.ts`, is for what is
+about a whole list. The app never says "blind mode".
+
+- **The list.** A hidden row has no topic, in its tooltip and accessible name either. The topic filter
+  goes, and a `topic` in the address is ignored. A set with sections is one list without their
+  titles, and your own lists lose their reorder controls. One line says "Topics are hidden." with a
+  link to Settings.
+- **The order.** `inOrder(problems, hidden)` in `problems/filters.ts` is the one function for it: as
+  the server sent them or, while topics are hidden, easiest first and then by title. Whatever else
+  goes from one problem of a list to the next uses it too, so that its order is the table's.
+- **A problem.** One pill, "Topic hidden" with **Show**, whether it has one topic or four, and no
+  Related reading; Alt+W does nothing. A [`wiki:` link](#wiki) in the Markdown of the Question reads
+  "[topic hidden]". Show brings all of it back until the problem is left, and does not change the
+  setting. Hints and Solution are as ever.
+- **When a Submit is accepted** (`onSolved` in `workspace/runs.ts`), the page shows the topics at once
+  and the list, if it is open, asks again: a run can end after the user has gone back to it.
+- **The roadmap** and the wiki hide nothing, but the topic's panel loses **Show in Problems**.
+
+`screens/HiddenTopics.test.tsx` goes over every place an unsolved problem is drawn.
 
 ## Problem sets
 
@@ -563,6 +590,9 @@ picks both ([core.md](core.md#limits)).
   the status line's − and +, a preview of both, and **Back to the default sizes**. A change applies
   at once and is saved ([Text sizes](#text-sizes)). The button pressed stays under the pointer
   while the page around it grows.
+- **Practice** (`settings/Practice.tsx`). One switch, **Hide topics until a problem is solved**
+  ([what it does](#hidden-topics)). Like the theme, it changes at once and goes back, with the reason,
+  if the server does not save it.
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
@@ -634,8 +664,8 @@ TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile
 `src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
 `createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it
 (`sandbox(level)` builds the machine's sandbox for a test, or for `?sandbox=` in the URL). It has one
-bundled set, a Blind 75 of its three problems, and keeps your lists until the page is reloaded. A
-build leaves it out.
+bundled set, a Blind 75 of its three problems, and keeps your lists until the page is reloaded. It
+hides topics by the server's rule, and an accepted Submit solves its problem. A build leaves it out.
 
 ## Tests
 

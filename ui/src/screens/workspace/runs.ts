@@ -87,6 +87,17 @@ export function apply(run: RunState, event: RunEvent): RunState {
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+const solvedListeners = new WeakMap<Api, Set<(slug: string) => void>>();
+
+/** Calls `listener` each time a Submit is accepted, whichever screen is open then. */
+export function onSolved(api: Api, listener: (slug: string) => void): () => void {
+  const all = solvedListeners.get(api) ?? new Set();
+  solvedListeners.set(api, all.add(listener));
+  return () => {
+    all.delete(listener);
+  };
+}
+
 export class RunSession {
   private state: RunState | null = null;
   private attempts = 0;
@@ -212,7 +223,12 @@ export class RunSession {
   private update(attempt: number, change: (run: RunState) => RunState): void {
     if (this.state?.attempt !== attempt) return;
     const next = change(this.state);
-    if (next !== this.state) this.set(next);
+    if (next === this.state) return;
+    this.set(next);
+    // Nothing follows `finished`, so this is said once.
+    if (next.kind === "submit" && next.finished?.verdict === "accepted") {
+      for (const listener of solvedListeners.get(this.api) ?? []) listener(this.slug);
+    }
   }
 
   private set(state: RunState): void {

@@ -7,6 +7,7 @@ import {
   type Filters,
   filterParams,
   index,
+  inOrder,
   NO_FILTERS,
   parseFilters,
   STATUSES,
@@ -22,6 +23,7 @@ const problem = (slug: string, title: string, more: Partial<Problem> = {}): Prob
   title,
   difficulty: "easy",
   topics: [],
+  topics_hidden: false,
   status: "todo",
   starred: false,
   best_runtime_ns: null,
@@ -96,6 +98,24 @@ test("a search returns exactly what passes every filter, in the list's order", (
         (!f.status || p.status === f.status) &&
         (!f.starred || p.starred);
       expect(found(list, { ...f, text: "" })).toEqual(list.filter(passes).map((p) => p.slug));
+    }),
+  );
+});
+
+test("while topics are hidden, the easiest is first, then by title, whatever the pack's order", () => {
+  const list = [
+    problem("b", "Apple", { difficulty: "hard" }),
+    problem("e", "same title"),
+    problem("d", "Same Title"),
+    problem("c", "apple"),
+    problem("a", "Árbol", { difficulty: "hard" }),
+    problem("f", "Banana"),
+  ];
+  expect(inOrder(list, false)).toBe(list);
+  // The server's test asks for the same (`crates/morecode-core/tests/catalog.rs`).
+  fc.assert(
+    fc.property(fc.shuffledSubarray(list, { minLength: list.length }), (shuffled) => {
+      expect(inOrder(shuffled, true).map((p) => p.slug)).toEqual(["c", "f", "d", "e", "b", "a"]);
     }),
   );
 });

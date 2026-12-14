@@ -24,17 +24,19 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
 /**
  * The problems whose main topic is the selected one, and its wiki pages; before one is selected, what
  * the roadmap is. "Show in Problems" may list more: its filter finds a problem under any of its
- * topics.
+ * topics. It goes away while topics are hidden, as Problems has no such filter then.
  */
 export function TopicPanel({
   roadmap,
   topic,
   pages,
+  topicsHidden,
 }: {
   roadmap: Roadmap;
   topic: Topic | undefined;
   /** Every wiki page; the topic's are the ones that name it. */
   pages: readonly Schemas["WikiPageSummary"][];
+  topicsHidden: boolean;
 }) {
   if (!topic) {
     return (
@@ -99,13 +101,15 @@ export function TopicPanel({
           </ul>
         </>
       )}
-      <Link
-        className="mc-button mc-topic-show"
-        to={{ pathname: "/problems", search: `?${search}` }}
-      >
-        <List aria-hidden="true" />
-        Show in Problems
-      </Link>
+      {!topicsHidden && (
+        <Link
+          className="mc-button mc-topic-show"
+          to={{ pathname: "/problems", search: `?${search}` }}
+        >
+          <List aria-hidden="true" />
+          Show in Problems
+        </Link>
+      )}
     </aside>
   );
 }

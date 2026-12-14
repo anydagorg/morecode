@@ -2,11 +2,13 @@ import { Cpu, Palette, ShieldCheck, SlidersHorizontal } from "lucide-react";
 import { useCallback, useState } from "react";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { readBlind } from "../blind";
 import { useDesktop } from "../shell/desktop";
 import { EmptyState, ErrorState } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { useTheme } from "../theme/ThemeProvider";
 import { SYSTEM, themes } from "../theme/themes";
+import { Practice } from "./settings/Practice";
 import { TextSize } from "./settings/TextSize";
 import { Updates } from "./settings/Updates";
 import "./Settings.css";
@@ -32,7 +34,13 @@ function themeLabel(name: string): string {
 
 export function Settings() {
   const api = useApi();
-  const load = useCallback(async () => unwrap(await api.client.GET("/api/machine")), [api]);
+  const load = useCallback(async () => {
+    const [machine, blind] = await Promise.all([
+      api.client.GET("/api/machine").then(unwrap),
+      readBlind(api),
+    ]);
+    return { machine, blind };
+  }, [api]);
   const state = useLoad(load);
 
   // The title is there from the first frame, so the page is named while the answer is on its way.
@@ -52,10 +60,10 @@ export function Settings() {
       />
     );
   }
-  return <Loaded machine={state.data} />;
+  return <Loaded {...state.data} />;
 }
 
-function Loaded({ machine }: { machine: Machine }) {
+function Loaded({ machine, blind }: { machine: Machine; blind: boolean }) {
   const api = useApi();
   const theme = useTheme();
   // Only the desktop shell has updates: in a browser, Docker or the mock API there is no section.
@@ -118,6 +126,8 @@ function Loaded({ machine }: { machine: Machine }) {
       </section>
 
       <TextSize />
+
+      <Practice blind={blind} />
 
       <ThisMachine machine={machine} />
 
