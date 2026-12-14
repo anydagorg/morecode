@@ -20,6 +20,7 @@ mod bwrap;
 mod cgroup;
 mod child;
 mod detect;
+mod init;
 mod remove;
 mod seccomp;
 
@@ -352,9 +353,9 @@ pub struct Outcome {
 pub struct Hooks<'a> {
     /// Asked every few milliseconds ([`TICK`] with the keeper, at most 10 ms without it) on the
     /// thread that called `run_with`; once it returns true the payload is killed through the
-    /// sandbox's own path (`cgroup.kill`, or its process group before it is reaped) and the run
-    /// ends as [`Ending::Stopped`], unless it had already ended. It is never called again after
-    /// that, and nothing is signalled once the payload is reaped.
+    /// sandbox's own path (`cgroup.kill`, or bubblewrap's child and the process group before it
+    /// is reaped) and the run ends as [`Ending::Stopped`], unless it had already ended. It is never
+    /// called again after that, and nothing is signalled once the payload is reaped.
     pub stop: Option<&'a dyn Fn() -> bool>,
     /// Gets what the payload writes on file descriptor 3 as it arrives, in order: exactly the
     /// bytes [`Outcome::results`] keeps, so nothing past [`Limits::output`]. Sent from a reader
@@ -429,17 +430,29 @@ impl Sandbox {
             inherit.push(go_reader.into());
             keeper = Some((cgroup::reports(reports), go));
         }
+        // The number the next inherited descriptor gets in the child.
+        let next = |inherit: &[OwnedFd]| 3 + RawFd::try_from(inherit.len()).unwrap_or(RawFd::MAX);
+        let mut bwrap_fds = bwrap::Fds::default();
+        let mut init = None;
+        if self.bwrap.is_some() && self.systemd.is_none() {
+            let (held, ends) = init::Init::new()?;
+            let info = next(&inherit);
+            inherit.push(ends.info);
+            let block = next(&inherit);
+            inherit.push(ends.block);
+            bwrap_fds.info_and_block = Some((info, block));
+            init = Some(held);
+        }
         // bubblewrap loads the filter itself from a descriptor; otherwise the child does.
-        let mut seccomp_fd = None;
         if let (Some(_), Some(filter)) = (&self.bwrap, &filter) {
             let (reader, mut writer) = io::pipe()?;
             writer.write_all(&seccomp::bytes(filter))?;
             drop(writer);
-            seccomp_fd = Some(3 + RawFd::try_from(inherit.len()).unwrap_or(RawFd::MAX));
+            bwrap_fds.seccomp = Some(next(&inherit));
             inherit.push(reader.into());
         }
         let payload = match &self.bwrap {
-            Some(bwrap) => bwrap.argv(job, workdir.path(), seccomp_fd),
+            Some(bwrap) => bwrap.argv(job, workdir.path(), bwrap_fds),
             None => direct_argv(job, workdir.home(), self.systemd.is_some()),
         };
         let argv = match &self.systemd {
@@ -518,7 +531,7 @@ impl Sandbox {
                 self.bwrap.is_some(),
                 hooks.stop,
             ),
-            None => watch_direct(&child, &job.limits, self.bwrap.is_some(), start, hooks.stop),
+            None => watch_direct(&child, &job.limits, init, start, hooks.stop),
         };
         // Whatever the payload left running under its uid, wherever it went, then whatever it
         // left on disk.
@@ -949,14 +962,16 @@ fn reap(child: &mut Child, wait: Duration) -> io::Result<()> {
 }
 
 /// Waits for a payload started without the keeper, killing it at its wall-clock limit. The CPU
-/// limit is the rlimit's; `wait4` gives the CPU time that tells it from another `SIGKILL`.
+/// limit is the rlimit's; `wait4` gives the CPU time that tells it from another `SIGKILL`. `init` is
+/// bubblewrap's child, if the payload runs under bubblewrap.
 fn watch_direct(
     child: &Child,
     limits: &Limits,
-    bwrap: bool,
+    mut init: Option<init::Init>,
     start: Instant,
     stop: Option<&dyn Fn() -> bool>,
 ) -> io::Result<Watched> {
+    let bwrap = init.is_some();
     let pid = Pid::from_child(child);
     // Readable when the child ends, so the wait wakes at once rather than on the next tick.
     // Missing before Linux 5.3: then the wait polls every tick.
@@ -973,6 +988,9 @@ fn watch_direct(
         // been reused: the kills below reach only what it left in its group.
         let left = limits.wall_time.saturating_sub(start.elapsed());
         if killed_for.is_none() {
+            if let Some(init) = &mut init {
+                init.let_go();
+            }
             let kill = if left.is_zero() {
                 Some(Kill::Limit(Clock::Wall))
             } else if stop.is_some_and(|stop| stop()) {
@@ -981,7 +999,10 @@ fn watch_direct(
                 None
             };
             if let Some(kill) = kill {
-                // bubblewrap takes its whole PID namespace down with it.
+                // Under bubblewrap, its child takes the whole PID namespace down with it.
+                if let Some(init) = &init {
+                    init.kill();
+                }
                 kill_group();
                 killed_for = Some(kill);
             }
@@ -991,9 +1012,15 @@ fn watch_direct(
             (None, Some(_)) => left.min(STOP_POLL),
             (Some(_), _) => TICK,
         };
+        // Bubblewrap's child waits to be let go, so wake for that too.
+        let info = init.as_ref().and_then(init::Init::info);
+        let info = info.filter(|_| killed_for.is_none());
         match &pidfd {
             Some(pidfd) => {
-                let mut fds = [PollFd::new(pidfd, PollFlags::IN)];
+                let mut fds: Vec<_> = [PollFd::new(pidfd, PollFlags::IN)]
+                    .into_iter()
+                    .chain(info.map(|info| PollFd::new(info, PollFlags::IN)))
+                    .collect();
                 let timeout = Timespec::try_from(wait).unwrap_or(Timespec {
                     tv_sec: 1,
                     tv_nsec: 0,

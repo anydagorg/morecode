@@ -713,9 +713,20 @@ environment into the payload's arguments.
 | Mode | After the run | If the server dies |
 |---|---|---|
 | cgroup (with or without bubblewrap) | `cgroup.kill` on the scope, then `SIGKILL` to every process and thread still listed in it, and the server waits for it to empty: nothing in the scope survives, or the run is an `Err` (without bubblewrap, a payload that throttled a cgroup above its scope) | fd 5 closes and the keeper's helper kills `run`, then starts the reaper, which from a scope of its own writes `cgroup.kill` on the scope and lets systemd remove it. With bubblewrap nothing survives. Without bubblewrap the payload can stop this, and what it left in the scope (outside `run`, or everything) survives the server: it can kill the keeper's helper, hold fd 5 open through `/proc`, throttle its scope, which starves the helper (it runs in the same scope; nothing was killed four minutes later), or set the scope's `pids.max` so low (1) that the helper cannot fork `systemd-run` and the reaper never starts. Only a reaper started outside the scope before `go` would close this; [#143](https://github.com/anydagorg/morecode/issues/143) tracks it |
-| bubblewrap alone | the PID namespace ends with bubblewrap. A stop that lands while bubblewrap is still setting up can miss the payload, which then runs on: [#314](https://github.com/anydagorg/morecode/issues/314) | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives |
+| bubblewrap alone | the PID namespace ends with its first process, bubblewrap's child, which a stop or a limit kills [whenever it comes](#killing-bubblewraps-child): nothing survives | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives, unless the server dies in the first milliseconds, before bubblewrap's child has asked to die with it: [#321](https://github.com/anydagorg/morecode/issues/321) |
 | separate uid | every process of the uid is killed | the payload's first process gets `SIGKILL`; a process it moved out of its session lives on until that uid is next taken |
 | rlimits alone | its process group is killed; a process that left the session survives | the payload's first process gets `SIGKILL`; nothing else does |
+
+#### Killing bubblewrap's child
+
+Killing bubblewrap ends the namespace only once its child has asked to die with it, and the child
+asks late: it leaves bubblewrap's process group (`--new-session`), starts the payload, and then asks.
+A `SIGKILL` to the group in between reached bubblewrap alone, the request came too late to fire, and
+the payload ran on. So without the cgroup layer (`cgroup.kill` reaches everything anyway), `sandbox/init.rs` has
+bubblewrap say who its child is (`--info-fd`) and hold it just before it leaves the group
+(`--block-fd`). The server opens a pidfd on the child, then lets it go. A kill reaches the child
+through the group while it is held, and through the pidfd afterwards. Bubblewrap says it while the
+child still sets up its mounts, so the child seldom waits.
 
 The death signal fires when the thread that called `run()` ends, so that thread must wait for the
 run, as `run()` does.
@@ -817,7 +828,8 @@ comes.
   keeper, as the run is released and then every 5 ms (with the clocks), and at most every 10 ms
   without it (the pidfd wait is cut short). Once it says true, even before the payload has
   started, the payload is killed as at a limit (`cgroup.kill`; without the keeper its process
-  group, before the payload is reaped, so the pid cannot have been reused) and the run ends
+  group and [bubblewrap's child](#killing-bubblewraps-child), before the payload is reaped, so the
+  pid cannot have been reused) and the run ends
   `Ending::Stopped`. The pipeline uses it for a cancel and for Submit's first failure.
 - **`results`**, an `mpsc::Sender<Vec<u8>>`, gets fd 3's bytes as the reader takes them, in
   order: exactly what `Outcome::results` keeps, nothing past `Limits::output`. The sender is
@@ -1045,7 +1057,7 @@ it); `Control::default()` never cancels. The scheduler's `CancelToken` lives in 
 and `Cancel` here, so no third crate may implement one for the other: it comes in as a closure,
 `CancelFn(move || token.is_cancelled())`, or through an `AtomicBool` its `on_cancel` sets. The sandbox asks it every 5 ms with the keeper and every
 10 ms without (`Hooks::stop`) and kills through its own path (`cgroup.kill`, or the process group
-before the payload is reaped), so a cancel never signals a process that is gone. A cancel ends a
+and bubblewrap's child before the payload is reaped), so a cancel never signals a process that is gone. A cancel ends a
 run in under 10 ms in every mode here (`tests/pipeline.rs` holds it under 200 ms), and in under
 200 ms while a backlog of large results waits to be judged, since the reader stops judging once
 cancelled (a 150 MiB result: 76 s before that and the linear line split, 0.1 s after, in
