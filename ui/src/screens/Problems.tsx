@@ -1,9 +1,9 @@
-import { EyeOff, List, ListPlus, Search, Shuffle, Star } from "lucide-react";
+import { EyeOff, List, Search, Shuffle, Star } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { blindSettled, readBlind } from "../blind";
+import { blindSettled, orderHidden } from "../blind";
 import { SandboxNotice } from "../shell/SandboxNotice";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
@@ -12,7 +12,6 @@ import {
   type Difficulty,
   type Filters,
   index,
-  inOrder,
   inSet,
   NO_FILTERS,
   STATUSES,
@@ -20,11 +19,11 @@ import {
   search,
   toggleDifficulty,
 } from "./problems/filters";
-import { ListNameForm } from "./problems/ListNameForm";
 import { ListsPopover } from "./problems/ListsPopover";
 import { listScroll, rememberList } from "./problems/listView";
 import { ProblemTable, type TableHandle } from "./problems/ProblemTable";
 import { SetHeader } from "./problems/SetHeader";
+import { SetMenu } from "./problems/SetMenu";
 import {
   createList,
   deleteList,
@@ -47,13 +46,11 @@ export function Problems() {
     async (signal: AbortSignal) => {
       // A switch still being saved would otherwise be missed by the read of the problems.
       await blindSettled(api);
-      const [problems, sets, blind] = await Promise.all([
+      const [problems, sets] = await Promise.all([
         api.client.GET("/api/problems", { signal }).then(unwrap),
         fetchSets(api, signal),
-        // Without an answer the list still opens, and what it was given is what tells.
-        readBlind(api, signal).catch(() => null),
       ]);
-      return { problems, sets, blind: blind ?? problems.some((one) => one.topics_hidden) };
+      return { problems, sets, blind: await orderHidden(api, problems, signal) };
     },
     [api],
   );
@@ -135,12 +132,11 @@ function ProblemList({
   useLayoutEffect(() => {
     rememberList({ pathname, search: params, scrollTop: at.current });
   }, [pathname, params]);
-  const [naming, setNaming] = useState(false);
-  const newList = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [removeError, setRemoveError] = useState<string>();
 
-  const indexed = useMemo(() => inOrder(loaded, blind).map(index), [loaded, blind]);
+  const indexed = useMemo(() => loaded.map(index), [loaded]);
   const current = useMemo(
     () =>
       stars.size === 0
@@ -156,13 +152,7 @@ function ProblemList({
   const entries = useMemo(() => set?.sections.flatMap((section) => section.problems), [set]);
   // What the filters search: every problem, or the picked set's.
   const shown = useMemo(
-    () =>
-      filters.set
-        ? inSet(
-            current,
-            inOrder(entries ?? [], blind).map((entry) => entry.slug),
-          )
-        : current,
+    () => inSet(current, filters.set ? (entries ?? []).map((entry) => entry.slug) : null, blind),
     [current, filters.set, entries, blind],
   );
   const found = useMemo(() => search(shown, filters), [shown, filters]);
@@ -194,7 +184,7 @@ function ProblemList({
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [loaded, filters.topic]);
 
-  useListKeys(searchBox, table, found);
+  useListKeys(searchBox, table, found, !menuOpen);
 
   // A Submit the user left behind was accepted: its topics are no longer hidden.
   useEffect(() => {
@@ -219,16 +209,11 @@ function ProblemList({
       setPicking((before) => (before?.anchor === anchor ? null : { slug, title, anchor })),
     [],
   );
-  const stopNaming = () => {
-    setNaming(false);
-    newList.current?.focus();
-  };
 
   const create = async (title: string) => {
     const made = await createList(api, title);
     setSets(await fetchSets(api));
     setFilters({ ...NO_FILTERS, set: made.id });
-    stopNaming();
   };
 
   return (
@@ -236,24 +221,16 @@ function ProblemList({
       <h1 className="mc-sr-only">Problems</h1>
       <SandboxNotice />
       <div className="mc-filters">
-        <SetPicker
+        <SetMenu
           sets={sets}
           value={filters.set}
           onChange={(id) => {
             setRemoveError(undefined);
             setFilters({ ...filters, set: id });
           }}
+          onCreate={create}
+          onOpenChange={setMenuOpen}
         />
-        <button
-          ref={newList}
-          type="button"
-          className="mc-chip"
-          aria-expanded={naming}
-          onClick={() => setNaming(!naming)}
-        >
-          <ListPlus aria-hidden="true" />
-          New list
-        </button>
         <span className="mc-search">
           <Search aria-hidden="true" />
           <input
@@ -339,7 +316,6 @@ function ProblemList({
           <Link to="/settings">Change in Settings</Link>
         </p>
       )}
-      {naming && <ListNameForm action="Create" onSubmit={create} onCancel={stopNaming} />}
       {set && (
         <SetHeader
           key={set.id}
@@ -393,6 +369,7 @@ function ProblemList({
           <ProblemTable
             ref={table}
             problems={found}
+            setId={filters.set}
             scrollKey={filters}
             restoreScroll={restoreScroll}
             onScrollTop={remember}
@@ -405,7 +382,7 @@ function ProblemList({
             <div className="mc-no-match">
               <p>
                 {set?.pack === null
-                  ? "This list is empty. Add problems to it with the list button on a problem."
+                  ? "This set is empty. Add problems to it with the Save button on a problem."
                   : "This set has no problem to show."}
               </p>
               <button
@@ -474,44 +451,6 @@ function usePick(filters: Filters, open: (slug: string) => void) {
   return { pick, error };
 }
 
-function SetPicker({
-  sets,
-  value,
-  onChange,
-}: {
-  sets: readonly SetSummary[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const groups = [
-    ["Bundled sets", sets.filter((set) => set.pack !== null)],
-    ["Your lists", sets.filter((set) => set.pack === null)],
-  ] as const;
-  return (
-    <select
-      aria-label="Problem set"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">All problems</option>
-      {groups.map(
-        ([label, group]) =>
-          group.length > 0 && (
-            <optgroup key={label} label={label}>
-              {group.map((set) => (
-                <option key={set.id} value={set.id}>
-                  {set.title}
-                </option>
-              ))}
-            </optgroup>
-          ),
-      )}
-      {/* A set from the URL that does not exist still shows as what is selected. */}
-      {value && !sets.some((set) => set.id === value) && <option value={value}>{value}</option>}
-    </select>
-  );
-}
-
 /**
  * `/` goes to the search field. Up and down move through the rows, and Enter opens the focused one
  * (it is a link) or, from the search field, the first one.
@@ -523,14 +462,17 @@ function useListKeys(
   searchBox: React.RefObject<HTMLInputElement | null>,
   table: React.RefObject<TableHandle | null>,
   found: readonly Problem[],
+  enabled: boolean,
 ) {
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!enabled) return;
       if (event.defaultPrevented || event.isComposing) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as HTMLElement;
+      if (target.closest?.('[role="menu"]')) return;
       // Some layouts need Shift to type a slash.
       if (event.shiftKey && event.key !== "/") return;
-      const target = event.target as HTMLElement;
       const inSearch = target === searchBox.current;
       // Any other field, a select included, uses these keys itself, and so does a popover.
       const own = "input, select, textarea, [contenteditable], [role=dialog]";
@@ -554,5 +496,5 @@ function useListKeys(
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [searchBox, table, found]);
+  }, [searchBox, table, found, enabled]);
 }

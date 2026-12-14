@@ -831,6 +831,19 @@ impl Server {
     }
 
     #[tool(
+        description = "See the user's progress numbers, good for choosing what to practise next: \
+                       solved of the total and by difficulty, the last 12 weeks of new and \
+                       reviewed solves, and for each main topic its solved of the total, how many \
+                       were right first time, and the usual (median) time in seconds; ranked \
+                       topics (three solved) come first, the weakest first. A problem that left \
+                       its pack counts only in the weeks, and an empty history answers zeros.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_stats(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["stats"]), &[])).await
+    }
+
+    #[tool(
         description = "List the roadmaps: graphs of topics, each after the ones it builds on.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]

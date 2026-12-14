@@ -1,12 +1,23 @@
-import { BookOpen, EyeOff, FileText, History, Lightbulb, Video } from "lucide-react";
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  FileText,
+  History,
+  Lightbulb,
+  Video,
+} from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { flushSync } from "react-dom";
+import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
 import { WikiLink } from "../wiki/WikiLink";
 import { Markdown } from "./Markdown";
 import { Submissions } from "./Submissions";
+import type { ProblemSetNav } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
@@ -132,12 +143,69 @@ function Hints({
   );
 }
 
+/** The row above the tabs: the set's name, and the arrows around "n of m". */
+function SetRow({ nav, onNavigate }: { nav: ProblemSetNav; onNavigate: (slug: string) => void }) {
+  const previous = nav.previous
+    ? `Previous: ${nav.previous.title} (Alt+P)`
+    : "Previous: this is the first problem (Alt+P)";
+  const next = nav.next
+    ? `Next: ${nav.next.title} (Alt+N)`
+    : "Next: this is the last problem (Alt+N)";
+  return (
+    <div className="mc-ws-set">
+      <Link className="mc-ws-set-link" to={nav.listTo} title={nav.title}>
+        {nav.title}
+      </Link>
+      <span className="mc-ws-set-steps">
+        <button
+          type="button"
+          className="mc-ws-set-arrow"
+          aria-label={previous}
+          title={previous}
+          aria-keyshortcuts="Alt+P"
+          aria-disabled={!nav.previous}
+          onClick={() => {
+            if (nav.previous) onNavigate(nav.previous.slug);
+          }}
+        >
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <span className="mc-ws-set-count">
+          {nav.position} of {nav.total}
+        </span>
+        <button
+          type="button"
+          className="mc-ws-set-arrow"
+          aria-label={next}
+          title={next}
+          aria-keyshortcuts="Alt+N"
+          aria-disabled={!nav.next}
+          onClick={() => {
+            if (nav.next) onNavigate(nav.next.slug);
+          }}
+        >
+          <ChevronRight aria-hidden="true" />
+        </button>
+      </span>
+    </div>
+  );
+}
+
 /** The statement side. A panel that is not shown stays mounted, so its folds are kept. */
 export function LeftPane({
   problem,
   hintAsked,
+  nav,
+  onNavigate,
+  onRestore,
   ...topics
-}: { problem: Problem; hintAsked: number } & HiddenTopics) {
+}: {
+  problem: Problem;
+  hintAsked: number;
+  nav?: ProblemSetNav | null;
+  onNavigate?: (slug: string) => void;
+  onRestore: (code: string, createdAt: number) => void;
+} & HiddenTopics) {
   const [tab, setTab] = useState<Tab>("question");
   const tabs = useRef<HTMLDivElement>(null);
 
@@ -147,6 +215,24 @@ export function LeftPane({
     // Also brings it into view where the two sides are one column.
     tabs.current?.querySelector<HTMLElement>("#mc-tab-hints")?.focus();
   }, [hintAsked]);
+
+  // Alt+N and Alt+P walk the set wherever the focus is, the editor included.
+  useEffect(() => {
+    if (!nav || !onNavigate) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      const forward = event.code === "KeyN" || key === "n";
+      const backward = event.code === "KeyP" || key === "p";
+      if (!forward && !backward) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const target = forward ? nav.next : nav.previous;
+      if (target) onNavigate(target.slug);
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [nav, onNavigate]);
 
   const move = (event: React.KeyboardEvent) => {
     const at = TABS.findIndex(({ id }) => id === tab);
@@ -166,6 +252,7 @@ export function LeftPane({
 
   return (
     <section className="mc-ws-left" aria-label="Problem">
+      {nav && onNavigate && <SetRow nav={nav} onNavigate={onNavigate} />}
       <div className="mc-ws-tabs" role="tablist" ref={tabs} onKeyDown={move}>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -197,7 +284,9 @@ export function LeftPane({
             <Hints hints={problem.hints} images={problem.images} asked={hintAsked > 0} />
           )}
           {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
-          {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
+          {id === "submissions" && (
+            <Submissions problem={problem} active={tab === id} onRestore={onRestore} />
+          )}
         </div>
       ))}
     </section>

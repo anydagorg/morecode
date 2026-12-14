@@ -31,3 +31,15 @@ export async function readBlind(api: Api, signal?: AbortSignal): Promise<boolean
   await blindSettled(api);
   return unwrap(await api.client.GET("/api/settings", { signal: signal ?? null })).blind;
 }
+
+/**
+ * Whether a list of `problems` is ordered so as to hide their topics. When the setting cannot be
+ * read the list still opens, and what the server said of its problems is what tells.
+ */
+export async function orderHidden(
+  api: Api,
+  problems: readonly { readonly topics_hidden: boolean }[],
+  signal?: AbortSignal,
+): Promise<boolean> {
+  return readBlind(api, signal).catch(() => problems.some((one) => one.topics_hidden));
+}

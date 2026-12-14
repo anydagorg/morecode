@@ -176,13 +176,16 @@ test("saves the draft as it is typed, and brings it back after a restart", async
   const mock = createMockApi();
   await open(mock);
   expect(code()).toBe(STARTER);
-  expect(status()).toBe("Saved");
+  expect(status()).toBe("Code saved");
+  expect(screen.getByRole("status", { name: "Code saved" }).getAttribute("title")).toBe(
+    "Code saved",
+  );
 
   await write("answer = 1\n");
   expect(status()).toBe("Saving…");
   expect(mock.requests.filter((r) => r.startsWith("PUT /api/drafts"))).toHaveLength(0);
   await waitFor(() => expect(saved(mock)).toBe("answer = 1\n"));
-  await waitFor(() => expect(status()).toBe("Saved"));
+  await waitFor(() => expect(status()).toBe("Code saved"));
 
   // A new page over the same server.
   cleanup();
@@ -229,7 +232,7 @@ test("keeps the draft through an outage, retries, and lets the user retry", asyn
   await click(button("Retry now"));
   await waitFor(() => expect(saved(mock)).toBe("kept = 1\n"));
   expect(put.mock.calls.length).toBe(before + 1);
-  expect(status()).toBe("Saved");
+  expect(status()).toBe("Code saved");
 });
 
 test("restores what a closed window had not sent, unless the draft changed elsewhere", async () => {
@@ -269,7 +272,7 @@ test("resets to the starter code after asking", async () => {
   await click(button("Reset code"));
   expect(code()).toBe(STARTER);
   await waitFor(() => expect(mock.data.drafts.size).toBe(0));
-  await waitFor(() => expect(status()).toBe("Saved"));
+  await waitFor(() => expect(status()).toBe("Code saved"));
   expect(mock.requests).not.toContain("PUT /api/drafts/longest-substring");
 });
 

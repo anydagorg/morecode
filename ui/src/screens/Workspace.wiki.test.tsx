@@ -230,8 +230,8 @@ test("an open popover takes Escape before the panel", async () => {
   await altW();
   await pageTitle("Sliding window");
 
-  await click(screen.getByRole("button", { name: "Add to list" }));
-  const dialog = await screen.findByRole("dialog", { name: /^Lists for / });
+  await click(screen.getByRole("button", { name: "Save to a problem set" }));
+  const dialog = await screen.findByRole("dialog", { name: "Save to a problem set" });
   expect(dialog).toBeTruthy();
   await act(async () => void fireEvent.keyDown(dialog, { key: "Escape" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());

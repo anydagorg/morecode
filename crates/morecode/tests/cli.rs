@@ -586,6 +586,56 @@ fn submit_takes_a_solve_time_and_solve_times_reads_it_oldest_first() {
 }
 
 #[test]
+fn stats_say_nothing_solved_yet_and_then_show_the_numbers() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    assert_eq!(home.ok(&["stats"]), "Nothing solved yet.\n");
+    let empty = home.json(&["stats"]);
+    assert_eq!(empty["solved"], 0);
+    assert_eq!(empty["total"], 18);
+    assert_eq!(empty["weeks"].as_array().unwrap().len(), 12);
+    assert!(
+        empty["weeks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|week| week["new"] == 0 && week["reviewed"] == 0)
+    );
+
+    let right = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &right, "--elapsed", "90"]);
+    let shown = home.ok(&["stats"]);
+    contains(
+        &shown,
+        &[
+            "Solved 1 of 18",
+            "Easy 1 of 6",
+            "Last 12 weeks",
+            "this week",
+            "Topics to work on",
+            "Not ranked yet (under three solved):",
+            "Arrays & Hashing",
+        ],
+    );
+    let stats = home.json(&["stats"]);
+    assert_eq!(stats["solved"], 1);
+    assert_eq!(stats["weeks"].as_array().unwrap().last().unwrap()["new"], 1);
+    let arrays = stats["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|topic| topic["name"] == "Arrays & Hashing")
+        .unwrap();
+    assert_eq!(arrays["total"], 3, "under its main topic only");
+    assert_eq!(arrays["solved"], 1);
+    assert_eq!(arrays["right_first_time"], 1);
+    assert_eq!(arrays["usual_time_seconds"], 90.0);
+    assert_eq!(arrays["ranked"], false);
+}
+
+#[test]
 fn a_run_is_cancelled_from_another_terminal() {
     if !has_runtime() {
         return;

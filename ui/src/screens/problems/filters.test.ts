@@ -7,7 +7,7 @@ import {
   type Filters,
   filterParams,
   index,
-  inOrder,
+  inSet,
   NO_FILTERS,
   parseFilters,
   STATUSES,
@@ -111,11 +111,18 @@ test("while topics are hidden, the easiest is first, then by title, whatever the
     problem("a", "Árbol", { difficulty: "hard" }),
     problem("f", "Banana"),
   ];
-  expect(inOrder(list, false)).toBe(list);
+  const slugs = (shown: readonly Problem[], of: readonly string[] | null, hidden: boolean) =>
+    inSet(shown.map(index), of, hidden).map((entry) => entry.problem.slug);
+  expect(slugs(list, null, false)).toEqual(list.map((p) => p.slug));
+  const solved = list.map((p, i): Problem => ({ ...p, status: i % 2 ? "solved" : "todo" }));
+  expect(slugs(solved, null, true)).toEqual(slugs(list, null, true));
   // The server's test asks for the same (`crates/morecode-core/tests/catalog.rs`).
   fc.assert(
     fc.property(fc.shuffledSubarray(list, { minLength: list.length }), (shuffled) => {
-      expect(inOrder(shuffled, true).map((p) => p.slug)).toEqual(["c", "f", "d", "e", "b", "a"]);
+      const own = shuffled.map((p) => p.slug);
+      expect(slugs(shuffled, null, true)).toEqual(["c", "f", "d", "e", "b", "a"]);
+      expect(slugs(list, own, true)).toEqual(["c", "f", "d", "e", "b", "a"]);
+      expect(slugs(list, own, false)).toEqual(own);
     }),
   );
 });

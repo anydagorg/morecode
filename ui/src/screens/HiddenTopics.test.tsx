@@ -210,6 +210,71 @@ test("an accepted Submit shows the topics at once, on the page and in the list",
   expect(topicsOf(MERGE)?.textContent).toBe("");
 });
 
+test.each([
+  ["a pack's set with sections", "blind-75", "Blind 75"],
+  ["a set of the user's", "my-9", "Friday"],
+  ["all problems", "", "All problems"],
+])(
+  "%s: the arrows, the count and Next go easiest first, and solving moves none",
+  async (_, set, name) => {
+    const mock = hidden();
+    for (const problem of mock.data.problems) problem.status = "todo";
+    const shown = await openProblem(mock, `/problems/two-sum?set=${set}`, TWO);
+    const row = async () => (await screen.findByText(/^\d+ of \d+$/)).parentElement?.parentElement;
+    const arrows = () =>
+      screen
+        .getAllByRole("button", { name: /^(Previous|Next): .*\(Alt/ })
+        .map((one) => one.getAttribute("title")?.replace(/ \(.*/, ""));
+    const solve = async () => {
+      const before = [(await row())?.textContent, arrows()];
+      await act(async () =>
+        editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: RIGHT } }),
+      );
+      await click(screen.getByRole("button", { name: "Submit" }));
+      await screen.findByText(`${name} · ${solved} of 3 solved`);
+      expect([(await row())?.textContent, arrows()]).toEqual(before);
+    };
+    const next = (title: string) => screen.queryByRole("button", { name: `Next: ${title}` });
+    let solved = 1;
+
+    expect((await row())?.textContent).toBe(`${name}1 of 3`);
+    expect(arrows()).toEqual(["Previous: this is the first problem", `Next: ${LONGEST}`]);
+    expectNoSecret((await row()) as Element);
+    await solve();
+    await click(next(LONGEST) as Element);
+    await problemPage(LONGEST);
+    expect((await row())?.textContent).toBe(`${name}2 of 3`);
+    expect(arrows()).toEqual([`Previous: ${TWO}`, `Next: ${MERGE}`]);
+    expectNoSecret((await row()) as Element);
+    expectNoSecret(question());
+
+    // The arrows go to a solved problem too, and Next goes round to the one that was left out.
+    await act(
+      async () => void fireEvent.keyDown(document.body, { key: "n", code: "KeyN", altKey: true }),
+    );
+    await problemPage(MERGE);
+    expect((await row())?.textContent).toBe(`${name}3 of 3`);
+    expect(arrows()).toEqual([`Previous: ${LONGEST}`, "Next: this is the last problem"]);
+    solved = 2;
+    await solve();
+    expect(next(TWO)).toBeNull();
+    await click(next(LONGEST) as Element);
+    await problemPage(LONGEST);
+    expect((await row())?.textContent).toBe(`${name}2 of 3`);
+    solved = 3;
+    await solve();
+    expect(screen.queryByRole("button", { name: /^Next: (?!.*Alt)/ })).toBeNull();
+    expect(shown.at()).toBe("/problems/longest-substring");
+  },
+);
+
+test("the menu of problem sets names no topic", async () => {
+  await openList("/problems?set=blind-75");
+  await click(screen.getByRole("button", { name: "Problem set: Blind 75" }));
+  expect(screen.getByRole("menuitemradio", { name: /^Friday/ })).toBeTruthy();
+  expectNoSecret(document.body);
+});
+
 test("a Submit accepted after the user went back to the list shows the topic there", async () => {
   const mock = hidden();
   let accept = () => {};

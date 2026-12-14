@@ -7,6 +7,7 @@
 //! `docs/architecture/core.md`.
 
 mod cases;
+mod stats;
 
 use crate::catalog::{Catalog, CatalogError};
 use crate::store::{
@@ -17,6 +18,7 @@ pub use cases::{
     CaseError, CaseSource, RunCase, RunCases, SkippedCase, add_case, custom_cases, delete_case,
     keep_case, run_cases,
 };
+pub use stats::{DifficultyStats, Stats, Tally, TopicStats, WeekStats, count_stats, stats};
 
 /// The verdict that passes, of a submission and of one case, as the judge names it.
 pub const ACCEPTED: &str = "accepted";

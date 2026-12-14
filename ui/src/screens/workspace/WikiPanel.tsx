@@ -8,6 +8,7 @@ import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { type WikiOpener, WikiOpenProvider } from "../wiki/WikiLink";
 import { LeftPane } from "./LeftPane";
 import { ResizeHandle } from "./ResizeHandle";
+import type { ProblemSetNav } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
@@ -56,6 +57,9 @@ export function ProblemColumn({
   hintAsked = 0,
   topicsHidden,
   onShowTopics,
+  nav,
+  onNavigate,
+  onRestore,
 }: {
   problem: Problem;
   /** Rises each time the first hint is asked for. */
@@ -63,6 +67,10 @@ export function ProblemColumn({
   /** Nothing may name the problem's topics, a wiki page about it included. */
   topicsHidden: boolean;
   onShowTopics: () => void;
+  nav?: ProblemSetNav | null;
+  onNavigate?: (slug: string) => void;
+  /** Puts an old submission's code back in the editor. */
+  onRestore: (code: string, createdAt: number) => void;
 }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -158,6 +166,9 @@ export function ProblemColumn({
           hintAsked={hintAsked}
           topicsHidden={topicsHidden}
           onShowTopics={onShowTopics}
+          nav={nav}
+          onNavigate={onNavigate}
+          onRestore={onRestore}
         />
         <ResizeHandle
           pane="below"
