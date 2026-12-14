@@ -192,6 +192,13 @@ const place = (page) =>
     panel: Math.round(document.querySelector(".mc-ws-panel:not([hidden])").scrollTop),
   }));
 
+// The editor is scrolled in the frames after it is drawn or resized, not at once.
+const scrolledTo = (page, top) =>
+  page.waitForFunction(
+    (top) => Math.abs(document.querySelector(".cm-scroller").scrollTop - top) <= 1,
+    top,
+  );
+
 await step("A problem that was left, for the dialog or a screen, is as it was", async () => {
   const { address, stop } = await serve();
   let browser = null;
@@ -242,17 +249,14 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     await page.getByRole("button", { name: "Back to the default sizes" }).click();
     await page.mouse.click(5, 300);
     assert.equal(await page.locator("dialog[open]").count(), 0, "a press outside did not close it");
+    await scrolledTo(page, left.code);
     assert.deepEqual(await place(page), left, "behind the dialog");
 
     await page.getByRole("link", { name: "Roadmap" }).click();
     await page.locator(".mc-graph-view").waitFor();
     await page.getByRole("link", { name: "Problems" }).click();
     await page.locator(".cm-editor").waitFor();
-    // The editor and the statement are scrolled in the frames after they are drawn.
-    await page.waitForFunction(
-      (top) => Math.abs(document.querySelector(".cm-scroller").scrollTop - top) <= 1,
-      left.code,
-    );
+    await scrolledTo(page, left.code);
     assert.deepEqual(await place(page), left, "back from the Roadmap");
 
     // A draft that got shorter, as the command line can make it.
