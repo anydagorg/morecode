@@ -117,53 +117,682 @@ function sets(): MockSet[] {
 }
 
 /**
- * The Two Sum history the dev mock opens with: 14 timed solves, oldest first, the best first. Only
- * `npm run dev:mock` opens with it; a test starts empty, so its first submission is 1.
+ * `npm run dev:mock` opens with a full history; `?progress=empty`, `?progress=single` and
+ * `?progress=stress` before the `#` pick the others. A test starts with the three problems and an
+ * empty history unless it asks for a preset.
  */
 const SEED_HISTORY = import.meta.env.MODE === "mock";
 
-const SOLVE_TIMES = [
-  { seconds: 754, created_at: Date.UTC(2025, 10, 2, 18, 8) },
-  { seconds: 980, created_at: Date.UTC(2025, 11, 14, 9, 21) },
-  { seconds: 1020, created_at: Date.UTC(2026, 0, 9, 20, 2) },
-  { seconds: 1105, created_at: Date.UTC(2026, 1, 18, 7, 45) },
-  { seconds: 1150, created_at: Date.UTC(2026, 2, 3, 19, 30) },
-  { seconds: 1200, created_at: Date.UTC(2026, 3, 11, 10, 12) },
-  { seconds: 1245, created_at: Date.UTC(2026, 4, 22, 21, 5) },
-  { seconds: 1300, created_at: Date.UTC(2026, 5, 7, 8, 40) },
-  { seconds: 1355, created_at: Date.UTC(2026, 6, 19, 16, 18) },
-  { seconds: 1410, created_at: Date.UTC(2026, 7, 26, 12, 55) },
-  { seconds: 1460, created_at: Date.UTC(2026, 8, 8, 18, 33) },
-  { seconds: 1495, created_at: Date.UTC(2026, 9, 17, 6, 7) },
-  { seconds: 1530, created_at: Date.UTC(2026, 10, 4, 22, 49) },
-  { seconds: 1560, created_at: Date.UTC(2026, 11, 1, 9, 26) },
-] as const;
+export type DemoProgress = "full" | "empty" | "single" | "stress";
 
-const TWO_SUM_CODE =
-  "class Solution:\n    def twoSum(self, nums: list[int], target: int) -> list[int]:\n" +
-  "        seen = {}\n        for i, n in enumerate(nums):\n" +
-  "            if target - n in seen:\n                return [seen[target - n], i]\n" +
-  "            seen[n] = i\n        return []\n";
+const DEMO_PROBLEMS: readonly {
+  slug: string;
+  title: string;
+  difficulty: Schemas["Difficulty"];
+  topics: string[];
+}[] = [
+  { slug: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays & Hashing"] },
+  {
+    slug: "group-anagrams",
+    title: "Group Anagrams",
+    difficulty: "medium",
+    topics: ["Arrays & Hashing"],
+  },
+  { slug: "sort-colors", title: "Sort Colors", difficulty: "medium", topics: ["Arrays & Hashing"] },
+  { slug: "3sum", title: "3Sum", difficulty: "medium", topics: ["Two Pointers"] },
+  {
+    slug: "trapping-rain-water",
+    title: "Trapping Rain Water",
+    difficulty: "hard",
+    topics: ["Two Pointers"],
+  },
+  { slug: "valid-parentheses", title: "Valid Parentheses", difficulty: "easy", topics: ["Stack"] },
+  { slug: "min-stack", title: "Min Stack", difficulty: "medium", topics: ["Stack"] },
+  {
+    slug: "longest-substring",
+    title: "Longest Substring Without Repeating Characters",
+    difficulty: "medium",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "longest-repeating-character-replacement",
+    title: "Longest Repeating Character Replacement",
+    difficulty: "medium",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "minimum-window-substring",
+    title: "Minimum Window Substring",
+    difficulty: "hard",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "sliding-window-maximum",
+    title: "Sliding Window Maximum",
+    difficulty: "hard",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "merge-k-sorted-lists",
+    title: "Merge k Sorted Lists",
+    difficulty: "hard",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "reverse-linked-list",
+    title: "Reverse Linked List",
+    difficulty: "easy",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "linked-list-cycle",
+    title: "Linked List Cycle",
+    difficulty: "easy",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "maximum-depth-of-binary-tree",
+    title: "Maximum Depth of Binary Tree",
+    difficulty: "easy",
+    topics: ["Trees"],
+  },
+  {
+    slug: "validate-binary-search-tree",
+    title: "Validate Binary Search Tree",
+    difficulty: "medium",
+    topics: ["Trees"],
+  },
+  {
+    slug: "binary-tree-level-order-traversal",
+    title: "Binary Tree Level Order Traversal",
+    difficulty: "medium",
+    topics: ["Trees"],
+  },
+  {
+    slug: "number-of-islands",
+    title: "Number of Islands",
+    difficulty: "medium",
+    topics: ["Graphs"],
+  },
+  { slug: "clone-graph", title: "Clone Graph", difficulty: "medium", topics: ["Graphs"] },
+  { slug: "course-schedule", title: "Course Schedule", difficulty: "medium", topics: ["Graphs"] },
+];
 
-/** The stored submission behind each seeded solve time, newest first as the history keeps them. */
-function solvedSubmissions(): Schemas["SubmissionDetail"][] {
-  return SOLVE_TIMES.map(({ seconds, created_at }, at) => ({
-    id: 1 + at,
+interface DemoSubmission {
+  slug: string;
+  mode: "run" | "submit";
+  verdict: Schemas["Verdict"];
+  passed: number;
+  total: number;
+  runtime_ns: number | null;
+  memory_kb: number | null;
+  ref_ratio: number | null;
+  solve_time_seconds: number | null;
+  days_ago: number;
+  hour?: number;
+  minute?: number;
+}
+
+/** The full history: solves spread over the 12 weeks, reviews, failed first tries and timed solves. */
+const FULL_HISTORY: readonly DemoSubmission[] = [
+  {
     slug: "two-sum",
-    language: "python",
-    mode: "submit" as const,
-    code: TWO_SUM_CODE,
-    verdict: "accepted" as const,
+    mode: "submit",
+    verdict: "accepted",
     passed: 3,
     total: 3,
     runtime_ns: 1_200_000,
     memory_kb: 12_800,
     ref_ratio: 1.25,
-    error: null,
-    solve_time_seconds: seconds,
-    created_at,
-    cases: [],
-  })).reverse();
+    solve_time_seconds: 754,
+    days_ago: 60,
+    hour: 9,
+  },
+  {
+    slug: "two-sum",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_000_000,
+    memory_kb: 12_200,
+    ref_ratio: 1.05,
+    solve_time_seconds: 600,
+    days_ago: 20,
+    hour: 11,
+  },
+  {
+    slug: "two-sum",
+    mode: "submit",
+    verdict: "wrong_answer",
+    passed: 1,
+    total: 3,
+    runtime_ns: 900_000,
+    memory_kb: 12_000,
+    ref_ratio: null,
+    solve_time_seconds: null,
+    days_ago: 2,
+    hour: 8,
+  },
+  {
+    slug: "longest-substring",
+    mode: "submit",
+    verdict: "wrong_answer",
+    passed: 2,
+    total: 3,
+    runtime_ns: 1_500_000,
+    memory_kb: 14_000,
+    ref_ratio: null,
+    solve_time_seconds: null,
+    days_ago: 55,
+    hour: 10,
+  },
+  {
+    slug: "longest-substring",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_800_000,
+    memory_kb: 14_500,
+    ref_ratio: 1.4,
+    solve_time_seconds: 1500,
+    days_ago: 54,
+    hour: 10,
+  },
+  {
+    slug: "longest-substring",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_300_000,
+    memory_kb: 13_700,
+    ref_ratio: 1.15,
+    solve_time_seconds: 1200,
+    days_ago: 33,
+    hour: 21,
+  },
+  {
+    slug: "longest-substring",
+    mode: "run",
+    verdict: "wrong_answer",
+    passed: 1,
+    total: 3,
+    runtime_ns: 1_400_000,
+    memory_kb: 13_000,
+    ref_ratio: null,
+    solve_time_seconds: null,
+    days_ago: 0,
+    hour: 0,
+  },
+  {
+    slug: "longest-repeating-character-replacement",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_100_000,
+    memory_kb: 12_000,
+    ref_ratio: 1.1,
+    solve_time_seconds: 900,
+    days_ago: 52,
+    hour: 14,
+  },
+  {
+    slug: "longest-repeating-character-replacement",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 900_000,
+    memory_kb: 11_500,
+    ref_ratio: 0.95,
+    solve_time_seconds: 1100,
+    days_ago: 31,
+    hour: 20,
+  },
+  {
+    slug: "minimum-window-substring",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 2_600_000,
+    memory_kb: 15_100,
+    ref_ratio: 1.6,
+    solve_time_seconds: 2400,
+    days_ago: 48,
+    hour: 8,
+  },
+  {
+    slug: "minimum-window-substring",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 2_000_000,
+    memory_kb: 14_800,
+    ref_ratio: 1.2,
+    solve_time_seconds: 1800,
+    days_ago: 19,
+    hour: 19,
+  },
+  {
+    slug: "number-of-islands",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 4,
+    total: 4,
+    runtime_ns: 1_500_000,
+    memory_kb: 13_200,
+    ref_ratio: 1.2,
+    solve_time_seconds: 1200,
+    days_ago: 50,
+    hour: 16,
+  },
+  {
+    slug: "number-of-islands",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 4,
+    total: 4,
+    runtime_ns: 1_200_000,
+    memory_kb: 12_800,
+    ref_ratio: 1.0,
+    solve_time_seconds: 1000,
+    days_ago: 15,
+    hour: 11,
+  },
+  {
+    slug: "clone-graph",
+    mode: "submit",
+    verdict: "wrong_answer",
+    passed: 1,
+    total: 3,
+    runtime_ns: 1_100_000,
+    memory_kb: 12_000,
+    ref_ratio: null,
+    solve_time_seconds: null,
+    days_ago: 49,
+    hour: 10,
+  },
+  {
+    slug: "clone-graph",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 2_000_000,
+    memory_kb: 14_000,
+    ref_ratio: 1.3,
+    solve_time_seconds: 1800,
+    days_ago: 47,
+    hour: 15,
+  },
+  {
+    slug: "clone-graph",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_800_000,
+    memory_kb: 13_500,
+    ref_ratio: 1.15,
+    solve_time_seconds: 1600,
+    days_ago: 14,
+    hour: 18,
+  },
+  {
+    slug: "course-schedule",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_000_000,
+    memory_kb: 11_900,
+    ref_ratio: 0.9,
+    solve_time_seconds: 900,
+    days_ago: 45,
+    hour: 9,
+  },
+  {
+    slug: "course-schedule",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 950_000,
+    memory_kb: 11_700,
+    ref_ratio: 0.88,
+    solve_time_seconds: 800,
+    days_ago: 12,
+    hour: 13,
+  },
+  {
+    slug: "merge-k-sorted-lists",
+    mode: "submit",
+    verdict: "wrong_answer",
+    passed: 1,
+    total: 3,
+    runtime_ns: 1_000_000,
+    memory_kb: 12_000,
+    ref_ratio: null,
+    solve_time_seconds: null,
+    days_ago: 44,
+    hour: 10,
+  },
+  {
+    slug: "merge-k-sorted-lists",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_700_000,
+    memory_kb: 14_000,
+    ref_ratio: 1.3,
+    solve_time_seconds: 1000,
+    days_ago: 43,
+    hour: 12,
+  },
+  {
+    slug: "merge-k-sorted-lists",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_500_000,
+    memory_kb: 13_600,
+    ref_ratio: 1.1,
+    solve_time_seconds: 900,
+    days_ago: 10,
+    hour: 17,
+  },
+  {
+    slug: "reverse-linked-list",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 700_000,
+    memory_kb: 10_900,
+    ref_ratio: 0.8,
+    solve_time_seconds: 600,
+    days_ago: 42,
+    hour: 10,
+  },
+  {
+    slug: "reverse-linked-list",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 650_000,
+    memory_kb: 10_800,
+    ref_ratio: 0.75,
+    solve_time_seconds: 500,
+    days_ago: 8,
+    hour: 9,
+  },
+  {
+    slug: "linked-list-cycle",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 800_000,
+    memory_kb: 11_000,
+    ref_ratio: 0.9,
+    solve_time_seconds: 1200,
+    days_ago: 41,
+    hour: 15,
+  },
+  {
+    slug: "linked-list-cycle",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 750_000,
+    memory_kb: 10_900,
+    ref_ratio: 0.85,
+    solve_time_seconds: 1100,
+    days_ago: 7,
+    hour: 8,
+  },
+  {
+    slug: "maximum-depth-of-binary-tree",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 600_000,
+    memory_kb: 10_500,
+    ref_ratio: 0.7,
+    solve_time_seconds: 420,
+    days_ago: 40,
+    hour: 11,
+  },
+  {
+    slug: "maximum-depth-of-binary-tree",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 550_000,
+    memory_kb: 10_400,
+    ref_ratio: 0.65,
+    solve_time_seconds: 380,
+    days_ago: 6,
+    hour: 16,
+  },
+  {
+    slug: "binary-tree-level-order-traversal",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 900_000,
+    memory_kb: 11_200,
+    ref_ratio: 1.0,
+    solve_time_seconds: 780,
+    days_ago: 38,
+    hour: 14,
+  },
+  {
+    slug: "valid-parentheses",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 600_000,
+    memory_kb: 10_700,
+    ref_ratio: 0.8,
+    solve_time_seconds: 300,
+    days_ago: 36,
+    hour: 9,
+  },
+  {
+    slug: "valid-parentheses",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 550_000,
+    memory_kb: 10_500,
+    ref_ratio: 0.75,
+    solve_time_seconds: 485,
+    days_ago: 1,
+    hour: 8,
+  },
+  {
+    slug: "group-anagrams",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_200_000,
+    memory_kb: 12_000,
+    ref_ratio: 1.1,
+    solve_time_seconds: 900,
+    days_ago: 35,
+    hour: 10,
+  },
+  {
+    slug: "group-anagrams",
+    mode: "submit",
+    verdict: "accepted",
+    passed: 3,
+    total: 3,
+    runtime_ns: 1_000_000,
+    memory_kb: 11_800,
+    ref_ratio: 0.95,
+    solve_time_seconds: 720,
+    days_ago: 1,
+    hour: 17,
+  },
+];
+
+function stamp(now: number, daysAgo: number, hour = 10, minute = 0): number {
+  const date = new Date(now);
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, minute, 0, 0);
+  return date.getTime();
+}
+
+function buildSubmissions(
+  specs: readonly DemoSubmission[],
+  now: number,
+): Schemas["SubmissionDetail"][] {
+  const list = specs
+    .map((spec) => ({
+      ...spec,
+      created_at: stamp(now, spec.days_ago, spec.hour ?? 10, spec.minute ?? 0),
+    }))
+    .sort((a, b) => a.created_at - b.created_at)
+    .map((spec, at): Schemas["SubmissionDetail"] => ({
+      id: at + 1,
+      slug: spec.slug,
+      language: "python",
+      mode: spec.mode,
+      code: "",
+      verdict: spec.verdict,
+      passed: spec.passed,
+      total: spec.total,
+      runtime_ns: spec.runtime_ns,
+      memory_kb: spec.memory_kb,
+      ref_ratio: spec.ref_ratio,
+      error: null,
+      solve_time_seconds: spec.solve_time_seconds,
+      created_at: spec.created_at,
+      cases: [],
+    }));
+  return list.reverse();
+}
+
+function statusesFor(
+  specs: readonly DemoSubmission[],
+  submissions: readonly Schemas["SubmissionDetail"][],
+): Map<string, Schemas["Status"]> {
+  const status = new Map<string, Schemas["Status"]>();
+  for (const one of specs) {
+    const current = status.get(one.slug) ?? "todo";
+    const next: Schemas["Status"] =
+      one.mode === "submit" && one.verdict === "accepted"
+        ? "solved"
+        : current === "solved" || current === "attempted"
+          ? current
+          : "attempted";
+    status.set(one.slug, next);
+  }
+  for (const one of submissions) {
+    if (!status.has(one.slug)) status.set(one.slug, "attempted");
+  }
+  return status;
+}
+
+function demoProblems(
+  base: readonly {
+    slug: string;
+    title: string;
+    difficulty: Schemas["Difficulty"];
+    topics: string[];
+  }[],
+  status: ReadonlyMap<string, Schemas["Status"]>,
+): Schemas["ProblemSummary"][] {
+  return base.map((one) => ({
+    ...one,
+    pack: "starter",
+    status: status.get(one.slug) ?? "todo",
+    starred: false,
+    best_runtime_ns: status.get(one.slug) === "solved" ? 1_200_000 : null,
+  }));
+}
+
+function demoData(
+  preset: DemoProgress,
+  now: number,
+): { problems: Schemas["ProblemSummary"][]; submissions: Schemas["SubmissionDetail"][] } {
+  if (preset === "stress") {
+    const longName = "Dynamic Programming Over Very Long Sequences And Intervals";
+    const base = [
+      ...Array.from({ length: 40 }, (_, at) => ({
+        slug: `stress-${at + 1}`,
+        title: `Stress Problem ${at + 1}`,
+        difficulty: (["easy", "medium", "hard"] as const)[at % 3] ?? "easy",
+        topics: [longName],
+      })),
+      ...Array.from({ length: 4 }, (_, at) => ({
+        slug: `graph-${at + 1}`,
+        title: `Graph Problem ${at + 1}`,
+        difficulty: "medium" as const,
+        topics: ["Graphs"],
+      })),
+    ];
+    const specs: DemoSubmission[] = base.map((one, at) => ({
+      slug: one.slug,
+      mode: "submit",
+      verdict: "accepted",
+      passed: 3,
+      total: 3,
+      runtime_ns: 1_000_000,
+      memory_kb: 12_000,
+      ref_ratio: 1.0,
+      solve_time_seconds: at < 40 ? 600 + at * 10 : null,
+      days_ago: at < 40 ? 14 : 30,
+      hour: 10,
+    }));
+    const submissions = buildSubmissions(specs, now);
+    const status = statusesFor(specs, submissions);
+    return { problems: demoProblems(base, status), submissions };
+  }
+  if (preset === "empty") {
+    return { problems: demoProblems(DEMO_PROBLEMS, new Map()), submissions: [] };
+  }
+  if (preset === "single") {
+    const specs: DemoSubmission[] = [
+      {
+        slug: "two-sum",
+        mode: "submit",
+        verdict: "accepted",
+        passed: 3,
+        total: 3,
+        runtime_ns: 1_200_000,
+        memory_kb: 12_800,
+        ref_ratio: 1.25,
+        solve_time_seconds: 90,
+        days_ago: 0,
+        hour: new Date(now).getHours(),
+        minute: Math.max(0, new Date(now).getMinutes() - 5),
+      },
+    ];
+    const submissions = buildSubmissions(specs, now);
+    const status = statusesFor(specs, submissions);
+    return { problems: demoProblems(DEMO_PROBLEMS, status), submissions };
+  }
+  const submissions = buildSubmissions(FULL_HISTORY, now);
+  const status = statusesFor(FULL_HISTORY, submissions);
+  return { problems: demoProblems(DEMO_PROBLEMS, status), submissions };
 }
 
 /** `GET /api/sets/{id}`: the set's problems with their progress, and what it adds up to. */
@@ -810,10 +1439,12 @@ function match(pattern: string, path: string): Record<string, string> | null {
   return params;
 }
 
-export function createMockApi() {
+export function createMockApi(options: { progress?: DemoProgress } = {}) {
   /* Fresh on every call, and mutable: handlers that write change it. */
+  const preset = options.progress ?? (SEED_HISTORY ? "full" : undefined);
+  const demo = preset ? demoData(preset, Date.now()) : null;
   const data = {
-    problems: problems(),
+    problems: demo ? demo.problems : problems(),
     wiki: wikiPages(),
     /** The packs' sets, then the user's, oldest first. */
     sets: sets(),
@@ -828,7 +1459,7 @@ export function createMockApi() {
     /** The user's test cases by slug, oldest first. */
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
-    submissions: SEED_HISTORY ? solvedSubmissions() : [],
+    submissions: demo ? demo.submissions : [],
   };
   /** The events of each run, by its id. */
   const runs = new Map<number, Schemas["RunEvent"][]>();

@@ -29,10 +29,12 @@
 ## Shell and screens
 
 The routes are in the URL hash (`#/problems`, `#/problems/<slug>`, `#/roadmap/<id>`,
-`#/wiki/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
-`morecode://` without the server knowing any of them, and asset paths are relative. A problem is
-opened under Problems, which stays current; the old `#/workspace/<slug>` redirects to it, and
-`#/workspace` to the list.
+`#/progress`, `#/wiki/<slug>`, `#/settings`), so one build works from `morecode serve` and from
+Electron's `morecode://` without the server knowing any of them, and asset paths are relative. A
+problem is opened under Problems, which stays current; the old `#/workspace/<slug>` redirects to
+it, and `#/workspace` to the list. The top bar has the five tabs in that order, Progress between
+Roadmap and Wiki; at 800 px with the update button and 150% text they still fit (icons only for the
+update button, tighter top bar gaps below 900 px).
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -49,6 +51,7 @@ does not fit scrolls in a box under it:
 | Settings, and an empty or error state | `.mc-main`, the box around every screen |
 | Problems | the table (`.mc-table-view`) |
 | Roadmap | the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
+| Progress | the screen (`.mc-progress`) |
 | Wiki | the list (`.mc-wiki-index`) and the page (`.mc-wiki-page`) |
 | A problem | its tab (`.mc-ws-panel`), the wiki's page (`.mc-ws-wiki-body`), the editor, the console (`.mc-console-body`) |
 | The Roadmap, the Wiki and a problem in one column (760 px) | `.mc-main`; the graph sideways, and the wiki beside a problem still by itself |
@@ -187,6 +190,47 @@ opened, as no event announces a change of progress.
   shown without it.
 
 Nothing is locked: every topic can be opened.
+
+## Progress
+
+`#/progress`: `screens/Progress.tsx` with its parts in `screens/progress/`. It reads `GET /api/stats`,
+`GET /api/submissions?limit=10` (and `GET /api/problems` for the titles and `GET /api/roadmaps/{id}`
+to know which topics the first roadmap has), each on its own: if one of the stats or the recent
+submissions fails, the other still shows. The server sends every number; the screen only lays them
+out (bars are shares of the numbers given).
+
+- **Solved** (`Progress.tsx`): "42 of 152 problems" with the number large, then Easy, Medium and Hard
+  in their colours, a bar of the share solved, and "18 of 29".
+- **Last 12 weeks** (`WeeksChart.tsx`, `weeks.ts`): SVG drawn in the app, no chart library. A bar
+  for each week: new at the bottom in the accent, reviewed above it in the warning colour with a
+  small gap between the two; the legend names them. The quiet scale has at most three lines from 0
+  in whole numbers and fits the highest week (`weekScale`: 10 gives 0, 5, 10; 40 gives 0, 25, 50).
+  Dates are under every fourth week and "Now" under the last. Each week is a focusable button over
+  its column: pointing at it or focusing it shows "Week of 26 October: 4 new, 2 reviewed", and Left
+  and Right (Home and End) move between weeks. The SVG is hidden from screen readers; a `.mc-sr-only`
+  table under it gives the same 12 weeks as Week, New, Reviewed. `ui/scripts/themes.test.mjs` holds
+  the accent and warning colours apart on the card and from each other in every theme, for red-green
+  colour blindness too.
+- **Topics to work on** (`TopicsTable.tsx`): a table of the ranked topics only, in the server's
+  order (weakest first), with each topic's drawing and name, solved ("5 of 6"), right first time
+  (an accent bar and "2 of 5") and usual time ("31:00", or "–"). Under it, "A topic is ranked once
+  you have solved three of its problems."; with none ranked, that line alone. A topic the first
+  roadmap has is an `<a>` to `#/roadmap?topic=<name>`, and a click anywhere on the row goes there
+  too; a topic in no roadmap is plain text. It does not look at the hide-topics setting (#327): it
+  is about topics, not about a problem. At narrow widths the table gives up the usual time column
+  (container below 640 px) and then the right-first-time column (below 440 px) before anything
+  scrolls sideways.
+- **Recent submissions** (`RecentSubmissions.tsx`): the newest ten Runs and Submits, each a link to
+  its problem, with the verdict, the problem's title (its slug when no pack has it now), the solve
+  time when one was kept, and when ("2 hours ago", "Yesterday", or the date). If they fail to load,
+  the section says so with Try again and the stats stay.
+- **Before the first solve**: "Nothing solved yet. Your progress will show here." and an **Open the
+  Roadmap** link; if anything was run or submitted, the recent ones are under it still. No streaks,
+  goals or missed days are said.
+
+`npm run dev:mock` opens with a full history (`?progress=full`), and `?progress=empty`,
+`?progress=single` and `?progress=stress` before the `#` give the empty one, one solve, and a week of
+40 with a very long topic name.
 
 ## A problem
 

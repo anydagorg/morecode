@@ -35,9 +35,9 @@ test("navigates between the screens, and has no Workspace tab", () => {
     within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Problems", "Roadmap", "Wiki", "Settings"]);
+  ).toEqual(["Problems", "Roadmap", "Progress", "Wiki", "Settings"]);
   expect(screen.queryByRole("link", { name: "Workspace" })).toBeNull();
-  for (const name of ["Roadmap", "Wiki", "Settings", "Problems"]) {
+  for (const name of ["Roadmap", "Progress", "Wiki", "Settings", "Problems"]) {
     fireEvent.click(screen.getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
     expect(heading()).toBe(name);

@@ -214,3 +214,20 @@ a {
     animation: none;
   }
 }
+
+/* The app's smallest window, with the update button and the text at 150%: the five tabs still fit. */
+@media (max-width: 900px) {
+  .mc-topbar {
+    gap: var(--mc-ui-space-1) var(--mc-ui-space-2);
+    padding: var(--mc-ui-space-2);
+  }
+
+  .mc-brand {
+    gap: var(--mc-ui-space-1);
+  }
+
+  .mc-nav > a {
+    gap: 4px;
+    padding: var(--mc-ui-space-1) 6px;
+  }
+}

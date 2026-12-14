@@ -1,6 +1,7 @@
 import { FileQuestion } from "lucide-react";
 import { Navigate, type RouteObject, useParams, useRouteError } from "react-router";
 import { Problems } from "./screens/Problems";
+import { Progress } from "./screens/Progress";
 import { problemPath } from "./screens/problems/ProblemTable";
 import { Roadmap } from "./screens/Roadmap";
 import { Settings } from "./screens/Settings";
@@ -31,6 +32,7 @@ export const routes: RouteObject[] = [
       { path: "problems", element: <Problems /> },
       { path: "problems/:slug", element: <Workspace /> },
       { path: "roadmap/:id?", element: <Roadmap /> },
+      { path: "progress", element: <Progress /> },
       { path: "workspace/:slug?", element: <WorkspaceRedirect /> },
       { path: "wiki/:slug?", element: <Wiki /> },
       { path: "settings", element: <Settings /> },
