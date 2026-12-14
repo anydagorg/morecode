@@ -111,7 +111,7 @@ variables.
 ## Problems
 
 `screens/Problems.tsx` with its parts in `screens/problems/`. It asks `GET /api/problems` once, with
-no filter (and `GET /api/sets` for the [set picker](#problem-sets)), and filters in the page, so a
+no filter (and `GET /api/sets` for the [set menu](#problem-sets)), and filters in the page, so a
 keystroke needs no request. `problems/filters.ts` repeats the
 [server's search](catalog.md#search) rules, text included: change them together.
 
@@ -135,26 +135,37 @@ keystroke needs no request. `problems/filters.ts` repeats the
 
 ## Problem sets
 
-The packs' sets, which are read-only (`pack` names the pack), and your lists (`pack` is null).
+The packs' sets, which are read-only (`pack` names the pack), and your problem sets (`pack` is null).
 `problems/sets.ts` holds the requests: writes go one after the other, and a read waits for the writes
 before it.
 
-- **Picker.** "All problems", the bundled sets, then your lists; the choice is the `set` parameter of
-  the hash. A picked set is read with `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows
-  its problems in its order, with its sections as title rows. The other filters apply inside it
-  (`inSet` in `filters.ts`), and "Clear filters" keeps it.
+- **Menu** (`SetMenu.tsx`). The button shows the picked set's name (or "All problems") and opens a
+  menu in its place: **All problems**, then **Built in**, then **Yours**, each set with its name, a
+  progress bar and "solved of total" from the `counts` of `GET /api/sets`, and **New problem set** at
+  the bottom. A group with no set in it is left out. The choice is the `set` parameter of the hash. A picked set is read with
+  `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows its problems in its order, with its
+  sections as title rows. The other filters apply inside it and "Clear filters" keeps it. Picking a
+  set closes the menu and gives the focus back to its button; New problem set asks for the name in
+  the menu and shows the new set. Enter, Space or Down opens it on the picked set; Up, Down, Home and
+  End move; typing a letter goes to the next name that starts with it; Enter picks and Escape closes.
+  The table's keys are off while it is open. It scrolls by itself when it is higher than the window
+  and fits at 360 px, where the bars go and the counts stay.
+- **Order** (`inSet` in `filters.ts`): the one place the order of a set is worked out, used by the
+  table and by a problem's arrows. It is the set's own order (the pack's order for All problems); a
+  problem no pack has now is skipped and not counted; the other filters and the status never change
+  it.
 - **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set.
-  One of your lists also has Rename and Delete (which asks first), and lists the problems no pack has
-  now, to take out. A bundled set offers no edit controls.
-- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the problem page's header: a
-  checkbox for each of your lists and "New list…". The list of sets does not say what each holds,
-  so it reads each of yours. It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past
-  either end and a click or scroll elsewhere close it.
-- **Reorder** (your lists only): drag a row, use its up and down buttons, or press Alt+Up and
-  Alt+Down anywhere on it. With other filters on, a move goes past the next problem shown. The move
-  shows at once (`moved` repeats the server's rule), then the set is read again, so a refused one
-  goes back.
-- **New list** is beside the picker, and shows the new list.
+  One of your sets also has Rename and Delete (which asks first), and lists the problems no pack has
+  now, to take out. A built-in set offers no edit controls.
+- **Save to a problem set** (`ListsPopover.tsx`), from a problem's row and from the problem page's
+  header: headed "Save to a problem set", a checkbox for each of your sets (never a built-in one)
+  and **New problem set**. `GET /api/sets` does not say what each holds, so it reads each of yours.
+  It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past either end and a click or
+  scroll elsewhere close it. The row's button is an icon alone, with the tooltip "Save to a problem
+  set"; the header's has the word Save as well.
+- **Reorder** (your sets only): drag a row, use its up and down buttons, or press Alt+Up and Alt+Down
+  anywhere on it. With other filters on, a move goes past the next problem shown. The move shows at
+  once (`moved` repeats the server's rule), then the set is read again, so a refused one goes back.
 
 ## Roadmap
 
@@ -207,13 +218,31 @@ Nothing is locked: every topic can be opened.
   section when it names one; **Open in Wiki** opens `#/wiki/<slug>`, and a modified click on such a
   link is the browser's, so the full page opens as it does anywhere. Below 760 px it stays under the
   problem and above the code, capped at 420 px, and scrolls rather than pushing the code away.
-- **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
-  [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept. The
-  Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing: the main one
-  (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's soft background
-  with the accent's text; the others keep the pill's quiet look. `topics` may be empty.
-  Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its `wiki`),
-  where there are any, and each opens in [the panel](#a-problem).
+- **Left** (`LeftPane.tsx`): the **set row** above the tabs, then Question, Hints (one fold each),
+  Solution and [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are
+  kept. The Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing:
+  the main one (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's
+  soft background with the accent's text; the others keep the pill's quiet look. `topics` may be
+  empty. Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its
+  `wiki`), where there are any, and each opens in [the panel](#a-problem).
+- **Set row** (`LeftPane.tsx`, `workspace/setNavigation.ts`): shown when the address has `set`: the
+  set's name as a link back to its list (to where that list was last left, filters and scroll
+  included, when it was this set; `listView.ts`) on the left, and previous, "n of m" and next on the
+  right. The name is cut with an ellipsis and holds the whole of it in its tooltip; the numbers are
+  never cut. `?set=<id>` picks a set and `?set=` (present and empty) is All problems, whose row says
+  "All problems" and follows the pack's whole list. Without `set` at all there is no row, and the
+  question keeps its space: a problem opened from the Roadmap, from the Wiki page or from a typed
+  address is in no set. A set that does not exist or does not hold this problem shows no row either
+  and no error. The arrows follow [the set's order](#problem-sets), whatever the filters and status
+  say; a problem no pack has now is skipped and not counted. At the first problem previous is off,
+  at the last next is off; an off arrow can still be reached with the keyboard and its name and
+  tooltip say why. An arrow's name and tooltip are "Next: <title> (Alt+N)" and "Previous: <title>
+  (Alt+P)". **Alt+N** and **Alt+P** do the same wherever the focus is, the editor included, caught
+  before the editor as Alt+W is, and do nothing at an end or where there is no row. Each arrow adds a
+  history entry. Moving flushes the draft through `drafts.ts` before the next problem opens, a Run or
+  Submit under way carries on (`runs.ts`) and is shown when the problem is opened again, and the
+  [timer](#the-timer) resets as leaving a problem does. The full Wiki screen's **Back to <title>**
+  keeps the set.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
   problem's `images`. An image online is a link, any other shows its alternative text. A
@@ -221,8 +250,12 @@ Nothing is locked: every topic can be opened.
   any other link does nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
 - **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
-  [Add to list](#problem-sets), the save state, [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
-  [console](#the-console) is under the editor.
+  [Save to a problem set](#problem-sets), the save state, [the timer](#the-timer), Reset (asks
+  first), Format, [Run and Submit](#run-and-submit). The [console](#the-console) is under the editor.
+  While the draft is saved its state is a check mark alone, named "Code saved" for a screen reader
+  and in its tooltip; "Saving…" and "Not saved: …" keep their words. The bar stays on one row at
+  1280 px with the timer running and within two rows at its smallest width: in a narrow code pane
+  (a container query at 740 px) the star loses its word before Save does.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Its [keys](#editor-keys) are VS Code's, and its [completion list](#completion) offers names
   offline, with no type inference. No label names the language. A test holds a keystroke in
@@ -296,8 +329,9 @@ only: a Mac keeps CodeMirror's.
 | Tab, Shift+Tab | Spaces up to the next stop at the cursor, or indent and outdent what is selected. Escape, then Tab, leaves the editor |
 
 The app's own shortcuts come first: Ctrl+Enter and Ctrl+Shift+Enter [run and submit](#run-and-submit)
-and so insert no line, Ctrl+S formats, Alt+W is the [wiki panel's](#a-problem), and Ctrl with +, −
-and 0 sets the [text size](#text-sizes).
+and so insert no line, Ctrl+S formats, Alt+W is the [wiki panel's](#a-problem), Alt+N and Alt+P go to
+the next and previous problem of [the set row](#a-problem), and Ctrl with +, − and 0 sets the
+[text size](#text-sizes).
 
 ### Completion
 
@@ -362,6 +396,13 @@ left out while anything is selected. The e2e run reads the painted pixels in bot
 `POST /api/submissions`, both with the editor's code. The shortcuts are caught on the window before
 the editor sees them, as CodeMirror would add a line. The run is followed with
 `GET /api/runs/{id}/events` ([api.md](api.md#events)).
+
+After an Accepted Submit in a set, the console's result shows "<set> · <solved> of <total> solved"
+and **Next: <title>**, leading to the next problem after this one that is not solved, round to the
+start of the set when there is none after it. With every problem solved it shows the count without a
+button; All problems (`?set=`) is counted the same way, and with no `set` in the address it shows
+nothing. The set is read again after an accepted Submit,
+so the count includes the problem just solved.
 
 `runs.ts` keeps one `RunSession` for each problem for as long as the page lives, so leaving the
 problem neither stops the run nor loses its answer. Its `apply` is the whole state machine: `starting`,
@@ -441,6 +482,8 @@ Submit with the reference solution on this machine (`ref_ratio`).
   is always `morecode://app`; a browser on another port does not see it, and has only the request
   sent as the page closed.
 - Reset is `DELETE /api/drafts/{slug}`, through the same queue. In the editor it can be undone.
+- Moving to the next or previous problem sends what is waiting before the next problem opens, so an
+  edit typed just before Alt+N or Alt+P is there on the way back.
 - Restoring an old submission ([A problem](#a-problem)) and its Undo save through the same saver,
   so they are written, backed up and retried like typing.
 
@@ -477,9 +520,10 @@ timer as it was, still running.
 Leaving the problem resets the timer, with one exception: the full Wiki screen pauses it, and
 `wiki/WikiTimer.tsx` shows above the page, on the accent's soft background, `Timer paused at 12:34.`
 with **Back to <problem title>**. Back on the same problem the time is still paused and does not
-resume by itself; from the Wiki to anything else resets it. A countdown at zero is kept the same way,
-and still asks what to do when the reader is back. The wiki
-panel that a problem may show is not a screen of its own and never pauses the timer.
+resume by itself, and the way back keeps the problem's address, its set included; from the Wiki to
+anything else resets it. A countdown at zero is kept the same way, and still asks what to do when the
+reader is back. The wiki panel that a problem may show is not a screen of its own and never pauses
+the timer.
 
 ## Wiki
 
@@ -651,7 +695,7 @@ TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile
 `src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
 `createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it
 (`sandbox(level)` builds the machine's sandbox for a test, or for `?sandbox=` in the URL). It has one
-bundled set, a Blind 75 of its three problems, and keeps your lists until the page is reloaded. A
+bundled set, a Blind 75 of its three problems, and keeps your sets until the page is reloaded. A
 build leaves it out.
 
 ## Tests

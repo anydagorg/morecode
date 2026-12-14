@@ -1,5 +1,5 @@
 import type { Text } from "@codemirror/state";
-import { CloudUpload, ListPlus, Play, RotateCcw, Star, WandSparkles } from "lucide-react";
+import { Check, CloudUpload, ListPlus, Play, RotateCcw, Star, WandSparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
@@ -16,6 +16,7 @@ import { draftSaver } from "./drafts";
 import { ResizeHandle } from "./ResizeHandle";
 import { RestoreBar, type RestoreRequest } from "./RestoreBar";
 import { busy, type RunKind, runSession, type Solve } from "./runs";
+import type { ProblemSetNav } from "./setNavigation";
 import { Timer, TimerNotice } from "./Timer";
 
 type Problem = Schemas["ProblemDetail"];
@@ -45,7 +46,7 @@ function useLint() {
   return { lint, error };
 }
 
-/** "Add to list" in the header: the button and its popover. */
+/** "Save to a problem set" in the header: the button and its popover. */
 function Lists({ slug, title }: { slug: string; title: string }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
@@ -53,15 +54,15 @@ function Lists({ slug, title }: { slug: string; title: string }) {
     <>
       <button
         type="button"
-        className="mc-button"
-        // An icon alone: with words the bar would wrap, and move the editor, at the usual width.
-        aria-label="Add to list"
-        title="Add to list"
+        className="mc-button mc-ws-save-set"
+        aria-label="Save to a problem set"
+        title="Save to a problem set"
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
         <ListPlus aria-hidden="true" />
+        Save
       </button>
       {anchor && <ListsPopover slug={slug} title={title} anchor={anchor} onClose={close} />}
     </>
@@ -74,11 +75,17 @@ export function CodePane({
   code,
   restore,
   onHint,
+  nav,
+  onNavigate,
+  onAccepted,
 }: {
   problem: Problem;
   code: string;
   restore?: RestoreRequest;
   onHint: () => void;
+  nav?: ProblemSetNav | null;
+  onNavigate?: (slug: string) => void;
+  onAccepted?: () => void;
 }) {
   const api = useApi();
   const timer = useSolveTimer();
@@ -174,6 +181,11 @@ export function CodePane({
     timer.accept(problem.slug, solve.seconds);
   }, [accepted, problem.slug, solve, timer]);
 
+  // The set's progress changed with the accepted Submit: read it again so the count is true.
+  useEffect(() => {
+    if (accepted) onAccepted?.();
+  }, [accepted, onAccepted]);
+
   // Ctrl/Cmd+Enter runs, with Shift it submits. Caught before the editor, which would add a line.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -235,11 +247,20 @@ export function CodePane({
           onClick={() => toggle({ ...problem, starred })}
         >
           <Star aria-hidden="true" />
-          Star
+          <span className="mc-ws-star-word">Star</span>
         </button>
         <Lists slug={problem.slug} title={problem.title} />
-        <span className={`mc-ws-save mc-ws-save-${save.status}`} role="status">
-          {save.status === "saved" && "Saved"}
+        <span
+          className={`mc-ws-save mc-ws-save-${save.status}`}
+          role="status"
+          title={save.status === "saved" ? "Code saved" : undefined}
+        >
+          {save.status === "saved" && (
+            <>
+              <Check aria-hidden="true" />
+              <span className="mc-sr-only">Code saved</span>
+            </>
+          )}
           {save.status === "saving" && "Saving…"}
           {save.status === "failed" && `Not saved: ${save.error}`}
         </span>
@@ -336,6 +357,8 @@ export function CodePane({
         onView={setView}
         onRetry={() => start(run?.kind ?? "run")}
         onHint={onHint}
+        setProgress={nav?.progress ?? null}
+        onNavigate={onNavigate}
       />
     </section>
   );

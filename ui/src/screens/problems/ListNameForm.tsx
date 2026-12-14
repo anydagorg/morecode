@@ -1,7 +1,7 @@
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import "./lists.css";
 
-/** The one field of a list: its name. Escape cancels; a refusal is shown beside it. */
+/** The one field of a problem set: its name. Escape cancels; a refusal is shown beside it. */
 export function ListNameForm({
   initial = "",
   action,
@@ -41,8 +41,8 @@ export function ListNameForm({
     <form className="mc-list-form" onSubmit={(event) => void submit(event)}>
       <input
         ref={input}
-        aria-label="List name"
-        placeholder="List name"
+        aria-label="Problem set name"
+        placeholder="Problem set name"
         autoComplete="off"
         value={title}
         onChange={(event) => setTitle(event.target.value)}

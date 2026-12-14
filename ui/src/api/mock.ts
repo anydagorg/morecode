@@ -930,6 +930,7 @@ export function createMockApi() {
       const memory_bytes = syntax ? null : (cost?.memory_bytes ?? 12.5 * MB);
       const comparison = cost?.comparison ?? null;
       const ref_ratio = comparison && !comparison.stopped ? comparison.ratio : null;
+      if (mode === "submit" && verdict === "accepted") problem.status = "solved";
       data.submissions.unshift({
         id: submission,
         slug,

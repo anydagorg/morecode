@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useState } from "react";
-import { Navigate, useParams } from "react-router";
+import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { useSolveTimer } from "../shell/SolveTimer";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
+import { problemPath } from "./problems/ProblemTable";
 import { CodePane } from "./workspace/CodePane";
 import { draftSaver } from "./workspace/drafts";
 import { ResizeHandle } from "./workspace/ResizeHandle";
 import type { RestoreRequest } from "./workspace/RestoreBar";
+import { useProblemSetNav } from "./workspace/setNavigation";
 import { ProblemColumn } from "./workspace/WikiPanel";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
@@ -26,6 +28,19 @@ export function Workspace() {
 function ProblemWorkspace({ slug }: { slug: string }) {
   const api = useApi();
   const timer = useSolveTimer();
+  const navigate = useNavigate();
+  const { search } = useLocation();
+  const query = new URLSearchParams(search);
+  const setParam = query.has("set") ? (query.get("set") ?? "") : null;
+  const { nav, refresh: refreshSet } = useProblemSetNav(api, slug, setParam);
+  const go = useCallback(
+    (nextSlug: string) => {
+      // The draft goes out before the next problem opens; the saver keeps it in memory too.
+      void draftSaver(api, slug).flush();
+      void navigate(problemPath(nextSlug, setParam ?? ""));
+    },
+    [api, slug, setParam, navigate],
+  );
   /** How often a result asked for a hint, which the problem's side then shows. */
   const [hintAsked, setHintAsked] = useState(0);
   /** The submission whose code was asked back, for the editor's side. */
@@ -66,7 +81,13 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const { problem, code } = result.data;
   return (
     <div className="mc-ws">
-      <ProblemColumn problem={problem} hintAsked={hintAsked} onRestore={restoreCode} />
+      <ProblemColumn
+        problem={problem}
+        hintAsked={hintAsked}
+        nav={nav}
+        onNavigate={go}
+        onRestore={restoreCode}
+      />
       <ResizeHandle
         pane="left"
         label="Resize the problem"
@@ -80,6 +101,9 @@ function ProblemWorkspace({ slug }: { slug: string }) {
         code={code}
         restore={restore}
         onHint={() => setHintAsked((n) => n + 1)}
+        nav={nav}
+        onNavigate={go}
+        onAccepted={refreshSet}
       />
     </div>
   );

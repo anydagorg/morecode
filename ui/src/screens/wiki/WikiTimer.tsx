@@ -19,7 +19,11 @@ export function WikiTimerBar() {
     <div className="mc-wiki-timer" role="status">
       <Clock aria-hidden="true" />
       <span>Timer paused at {formatTime(shownSeconds(state))}.</span>
-      <button type="button" className="mc-button" onClick={() => void navigate(problemPath(slug))}>
+      <button
+        type="button"
+        className="mc-button"
+        onClick={() => void navigate({ pathname: problemPath(slug), search: state.search })}
+      >
         Back to {state.title ?? slug}
       </button>
     </div>
