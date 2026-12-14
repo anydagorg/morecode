@@ -607,3 +607,6 @@ build leaves it out.
 `npm run test` runs two groups, one after the other (`vite.config.ts`): every test file in parallel,
 then the `*.timing.test.tsx` files, one at a time. A test that holds a time budget measures the wall
 clock, so it goes in such a file: no other test file runs beside it.
+
+`waitFor` and `findBy…` wait up to 20 s (`src/test/setup.ts`), as a busy machine can take seconds to
+draw a screen. A passing test is no slower for it, so give a wait no shorter limit of its own.

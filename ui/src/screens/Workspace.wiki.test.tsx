@@ -49,13 +49,12 @@ const key = (name: string, init: KeyboardEventInit = {}) =>
 const altW = () => key("w", { altKey: true, code: "KeyW" });
 const panel = () => screen.getByRole("region", { name: "Wiki" });
 const pageTitle = (name: string) => within(panel()).findByRole("heading", { level: 1, name });
-const settle = (check: () => void) => waitFor(check, { timeout: 3000 });
 
 test("opens under the problem, and keeps the editor, the console, the tabs and the timer", async () => {
   const { at } = await open();
   await write(SOLUTION);
   await click(screen.getByRole("button", { name: "Run" }));
-  await settle(() =>
+  await waitFor(() =>
     expect(screen.getByRole("region", { name: "Console" }).textContent).toContain("Wrong answer"),
   );
 
@@ -235,7 +234,7 @@ test("an open popover takes Escape before the panel", async () => {
   const dialog = await screen.findByRole("dialog", { name: /^Lists for / });
   expect(dialog).toBeTruthy();
   await act(async () => void fireEvent.keyDown(dialog, { key: "Escape" }));
-  await settle(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   expect(panel()).toBeTruthy();
 
   await key("Escape");
