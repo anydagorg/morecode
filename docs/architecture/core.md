@@ -8,6 +8,9 @@ machine resources. It knows nothing of HTTP, Python or the sandbox.
 - **D3.** Progress, history, drafts, stars, custom cases and settings live in SQLite (`morecode.db`,
   WAL). Index tables rebuild from the packs; user tables get versioned migrations and a daily backup
   copy.
+- **When a problem comes back is worked out, never stored** (#328): from its Submits, what was opened
+  and the dates set by hand, [each time it is asked](#reviews). So the rules may change and lose
+  nothing, and what was solved before they existed takes part.
 - **D8.** Workers and a memory budget are a scheduler admission rule: a run starts only when a worker
   and its memory are free, and a problem that needs more memory takes several slots. Both follow from
   what the machine has (in Docker, the container's limits); nobody sets them. A Submit runs alone.
@@ -49,6 +52,9 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
 | `sets` | user | `id` (only grows), `title`, `description`, `created_at`: the user's own [sets](catalog.md#sets); the packs' are files |
 | `set_items` | user | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set |
+| `review_dates` | user | `id`, `slug`, `choice` (`day`/`never`/`auto`), `day` (`YYYY-MM-DD` where the user is; only with `day`), `set_at`: each choice [made by hand](#a-date-set-by-hand), one row each |
+| `attempt_events` | user | `id`, `slug`, `what` (`review_started`/`hint`/`solution`/`submission`: what was started or opened), `made_at` (only with `submission`: when the code that was opened was recorded), `at` |
+| `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
@@ -106,7 +112,8 @@ the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Ver
 user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
 it; version 3 adds `sets` and `set_items`; version 4 adds `submissions.solve_time_seconds`, which
 stays `NULL` for a submission recorded before it and for every submission that is not an accepted
-Submit.
+Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the index
+`submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -164,10 +171,12 @@ Every timestamp the store writes comes from a `Clock`. `SystemClock` is the real
 `ManualClock` and move it (`advance`, `advance_days`), which is how the daily backup is tested.
 Backup dates are UTC. `Date` is a calendar date without a time zone.
 
-The user's calendar day is `Store::local_date(ms)`: SQLite's
-`date(ms / 1000, 'unixepoch', 'localtime')`, behind that one function. It is the day where the user
-is now, and of a past moment the day it was there then, summer time included. The stats weeks use it
-(#330), and the review dates use the same function (#328).
+The **user's calendar day** is `Store::local_date(ms)`: the day a moment was on where the user is,
+with the offset of that moment, summer time included. `Store::local_today()` is the clock's. One SQL
+expression gives it, `local_date_sql` in `store/clock.rs` (SQLite's `localtime`), to these and to the
+queries of the [stats](#stats) and the [reviews](#reviews). The time zone is that of the server's
+process: `TZ`, else the system's. [In Docker](desktop.md#the-docker-image) that is UTC unless `TZ`
+says otherwise.
 
 ### Testing against the store
 
@@ -269,6 +278,15 @@ them, then the custom cases, oldest first. Each is a `RunCase` whose `source.nam
 problem (its signature, or a `check.py` that lost its `expected` while the case has no value) is not
 run: it is returned in `skipped` with the reason, and stays stored.
 
+### Code that was never run
+
+Two things take the place of what is in the editor without the user having run it: starting a
+[review](#starting-one), and restoring older code (`reviews::replace_draft`). Both keep the draft
+first, in `not_run` and in the same transaction, when it would be lost otherwise: it is not blank, not
+the starter code, and not the code of any Run or Submit of the problem. The same code is not kept
+twice in a row for a problem. It is no submission: it has no verdict and counts in no number, no
+status and no best time.
+
 ### What the doors expose
 
 The [routes](api.md) are built on these; #23 (CLI) and #24 (MCP) add the other two doors. A route
@@ -284,6 +302,86 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stats` | `stats` (`count_stats` over `Store::stats_input`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
+
+and those in [`reviews`](#reviews): `queue`, `of`, `set_date`, `start` and `note_opened` for the
+`reviews` feature, `replace_draft` for `draft`, and `not_run` and `Store::not_run` for `history` and
+`submission`.
+
+## Reviews
+
+A solved problem comes back after a while, and later each time it is solved cleanly. Module
+`morecode_core::reviews`. `reviews::rule` is the rule, and knows no store: `review(history,
+difficulty, today)` is a pure function from what happened to one problem to where it stands, and the
+steps and limits are its constants. The SQL is in `store/reviews.rs` and `store/not_run.rs`.
+
+### The steps
+
+| | Solved cleanly | Struggled |
+|---|---|---|
+| First solve | back in 7 days | back in 3 days |
+| Each review after it | 21, then 60, then 150 days, then finished | back in 3 days, and from there 7, 21, 60, 150 again |
+
+- A **solve** is an accepted Submit, and only the first of a calendar day [where the user
+  is](#time). What is submitted later that day changes nothing.
+- A clean solve **before its date** keeps the step: the same gap starts again from that day. A
+  struggle is one at any time.
+- A **finished** problem has no date. Solved cleanly again it stays finished; a struggle brings it
+  back in 3 days.
+
+A solve is a **struggle** when, in the attempt that ended in it, any of these happened:
+
+| | |
+|---|---|
+| `failed_submits` | two Submits or more were not accepted. A Run is none, and neither is an `internal_error` |
+| `hint`, `solution` | one was opened |
+| `older_code` | code from before the review was opened: a submission, or code that was never run. What this same review recorded is not older, nor is anything before the first solve |
+| `slow` | the solve carried a time over 15, 30 or 45 minutes, for Easy, Medium and Hard |
+
+The **attempt** begins when the review was started; without that, the day after the solve before it;
+and for a first solve, at the beginning.
+
+### A date set by hand
+
+`reviews::set_date` takes a number of days (`3d`), a day, `never` or `auto`. A day wins over the
+worked-out one until the next solve, and never until it is changed, also after a solve; auto goes
+back to the rule. None changes the step, but a day set by hand is the problem's date like another: a
+clean solve on it or after it is on time and goes one step further, one before it keeps the step.
+Under never the steps go on as they would, so auto finds the right date.
+
+`review_dates` keeps every choice rather than the last: whether an *earlier* solve was on time depends
+on the date it had then, and that must not change when another is chosen later.
+
+Refused: a problem not solved yet, a day in the past or over ten years away, and today for a problem
+already solved today, which would stay due whatever was submitted.
+
+### What is for today
+
+`reviews::queue` gives two lists, each the longest overdue first, then by difficulty and title.
+`today` is what is due, at most five less the reviews done today (solves of a problem that was due);
+`coming` is everything else that has a date, with what is due and waits for another day first. A
+problem whose day has come can be reviewed whether it is among the five or not. One that left its
+pack is in neither list, and is back with its date when the pack is.
+
+It reads `submits_by_slug` alone of the submissions, never the code or the cases beside it (a test
+checks the query plan), and `tests/reviews_performance.rs` holds its time with 152 solved problems
+and 10,000 submissions.
+
+### Starting one
+
+`reviews::start` does all of this in **one write transaction**, so of two clients that send it at
+once, the second finds it done:
+
+1. Work out where the problem stands. Not due, or its review is already started: nothing changes.
+2. Keep the draft if it was [never run](#code-that-was-never-run).
+3. Remove the draft, so the starter code is back.
+4. Write `review_started`.
+
+So it can be sent each time a problem is opened. A review is the same one until the problem is
+solved, also the next day, and also when its date is moved by hand meanwhile: the editor is emptied
+once.
+
+`reviews::note_opened` writes that a hint, the solution or some code was opened, once a day in an
+attempt, as a second time would change nothing. Whether it counts is the rule's to say.
 
 ## Resources and the scheduler
 

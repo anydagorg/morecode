@@ -4,6 +4,11 @@ use std::fmt;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rusqlite::types::{FromSql, FromSqlError, FromSqlResult, ToSql, ToSqlOutput, ValueRef};
+
+use super::Store;
+use super::error::Result;
+
 const MS_PER_DAY: i64 = 86_400_000;
 
 /// A source of the current time. Every timestamp the store writes comes from one.
@@ -113,6 +118,16 @@ impl Date {
         )
     }
 
+    /// The date `days` after this one, or before it when negative.
+    pub fn plus_days(self, days: i64) -> Self {
+        Self::from_days(self.days() + days)
+    }
+
+    /// How many days after `other` this date is; negative when it is before.
+    pub fn days_since(self, other: Self) -> i64 {
+        self.days() - other.days()
+    }
+
     pub fn year(self) -> i32 {
         self.year
     }
@@ -158,6 +173,44 @@ impl Date {
 impl fmt::Display for Date {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{:04}-{:02}-{:02}", self.year, self.month, self.day)
+    }
+}
+
+/// Stored as `YYYY-MM-DD`, which SQLite's own date functions read and write.
+impl ToSql for Date {
+    fn to_sql(&self) -> rusqlite::Result<ToSqlOutput<'_>> {
+        Ok(self.to_string().into())
+    }
+}
+
+impl FromSql for Date {
+    fn column_result(value: ValueRef<'_>) -> FromSqlResult<Self> {
+        let text = value.as_str()?;
+        Self::parse(text).ok_or_else(|| FromSqlError::Other(format!("no date: {text:?}").into()))
+    }
+}
+
+/// The SQL expression for the calendar day, where the user is, of the timestamp `ms` (an SQL
+/// expression in milliseconds): the day it was there at that moment, summer time included.
+/// [`Clock::today`] and [`Date::from_unix_ms`] are UTC.
+pub(super) fn local_date_sql(ms: &str) -> String {
+    format!("date({ms} / 1000, 'unixepoch', 'localtime')")
+}
+
+impl Store {
+    /// The calendar day of the timestamp `ms` where the user is. The time zone is the process's:
+    /// `TZ`, else the system's.
+    pub fn local_date(&self, ms: i64) -> Result<Date> {
+        let sql = format!("SELECT {}", local_date_sql("?1"));
+        Ok(self
+            .conn
+            .prepare_cached(&sql)?
+            .query_row([ms], |row| row.get(0))?)
+    }
+
+    /// Today, where the user is.
+    pub fn local_today(&self) -> Result<Date> {
+        self.local_date(self.now_ms())
     }
 }
 
@@ -226,6 +279,7 @@ mod tests {
             let date = Date::from_days(days);
             prop_assert_eq!(date.days(), days);
             prop_assert_eq!(Date::new(date.year, date.month, date.day), Some(date));
+            prop_assert_eq!(date.plus_days(30).days_since(date), 30);
         }
 
         #[test]

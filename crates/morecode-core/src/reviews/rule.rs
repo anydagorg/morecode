@@ -1,0 +1,332 @@
+//! When a solved problem comes back: one pure function, [`review`], from what happened to a problem,
+//! its difficulty and today. It knows nothing of the store; the days it is given are already those
+//! of the user.
+
+use crate::progress::{ACCEPTED, INTERNAL_ERROR};
+use crate::store::{
+    AttemptEvent, Date, DateChoice, DateSet, Difficulty, Happened, Moment, ReviewHistory, Submitted,
+};
+
+/// The steps: how many days until a problem comes back. A struggle goes to the first, a first clean
+/// solve to the second, and each clean review one further. Past the last, it is finished.
+pub const STEPS: [u32; 5] = [3, 7, 21, 60, 150];
+
+const STRUGGLED: usize = 0;
+const FIRST_CLEAN: usize = 1;
+const FINISHED: usize = STEPS.len();
+
+/// This many Submits that were not accepted make a solve a struggle.
+pub const FAILED_SUBMITS: usize = 2;
+
+/// At most this many reviews a day.
+pub const A_DAY: usize = 5;
+
+/// A solve that took longer than this many minutes was a struggle.
+pub fn minutes(difficulty: Difficulty) -> u64 {
+    match difficulty {
+        Difficulty::Easy => 15,
+        Difficulty::Medium => 30,
+        Difficulty::Hard => 45,
+    }
+}
+
+/// Why a solve was not a clean one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Struggle {
+    /// The solution was opened before it was accepted.
+    Solution,
+    /// A hint was.
+    Hint,
+    /// In a review: code from before it was.
+    OlderCode,
+    /// [`FAILED_SUBMITS`] or more.
+    FailedSubmits,
+    /// Over [`minutes`].
+    Slow,
+}
+
+/// Where a problem stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// It has no date before its first solve.
+    Unsolved,
+    /// It comes back on a later day.
+    Coming,
+    /// Its day has come.
+    Due,
+    /// It was solved cleanly at the last step.
+    Finished,
+    /// The user said never.
+    Never,
+}
+
+/// An accepted Submit that counts: the first one of its day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Solve {
+    pub when: Moment,
+    pub seconds: Option<u64>,
+    /// Why it was a struggle; empty for a clean one.
+    pub struggles: Vec<Struggle>,
+    /// It was due: a review done, rather than a first solve or one before its date.
+    pub reviewed: bool,
+}
+
+/// What [`review`] says of a problem.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Review {
+    pub standing: Standing,
+    /// When it comes back, or came: only [`Standing::Coming`] and [`Standing::Due`] have one.
+    pub day: Option<Date>,
+    /// How many days from today `day` is; negative when late.
+    pub days: Option<i64>,
+    /// How many days its step waits, one of [`STEPS`]; `None` before the first solve and once past
+    /// the last. A date set by hand does not change it.
+    pub step: Option<u32>,
+    /// The date, or never, was set by hand.
+    pub by_hand: bool,
+    /// When the review that is going on was started.
+    pub started_at: Option<i64>,
+    /// The last solve that counted.
+    pub last: Option<Solve>,
+}
+
+/// Where the attempt at hand begins.
+#[derive(Clone, Copy)]
+enum Begin {
+    /// At the beginning, before the first solve.
+    First,
+    /// The day after the last solve.
+    After(Date),
+    /// When the review was started.
+    Started(i64),
+}
+
+impl Begin {
+    fn includes(self, when: Moment) -> bool {
+        match self {
+            Self::First => true,
+            Self::After(day) => when.day > day,
+            Self::Started(at) => when.at >= at,
+        }
+    }
+
+    /// Whether code recorded then was there before. What starting the review itself kept was.
+    fn is_after(self, made: Moment) -> bool {
+        match self {
+            Self::First => false,
+            Self::After(_) => !self.includes(made),
+            Self::Started(at) => made.at <= at,
+        }
+    }
+}
+
+/// What happened to a problem so far, one thing after another.
+struct Walk {
+    limit: u64,
+    last: Option<Solve>,
+    step: usize,
+    chosen: DateChoice,
+    begin: Begin,
+    failed: usize,
+    opened: Vec<Struggle>,
+}
+
+impl Walk {
+    /// The worked-out date, whatever was chosen by hand.
+    fn worked_out(&self) -> Option<Date> {
+        let last = self.last.as_ref()?;
+        let days = STEPS.get(self.step)?;
+        Some(last.when.day.plus_days(i64::from(*days)))
+    }
+
+    /// Its date. One set by hand wins; never only hides the worked-out one, which auto brings back.
+    fn date(&self) -> Option<Date> {
+        match self.chosen {
+            DateChoice::Day(day) => Some(day),
+            DateChoice::Never | DateChoice::Auto => self.worked_out(),
+        }
+    }
+
+    fn begin(&mut self, begin: Begin) {
+        self.begin = begin;
+        self.failed = 0;
+        self.opened.clear();
+    }
+
+    fn opened(&mut self, event: &AttemptEvent) {
+        if event.what == Happened::ReviewStarted {
+            // A review is started once; until its solve it is the same one.
+            if self.last.is_some() && !matches!(self.begin, Begin::Started(_)) {
+                self.begin(Begin::Started(event.when.at));
+            }
+            return;
+        }
+        if !self.begin.includes(event.when) {
+            return;
+        }
+        let struggle = match event.what {
+            Happened::Solution => Struggle::Solution,
+            Happened::Hint => Struggle::Hint,
+            _ if event.made.is_some_and(|made| self.begin.is_after(made)) => Struggle::OlderCode,
+            _ => return,
+        };
+        if !self.opened.contains(&struggle) {
+            self.opened.push(struggle);
+        }
+    }
+
+    fn submitted(&mut self, submit: &Submitted) {
+        match submit.verdict.as_str() {
+            ACCEPTED => self.solved(submit),
+            INTERNAL_ERROR => {}
+            _ if self.begin.includes(submit.when) => self.failed += 1,
+            _ => {}
+        }
+    }
+
+    fn solved(&mut self, submit: &Submitted) {
+        let today = submit.when.day;
+        // Only the first one of a day counts. Not `==`: where clocks go back over midnight, a day
+        // can come twice.
+        if self
+            .last
+            .as_ref()
+            .is_some_and(|last| today <= last.when.day)
+        {
+            return;
+        }
+        let mut struggles = std::mem::take(&mut self.opened);
+        if self.failed >= FAILED_SUBMITS {
+            struggles.push(Struggle::FailedSubmits);
+        }
+        if submit.seconds.is_some_and(|seconds| seconds > self.limit) {
+            struggles.push(Struggle::Slow);
+        }
+        let on_time = self.date().is_some_and(|day| day <= today);
+        self.step = match (&self.last, struggles.is_empty()) {
+            (_, false) => STRUGGLED,
+            (None, true) => FIRST_CLEAN,
+            (Some(_), true) if on_time => (self.step + 1).min(FINISHED),
+            // Before its date: the same gap again, from today.
+            (Some(_), true) => self.step,
+        };
+        self.last = Some(Solve {
+            when: submit.when,
+            seconds: submit.seconds,
+            struggles,
+            reviewed: on_time && self.chosen != DateChoice::Never,
+        });
+        if let DateChoice::Day(_) = self.chosen {
+            self.chosen = DateChoice::Auto;
+        }
+        self.begin(Begin::After(today));
+    }
+
+    fn chose(&mut self, set: &DateSet) {
+        // Without a solve there is nothing to bring back.
+        if self.last.is_some() {
+            self.chosen = set.choice;
+        }
+    }
+}
+
+enum Step<'a> {
+    Event(&'a AttemptEvent),
+    Submit(&'a Submitted),
+    Date(&'a DateSet),
+}
+
+/// Where a problem of this `difficulty` stands `today`, worked out from all that happened to it.
+pub fn review(history: &ReviewHistory, difficulty: Difficulty, today: Date) -> Review {
+    let mut steps: Vec<(i64, Step<'_>)> = Vec::new();
+    steps.extend(
+        history
+            .events
+            .iter()
+            .map(|it| (it.when.at, Step::Event(it))),
+    );
+    steps.extend(
+        history
+            .submits
+            .iter()
+            .map(|it| (it.when.at, Step::Submit(it))),
+    );
+    steps.extend(history.dates.iter().map(|it| (it.when.at, Step::Date(it))));
+    // Stable: in one millisecond, something is opened, then submitted, then a date is set.
+    steps.sort_by_key(|(at, _)| *at);
+
+    let mut walk = Walk {
+        limit: minutes(difficulty) * 60,
+        last: None,
+        step: STRUGGLED,
+        chosen: DateChoice::Auto,
+        begin: Begin::First,
+        failed: 0,
+        opened: Vec::new(),
+    };
+    for (_, step) in steps {
+        match step {
+            Step::Event(event) => walk.opened(event),
+            Step::Submit(submit) => walk.submitted(submit),
+            Step::Date(set) => walk.chose(set),
+        }
+    }
+
+    let day = walk.date().filter(|_| walk.chosen != DateChoice::Never);
+    let standing = match day {
+        _ if walk.last.is_none() => Standing::Unsolved,
+        _ if walk.chosen == DateChoice::Never => Standing::Never,
+        None => Standing::Finished,
+        Some(day) if day <= today => Standing::Due,
+        Some(_) => Standing::Coming,
+    };
+    Review {
+        standing,
+        day,
+        days: day.map(|day| day.days_since(today)),
+        step: walk
+            .last
+            .as_ref()
+            .and_then(|_| STEPS.get(walk.step).copied()),
+        by_hand: walk.chosen != DateChoice::Auto,
+        started_at: match walk.begin {
+            Begin::Started(at) => Some(at),
+            _ => None,
+        },
+        last: walk.last,
+    }
+}
+
+/// Problems of any kind, each with its review.
+pub type Reviewed<T> = Vec<(T, Review)>;
+
+/// What is due today and what else has a date, of every problem with its [`Review`], as `(today,
+/// coming)`. Both go by date, the longest overdue first, then by difficulty and title, so `coming`
+/// goes on where `today` ends. At most [`A_DAY`] are for today, less the reviews done today; the
+/// others that are due are the first of `coming`.
+pub fn queue<T>(
+    problems: Reviewed<T>,
+    today: Date,
+    order: impl Fn(&T) -> (Difficulty, String),
+) -> (Reviewed<T>, Reviewed<T>) {
+    let done = problems
+        .iter()
+        .filter_map(|(_, review)| review.last.as_ref())
+        .filter(|last| last.reviewed && last.when.day == today)
+        .count();
+    let mut dated: Vec<_> = problems
+        .into_iter()
+        .filter(|(_, review)| review.day.is_some())
+        .collect();
+    dated.sort_by_cached_key(|(problem, review)| {
+        let (difficulty, title) = order(problem);
+        (review.day, difficulty as u8, title)
+    });
+    let due = dated
+        .iter()
+        .take(A_DAY.saturating_sub(done))
+        .take_while(|(_, review)| review.standing == Standing::Due)
+        .count();
+    let coming = dated.split_off(due);
+    (dated, coming)
+}

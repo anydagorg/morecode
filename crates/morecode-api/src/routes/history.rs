@@ -2,15 +2,14 @@
 
 use axum::Json;
 use axum::extract::State;
-use morecode_core::progress;
-use morecode_core::store;
+use morecode_core::{progress, reviews, store};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 
 use crate::error::{ApiError, ApiPath, ApiQuery, Failures};
 use crate::events::Verdict;
-use crate::state::AppState;
+use crate::state::{App, AppState};
 
 /// How many are listed when `limit` is left out.
 const DEFAULT_LIMIT: u32 = 100;
@@ -122,6 +121,19 @@ pub(crate) struct History {
     limit: Option<u32>,
 }
 
+/// Refuses a slug that no pack has and that has no history either: a problem that left its pack
+/// keeps what it has, and a slug with neither is a mistake.
+fn require_known(app: &App, slug: Option<&str>) -> Result<(), ApiError> {
+    let Some(slug) = slug else { return Ok(()) };
+    let recorded = app.store(|store| {
+        Ok::<_, reviews::ReviewError>(
+            !progress::history(store, Some(slug), Some(1))?.is_empty()
+                || !reviews::not_run(store, Some(slug), Some(1))?.is_empty(),
+        )
+    })?;
+    if recorded { Ok(()) } else { app.require(slug) }
+}
+
 #[utoipa::path(
     get, path = "/api/submissions", operation_id = "listSubmissions", tag = "history",
     summary = "List past Runs and Submits, newest first",
@@ -137,11 +149,8 @@ pub(crate) async fn list(
             let limit = Some(query.limit.unwrap_or(DEFAULT_LIMIT));
             let slug = query.slug.as_deref();
             let found = app.store(|store| progress::history(store, slug, limit))?;
-            // A problem that left its pack keeps its history; a slug with neither is a mistake.
-            if let Some(slug) = slug
-                && found.is_empty()
-            {
-                app.require(slug)?;
+            if found.is_empty() {
+                require_known(app, slug)?;
             }
             Ok(found)
         })
@@ -192,4 +201,86 @@ pub(crate) async fn get_one(
             })
             .collect(),
     }))
+}
+
+/// Code that was in the editor and never run, kept when something else took its place. It is no
+/// submission: it has no verdict and counts in nothing.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct NotRun {
+    id: i64,
+    slug: String,
+    language: String,
+    /// When it was kept, in milliseconds since the Unix epoch.
+    created_at: i64,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct NotRunDetail {
+    #[serde(flatten)]
+    not_run: NotRun,
+    code: String,
+}
+
+impl From<store::NotRun> for NotRunDetail {
+    fn from(of: store::NotRun) -> Self {
+        Self {
+            not_run: NotRun {
+                id: of.id,
+                slug: of.slug,
+                language: of.language,
+                created_at: of.created_at,
+            },
+            code: of.code,
+        }
+    }
+}
+
+#[utoipa::path(
+    get, path = "/api/not-run", operation_id = "listNotRun", tag = "history",
+    summary = "List the code that was kept and never run, newest first",
+    params(History),
+    responses((status = 200, description = "Newest first", body = Vec<NotRun>), Failures),
+)]
+pub(crate) async fn list_not_run(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<History>,
+) -> Result<Json<Vec<NotRun>>, ApiError> {
+    let found = state
+        .blocking(move |app| {
+            let limit = Some(query.limit.unwrap_or(DEFAULT_LIMIT));
+            let slug = query.slug.as_deref();
+            let found = app.store(|store| reviews::not_run(store, slug, limit))?;
+            if found.is_empty() {
+                require_known(app, slug)?;
+            }
+            Ok(found)
+        })
+        .await?;
+    Ok(Json(
+        found
+            .into_iter()
+            .map(|one| NotRunDetail::from(one).not_run)
+            .collect(),
+    ))
+}
+
+#[utoipa::path(
+    get, path = "/api/not-run/{id}", operation_id = "getNotRun", tag = "history",
+    summary = "Read code that was kept and never run",
+    params(("id" = i64, Path)),
+    responses((status = 200, description = "The code", body = NotRunDetail), Failures),
+)]
+pub(crate) async fn get_not_run(
+    State(state): State<AppState>,
+    ApiPath(id): ApiPath<String>,
+) -> Result<Json<NotRunDetail>, ApiError> {
+    let unknown = format!("there is no code that was not run `{id}`");
+    let unknown = move || ApiError::not_found("unknown_not_run", unknown);
+    let Ok(id) = id.parse::<i64>() else {
+        return Err(unknown());
+    };
+    let found = state
+        .blocking(move |app| app.store(|store| store.not_run(id))?.ok_or_else(unknown))
+        .await?;
+    Ok(Json(found.into()))
 }

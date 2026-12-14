@@ -731,6 +731,13 @@ fn ago(then: i64, now: i64) -> String {
 }
 
 fn summary(submission: &Value) -> Vec<String> {
+    if submission["not_run"] == true {
+        let mut row = vec![String::new(); 8];
+        row[1] = text(&submission["slug"]).to_owned();
+        // Its id is not a submission's, so say what takes it.
+        row[3] = format!("Not run (--not-run {})", submission["id"]);
+        return row;
+    }
     vec![
         format!("#{}", submission["id"]),
         text(&submission["slug"]).to_owned(),
@@ -800,6 +807,174 @@ pub fn submission(submission: &Value, problem: &Value) -> String {
     }
     let _ = write!(shown, "\n\n{}", text(&submission["code"]).trim_end());
     shown
+}
+
+/// Code that was kept and never run.
+pub fn not_run(code: &Value, now: i64) -> String {
+    format!(
+        "  {}  Not run  {}\n\n{}",
+        text(&code["slug"]),
+        ago(code["created_at"].as_i64().unwrap_or(0), now),
+        text(&code["code"]).trim_end()
+    )
+}
+
+/// `2027-01-04` as `4 January 2027`, with its weekday.
+fn date(day: &str) -> Option<(String, &'static str)> {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    const WEEKDAYS: [&str; 7] = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+    let mut parts = day.split('-').map(str::parse::<usize>);
+    let (year, month, day) = (
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+    );
+    let name = MONTHS.get(month.checked_sub(1)?)?;
+    // Sakamoto's: a year begins in March.
+    let before = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4][month - 1];
+    let from = if month < 3 {
+        year.checked_sub(1)?
+    } else {
+        year
+    };
+    let weekday = WEEKDAYS[(from + from / 4 - from / 100 + from / 400 + before + day) % 7];
+    Some((format!("{day} {name} {year}"), weekday))
+}
+
+/// The day of a review in a list: how late, today, tomorrow, the weekday within a week, the date.
+fn review_day(review: &Value) -> String {
+    let day = text(&review["day"]);
+    match review["days"].as_i64() {
+        Some(-1) => "1 day late".to_owned(),
+        Some(days @ ..-1) => format!("{} days late", -days),
+        Some(0) => "today".to_owned(),
+        Some(1) => "tomorrow".to_owned(),
+        Some(2..7) => date(day).map_or(day, |(_, weekday)| weekday).to_owned(),
+        _ => date(day).map_or(day.to_owned(), |(date, _)| date),
+    }
+}
+
+fn review_row(review: &Value) -> Vec<String> {
+    let problem = &review["problem"];
+    vec![
+        text(&problem["slug"]).to_owned(),
+        capitalised(text(&problem["difficulty"])),
+        review_day(review),
+    ]
+}
+
+/// What to review today, then every coming date.
+pub fn reviews(found: &Value) -> String {
+    let today: Vec<_> = items(&found["today"]).map(review_row).collect();
+    let coming: Vec<_> = items(&found["coming"]).map(review_row).collect();
+    if today.is_empty() && coming.is_empty() {
+        return "  nothing to review yet: solved problems come back here after a few days"
+            .to_owned();
+    }
+    // One table, so that both parts line up.
+    let lines = table(&[today.as_slice(), coming.as_slice()].concat());
+    let mut lines = lines.lines();
+    let mut shown = if today.is_empty() {
+        "Nothing to review today".to_owned()
+    } else {
+        "To review today".to_owned()
+    };
+    for line in lines.by_ref().take(today.len()) {
+        let _ = write!(shown, "\n{line}");
+    }
+    if !coming.is_empty() {
+        shown.push_str("\nNext");
+    }
+    for line in lines {
+        let _ = write!(shown, "\n{line}");
+    }
+    shown
+}
+
+fn struggle(why: &str) -> &str {
+    match why {
+        "solution" => "the solution was opened",
+        "hint" => "a hint was opened",
+        "older_code" => "older code was opened",
+        "failed_submits" => "two or more submits were not accepted",
+        "slow" => "it took long",
+        other => other,
+    }
+}
+
+/// When one problem comes back, and how it was last solved.
+pub fn review(review: &Value, now: i64) -> String {
+    let slug = text(&review["problem"]["slug"]);
+    let days = review["days"].as_i64().unwrap_or(0);
+    let mut shown = match text(&review["state"]) {
+        "unsolved" => return format!("  {slug} is not solved yet: it comes back once it is"),
+        "finished" => format!("  {slug} is finished: it does not come back"),
+        "never" => format!("  {slug} never comes back"),
+        "due" if days == 0 => format!("  {slug} is to review today"),
+        "due" => format!("  {slug} is to review: {}", review_day(review)),
+        _ if days == 1 => format!("  {slug} comes back tomorrow"),
+        _ => {
+            let day = text(&review["day"]);
+            let day = date(day).map_or(day.to_owned(), |(date, _)| date);
+            format!("  {slug} comes back in {days} days, on {day}")
+        }
+    };
+    if review["by_hand"] == true {
+        shown.push_str(" (set by hand)");
+    }
+    if review["started_at"].is_i64() {
+        shown.push_str("\n  its review is started");
+    }
+    if let Some(at) = review["solved_at"].as_i64() {
+        let _ = write!(shown, "\n  last solved {}", ago(at, now));
+        if let Some(seconds) = review["solve_time_seconds"].as_u64() {
+            let _ = write!(shown, " in {}", clock(seconds));
+        }
+        let why: Vec<&str> = items(&review["struggles"])
+            .map(|why| struggle(text(why)))
+            .collect();
+        if !why.is_empty() {
+            let _ = write!(shown, ", with a struggle: {}", why.join(", "));
+        }
+    }
+    shown
+}
+
+/// What starting a review did.
+pub fn review_started(answer: &Value, now: i64) -> String {
+    let slug = text(&answer["review"]["problem"]["slug"]);
+    if answer["started"] == true {
+        let mut shown = format!("  started: {slug} is back to its starter code");
+        if let Some(id) = answer["not_run"].as_i64() {
+            let _ = write!(
+                shown,
+                "\n  the code you never ran is kept: morecode history --not-run {id}"
+            );
+        }
+        return shown;
+    }
+    format!("  nothing changed\n{}", review(&answer["review"], now))
 }
 
 pub fn cases(found: &Value, problem: &Value) -> String {
@@ -1034,6 +1209,71 @@ mod tests {
              Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy\n  \
              gone (number 3) is in no pack now"
         );
+    }
+
+    fn back(slug: &str, difficulty: &str, day: &str, days: i64) -> Value {
+        json!({"problem": {"slug": slug, "difficulty": difficulty}, "day": day, "days": days})
+    }
+
+    #[test]
+    fn the_reviews_read_as_in_the_plan() {
+        let shown = reviews(&json!({
+            "today": [
+                back("longest-repeating-character-replacement", "medium", "2026-12-13", -1),
+                back("course-schedule", "medium", "2026-12-14", 0),
+            ],
+            "coming": [
+                back("merge-intervals", "medium", "2026-12-15", 1),
+                back("valid-anagram", "easy", "2026-12-17", 3),
+                back("two-sum", "easy", "2027-01-04", 21),
+            ],
+        }));
+        assert_eq!(
+            shown,
+            "To review today\n  \
+             longest-repeating-character-replacement  Medium  1 day late\n  \
+             course-schedule                          Medium  today\n\
+             Next\n  \
+             merge-intervals                          Medium  tomorrow\n  \
+             valid-anagram                            Easy    Thursday\n  \
+             two-sum                                  Easy    4 January 2027"
+        );
+        let late = back("a", "easy", "2026-12-01", -13);
+        assert_eq!(review_day(&late), "13 days late");
+        let none = reviews(&json!({"today": [], "coming": []}));
+        assert!(none.contains("nothing to review yet"), "{none}");
+    }
+
+    #[test]
+    fn dates_have_their_name_and_weekday() {
+        for (day, name, weekday) in [
+            ("2026-12-14", "14 December 2026", "Monday"),
+            ("2027-01-01", "1 January 2027", "Friday"),
+            ("2028-02-29", "29 February 2028", "Tuesday"),
+            ("2028-03-01", "1 March 2028", "Wednesday"),
+        ] {
+            assert_eq!(date(day), Some((name.to_owned(), weekday)), "{day}");
+        }
+        assert_eq!(date("soon"), None);
+        assert_eq!(date("2026-13-01"), None);
+    }
+
+    #[test]
+    fn one_review_says_when_it_comes_back_and_why() {
+        let now = 20 * 86_400_000;
+        let mut one = back("two-sum", "easy", "2027-01-04", 3);
+        one["state"] = "coming".into();
+        one["solved_at"] = json!(now);
+        one["solve_time_seconds"] = json!(1120);
+        one["struggles"] = json!(["solution", "slow"]);
+        assert_eq!(
+            review(&one, now),
+            "  two-sum comes back in 3 days, on 4 January 2027\n  last solved just now in 18:40, \
+             with a struggle: the solution was opened, it took long"
+        );
+        one["by_hand"] = true.into();
+        one["state"] = "never".into();
+        assert!(review(&one, now).starts_with("  two-sum never comes back (set by hand)"));
     }
 
     #[test]
