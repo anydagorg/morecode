@@ -54,10 +54,13 @@ function PanelPage({
 export function ProblemColumn({
   problem,
   hintAsked = 0,
+  onRestore,
 }: {
   problem: Problem;
   /** Rises each time the first hint is asked for. */
   hintAsked?: number;
+  /** Puts an old submission's code back in the editor. */
+  onRestore: (code: string, createdAt: number) => void;
 }) {
   const api = useApi();
   const navigate = useNavigate();
@@ -146,7 +149,7 @@ export function ProblemColumn({
   return (
     <WikiOpenProvider open={open}>
       <div className={showing ? "mc-ws-column mc-ws-column-wiki" : "mc-ws-column"}>
-        <LeftPane problem={problem} hintAsked={hintAsked} />
+        <LeftPane problem={problem} hintAsked={hintAsked} onRestore={onRestore} />
         <ResizeHandle
           pane="below"
           label="Resize the wiki"

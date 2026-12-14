@@ -173,10 +173,32 @@
 .mc-case-actions .mc-button,
 .mc-run-summary > .mc-button,
 .mc-submissions > .mc-button,
+.mc-submission-head .mc-button,
 .mc-cases .mc-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+}
+
+.mc-submission-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  margin-bottom: var(--mc-ui-space-1);
+}
+
+.mc-submission-put {
+  margin-left: auto;
+}
+
+.mc-submission-head .mc-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mc-submission-head .mc-button:disabled:hover {
+  background: var(--mc-color-card);
 }
 
 .mc-case-actions [aria-pressed="true"] {
