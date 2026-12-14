@@ -48,7 +48,6 @@ const write = (text: string) =>
   );
 const saved = (mock: ReturnType<typeof createMockApi>) =>
   mock.data.drafts.get("longest-substring")?.code;
-const settle = (check: () => void) => waitFor(check, { timeout: 3000 });
 
 test("shows the question, the hints one fold each, the solution and the submissions", async () => {
   await open();
@@ -153,11 +152,11 @@ test("stars the problem from every tab, and the list shows it", async () => {
   }
   await click(star());
   expect(star().getAttribute("aria-pressed")).toBe("false");
-  await settle(() => expect(mock.data.problems[1]?.starred).toBe(false));
+  await waitFor(() => expect(mock.data.problems[1]?.starred).toBe(false));
   await click(star());
-  await settle(() => expect(mock.data.problems[1]?.starred).toBe(true));
+  await waitFor(() => expect(mock.data.problems[1]?.starred).toBe(true));
   await click(star());
-  await settle(() => expect(mock.data.problems[1]?.starred).toBe(false));
+  await waitFor(() => expect(mock.data.problems[1]?.starred).toBe(false));
 
   await act(async () => void router.navigate("/problems"));
   await screen.findByRole("table");
@@ -182,8 +181,8 @@ test("saves the draft as it is typed, and brings it back after a restart", async
   await write("answer = 1\n");
   expect(status()).toBe("Saving…");
   expect(mock.requests.filter((r) => r.startsWith("PUT /api/drafts"))).toHaveLength(0);
-  await settle(() => expect(saved(mock)).toBe("answer = 1\n"));
-  await settle(() => expect(status()).toBe("Saved"));
+  await waitFor(() => expect(saved(mock)).toBe("answer = 1\n"));
+  await waitFor(() => expect(status()).toBe("Saved"));
 
   // A new page over the same server.
   cleanup();
@@ -197,7 +196,7 @@ test("sends what is waiting when the problem is left", async () => {
   const { router } = await open(mock);
   await write("left = True\n");
   await act(async () => void router.navigate("/problems"));
-  await settle(() => expect(saved(mock)).toBe("left = True\n"));
+  await waitFor(() => expect(saved(mock)).toBe("left = True\n"));
   await act(async () => void router.navigate("/problems/longest-substring"));
   await opened();
   expect(code()).toBe("left = True\n");
@@ -216,7 +215,7 @@ test("keeps the draft through an outage, retries, and lets the user retry", asyn
   });
   const { router } = await open(mock);
   await write("kept = 1\n");
-  await settle(() => expect(status()).toBe("Not saved: There is no server"));
+  await waitFor(() => expect(status()).toBe("Not saved: There is no server"));
 
   // Leaving and coming back during the outage shows the unsaved code, not the server's.
   await act(async () => void router.navigate("/problems"));
@@ -228,7 +227,7 @@ test("keeps the draft through an outage, retries, and lets the user retry", asyn
   const before = put.mock.calls.length;
   down = false;
   await click(button("Retry now"));
-  await settle(() => expect(saved(mock)).toBe("kept = 1\n"));
+  await waitFor(() => expect(saved(mock)).toBe("kept = 1\n"));
   expect(put.mock.calls.length).toBe(before + 1);
   expect(status()).toBe("Saved");
 });
@@ -244,7 +243,7 @@ test("restores what a closed window had not sent, unless the draft changed elsew
   const again = createMockApi();
   await open(again);
   expect(code()).toBe("unsent = 1\n");
-  await settle(() => expect(saved(again)).toBe("unsent = 1\n"));
+  await waitFor(() => expect(saved(again)).toBe("unsent = 1\n"));
   cleanup();
 
   const other = createMockApi();
@@ -269,8 +268,8 @@ test("resets to the starter code after asking", async () => {
   await click(button("Reset"));
   await click(button("Reset code"));
   expect(code()).toBe(STARTER);
-  await settle(() => expect(mock.data.drafts.size).toBe(0));
-  await settle(() => expect(status()).toBe("Saved"));
+  await waitFor(() => expect(mock.data.drafts.size).toBe(0));
+  await waitFor(() => expect(status()).toBe("Saved"));
   expect(mock.requests).not.toContain("PUT /api/drafts/longest-substring");
 });
 
@@ -279,14 +278,14 @@ test("formats from the button and from the save shortcut", async () => {
   await open(mock);
   await write("x = 1   \n\n\n");
   await click(button("Format"));
-  await settle(() => expect(code()).toBe("x = 1\n"));
-  await settle(() => expect(saved(mock)).toBe("x = 1\n"));
+  await waitFor(() => expect(code()).toBe("x = 1\n"));
+  await waitFor(() => expect(saved(mock)).toBe("x = 1\n"));
 
   await write("y = 2  \n");
   const shortcut = new KeyboardEvent("keydown", { key: "s", ctrlKey: true, cancelable: true });
   await act(async () => void window.dispatchEvent(shortcut));
   expect(shortcut.defaultPrevented).toBe(true);
-  await settle(() => expect(code()).toBe("y = 2\n"));
+  await waitFor(() => expect(code()).toBe("y = 2\n"));
 
   mock.on("POST /api/format", () => refuse(422, "syntax_error", "Line 1 does not parse"));
   await click(button("Format"));
@@ -309,7 +308,7 @@ test("marks what ruff finds, and applies its safe fix", async () => {
     });
     return all;
   };
-  await settle(() => expect(found()).toHaveLength(1));
+  await waitFor(() => expect(found()).toHaveLength(1));
   expect(found()[0]).toEqual({
     message: "`os` imported but unused",
     from: 7,
@@ -339,7 +338,7 @@ test("offers no quick fix that is not safe, and survives a lint that fails", asy
   );
   await open(mock);
   await act(async () => forceLinting(view()));
-  await settle(() => {
+  await waitFor(() => {
     let actions: number | undefined;
     forEachDiagnostic(view().state, (diagnostic) => {
       actions = diagnostic.actions?.length;
@@ -361,13 +360,13 @@ test("lints again once the server is back", async () => {
   await open(mock);
   await write("import os\n");
   await act(async () => forceLinting(view()));
-  await settle(() => expect(status()).toBe("Not saved: no server"));
+  await waitFor(() => expect(status()).toBe("Not saved: no server"));
 
   mock.on("POST /api/lint", (request) => working.fetch(request));
   mock.on("PUT /api/drafts/{slug}", (request) => working.fetch(request));
   await click(button("Retry now"));
-  await settle(() => expect(screen.queryByRole("alert")).toBeNull());
-  await settle(() => expect(document.querySelector(".cm-lintRange")).not.toBeNull());
+  await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  await waitFor(() => expect(document.querySelector(".cm-lintRange")).not.toBeNull());
 });
 
 test("says why a problem cannot be opened, and tries again", async () => {

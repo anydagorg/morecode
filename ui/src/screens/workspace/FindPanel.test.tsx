@@ -36,7 +36,7 @@ beforeEach(async () => {
   const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
   const mock = createMockApi();
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
-  await waitFor(view, { timeout: 10_000 });
+  await waitFor(view);
   await act(async () => {
     const to = view().state.doc.length;
     view().dispatch({ changes: { from: 0, to, insert: CODE }, selection: { anchor: 0 } });

@@ -41,8 +41,7 @@ const write = (text: string) =>
       userEvent: "input.type",
     }),
   );
-const settle = (check: () => void) => waitFor(check, { timeout: 3000 });
-const said = (text: string) => settle(() => expect(region().textContent).toContain(text));
+const said = (text: string) => waitFor(() => expect(region().textContent).toContain(text));
 const caseTabs = () =>
   inConsole()
     .queryAllByRole("tab")
@@ -127,7 +126,7 @@ test("a failing Run shows the case, Keep adds it, and the next Run includes it",
   expect(button("Test cases (1)")).toBeTruthy();
 
   await click(button("Run"));
-  await settle(() =>
+  await waitFor(() =>
     expect(caseTabs()).toEqual([
       "Case 1: Accepted",
       "Case 2: Wrong answer",
@@ -167,7 +166,7 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
 
   await click(screen.getByRole("tab", { name: "Submissions" }));
   const panel = () => screen.getByRole("tabpanel", { name: "Submissions" });
-  await settle(() => expect(within(panel()).getAllByRole("row")).toHaveLength(3));
+  await waitFor(() => expect(within(panel()).getAllByRole("row")).toHaveLength(3));
   const rows = within(panel()).getAllByRole("row").slice(1);
   expect(rows.map((row) => within(row).getByRole("button").getAttribute("aria-label"))).toEqual([
     "Open Submit 2: Accepted",
@@ -197,7 +196,7 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
 
   // A case can be kept from the history too.
   await click(within(panel()).getByRole("button", { name: "Keep as test case" }));
-  await settle(() => expect(button("Test cases (1)")).toBeTruthy());
+  await waitFor(() => expect(button("Test cases (1)")).toBeTruthy());
   await click(within(panel()).getByRole("button", { name: "All submissions" }));
   expect(within(panel()).getAllByRole("row")).toHaveLength(3);
 });
@@ -288,7 +287,7 @@ test("cancels a run that the server has not answered for yet", async () => {
   await click(button("Cancel run"));
   expect(deletes).toEqual([]);
   await act(async () => answer(Response.json({ id: 4, total: 2, skipped: [] }, { status: 202 })));
-  await settle(() => expect(deletes).toEqual(["4"]));
+  await waitFor(() => expect(deletes).toEqual(["4"]));
 });
 
 test("survives an outage: the code stays, the stream is read again", async () => {
@@ -442,7 +441,7 @@ test("shows a syntax error, and a traceback with the case that raised", async ()
   await click(screen.getByRole("tab", { name: "Submissions" }));
   const panel = screen.getByRole("tabpanel", { name: "Submissions" });
   await click(await within(panel).findByRole("button", { name: "Open Submit 1: Syntax error" }));
-  await settle(() => expect(panel.textContent).toContain("SyntaxError on line 2"));
+  await waitFor(() => expect(panel.textContent).toContain("SyntaxError on line 2"));
 });
 
 test("adds, edits and deletes test cases, and says what is wrong with one", async () => {
@@ -465,8 +464,8 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
   await fill("s", '"abba"');
   await fill("expected", "2");
   await click(button("Add case"));
-  await settle(() => expect(cases()).toMatchObject([{ input: ["abba"], expected: 2 }]));
-  await settle(() => expect((field("s") as HTMLTextAreaElement).value).toBe(""));
+  await waitFor(() => expect(cases()).toMatchObject([{ input: ["abba"], expected: 2 }]));
+  await waitFor(() => expect((field("s") as HTMLTextAreaElement).value).toBe(""));
 
   await click(button("Edit test case 1"));
   expect((field("s") as HTMLTextAreaElement).value).toBe('"abba"');
@@ -477,7 +476,7 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
   await fill("s", '"tmmzuxt"');
   await fill("expected", "");
   await click(button("Save case"));
-  await settle(() => expect(cases()).toMatchObject([{ input: ["tmmzuxt"], expected: null }]));
+  await waitFor(() => expect(cases()).toMatchObject([{ input: ["tmmzuxt"], expected: null }]));
   expect(cases()).toHaveLength(1);
 
   // An edit whose old case cannot be deleted adds the new one once, and says so.
@@ -500,7 +499,7 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
   });
   await click(button("Delete test case 2"));
   await click(await screen.findByRole("button", { name: "Delete test case 1" }));
-  await settle(() => expect(cases()).toEqual([]));
+  await waitFor(() => expect(cases()).toEqual([]));
 });
 
 test("says why a problem's own checker refused an answer", async () => {
@@ -527,7 +526,7 @@ test("says why a problem's own checker refused an answer", async () => {
     stdout: "",
     stderr: "",
   });
-  await settle(() => expect(shown("Why")).toBe("2 is not a queen's column"));
+  await waitFor(() => expect(shown("Why")).toBe("2 is not a queen's column"));
 });
 
 test("names the call that went wrong in a design problem", async () => {
@@ -557,5 +556,5 @@ test("names the call that went wrong in a design problem", async () => {
     stdout: "",
     stderr: "",
   });
-  await settle(() => expect(shown("Why")).toBe("call 2, getMin(): expected -3, got -2"));
+  await waitFor(() => expect(shown("Why")).toBe("call 2, getMin(): expected -3, got -2"));
 });
