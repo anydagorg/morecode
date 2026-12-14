@@ -387,6 +387,149 @@ pub fn progress(progress: &Value) -> String {
     shown
 }
 
+/// The stats as the plan shows them: the solved counts, the last 12 weeks and the ranked topics.
+pub fn stats(stats: &Value) -> String {
+    if stats["solved"].as_u64() == Some(0) {
+        return "Nothing solved yet.".to_owned();
+    }
+    let by = &stats["by_difficulty"];
+    let tally = |name: &str| {
+        let of = &by[name];
+        format!(
+            "{} {} of {}",
+            capitalised(name),
+            of["solved"].as_u64().unwrap_or(0),
+            of["total"].as_u64().unwrap_or(0)
+        )
+    };
+    let mut shown = format!(
+        "Solved {} of {}   {}   {}   {}",
+        stats["solved"].as_u64().unwrap_or(0),
+        stats["total"].as_u64().unwrap_or(0),
+        tally("easy"),
+        tally("medium"),
+        tally("hard"),
+    );
+
+    let weeks: Vec<&Value> = items(&stats["weeks"]).collect();
+    let count = weeks.len();
+    let _ = write!(
+        shown,
+        "\n\n{:<20}{:>4}{:>11}",
+        "Last 12 weeks", "New", "Reviewed"
+    );
+    for (at, week) in weeks.into_iter().enumerate() {
+        let label = if at + 1 == count {
+            "this week".to_owned()
+        } else {
+            short_date(text(&week["start"]))
+        };
+        let _ = write!(
+            shown,
+            "\n  {:<18}{:>4}{:>11}",
+            label,
+            week["new"].as_u64().unwrap_or(0),
+            week["reviewed"].as_u64().unwrap_or(0)
+        );
+    }
+
+    let topics: Vec<&Value> = items(&stats["topics"]).collect();
+    if !topics.is_empty() {
+        let headers = [
+            "Topics to work on",
+            "Solved",
+            "Right first time",
+            "Usual time",
+        ];
+        let rows: Vec<Vec<String>> = topics
+            .iter()
+            .filter(|topic| topic["ranked"] == true)
+            .map(|topic| {
+                let solved = topic["solved"].as_u64().unwrap_or(0);
+                vec![
+                    text(&topic["name"]).to_owned(),
+                    format!("{solved} of {}", topic["total"].as_u64().unwrap_or(0)),
+                    format!(
+                        "{} of {solved}",
+                        topic["right_first_time"].as_u64().unwrap_or(0)
+                    ),
+                    topic["usual_time_seconds"]
+                        .as_f64()
+                        .map_or_else(|| "–".to_owned(), |seconds| clock(seconds.round() as u64)),
+                ]
+            })
+            .collect();
+        let mut widths: Vec<usize> = headers
+            .iter()
+            .map(|header| header.chars().count())
+            .collect();
+        for row in &rows {
+            for (at, cell) in row.iter().enumerate() {
+                widths[at] = widths[at].max(cell.chars().count());
+            }
+        }
+        let line = |cells: &[String]| {
+            cells
+                .iter()
+                .enumerate()
+                .map(|(at, cell)| {
+                    let width = widths[at];
+                    if at + 1 == cells.len() {
+                        cell.clone()
+                    } else {
+                        format!("{cell:<width$}  ")
+                    }
+                })
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        };
+        let headings: Vec<String> = headers.iter().map(|header| (*header).to_owned()).collect();
+        let _ = write!(shown, "\n\n{}", line(&headings));
+        for row in &rows {
+            let _ = write!(shown, "\n  {}", line(row));
+        }
+        let unranked: Vec<&str> = topics
+            .iter()
+            .filter(|topic| topic["ranked"] != true)
+            .map(|topic| text(&topic["name"]))
+            .collect();
+        if !unranked.is_empty() {
+            let _ = write!(
+                shown,
+                "\nNot ranked yet (under three solved): {}",
+                unranked.join(", ")
+            );
+        }
+    }
+    shown
+}
+
+/// `2026-09-28` as `28 Sep`.
+fn short_date(iso: &str) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let mut parts = iso.split('-');
+    let (Some(_year), Some(month), Some(day)) = (parts.next(), parts.next(), parts.next()) else {
+        return iso.to_owned();
+    };
+    let Some(month) = month
+        .parse::<usize>()
+        .ok()
+        .and_then(|month| month.checked_sub(1))
+    else {
+        return iso.to_owned();
+    };
+    let Some(name) = MONTHS.get(month) else {
+        return iso.to_owned();
+    };
+    let Some(day) = day.parse::<u32>().ok() else {
+        return iso.to_owned();
+    };
+    format!("{day} {name}")
+}
+
 pub fn roadmaps(found: &Value) -> String {
     let rows: Vec<_> = items(found)
         .map(|roadmap| {
@@ -1091,6 +1234,43 @@ mod tests {
             history(&found, 90_000),
             "  #2  two-sum  submit  Accepted  3/3  41 ms  14.2 MB  1.2× ref  1 min ago\n  \
              #1  two-sum  run     Accepted  3/3  41 ms  14.2 MB            1 min ago"
+        );
+    }
+
+    #[test]
+    fn stats_show_the_solved_counts_the_last_weeks_and_the_ranked_topics() {
+        assert_eq!(stats(&json!({"solved": 0})), "Nothing solved yet.");
+        let shown = stats(&json!({
+            "solved": 42,
+            "total": 152,
+            "by_difficulty": {
+                "easy": {"solved": 18, "total": 29},
+                "medium": {"solved": 22, "total": 102},
+                "hard": {"solved": 2, "total": 21},
+            },
+            "weeks": [
+                {"start": "2026-09-28", "new": 2, "reviewed": 0},
+                {"start": "2026-12-14", "new": 1, "reviewed": 1},
+            ],
+            "topics": [
+                {"name": "Sliding Window", "solved": 5, "total": 6,
+                 "right_first_time": 2, "usual_time_seconds": 1860.0, "ranked": true},
+                {"name": "Graphs", "solved": 4, "total": 13,
+                 "right_first_time": 2, "usual_time_seconds": 1650.0, "ranked": true},
+                {"name": "Arrays", "solved": 1, "total": 2,
+                 "right_first_time": 1, "usual_time_seconds": null, "ranked": false},
+            ],
+        }));
+        assert_eq!(
+            shown,
+            "Solved 42 of 152   Easy 18 of 29   Medium 22 of 102   Hard 2 of 21\n\n\
+             Last 12 weeks        New   Reviewed\n  \
+             28 Sep               2          0\n  \
+             this week            1          1\n\n\
+             Topics to work on  Solved   Right first time  Usual time\n  \
+             Sliding Window     5 of 6   2 of 5            31:00\n  \
+             Graphs             4 of 13  2 of 4            27:30\n\
+             Not ranked yet (under three solved): Arrays"
         );
     }
 

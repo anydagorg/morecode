@@ -48,6 +48,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `history [slug] [--limit N]`, `history --id N` | `GET /api/submissions`, `GET /api/submissions/{id}` |
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
+| `stats` | `GET /api/stats` |
 | `sets`, `set show <id>` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
 | `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
@@ -84,6 +85,12 @@ their answers into text. `--help` on any command lists its arguments.
   timer's time, which the server keeps only when the submission is accepted.
 - `solve-times` lists each accepted submission's time, oldest first, with its submission id and how
   long ago it was; the best is marked `best`.
+- `stats` prints the solved count and each difficulty, the last 12 weeks with their starting day
+  (the last one `this week`) and their `New` and `Reviewed` counts, then the ranked topics with
+  solved, right first time and usual time, and the unranked topics by name under
+  `Not ranked yet (under three solved):`. Before the first solve it prints `Nothing solved yet.`
+  (`docs/architecture/core.md`, "Stats" has what each number means). `--json` prints the route's
+  answer.
 - `machine` shows the cores and the memory, how many runs may go at once and in how much memory, what
   is running, and the sandbox's report.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
@@ -171,6 +178,7 @@ another.
 | `add_test_case` | `slug`, and `input` [`expected`] or `submission` and `index` | `POST /api/problems/{slug}/cases` |
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
 | `get_progress` | | `GET /api/progress` |
+| `get_stats` | | `GET /api/stats` |
 | `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` | `GET /api/sets`, `GET /api/sets/{id}` |
@@ -201,6 +209,8 @@ another.
   alternative text is in the Markdown. So does `get_wiki_page`, which has the captions of each
   [visual](content.md#visuals) in its place in the Markdown, not its drawing data.
 - `get_progress` lists only the problems started or starred; the counts cover all.
+- `get_stats` says in its description what it is good for: choosing what to practise next. It
+  answers the route's JSON, the same numbers the command prints.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
 - `check_pack` takes a relative `path` from the MCP server's working directory.

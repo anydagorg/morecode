@@ -381,6 +381,129 @@ function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadm
   };
 }
 
+/** `GET /api/stats`: counted from the mock's problems and submissions, as the server counts them. */
+function stats(
+  problems: readonly Schemas["ProblemSummary"][],
+  submissions: readonly Schemas["SubmissionDetail"][],
+  now = new Date(),
+): Schemas["Stats"] {
+  const DAY = 86_400_000;
+  const dayOf = (ms: number) => {
+    const date = new Date(ms);
+    return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY);
+  };
+  const isoOf = (days: number) => new Date(days * DAY).toISOString().slice(0, 10);
+  const mondayOf = (days: number) => days - ((((days + 3) % 7) + 7) % 7);
+
+  type History = { days: Set<number>; first: boolean | null; timed: number[] };
+  const histories = new Map<string, History>();
+  for (const one of [...submissions].sort((a, b) => a.id - b.id)) {
+    const history = histories.get(one.slug) ?? {
+      days: new Set<number>(),
+      first: null,
+      timed: [],
+    };
+    const accepted = one.mode === "submit" && one.verdict === "accepted";
+    if (accepted) {
+      history.days.add(dayOf(one.created_at));
+      if (one.solve_time_seconds !== null) history.timed.push(one.solve_time_seconds);
+    }
+    if (one.mode === "submit" && one.verdict !== "internal_error" && history.first === null) {
+      history.first = accepted;
+    }
+    histories.set(one.slug, history);
+  }
+
+  const tally = () => ({ solved: 0, total: 0 });
+  const byDifficulty: Schemas["StatsByDifficulty"] = {
+    easy: tally(),
+    medium: tally(),
+    hard: tally(),
+  };
+  type Topic = { total: number; solved: number; right: number; timed: number[] };
+  const byTopic = new Map<string, Topic>();
+  let solved = 0;
+  for (const problem of problems) {
+    byDifficulty[problem.difficulty].total += 1;
+    const history = histories.get(problem.slug);
+    const done = history !== undefined && history.days.size > 0;
+    if (done) {
+      solved += 1;
+      byDifficulty[problem.difficulty].solved += 1;
+    }
+    const topicName = problem.topics[0];
+    if (topicName !== undefined) {
+      const topic = byTopic.get(topicName) ?? { total: 0, solved: 0, right: 0, timed: [] };
+      topic.total += 1;
+      if (done && history !== undefined) {
+        topic.solved += 1;
+        if (history.first === true) topic.right += 1;
+        topic.timed.push(...history.timed);
+      }
+      byTopic.set(topicName, topic);
+    }
+  }
+
+  const median = (times: readonly number[]): number | null => {
+    if (times.length === 0) return null;
+    const sorted = [...times].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    if (sorted.length % 2 === 1) return sorted[middle] ?? null;
+    return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+  };
+  const topics: Schemas["StatsTopic"][] = [...byTopic].map(([name, topic]) => ({
+    name,
+    total: topic.total,
+    solved: topic.solved,
+    right_first_time: topic.right,
+    usual_time_seconds: median(topic.timed),
+    ranked: topic.solved >= 3,
+  }));
+  topics.sort((a, b) => {
+    if (a.ranked !== b.ranked) return a.ranked ? -1 : 1;
+    if (a.ranked) {
+      const share = a.right_first_time * b.solved - b.right_first_time * a.solved;
+      if (share !== 0) return share;
+      if (a.usual_time_seconds !== null && b.usual_time_seconds !== null) {
+        if (a.usual_time_seconds !== b.usual_time_seconds) {
+          return b.usual_time_seconds - a.usual_time_seconds;
+        }
+      } else if (a.usual_time_seconds !== null) return -1;
+      else if (b.usual_time_seconds !== null) return 1;
+    }
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  });
+
+  const currentMonday = mondayOf(dayOf(now.getTime()));
+  const firstMonday = currentMonday - 7 * 11;
+  const weeks: Schemas["StatsWeek"][] = Array.from({ length: 12 }, (_, at) => ({
+    start: isoOf(firstMonday + 7 * at),
+    new: 0,
+    reviewed: 0,
+  }));
+  const weekOf = (day: number) => {
+    const offset = mondayOf(day) - firstMonday;
+    if (offset < 0 || offset % 7 !== 0) return -1;
+    const index = offset / 7;
+    return index < weeks.length ? index : -1;
+  };
+  for (const history of histories.values()) {
+    const days = [...history.days].sort((a, b) => a - b);
+    const [first, ...rest] = days;
+    if (first === undefined) continue;
+    const week = weekOf(first);
+    const entry = weeks[week];
+    if (entry) entry.new += 1;
+    for (const day of rest) {
+      const index = weekOf(day);
+      const review = weeks[index];
+      if (review) review.reviewed += 1;
+    }
+  }
+
+  return { solved, total: problems.length, by_difficulty: byDifficulty, weeks, topics };
+}
+
 /** A wiki page as the mock keeps it; its problems and backlinks are worked out on request. */
 type MockPage = Schemas["WikiPageSummary"] & {
   /** The slugs of the problems it walks through. */
@@ -1057,6 +1180,7 @@ export function createMockApi() {
         } satisfies Schemas["WikiPage"]);
       },
     ],
+    ["GET /api/stats", () => json(stats(data.problems, data.submissions))],
     ["GET /api/settings", () => json(data.settings)],
     ["PATCH /api/settings", (request) => updateSettings(data, request)],
     ["GET /api/machine", () => json(data.machine)],
