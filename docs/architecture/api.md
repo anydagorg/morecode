@@ -59,7 +59,7 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 400 | `invalid_body` (not JSON), `invalid_query` |
 | 401 | `unauthorized` |
 | 403 | `cross_origin` |
-| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `not_in_set`, `unknown_route`, `not_found` |
+| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `not_in_set`, `nothing_to_pick`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished` |
 | 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
@@ -82,6 +82,13 @@ at `/api/openapi.json`. What is worth saying beyond it:
   problems, in its order unless `sort` says otherwise; `sort=set` without `set` is 400
   `invalid_query`. `topic` finds a problem under any of its `topics`, whose first is the
   [main one](content.md#topics).
+- `topics_hidden`, on a problem of `GET /api/problems`, `GET /api/problems/{slug}` and
+  `GET /api/sets/{id}`, says whether to [hide its topics](catalog.md#hidden-topics). `topics`, `wiki`
+  and a set's sections are sent as ever: the client leaves them out. While the setting `blind` is on,
+  `GET /api/problems` and `GET /api/progress` list the easiest first, then by title, unless `sort`
+  says otherwise (`sort=difficulty` then breaks its ties by title too, not by the pack's order).
+- `GET /api/pick`: one problem that is not solved, at random, as the list gives it. It takes the
+  filters of `GET /api/problems`, without `sort`; 404 `nothing_to_pick` when none passes.
 - `/api/sets`: `GET` lists the sets with their counts, `POST` `{title, description?}` makes one of
   your own (201). `GET`, `PATCH` `{title?, description?}` and `DELETE` (204) on `/api/sets/{id}`;
   `PUT`, `PATCH` `{position}` (from 0) and `DELETE` on `/api/sets/{id}/problems/{slug}` add, move
@@ -109,7 +116,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
   link to another page is `wiki:<slug>` in the Markdown, which the client resolves.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.
-- `PATCH /api/settings`: only the fields given; nothing is written if any is refused.
+- `PATCH /api/settings`: only the fields given; nothing is written if any is refused. `blind`
+  (`true` or `false`) is whether to [hide topics until a problem is solved](catalog.md#hidden-topics).
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.

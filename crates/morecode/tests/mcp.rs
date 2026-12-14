@@ -976,3 +976,107 @@ fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
     assert_eq!(refused["code"], "unknown_set");
     mcp.close();
 }
+
+#[test]
+fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    let pack = home.path().join("packs/example");
+    copy_dir(&example, &pack);
+    std::fs::create_dir_all(pack.join("sets")).unwrap();
+    std::fs::write(
+        pack.join("sets/fixture.toml"),
+        "title = \"Fixture\"\ndescription = \"\"\n\
+         [[sections]]\ntitle = \"Windows\"\nproblems = [\"longest-substring\", \"two-sum\"]\n\
+         [[sections]]\ntitle = \"Steps\"\nproblems = [\"climbing-stairs\"]\n",
+    )
+    .unwrap();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    // Off: the routes' answers.
+    let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
+    assert_eq!(problem["topics_hidden"], false);
+    assert_eq!(problem["topics"], json!(["Arrays & Hashing"]));
+    assert!(problem["wiki"].is_array());
+    let set = mcp.ok("get_set", json!({"id": "fixture"}));
+    assert_eq!(set["sections"][0]["title"], "Windows");
+    let one = json!({"set": "fixture", "difficulty": ["medium"]});
+    assert_eq!(
+        mcp.ok("pick_problem", one)["topics"],
+        json!(["Sliding Window"])
+    );
+
+    let settings = mcp.ok("update_settings", json!({"blind": true}));
+    assert_eq!(settings["blind"], true);
+
+    let listed = mcp.ok("list_problems", json!({"set": "fixture"}));
+    assert_eq!(
+        slugs(&listed),
+        ["climbing-stairs", "two-sum", "longest-substring"]
+    );
+    let set = mcp.ok("get_set", json!({"id": "fixture"}));
+    assert_eq!(set["sections"].as_array().unwrap().len(), 1);
+    assert_eq!(set["sections"][0]["title"], Value::Null);
+    assert_eq!(slugs(&set["sections"][0]["problems"]), slugs(&listed));
+    let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
+    let picked = mcp.ok("pick_problem", json!({"set": "fixture"}));
+    assert!(slugs(&listed).contains(&picked["slug"].as_str().unwrap()));
+    mcp.ok("create_set", json!({"title": "Mine"}));
+    let added = mcp.ok("add_to_set", json!({"id": "my-1", "slug": "two-sum"}));
+    // A problem that is not solved has a review too, without a date.
+    let review = mcp.ok("list_reviews", json!({"slug": "two-sum"}));
+    assert_eq!(review["state"], "unsolved");
+    let started = mcp.ok("start_review", json!({"slug": "two-sum"}));
+    assert_eq!(started["started"], false);
+    for answer in [&listed, &set, &problem, &picked, &added, &review, &started] {
+        let text = answer.to_string();
+        assert!(text.contains("\"topics_hidden\":true"), "{text}");
+        for word in [
+            "\"topics\"",
+            "\"wiki\"",
+            "Hashing",
+            "Sliding",
+            "Windows",
+            "\"position\":2",
+        ] {
+            assert!(!text.contains(word), "{word} is in {text}");
+        }
+    }
+    assert_eq!(added["sections"][0]["problems"][0]["position"], 0);
+
+    let shown = json!({"slug": "two-sum", "show_topics": true});
+    let problem = mcp.ok("get_problem", shown);
+    assert_eq!(problem["topics"], json!(["Arrays & Hashing"]));
+    assert!(!problem["wiki"].as_array().unwrap().is_empty());
+    let listed = mcp.ok(
+        "list_problems",
+        json!({"show_topics": true, "text": "two-sum"}),
+    );
+    assert_eq!(listed[0]["topics"], json!(["Arrays & Hashing"]));
+    let set = mcp.ok("get_set", json!({"id": "fixture", "show_topics": true}));
+    assert_eq!(set["sections"][0]["title"], "Windows");
+    assert_eq!(
+        set["sections"][0]["problems"][0]["topics"],
+        json!(["Sliding Window"])
+    );
+
+    let solution = json!({"slug": "two-sum", "code": TWO_SUM});
+    let judged = mcp.ok("submit_solution", solution);
+    assert_eq!(judged["finished"]["verdict"], "accepted");
+    let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
+    assert_eq!(problem["topics"], json!(["Arrays & Hashing"]));
+    assert_eq!(
+        mcp.refused("pick_problem", json!({"text": "two-sum"}))["code"],
+        "nothing_to_pick"
+    );
+    // Its review is of a solved problem, so it has its topics.
+    let reviews = mcp.ok("list_reviews", json!({}));
+    assert_eq!(
+        reviews["coming"][0]["problem"]["topics"],
+        json!(["Arrays & Hashing"])
+    );
+}

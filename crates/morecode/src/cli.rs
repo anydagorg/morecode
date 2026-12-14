@@ -40,7 +40,9 @@ pub enum Command {
     /// Give an agent every feature: an MCP server on standard input and output.
     Mcp,
     /// List, search and filter problems.
-    Problems(Filters),
+    Problems(Listing),
+    /// Pick a problem you have not solved, at random, from the ones that pass the filters.
+    Pick(Filters),
     /// Read a problem, with its hints and solution.
     Show {
         slug: String,
@@ -50,6 +52,9 @@ pub enum Command {
         /// Show the solution article too.
         #[arg(long)]
         solution: bool,
+        /// Show the topics even when they are hidden until you solve it.
+        #[arg(long)]
+        topics: bool,
     },
     /// Read, save or reset the draft code of a problem.
     #[command(subcommand)]
@@ -185,9 +190,19 @@ pub struct Filters {
     /// Only a set's problems, by its id (`morecode sets`).
     #[arg(long)]
     pub set: Option<String>,
-    /// By the set's order with `--set`, else by the pack's order, when left out.
+}
+
+#[derive(Args)]
+pub struct Listing {
+    #[command(flatten)]
+    pub filters: Filters,
+    /// By the set's order with `--set`, else by the pack's order, when left out; the easiest
+    /// first, then by title, while topics are hidden.
     #[arg(long)]
     pub sort: Option<Sort>,
+    /// Show the topics, even the hidden ones.
+    #[arg(long)]
+    pub topics: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -247,10 +262,14 @@ impl Sort {
 
 #[derive(Subcommand)]
 pub enum SetCommand {
-    /// Read a set: its problems in order, with your progress on each.
+    /// Read a set: its problems in order, with your progress on each. While topics are hidden,
+    /// one list, the easiest first.
     Show {
         /// The id `morecode sets` prints.
         id: String,
+        /// Show the topics, even the hidden ones, and the set's sections and order.
+        #[arg(long)]
+        topics: bool,
     },
     /// Make a set of your own.
     New {
@@ -346,7 +365,8 @@ pub enum Case {
 pub enum Config {
     /// Print every setting, or one.
     Get { key: Option<String> },
-    /// Change a setting: `theme`, `code_size_px` or `app_text_percent`.
+    /// Change a setting: `theme`, `code_size_px`, `app_text_percent` or `blind` (`on` or `off`),
+    /// which hides a problem's topics until you solve it.
     Set { key: String, value: String },
 }
 

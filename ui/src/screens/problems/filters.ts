@@ -22,7 +22,7 @@ export const STATUSES: Readonly<Record<Status, string>> = {
 };
 
 export interface Filters {
-  /** A set's id: only its problems, in its order. Empty is all problems. */
+  /** A set's id: only its problems. Empty is all problems. */
   readonly set: string;
   readonly text: string;
   /** Any of these; empty is all. In the order of `DIFFICULTIES`. */
@@ -114,15 +114,31 @@ export interface Indexed extends Name {
 
 export const index = (problem: Problem): Indexed => ({ problem, ...nameOf(problem.title) });
 
+const RANK: Readonly<Record<Difficulty, number>> = { easy: 0, medium: 1, hard: 2 };
+
+const compare = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
+/** The server's `Easiest` order: by difficulty, then title ignoring case, then slug. */
+const byEasiest = (a: Indexed, b: Indexed) =>
+  RANK[a.problem.difficulty] - RANK[b.problem.difficulty] ||
+  compare(a.title, b.title) ||
+  compare(a.problem.slug, b.problem.slug);
+
 /**
- * The problems in the order they are worked through: the set's own order over `list`, or `list`'s
- * own order for all problems (`slugs` null). A slug that no pack has now is skipped, and the other
- * filters never change the order. The table and a problem's arrows both use this.
+ * The problems in the order they are shown and worked through: the set's own order over `list`, or
+ * `list`'s own order for all problems (`slugs` null). While topics are `hidden` it is the easiest
+ * first instead, as a pack and a set group their problems by topic. A slug that no pack has now is
+ * skipped, and neither the other filters nor a problem's status change the order. The table and a
+ * problem's arrows both use this.
  */
-export function inSet(list: readonly Indexed[], slugs: readonly string[] | null): Indexed[] {
-  if (slugs === null) return [...list];
+export function inSet(
+  list: readonly Indexed[],
+  slugs: readonly string[] | null,
+  hidden: boolean,
+): Indexed[] {
   const bySlug = new Map(list.map((entry) => [entry.problem.slug, entry]));
-  return slugs.flatMap((slug) => bySlug.get(slug) ?? []);
+  const own = slugs === null ? [...list] : slugs.flatMap((slug) => bySlug.get(slug) ?? []);
+  return hidden ? own.sort(byEasiest) : own;
 }
 
 /** The problems that pass every filter but `set` (see `inSet`), in the list's order. */

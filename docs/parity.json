@@ -9,6 +9,14 @@
       "mcp": ["list_problems"]
     },
     {
+      "id": "pick",
+      "what": "Pick a problem that is not solved, at random",
+      "status": "done",
+      "rest": ["GET /api/pick"],
+      "cli": ["pick"],
+      "mcp": ["pick_problem"]
+    },
+    {
       "id": "show",
       "what": "Read a problem with its hints and solution",
       "status": "done",
@@ -189,7 +197,7 @@
     },
     {
       "id": "settings",
-      "what": "Read and change the theme and the text sizes",
+      "what": "Read and change the theme, the text sizes and whether topics are hidden until a problem is solved",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],

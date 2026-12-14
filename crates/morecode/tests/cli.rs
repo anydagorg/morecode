@@ -1178,3 +1178,144 @@ fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
     home.ok(&["set", "delete", "my-1"]);
     contains(&home.refused(&["set", "show", "my-1"]), &["no set `my-1`"]);
 }
+
+#[test]
+fn hidden_topics_are_left_out_until_solved_or_asked_for() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // Wiki pages about Two Sum, and a set whose sections and order say what is what.
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    let pack = home.path().join("packs/example");
+    copy_dir(&example, &pack);
+    std::fs::create_dir_all(pack.join("sets")).unwrap();
+    std::fs::write(
+        pack.join("sets/fixture.toml"),
+        "title = \"Fixture\"\ndescription = \"\"\n\
+         [[sections]]\ntitle = \"Windows\"\nproblems = [\"longest-substring\", \"two-sum\"]\n\
+         [[sections]]\ntitle = \"Steps\"\nproblems = [\"climbing-stairs\"]\n",
+    )
+    .unwrap();
+    home.ok(&["set", "new", "Mine"]);
+    for slug in ["longest-substring", "two-sum"] {
+        home.ok(&["set", "add", "my-1", slug]);
+    }
+
+    let of_set = ["problems", "--set", "fixture"];
+    assert_eq!(home.ok(&["config", "get", "blind"]), "false\n");
+    assert_eq!(
+        home.ok(&of_set),
+        "  ·  longest-substring  Medium\n  ·  two-sum            Easy\n  ·  climbing-stairs    Easy\n"
+    );
+    assert_eq!(
+        home.ok(&["problems", "--set", "my-1", "--topics"]),
+        "  ·  longest-substring  Medium    Sliding Window\n  \
+         ·  two-sum            Easy      Arrays & Hashing\n"
+    );
+    contains(
+        &home.ok(&["show", "two-sum"]),
+        &["Easy · Arrays & Hashing · ", "Wiki: "],
+    );
+    contains(
+        &home.ok(&["set", "show", "fixture"]),
+        &["\n\n  Windows\n", "\n\n  Steps\n"],
+    );
+
+    for (word, told) in [("true", "true"), ("off", "false"), ("on", "true")] {
+        assert_eq!(
+            home.ok(&["config", "set", "blind", word]),
+            format!("blind = {told}\n")
+        );
+    }
+    home.refused(&["config", "set", "blind", "maybe"]);
+
+    assert_eq!(
+        home.ok(&of_set),
+        "  ·  climbing-stairs    Easy      topic hidden\n  \
+         ·  two-sum            Easy      topic hidden\n  \
+         ·  longest-substring  Medium    topic hidden\n"
+    );
+    let sorted = home.ok(&["problems", "--set", "fixture", "--sort", "title"]);
+    assert!(sorted.starts_with("  ·  climbing-stairs    Easy      topic hidden\n  ·  longest"));
+    assert_eq!(
+        home.ok(&["problems", "--topic", "sliding window"]),
+        "  ·  longest-substring  Medium    topic hidden\n"
+    );
+    assert_eq!(
+        home.ok(&["problems", "--topic", "sliding window", "--topics"]),
+        "  ·  longest-substring  Medium    Sliding Window\n"
+    );
+
+    let shown = home.ok(&["show", "two-sum"]);
+    contains(&shown, &["Easy · topic hidden · not started", "--topics"]);
+    for word in ["Hashing", "Wiki", "hash-map-lookup", "(wiki:"] {
+        assert!(!shown.contains(word), "{word} is in:\n{shown}");
+    }
+    contains(
+        &home.ok(&["show", "two-sum", "--topics"]),
+        &["Easy · Arrays & Hashing · ", "Wiki: hash-map-lookup"],
+    );
+
+    assert_eq!(
+        home.ok(&["set", "show", "fixture"]),
+        "  Fixture  (fixture, example)\n  0/3 solved   Easy 0/2   Medium 0/1\n\n  \
+         ·  climbing-stairs    Easy      topic hidden\n  \
+         ·  two-sum            Easy      topic hidden\n  \
+         ·  longest-substring  Medium    topic hidden\n"
+    );
+    contains(
+        &home.ok(&["set", "show", "fixture", "--topics"]),
+        &["\n\n  Windows\n    1  ·  longest-substring  Medium    Sliding Window\n"],
+    );
+    // The user's own set keeps the numbers `set move` takes.
+    contains(
+        &home.ok(&["set", "show", "my-1"]),
+        &["\n    2  ·  two-sum            Easy      topic hidden\n    1  ·  longest-substring"],
+    );
+
+    // JSON is the route's answer, whole.
+    let set = home.json(&["set", "show", "fixture"]);
+    assert_eq!(set["sections"][0]["title"], "Windows");
+    let problem = home.json(&["show", "two-sum"]);
+    assert_eq!(problem["topics_hidden"], true);
+    assert_eq!(problem["topics"], json!(["Arrays & Hashing"]));
+
+    let file = home.file("sol.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &file]);
+    contains(
+        &home.ok(&of_set),
+        &["  Arrays & Hashing\n", "topic hidden\n"],
+    );
+    contains(
+        &home.ok(&["show", "two-sum"]),
+        &["Arrays & Hashing · solved", "Wiki: hash-map-lookup"],
+    );
+}
+
+#[test]
+fn pick_names_an_unsolved_problem_that_passes_the_filters() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    assert_eq!(
+        home.ok(&["pick", "sum", "--difficulty", "easy"]),
+        "  Two Sum  Easy  two-sum\n"
+    );
+    assert_eq!(
+        home.json(&[
+            "pick",
+            "--topic",
+            "sliding window",
+            "--difficulty",
+            "medium"
+        ])["slug"],
+        "longest-substring"
+    );
+    contains(
+        &home.refused(&["pick", "--status", "solved"]),
+        &["is solved, or none passes"],
+    );
+}

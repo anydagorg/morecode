@@ -38,8 +38,9 @@ their answers into text. `--help` on any command lists its arguments.
 
 | Command | Route |
 |---|---|
-| `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--set ID] [--sort O]` | `GET /api/problems` |
-| `show <slug> [--hints] [--solution]` | `GET /api/problems/{slug}` |
+| `problems [text] [--difficulty D] [--topic T] [--status S] [--starred] [--set ID] [--sort O] [--topics]` | `GET /api/problems` |
+| `pick [text]`, with the filters of `problems` | `GET /api/pick` |
+| `show <slug> [--hints] [--solution] [--topics]` | `GET /api/problems/{slug}` |
 | `draft get\|set\|reset <slug> [file]` | `/api/drafts/{slug}` |
 | `solve-times <slug>` | `GET /api/problems/{slug}/solve-times` |
 | `lint <file>`, `fmt <file> [--write]` | `POST /api/lint`, `POST /api/format` |
@@ -53,7 +54,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
 | `stats` | `GET /api/stats` |
-| `sets`, `set show <id>` | `GET /api/sets`, `GET /api/sets/{id}` |
+| `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
 | `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
 | `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
@@ -74,6 +75,10 @@ their answers into text. `--help` on any command lists its arguments.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
   `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
   `show` prints; `problems --topic` finds it under any.
+- `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
+  left it says so and exits 1.
+- `config set blind on` (`off`, `true` and `false` too) [hides topics until a problem is
+  solved](#hidden-topics).
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
 - A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from
@@ -119,6 +124,24 @@ their answers into text. `--help` on any command lists its arguments.
 | 0 | success; also a `run` that was judged, whatever it found |
 | 1 | a refused or failed request, a wrong command line, a `run` that was cancelled or that MoreCode could not do, a pack that `pack check` finds wrong, a degraded sandbox for `doctor` |
 | 2 | a `submit` whose verdict is not Accepted |
+
+### Hidden topics
+
+With the setting `blind` on, the CLI and the MCP server leave out the topics of each problem the
+server marks [`topics_hidden`](catalog.md#hidden-topics), and what names them (`topics.rs`, for both):
+
+- its topics, for which `problems`, `show` and `set show` say "topic hidden". `problems` has a column
+  of topics only when it hides one or with `--topics`;
+- the wiki pages of `show` and `get_problem`, and a `wiki:` link in the statement, which becomes
+  `[topic hidden]`;
+- a set's section titles and its order: `set show` and `get_set` give one list, easiest first. The
+  numbers in a pack's set go too, as they tell which problems are side by side; in your own they
+  stay, as `set move` takes them.
+
+`--topics`, or `show_topics` over MCP, gives everything. `--json` is the route's answer, so it has the
+topics, with `topics_hidden` beside them. The MCP tools that change a set, and those of the reviews,
+leave hidden topics out of their answers too, and the server's instructions tell an agent not to name
+one.
 
 ### `lint`
 
@@ -181,8 +204,9 @@ another.
 
 | Tool | Arguments (optional in brackets) | Route |
 |---|---|---|
-| `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `set`, `sort`] | `GET /api/problems` |
-| `get_problem` | `slug`, [`hints`, `solution`] | `GET /api/problems/{slug}` |
+| `list_problems` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `set`, `sort`, `show_topics`] | `GET /api/problems` |
+| `pick_problem` | [`text`, `difficulty[]`, `topics[]`, `status[]`, `starred`, `set`] | `GET /api/pick` |
+| `get_problem` | `slug`, [`hints`, `solution`, `show_topics`] | `GET /api/problems/{slug}` |
 | `get_draft`, `save_draft`, `reset_draft` | `slug`, `code` to save | `/api/drafts/{slug}` |
 | `get_solve_times` | `slug` | `GET /api/problems/{slug}/solve-times` |
 | `lint_code`, `format_code` | `code` | `POST /api/lint`, `POST /api/format` |
@@ -199,10 +223,10 @@ another.
 | `get_stats` | | `GET /api/stats` |
 | `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
-| `list_sets`, `get_set` | ; `id` | `GET /api/sets`, `GET /api/sets/{id}` |
+| `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
 | `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
 | `add_to_set`, `remove_from_set`, `move_in_set` | `id`, `slug`, and `position` to move | `/api/sets/{id}/problems/{slug}` |
-| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`] to update | `/api/settings` |
+| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`] to update | `/api/settings` |
 | `get_machine` | | `GET /api/machine` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |
@@ -226,6 +250,7 @@ another.
   without spoiling. It always leaves out `images`: base64 an agent cannot look at, whose
   alternative text is in the Markdown. So does `get_wiki_page`, which has the captions of each
   [visual](content.md#visuals) in its place in the Markdown, not its drawing data.
+- A problem's [hidden topics](#hidden-topics) are left out unless `show_topics` asks for them.
 - `get_progress` lists only the problems started or starred; the counts cover all.
 - `list_submissions` has [code that was never run](core.md#code-that-was-never-run) among the
   submissions, marked `not_run`, as `history --json` does.

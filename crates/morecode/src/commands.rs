@@ -7,8 +7,9 @@ use std::path::{self, Path};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use morecode::cli::{Case, Command, Config, Draft, Filters, Pack, Review, SetCommand};
+use morecode::cli::{Case, Command, Config, Draft, Filters, Listing, Pack, Review, SetCommand};
 use morecode::client::{self, Client, Judged, Judging, path};
+use morecode::topics;
 use serde_json::{Map, Value, json};
 
 use crate::render;
@@ -117,14 +118,20 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
         Command::Serve { .. } | Command::Doctor | Command::Mcp => {
             unreachable!("main handles these")
         }
-        Command::Problems(filters) => problems(&session, filters)?,
+        Command::Problems(listing) => problems(&session, listing)?,
+        Command::Pick(filters) => {
+            let names = client.topic_names(&filters.topic)?;
+            let picked = client.get(&path(&["pick"]), &query(&filters, &names))?;
+            session.show(&picked, render::picked);
+        }
         Command::Show {
             slug,
             hints,
             solution,
+            topics,
         } => {
             let problem = client.get(&path(&["problems", &slug]), &[])?;
-            session.show(&problem, |it| render::problem(it, hints, solution));
+            session.show(&problem, |it| render::problem(it, hints, solution, topics));
             if hints && problem["hints"].as_array().is_some_and(|it| !it.is_empty()) {
                 note_opened(client, &slug, &json!({"what": "hint"}));
             }
@@ -277,8 +284,8 @@ impl Prepared {
     }
 }
 
-fn problems(session: &Session, filters: Filters) -> Result<(), Failure> {
-    let topics = session.client.topic_names(&filters.topic)?;
+/// The query of `filters`, whose topics the server calls `topics`.
+fn query<'a>(filters: &'a Filters, topics: &'a [String]) -> Vec<(&'a str, &'a str)> {
     let mut query: Vec<(&str, &str)> = Vec::new();
     if let Some(text) = &filters.text {
         query.push(("text", text));
@@ -297,20 +304,31 @@ fn problems(session: &Session, filters: Filters) -> Result<(), Failure> {
     if let Some(set) = &filters.set {
         query.push(("set", set));
     }
-    if let Some(sort) = filters.sort {
+    query
+}
+
+fn problems(session: &Session, listing: Listing) -> Result<(), Failure> {
+    let Listing {
+        filters,
+        sort,
+        topics,
+    } = listing;
+    let names = session.client.topic_names(&filters.topic)?;
+    let mut query = query(&filters, &names);
+    if let Some(sort) = sort {
         query.push(("sort", sort.as_str()));
     }
     let found = session.client.get(&path(&["problems"]), &query)?;
-    session.show(&found, render::problems);
+    session.show(&found, |it| render::problems(it, topics));
     Ok(())
 }
 
 fn sets(session: &Session, command: SetCommand) -> Result<(), Failure> {
     let client = &session.client;
     match command {
-        SetCommand::Show { id } => {
-            let set = client.get(&path(&["sets", &id]), &[])?;
-            session.show(&set, render::set);
+        SetCommand::Show { id, topics } => {
+            let set = topics::read_set(client, &id, topics || session.json)?;
+            session.show(&set, |it| render::set(it, topics));
         }
         SetCommand::New { title, description } => {
             let mut new = Map::new();
@@ -356,7 +374,7 @@ fn sets(session: &Session, command: SetCommand) -> Result<(), Failure> {
                 &path(&["sets", &id, "problems", &slug]),
                 &json!({"position": position - 1}),
             )?;
-            session.show(&set, render::set);
+            session.show(&set, |it| render::set(it, false));
         }
     }
     Ok(())
@@ -676,9 +694,11 @@ fn config(session: &Session, command: Config) -> Result<(), Failure> {
         }
         Config::Set { key, value } => {
             // The server says what is allowed; a theme is a name even when it reads as JSON.
-            let value = match serde_json::from_str(&value) {
-                Ok(parsed) if key != "theme" => parsed,
-                _ => Value::String(value),
+            let value = match (key.as_str(), value.as_str()) {
+                ("blind", "on") => Value::Bool(true),
+                ("blind", "off") => Value::Bool(false),
+                ("theme", _) => Value::String(value),
+                _ => serde_json::from_str(&value).unwrap_or(Value::String(value)),
             };
             let mut change = Map::new();
             change.insert(key.clone(), value);

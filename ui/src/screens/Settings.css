@@ -315,6 +315,56 @@
   margin: 0;
 }
 
+/* A setting that is on or off: its name, what it does, and the switch beside them. */
+.mc-settings-toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: var(--mc-ui-space-3);
+  row-gap: var(--mc-ui-space-1);
+  padding: var(--mc-ui-space-3);
+  border: 1px solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-card);
+  cursor: pointer;
+}
+
+.mc-settings-toggle:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-settings-toggle .mc-settings-card-note {
+  grid-column: 1;
+}
+
+.mc-settings-toggle input {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  width: calc(36px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
+  margin: 0;
+  padding: calc(2px * var(--mc-text-scale));
+  appearance: none;
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-muted);
+  cursor: pointer;
+}
+
+.mc-settings-toggle input::before {
+  content: "";
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-card);
+}
+
+.mc-settings-toggle input:checked {
+  justify-content: flex-end;
+  background: var(--mc-color-accent);
+}
+
 @media (max-width: 560px) {
   .mc-settings-field {
     grid-template-columns: 1fr auto;

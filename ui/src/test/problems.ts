@@ -1,6 +1,6 @@
-import type { Schemas } from "../api/client";
+import type { MockProblem } from "../api/mock";
 
-export function thousand(): Schemas["ProblemSummary"][] {
+export function thousand(): MockProblem[] {
   const words = ["Binary", "Tree", "Sum", "Window", "Median", "Path", "Merge", "Interval"];
   const word = (i: number) => words[i % words.length] ?? "";
   return Array.from({ length: 1000 }, (_, i) => ({

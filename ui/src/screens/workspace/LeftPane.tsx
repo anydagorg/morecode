@@ -2,6 +2,7 @@ import {
   BookOpen,
   ChevronLeft,
   ChevronRight,
+  EyeOff,
   FileText,
   History,
   Lightbulb,
@@ -15,6 +16,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
@@ -84,24 +86,51 @@ function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
   );
 }
 
-function Question({ problem }: { problem: Problem }) {
+interface HiddenTopics {
+  /** Says that the topics are hidden, in their place, and nothing that names them. */
+  readonly topicsHidden: boolean;
+  readonly onShowTopics: () => void;
+}
+
+function Question({ problem, topicsHidden, onShowTopics }: { problem: Problem } & HiddenTopics) {
+  const pills = useRef<HTMLParagraphElement>(null);
+  const show = () => {
+    flushSync(onShowTopics);
+    // The button is gone: the focus stays where it was, on what it showed.
+    pills.current?.focus();
+  };
   return (
     <>
       <h1 className="mc-ws-title">{problem.title}</h1>
-      <p className="mc-ws-pills">
+      <p className="mc-ws-pills" ref={pills} tabIndex={-1}>
         <span className={`mc-pill mc-difficulty-${problem.difficulty}`}>
           {DIFFICULTIES[problem.difficulty]}
         </span>
-        {problem.topics.map((topic, at) => (
-          <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
-            <TopicIcon topic={topic} size={15} />
-            {topic}
+        {topicsHidden ? (
+          <span className="mc-pill mc-pill-hidden">
+            <EyeOff aria-hidden="true" />
+            Topic hidden
+            <button
+              type="button"
+              className="mc-pill-show"
+              aria-label="Show the topic"
+              onClick={show}
+            >
+              Show
+            </button>
           </span>
-        ))}
+        ) : (
+          problem.topics.map((topic, at) => (
+            <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
+              <TopicIcon topic={topic} size={15} />
+              {topic}
+            </span>
+          ))
+        )}
       </p>
-      <Markdown text={problem.statement} images={problem.images} />
+      <Markdown text={problem.statement} images={problem.images} wikiHidden={topicsHidden} />
       {problem.video && <VideoLink url={problem.video} title={problem.title} />}
-      <RelatedReading pages={problem.wiki} />
+      {!topicsHidden && <RelatedReading pages={problem.wiki} />}
     </>
   );
 }
@@ -232,13 +261,14 @@ export function LeftPane({
   nav,
   onNavigate,
   onRestore,
+  ...topics
 }: {
   problem: Problem;
   hintAsked: number;
   nav?: ProblemSetNav | null;
   onNavigate?: (slug: string) => void;
   onRestore: (code: string, createdAt: number) => void;
-}) {
+} & HiddenTopics) {
   const api = useApi();
   const place = placeOf(api, problem.slug);
   const [tab, setTab] = useState<Tab>(place.tab);
@@ -309,7 +339,7 @@ export function LeftPane({
       </div>
       {TABS.map(({ id }) => (
         <Panel key={id} id={id} active={tab === id} place={place}>
-          {id === "question" && <Question problem={problem} />}
+          {id === "question" && <Question problem={problem} {...topics} />}
           {id === "hints" && (
             <Hints
               hints={problem.hints}

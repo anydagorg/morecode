@@ -370,6 +370,94 @@
         }
       }
     },
+    "/api/pick": {
+      "get": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Pick a problem that is not solved, at random",
+        "description": "Each problem that passes the filters and is not solved is as likely as any other. `nothing_to_pick` (404) when there is none.",
+        "operationId": "pickProblem",
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Words of the title, or part of the slug.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "difficulty",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Difficulty"
+              }
+            }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "description": "Topic names, exactly. A problem passes under any of its topics, the main one or not.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "A solved problem is never picked, even when this asks for one.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Status"
+              }
+            }
+          },
+          {
+            "name": "starred",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "set",
+            "in": "query",
+            "description": "Only the problems of this set, by id.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The problem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemSummary"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/problems": {
       "get": {
         "tags": [
@@ -441,7 +529,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "The set's order when `set` is given, else `pack`.",
+            "description": "The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest\nfirst, then by title, because a set and a pack group problems by topic.",
             "required": false,
             "schema": {
               "type": "string",
@@ -1378,7 +1466,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme or the text sizes",
+        "summary": "Change the theme, the text sizes or whether topics are hidden",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -3184,6 +3272,7 @@
           "title",
           "difficulty",
           "topics",
+          "topics_hidden",
           "status",
           "starred",
           "best_runtime_ns"
@@ -3222,6 +3311,10 @@
               "type": "string"
             },
             "description": "The main topic first, then the others, in the pack's order."
+          },
+          "topics_hidden": {
+            "type": "boolean",
+            "description": "The user hides topics until a problem is solved (the setting `blind`), and this one is\nnot: do not show `topics`, the sections of a set or a wiki page about the problem."
           }
         }
       },
@@ -4016,7 +4109,8 @@
         "required": [
           "theme",
           "code_size_px",
-          "app_text_percent"
+          "app_text_percent",
+          "blind"
         ],
         "properties": {
           "app_text_percent": {
@@ -4024,6 +4118,10 @@
             "format": "int32",
             "description": "The size of all other text, as a share of the theme's.",
             "minimum": 0
+          },
+          "blind": {
+            "type": "boolean",
+            "description": "Hide a problem's topics until it is solved. A problem's `topics_hidden` says whether its\ntopics are."
           },
           "code_size_px": {
             "type": "integer",
@@ -4049,6 +4147,12 @@
             "format": "int64",
             "description": "90, 100, 110, 125 or 150.",
             "minimum": 0
+          },
+          "blind": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "code_size_px": {
             "type": [

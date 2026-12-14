@@ -12,7 +12,7 @@
 //! | `not_run` | [`Store::not_run`], [`Store::not_run_of`], [`Store::save_draft_keeping`] |
 //! | `review_dates`, `attempt_events` | [`Store::review_history`], [`Store::review_histories`], [`Store::set_review_date`], [`Store::start_review`], [`Store::note_opened`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
-//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`] |
+//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
 //! | `wiki_pages` (index) | [`Store::replace_wiki_index`], [`Store::search_wiki`] |
 //! | `sets`, `set_items` | [`Store::create_set`], [`Store::user_sets`], [`Store::user_set`], [`Store::update_set`], [`Store::delete_set`], [`Store::set_items`], [`Store::add_set_item`], [`Store::remove_set_item`], [`Store::move_set_item`] |
@@ -79,6 +79,7 @@ macro_rules! text_enum {
 }
 
 pub mod backup;
+mod blind;
 pub mod clock;
 mod custom_cases;
 mod drafts;
@@ -96,6 +97,8 @@ mod stats;
 mod submissions;
 mod wiki;
 
+pub use blind::BLIND_SETTING;
+pub(crate) use blind::HiddenTopics;
 pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
 pub use drafts::Draft;

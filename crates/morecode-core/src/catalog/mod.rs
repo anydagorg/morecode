@@ -35,7 +35,7 @@ pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, Tally, TopicView};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 pub use sets::PackSet;
 
-use crate::store::{IndexProblem, Store, StoreError};
+use crate::store::{HiddenTopics, IndexProblem, Store, StoreError};
 
 /// Something in a pack that was left out of the catalog, or that names what no pack has, and why.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -470,6 +470,24 @@ impl Catalog {
         Ok(store.search_problems(query, within.as_deref())?)
     }
 
+    /// One problem that passes `query` and is not solved; `None` when there is none. `choose` is
+    /// given how many there are and answers which one, from 0: a caller who wants a random one
+    /// passes a random number, a test its own.
+    pub fn pick(
+        &self,
+        store: &Store,
+        query: &SearchQuery,
+        choose: impl FnOnce(usize) -> usize,
+    ) -> Result<Option<ProblemSummary>, CatalogError> {
+        let mut unsolved = self.search(store, query)?;
+        unsolved.retain(|problem| problem.status != Status::Solved);
+        if unsolved.is_empty() {
+            return Ok(None);
+        }
+        let chosen = choose(unsolved.len());
+        Ok(Some(unsolved.swap_remove(chosen)))
+    }
+
     /// The problem `slug` as the list gives it; `None` when no pack has it.
     pub fn summary(&self, store: &Store, slug: &str) -> Result<Option<ProblemSummary>, StoreError> {
         let within = [slug.to_owned()];
@@ -557,6 +575,7 @@ impl Catalog {
         };
         let problem = read_problem(origin, slug)?;
         let progress = store.progress(slug)?;
+        let status = progress.as_ref().map_or(Status::Todo, |p| p.status);
         let best_runtime_ns = match progress.as_ref().and_then(|p| p.best_submission) {
             Some(id) => store.submission(id)?.and_then(|s| s.runtime_ns),
             None => None,
@@ -584,7 +603,8 @@ impl Catalog {
                 title: problem.meta.title,
                 difficulty: difficulty(problem.meta.difficulty),
                 topics: problem.meta.topics,
-                status: progress.as_ref().map_or(Status::Todo, |p| p.status),
+                topics_hidden: HiddenTopics::read(store)?.hides(status),
+                status,
                 starred: progress.as_ref().is_some_and(|p| p.starred),
                 best_runtime_ns,
             },

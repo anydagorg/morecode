@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Api, type Schemas, unwrap } from "../../api/client";
+import { blindSettled, onBlindChange, orderHidden } from "../../blind";
 import { index, inSet } from "../problems/filters";
 import { listView } from "../problems/listView";
 import { fetchSet, type ProblemSet } from "../problems/sets";
@@ -38,6 +39,8 @@ interface Read {
   readonly key: string;
   readonly set?: ProblemSet;
   readonly all?: readonly Problem[];
+  /** Topics are hidden: the order is not the set's own. */
+  readonly hidden?: boolean;
 }
 
 const NO_SET = "\0none";
@@ -68,9 +71,9 @@ function nextUnsolved(ordered: readonly Problem[], at: number): SetNeighbor | un
 
 /**
  * The problem's set, read when the address has `set`: its title, its order (through the table's
- * `inSet`, so both follow the same rule), the arrows and the Accepted progress. A set that does
- * not exist or does not hold this problem gives no row and no error. `setParam` is null when the
- * address has no `set` at all, and empty for All problems.
+ * `inSet`, so both follow the same rule, also while topics are hidden), the arrows and the
+ * Accepted progress. A set that does not exist or does not hold this problem gives no row and no
+ * error. `setParam` is null when the address has no `set` at all, and empty for All problems.
  */
 export function useProblemSetNav(api: Api, slug: string, setParam: string | null) {
   const key = setParam === null ? NO_SET : setParam === "" ? ALL : setParam;
@@ -83,24 +86,28 @@ export function useProblemSetNav(api: Api, slug: string, setParam: string | null
     if (setParam === null) return;
     latest.current += 1;
     const mine = latest.current;
-    const show = (next: { set?: ProblemSet; all?: readonly Problem[] }) => {
+    const show = (next: Omit<Read, "key">) => {
       if (mine === latest.current) setRead({ key, ...next });
     };
     const fail = () => {
       if (mine !== latest.current) return;
       setRead((before) => (before.key === key ? before : { key }));
     };
-    if (setParam === "") {
-      api.client
-        .GET("/api/problems")
-        .then(unwrap)
-        .then((all) => show({ all }), fail);
-    } else {
-      fetchSet(api, setParam).then((set) => show({ set }), fail);
-    }
+    const load = async (): Promise<Omit<Read, "key">> => {
+      await blindSettled(api);
+      if (setParam === "") {
+        const all = unwrap(await api.client.GET("/api/problems"));
+        return { all, hidden: await orderHidden(api, all) };
+      }
+      const set = await fetchSet(api, setParam);
+      const problems = set.sections.flatMap((section) => section.problems);
+      return { set, hidden: await orderHidden(api, problems) };
+    };
+    load().then(show, fail);
   }, [api, setParam, key, version]);
 
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
+  useEffect(() => onBlindChange(api, refresh), [api, refresh]);
   const ready = read.key === key ? read : undefined;
 
   const nav = useMemo((): ProblemSetNav | null => {
@@ -109,14 +116,11 @@ export function useProblemSetNav(api: Api, slug: string, setParam: string | null
     const set = setParam === "" ? undefined : ready.set;
     if (!all && !set) return null;
     const entries = set ? set.sections.flatMap((section) => section.problems) : [];
-    const ordered: Problem[] = set
-      ? inSet(
-          entries.map(index),
-          entries.map((entry) => entry.slug),
-        ).map((entry) => entry.problem)
-      : all
-        ? inSet(all.map(index), null).map((entry) => entry.problem)
-        : [];
+    const ordered: Problem[] = inSet(
+      (all ?? entries).map(index),
+      set ? entries.map((entry) => entry.slug) : null,
+      ready.hidden === true,
+    ).map((entry) => entry.problem);
     const at = ordered.findIndex((problem) => problem.slug === slug);
     if (at < 0) return null;
     const title = set ? set.title : "All problems";

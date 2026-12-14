@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
 use crate::client::{self, Client, Judging, path};
+use crate::topics;
 use crate::visuals::page_markdown;
 
 /// The name of every tool the server offers, from the same list it serves.
@@ -78,6 +79,19 @@ async fn call(
     work: impl FnOnce(&Client) -> Result<Value, client::Error> + Send + 'static,
 ) -> CallToolResult {
     reply(blocking(work).await)
+}
+
+/// One route's answer, without the topics of the problems in it that are hidden. A set keeps its own
+/// order, so this is for the user's own ones.
+async fn call_hiding(
+    work: impl FnOnce(&Client) -> Result<Value, client::Error> + Send + 'static,
+) -> CallToolResult {
+    call(move |client| {
+        let mut answer = work(client)?;
+        topics::hide_all(&mut answer);
+        Ok(answer)
+    })
+    .await
 }
 
 /// Queues a Run or a Submit and waits for its verdict. A client that cancels the call cancels the
@@ -171,8 +185,63 @@ struct Filters {
     starred: bool,
     /// Only a set's problems, by its id from `list_sets`.
     set: Option<String>,
-    /// The set's order with `set`, else the pack's own order, when left out.
+    /// The set's order with `set`, else the pack's own order, when left out; the easiest first,
+    /// then by title, while the user hides topics (the setting `blind`).
     sort: Option<Sort>,
+    /// Include the topics of the problems whose topics are hidden. They give the approach away:
+    /// ask only when wanted.
+    #[serde(default)]
+    show_topics: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PickFrom {
+    /// Words of the title, or part of the slug.
+    text: Option<String>,
+    /// Any of these.
+    #[serde(default)]
+    difficulty: Vec<Difficulty>,
+    /// Any of these topics, in any case, as `list_problems` takes them.
+    #[serde(default)]
+    topics: Vec<String>,
+    /// Any of these; a solved problem is never picked.
+    #[serde(default)]
+    status: Vec<Status>,
+    /// Only the starred ones.
+    #[serde(default)]
+    starred: bool,
+    /// Only a set's problems, by its id from `list_sets`.
+    set: Option<String>,
+}
+
+impl PickFrom {
+    /// The filters as the routes take them.
+    fn query(self, client: &Client) -> Result<Vec<(&'static str, String)>, client::Error> {
+        let mut query = Vec::new();
+        query.extend(self.text.map(|it| ("text", it)));
+        query.extend(
+            self.difficulty
+                .into_iter()
+                .map(|it| ("difficulty", word(it))),
+        );
+        let topics = client.topic_names(&self.topics)?;
+        query.extend(topics.into_iter().map(|it| ("topic", it)));
+        query.extend(self.status.into_iter().map(|it| ("status", word(it))));
+        if self.starred {
+            query.push(("starred", "true".to_owned()));
+        }
+        query.extend(self.set.map(|it| ("set", it)));
+        Ok(query)
+    }
+}
+
+/// `query` as the client sends it.
+fn borrowed<'a>(query: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
+    query
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect()
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -214,6 +283,10 @@ struct Read {
     /// Include the solution article. It spoils the problem: ask only when wanted.
     #[serde(default)]
     solution: bool,
+    /// Include the topics and the wiki pages even when they are hidden (`topics_hidden`). They
+    /// give the approach away: ask only when wanted.
+    #[serde(default)]
+    show_topics: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -325,6 +398,10 @@ struct SettingsUpdate {
     /// The size of all other text in the app, in percent: 90, 100, 110, 125 or 150.
     #[serde(skip_serializing_if = "Option::is_none")]
     app_text_percent: Option<u32>,
+    /// Hide a problem's topics until the user has solved it, everywhere: in the app, the command
+    /// line and these tools.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blind: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -355,6 +432,17 @@ struct Pack {
 struct SetId {
     /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
     id: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReadSet {
+    /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
+    id: String,
+    /// Include the hidden topics, and the set's own sections, order and positions, which give
+    /// them away: ask only when wanted.
+    #[serde(default)]
+    show_topics: bool,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -404,26 +492,50 @@ impl Server {
     #[tool(
         description = "List, search and filter the practice problems. Each has its slug, title, \
                        difficulty, topics (the main one first), status (todo, attempted, \
-                       solved), star and best runtime. Every filter given must pass.",
+                       solved), star and best runtime. Every filter given must pass. When \
+                       `topics_hidden` is true the user does not want to know the topics before \
+                       solving the problem: they are left out unless `show_topics`, and you must \
+                       not name them.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_problems(&self, Parameters(filters): Parameters<Filters>) -> CallToolResult {
         call(move |client| {
-            let topics = client.topic_names(&filters.topics)?;
-            let difficulty: Vec<String> = filters.difficulty.into_iter().map(word).collect();
-            let status: Vec<String> = filters.status.into_iter().map(word).collect();
-            let sort = filters.sort.map(word);
-            let mut query: Vec<(&str, &str)> = Vec::new();
-            query.extend(filters.text.iter().map(|it| ("text", it.as_str())));
-            query.extend(difficulty.iter().map(|it| ("difficulty", it.as_str())));
-            query.extend(topics.iter().map(|it| ("topic", it.as_str())));
-            query.extend(status.iter().map(|it| ("status", it.as_str())));
-            if filters.starred {
-                query.push(("starred", "true"));
+            let from = PickFrom {
+                text: filters.text,
+                difficulty: filters.difficulty,
+                topics: filters.topics,
+                status: filters.status,
+                starred: filters.starred,
+                set: filters.set,
+            };
+            let mut query = from.query(client)?;
+            query.extend(filters.sort.map(|it| ("sort", word(it))));
+            let mut found = client.get(&path(&["problems"]), &borrowed(&query))?;
+            if !filters.show_topics {
+                found
+                    .as_array_mut()
+                    .into_iter()
+                    .flatten()
+                    .for_each(topics::hide);
             }
-            query.extend(filters.set.iter().map(|it| ("set", it.as_str())));
-            query.extend(sort.iter().map(|it| ("sort", it.as_str())));
-            client.get(&path(&["problems"]), &query)
+            Ok(found)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Pick one problem the user has not solved, at random, from those that pass \
+                       the filters, each as likely as any other. Answers it as `list_problems` \
+                       lists it, without topics that are hidden; `nothing_to_pick` when there is \
+                       none.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn pick_problem(&self, Parameters(from): Parameters<PickFrom>) -> CallToolResult {
+        call(move |client| {
+            let query = from.query(client)?;
+            let mut picked = client.get(&path(&["pick"]), &borrowed(&query))?;
+            topics::hide(&mut picked);
+            Ok(picked)
         })
         .await
     }
@@ -431,7 +543,9 @@ impl Server {
     #[tool(
         description = "Read one problem: statement (Markdown), signature, starter code, \
                        examples, limits and status. Hints and the solution article are left out \
-                       unless asked for. Images are not included, only the alternative text in \
+                       unless asked for, and so are the topics and wiki pages when \
+                       `topics_hidden` is true: the user does not want to know them before \
+                       solving it, so do not name them. Images are not included, only the alternative text in \
                        the Markdown.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -447,6 +561,9 @@ impl Server {
                 if !read.solution {
                     fields.remove("solution");
                 }
+            }
+            if !read.show_topics {
+                topics::hide(&mut problem);
             }
             Ok(problem)
         })
@@ -680,7 +797,7 @@ impl Server {
         &self,
         Parameters(ReviewFilter { slug }): Parameters<ReviewFilter>,
     ) -> CallToolResult {
-        call(move |client| match slug {
+        call_hiding(move |client| match slug {
             Some(slug) => client.get(&path(&["reviews", &slug]), &[]),
             None => client.get(&path(&["reviews"]), &[]),
         })
@@ -700,8 +817,10 @@ impl Server {
         &self,
         Parameters(ReviewDate { slug, date }): Parameters<ReviewDate>,
     ) -> CallToolResult {
-        call(move |client| client.put(&path(&["reviews", &slug]), Some(&json!({"date": date}))))
-            .await
+        call_hiding(move |client| {
+            client.put(&path(&["reviews", &slug]), Some(&json!({"date": date})))
+        })
+        .await
     }
 
     #[tool(
@@ -717,7 +836,8 @@ impl Server {
         )
     )]
     async fn start_review(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
-        call(move |client| client.post(&path(&["reviews", &slug, "start"]), &Value::Null)).await
+        call_hiding(move |client| client.post(&path(&["reviews", &slug, "start"]), &Value::Null))
+            .await
     }
 
     #[tool(
@@ -858,11 +978,21 @@ impl Server {
 
     #[tool(
         description = "Read one set: its problems in order, in `sections`, each with its \
-                       `position` (from 0), difficulty, status and star, and the counts.",
+                       `position` (from 0), difficulty, status and star, and the counts. While \
+                       the user hides topics (the setting `blind`) it is one section, the \
+                       easiest first, without section titles, topics that are hidden or, in a \
+                       pack's set, positions, unless `show_topics`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_set(&self, Parameters(SetId { id }): Parameters<SetId>) -> CallToolResult {
-        call(move |client| client.get(&path(&["sets", &id]), &[])).await
+    async fn get_set(&self, Parameters(read): Parameters<ReadSet>) -> CallToolResult {
+        call(move |client| {
+            let mut set = topics::read_set(client, &read.id, read.show_topics)?;
+            if !read.show_topics {
+                topics::hide_all(&mut set);
+            }
+            Ok(set)
+        })
+        .await
     }
 
     #[tool(
@@ -890,7 +1020,7 @@ impl Server {
                 .map(|it| ("description".to_owned(), it.into())),
         );
         let id = update.id;
-        call(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
+        call_hiding(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
     }
 
     #[tool(
@@ -918,7 +1048,7 @@ impl Server {
         &self,
         Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
     ) -> CallToolResult {
-        call(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
+        call_hiding(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
     }
 
     #[tool(
@@ -929,7 +1059,7 @@ impl Server {
         &self,
         Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
     ) -> CallToolResult {
-        call(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
+        call_hiding(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
     }
 
     #[tool(
@@ -944,7 +1074,7 @@ impl Server {
         &self,
         Parameters(SetMove { id, slug, position }): Parameters<SetMove>,
     ) -> CallToolResult {
-        call(move |client| {
+        call_hiding(move |client| {
             client.patch(
                 &path(&["sets", &id, "problems", &slug]),
                 &json!({"position": position}),
@@ -954,7 +1084,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the settings: the theme and the text sizes.",
+        description = "Read the settings: the theme, the text sizes and `blind`, whether a problem's \
+                       topics are hidden until it is solved.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {
@@ -1024,6 +1155,8 @@ impl Server {
                     `design` methods, which each case calls in sequence; for a round trip, the \
                     class with both methods). A run's cases are counted from 0. Lists of problems \
                     to work through are sets: `list_sets`, `get_set`, and the user's own ones. \
-                    Solved problems come back for review: `list_reviews` says which today."
+                    Solved problems come back for review: `list_reviews` says which today. \
+                    `pick_problem` picks an unsolved one at random. Never name the topics of a \
+                    problem whose `topics_hidden` is true, unless the user asks."
 )]
 impl rmcp::ServerHandler for Server {}

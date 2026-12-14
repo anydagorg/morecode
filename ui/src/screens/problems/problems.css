@@ -74,7 +74,13 @@
   color: var(--mc-color-ink);
 }
 
-.mc-chip .lucide {
+.mc-chip[aria-disabled="true"] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mc-chip .lucide,
+.mc-topics-hidden .lucide {
   width: calc(14px * var(--mc-text-scale));
   height: calc(14px * var(--mc-text-scale));
 }
@@ -302,9 +308,27 @@
   margin: 0;
 }
 
-.mc-count {
+.mc-count,
+.mc-list-order,
+.mc-topics-hidden {
   color: var(--mc-color-slate);
   font-size: var(--mc-ui-text-sm);
+}
+
+.mc-count-line {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--mc-ui-space-1) var(--mc-ui-space-3);
+}
+
+/* Why the Topic column is empty. */
+.mc-topics-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-1) 6px;
+  margin: 0;
 }
 
 .mc-problems-error {

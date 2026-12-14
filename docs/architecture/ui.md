@@ -42,7 +42,8 @@ alone, with its name kept for a screen reader, and the gaps are smaller.
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
 `useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
-what it returns (`Loading`, `ErrorState`, `EmptyState`).
+what it returns (`Loading`, `ErrorState`, `EmptyState`). Its `refresh` asks again behind what is shown,
+and keeps that if the request fails; `reload` shows the loading state.
 
 ### What may scroll
 
@@ -147,11 +148,43 @@ keystroke needs no request. `problems/filters.ts` repeats the
 - **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
   included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
   wrap.
+- **Pick one**, after the filters, opens a problem that passes them and is not solved, at random
+  (`GET /api/pick`). It is off when none is left.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message.
 - **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/problems/<slug>`.
+
+### Hidden topics
+
+With **Hide topics until a problem is solved** on ([Settings](#settings)), nothing on a problem that
+is not solved says what it is about. The server decides for each problem
+([`topics_hidden`](catalog.md#hidden-topics)); the setting itself, read by `blind.ts`, is for what is
+about a whole list. The app never says "blind mode".
+
+- **The list.** A hidden row has no topic, in its tooltip and accessible name either. The topic filter
+  goes, and a `topic` in the address is ignored. A set with sections is one list without their
+  titles, and your own sets lose their reorder controls. One line says "Topics are hidden." with a
+  link to Settings.
+- **The order.** `inSet(list, slugs, hidden)` in `problems/filters.ts` is the one function for it: the
+  set's own order or the pack's and, while topics are hidden, easiest first and then by title. The
+  table, the [arrows](#a-problem), "n of m" and the Next button after Accepted all use it. It does not
+  look at the status, so solving a problem on the way moves none.
+- **A problem.** One pill, "Topic hidden" with **Show**, whether it has one topic or four, and no
+  Related reading; Alt+W does nothing. A [`wiki:` link](#wiki) in the Markdown of the Question reads
+  "[topic hidden]". Show brings all of it back until the problem is left, and does not change the
+  setting. Hints and Solution are as ever.
+- **When a Submit is accepted** (`onSolved` in `workspace/runs.ts`), the page shows the topics at once
+  and the list, if it is open, asks again: a run can end after the user has gone back to it.
+- **When the switch is pressed** (`onBlindChange` in `blind.ts`), the screen behind the settings
+  follows at once: the list, the roadmap's link, and an open problem with its place in the set. Of the
+  problem only `topics_hidden` is read again, so the editor, the tab and a run stay. Hiding also
+  closes the wiki beside it, and hides again what Show had brought back.
+- **The roadmap**, the wiki and Progress are about topics, not about a problem, and hide nothing, but
+  the roadmap's panel loses **Show in Problems**. Progress's recent submissions name no topic.
+
+`screens/HiddenTopics.test.tsx` goes over every place an unsolved problem is drawn.
 
 ## Problem sets
 
@@ -686,7 +719,8 @@ panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE
 
 A modal dialog over the screen you are on (`shell/SettingsDialog.tsx`), with `screens/Settings.tsx`
 in it. The screen stays mounted and dimmed behind it: nothing is loaded again or reset, a run goes
-on, and so does [the timer](#the-timer). It reads `GET /api/machine` each time it opens; the theme
+on, and so does [the timer](#the-timer). Only the [topics switch](#hidden-topics) changes what it
+shows. It reads `GET /api/machine` each time it opens; the theme
 and the text sizes are already in use by then. There is no setting for how many runs go at once or
 how much memory they take: the server picks both ([core.md](core.md#limits)). Changes apply and are
 saved at once, so there is no Save or Cancel.
@@ -694,7 +728,7 @@ saved at once, so there is no Save or Cancel.
 - **Size.** 760 px wide, at most as high as the window less a margin; at 760 px and below it fills
   the window. The title and the close button stay in view, and the rest scrolls under them.
 - **Opening.** The top bar's **Settings** button and links (`SettingsLink`, which names a section:
-  the sandbox notice's opens at This machine) open it without changing the address or the history.
+  the sandbox notice's opens at This machine, the list's "Change in Settings" at Practice) open it without changing the address or the history.
   `#/settings` still works: it replaces itself with where you last were, or the list, and opens the
   dialog over it.
 - **Closing.** The close button, Escape, or a press outside it. A press that began inside, such as a
@@ -716,6 +750,9 @@ saved at once, so there is no Save or Cancel.
   the status line's − and +, a preview of both, and **Back to the default sizes**. A change applies
   at once and is saved ([Text sizes](#text-sizes)). The button pressed stays under the pointer
   while the page around it grows.
+- **Practice** (`settings/Practice.tsx`). One switch, **Hide topics until a problem is solved**
+  ([what it does](#hidden-topics)). Like the theme, it changes at once and goes back, with the reason,
+  if the server does not save it.
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
@@ -790,7 +827,8 @@ TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile
 (`src/api/mockReviews.ts` has the review queue and the code that was never run, with its days
 counted from a fixed `TODAY`; `sandbox(level)` builds the machine's sandbox for a test, or for
 `?sandbox=` in the URL). It has one bundled set, a Blind 75 of its three problems, and keeps your
-sets until the page is reloaded. A build leaves it out.
+sets until the page is reloaded. It hides topics by the server's rule, and an accepted Submit solves
+its problem. A build leaves it out.
 
 ## Tests
 

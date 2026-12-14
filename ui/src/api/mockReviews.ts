@@ -3,9 +3,8 @@
  * tell them apart. A test says what is due by changing `data.reviews`.
  */
 import type { Schemas } from "./client";
-import { json, type MockHandler, refuse } from "./mock";
+import { json, type MockHandler, type MockProblem, refuse } from "./mock";
 
-type Problem = Schemas["ProblemSummary"];
 export type MockReview = Omit<Schemas["Review"], "problem">;
 
 const DAY = 86_400_000;
@@ -42,7 +41,7 @@ export function mockReview(days: number, more: Partial<MockReview> = {}): MockRe
 
 /** What the review routes read and write. */
 export interface ReviewData {
-  problems: Problem[];
+  problems: MockProblem[];
   drafts: Map<string, Schemas["Draft"]>;
   submissions: Schemas["SubmissionDetail"][];
   /** By slug; a problem without one is not solved. */
@@ -53,20 +52,21 @@ export interface ReviewData {
 
 export function mockReviews(
   data: ReviewData,
-  starterOf: (problem: Problem) => string,
+  answered: (problem: MockProblem) => Schemas["ProblemSummary"],
+  starterOf: (problem: MockProblem) => string,
   now: () => number,
 ) {
   /** What was opened since the last solve, by slug. */
   const opened = new Map<string, Set<Schemas["Struggle"]>>();
   let doneToday = 0;
 
-  const view = (problem: Problem): Schemas["Review"] => ({
-    problem,
+  const view = (problem: MockProblem): Schemas["Review"] => ({
+    problem: answered(problem),
     ...(data.reviews.get(problem.slug) ?? UNSOLVED),
   });
 
   /** Keeps the draft if it was never run; returns its id. */
-  const keep = (problem: Problem): number | null => {
+  const keep = (problem: MockProblem): number | null => {
     const { slug } = problem;
     const code = data.drafts.get(slug)?.code ?? "";
     const ran = data.submissions.some((one) => one.slug === slug && one.code === code);
@@ -98,7 +98,9 @@ export function mockReviews(
   };
 
   const forProblem =
-    (answer: (problem: Problem, request: Request) => Response | Promise<Response>): MockHandler =>
+    (
+      answer: (problem: MockProblem, request: Request) => Response | Promise<Response>,
+    ): MockHandler =>
     (request, { slug = "" }) => {
       const problem = data.problems.find((one) => one.slug === slug);
       if (!problem) return refuse(404, "unknown_problem", `there is no problem \`${slug}\``);

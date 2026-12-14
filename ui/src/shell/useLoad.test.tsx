@@ -35,3 +35,20 @@ test("reports a failure and loads again on reload", async () => {
   await act(async () => hook.result.current.reload());
   expect(hook.result.current).toMatchObject({ status: "ready", data: "back" });
 });
+
+test("refreshes behind what is shown, which a failure leaves there", async () => {
+  let calls = 0;
+  const load = async () => {
+    calls += 1;
+    if (calls === 2) throw new Error("offline");
+    return `answer ${calls}`;
+  };
+  const hook = renderHook(() => useLoad(load));
+  await act(async () => {});
+  act(() => hook.result.current.refresh());
+  expect(hook.result.current).toMatchObject({ status: "ready", data: "answer 1" });
+  await act(async () => {});
+  expect(hook.result.current).toMatchObject({ status: "ready", data: "answer 1" });
+  await act(async () => hook.result.current.refresh());
+  expect(hook.result.current).toMatchObject({ status: "ready", data: "answer 3" });
+});

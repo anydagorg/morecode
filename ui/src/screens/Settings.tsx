@@ -2,11 +2,13 @@ import { Cpu, Palette, ShieldCheck } from "lucide-react";
 import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { readBlind } from "../blind";
 import { useDesktop } from "../shell/desktop";
 import { ErrorState } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { useTheme } from "../theme/ThemeProvider";
 import { SYSTEM, themes } from "../theme/themes";
+import { Practice } from "./settings/Practice";
 import { TextSize } from "./settings/TextSize";
 import { Updates } from "./settings/Updates";
 import "./Settings.css";
@@ -31,12 +33,18 @@ function themeLabel(name: string): string {
 }
 
 /** A section's heading is `settings-<name>`. */
-export type SettingsSection = "theme" | "text" | "machine" | "updates";
+export type SettingsSection = "theme" | "text" | "practice" | "machine" | "updates";
 
 /** What the [settings dialog](../shell/SettingsDialog.tsx) holds, under its title. */
 export function Settings({ section }: { section?: SettingsSection | undefined }) {
   const api = useApi();
-  const load = useCallback(async () => unwrap(await api.client.GET("/api/machine")), [api]);
+  const load = useCallback(async () => {
+    const [machine, blind] = await Promise.all([
+      api.client.GET("/api/machine").then(unwrap),
+      readBlind(api),
+    ]);
+    return { machine, blind };
+  }, [api]);
   const state = useLoad(load);
   const body = useRef<HTMLDivElement>(null);
 
@@ -60,12 +68,12 @@ export function Settings({ section }: { section?: SettingsSection | undefined })
           onRetry={state.reload}
         />
       )}
-      {state.status === "ready" && <Loaded machine={state.data} />}
+      {state.status === "ready" && <Loaded {...state.data} />}
     </div>
   );
 }
 
-function Loaded({ machine }: { machine: Machine }) {
+function Loaded({ machine, blind }: { machine: Machine; blind: boolean }) {
   const api = useApi();
   const theme = useTheme();
   // Only the desktop shell has updates: in a browser, Docker or the mock API there is no section.
@@ -126,6 +134,8 @@ function Loaded({ machine }: { machine: Machine }) {
       </section>
 
       <TextSize />
+
+      <Practice blind={blind} />
 
       <ThisMachine machine={machine} />
 

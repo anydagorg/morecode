@@ -8,7 +8,7 @@ function connect(mock = createMockApi()) {
 
 test("reads the typed routes", async () => {
   const { api, mock } = connect();
-  expect(unwrap(await api.client.GET("/api/problems"))).toEqual(mock.data.problems);
+  expect(unwrap(await api.client.GET("/api/problems"))).toMatchObject(mock.data.problems);
   expect(unwrap(await api.client.GET("/api/settings"))).toEqual(mock.data.settings);
   const stats = unwrap(await api.client.GET("/api/stats"));
   expect(stats.total).toBe(mock.data.problems.length);

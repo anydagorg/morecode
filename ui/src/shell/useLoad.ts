@@ -7,7 +7,8 @@ export type Load<T> =
 
 /**
  * Runs `load` and tracks it. Wrap `load` in `useCallback`: a new function loads again, and an
- * answer to an old one is dropped.
+ * answer to an old one is dropped. `reload` starts over; `refresh` loads again behind what is shown,
+ * which stays when it fails.
  */
 export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
   const [result, setResult] = useState<{ of: typeof load; state: Load<T> }>();
@@ -17,7 +18,13 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
   useEffect(() => {
     const controller = new AbortController();
     const settle = (state: Load<T>) => {
-      if (!controller.signal.aborted) setResult({ of: load, state });
+      if (controller.signal.aborted) return;
+      setResult((shown) =>
+        // A refresh that failed: `reload` has cleared what was shown, `refresh` has not.
+        state.status === "error" && shown?.of === load && shown.state.status === "ready"
+          ? shown
+          : { of: load, state },
+      );
     };
     load(controller.signal).then(
       (data) => settle({ status: "ready", data }),
@@ -34,6 +41,7 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
     setResult(undefined);
     setAttempt((n) => n + 1);
   }, []);
+  const refresh = useCallback(() => setAttempt((n) => n + 1), []);
   const state: Load<T> = result?.of === load ? result.state : { status: "loading" };
-  return { ...state, reload };
+  return { ...state, reload, refresh };
 }

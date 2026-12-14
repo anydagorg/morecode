@@ -56,6 +56,8 @@ function PanelPage({
 export function ProblemColumn({
   problem,
   hintAsked = 0,
+  topicsHidden,
+  onShowTopics,
   nav,
   onNavigate,
   onRestore,
@@ -63,6 +65,9 @@ export function ProblemColumn({
   problem: Problem;
   /** Rises each time the first hint is asked for. */
   hintAsked?: number;
+  /** Nothing may name the problem's topics, a wiki page about it included. */
+  topicsHidden: boolean;
+  onShowTopics: () => void;
   nav?: ProblemSetNav | null;
   onNavigate?: (slug: string) => void;
   /** Puts an old submission's code back in the editor. */
@@ -111,6 +116,16 @@ export function ProblemColumn({
     if (target?.isConnected) target.focus({ preventScroll: true });
   }, []);
 
+  // Topics hidden while a page about them is open, in Settings over this screen: it goes with them,
+  // and the focus stays where it is, in Settings.
+  useEffect(() => {
+    if (!topicsHidden) return;
+    openNow.current = false;
+    returnTo.current = null;
+    setShowing(false);
+    setPage(null);
+  }, [topicsHidden]);
+
   // A hidden panel keeps its DOM, but not always its scroll position: put it back.
   useLayoutEffect(() => {
     if (showing && body.current && !pageNow.current?.hash) body.current.scrollTop = scroll.current;
@@ -131,13 +146,15 @@ export function ProblemColumn({
         close();
         return;
       }
+      // Its pages are about its topics, the last one read too.
+      if (topicsHidden) return;
       const last = readsOf(api).get(problem.slug);
       if (last) open(last.slug, last.hash);
       else if (first) open(first, "");
     };
     // Before the editor: Alt+W is the panel's, wherever the focus is.
     return listenKeys(onKey, { capture: true });
-  }, [api, close, first, open, problem.slug]);
+  }, [api, close, first, open, problem.slug, topicsHidden]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -156,6 +173,8 @@ export function ProblemColumn({
         <LeftPane
           problem={problem}
           hintAsked={hintAsked}
+          topicsHidden={topicsHidden}
+          onShowTopics={onShowTopics}
           nav={nav}
           onNavigate={onNavigate}
           onRestore={onRestore}

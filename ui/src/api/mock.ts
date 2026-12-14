@@ -2,6 +2,7 @@
  * The API without a server: a `fetch` for `createApi`, used by tests and by `npm run dev:mock`.
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
+import { index, inSet, parseFilters, search } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
 import { type MockReview, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
@@ -29,7 +30,10 @@ export function eventStream(events: readonly { event?: string; data: unknown }[]
   return new Response(text, { headers: { "content-type": "text/event-stream" } });
 }
 
-function problems(): Schemas["ProblemSummary"][] {
+/** A problem as the mock keeps it: whether its topics are hidden is said as it is answered. */
+export type MockProblem = Omit<Schemas["ProblemSummary"], "topics_hidden">;
+
+function problems(): MockProblem[] {
   return [
     {
       slug: "two-sum",
@@ -329,7 +333,7 @@ function demoProblems(
     topics: string[];
   }[],
   status: ReadonlyMap<string, Schemas["Status"]>,
-): Schemas["ProblemSummary"][] {
+): MockProblem[] {
   return base.map((one) => ({
     ...one,
     pack: "starter",
@@ -342,7 +346,7 @@ function demoProblems(
 function demoData(
   preset: DemoProgress,
   now: number,
-): { problems: Schemas["ProblemSummary"][]; submissions: Schemas["SubmissionDetail"][] } {
+): { problems: MockProblem[]; submissions: Schemas["SubmissionDetail"][] } {
   if (preset === "stress") {
     const longName = "Dynamic Programming Over Very Long Sequences And Intervals";
     const base = [
@@ -424,10 +428,10 @@ function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["
 }
 
 /** The routes of the problem sets, refusing what the server refuses. */
-function setRoutes(data: {
-  problems: Schemas["ProblemSummary"][];
-  sets: MockSet[];
-}): [string, MockHandler][] {
+function setRoutes(
+  data: { sets: MockSet[] },
+  problems: () => Schemas["ProblemSummary"][],
+): [string, MockHandler][] {
   let last = 0;
   const forSet =
     (answer: (set: MockSet, request: Request, slug: string) => Response | Promise<Response>) =>
@@ -447,7 +451,7 @@ function setRoutes(data: {
       }
       return answer(set, slugs, request, slug);
     });
-  const view = (set: MockSet, status = 200) => json(viewSet(set, data.problems), status);
+  const view = (set: MockSet, status = 200) => json(viewSet(set, problems()), status);
   const untitled = () => refuse(422, "invalid_set", "a set needs a title");
   const notInSet = (set: MockSet, slug: string) =>
     refuse(404, "not_in_set", `the set \`${set.id}\` does not hold \`${slug}\``);
@@ -458,7 +462,7 @@ function setRoutes(data: {
       () =>
         json(
           data.sets.map((set) => {
-            const { sections: _, missing: __, ...summary } = viewSet(set, data.problems);
+            const { sections: _, missing: __, ...summary } = viewSet(set, problems());
             return summary satisfies Schemas["SetSummary"];
           }),
         ),
@@ -501,7 +505,7 @@ function setRoutes(data: {
     [
       "PUT /api/sets/{id}/problems/{slug}",
       forOwn(async (set, slugs, _request, slug) => {
-        if (!data.problems.some((p) => p.slug === slug)) {
+        if (!problems().some((p) => p.slug === slug)) {
           return refuse(404, "unknown_problem", `there is no problem \`${slug}\``);
         }
         if (!slugs.includes(slug)) slugs.push(slug);
@@ -560,7 +564,7 @@ const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
 };
 
 /** The roadmap laid out with the progress on `problems`, as the server does it. */
-function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadmap"] {
+function roadmap(problems: readonly MockProblem[]): Schemas["Roadmap"] {
   const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
   /** The longest path to a topic from one with no prerequisites. */
   const layerOf = (name: string): number =>
@@ -604,7 +608,7 @@ function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadm
 
 /** `GET /api/stats`: counted from the mock's problems and submissions, as the server counts them. */
 function stats(
-  problems: readonly Schemas["ProblemSummary"][],
+  problems: readonly MockProblem[],
   submissions: readonly Schemas["SubmissionDetail"][],
   now = new Date(),
 ): Schemas["Stats"] {
@@ -999,7 +1003,7 @@ function updateSettings(
     if (update.theme != null && !["system", "paper", "paper-dark"].includes(update.theme)) {
       return refuse(422, "invalid_theme", `There is no theme called ${update.theme}.`);
     }
-    const { code_size_px, app_text_percent } = update;
+    const { code_size_px, app_text_percent, blind } = update;
     if (code_size_px != null && (code_size_px < 10 || code_size_px > 28)) {
       return refuse(422, "invalid_code_size_px", "code_size_px must be from 10 to 28");
     }
@@ -1013,6 +1017,7 @@ function updateSettings(
     if (code_size_px != null) data.settings.code_size_px = code_size_px;
     if (app_text_percent != null) data.settings.app_text_percent = app_text_percent;
     if (update.theme != null) data.settings.theme = update.theme;
+    if (blind != null) data.settings.blind = blind;
     return json(data.settings);
   });
 }
@@ -1044,6 +1049,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       theme: "system",
       code_size_px: 13,
       app_text_percent: 100,
+      blind: false,
     } as Schemas["Settings"],
     machine: machine(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
@@ -1052,6 +1058,8 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
     submissions: demo ? demo.submissions : [],
+    /** Which of `count` problems `GET /api/pick` answers, from 0; a test sets its own. */
+    choose: (count: number) => Math.floor(Math.random() * count),
     /** When each solved problem comes back, by slug. */
     reviews: new Map<string, MockReview>(
       demo
@@ -1070,6 +1078,12 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     minutes += 1;
     return TODAY + (9 * 60 + minutes) * 60_000;
   };
+  /** A problem as the server answers it: its topics are hidden until it is solved. */
+  const answered = (problem: MockProblem): Schemas["ProblemSummary"] => ({
+    ...problem,
+    topics_hidden: data.settings.blind && problem.status !== "solved",
+  });
+  const listed = () => data.problems.map(answered);
   /** The events of each run, by its id. */
   const runs = new Map<number, Schemas["RunEvent"][]>();
   let lastCase = 0;
@@ -1077,10 +1091,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
   /** A route of one problem: 404 for a slug no pack has. */
   const forProblem =
     (
-      answer: (
-        problem: Schemas["ProblemSummary"],
-        request: Request,
-      ) => Response | Promise<Response>,
+      answer: (problem: MockProblem, request: Request) => Response | Promise<Response>,
     ): MockHandler =>
     (request, { slug = "" }) => {
       const problem = data.problems.find((p) => p.slug === slug);
@@ -1091,7 +1102,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
    * A problem's `wiki`: the pages of its topics and those that name it, first those that belong to
    * its main topic, then those that explain it too.
    */
-  const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) => {
+  const pagesAbout = ({ slug, topics }: MockProblem) => {
     const [main = ""] = topics;
     const rank = (page: MockPage) =>
       page.topics[0] === main ? 0 : page.topics.includes(main) ? 1 : 2;
@@ -1102,9 +1113,9 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       .sort((a, b) => rank(a) - rank(b))
       .map(pageSummary);
   };
-  const detail = (problem: Schemas["ProblemSummary"]): Schemas["ProblemDetail"] => {
+  const detail = (problem: MockProblem): Schemas["ProblemDetail"] => {
     const base = details(
-      problem,
+      answered(problem),
       problem.slug.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()),
     );
     const wiki = pagesAbout(problem);
@@ -1113,10 +1124,10 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     const link = `[${first.title}](wiki:${first.slug})`;
     return { ...base, wiki, statement: `${base.statement}\n\nNew to the pattern? Read ${link}.` };
   };
-  const starterOf = (problem: Schemas["ProblemSummary"]) => detail(problem).starter;
-  const draftOf = (problem: Schemas["ProblemSummary"]): Schemas["Draft"] =>
+  const starterOf = (problem: MockProblem) => detail(problem).starter;
+  const draftOf = (problem: MockProblem): Schemas["Draft"] =>
     data.drafts.get(problem.slug) ?? { code: starterOf(problem), saved_at: null };
-  const reviews = mockReviews(data, starterOf, now);
+  const reviews = mockReviews(data, answered, starterOf, now);
   let saves = 0;
   const star =
     (starred: boolean): MockHandler =>
@@ -1165,6 +1176,8 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       /** The last case is the big one. */
       const time = (index: number) => (index === cases.length - 1 ? 9 : 1) * 1_000_000;
       const passed = cases.filter((one) => one.verdict === "accepted").length;
+      if (mode === "submit" && verdict === "accepted") problem.status = "solved";
+      else if (problem.status === "todo") problem.status = "attempted";
       const id = runs.size + 1;
       const submission = nextSubmission;
       nextSubmission += 1;
@@ -1172,7 +1185,6 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       const memory_bytes = syntax ? null : (cost?.memory_bytes ?? 12.5 * MB);
       const comparison = cost?.comparison ?? null;
       const ref_ratio = comparison && !comparison.stopped ? comparison.ratio : null;
-      if (mode === "submit" && verdict === "accepted") problem.status = "solved";
       data.submissions.unshift({
         id: submission,
         slug,
@@ -1234,20 +1246,39 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       ]);
       return json({ id, total: wanted.length, skipped: [] } satisfies Schemas["QueuedRun"], 202);
     };
+  /** The problems of the set `id` in its order, or every one; or the refusal of an unknown set. */
+  const problemsOf = (id: string | null) => {
+    if (id === null) return listed();
+    const set = data.sets.find((s) => s.id === id);
+    if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
+    const slugs = set.sections.flatMap((section) => section.problems);
+    return slugs.flatMap((slug) => listed().find((p) => p.slug === slug) ?? []);
+  };
   const routes = new Map<string, MockHandler>([
     [
       "GET /api/problems",
       (request) => {
         // Of the route's filters only `set`: the app does the others in the page.
-        const id = new URL(request.url).searchParams.get("set");
-        if (id === null) return json(data.problems);
-        const set = data.sets.find((s) => s.id === id);
-        if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
-        const slugs = set.sections.flatMap((section) => section.problems);
-        return json(slugs.flatMap((slug) => data.problems.find((p) => p.slug === slug) ?? []));
+        const within = problemsOf(new URL(request.url).searchParams.get("set"));
+        if (within instanceof Response) return within;
+        const ordered = inSet(within.map(index), null, data.settings.blind);
+        return json(ordered.map(({ problem }) => problem));
       },
     ],
-    ...setRoutes(data),
+    [
+      "GET /api/pick",
+      (request) => {
+        const filters = parseFilters(new URL(request.url).searchParams);
+        const within = problemsOf(filters.set || null);
+        if (within instanceof Response) return within;
+        const unsolved = search(within.map(index), filters).filter((p) => p.status !== "solved");
+        const picked = unsolved[data.choose(unsolved.length)];
+        return picked
+          ? json(picked)
+          : refuse(404, "nothing_to_pick", "every problem that passes these filters is solved");
+      },
+    ],
+    ...setRoutes(data, listed),
     ...reviews.routes,
     ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
     [
@@ -1417,7 +1448,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
           images: page.images,
           visuals: page.visuals ?? {},
           problems: page.problems.flatMap(
-            (named) => data.problems.find((one) => one.slug === named) ?? [],
+            (named) => listed().find((one) => one.slug === named) ?? [],
           ),
           backlinks: data.wiki
             .filter((other) => other !== page && linksHere.test(other.markdown))
