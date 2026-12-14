@@ -856,9 +856,11 @@ fn watch_keeper(
     let mut started = false;
     let mut killed_for = None;
     let mut keeper_failed = false;
+    // The first look comes at once: a stop may have been asked for while the scope was being made.
+    let mut wait = Duration::ZERO;
     // The payload's status, when the keeper reported it.
     let code = loop {
-        match reports.recv_timeout(run.tick(TICK)) {
+        match reports.recv_timeout(wait) {
             Ok(cgroup::Report::Started) => started = true,
             Ok(cgroup::Report::Exit(code)) => break Some(code),
             // The keeper ended, or its reports stopped making sense, before the payload's end.
@@ -870,6 +872,7 @@ fn watch_keeper(
             }
             Err(RecvTimeoutError::Timeout) => {}
         }
+        wait = run.tick(TICK);
         let cpu = run.sample();
         let kill = if start.elapsed() >= limits.wall_time {
             Some(Kill::Limit(Clock::Wall))

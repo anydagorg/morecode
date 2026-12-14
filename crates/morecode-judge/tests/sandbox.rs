@@ -560,7 +560,7 @@ fn a_stop_from_the_caller_kills_the_run_at_once() {
         // From the stop to the end of the run. Ignored, it would end at the 20 s wall limit.
         Budget::millis(1000, 5000).assert(&format!("{mode}: a stop"), || {
             // The stop comes once the payload says it runs, not at a time it may not have started
-            // by on a busy machine. A stop while it is still starting is another matter (#113).
+            // by on a busy machine. The next test stops it while it is still starting.
             let (sender, running) = std::sync::mpsc::channel();
             let stopped_at = OnceCell::new();
             let stop = || {
@@ -587,6 +587,55 @@ fn a_stop_from_the_caller_kills_the_run_at_once() {
         };
         let outcome = sandbox.run_with(&sh("exit 3"), hooks).unwrap();
         assert_eq!(outcome.ending, Ending::Exited(3), "{mode}");
+    }
+}
+
+/// A cancel right after Submit can land while the payload is still starting: before it has joined
+/// its cgroup, or after that and before it runs (#113). The first stop here is there when the
+/// sandbox first asks, as it releases the run; each other one comes a little later, so that
+/// together they cover the start-up.
+#[test]
+fn a_stop_while_the_payload_is_starting_stops_the_run() {
+    const STOPS: u32 = 40;
+    const APART: Duration = Duration::from_micros(250);
+    for (mode, sandbox) in every_mode("a_stop_while_the_payload_is_starting_stops_the_run") {
+        // Bubblewrap alone can leave the payload behind (#314).
+        let detection = sandbox.detection();
+        let may_leak =
+            detection.available(Layer::Bubblewrap) && !detection.available(Layer::Cgroup);
+        for delay in (0..STOPS).map(|stop| APART * stop) {
+            let marker = marker(30);
+            let job = Job::new("/bin/sleep").arg(&marker).limits(Limits {
+                wall_time: Duration::from_secs(20),
+                ..Limits::default()
+            });
+            let first_asked = OnceCell::new();
+            let stop = || {
+                // Waited for here: the next time the sandbox asks may be a whole tick later.
+                while first_asked.get_or_init(Instant::now).elapsed() < delay {
+                    std::hint::spin_loop();
+                }
+                true
+            };
+            let hooks = Hooks {
+                stop: Some(&stop),
+                results: None,
+            };
+            let outcome = sandbox
+                .run_with(&job, hooks)
+                .unwrap_or_else(|error| panic!("{mode}, stopped after {delay:?}: {error}"));
+            assert_eq!(
+                outcome.ending,
+                Ending::Stopped,
+                "{mode}, {delay:?}: {outcome:?}"
+            );
+            // Killed, but without the cgroup nothing waits for the last of it to be gone.
+            let left = sleepers_after(&marker, Duration::from_secs(5));
+            assert!(
+                left.is_empty() || may_leak,
+                "{mode}, {delay:?}: {left:?} outlived the run"
+            );
+        }
     }
 }
 
