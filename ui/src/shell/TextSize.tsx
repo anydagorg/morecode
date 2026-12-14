@@ -14,9 +14,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import { useApi } from "../api/context";
 import { type Sizes, type Step, stepped } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
+import { openModal } from "./shortcuts";
 import { SizeSaver } from "./sizeSaver";
 import "./TextSize.css";
 
@@ -130,8 +132,11 @@ export function TextSizeProvider({ children }: { children: ReactNode }) {
       const by = stepOf(event);
       if (by === undefined) return;
       event.preventDefault();
-      // Without a pointer in the window, the focus says what is meant.
-      zoom(under?.isConnected ? under : document.activeElement, by);
+      // Without a pointer in the window, the focus says what is meant. So it does when what the
+      // pointer was left over is behind a dialog.
+      const modal = openModal();
+      const reached = under?.isConnected && (!modal || modal.contains(under));
+      zoom(reached ? under : document.activeElement, by);
     };
     const onWheel = (event: WheelEvent) => {
       if (!(event.ctrlKey || event.metaKey)) return;
@@ -164,11 +169,14 @@ export function TextSizeProvider({ children }: { children: ReactNode }) {
   return (
     <TextSizeContext value={control}>
       {children}
-      {note && (
-        <p className="mc-zoom-note" role="status" style={{ left: note.left, top: note.top }}>
-          {note.text}
-        </p>
-      )}
+      {note &&
+        // Over an open dialog, which nothing outside it can be drawn above.
+        createPortal(
+          <p className="mc-zoom-note" role="status" style={{ left: note.left, top: note.top }}>
+            {note.text}
+          </p>,
+          openModal() ?? document.body,
+        )}
     </TextSizeContext>
   );
 }

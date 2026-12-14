@@ -4,10 +4,9 @@
 .mc-update {
   position: relative;
   display: flex;
-  flex: 1 1 0;
+  flex: 0 1 auto;
   height: var(--mc-ui-control-md);
-  /* Room for the widest button. Not the message, which would put all this on a row of its own. */
-  min-width: calc(160px * var(--mc-text-scale));
+  min-width: 0;
   align-items: center;
   justify-content: flex-end;
 }

@@ -1,10 +1,10 @@
-import { Cpu, Palette, ShieldCheck, SlidersHorizontal } from "lucide-react";
-import { useCallback, useState } from "react";
+import { Cpu, Palette, ShieldCheck } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { readBlind } from "../blind";
 import { useDesktop } from "../shell/desktop";
-import { EmptyState, ErrorState } from "../shell/states";
+import { ErrorState } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { useTheme } from "../theme/ThemeProvider";
 import { SYSTEM, themes } from "../theme/themes";
@@ -32,7 +32,11 @@ function themeLabel(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function Settings() {
+/** A section's heading is `settings-<name>`. */
+export type SettingsSection = "theme" | "text" | "practice" | "machine" | "updates";
+
+/** What the [settings dialog](../shell/SettingsDialog.tsx) holds, under its title. */
+export function Settings({ section }: { section?: SettingsSection | undefined }) {
   const api = useApi();
   const load = useCallback(async () => {
     const [machine, blind] = await Promise.all([
@@ -42,25 +46,31 @@ export function Settings() {
     return { machine, blind };
   }, [api]);
   const state = useLoad(load);
+  const body = useRef<HTMLDivElement>(null);
 
-  // The title is there from the first frame, so the page is named while the answer is on its way.
-  if (state.status === "loading") {
-    return (
-      <EmptyState icon={SlidersHorizontal} title="Settings">
-        <p role="status">Reading the settings…</p>
-      </EmptyState>
-    );
-  }
-  if (state.status === "error") {
-    return (
-      <ErrorState
-        title="The settings could not be read"
-        error={state.error}
-        onRetry={state.reload}
-      />
-    );
-  }
-  return <Loaded {...state.data} />;
+  // Opened at a section: it comes to the top and takes the focus, once it is there.
+  const ready = state.status === "ready";
+  useLayoutEffect(() => {
+    const box = body.current;
+    const heading = section && box?.querySelector<HTMLElement>(`#settings-${section}`);
+    if (!ready || !box || !heading) return;
+    box.scrollTop += heading.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    heading.focus({ preventScroll: true });
+  }, [ready, section]);
+
+  return (
+    <div className="mc-settings" ref={body}>
+      {state.status === "loading" && <p role="status">Reading the settings…</p>}
+      {state.status === "error" && (
+        <ErrorState
+          title="The settings could not be read"
+          error={state.error}
+          onRetry={state.reload}
+        />
+      )}
+      {state.status === "ready" && <Loaded {...state.data} />}
+    </div>
+  );
 }
 
 function Loaded({ machine, blind }: { machine: Machine; blind: boolean }) {
@@ -83,11 +93,9 @@ function Loaded({ machine, blind }: { machine: Machine; blind: boolean }) {
   };
 
   return (
-    <div className="mc-settings">
-      <h1 className="mc-settings-title">Settings</h1>
-
+    <>
       <section className="mc-settings-section" aria-labelledby="settings-theme">
-        <h2 id="settings-theme">
+        <h2 id="settings-theme" tabIndex={-1}>
           <Palette className="lucide" aria-hidden="true" />
           Theme
         </h2>
@@ -132,7 +140,7 @@ function Loaded({ machine, blind }: { machine: Machine; blind: boolean }) {
       <ThisMachine machine={machine} />
 
       {desktop && <Updates bridge={desktop} />}
-    </div>
+    </>
   );
 }
 
@@ -140,7 +148,7 @@ function ThisMachine({ machine }: { machine: Machine }) {
   const { sandbox, load } = machine;
   return (
     <section className="mc-settings-section" aria-labelledby="settings-machine">
-      <h2 id="settings-machine">
+      <h2 id="settings-machine" tabIndex={-1}>
         <Cpu className="lucide" aria-hidden="true" />
         This machine
       </h2>

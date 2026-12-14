@@ -3,6 +3,7 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import { useNavigate } from "react-router";
 import type { Api, Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
+import { listenKeys } from "../../shell/shortcuts";
 import { wikiPath } from "../wiki/links";
 import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { type WikiOpener, WikiOpenProvider } from "../wiki/WikiLink";
@@ -152,8 +153,7 @@ export function ProblemColumn({
       else if (first) open(first, "");
     };
     // Before the editor: Alt+W is the panel's, wherever the focus is.
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return listenKeys(onKey, { capture: true });
   }, [api, close, first, open, problem.slug, topicsHidden]);
 
   useEffect(() => {
@@ -164,8 +164,7 @@ export function ProblemColumn({
       event.preventDefault();
       close();
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return listenKeys(onKey, { capture: true });
   }, [close]);
 
   return (

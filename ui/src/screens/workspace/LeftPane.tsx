@@ -8,14 +8,25 @@ import {
   Lightbulb,
   Video,
 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
+import { useApi } from "../../api/context";
+import { listenKeys } from "../../shell/shortcuts";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
 import { WikiLink } from "../wiki/WikiLink";
 import { Markdown } from "./Markdown";
+import { type ProblemPlace, placeOf } from "./place";
+import { restoreScroll } from "./restoreScroll";
 import { Submissions } from "./Submissions";
 import type { ProblemSetNav } from "./setNavigation";
 
@@ -128,18 +139,70 @@ function Hints({
   hints,
   images,
   asked,
-}: Pick<Problem, "hints" | "images"> & { /** Opens the first one. */ asked: boolean }) {
+  unfolded,
+}: Pick<Problem, "hints" | "images"> & {
+  /** Opens the first one. */
+  asked: boolean;
+  /** Those that are open, kept as the reader opens and closes them. */
+  unfolded: Set<number>;
+}) {
   if (hints.length === 0) return <p>This problem has no hint.</p>;
   return (
     <>
       {hints.map((hint, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
-        <details key={i} className="mc-ws-hint" open={asked && i === 0}>
+        <details
+          // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
+          key={i}
+          className="mc-ws-hint"
+          open={unfolded.has(i) || (asked && i === 0)}
+          onToggle={(event) => {
+            if (event.currentTarget.open) unfolded.add(i);
+            else unfolded.delete(i);
+          }}
+        >
           <summary>Hint {i + 1}</summary>
           <Markdown text={hint} images={images} />
         </details>
       ))}
     </>
+  );
+}
+
+/** One tab's panel, scrolled to where it was left when it is first shown. */
+function Panel({
+  id,
+  active,
+  place,
+  children,
+}: {
+  id: Tab;
+  active: boolean;
+  place: ProblemPlace;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
+  const stop = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    if (!active || restored.current || !box.current) return;
+    restored.current = true;
+    stop.current = restoreScroll(box.current, place.scroll[id] ?? 0);
+  }, [active, id, place]);
+  useEffect(() => () => stop.current?.(), []);
+  return (
+    <div
+      ref={box}
+      id={`mc-panel-${id}`}
+      className="mc-ws-panel"
+      role="tabpanel"
+      aria-labelledby={`mc-tab-${id}`}
+      hidden={!active}
+      onScroll={(event) => {
+        place.scroll[id] = event.currentTarget.scrollTop;
+      }}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -206,8 +269,13 @@ export function LeftPane({
   onNavigate?: (slug: string) => void;
   onRestore: (code: string, createdAt: number) => void;
 } & HiddenTopics) {
-  const [tab, setTab] = useState<Tab>("question");
+  const api = useApi();
+  const place = placeOf(api, problem.slug);
+  const [tab, setTab] = useState<Tab>(place.tab);
   const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    place.tab = tab;
+  }, [place, tab]);
 
   useEffect(() => {
     if (hintAsked === 0) return;
@@ -230,8 +298,7 @@ export function LeftPane({
       const target = forward ? nav.next : nav.previous;
       if (target) onNavigate(target.slug);
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return listenKeys(onKey, { capture: true });
   }, [nav, onNavigate]);
 
   const move = (event: React.KeyboardEvent) => {
@@ -271,23 +338,21 @@ export function LeftPane({
         ))}
       </div>
       {TABS.map(({ id }) => (
-        <div
-          key={id}
-          id={`mc-panel-${id}`}
-          className="mc-ws-panel"
-          role="tabpanel"
-          aria-labelledby={`mc-tab-${id}`}
-          hidden={tab !== id}
-        >
+        <Panel key={id} id={id} active={tab === id} place={place}>
           {id === "question" && <Question problem={problem} {...topics} />}
           {id === "hints" && (
-            <Hints hints={problem.hints} images={problem.images} asked={hintAsked > 0} />
+            <Hints
+              hints={problem.hints}
+              images={problem.images}
+              asked={hintAsked > 0}
+              unfolded={place.hints}
+            />
           )}
           {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
           {id === "submissions" && (
             <Submissions problem={problem} active={tab === id} onRestore={onRestore} />
           )}
-        </div>
+        </Panel>
       ))}
     </section>
   );

@@ -1,6 +1,7 @@
 import { AlarmClock, Check, ChevronDown, Pause, Play, RotateCcw } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSolveTimer } from "../../shell/SolveTimer";
+import { listenKeys } from "../../shell/shortcuts";
 import { formatTime, MAX_MINUTES, MIN_MINUTES, shownSeconds } from "../../solveTimer";
 
 /**
@@ -111,10 +112,10 @@ export function Timer() {
       options.current?.focus();
     };
     document.addEventListener("pointerdown", onPointerDown);
-    document.addEventListener("keydown", onKey);
+    const stopKeys = listenKeys(onKey, { target: document });
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
-      document.removeEventListener("keydown", onKey);
+      stopKeys();
     };
   }, [open]);
 

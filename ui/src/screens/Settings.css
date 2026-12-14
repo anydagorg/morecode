@@ -1,19 +1,90 @@
-/* The settings screen. Colours come from the theme only (scripts/check-colours.mjs). */
+/* The settings dialog. Colours come from the theme only (scripts/check-colours.mjs). */
 
-.mc-settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mc-ui-space-5);
-  max-width: 760px;
-  margin: 0 auto;
-  padding: var(--mc-ui-space-5) var(--mc-ui-space-4);
+.mc-settings-dialog {
+  width: min(760px, 100% - 2 * var(--mc-ui-space-5));
+  max-width: none;
+  max-height: calc(100% - 2 * var(--mc-ui-space-5));
+  padding: 0;
+  overflow: hidden;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-dialog);
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  box-shadow: var(--mc-ui-elevation-modal);
 }
 
-.mc-settings-title {
+/* Only while it is open: a closed dialog is not drawn. */
+.mc-settings-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.mc-settings-dialog::backdrop {
+  background: var(--mc-color-scrim);
+}
+
+/* The title and the close button stay in view; what is under them scrolls. */
+.mc-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-ui-space-3);
+  padding: var(--mc-ui-space-3) var(--mc-ui-space-4);
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+}
+
+.mc-settings-head h1 {
   margin: 0;
   font-size: var(--mc-ui-text-title);
   line-height: var(--mc-ui-leading-title);
   font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mc-ui-control-md);
+  height: var(--mc-ui-control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-slate);
+  cursor: pointer;
+}
+
+.mc-settings-close:hover {
+  color: var(--mc-color-ink);
+  background: var(--mc-color-paper200);
+}
+
+.mc-settings-close svg {
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
+}
+
+/* Positioned: it holds text for screen readers only (docs/architecture/ui.md, "What may scroll"). */
+.mc-settings {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-5);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--mc-ui-space-4);
+}
+
+/* A narrow window: the dialog is the window. */
+@media (max-width: 760px) {
+  .mc-settings-dialog {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
 }
 
 .mc-settings-section h2,

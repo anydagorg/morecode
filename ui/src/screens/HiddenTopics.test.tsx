@@ -314,6 +314,12 @@ test("the roadmap offers no list of a topic's problems, and hides nothing else",
 });
 
 const theSwitch = () => screen.findByRole<HTMLInputElement>("switch");
+const openSettings = async () => {
+  const button = screen.getByRole("button", { name: "Settings" });
+  button.focus();
+  await click(button);
+};
+const closeSettings = () => click(screen.getByRole("button", { name: "Close settings" }));
 
 test("the switch saves at once, and the list opened right after follows it", async () => {
   const mock = createMockApi();
@@ -327,7 +333,8 @@ test("the switch saves at once, and the list opened right after follows it", asy
     mock.data.settings.blind = blind;
     return json(mock.data.settings);
   });
-  const { go } = show("/settings", mock);
+  const { go } = show("/wiki", mock);
+  await openSettings();
   const control = await theSwitch();
   expect(control.checked).toBe(false);
   expect(screen.getByRole("switch", { name: "Hide topics until a problem is solved" })).toBe(
@@ -337,14 +344,100 @@ test("the switch saves at once, and the list opened right after follows it", asy
   fireEvent.click(control);
   expect(control.checked).toBe(true);
 
+  await closeSettings();
   await go("/problems");
   expect(screen.queryByRole("table")).toBeNull();
   await act(async () => save.done?.());
   await screen.findByRole("table");
   expect(topicsOf(LONGEST)?.textContent).toBe("");
 
-  await go("/settings");
+  await openSettings();
   expect((await theSwitch()).checked).toBe(true);
+});
+
+test("the list behind Settings follows the switch, both ways", async () => {
+  const mock = hidden();
+  mock.data.settings.blind = false;
+  await openList("/problems?set=blind-75", mock);
+  const own = titles();
+  expect(own).toEqual([TWO, MERGE, LONGEST]);
+  await openSettings();
+  await click(await theSwitch());
+  await waitFor(() => expect(titles()).toEqual([TWO, LONGEST, MERGE]));
+  expect(document.querySelector(".mc-section")).toBeNull();
+  expectNoSecret(document.body);
+
+  // The notice leads to the switch, and takes the focus back to the top bar when it has gone.
+  await closeSettings();
+  await click(screen.getByRole("link", { name: "Change in Settings" }));
+  const control = await theSwitch();
+  expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Practice" }));
+  await click(control);
+  await waitFor(() => expect(titles()).toEqual(own));
+  expect(topicsOf(MERGE)?.textContent).toBe("Linked List");
+  expect(screen.queryByText("Topics are hidden.")).toBeNull();
+  await closeSettings();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Settings" }));
+});
+
+test("the problem behind Settings follows the switch, and keeps the code and the tab", async () => {
+  const mock = hidden();
+  mock.data.settings.blind = false;
+  const { go } = await openProblem(mock, "/problems/longest-substring?set=blind-75");
+  await screen.findByText("3 of 3");
+  const type = "# mine\n";
+  await act(async () => editor().dispatch({ changes: { from: 0, insert: type } }));
+  const before = editor();
+  await altW();
+  expect(wiki()).toBeTruthy();
+
+  await openSettings();
+  const control = await theSwitch();
+  control.focus();
+  await click(control);
+  await waitFor(() => expect(pills()).toEqual(["Medium", "Topic hiddenShow"]));
+  expect(reading()).toBeNull();
+  // The page that was open beside it is about its topic, and closing it took no focus.
+  expect(wiki()).toBeNull();
+  expect(document.activeElement).toBe(control);
+  await screen.findByText("2 of 3");
+  expectNoSecret(question());
+  expect(editor()).toBe(before);
+  expect(editor().state.doc.toString()).toContain(type);
+
+  // Show, then off and on again: that asks to hide them once more.
+  await closeSettings();
+  await click(screen.getByRole("button", { name: "Show the topic" }));
+  expect(pills()).toEqual(["Medium", "Sliding Window"]);
+  await openSettings();
+  await click(await theSwitch());
+  await screen.findByText("3 of 3");
+  expect(pills()).toEqual(["Medium", "Sliding Window"]);
+  await click(await theSwitch());
+  await waitFor(() => expect(pills()).toEqual(["Medium", "Topic hiddenShow"]));
+  await closeSettings();
+
+  // A solved problem shows its topics whatever the switch says.
+  await go("/problems/two-sum");
+  await problemPage(TWO);
+  await openSettings();
+  await click(await theSwitch());
+  await click(await theSwitch());
+  expect(mock.data.settings.blind).toBe(true);
+  expect(pills()).toEqual(["Easy", "Arrays & Hashing"]);
+});
+
+test("the roadmap behind Settings follows the switch", async () => {
+  const mock = hidden();
+  mock.data.settings.blind = false;
+  show("/roadmap?topic=Sliding+Window", mock);
+  const link = () => screen.queryByRole("link", { name: "Show in Problems" });
+  await screen.findByRole("link", { name: "Show in Problems" });
+  await openSettings();
+  await click(await theSwitch());
+  await waitFor(() => expect(link()).toBeNull());
+  await click(await theSwitch());
+  await waitFor(() => expect(link()).toBeTruthy());
 });
 
 test("the switch goes back and says why when the server does not save it", async () => {

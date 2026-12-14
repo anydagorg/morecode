@@ -1,10 +1,12 @@
 import { EyeOff, List, Search, Shuffle, Star } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation } from "react-router";
+import { useLocation } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
 import { SandboxNotice } from "../shell/SandboxNotice";
+import { SettingsLink } from "../shell/SettingsDialog";
+import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import {
@@ -315,7 +317,7 @@ function ProblemList({
         <p className="mc-topics-hidden">
           <EyeOff aria-hidden="true" />
           Topics are hidden.
-          <Link to="/settings">Change in Settings</Link>
+          <SettingsLink section="practice">Change in Settings</SettingsLink>
         </p>
       )}
       {set && (
@@ -496,7 +498,6 @@ function useListKeys(
         else if (found.length > 0) table.current?.focusRow(Math.min(to, found.length - 1));
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return listenKeys(onKey);
   }, [searchBox, table, found, enabled]);
 }

@@ -1,6 +1,7 @@
 import { Search } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router";
+import { listenKeys } from "../../shell/shortcuts";
 import { nameMatcher, nameOf } from "../problems/filters";
 import { wikiPath } from "./links";
 import { TopicMark } from "./TopicMark";
@@ -66,8 +67,7 @@ export function WikiIndex({ pages, slug }: { pages: readonly Page[]; slug: strin
         else links[Math.min(to, links.length - 1)]?.focus();
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return listenKeys(onKey);
   }, [found, navigate]);
 
   return (

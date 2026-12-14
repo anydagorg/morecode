@@ -9,7 +9,7 @@ import "./TextSize.css";
 function inPlace(element: Element, change: () => void): void {
   const before = element.getBoundingClientRect().top;
   flushSync(change);
-  const scroller = element.closest(".mc-main");
+  const scroller = element.closest(".mc-settings");
   if (scroller) scroller.scrollTop += element.getBoundingClientRect().top - before;
 }
 
@@ -19,7 +19,7 @@ export function TextSize() {
   const standard = app === DEFAULT_SIZES.app && code === DEFAULT_SIZES.code;
   return (
     <section className="mc-settings-section" aria-labelledby="settings-text">
-      <h2 id="settings-text">
+      <h2 id="settings-text" tabIndex={-1}>
         <ALargeSmall className="lucide" aria-hidden="true" />
         Text size
       </h2>

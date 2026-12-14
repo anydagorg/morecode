@@ -30,7 +30,7 @@ export function Practice({ blind }: { blind: boolean }) {
 
   return (
     <section className="mc-settings-section" aria-labelledby="settings-practice">
-      <h2 id="settings-practice">
+      <h2 id="settings-practice" tabIndex={-1}>
         <Target className="lucide" aria-hidden="true" />
         Practice
       </h2>

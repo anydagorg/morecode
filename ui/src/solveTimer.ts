@@ -8,8 +8,11 @@ import { listeners } from "./screens/workspace/perProblem";
 
 export type TimerMode = "stopwatch" | "countdown";
 export type TimerPhase = "idle" | "running" | "paused" | "zero" | "accepted";
-/** Where the page is, for what leaving the problem does to the timer. */
-export type TimerScreen = "problem" | "wiki" | "other";
+/**
+ * Where the page is, for what leaving the problem does to the timer: a problem, the list of them,
+ * or away, which is any other screen.
+ */
+export type TimerScreen = "problem" | "list" | "away";
 
 /** The shortest and longest countdown the popup takes, in minutes. */
 export const MIN_MINUTES = 1;
@@ -32,10 +35,8 @@ export interface TimerState {
   readonly startedAt: number | null;
   /** The problem this timer belongs to; `null` when there is none. */
   readonly slug: string | null;
-  /** The problem's address after its path, such as the picked set, for the Wiki's way back. */
-  readonly search: string;
   readonly title: string | null;
-  /** The problem whose timer the Wiki screen is holding, or `null`. */
+  /** The problem whose timer is held while another screen is open, or `null`. */
   readonly pausedFrom: string | null;
   readonly screen: TimerScreen;
 }
@@ -48,10 +49,9 @@ export function initial(): TimerState {
     elapsedMs: 0,
     startedAt: null,
     slug: null,
-    search: "",
     title: null,
     pausedFrom: null,
-    screen: "other",
+    screen: "list",
   };
 }
 
@@ -161,59 +161,35 @@ export function keepCounting(state: TimerState, now: number): TimerState {
 }
 
 export type TimerScreenAddress =
-  | { readonly kind: "problem"; readonly slug: string; readonly search?: string }
-  | { readonly kind: "wiki" }
-  | { readonly kind: "other" };
+  | { readonly kind: "problem"; readonly slug: string }
+  | { readonly kind: "list" }
+  | { readonly kind: "away" };
 
 /**
- * What a move between screens does: leaving a problem resets the timer, except the full Wiki
- * screen, which holds it, paused or at zero, until the reader is back on the same problem. The wiki
- * panel inside a problem is not a screen of its own and never comes here.
+ * What a move between screens does: the list and another problem reset the timer, and any other
+ * screen holds it, paused or at zero, until the reader is back on the same problem. Neither the
+ * settings dialog nor the wiki panel inside a problem is a screen, so neither comes here.
  */
 export function visit(state: TimerState, next: TimerScreenAddress, now: number): TimerState {
   if (next.kind === "problem") {
-    const search = next.search ?? "";
-    if (state.screen === "problem" && state.slug === next.slug) {
-      return state.search === search ? state : { ...state, search };
-    }
+    if (state.screen === "problem" && state.slug === next.slug) return state;
     if ((state.phase === "paused" || state.phase === "zero") && state.pausedFrom === next.slug) {
-      return { ...state, screen: "problem", slug: next.slug, search, pausedFrom: null };
+      return { ...state, screen: "problem", slug: next.slug, pausedFrom: null };
     }
-    return {
-      ...reset(state),
-      screen: "problem",
-      slug: next.slug,
-      search,
-      title: null,
-      pausedFrom: null,
-    };
+    return { ...reset(state), screen: "problem", slug: next.slug, title: null, pausedFrom: null };
   }
-  if (next.kind === "wiki") {
-    if (state.screen === "wiki") return state;
+  if (next.kind === "away") {
+    // From one of these screens to another, what is held stays held.
+    if (state.screen === "away") return state;
     // Up to now first: a countdown that has just ended is kept at its zero, as one paused is.
     const held = pause(tick(state, now), now);
     if (state.screen === "problem" && (held.phase === "paused" || held.phase === "zero")) {
-      // `search` stays on the state, so the Wiki's way back lands on the same set.
-      return { ...held, screen: "wiki", pausedFrom: state.slug };
+      return { ...held, screen: "away", pausedFrom: state.slug };
     }
-    return {
-      ...reset(state),
-      screen: "wiki",
-      slug: null,
-      search: "",
-      title: null,
-      pausedFrom: null,
-    };
+    return { ...reset(state), screen: "away", slug: null, title: null, pausedFrom: null };
   }
-  if (state.screen === "other") return state;
-  return {
-    ...reset(state),
-    screen: "other",
-    slug: null,
-    search: "",
-    title: null,
-    pausedFrom: null,
-  };
+  if (state.screen === "list") return state;
+  return { ...reset(state), screen: "list", slug: null, title: null, pausedFrom: null };
 }
 
 /** The loaded problem's title, for the Wiki screen's paused bar. */

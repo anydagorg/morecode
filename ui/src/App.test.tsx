@@ -35,9 +35,9 @@ test("navigates between the screens, and has no Workspace tab", () => {
     within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Problems", "Roadmap", "Wiki", "Settings"]);
+  ).toEqual(["Problems", "Roadmap", "Wiki"]);
   expect(screen.queryByRole("link", { name: "Workspace" })).toBeNull();
-  for (const name of ["Roadmap", "Wiki", "Settings", "Problems"]) {
+  for (const name of ["Roadmap", "Wiki", "Problems"]) {
     fireEvent.click(screen.getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
     expect(heading()).toBe(name);
@@ -95,8 +95,8 @@ test("a screen that throws leaves the top bar, and navigating away recovers", ()
   ] as RouteObject[];
   open("/broken", createMockApi(), table);
   expect(screen.getByRole("alert").textContent).toContain("the screen broke");
-  fireEvent.click(screen.getByRole("link", { name: "Settings" }));
+  fireEvent.click(screen.getByRole("link", { name: "Roadmap" }));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(heading()).toBe("Settings");
+  expect(heading()).toBe("Roadmap");
   quiet.mockRestore();
 });
