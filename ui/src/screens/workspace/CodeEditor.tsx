@@ -17,6 +17,7 @@ import {
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useTextSize } from "../../shell/TextSize";
 import { ZoomControl } from "../../shell/ZoomControl";
+import { clickAddsCursor, editorKeymap } from "./editorKeys";
 import { editorTheme } from "./editorTheme";
 
 /** The spaces of one level of indentation. */
@@ -124,6 +125,8 @@ export function CodeEditor({
           highlightActiveLine(),
           highlightSpecialChars(),
           history(),
+          EditorState.allowMultipleSelections.of(true),
+          clickAddsCursor,
           drawSelection(),
           dropCursor(),
           indentOnInput(),
@@ -134,6 +137,8 @@ export function CodeEditor({
           python(),
           keymap.of([
             ...closeBracketsKeymap,
+            // Before the defaults, which they replace.
+            ...editorKeymap,
             ...defaultKeymap,
             ...historyKeymap,
             ...lintKeymap,

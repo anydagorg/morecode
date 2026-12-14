@@ -216,6 +216,62 @@ const editorCode = () =>
       .trim(),
   );
 
+/** The colour of the pixel at a point of the window, as it is painted. */
+async function pixel({ x, y }) {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    canvas.drawImage(image, 0, 0);
+    return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, png.toString("base64"));
+}
+
+const luminance = (colour) =>
+  colour
+    .map((value) => value / 255)
+    .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, value, at) => sum + value * [0.2126, 0.7152, 0.0722][at], 0);
+const contrast = (a, b) => {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+};
+
+/**
+ * The selection's first rectangle stands out from the same line where nothing is selected, above
+ * the letters of both, on the active line or off it.
+ */
+async function highlighted(how) {
+  // CodeMirror draws the selection on a frame after it is made.
+  await page.locator(".cm-selectionBackground").first().waitFor({ state: "attached" });
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 50))),
+  );
+  const spots = await page.evaluate(() => {
+    const [box] = document.querySelectorAll(".cm-selectionBackground");
+    if (!box) return null;
+    const selection = box.getBoundingClientRect();
+    // What can be seen of the editor: it may be scrolled sideways.
+    const view = document.querySelector(".cm-scroller").getBoundingClientRect();
+    return {
+      inside: { x: Math.min(selection.right, view.right) - 2, y: selection.top + 1 },
+      outside: { x: view.right - 20, y: selection.top + 1 },
+      // A selection that reaches the line's end is compared with the space under the code.
+      below: { x: view.right - 20, y: view.bottom - 30 },
+      wide: selection.right > view.right - 24,
+    };
+  });
+  assert(spots, `${how}: nothing is painted as selected`);
+  const found = contrast(
+    await pixel(spots.inside),
+    await pixel(spots.wide ? spots.below : spots.outside),
+  );
+  assert(found >= 1.4, `${how}: the selection has a contrast of ${found.toFixed(2)}`);
+}
+
+const selection = () => page.evaluate(() => getSelection().toString());
+
 const consoleRegion = () => page.getByRole("region", { name: "Console" });
 const caseTab = (name) => page.getByRole("tab", { name });
 /** The value under a heading (`Input`, `Your output`, `Expected`) of the case shown. */
@@ -383,6 +439,36 @@ try {
     assert.match(found, /F401/);
     assert.match(found, /`os` imported but unused/);
     await page.keyboard.press("Escape"); // closes the panel
+  });
+
+  await step("The editor selects by word, and every selection can be seen", async () => {
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await editor().click();
+      await page.keyboard.press("Control+Home");
+      await page.keyboard.press("Control+ArrowRight");
+      await page.keyboard.press("Control+Shift+ArrowRight");
+      assert.equal(await selection(), " os");
+      await highlighted(`${scheme}, keys, on the active line`);
+      await editor().evaluate((content) => content.blur());
+      await highlighted(`${scheme}, without the focus`);
+
+      // On the first word, with the mouse: an element of the line would be scrolled to, which can
+      // leave it under the gutter.
+      const word = await page.locator(".cm-scroller").evaluate((scroller) => {
+        scroller.scrollTo(0, 0);
+        const line = scroller.querySelector(".cm-line").getBoundingClientRect();
+        return { x: line.left + 12, y: line.top + line.height / 2 };
+      });
+      await page.mouse.dblclick(word.x, word.y);
+      assert.equal(await selection(), "import");
+      await highlighted(`${scheme}, a double click`);
+
+      await page.keyboard.press("Control+A");
+      await highlighted(`${scheme}, everything, off the active line`);
+      await page.keyboard.press("Control+Home");
+    }
+    await page.emulateMedia({ colorScheme: null });
   });
 
   await step("4. Run: a case fails, 3 against 2; keep a failing case as a test case", async () => {

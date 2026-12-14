@@ -3,6 +3,14 @@ import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
 import { EditorView } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
+/**
+ * How much of the accent the selection has, the rest being the card. `accentSoft` could not be
+ * told from the card; `ui/scripts/themes.test.mjs` holds every theme to this one.
+ */
+export const SELECTION_ACCENT = 28;
+
+const selection = `color-mix(in srgb, var(--mc-color-accent) ${SELECTION_ACCENT}%, var(--mc-color-card))`;
+
 const looks = EditorView.theme({
   "&": {
     height: "100%",
@@ -16,11 +24,14 @@ const looks = EditorView.theme({
   ".cm-content": { caretColor: "var(--mc-color-ink)" },
   ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--mc-color-ink)" },
   ".cm-selectionBackground, &.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground":
-    { backgroundColor: "var(--mc-color-accentSoft)" },
+    { backgroundColor: selection },
   ".cm-activeLine": { backgroundColor: "transparent" },
   "&.cm-focused .cm-activeLine": {
     backgroundColor: "color-mix(in srgb, var(--mc-color-paper200) 40%, transparent)",
   },
+  // The line's tint is drawn over the selection and would dull it, so, as in VS Code, it is
+  // left out while anything is selected.
+  "&.cm-focused.mc-selecting .cm-activeLine": { backgroundColor: "transparent" },
   ".cm-gutters": {
     backgroundColor: "var(--mc-color-card)",
     color: "var(--mc-color-muted)",
@@ -71,4 +82,9 @@ const highlighting = HighlightStyle.define([
   { tag: [tags.className, tags.typeName], color: "var(--mc-color-hues-teal)" },
 ]);
 
-export const editorTheme = [looks, syntaxHighlighting(highlighting)];
+/** `mc-selecting` on the editor while anything is selected. */
+const selecting = EditorView.editorAttributes.compute(["selection"], (state) => ({
+  class: state.selection.ranges.some((range) => !range.empty) ? "mc-selecting" : "",
+}));
+
+export const editorTheme = [looks, selecting, syntaxHighlighting(highlighting)];

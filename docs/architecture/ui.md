@@ -222,13 +222,42 @@ Nothing is locked: every topic can be opened.
   [Add to list](#problem-sets), the save state, [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
-  Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
+  Its [keys](#editor-keys) are VS Code's. No label names the language. A test holds a keystroke in
   300 lines under 16 ms. The **status line** under it has the cursor's line and column, the
   indentation, and the [code's size](#text-sizes) between − and +; a press on the size goes back to
   the default. A change of size keeps the line at the top of the view where it is.
 - **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
   (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
   from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
+
+### Editor keys
+
+`editorKeys.ts` puts VS Code's Linux keys before CodeMirror's default keymap, for Linux and Windows
+only: a Mac keeps CodeMirror's.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+←/→, with Shift to select | By word, as VS Code finds them: a run of letters, digits and `_`, or of punctuation. A lone mark next to a word is passed over (`(self` is one press) |
+| Ctrl+Backspace, Ctrl+Delete | Delete by word; two or more spaces go on their own |
+| Ctrl+D, Ctrl+Shift+L | Add the next occurrence; take them all |
+| Ctrl+Shift+↑/↓, Ctrl+Alt+↑/↓ | Add a cursor above or below; so do Alt+click and Ctrl+click |
+| Ctrl+L | Select the line, and one more with each press |
+| Ctrl+Shift+K | Delete the line |
+| Alt+↑/↓ | Move the line |
+| Shift+Alt+↑/↓, Ctrl+Shift+Alt+↑/↓ | Copy the line |
+| Ctrl+/, Ctrl+[, Ctrl+] | Comment, outdent, indent |
+| Ctrl+↑/↓ | Scroll by a line |
+| Ctrl+Home/End | Go to the start or the end of the code |
+| Tab, Shift+Tab | Spaces up to the next stop at the cursor, or indent and outdent what is selected. Escape, then Tab, leaves the editor |
+
+The app's own shortcuts come first: Ctrl+Enter and Ctrl+Shift+Enter [run and submit](#run-and-submit)
+and so insert no line, Ctrl+S formats, Alt+W is the [wiki panel's](#a-problem), and Ctrl with +, −
+and 0 sets the [text size](#text-sizes). There is no find or go-to-line panel.
+
+**The selection** is the theme's accent mixed into the card (`SELECTION_ACCENT` in `editorTheme.ts`;
+`accentSoft` cannot be told from the card), and `scripts/themes.test.mjs` holds every theme to a
+contrast for it and for the code on it. The current line's tint is drawn over the selection, so it is
+left out while anything is selected. The e2e run reads the painted pixels in both themes.
 
 ### Run and Submit
 
