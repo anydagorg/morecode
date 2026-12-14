@@ -142,7 +142,7 @@ before it.
 - **Menu** (`SetMenu.tsx`). The button shows the picked set's name (or "All problems") and opens a
   menu in its place: **All problems**, then **Built in**, then **Yours**, each set with its name, a
   progress bar and "solved of total" from the `counts` of `GET /api/sets`, and **New problem set** at
-  the bottom. The choice is the `set` parameter of the hash. A picked set is read with
+  the bottom. A group with no set in it is left out. The choice is the `set` parameter of the hash. A picked set is read with
   `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows its problems in its order, with its
   sections as title rows. The other filters apply inside it and "Clear filters" keeps it. Picking a
   set closes the menu and gives the focus back to its button; New problem set asks for the name in
@@ -389,7 +389,8 @@ the editor sees them, as CodeMirror would add a line. The run is followed with
 After an Accepted Submit in a set, the console's result shows "<set> · <solved> of <total> solved"
 and **Next: <title>**, leading to the next problem after this one that is not solved, round to the
 start of the set when there is none after it. With every problem solved it shows the count without a
-button; with no set in the address it shows nothing. The set is read again after an accepted Submit,
+button; All problems (`?set=`) is counted the same way, and with no `set` in the address it shows
+nothing. The set is read again after an accepted Submit,
 so the count includes the problem just solved.
 
 `runs.ts` keeps one `RunSession` for each problem for as long as the page lives, so leaving the

@@ -407,16 +407,26 @@ test("with every problem solved Accepted says so and offers no next; with no set
   expect(within(region).queryByText(/Next:/)).toBeNull();
   expect(at()).toBe("/problems/two-sum?set=blind-75");
 
-  for (const path of ["/problems/two-sum", "/problems/two-sum?set="]) {
-    cleanup();
-    await openProblem(path, createMockApi(), path.includes("set="));
-    await write(SOLUTION);
-    region = screen.getByRole("region", { name: "Console" });
-    await click(screen.getByRole("button", { name: "Submit" }));
-    await waitFor(() => expect(region.textContent).toContain("Accepted"));
-    expect(within(region).queryByText(/solved/)).toBeNull();
-    expect(within(region).queryByRole("button", { name: /^Next:/ })).toBeNull();
-  }
+  cleanup();
+  await openProblem("/problems/two-sum", createMockApi(), false);
+  await write(SOLUTION);
+  region = screen.getByRole("region", { name: "Console" });
+  await click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(region.textContent).toContain("Accepted"));
+  expect(within(region).queryByText(/solved/)).toBeNull();
+  expect(within(region).queryByRole("button", { name: /^Next:/ })).toBeNull();
+}, 30_000);
+
+test("All problems is worked through like a set: Accepted counts it and offers the next", async () => {
+  const mock = createMockApi();
+  const { at } = await openProblem("/problems/longest-substring?set=", mock);
+  await write(SOLUTION);
+  const region = screen.getByRole("region", { name: "Console" });
+  await click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() => expect(region.textContent).toContain("All problems · 2 of 3 solved"));
+  await click(within(region).getByRole("button", { name: `Next: ${MERGE}` }));
+  await arrived(MERGE);
+  expect(at()).toBe("/problems/merge-k-sorted-lists?set=");
 }, 30_000);
 
 test("a set that does not exist or does not hold this problem shows no row and no error", async () => {

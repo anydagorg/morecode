@@ -256,6 +256,11 @@ test("makes a set, renames it, and deletes it only when asked twice", async () =
   await openPicker();
   await click(within(menu()).getByRole("menuitem", { name: "New problem set" }));
   expect(within(menu()).getByRole("textbox", { name: "Problem set name" })).toBeTruthy();
+  // None of yours yet, so no empty group; and Tab goes through the form without closing the menu.
+  expect(within(menu()).queryByText("Yours")).toBeNull();
+  const left = await act(async () => fireEvent.keyDown(button("Create"), { key: "Tab" }));
+  expect(left).toBe(true);
+  expect(menu()).toBeTruthy();
   await name("  Redo on Friday ");
   await click(button("Create"));
   await screen.findByRole("region", { name: "Redo on Friday" });

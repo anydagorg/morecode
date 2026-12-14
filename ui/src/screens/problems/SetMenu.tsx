@@ -114,6 +114,8 @@ export function SetMenu({
       close(true);
       return;
     }
+    // The name form's own buttons: Tab goes through them, and Enter and Space press them.
+    if (target.closest("form")) return;
     if (event.key === "Tab") {
       event.preventDefault();
       close(true);
@@ -218,14 +220,18 @@ export function SetMenu({
           onKeyDown={onMenuKey}
         >
           {option({ id: "", title: "All problems" })}
-          <fieldset className="mc-set-menu-group">
-            <legend className="mc-set-menu-heading">Built in</legend>
-            {builtIn.map((set) => option({ id: set.id, title: set.title, counts: set.counts }))}
-          </fieldset>
-          <fieldset className="mc-set-menu-group">
-            <legend className="mc-set-menu-heading">Yours</legend>
-            {own.map((set) => option({ id: set.id, title: set.title, counts: set.counts }))}
-          </fieldset>
+          {builtIn.length > 0 && (
+            <fieldset className="mc-set-menu-group">
+              <legend className="mc-set-menu-heading">Built in</legend>
+              {builtIn.map((set) => option({ id: set.id, title: set.title, counts: set.counts }))}
+            </fieldset>
+          )}
+          {own.length > 0 && (
+            <fieldset className="mc-set-menu-group">
+              <legend className="mc-set-menu-heading">Yours</legend>
+              {own.map((set) => option({ id: set.id, title: set.title, counts: set.counts }))}
+            </fieldset>
+          )}
           {naming ? (
             <ListNameForm
               action="Create"

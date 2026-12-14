@@ -24,14 +24,14 @@ export interface ProblemSetNav {
   readonly total: number;
   readonly previous: SetNeighbor | undefined;
   readonly next: SetNeighbor | undefined;
-  /** The set's progress, for the Accepted result; null for All problems. */
+  /** The set's progress, or that of all problems, for the Accepted result. */
   readonly progress: {
     readonly title: string;
     readonly solved: number;
     readonly total: number;
     /** The next problem after this one that is not solved, round the end of the set. */
     readonly next: SetNeighbor | undefined;
-  } | null;
+  };
 }
 
 interface Read {
@@ -119,23 +119,26 @@ export function useProblemSetNav(api: Api, slug: string, setParam: string | null
         : [];
     const at = ordered.findIndex((problem) => problem.slug === slug);
     if (at < 0) return null;
+    const title = set ? set.title : "All problems";
+    const counts = set?.counts ?? {
+      solved: ordered.filter((problem) => problem.status === "solved").length,
+      total: ordered.length,
+    };
     const before = ordered[at - 1];
     const after = ordered[at + 1];
     return {
-      title: set ? set.title : "All problems",
+      title,
       listTo: listPath(setParam),
       position: at + 1,
       total: ordered.length,
       previous: before ? { slug: before.slug, title: before.title } : undefined,
       next: after ? { slug: after.slug, title: after.title } : undefined,
-      progress: set
-        ? {
-            title: set.title,
-            solved: set.counts.solved,
-            total: set.counts.total,
-            next: nextUnsolved(ordered, at),
-          }
-        : null,
+      progress: {
+        title,
+        solved: counts.solved,
+        total: counts.total,
+        next: nextUnsolved(ordered, at),
+      },
     };
   }, [ready, setParam, slug]);
 
