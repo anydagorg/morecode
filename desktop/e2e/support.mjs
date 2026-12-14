@@ -1,6 +1,9 @@
-/* What the end-to-end scripts share: waiting, budgets, the steps' log and an MCP client. */
+/* What the end-to-end scripts share: waiting, budgets, the steps' log, a server and an MCP client. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -51,6 +54,37 @@ export async function step(name, body) {
   console.log(`\n${name}`);
   await body();
   console.log(`  ok (${((performance.now() - started) / 1000).toFixed(1)} s)`);
+}
+
+/** A `morecode serve` of its own, and the address it printed. */
+export async function serve() {
+  const binary = process.env.MORECODE_BIN;
+  assert(binary, "set MORECODE_E2E_URL, or MORECODE_BIN to start a server");
+  const home = mkdtempSync(join(tmpdir(), "morecode-e2e-serve-"));
+  const server = spawn(binary, ["serve"], {
+    env: { ...process.env, MORECODE_HOME: home },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  const stop = async () => {
+    if (server.exitCode === null && server.signalCode === null) {
+      const ended = new Promise((done) => server.once("exit", done));
+      server.kill("SIGTERM");
+      await ended;
+    }
+    rmSync(home, { recursive: true, force: true });
+  };
+  let address = null;
+  createInterface({ input: server.stdout }).on("line", (line) => {
+    address ??= line.match(/^MoreCode is serving (\S+)/)?.[1] ?? null;
+  });
+  try {
+    await until("the server's address", () => address || server.exitCode !== null);
+    assert(address, `morecode serve ended with ${server.exitCode}`);
+  } catch (error) {
+    await stop();
+    throw error;
+  }
+  return { address, stop };
 }
 
 /** Whether this machine can reach anything outside it. The test runs with no network. */

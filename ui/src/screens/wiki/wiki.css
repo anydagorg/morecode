@@ -7,8 +7,10 @@
   height: 100%;
 }
 
+/* Positioned, so the text for screen readers scrolls here and does not stretch the page. */
 .mc-wiki-index,
 .mc-wiki-page {
+  position: relative;
   min-width: 0;
   overflow: auto;
 }
@@ -126,7 +128,6 @@
 }
 
 .mc-wiki-page {
-  position: relative;
   padding: var(--mc-ui-space-4) 28px 40px;
   font-size: var(--mc-ui-text-lg);
   line-height: var(--mc-ui-leading-lg);

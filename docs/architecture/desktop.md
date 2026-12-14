@@ -140,7 +140,7 @@ The jobs of `.github/workflows/e2e.yml`:
 
 | Job | When | Steps | On what |
 |---|---|---|---|
-| `e2e` | every pull request, the merge queue, pushes to `develop` | 1 to 10 | `scripts/e2e.sh`: the checkout's build, and its own `morecode serve` for step 10; offline, under xvfb |
+| `e2e` | every pull request, the merge queue, pushes to `develop` | 1 to 10 | `scripts/e2e.sh`: the checkout's build, and its own `morecode serve` for step 10, then `layout.mjs`; offline, under xvfb |
 | `e2e (AppImage)` | `release/*`, `hotfix/*`, by hand | 1 to 9 | `scripts/e2e.sh --appimage`: the AppImage that `Build the AppImage` made on Ubuntu 22.04, as [`package.yml`](#the-package-workflow) does; offline, under xvfb |
 | `e2e (Docker)` | `release/*`, `hotfix/*`, by hand | 10 | the [image](#the-docker-image) built there, run on port 4400, with `browser.mjs` given the token from its `/data/server.json`; this one has a network |
 
@@ -158,6 +158,7 @@ AppImage's own runtime and mount are not tried.
 |---|---|
 | `desktop/e2e/wave1.mjs` | 1 to 9 in the Electron app with Playwright, step 7 with the CLI and step 8 with an MCP client over `morecode mcp`'s stdio, all on one data directory |
 | `desktop/e2e/browser.mjs` | 10: the app in Chrome, from a `morecode serve` it starts, or from `MORECODE_E2E_URL` |
+| `desktop/e2e/layout.mjs` | none of the script's: every screen in Chrome, then in the Electron app, through window sizes from 400 × 400 to 2560 × 1400 and text at 90, 100 and 150 %, checking that [the window never scrolls](ui.md#what-may-scroll) |
 
 Step 4 departs from the script's words: no example of Longest Substring expects 2, so a case of the
 user's (`"abba"`, expected 2) makes a second buggy version fail with 3 against 2, and the case kept
