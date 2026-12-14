@@ -187,6 +187,11 @@ function Update({ bridge }: { bridge: DesktopBridge }) {
           state.kind === "ready" && note
         )}
       </span>
+      {state.kind === "error" && state.releasePage !== undefined && (
+        <a className="mc-update-release" href={state.releasePage} target="_blank" rel="noreferrer">
+          Release page
+        </a>
+      )}
       {button(state)}
     </div>
   );

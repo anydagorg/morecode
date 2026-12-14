@@ -27,7 +27,7 @@ const appVersion =
   process.argv.find((arg) => arg.startsWith(versionArgument))?.slice(versionArgument.length) ?? "";
 
 const bridge: DesktopBridge = {
-  version: 1,
+  version: 2,
   appVersion,
   updates: {
     state: () => ipcRenderer.invoke(channels.state),

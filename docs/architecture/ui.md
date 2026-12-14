@@ -79,6 +79,9 @@ is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and 
 - A refused restart (`busy`, `cancelled`, `failed`) is said beside the button for 5 s. The text is
   kept apart from the state, so it survives `ready` → `installing` → `ready`, whichever of the answer
   and the change arrives first.
+- An error says its short message, with the whole of it in the tooltip, and **Retry**. When the shell
+  gives a release page, a **Release page** link opens outside the app; it sits outside the note whose
+  message is cut, so it stays visible and clickable, and the keyboard reaches it.
 - It takes only the width the navigation leaves: a long error is cut, with the whole of it in the
   tooltip. At 900 px and below, which covers the app's smallest width (800 px), it is an icon only,
   its text hidden from the eye but not from a screen reader, and a refused restart is said under it.

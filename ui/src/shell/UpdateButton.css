@@ -39,6 +39,18 @@
   white-space: nowrap;
 }
 
+/* Kept outside the note the message is cut in, so that the page stays one click away. */
+.mc-update-release {
+  flex: none;
+  margin-right: var(--mc-ui-space-2);
+  padding: 0 var(--mc-ui-space-1);
+  color: var(--mc-color-dangerText);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
 .mc-update-note .lucide,
 .mc-update-button .lucide {
   width: calc(15px * var(--mc-text-scale));

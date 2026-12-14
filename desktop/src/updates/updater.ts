@@ -230,7 +230,12 @@ export function sha512For(info: UpdateInfo, file: string): string | null {
 export type InstallOutcome =
   | { readonly outcome: "relaunch" }
   | { readonly outcome: "cancelled" }
-  | { readonly outcome: "failed"; readonly message: string };
+  | {
+      readonly outcome: "failed";
+      readonly message: string;
+      /** The release page, when the installer could not get permission and the .deb can be taken by hand. */
+      readonly releasePage?: string;
+    };
 
 export interface Options {
   /** The running version. */
@@ -373,7 +378,11 @@ export class Updater implements UpdatesPort {
       return { ok: false, reason: "cancelled", message: "Update cancelled" };
     }
     this.#log(`install of ${state.version} failed: ${done.message}`);
-    this.#emit({ type: "install-failed", message: done.message });
+    this.#emit({
+      type: "install-failed",
+      message: done.message,
+      ...(done.releasePage === undefined ? {} : { releasePage: done.releasePage }),
+    });
     return { ok: false, reason: "failed", message: done.message };
   }
 

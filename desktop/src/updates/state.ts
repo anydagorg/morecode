@@ -31,7 +31,12 @@ export type Event =
   | { readonly type: "restart" }
   /** The user dismissed the password dialog. */
   | { readonly type: "install-cancelled" }
-  | { readonly type: "install-failed"; readonly message: string }
+  | {
+      readonly type: "install-failed";
+      readonly message: string;
+      /** The release page, when the .deb can be installed by hand. */
+      readonly releasePage?: string;
+    }
   | { readonly type: "retry" }
   | { readonly type: "channel-changed" };
 
@@ -119,6 +124,7 @@ export function apply(machine: Machine, event: Event): Machine {
           version: state.version,
           stage: "install",
           message: event.message,
+          ...(event.releasePage === undefined ? {} : { releasePage: event.releasePage }),
         });
       }
       return machine;
