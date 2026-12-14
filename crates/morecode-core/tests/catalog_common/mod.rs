@@ -89,18 +89,46 @@ pub fn write_pack(packs: &Path, name: &str, specs: &[Spec]) -> PathBuf {
 /// A data directory, a bundled packs directory and a store, all temporary.
 pub struct World {
     tmp: TempDir,
+    /// Where the store lives, when that is not `tmp`; see [`World::new_for_timing`].
+    data: Option<TempDir>,
     pub store: Store,
 }
 
 impl World {
     pub fn new() -> Self {
+        Self::with_store(None)
+    }
+
+    /// A world whose store lives in memory, for a test that times the first load. On a busy disk
+    /// the index's first write would wait for the disk's backlog, which on btrfs holds the fixture
+    /// written just before it; the packs stay on the disk, where the load reads them. Without a
+    /// memory file system, it falls back to the disk.
+    pub fn new_for_timing() -> Self {
+        let data = TempDir::new_in("/dev/shm")
+            .or_else(|_| TempDir::new())
+            .unwrap();
+        Self::with_store(Some(data))
+    }
+
+    fn with_store(data: Option<TempDir>) -> Self {
         let tmp = TempDir::new().unwrap();
-        let store = Store::open(DataDir::new(tmp.path().join("data"))).unwrap();
-        Self { tmp, store }
+        let root = data
+            .as_ref()
+            .map_or_else(|| tmp.path().join("data"), |dir| dir.path().join("data"));
+        let store = Store::open(DataDir::new(root)).unwrap();
+        Self { tmp, data, store }
     }
 
     pub fn bundled(&self) -> PathBuf {
         self.tmp.path().join("bundled")
+    }
+
+    /// Waits for what has been written so far to reach the disk, so that a measurement made after
+    /// this is of the load and not of the fixture's writeback: those writes would otherwise still
+    /// be queued when the clock starts.
+    pub fn flush(&self) {
+        let dir = fs::File::open(self.tmp.path()).unwrap();
+        rustix::fs::syncfs(&dir).unwrap();
     }
 
     pub fn user(&self) -> PathBuf {
