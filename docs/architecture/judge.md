@@ -713,7 +713,7 @@ environment into the payload's arguments.
 | Mode | After the run | If the server dies |
 |---|---|---|
 | cgroup (with or without bubblewrap) | `cgroup.kill` on the scope, then `SIGKILL` to every process and thread still listed in it, and the server waits for it to empty: nothing in the scope survives, or the run is an `Err` (without bubblewrap, a payload that throttled a cgroup above its scope) | fd 5 closes and the keeper's helper kills `run`, then starts the reaper, which from a scope of its own writes `cgroup.kill` on the scope and lets systemd remove it. With bubblewrap nothing survives. Without bubblewrap the payload can stop this, and what it left in the scope (outside `run`, or everything) survives the server: it can kill the keeper's helper, hold fd 5 open through `/proc`, throttle its scope, which starves the helper (it runs in the same scope; nothing was killed four minutes later), or set the scope's `pids.max` so low (1) that the helper cannot fork `systemd-run` and the reaper never starts. Only a reaper started outside the scope before `go` would close this; [#143](https://github.com/anydagorg/morecode/issues/143) tracks it |
-| bubblewrap alone | the PID namespace ends with bubblewrap | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives |
+| bubblewrap alone | the PID namespace ends with bubblewrap. A stop that lands while bubblewrap is still setting up can miss the payload, which then runs on: [#314](https://github.com/anydagorg/morecode/issues/314) | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives |
 | separate uid | every process of the uid is killed | the payload's first process gets `SIGKILL`; a process it moved out of its session lives on until that uid is next taken |
 | rlimits alone | its process group is killed; a process that left the session survives | the payload's first process gets `SIGKILL`; nothing else does |
 
@@ -813,11 +813,12 @@ comes.
 `Sandbox::run_with(&job, Hooks { stop, results })` is `run` with two hooks, both optional
 (`run(&job)` is `run_with(&job, Hooks::default())`):
 
-- **`stop`**, a `&dyn Fn() -> bool`, is asked on the thread that called `run_with`: every 5 ms with
-  the keeper (with the clocks), and at most every 10 ms without it (the pidfd wait is cut short).
-  Once it says true, the payload is killed as at a limit (`cgroup.kill`; without the keeper its
-  process group, before the payload is reaped, so the pid cannot have been reused) and the run
-  ends `Ending::Stopped`. The pipeline uses it for a cancel and for Submit's first failure.
+- **`stop`**, a `&dyn Fn() -> bool`, is asked on the thread that called `run_with`: with the
+  keeper, as the run is released and then every 5 ms (with the clocks), and at most every 10 ms
+  without it (the pidfd wait is cut short). Once it says true, even before the payload has
+  started, the payload is killed as at a limit (`cgroup.kill`; without the keeper its process
+  group, before the payload is reaped, so the pid cannot have been reused) and the run ends
+  `Ending::Stopped`. The pipeline uses it for a cancel and for Submit's first failure.
 - **`results`**, an `mpsc::Sender<Vec<u8>>`, gets fd 3's bytes as the reader takes them, in
   order: exactly what `Outcome::results` keeps, nothing past `Limits::output`. The sender is
   dropped when that reader ends, shortly after the run, which ends the receiver's loop.
