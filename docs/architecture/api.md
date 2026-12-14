@@ -117,6 +117,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
   ([what runs may take of it](core.md#limits)), the scheduler's `load` and the sandbox.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
+- `GET /api/stats`: the numbers of the [stats](core.md#stats): `solved` and `total` loaded
+  problems, `by_difficulty` (`easy`, `medium`, `hard`, each `{solved, total}`), `weeks` (always 12,
+  oldest first, this one last, each `{start, new, reviewed}` with `start` the local Monday as
+  `YYYY-MM-DD`) and `topics` (ranked first, weakest first, then the unranked by name: `name`,
+  `total`, `solved`, `right_first_time`, `usual_time_seconds` as the median or `null`, `ranked`).
+  A problem that left its pack counts only in the weeks, and an empty history answers zeros.
 - `GET /api/problems/{slug}/solve-times`: how long each accepted Submit of the problem took,
   oldest first: `times` is a list of `{submission, seconds, created_at}` and `best` is the smallest
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an

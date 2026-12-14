@@ -116,6 +116,9 @@ pub enum Command {
     Case(Case),
     /// See what is solved, attempted and not started.
     Progress,
+    /// See your progress by week and by topic: solved, new, reviewed, right first time and usual
+    /// time.
+    Stats,
     /// List the problem sets, the packs' and yours, with your progress.
     Sets,
     /// Read a set, or make and change your own.

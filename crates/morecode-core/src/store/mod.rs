@@ -5,6 +5,7 @@
 //! | Tables | Functions |
 //! |---|---|
 //! | `submissions`, `submission_cases` | [`Store::insert_submission`], [`Store::submission`], [`Store::submissions`], [`Store::submission_cases`], [`Store::solve_times`] |
+//! | `problems`, `submissions` (for the stats) | [`Store::stats_input`] |
 //! | `progress` | [`Store::progress`], [`Store::all_progress`], [`Store::save_progress`], [`Store::set_starred`], [`Store::starred`] |
 //! | `submissions`, `submission_cases` and `progress` together | [`Store::record_submission`] |
 //! | `drafts` | [`Store::draft`], [`Store::save_draft`], [`Store::delete_draft`] |
@@ -91,6 +92,7 @@ mod reviews;
 mod search;
 mod sets;
 mod settings;
+mod stats;
 mod submissions;
 mod wiki;
 
@@ -108,6 +110,7 @@ pub use reviews::{
 };
 pub use search::{ProblemSummary, SearchQuery, Sort};
 pub use sets::{SetChange, StoredSet};
+pub use stats::{StatsInput, StatsProblem, StatsSubmission};
 pub use submissions::{
     CaseResult, MAX_SOLVE_TIME_SECONDS, Mode, NewSubmission, SolveTime, Submission,
 };

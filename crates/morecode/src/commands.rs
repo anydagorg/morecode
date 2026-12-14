@@ -158,6 +158,10 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let progress = client.get(&path(&["progress"]), &[])?;
             session.show(&progress, render::progress);
         }
+        Command::Stats => {
+            let stats = client.get(&path(&["stats"]), &[])?;
+            session.show(&stats, render::stats);
+        }
         Command::Sets => {
             let found = client.get(&path(&["sets"]), &[])?;
             session.show(&found, render::sets);

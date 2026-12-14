@@ -604,6 +604,65 @@ fn submit_solution_takes_a_solve_time_and_get_solve_times_reads_it() {
 }
 
 #[test]
+fn stats_are_the_same_numbers_from_the_route_the_command_and_the_tool() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let command = || -> Value {
+        let output = Command::new(env!("CARGO_BIN_EXE_morecode"))
+            .env("MORECODE_HOME", home.path())
+            .env(
+                "MORECODE_PACKS",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+            )
+            .args(["stats", "--json"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let route = || {
+        morecode::client::Client::find(home.path())
+            .unwrap()
+            .get("/api/stats", &[])
+            .unwrap()
+    };
+
+    let empty_tool = mcp.ok("get_stats", json!({}));
+    assert_eq!(empty_tool["solved"], 0);
+    assert_eq!(empty_tool["total"], 18);
+    assert_eq!(empty_tool["weeks"].as_array().unwrap().len(), 12);
+    assert_eq!(empty_tool, route());
+    assert_eq!(empty_tool, command());
+
+    let judged = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 90}),
+    );
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    let tool = mcp.ok("get_stats", json!({}));
+    assert_eq!(tool["solved"], 1);
+    assert_eq!(tool["weeks"].as_array().unwrap().last().unwrap()["new"], 1);
+    let arrays = tool["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|topic| topic["name"] == "Arrays & Hashing")
+        .unwrap();
+    assert_eq!(arrays["usual_time_seconds"], 90.0);
+    assert_eq!(tool, route());
+    assert_eq!(tool, command());
+    mcp.close();
+}
+
+#[test]
 fn drafts_stars_settings_the_machine_and_packs() {
     if !has_runtime() {
         return;

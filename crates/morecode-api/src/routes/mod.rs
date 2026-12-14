@@ -68,6 +68,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(cases::list, cases::add))
         .routes(routes!(cases::delete))
         .routes(routes!(progress::overview))
+        .routes(routes!(progress::stats))
         .routes(routes!(progress::star, progress::unstar))
         .routes(routes!(sets::list, sets::create))
         .routes(routes!(sets::get_one, sets::update, sets::delete))
