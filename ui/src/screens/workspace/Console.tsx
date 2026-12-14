@@ -10,6 +10,7 @@ import { Comparison, Explanation, HintButton, isCompared, isCostly } from "./Com
 import { customCases } from "./customCases";
 import { formatMemory, VERDICTS, verdictClass } from "./format";
 import { busy, type CaseReport, type Finished, type RunSession, type RunState } from "./runs";
+import type { SetProgress } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
@@ -224,18 +225,51 @@ function Cases({ problem, run }: { problem: Problem; run: RunState }) {
   );
 }
 
+/** After an accepted Submit in a set: its progress and the next problem that is not solved. */
+function AcceptedSet({
+  run,
+  progress,
+  onNavigate,
+}: {
+  run: RunState;
+  progress: SetProgress | null | undefined;
+  onNavigate: ((slug: string) => void) | undefined;
+}) {
+  if (run.kind !== "submit" || run.finished?.verdict !== "accepted" || !progress) return null;
+  return (
+    <div className="mc-run-set">
+      <span>
+        {progress.title} · {progress.solved} of {progress.total} solved
+      </span>
+      {progress.next && (
+        <button
+          type="button"
+          className="mc-button"
+          onClick={() => onNavigate?.(progress.next?.slug ?? "")}
+        >
+          Next: {progress.next.title}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function Result({
   problem,
   session,
   run,
   onRetry,
   onHint,
+  setProgress,
+  onNavigate,
 }: {
   problem: Problem;
   session: RunSession;
   run: RunState | null;
   onRetry: () => void;
   onHint: () => void;
+  setProgress?: SetProgress | null;
+  onNavigate?: (slug: string) => void;
 }) {
   if (!run) {
     return <p className="mc-ws-empty">Run tries the examples and your test cases.</p>;
@@ -254,6 +288,7 @@ function Result({
         )}
       </div>
       <SolveTime run={run} />
+      <AcceptedSet run={run} progress={setProgress} onNavigate={onNavigate} />
       {isCompared(run.finished) && (
         <>
           <Explanation of={run.finished} />
@@ -291,6 +326,8 @@ export function Console({
   onView,
   onRetry,
   onHint,
+  setProgress,
+  onNavigate,
 }: {
   problem: Problem;
   session: RunSession;
@@ -300,6 +337,8 @@ export function Console({
   onRetry: () => void;
   /** Shows the problem's first hint. */
   onHint: () => void;
+  setProgress?: SetProgress | null;
+  onNavigate?: (slug: string) => void;
 }) {
   const api = useApi();
   const store = customCases(api, problem.slug);
@@ -347,7 +386,15 @@ export function Console({
       </div>
       {/* Kept mounted, so that the case picked and a half-typed case are still there. */}
       <div className="mc-console-body" hidden={view !== "result"}>
-        <Result problem={problem} session={session} run={run} onRetry={onRetry} onHint={onHint} />
+        <Result
+          problem={problem}
+          session={session}
+          run={run}
+          onRetry={onRetry}
+          onHint={onHint}
+          setProgress={setProgress}
+          onNavigate={onNavigate}
+        />
       </div>
       <div className="mc-console-body" hidden={view !== "cases"}>
         <CasesEditor problem={problem} />

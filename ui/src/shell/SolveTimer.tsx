@@ -5,9 +5,11 @@ import { SolveTimer, type TimerScreenAddress } from "../solveTimer";
 const SolveTimerContext = createContext<SolveTimer | null>(null);
 
 /** The hash route as the timer's state machine names it. The wiki panel is not one of these. */
-export function screenOf(pathname: string): TimerScreenAddress {
+export function screenOf(pathname: string, search = ""): TimerScreenAddress {
   const problem = /^\/(?:problems|workspace)\/([^/]+)\/?$/.exec(pathname);
-  if (problem?.[1]) return { kind: "problem", slug: decodeURIComponent(problem[1]) };
+  if (problem?.[1]) {
+    return { kind: "problem", slug: decodeURIComponent(problem[1]), search };
+  }
   if (pathname === "/wiki" || pathname.startsWith("/wiki/")) return { kind: "wiki" };
   return { kind: "other" };
 }
@@ -19,11 +21,11 @@ export function screenOf(pathname: string): TimerScreenAddress {
  */
 export function SolveTimerProvider({ children }: { children: ReactNode }) {
   const [timer] = useState(() => new SolveTimer());
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
 
   useEffect(() => {
-    timer.visit(screenOf(pathname));
-  }, [timer, pathname]);
+    timer.visit(screenOf(pathname, search));
+  }, [timer, pathname, search]);
 
   useEffect(() => {
     const interval = window.setInterval(() => timer.tick(), 250);
