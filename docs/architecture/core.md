@@ -162,7 +162,12 @@ copy the backup to `morecode.db`; start MoreCode. The index is rebuilt from the 
 
 Every timestamp the store writes comes from a `Clock`. `SystemClock` is the real one; tests pass a
 `ManualClock` and move it (`advance`, `advance_days`), which is how the daily backup is tested.
-Backup dates are UTC.
+Backup dates are UTC. `Date` is a calendar date without a time zone.
+
+The user's calendar day is `Store::local_date(ms)`: SQLite's
+`date(ms / 1000, 'unixepoch', 'localtime')`, behind that one function. It is the day where the user
+is now, and of a past moment the day it was there then, summer time included. The stats weeks use it
+(#330), and the review dates use the same function (#328).
 
 ### Testing against the store
 
@@ -201,6 +206,36 @@ running rather than a solve.
 `progress::solve_times` reads a problem's times **oldest first**: each with its submission id, its
 seconds and when it was recorded, and `best`, the smallest time (the earliest of a tie). A
 submission recorded without a time adds none.
+
+### Stats
+
+Module `morecode_core::progress::stats`: the numbers of `GET /api/stats`. `Store::stats_input` reads
+the indexed problems (slug, difficulty and main topic only), the submissions (id, slug, mode,
+verdict, day and solve time only: never code or cases) and the local day of the store's clock;
+`progress::count_stats` is a **pure function** over those plain rows. The SQL is in the store, and
+one test holds that the rows are counted without reading code or cases, and one times 152 solved
+problems with 10,000 submissions.
+
+- **Solved**: loaded problems with an accepted Submit, overall and for each difficulty (the same as
+  `GET /api/progress`). A problem that left its pack has no difficulty or topic now: it counts in
+  the weeks, not in the totals or the topics.
+- **New**: the first accepted Submit of a problem, on the local day it happened. **Reviewed**:
+  another accepted Submit on a **later** local day, at most one for each problem and day; a second
+  accepted Submit on the day of the first solve is nothing.
+- **Right first time**: the problem's first Submit ever (by id), skipping a Submit MoreCode failed to
+  judge (`internal_error`). Runs never count against it.
+- **Usual time**: the median of the timed accepted Submits (`solve_time_seconds`), halfway between
+  the two in the middle for an even count; `None` when none was timed.
+- **Weeks**: always the last 12 weeks, this one included, oldest first, each starting on a Monday
+  (the local day of the clock's now picks this week). Each has its starting day, `new` and
+  `reviewed`, weeks without a solve too.
+- **Topics**: each main topic (`topics[0]`, as on the Roadmap) with at least one loaded problem,
+  with its total, solved, right-first-time count among the solved and usual time. Ranked once three
+  of its problems are solved: ranked topics come first, **weakest first** (smallest share right
+  first time, then the longer usual time, a topic with no time after those with one, then the
+  name); the unranked follow by name. The topics' solved add up to the solved loaded problems that
+  have a topic.
+- An empty history answers zeros and no topic is ranked.
 
 ### One change, one statement
 
@@ -247,6 +282,7 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `solve-times` | `solve_times` |
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
+| `stats` | `stats` (`count_stats` over `Store::stats_input`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 
 ## Resources and the scheduler

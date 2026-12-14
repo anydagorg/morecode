@@ -1,5 +1,11 @@
 import { closeBrackets, closeBracketsKeymap } from "@codemirror/autocomplete";
-import { defaultKeymap, history, historyKeymap, indentWithTab } from "@codemirror/commands";
+import {
+  defaultKeymap,
+  history,
+  historyKeymap,
+  indentWithTab,
+  isolateHistory,
+} from "@codemirror/commands";
 import { python } from "@codemirror/lang-python";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { type Diagnostic, forceLinting, linter, lintGutter, lintKeymap } from "@codemirror/lint";
@@ -50,6 +56,8 @@ export interface EditorHandle {
   readonly replace: (code: string, silently?: boolean) => void;
   /** Lints again now, e.g. after a lint that got no answer. */
   readonly lint: () => void;
+  /** Puts the focus in the editor, for Ctrl+Z and typing. */
+  readonly focus: () => void;
 }
 
 function replaceCode(view: EditorView, code: string, silently: boolean): void {
@@ -75,7 +83,7 @@ function replaceCode(view: EditorView, code: string, silently: boolean): void {
   view.dispatch({
     changes,
     selection: { anchor: Math.min(target.from + head - line.from, target.to) },
-    annotations: silent.of(silently),
+    annotations: [silent.of(silently), isolateHistory.of("full")],
     userEvent: "input.replace",
     scrollIntoView: true,
   });
@@ -237,6 +245,7 @@ export function CodeEditor({
         view.current.dispatch({ effects: relint.of(null) });
         forceLinting(view.current);
       },
+      focus: () => view.current?.focus(),
     }),
     [],
   );

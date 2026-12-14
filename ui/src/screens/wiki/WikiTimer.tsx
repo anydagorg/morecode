@@ -1,8 +1,10 @@
 import { Clock } from "lucide-react";
 import { useSyncExternalStore } from "react";
 import { useNavigate } from "react-router";
+import { useApi } from "../../api/context";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { formatTime, shownSeconds } from "../../solveTimer";
+import { lastOpened } from "../problems/lastOpened";
 import { problemPath } from "../problems/ProblemTable";
 
 /**
@@ -10,6 +12,7 @@ import { problemPath } from "../problems/ProblemTable";
  * to the problem it holds. Coming back leaves it paused, ready to resume.
  */
 export function WikiTimerBar() {
+  const api = useApi();
   const timer = useSolveTimer();
   const state = useSyncExternalStore(timer.subscribe, timer.snapshot);
   const navigate = useNavigate();
@@ -19,7 +22,15 @@ export function WikiTimerBar() {
     <div className="mc-wiki-timer" role="status">
       <Clock aria-hidden="true" />
       <span>Timer paused at {formatTime(shownSeconds(state))}.</span>
-      <button type="button" className="mc-button" onClick={() => void navigate(problemPath(slug))}>
+      <button
+        type="button"
+        className="mc-button"
+        // The address it was left at, its set included, as the Problems tab has it.
+        onClick={() => {
+          const last = lastOpened(api);
+          void navigate(last?.slug === slug ? last : problemPath(slug));
+        }}
+      >
         Back to {state.title ?? slug}
       </button>
     </div>

@@ -152,6 +152,60 @@ test("from the list with a set and filters, Problems leads back to it at the sam
   expect(table().scrollTop).toBe(36);
 });
 
+/** The row of a problem's set, once it has been read: "2 of 3". */
+async function inSet(position: string) {
+  await waitFor(() =>
+    expect(document.querySelector(".mc-ws-set-count")?.textContent).toBe(position),
+  );
+}
+const arrow = (which: "Next" | "Previous") =>
+  screen.getByRole("button", { name: new RegExp(`^${which}: `) });
+
+test("a problem reached by a set's arrows is led back to with its set, arrows and all", async () => {
+  const { router, go } = open("/problems/two-sum?set=blind-75");
+  await onProblem("Two Sum");
+  await inSet("1 of 3");
+  await click(arrow("Next"));
+  await onProblem("Merge k Sorted Lists");
+  await inSet("2 of 3");
+  await go("/roadmap");
+  expect(problemsTab().getAttribute("title")).toBe("Back to Merge k Sorted Lists");
+  await toProblems();
+  await onProblem("Merge k Sorted Lists");
+  await inSet("2 of 3");
+  expect(at(router)).toBe("/problems/merge-k-sorted-lists?set=blind-75");
+  await click(arrow("Next"));
+  await onProblem();
+  expect(at(router)).toBe(`${PROBLEM}?set=blind-75`);
+});
+
+test("an arrow starts the next problem afresh, and resets the timer", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  open("/problems/two-sum?set=blind-75");
+  await onProblem("Two Sum");
+  await inSet("1 of 3");
+  const starts = async (title: string) => {
+    await onProblem(title);
+    expect(tab("Question").getAttribute("aria-selected")).toBe("true");
+    expect(view().state.selection.main.head).toBe(0);
+    expect(screen.getByRole("timer").textContent).toBe("00:00");
+    expect(screen.getByRole("button", { name: "Start the timer" })).toBeTruthy();
+  };
+  const leave = async (which: "Next" | "Previous") => {
+    await act(async () => view().dispatch({ selection: { anchor: 10 } }));
+    await click(tab("Hints"));
+    await click(screen.getByRole("button", { name: "Start the timer" }));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+    await click(arrow(which));
+  };
+  await leave("Next");
+  await starts("Merge k Sorted Lists");
+  await inSet("2 of 3");
+  // Back the other way is another problem too: nothing was kept of the first.
+  await leave("Previous");
+  await starts("Two Sum");
+});
+
 test("from a problem, Problems leads to the list as it was left, and from the list clears it", async () => {
   const list = "/problems?difficulty=medium";
   const { router, go } = open(list);

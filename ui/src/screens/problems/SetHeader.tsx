@@ -44,7 +44,7 @@ export function SetHeader({
     setError(undefined);
     onDelete().catch((failure: unknown) => {
       const why = failure instanceof Error ? failure.message : String(failure);
-      setError(`Could not delete the list: ${why}`);
+      setError(`Could not delete the problem set: ${why}`);
     });
   };
 
@@ -96,9 +96,9 @@ export function SetHeader({
         )}
         {mode === "deleting" && (
           <>
-            <span>Delete the list “{set.title}”? Its problems keep their progress.</span>
+            <span>Delete the problem set “{set.title}”? Its problems keep their progress.</span>
             <button type="button" className="mc-button mc-set-danger" onClick={confirmDelete}>
-              Delete list
+              Delete set
             </button>
             <button ref={keep} type="button" className="mc-button" onClick={() => setMode("view")}>
               Cancel
@@ -116,7 +116,7 @@ export function SetHeader({
               <button
                 type="button"
                 className="mc-icon-button"
-                aria-label={`Remove ${slug} from the list`}
+                aria-label={`Remove ${slug} from the set`}
                 onClick={() => onRemove(slug)}
               >
                 <X aria-hidden="true" />
