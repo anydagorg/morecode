@@ -17,6 +17,7 @@ import {
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useTextSize } from "../../shell/TextSize";
 import { ZoomControl } from "../../shell/ZoomControl";
+import { completions } from "./autocomplete";
 import { clickAddsCursor, editorKeymap } from "./editorKeys";
 import { editorTheme } from "./editorTheme";
 import { EditorPanel } from "./FindPanel";
@@ -87,12 +88,15 @@ export function CodeEditor({
   initialCode,
   onChange,
   lint,
+  globals = [],
   ref,
 }: {
   initialCode: string;
   onChange: (code: string) => void;
   /** What is wrong with `code`; `doc` is the same text, as the editor holds it. */
   lint: (code: string, doc: Text) => Promise<Diagnostic[]>;
+  /** The node classes the problem gives a solution, for completion. */
+  globals?: readonly string[];
   ref: Ref<EditorHandle>;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -101,6 +105,8 @@ export function CodeEditor({
   const callbacks = useRef({ onChange, lint });
   callbacks.current = { onChange, lint };
   const code = useRef(initialCode);
+  // The problem's node classes; another problem remounts the editor.
+  const initialGlobals = useRef(globals);
   const { code: size } = useTextSize();
   const [cursor, setCursor] = useState<Cursor>({ line: 1, column: 1 });
   const [panel, setPanel] = useState<PanelModel | null>(null);
@@ -138,6 +144,7 @@ export function CodeEditor({
           indentUnit.of(" ".repeat(INDENT)),
           EditorState.tabSize.of(INDENT),
           python(),
+          completions(initialGlobals.current),
           keymap.of([
             ...closeBracketsKeymap,
             // Before the defaults, which they replace.

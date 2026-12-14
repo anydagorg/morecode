@@ -54,6 +54,44 @@ const looks = EditorView.theme({
     boxShadow: "var(--mc-ui-elevation-overlay)",
     fontFamily: "var(--mc-font-sans)",
   },
+  // Completions: a card in the code's font and size, selected row on the accent's soft background.
+  ".cm-tooltip.cm-tooltip-autocomplete": {
+    color: "var(--mc-color-ink)",
+    fontFamily: "var(--mc-font-mono)",
+    fontSize: "var(--ws-code)",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul": {
+    minWidth: "min(16em, calc(100vw - 16px))",
+    maxWidth: "min(40em, calc(100vw - 16px))",
+    maxHeight: "min(17em, 60vh)",
+    padding: "0.25em",
+    fontFamily: "var(--mc-font-mono)",
+    fontSize: "inherit",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li": {
+    padding: "0.2em 0.5em",
+    borderRadius: "var(--mc-metric-radius-small)",
+    lineHeight: "1.5",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li[aria-selected]": {
+    backgroundColor: "var(--mc-color-accentSoft)",
+    color: "var(--mc-color-ink)",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete > ul > li:hover:not([aria-selected])": {
+    backgroundColor: "var(--mc-color-paper100)",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete .cm-completionMatchedText": {
+    color: "var(--mc-color-accent)",
+    fontWeight: "600",
+    textDecoration: "none",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete .cm-completionDetail": {
+    color: "var(--mc-color-slate)",
+  },
+  ".cm-tooltip.cm-tooltip-autocomplete .cm-completionListIncompleteTop:before, .cm-tooltip.cm-tooltip-autocomplete .cm-completionListIncompleteBottom:after":
+    {
+      color: "var(--mc-color-slate)",
+    },
   ".cm-panels": {
     backgroundColor: "var(--mc-color-paper100)",
     color: "var(--mc-color-ink)",
