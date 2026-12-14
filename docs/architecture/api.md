@@ -59,17 +59,18 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 400 | `invalid_body` (not JSON), `invalid_query` |
 | 401 | `unauthorized` |
 | 403 | `cross_origin` |
-| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_set`, `not_in_set`, `unknown_route`, `not_found` |
+| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `not_in_set`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished` |
 | 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `syntax_error` (format of code that does not parse) |
+| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
 A route that takes a slug answers 404 for a problem no pack has, even if the store still holds a
-draft or progress for it. `GET /api/submissions?slug=` is the exception: it lists the history of a
-problem that has left its pack, and is 404 only for a slug with neither.
+draft or progress for it. `GET /api/submissions?slug=` and `GET /api/not-run?slug=` are the
+exception: they list the history of a
+problem that has left its pack, and are 404 only for a slug with neither.
 
 ## Routes
 
@@ -127,6 +128,29 @@ at `/api/openapi.json`. What is worth saying beyond it:
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
+- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming}`, each in order.
+  `today` has at most five, less those done today, and `coming` goes on where it ends: what is due and
+  waits for another day, then every later date. A review has its `problem` as the list gives it, its
+  `state` (`unsolved`, `coming`, `due`, `finished`, `never`), the `day` and how many `days` from
+  today that is (negative when late), the `step` (3, 7, 21, 60 or 150), `by_hand`, `started_at`, and
+  the last solve that counted: `solved_at`, `solve_time_seconds` and why it was a struggle,
+  `struggles`. Days are the user's calendar days.
+- `GET /api/reviews/{slug}`: the same of one problem, solved or not, whatever its state. After an
+  accepted Submit it says when the problem comes back. `PUT` `{date}` sets that
+  [by hand](core.md#a-date-set-by-hand): `3d`, `2027-01-04`, `never` or `auto`. A problem not solved
+  is 422 `not_solved`; another text, or a day that cannot be, 422 `invalid_review_date`.
+- `POST /api/reviews/{slug}/start`: [starts the review](core.md#starting-one) and empties the editor
+  if the problem is due and it was not started before; `started` says whether this request did. Send
+  it each time a problem is opened. Either way the answer has the `review` and the `draft` to show,
+  and `not_run` is the id of the code it kept, if any.
+- `POST /api/reviews/{slug}/opened` `{what}` (204): the user opened a `hint`, the `solution` or a
+  `submission`. The last needs which one, as `submission` or `not_run` (an id), since only code from
+  before the review makes it a struggle.
+- `GET /api/not-run` and `GET /api/not-run/{id}`: [code that was never
+  run](core.md#code-that-was-never-run), listed and read as submissions are (`slug`, `limit`; newest
+  first, without code in the list).
+- `PUT /api/drafts/{slug}`: `keep_current: true` first keeps the draft it replaces, if that was never
+  run.
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.

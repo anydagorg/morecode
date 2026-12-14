@@ -5,7 +5,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::ACCEPTED;
+use super::{ACCEPTED, INTERNAL_ERROR};
 use crate::store::{
     Date, Difficulty, Mode, Result, StatsInput, StatsProblem, StatsSubmission, Store,
 };
@@ -15,10 +15,6 @@ pub const WEEKS: usize = 12;
 
 /// How many solved problems a topic needs before it is ranked.
 pub const RANKED_AFTER: usize = 3;
-
-/// A verdict MoreCode itself produced when it failed to judge a submission. It is skipped when
-/// looking for the first Submit of a problem.
-const INTERNAL_ERROR: &str = "internal_error";
 
 const MS_PER_DAY: i64 = 86_400_000;
 

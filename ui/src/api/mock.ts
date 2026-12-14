@@ -3,6 +3,7 @@
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
 import type { Fetch, Schemas } from "./client";
+import { type MockReview, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
 
 export type MockHandler = (
@@ -829,6 +830,16 @@ export function createMockApi() {
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
     submissions: SEED_HISTORY ? solvedSubmissions() : [],
+    /** When each solved problem comes back, by slug. */
+    reviews: new Map<string, MockReview>([["two-sum", mockReview(3)]]),
+    /** Code that was kept and never run, newest first. */
+    notRun: [] as Schemas["NotRunDetail"][],
+  };
+  let minutes = 0;
+  /** Every moment is a minute after the one before, on the mock's today. */
+  const now = () => {
+    minutes += 1;
+    return TODAY + (9 * 60 + minutes) * 60_000;
   };
   /** The events of each run, by its id. */
   const runs = new Map<number, Schemas["RunEvent"][]>();
@@ -873,8 +884,10 @@ export function createMockApi() {
     const link = `[${first.title}](wiki:${first.slug})`;
     return { ...base, wiki, statement: `${base.statement}\n\nNew to the pattern? Read ${link}.` };
   };
+  const starterOf = (problem: Schemas["ProblemSummary"]) => detail(problem).starter;
   const draftOf = (problem: Schemas["ProblemSummary"]): Schemas["Draft"] =>
-    data.drafts.get(problem.slug) ?? { code: detail(problem).starter, saved_at: null };
+    data.drafts.get(problem.slug) ?? { code: starterOf(problem), saved_at: null };
+  const reviews = mockReviews(data, starterOf, now);
   let saves = 0;
   const star =
     (starred: boolean): MockHandler =>
@@ -946,7 +959,7 @@ export function createMockApi() {
         error: syntax ? `SyntaxError on line ${syntax.line}: ${syntax.message}` : null,
         solve_time_seconds:
           mode === "submit" && verdict === "accepted" ? (elapsed_seconds ?? null) : null,
-        created_at: Date.UTC(2026, 11, 1, 9, submission),
+        created_at: now(),
         cases: cases.map(({ stdout: _, ...one }, index) => ({
           ...one,
           index,
@@ -954,6 +967,8 @@ export function createMockApi() {
           time_ns: time(index),
         })),
       });
+      if (mode === "submit" && verdict === "accepted")
+        reviews.solved(slug, elapsed_seconds ?? null);
       runs.set(id, [
         { event: "queued", position: 0 },
         { event: "started", total: wanted.length },
@@ -1004,6 +1019,7 @@ export function createMockApi() {
       },
     ],
     ...setRoutes(data),
+    ...reviews.routes,
     ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
     [
       "GET /api/roadmaps/{id}",
@@ -1017,7 +1033,8 @@ export function createMockApi() {
     [
       "PUT /api/drafts/{slug}",
       forProblem(async (problem, request) => {
-        const { code } = (await request.json()) as Schemas["Code"];
+        const { code, keep_current } = (await request.json()) as Schemas["NewDraft"];
+        if (keep_current && data.drafts.get(problem.slug)?.code !== code) reviews.keep(problem);
         saves += 1;
         data.drafts.set(problem.slug, { code, saved_at: saves });
         return json(draftOf(problem));

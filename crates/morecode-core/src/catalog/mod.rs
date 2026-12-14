@@ -470,6 +470,14 @@ impl Catalog {
         Ok(store.search_problems(query, within.as_deref())?)
     }
 
+    /// The problem `slug` as the list gives it; `None` when no pack has it.
+    pub fn summary(&self, store: &Store, slug: &str) -> Result<Option<ProblemSummary>, StoreError> {
+        let within = [slug.to_owned()];
+        Ok(store
+            .search_problems(&SearchQuery::default(), Some(&within))?
+            .pop())
+    }
+
     /// The wiki pages whose topic and title pass `text`, by the rules of [`SearchQuery::text`]:
     /// those about no topic, then topic by topic in the roadmaps' order, each topic's overview
     /// first.

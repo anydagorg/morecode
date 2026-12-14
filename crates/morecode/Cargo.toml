@@ -23,6 +23,8 @@ ureq = { version = "3.6", default-features = false }
 
 [dev-dependencies]
 assert_cmd = "2.2"
+# To write what a user did some days ago into a data directory.
+morecode-core.workspace = true
 proptest.workspace = true
 tempfile.workspace = true
 

@@ -814,6 +814,7 @@ dependencies = [
  "assert_cmd",
  "clap",
  "morecode-api",
+ "morecode-core",
  "morecode-judge",
  "proptest",
  "rmcp",
