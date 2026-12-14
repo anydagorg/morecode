@@ -19,6 +19,8 @@ import { useTextSize } from "../../shell/TextSize";
 import { ZoomControl } from "../../shell/ZoomControl";
 import { clickAddsCursor, editorKeymap } from "./editorKeys";
 import { editorTheme } from "./editorTheme";
+import { EditorPanel } from "./FindPanel";
+import { find, findKeymap, type PanelModel } from "./find";
 
 /** The spaces of one level of indentation. */
 const INDENT = 4;
@@ -101,6 +103,7 @@ export function CodeEditor({
   const code = useRef(initialCode);
   const { code: size } = useTextSize();
   const [cursor, setCursor] = useState<Cursor>({ line: 1, column: 1 });
+  const [panel, setPanel] = useState<PanelModel | null>(null);
 
   // Before the effect that builds the editor, which measures its text. The line at the top of the
   // view stays there.
@@ -138,6 +141,7 @@ export function CodeEditor({
           keymap.of([
             ...closeBracketsKeymap,
             // Before the defaults, which they replace.
+            ...findKeymap,
             ...editorKeymap,
             ...defaultKeymap,
             ...historyKeymap,
@@ -145,6 +149,7 @@ export function CodeEditor({
             // Escape, then Tab, leaves the editor.
             indentWithTab,
           ]),
+          find(setPanel),
           lintGutter(),
           linter(({ state }) => callbacks.current.lint(state.doc.toString(), state.doc), {
             delay: LINT_DELAY,
@@ -172,6 +177,7 @@ export function CodeEditor({
     return () => {
       editor.destroy();
       view.current = null;
+      setPanel(null);
     };
   }, []);
 
@@ -194,6 +200,7 @@ export function CodeEditor({
   return (
     <div className="mc-ws-code" data-zoom="code">
       <div className="mc-ws-editor" ref={host} />
+      {panel && view.current && <EditorPanel view={view.current} model={panel} />}
       <div className="mc-ws-status">
         <span>
           Line {cursor.line}, column {cursor.column}

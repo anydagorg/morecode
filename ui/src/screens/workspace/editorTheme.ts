@@ -9,6 +9,13 @@ import { tags } from "@lezer/highlight";
  */
 export const SELECTION_ACCENT = 28;
 
+/** How much of the warning colour a match has, and the match that is selected; the rest is the card. */
+export const MATCH_WARNING = 18;
+export const CURRENT_MATCH_WARNING = 35;
+
+const tint = (share: number) =>
+  `color-mix(in srgb, var(--mc-color-warning) ${share}%, var(--mc-color-card))`;
+
 const selection = `color-mix(in srgb, var(--mc-color-accent) ${SELECTION_ACCENT}%, var(--mc-color-card))`;
 
 const looks = EditorView.theme({
@@ -51,6 +58,23 @@ const looks = EditorView.theme({
     backgroundColor: "var(--mc-color-paper100)",
     color: "var(--mc-color-ink)",
   },
+  // Find and go to line: a card in the corner, and the code's own background around it.
+  ".cm-panels.cm-panels-top": {
+    borderBottom: "none",
+    backgroundColor: "var(--mc-color-card)",
+  },
+  ".cm-searchMatch": {
+    borderRadius: "3px",
+    outline: "1px solid color-mix(in srgb, var(--mc-color-warning) 50%, transparent)",
+    backgroundColor: tint(MATCH_WARNING),
+  },
+  ".cm-searchMatch.cm-searchMatch-selected": {
+    outline: "1px solid var(--mc-color-warning)",
+    backgroundColor: tint(CURRENT_MATCH_WARNING),
+  },
+  // On this much colour only the ink can be read.
+  ".cm-searchMatch-selected, .cm-searchMatch-selected span": { color: "var(--mc-color-ink)" },
+  ".cm-line.mc-goto-line, &.cm-focused .cm-line.mc-goto-line": { backgroundColor: selection },
   // Over the editor's own colours for the list, with and without the focus.
   ".cm-panel.cm-panel-lint ul [aria-selected], .cm-panel.cm-panel-lint ul:focus [aria-selected]": {
     backgroundColor: "var(--mc-color-accentSoft)",
