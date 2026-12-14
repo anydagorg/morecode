@@ -47,6 +47,11 @@ const SCREENS = [
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
   ["the roadmap", "/roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
   [
+    "the progress",
+    "/progress",
+    (page) => page.getByText("Nothing solved yet. Your progress will show here.").waitFor(),
+  ],
+  [
     "the wiki, with every topic open",
     "/wiki",
     async (page) => {
