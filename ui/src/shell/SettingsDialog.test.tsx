@@ -92,7 +92,8 @@ test("opening it, changing the theme and the size, and closing it leave the scre
   await openSettings();
   await click(inDialog().getByRole("radio", { name: /^Paper dark/ }));
   await click(inDialog().getByRole("button", { name: "125%" }));
-  await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+  // A second more than is asserted below: what is shown is up to a tick behind the clock.
+  await act(async () => void (await vi.advanceTimersByTimeAsync(6_000)));
   // The theme and the size show behind the dialog at once.
   expect(document.documentElement.dataset.theme).toBe("paper-dark");
   expect(document.documentElement.style.getPropertyValue("--mc-text-scale")).toBe("1.25");
