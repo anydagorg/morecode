@@ -15,6 +15,7 @@ const DRAFT = "class Solution:\n    def longestSubstring(self, s: str) -> int:\n
 afterEach(() => {
   Reflect.deleteProperty(Element.prototype, "scrollIntoView");
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.useRealTimers();
 });
 
@@ -101,7 +102,11 @@ test("puts an old submission's code in the editor and the saved draft, also afte
   const mock = createMockApi();
   const old = "class Solution:\n    def longestSubstring(self, s: str) -> int:\n        return 2\n";
   mock.data.drafts.set(SLUG, { code: DRAFT, saved_at: 1 });
-  mock.data.submissions.unshift(submission(5, { code: old, verdict: "wrong_answer" }));
+  // Of another year, so that no day of the year makes it today.
+  const year = new Date().getFullYear() - 1;
+  mock.data.submissions.unshift(
+    submission(5, { code: old, verdict: "wrong_answer", created_at: at(11, 7, year) }),
+  );
   await open(mock);
   expect(code()).toBe(DRAFT);
 
@@ -111,8 +116,12 @@ test("puts an old submission's code in the editor and the saved draft, also afte
   await put();
   expect(code()).toBe(old);
   await waitFor(() => expect(saved(mock)).toBe(old));
-  expect(bar()?.textContent).toContain("Your code from 7 December is back.");
+  const sentence = `Your code from 7 December ${year} is back.`;
+  expect(bar()?.textContent).toContain(sentence);
   expect(bar()?.getAttribute("role")).toBe("status");
+  // The keyboard lands on Undo, which reads the sentence out too.
+  const undo = screen.getByRole("button", { name: "Undo", description: sentence });
+  expect(document.activeElement).toBe(undo);
 
   cleanup();
   localStorage.clear();
@@ -138,6 +147,18 @@ test.each([
   await put();
   expect(code()).toBe(old);
   await waitFor(() => expect(saved(mock)).toBe(old));
+});
+
+test("puts back code with Windows line endings as the editor writes it", async () => {
+  const mock = createMockApi();
+  mock.data.drafts.set(SLUG, { code: "a = 1\nb = 9\nc = 3\n", saved_at: 1 });
+  mock.data.submissions.unshift(submission(5, { code: "a = 1\r\nb = 2\r\nc = 3\r\n" }));
+  await open(mock);
+  await openSubmission(5, "Submit");
+  expect(panel().querySelectorAll("ins")).toHaveLength(1);
+  await put();
+  expect(code()).toBe("a = 1\nb = 2\nc = 3\n");
+  expect(panel().textContent).toContain("It is the same as your draft.");
 });
 
 test("shows what goes in red and what comes back in green, and turns the button off when they match", async () => {
@@ -273,7 +294,9 @@ test("restoring changes neither the history, nor the status, nor the timer", asy
   const status = mock.data.problems.find((one) => one.slug === SLUG)?.status;
   await click(screen.getByRole("button", { name: "Start the timer" }));
   expect(screen.getByRole("button", { name: "Pause the timer" })).toBeTruthy();
-  const timer = screen.getByRole("timer", { name: "Solve timer" }).textContent;
+  // Two minutes go by: a timer that the restore starts again would not have them.
+  const now = performance.now.bind(performance);
+  vi.spyOn(performance, "now").mockImplementation(() => now() + 120_000);
 
   await openSubmission(5, "Submit");
   await put();
@@ -281,7 +304,9 @@ test("restoring changes neither the history, nor the status, nor the timer", asy
   expect(mock.data.submissions).toHaveLength(1);
   expect(mock.data.problems.find((one) => one.slug === SLUG)?.status).toBe(status);
   expect(screen.getByRole("button", { name: "Pause the timer" })).toBeTruthy();
-  expect(screen.getByRole("timer", { name: "Solve timer" }).textContent).toBe(timer);
+  await waitFor(() =>
+    expect(screen.getByRole("timer", { name: "Solve timer" }).textContent).toMatch(/^02:/),
+  );
   expect(mock.requests.filter((one) => /^POST \/api\/(runs|submissions)$/.test(one))).toEqual([]);
 });
 

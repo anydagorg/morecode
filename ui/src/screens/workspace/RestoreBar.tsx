@@ -1,5 +1,5 @@
 import { CircleCheck, Undo2, X } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { formatRestored } from "./format";
 import "./RestoreBar.css";
 
@@ -30,6 +30,7 @@ export function RestoreBar({
 }) {
   const bar = useRef<HTMLDivElement>(null);
   const undo = useRef<HTMLButtonElement>(null);
+  const textId = useId();
 
   useEffect(() => {
     // The button that restored the code is off now, so the keyboard lands on Undo.
@@ -43,8 +44,17 @@ export function RestoreBar({
   return (
     <div className="mc-restore" role="status" ref={bar}>
       <CircleCheck className="lucide" aria-hidden="true" />
-      <span className="mc-restore-text">Your code from {formatRestored(from)} is back.</span>
-      <button type="button" className="mc-button mc-restore-undo" ref={undo} onClick={onUndo}>
+      <span className="mc-restore-text" id={textId}>
+        Your code from {formatRestored(from)} is back.
+      </span>
+      {/* Described by the sentence: a region that appears with its text in it may not be read out. */}
+      <button
+        type="button"
+        className="mc-button mc-restore-undo"
+        aria-describedby={textId}
+        ref={undo}
+        onClick={onUndo}
+      >
         <Undo2 aria-hidden="true" />
         Undo
       </button>

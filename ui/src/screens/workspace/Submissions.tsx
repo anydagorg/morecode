@@ -80,8 +80,12 @@ function Detail({
   const saver = draftSaver(api, problem.slug);
   const draft = useSyncExternalStore(saver.subscribe, saver.code);
   const load = useCallback(
-    async (signal: AbortSignal) =>
-      unwrap(await api.client.GET("/api/submissions/{id}", { params: { path: { id } }, signal })),
+    async (signal: AbortSignal) => {
+      const options = { params: { path: { id } }, signal };
+      const one = unwrap(await api.client.GET("/api/submissions/{id}", options));
+      // The editor has \n only; code sent by the command line or an agent may have \r\n.
+      return { ...one, code: one.code.replace(/\r\n?/g, "\n") };
+    },
     [api, id],
   );
   const result = useLoad(load);
