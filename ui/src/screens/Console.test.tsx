@@ -185,10 +185,11 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
 
   await click(within(panel()).getByRole("button", { name: "Open Run 1: Wrong answer" }));
   const diff = await within(panel()).findByRole("figure", {
-    name: "This submission's code against your draft",
+    name: "Your draft against this submission's code",
   });
-  expect(diff.querySelector("del")?.textContent).toContain("return 3");
-  expect(diff.querySelector("ins")?.textContent).toContain("return 7");
+  expect(panel().textContent).toContain("− is in your editor now, + comes back with this code.");
+  expect(diff.querySelector("del")?.textContent).toContain("return 7");
+  expect(diff.querySelector("ins")?.textContent).toContain("return 3");
   expect(within(panel()).getByRole("region", { name: "Case 2" }).textContent).toContain("abba");
   // The diff follows the draft.
   await write(SOLUTION("return 3"));

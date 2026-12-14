@@ -9,6 +9,7 @@ import { problemPath } from "./problems/ProblemTable";
 import { CodePane } from "./workspace/CodePane";
 import { draftSaver } from "./workspace/drafts";
 import { ResizeHandle } from "./workspace/ResizeHandle";
+import type { RestoreRequest } from "./workspace/RestoreBar";
 import { useProblemSetNav } from "./workspace/setNavigation";
 import { ProblemColumn } from "./workspace/WikiPanel";
 import "./problems/problems.css";
@@ -42,6 +43,13 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   );
   /** How often a result asked for a hint, which the problem's side then shows. */
   const [hintAsked, setHintAsked] = useState(0);
+  /** The submission whose code was asked back, for the editor's side. */
+  const [restore, setRestore] = useState<RestoreRequest>();
+  const restoreCode = useCallback(
+    (code: string, createdAt: number) =>
+      setRestore((last) => ({ code, createdAt, at: (last?.at ?? 0) + 1 })),
+    [],
+  );
   const load = useCallback(
     async (signal: AbortSignal) => {
       const saver = draftSaver(api, slug);
@@ -73,7 +81,13 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const { problem, code } = result.data;
   return (
     <div className="mc-ws">
-      <ProblemColumn problem={problem} hintAsked={hintAsked} nav={nav} onNavigate={go} />
+      <ProblemColumn
+        problem={problem}
+        hintAsked={hintAsked}
+        nav={nav}
+        onNavigate={go}
+        onRestore={restoreCode}
+      />
       <ResizeHandle
         pane="left"
         label="Resize the problem"
@@ -85,6 +99,7 @@ function ProblemWorkspace({ slug }: { slug: string }) {
       <CodePane
         problem={problem}
         code={code}
+        restore={restore}
         onHint={() => setHintAsked((n) => n + 1)}
         nav={nav}
         onNavigate={go}

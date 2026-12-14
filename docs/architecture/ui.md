@@ -265,6 +265,17 @@ Nothing is locked: every topic can be opened.
 - **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
   (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
   from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
+- **Restored code** (`RestoreBar.tsx`) is the bar over the editor after **Put this code in the
+  editor** in [the Submissions tab](#the-submissions-tab): "Your code from 7 December is back.",
+  with **Undo** and Close, and announced as a status region. The date is the submission's, as
+  `formatRestored` writes dates: long day and month, with the year when it is another one and the
+  time when it is from today. It stays until closed, Undo is pressed, or the problem is left; below
+  760 px it is brought into view. The code goes into the editor at once, with `EditorHandle.replace`,
+  and becomes the draft, saved like anything typed. Restoring is one step in the editor's history,
+  and so is Undo: Undo puts back exactly the code from before the restore, also when something was
+  typed after it, and closes the bar, and Ctrl+Z brings back what Undo took away. Restoring a second
+  submission while the bar is there replaces it, and its Undo goes back to just before the second.
+  No submission, status or timer changes, and a run under way keeps the code it started with.
 
 ### The panes
 
@@ -447,10 +458,14 @@ how to get a time, and if the route fails the history still shows.
 
 `Submissions.tsx` reads `GET /api/submissions?slug=` each time the tab is shown and when a run ends:
 the newest 100 Runs and Submits, with verdict, cases, CPU time, memory and when, under a
-**Submissions** heading. Opening one (`GET /api/submissions/{id}`) shows a read-only line diff from
-its code to the draft as it is now, its error where no case ran, and its failing cases, which can be
-kept. Under the list, two bars compare the fastest accepted Submit with the reference solution on
-this machine (`ref_ratio`).
+**Submissions** heading. Opening one (`GET /api/submissions/{id}`) shows a read-only line diff of
+what putting its code in the editor will do: red (−) is in the editor now and goes, green (+) comes
+back with the submission's code, and the line says "− is in your editor now, + comes back with this
+code." On the same line as **All submissions**, above that comparison, **Put this code in the
+editor** is there for every Run and Submit, accepted or not; it is off while the code is the same as
+the draft, when "It is the same as your draft." stays. The detail also shows its error where no case
+ran, and its failing cases, which can be kept. Under the list, two bars compare the fastest accepted
+Submit with the reference solution on this machine (`ref_ratio`).
 
 ### The draft is never dropped
 
@@ -469,6 +484,8 @@ this machine (`ref_ratio`).
 - Reset is `DELETE /api/drafts/{slug}`, through the same queue. In the editor it can be undone.
 - Moving to the next or previous problem sends what is waiting before the next problem opens, so an
   edit typed just before Alt+N or Alt+P is there on the way back.
+- Restoring an old submission ([A problem](#a-problem)) and its Undo save through the same saver,
+  so they are written, backed up and retried like typing.
 
 ### The timer
 

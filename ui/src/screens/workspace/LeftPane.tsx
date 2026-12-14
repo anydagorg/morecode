@@ -168,11 +168,13 @@ export function LeftPane({
   hintAsked,
   nav,
   onNavigate,
+  onRestore,
 }: {
   problem: Problem;
   hintAsked: number;
   nav?: ProblemSetNav | null;
   onNavigate?: (slug: string) => void;
+  onRestore: (code: string, createdAt: number) => void;
 }) {
   const [tab, setTab] = useState<Tab>("question");
   const tabs = useRef<HTMLDivElement>(null);
@@ -252,7 +254,9 @@ export function LeftPane({
             <Hints hints={problem.hints} images={problem.images} asked={hintAsked > 0} />
           )}
           {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
-          {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
+          {id === "submissions" && (
+            <Submissions problem={problem} active={tab === id} onRestore={onRestore} />
+          )}
         </div>
       ))}
     </section>
