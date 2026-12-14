@@ -81,14 +81,15 @@ async fn call(
     reply(blocking(work).await)
 }
 
-/// One of the user's sets, as a change to it answers: in its own order, without hidden topics.
-async fn changed_set(
+/// One route's answer, without the topics of the problems in it that are hidden. A set keeps its own
+/// order, so this is for the user's own ones.
+async fn call_hiding(
     work: impl FnOnce(&Client) -> Result<Value, client::Error> + Send + 'static,
 ) -> CallToolResult {
     call(move |client| {
-        let mut set = work(client)?;
-        topics::hide_in_set(&mut set);
-        Ok(set)
+        let mut answer = work(client)?;
+        topics::hide_all(&mut answer);
+        Ok(answer)
     })
     .await
 }
@@ -338,6 +339,26 @@ struct History {
 struct Submission {
     /// The `id` in `list_submissions`, or `finished.submission` of a run.
     id: i64,
+    /// True for an entry that `list_submissions` marks `not_run`: code that was never run.
+    #[serde(default)]
+    not_run: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReviewFilter {
+    /// Only this problem's review, whether it has a date or not.
+    slug: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReviewDate {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// Days from today such as `3d`, a day such as `2027-01-04`, `never`, or `auto` to go back to
+    /// what MoreCode works out.
+    date: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -728,38 +749,95 @@ impl Server {
     #[tool(
         description = "List past Runs and Submits, newest first, with their verdicts and, for \
                        a Submit that passed every case, `ref_ratio`: its CPU time over the \
-                       reference solution's. `get_submission` has the code and cases of one.",
+                       reference solution's. `get_submission` has the code and cases of one. \
+                       Code that was in the editor and never run is listed among them with \
+                       `not_run: true` and no verdict; its `id` goes with `not_run` to \
+                       `get_submission`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_submissions(
         &self,
         Parameters(History { slug, limit }): Parameters<History>,
     ) -> CallToolResult {
-        call(move |client| {
-            let limit = limit.map(|limit| limit.to_string());
-            let mut query: Vec<(&str, &str)> = Vec::new();
-            query.extend(slug.iter().map(|it| ("slug", it.as_str())));
-            query.extend(limit.iter().map(|it| ("limit", it.as_str())));
-            client.get(&path(&["submissions"]), &query)
-        })
-        .await
+        call(move |client| client.history(slug.as_deref(), limit)).await
     }
 
     #[tool(
         description = "Read one past Run or Submit: its code, verdict, `ref_ratio` (the CPU \
                        time of a Submit that passed every case over the reference solution's) and \
-                       cases (`index` from 0). Long values are cut.",
+                       cases (`index` from 0). Long values are cut. With `not_run`, code that \
+                       was never run: it has no verdict and no cases.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_submission(
         &self,
-        Parameters(Submission { id }): Parameters<Submission>,
+        Parameters(Submission { id, not_run }): Parameters<Submission>,
     ) -> CallToolResult {
         call(move |client| {
+            if not_run {
+                return client.get(&path(&["not-run", &id.to_string()]), &[]);
+            }
             let found = client.get(&path(&["submissions", &id.to_string()]), &[])?;
             Ok(shape::submission(found))
         })
         .await
+    }
+
+    #[tool(
+        description = "See when solved problems come back for review: `today`, what to review \
+                       today in order (at most five a day), and `coming`, every other date, \
+                       soonest first. Each has its `problem`, `day`, `days` from today (negative \
+                       when late), `step` (how many days it waits: 3, 7, 21, 60 or 150), \
+                       `solved_at` and `solve_time_seconds` of the last solve, and `struggles`, \
+                       why that one was not clean. With `slug`, one problem's, whose `state` is \
+                       `unsolved`, `coming`, `due`, `finished` or `never`.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_reviews(
+        &self,
+        Parameters(ReviewFilter { slug }): Parameters<ReviewFilter>,
+    ) -> CallToolResult {
+        call_hiding(move |client| match slug {
+            Some(slug) => client.get(&path(&["reviews", &slug]), &[]),
+            None => client.get(&path(&["reviews"]), &[]),
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Set the day a solved problem comes back for review, or that it never does. \
+                       A day holds until the next solve, and `never` until it is changed.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn set_review(
+        &self,
+        Parameters(ReviewDate { slug, date }): Parameters<ReviewDate>,
+    ) -> CallToolResult {
+        call_hiding(move |client| {
+            client.put(&path(&["reviews", &slug]), Some(&json!({"date": date})))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Start the review of a problem that is due: the user's editor goes back to \
+                       the starter code, and code in it that was never run is kept \
+                       (`not_run`, its id for `get_submission`). Once for each review: \
+                       `started` is false, and nothing changes, when the problem is not due or \
+                       its review was started before.",
+        annotations(
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn start_review(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call_hiding(move |client| client.post(&path(&["reviews", &slug, "start"]), &Value::Null))
+            .await
     }
 
     #[tool(
@@ -910,7 +988,7 @@ impl Server {
         call(move |client| {
             let mut set = topics::read_set(client, &read.id, read.show_topics)?;
             if !read.show_topics {
-                topics::hide_in_set(&mut set);
+                topics::hide_all(&mut set);
             }
             Ok(set)
         })
@@ -942,7 +1020,7 @@ impl Server {
                 .map(|it| ("description".to_owned(), it.into())),
         );
         let id = update.id;
-        changed_set(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
+        call_hiding(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
     }
 
     #[tool(
@@ -970,7 +1048,7 @@ impl Server {
         &self,
         Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
     ) -> CallToolResult {
-        changed_set(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
+        call_hiding(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
     }
 
     #[tool(
@@ -981,7 +1059,7 @@ impl Server {
         &self,
         Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
     ) -> CallToolResult {
-        changed_set(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
+        call_hiding(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
     }
 
     #[tool(
@@ -996,7 +1074,7 @@ impl Server {
         &self,
         Parameters(SetMove { id, slug, position }): Parameters<SetMove>,
     ) -> CallToolResult {
-        changed_set(move |client| {
+        call_hiding(move |client| {
             client.patch(
                 &path(&["sets", &id, "problems", &slug]),
                 &json!({"position": position}),
@@ -1077,6 +1155,7 @@ impl Server {
                     `design` methods, which each case calls in sequence; for a round trip, the \
                     class with both methods). A run's cases are counted from 0. Lists of problems \
                     to work through are sets: `list_sets`, `get_set`, and the user's own ones. \
+                    Solved problems come back for review: `list_reviews` says which today. \
                     `pick_problem` picks an unsolved one at random. Never name the topics of a \
                     problem whose `topics_hidden` is true, unless the user asks."
 )]

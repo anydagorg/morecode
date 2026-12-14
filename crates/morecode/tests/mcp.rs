@@ -4,6 +4,8 @@
 //! The server needs the bundled runtime. Without it those tests are skipped with the reason on
 //! stderr; `MORECODE_REQUIRE_SANDBOX` turns the skip into a failure, as in the judge's tests.
 
+mod past;
+
 use std::collections::{BTreeSet, HashMap};
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpStream;
@@ -474,6 +476,61 @@ fn run_history_and_cases_are_one_loop() {
     assert_eq!(
         mcp.refused("submit_solution", json!({"slug": "nope", "code": ""}))["code"],
         "unknown_problem"
+    );
+    mcp.close();
+}
+
+#[test]
+fn an_agent_lists_starts_and_moves_reviews_and_reading_hints_is_no_struggle() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    past::solved(home.path(), &[("two-sum", 3)], "half an idea");
+    let (mut mcp, _) = Mcp::start(&home);
+    let two_sum = json!({"slug": "two-sum"});
+
+    let found = mcp.ok("list_reviews", json!({}));
+    assert_eq!(found["today"][0]["problem"]["slug"], "two-sum", "{found}");
+    assert_eq!(found["coming"], json!([]));
+    assert_eq!(mcp.ok("list_reviews", two_sum.clone())["state"], "due");
+
+    let started = mcp.ok("start_review", two_sum.clone());
+    assert_eq!(
+        (&started["started"], &started["not_run"]),
+        (&json!(true), &json!(1))
+    );
+    assert_eq!(mcp.ok("start_review", two_sum.clone())["started"], false);
+    let listed = mcp.ok("list_submissions", two_sum.clone());
+    assert_eq!(
+        (&listed[0]["id"], &listed[0]["not_run"]),
+        (&json!(1), &json!(true))
+    );
+    let kept = mcp.ok("get_submission", json!({"id": 1, "not_run": true}));
+    assert_eq!(kept["code"], "half an idea");
+    assert_eq!(mcp.ok("get_submission", json!({"id": 1}))["code"], "pass");
+
+    // To coach, an agent reads what the user has not opened.
+    mcp.ok(
+        "get_problem",
+        json!({"slug": "two-sum", "hints": true, "solution": true}),
+    );
+    mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM}),
+    );
+    let after = mcp.ok("list_reviews", two_sum.clone());
+    assert_eq!(
+        (&after["days"], &after["struggles"]),
+        (&json!(7), &json!([]))
+    );
+
+    let set = json!({"slug": "two-sum", "date": "never"});
+    assert_eq!(mcp.ok("set_review", set)["state"], "never");
+    let wrong = json!({"slug": "two-sum", "date": "0d"});
+    assert_eq!(
+        mcp.refused("set_review", wrong)["code"],
+        "invalid_review_date"
     );
     mcp.close();
 }
@@ -970,7 +1027,12 @@ fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
     assert!(slugs(&listed).contains(&picked["slug"].as_str().unwrap()));
     mcp.ok("create_set", json!({"title": "Mine"}));
     let added = mcp.ok("add_to_set", json!({"id": "my-1", "slug": "two-sum"}));
-    for answer in [&listed, &set, &problem, &picked, &added] {
+    // A problem that is not solved has a review too, without a date.
+    let review = mcp.ok("list_reviews", json!({"slug": "two-sum"}));
+    assert_eq!(review["state"], "unsolved");
+    let started = mcp.ok("start_review", json!({"slug": "two-sum"}));
+    assert_eq!(started["started"], false);
+    for answer in [&listed, &set, &problem, &picked, &added, &review, &started] {
         let text = answer.to_string();
         assert!(text.contains("\"topics_hidden\":true"), "{text}");
         for word in [
@@ -1010,5 +1072,11 @@ fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
     assert_eq!(
         mcp.refused("pick_problem", json!({"text": "two-sum"}))["code"],
         "nothing_to_pick"
+    );
+    // Its review is of a solved problem, so it has its topics.
+    let reviews = mcp.ok("list_reviews", json!({}));
+    assert_eq!(
+        reviews["coming"][0]["problem"]["topics"],
+        json!(["Arrays & Hashing"])
     );
 }

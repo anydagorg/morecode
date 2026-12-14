@@ -46,7 +46,11 @@ their answers into text. `--help` on any command lists its arguments.
 | `lint <file>`, `fmt <file> [--write]` | `POST /api/lint`, `POST /api/format` |
 | `run <slug> <file>`, `submit <slug> <file> [--elapsed SECONDS]` | `POST /api/runs`, `POST /api/submissions`, then the events |
 | `cancel <id>` | `DELETE /api/runs/{id}` |
-| `history [slug] [--limit N]`, `history --id N` | `GET /api/submissions`, `GET /api/submissions/{id}` |
+| `history [slug] [--limit N]` | `GET /api/submissions` and `GET /api/not-run` |
+| `history --id N`, `history --not-run N` | `GET /api/submissions/{id}`, `GET /api/not-run/{id}` |
+| `review [slug]` | `GET /api/reviews`, `GET /api/reviews/{slug}` |
+| `review set <slug> <date>` | `PUT /api/reviews/{slug}` |
+| `review start <slug>` | `POST /api/reviews/{slug}/start` |
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
 | `stats` | `GET /api/stats` |
@@ -90,6 +94,17 @@ their answers into text. `--help` on any command lists its arguments.
   timer's time, which the server keeps only when the submission is accepted.
 - `solve-times` lists each accepted submission's time, oldest first, with its submission id and how
   long ago it was; the best is marked `best`.
+- `history` lists submissions and [code that was never run](core.md#code-that-was-never-run)
+  together, newest first; the latter are marked `Not run`, and `--not-run` with their number prints
+  one. With `--json` the two routes' answers are one list in the same order, where each piece of code
+  that was never run has `"not_run": true`: the two count their ids apart.
+- `review` prints [what to review today](core.md#what-is-for-today), then what comes next: a date as
+  `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date. `review <slug>` says when
+  one problem comes back and why. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
+  `auto`.
+- `show --hints`, `show --solution`, `history --id` and `history --not-run` also send `POST
+  /api/reviews/{slug}/opened`, with `--json` too: what you read here counts [as it does in the
+  app](core.md#the-steps). If that fails the command does not.
 - `stats` prints the solved count and each difficulty, the last 12 weeks with their starting day
   (the last one `this week`) and their `New` and `Reviewed` counts, then the ranked topics with
   solved, right first time and usual time, and the unranked topics by name under
@@ -124,8 +139,9 @@ server marks [`topics_hidden`](catalog.md#hidden-topics), and what names them (`
   stay, as `set move` takes them.
 
 `--topics`, or `show_topics` over MCP, gives everything. `--json` is the route's answer, so it has the
-topics, with `topics_hidden` beside them. The MCP tools that change a set answer it as `get_set` does,
-and the server's instructions tell an agent not to name a hidden topic.
+topics, with `topics_hidden` beside them. The MCP tools that change a set, and those of the reviews,
+leave hidden topics out of their answers too, and the server's instructions tell an agent not to name
+one.
 
 ### `lint`
 
@@ -196,7 +212,10 @@ another.
 | `lint_code`, `format_code` | `code` | `POST /api/lint`, `POST /api/format` |
 | `run_code`, `submit_solution` | `slug`, `code`; [`elapsed_seconds`] for a Submit | `POST /api/runs`, `POST /api/submissions`, then the events |
 | `cancel_run` | `id` | `DELETE /api/runs/{id}` |
-| `list_submissions`, `get_submission` | [`slug`, `limit`]; `id` | `/api/submissions` |
+| `list_submissions` | [`slug`, `limit`] | `GET /api/submissions` and `GET /api/not-run` |
+| `get_submission` | `id` [`not_run`] | `GET /api/submissions/{id}`, or `GET /api/not-run/{id}` |
+| `list_reviews` | [`slug`] | `GET /api/reviews`, `GET /api/reviews/{slug}` |
+| `set_review`, `start_review` | `slug`, and `date` to set | `PUT /api/reviews/{slug}`, `POST /api/reviews/{slug}/start` |
 | `list_test_cases` | `slug` | `GET /api/problems/{slug}/cases` |
 | `add_test_case` | `slug`, and `input` [`expected`] or `submission` and `index` | `POST /api/problems/{slug}/cases` |
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
@@ -233,6 +252,10 @@ another.
   [visual](content.md#visuals) in its place in the Markdown, not its drawing data.
 - A problem's [hidden topics](#hidden-topics) are left out unless `show_topics` asks for them.
 - `get_progress` lists only the problems started or starred; the counts cover all.
+- `list_submissions` has [code that was never run](core.md#code-that-was-never-run) among the
+  submissions, marked `not_run`, as `history --json` does.
+- **What an agent reads is not what you opened**: `get_problem` and `get_submission` note nothing, so
+  an agent can read the hints to coach you and your review stays clean.
 - `get_stats` says in its description what it is good for: choosing what to practise next. It
   answers the route's JSON, the same numbers the command prints.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
@@ -325,5 +348,5 @@ cli `star` is offered but no feature in docs/parity.json lists it
 So a new route, command or tool fails until you add the feature (or the `landed` door) that lists it.
 The exceptions are what is not a feature: the health and OpenAPI routes (`GET /api/health`,
 `GET /api/openapi.json`), the CLI's `serve`, `doctor` and `mcp`, and the parent commands `draft`,
-`case`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
+`case`, `set`, `config` and `pack`, whose subcommands are the features. Keep that list short. An
 exception the code no longer offers fails too, so the list cannot hide a name that comes back.

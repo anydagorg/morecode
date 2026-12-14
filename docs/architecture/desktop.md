@@ -426,6 +426,9 @@ on the network reach the port too: the token is all that stands in the way.
 **Data** is in `/data` (`MORECODE_HOME`). A named volume gets the right owner by itself; a bind
 mounted folder must belong to uid 10001.
 
+**Days** are the container's, UTC unless you say where you are, as in `-e TZ=Europe/Paris`. A review
+[comes back](core.md#reviews) at midnight there.
+
 **Not root, yet one uid per run.** The server is the user `morecode` (10001). The judge's
 [separate uid](judge.md#layers) needs `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN` and `CAP_KILL`, which
 the binary carries as file capabilities; it is executable by the server's group only, and a run

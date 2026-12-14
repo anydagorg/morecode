@@ -4,6 +4,8 @@
 //! The server needs the bundled runtime. Without it those tests are skipped with the reason on
 //! stderr; `MORECODE_REQUIRE_SANDBOX` turns the skip into a failure, as in the judge's tests.
 
+mod past;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
@@ -368,6 +370,100 @@ fn drafts_are_kept() {
         &home.refused(&["draft", "set", "two-sum", "/no/such/file"]),
         &["cannot read /no/such/file"],
     );
+}
+
+#[test]
+fn reviews_are_listed_started_and_moved() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let solved = [("two-sum", 4), ("longest-substring", 6)];
+    past::solved(home.path(), &solved, "half an idea");
+    assert_eq!(
+        home.ok(&["review"]),
+        "To review today\n  two-sum            Easy    1 day late\nNext\n  \
+         longest-substring  Medium  tomorrow\n"
+    );
+    contains(
+        &home.ok(&["review", "two-sum"]),
+        &[
+            "two-sum is to review: 1 day late",
+            "last solved 4 days ago in 18:40, with a struggle: it took long",
+        ],
+    );
+    contains(
+        &home.ok(&["review", "start", "longest-substring"]),
+        &["nothing changed", "comes back tomorrow"],
+    );
+
+    contains(
+        &home.ok(&["review", "start", "two-sum"]),
+        &["back to its starter code", "morecode history --not-run 1"],
+    );
+    contains(&home.ok(&["draft", "get", "two-sum"]), &["class Solution"]);
+    let again = home.json(&["review", "start", "two-sum"]);
+    assert_eq!(again["started"], false);
+    contains(
+        &home.ok(&["history", "two-sum"]),
+        &["Not run (--not-run 1)", "Accepted"],
+    );
+    let listed = home.json(&["history", "two-sum"]);
+    assert_eq!(listed[0]["not_run"], true, "{listed}");
+    assert_eq!(listed[1]["verdict"], "accepted");
+    assert_eq!(
+        home.json(&["history", "--limit", "1"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Hints, the solution and older code: each is noted, and the solve then is a struggle.
+    home.ok(&["show", "two-sum"]);
+    home.ok(&["show", "two-sum", "--hints"]);
+    home.ok(&["show", "two-sum", "--solution"]);
+    contains(
+        &home.ok(&["history", "--not-run", "1"]),
+        &["Not run", "half an idea"],
+    );
+    let file = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &file]);
+    // After Accepted it changes nothing.
+    home.ok(&["history", "--id", "1"]);
+    let after = home.json(&["review", "two-sum"]);
+    assert_eq!(
+        after["struggles"],
+        json!(["hint", "solution", "older_code"])
+    );
+    assert_eq!(after["days"], 3);
+
+    contains(
+        &home.ok(&["review", "set", "two-sum", "1d"]),
+        &["two-sum comes back tomorrow (set by hand)"],
+    );
+    contains(
+        &home.ok(&["review", "set", "two-sum", "never"]),
+        &["two-sum never comes back"],
+    );
+    assert_eq!(
+        home.json(&["review", "set", "two-sum", "auto"])["state"],
+        "coming"
+    );
+    contains(&home.ok(&["review"]), &["Nothing to review today\nNext\n"]);
+    contains(
+        &home.refused(&["review", "set", "two-sum", "soon"]),
+        &["`soon` is no date"],
+    );
+    contains(
+        &home.refused(&["review", "set", "merge-intervals", "3d"]),
+        &["not solved yet"],
+    );
+    contains(
+        &home.ok(&["review", "merge-intervals"]),
+        &["not solved yet"],
+    );
+    home.refused(&["history", "--not-run", "9"]);
 }
 
 #[test]

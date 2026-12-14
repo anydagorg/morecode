@@ -39,6 +39,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         version: 4,
         sql: include_str!("migrations/0004_solve_times.sql"),
     },
+    Migration {
+        version: 5,
+        sql: include_str!("migrations/0005_reviews.sql"),
+    },
 ];
 
 /// The schema version this build writes.
@@ -487,6 +491,48 @@ mod tests {
         );
         assert_eq!(store.user_sets().unwrap().len(), 1);
         assert_eq!(store.set_items(1).unwrap(), ["a"]);
+    }
+
+    /// A 0.3.0 store is at version 4. Its solved problems take part in the review queue at once.
+    #[test]
+    fn a_database_from_0_3_0_opens_and_what_was_solved_then_comes_back() {
+        use crate::reviews::rule::{Standing, review};
+        use crate::store::{DataDir, Date, Difficulty, ManualClock, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..4]).unwrap();
+        // `a`: solved at noon on 1 December 2026, after a failure. `b`: after two. `c`: only run.
+        conn.execute_batch(
+            "INSERT INTO submissions (slug, language, mode, code, verdict, passed, total, \
+                 solve_time_seconds, created_at) VALUES
+             ('a', 'python', 'submit', 'x', 'wrong_answer', 0, 1, NULL, 1796121000000),
+             ('a', 'python', 'submit', 'y', 'accepted', 1, 1, 600, 1796126400000),
+             ('b', 'python', 'submit', 'x', 'wrong_answer', 0, 1, NULL, 1796121000000),
+             ('b', 'python', 'submit', 'x', 'wrong_answer', 0, 1, NULL, 1796122000000),
+             ('b', 'python', 'submit', 'y', 'accepted', 1, 1, NULL, 1796126400000),
+             ('c', 'python', 'run', 'y', 'accepted', 1, 1, NULL, 1796126400000);
+             INSERT INTO drafts (slug, language, code, updated_at) VALUES ('a', 'python', 'x', 43);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let today = Date::new(2026, 12, 6).unwrap();
+        let clock = std::sync::Arc::new(ManualClock::new(today.unix_ms() + 43_200_000));
+        let store = Store::open_with_clock(dir, clock).unwrap();
+        assert_eq!(store.open_report().from_version, 4);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert!(store.open_report().pre_migration_backup.is_some());
+        let of = |slug| {
+            let history = store.review_history(slug).unwrap();
+            let found = review(&history, Difficulty::Easy, today);
+            (found.standing, found.days)
+        };
+        assert_eq!(of("a"), (Standing::Coming, Some(2)));
+        assert_eq!(of("b"), (Standing::Due, Some(-2)));
+        assert_eq!(of("c"), (Standing::Unsolved, None));
+        assert_eq!(store.draft("a", "python").unwrap().unwrap().code, "x");
+        assert_eq!(store.submissions(None, None).unwrap().len(), 6);
     }
 
     #[test]

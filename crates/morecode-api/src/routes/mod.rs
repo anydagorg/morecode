@@ -8,6 +8,7 @@ mod machine;
 mod meta;
 mod problems;
 mod progress;
+mod reviews;
 mod roadmaps;
 mod runs;
 mod sets;
@@ -59,6 +60,12 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(runs::submit))
         .routes(routes!(history::list))
         .routes(routes!(history::get_one))
+        .routes(routes!(history::list_not_run))
+        .routes(routes!(history::get_not_run))
+        .routes(routes!(reviews::list))
+        .routes(routes!(reviews::get_one, reviews::set_date))
+        .routes(routes!(reviews::start))
+        .routes(routes!(reviews::opened))
         .routes(routes!(cases::list, cases::add))
         .routes(routes!(cases::delete))
         .routes(routes!(progress::overview))

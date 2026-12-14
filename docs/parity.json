@@ -86,19 +86,33 @@
     },
     {
       "id": "history",
-      "what": "List past submissions, of one problem or all",
+      "what": "List past submissions and the code that was never run, of one problem or all",
       "status": "done",
-      "rest": ["GET /api/submissions"],
+      "rest": ["GET /api/submissions", "GET /api/not-run"],
       "cli": ["history"],
       "mcp": ["list_submissions"]
     },
     {
       "id": "submission",
-      "what": "Read one submission with its code and cases",
+      "what": "Read one submission with its code and cases, or code that was never run",
       "status": "done",
-      "rest": ["GET /api/submissions/{id}"],
+      "rest": ["GET /api/submissions/{id}", "GET /api/not-run/{id}"],
       "cli": ["history"],
       "mcp": ["get_submission"]
+    },
+    {
+      "id": "reviews",
+      "what": "See which solved problems come back today and later, change a date, and start a review with an empty editor",
+      "status": "done",
+      "rest": [
+        "GET /api/reviews",
+        "GET /api/reviews/{slug}",
+        "PUT /api/reviews/{slug}",
+        "POST /api/reviews/{slug}/start",
+        "POST /api/reviews/{slug}/opened"
+      ],
+      "cli": ["review", "review set", "review start"],
+      "mcp": ["list_reviews", "set_review", "start_review"]
     },
     {
       "id": "cases",

@@ -11,6 +11,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use morecode_core::catalog::CatalogError;
 use morecode_core::progress::CaseError;
+use morecode_core::reviews::ReviewError;
 use morecode_core::scheduler::SubmitError;
 use morecode_core::sets::SetError;
 use morecode_core::store::StoreError;
@@ -146,6 +147,20 @@ impl From<CaseError> for ApiError {
             CaseError::NoCase { .. } => Self::not_found("unknown_case", message),
             CaseError::Passed { .. } => Self::refused("case_passed", message),
             CaseError::NoInput { .. } => Self::refused("case_without_input", message),
+        }
+    }
+}
+
+impl From<ReviewError> for ApiError {
+    fn from(error: ReviewError) -> Self {
+        let message = error.to_string();
+        match error {
+            ReviewError::Catalog(error) => error.into(),
+            ReviewError::UnknownProblem(_) => Self::not_found("unknown_problem", message),
+            ReviewError::NotSolved(_) => Self::refused("not_solved", message),
+            ReviewError::InvalidDate(_) => Self::refused("invalid_review_date", message),
+            ReviewError::UnknownSubmission { .. } => Self::not_found("unknown_submission", message),
+            ReviewError::UnknownNotRun { .. } => Self::not_found("unknown_not_run", message),
         }
     }
 }

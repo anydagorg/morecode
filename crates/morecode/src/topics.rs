@@ -86,12 +86,13 @@ fn flatten(set: &mut Value, listed: &Value) {
     set["sections"] = json!([{"title": null, "problems": problems}]);
 }
 
-/// [`hide`] for every problem of `set`.
-pub fn hide_in_set(set: &mut Value) {
-    for section in set["sections"].as_array_mut().into_iter().flatten() {
-        for problem in section["problems"].as_array_mut().into_iter().flatten() {
-            hide(problem);
-        }
+/// [`hide`] for every problem in `answer`, wherever it is: a set's, a review's.
+pub fn hide_all(answer: &mut Value) {
+    hide(answer);
+    match answer {
+        Value::Array(items) => items.iter_mut().for_each(hide_all),
+        Value::Object(fields) => fields.values_mut().for_each(hide_all),
+        _ => {}
     }
 }
 

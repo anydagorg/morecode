@@ -94,16 +94,27 @@ pub enum Command {
         /// The id `run` or `submit` printed.
         id: u64,
     },
-    /// List past runs and submits, or read one.
+    /// List past runs and submits, and the code you never ran, or read one.
     History {
         /// Only this problem's.
         slug: Option<String>,
         /// Read one, with its code and cases.
-        #[arg(long, conflicts_with_all = ["slug", "limit"])]
+        #[arg(long, conflicts_with_all = ["slug", "limit", "not_run"])]
         id: Option<i64>,
+        /// Read code that was never run, kept when a review or older code took its place.
+        #[arg(long, value_name = "ID", conflicts_with_all = ["slug", "limit"])]
+        not_run: Option<i64>,
         /// The newest this many; 100 when left out.
         #[arg(long)]
         limit: Option<u32>,
+    },
+    /// See what to review today and what comes next, or when one problem comes back.
+    #[command(args_conflicts_with_subcommands = true)]
+    Review {
+        /// Only this problem.
+        slug: Option<String>,
+        #[command(subcommand)]
+        command: Option<Review>,
     },
     /// List, add, keep and delete your own test cases.
     #[command(subcommand)]
@@ -303,6 +314,19 @@ pub enum Draft {
     },
     /// Throw the draft away and go back to the starter code.
     Reset { slug: String },
+}
+
+#[derive(Subcommand)]
+pub enum Review {
+    /// Set the day a solved problem comes back.
+    Set {
+        slug: String,
+        /// Days from today such as `3d`, a day such as `2027-01-04`, `never`, or `auto` for what
+        /// MoreCode says.
+        date: String,
+    },
+    /// Start the review of a problem that is due: its draft goes back to the starter code.
+    Start { slug: String },
 }
 
 #[derive(Subcommand)]
