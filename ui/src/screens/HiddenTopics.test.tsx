@@ -306,10 +306,20 @@ test("a Submit accepted after the user went back to the list shows the topic the
 
 test("the recent submissions on Progress name no topic, and its topics are still there", async () => {
   const { go } = await openProblem();
-  await click(screen.getByRole("button", { name: "Submit" }));
-  await waitFor(() =>
-    expect(screen.getByRole("region", { name: "Console" }).textContent).toContain("Wrong answer"),
+  const submitted = async (verdict: string) => {
+    await click(screen.getByRole("button", { name: "Submit" }));
+    await waitFor(() =>
+      expect(screen.getByRole("region", { name: "Console" }).textContent).toContain(verdict),
+    );
+  };
+  await submitted("Wrong answer");
+  // Progress has its numbers once one problem was solved.
+  await go("/problems/two-sum");
+  await problemPage(TWO);
+  await act(async () =>
+    editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: RIGHT } }),
   );
+  await submitted("Accepted");
   await go("/progress");
   const recent = await screen.findByRole("region", { name: "Recent submissions" });
   expect(await within(recent).findByRole("link", { name: new RegExp(LONGEST) })).toBeTruthy();
