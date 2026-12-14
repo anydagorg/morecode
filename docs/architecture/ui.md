@@ -312,7 +312,7 @@ the names, keywords or module members differ from the lists in `autocomplete.ts`
 
 | Keys | What they do |
 |---|---|
-| Typing a name, or a module's dot | Opens the list. Up/Down (and PageUp/PageDown) move, Enter or Tab accepts, Escape closes it |
+| Typing a name, or a module's dot | Opens the list. Up/Down (and PageUp/PageDown) move, Enter or Tab accepts, Escape closes it. When the selected name is the word already typed (`pass`), Enter starts a new line and Tab indents |
 | Ctrl+Space | Opens the list without typing (after a name, a prelude module's dot or `self.`) |
 | Ctrl+Enter, Ctrl+Shift+Enter | Still [run and submit](#run-and-submit) with the list open, and accept nothing |
 

@@ -84,6 +84,10 @@ async function list(match: (found: string[]) => boolean = (found) => found.lengt
     },
     { timeout: 3000 },
   );
+  // CodeMirror ignores a key that accepts or moves for 75 ms after the list appears.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  });
   return labels();
 }
 
@@ -237,6 +241,28 @@ describe("completion", () => {
     const choice = selected();
     await press("Tab");
     expect(code()).toBe(choice);
+  });
+
+  test("Enter starts a new line after a word typed in full, and Tab indents", async () => {
+    for (const typed of ["pass", "n = 1\nprint(n)\nn"]) {
+      await write(typed);
+      await list((found) => found.includes(typed.slice(typed.lastIndexOf("\n") + 1)));
+      await press("Enter");
+      expect(code()).toBe(`${typed}\n`);
+      expect(document.querySelector(".cm-tooltip-autocomplete")).toBeNull();
+    }
+    await write("pass");
+    await list((found) => found.includes("pass"));
+    await press("Tab");
+    expect(code()).toBe("pass    ");
+
+    // Another name chosen with the arrows is still accepted.
+    await write("break");
+    await list((found) => found.includes("breakpoint"));
+    await press("ArrowDown");
+    expect(selected()).toBe("breakpoint");
+    await press("Enter");
+    expect(code()).toBe("breakpoint");
   });
 
   test("Ctrl+Enter and Ctrl+Shift+Enter run and submit with the list open, accepting nothing", async () => {

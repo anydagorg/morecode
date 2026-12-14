@@ -11,12 +11,13 @@ import {
   type CompletionSource,
   closeCompletion,
   moveCompletionSelection,
+  selectedCompletion,
   startCompletion,
 } from "@codemirror/autocomplete";
 import { globalCompletion, localCompletionSource } from "@codemirror/lang-python";
 import { syntaxTree } from "@codemirror/language";
 import { type Extension, Prec } from "@codemirror/state";
-import { keymap } from "@codemirror/view";
+import { type Command, keymap } from "@codemirror/view";
 import type { SyntaxNode } from "@lezer/common";
 import type { Schemas } from "../../api/client";
 
@@ -643,6 +644,22 @@ const dotSource: CompletionSource = (context) => {
   return { from: member.from, options: optionsOf(labels), validFor: IDENTIFIER };
 };
 
+/**
+ * Accepts the selected name. When it is the word already typed (`pass`, `return n`) there is nothing
+ * to accept: the list closes and the key does what it does without one, so Enter starts a new line.
+ */
+const acceptOrPass: Command = (view) => {
+  const label = selectedCompletion(view.state)?.label;
+  const { head } = view.state.selection.main;
+  const line = view.state.doc.lineAt(head);
+  const word = new RegExp(`${BEFORE.source}$`).exec(line.text.slice(0, head - line.from))?.[0];
+  if (label !== undefined && label === word) {
+    closeCompletion(view);
+    return false;
+  }
+  return acceptCompletion(view);
+};
+
 /** Completion, its keys, and the lists it offers; `globals` are the problem's node classes. */
 export function completions(globals: readonly string[] = []): Extension {
   return [
@@ -650,7 +667,6 @@ export function completions(globals: readonly string[] = []): Extension {
       override: [local, builtins, namesSource(globals), dotSource],
       defaultKeymap: false,
       icons: false,
-      interactionDelay: 0,
     }),
     Prec.highest(
       keymap.of([
@@ -662,8 +678,8 @@ export function completions(globals: readonly string[] = []): Extension {
         { key: "ArrowUp", run: moveCompletionSelection(false) },
         { key: "PageDown", run: moveCompletionSelection(true, "page") },
         { key: "PageUp", run: moveCompletionSelection(false, "page") },
-        { key: "Enter", run: acceptCompletion },
-        { key: "Tab", run: acceptCompletion },
+        { key: "Enter", run: acceptOrPass },
+        { key: "Tab", run: acceptOrPass },
       ]),
     ),
   ];
