@@ -105,7 +105,15 @@ function Hints({
 }
 
 /** The statement side. A panel that is not shown stays mounted, so its folds are kept. */
-export function LeftPane({ problem, hintAsked }: { problem: Problem; hintAsked: number }) {
+export function LeftPane({
+  problem,
+  hintAsked,
+  onRestore,
+}: {
+  problem: Problem;
+  hintAsked: number;
+  onRestore: (code: string, createdAt: number) => void;
+}) {
   const [tab, setTab] = useState<Tab>("question");
   const tabs = useRef<HTMLDivElement>(null);
 
@@ -165,7 +173,9 @@ export function LeftPane({ problem, hintAsked }: { problem: Problem; hintAsked: 
             <Hints hints={problem.hints} images={problem.images} asked={hintAsked > 0} />
           )}
           {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
-          {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
+          {id === "submissions" && (
+            <Submissions problem={problem} active={tab === id} onRestore={onRestore} />
+          )}
         </div>
       ))}
     </section>

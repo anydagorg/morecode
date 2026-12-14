@@ -14,6 +14,7 @@ import { customCases } from "./customCases";
 import { toDiagnostics } from "./diagnostics";
 import { draftSaver } from "./drafts";
 import { ResizeHandle } from "./ResizeHandle";
+import { RestoreBar, type RestoreRequest } from "./RestoreBar";
 import { busy, type RunKind, runSession, type Solve } from "./runs";
 import { Timer, TimerNotice } from "./Timer";
 
@@ -71,10 +72,12 @@ function Lists({ slug, title }: { slug: string; title: string }) {
 export function CodePane({
   problem,
   code,
+  restore,
   onHint,
 }: {
   problem: Problem;
   code: string;
+  restore?: RestoreRequest;
   onHint: () => void;
 }) {
   const api = useApi();
@@ -87,6 +90,11 @@ export function CodePane({
   const { lint, error: lintError } = useLint();
   const [formatError, setFormatError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  /** The restored code's bar: the code before the restore and when the restored code is from. */
+  const [restored, setRestored] = useState<{ before: string; from: number; at: number } | null>(
+    null,
+  );
+  const handledRestore = useRef(0);
   const session = runSession(api, problem.slug);
   const run = useSyncExternalStore(session.subscribe, session.snapshot);
   const running = busy(run);
@@ -120,6 +128,28 @@ export function CodePane({
     setFormatError(undefined);
     editor.current?.replace(problem.starter, true);
     saver.reset(problem.starter);
+  };
+
+  // An old submission's code was asked back: replace the editor's code at once, as the draft.
+  useEffect(() => {
+    if (!restore || restore.at === handledRestore.current) return;
+    const before = editor.current?.code();
+    if (before === undefined) return;
+    handledRestore.current = restore.at;
+    editor.current?.replace(restore.code);
+    setRestored({ before, from: restore.createdAt, at: restore.at });
+  }, [restore]);
+
+  const undoRestore = () => {
+    if (!restored) return;
+    editor.current?.replace(restored.before);
+    setRestored(null);
+    editor.current?.focus();
+  };
+
+  const closeRestore = () => {
+    setRestored(null);
+    editor.current?.focus();
   };
 
   const start = useCallback(
@@ -271,6 +301,14 @@ export function CodePane({
       </div>
       <TimerNotice />
       <SandboxNotice />
+      {restored && (
+        <RestoreBar
+          key={restored.at}
+          from={restored.from}
+          onUndo={undoRestore}
+          onClose={closeRestore}
+        />
+      )}
       {error && (
         <p className="mc-ws-error" role="alert">
           {error}
