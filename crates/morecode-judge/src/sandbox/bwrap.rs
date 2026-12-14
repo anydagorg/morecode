@@ -11,6 +11,15 @@ use super::{BOX, Job};
 /// merged-`/usr` system they are symlinks into `/usr` and are recreated as the same symlinks.
 const SYSTEM_DIRS: [&str; 6] = ["/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"];
 
+/// The descriptors bubblewrap uses itself, by their numbers in the child.
+#[derive(Debug, Clone, Copy, Default)]
+pub(super) struct Fds {
+    /// Where it reads the system call filter.
+    pub(super) seccomp: Option<RawFd>,
+    /// Where it says who its child is, and where the child then waits ([`super::init`]).
+    pub(super) info_and_block: Option<(RawFd, RawFd)>,
+}
+
 /// The `bwrap` binary and the options it supports.
 #[derive(Debug, Clone)]
 pub(super) struct Bwrap {
@@ -45,9 +54,8 @@ impl Bwrap {
     }
 
     /// The command line that runs `job` inside a new sandbox. `files` holds the job's box files,
-    /// bound read-only into `/box` under their names; `seccomp` is the descriptor bubblewrap reads
-    /// the system call filter from.
-    pub(super) fn argv(&self, job: &Job, files: &Path, seccomp: Option<RawFd>) -> Vec<OsString> {
+    /// bound read-only into `/box` under their names.
+    pub(super) fn argv(&self, job: &Job, files: &Path, fds: Fds) -> Vec<OsString> {
         let mut argv = Args(vec![self.path.clone().into()]);
         // Every namespace. `--unshare-user` rather than `--unshare-all`'s "try", so a machine that
         // cannot make a user namespace fails instead of silently running without one.
@@ -64,7 +72,11 @@ impl Bwrap {
         }
         argv.push(["--die-with-parent", "--new-session", "--cap-drop", "ALL"]);
         argv.push(["--hostname", "morecode"]);
-        if let Some(fd) = seccomp {
+        if let Some((info, block)) = fds.info_and_block {
+            argv.push(["--info-fd".into(), OsString::from(info.to_string())]);
+            argv.push(["--block-fd".into(), OsString::from(block.to_string())]);
+        }
+        if let Some(fd) = fds.seccomp {
             // Loaded last, just before the payload starts; bubblewrap closes the descriptor.
             argv.push(["--seccomp".into(), OsString::from(fd.to_string())]);
         }
@@ -140,8 +152,12 @@ mod tests {
     }
 
     fn argv(job: &Job) -> Vec<String> {
+        let fds = Fds {
+            seccomp: Some(6),
+            info_and_block: Some((4, 5)),
+        };
         bwrap()
-            .argv(job, Path::new("/tmp/files"), Some(6))
+            .argv(job, Path::new("/tmp/files"), fds)
             .into_iter()
             .map(|arg| arg.into_string().unwrap())
             .collect()
@@ -231,6 +247,7 @@ mod tests {
         );
         assert!(argv.contains("--setenv HOME /box"), "{argv}");
         assert!(argv.contains("--seccomp 6"), "{argv}");
+        assert!(argv.contains("--info-fd 4 --block-fd 5"), "{argv}");
     }
 
     #[test]
@@ -240,7 +257,7 @@ mod tests {
             size: false,
             ..bwrap()
         };
-        let argv: Vec<_> = old.argv(&job(), Path::new("/tmp/files"), None);
+        let argv: Vec<_> = old.argv(&job(), Path::new("/tmp/files"), Fds::default());
         assert!(!argv.contains(&"--size".into()));
         assert!(!argv.contains(&"--disable-userns".into()));
     }

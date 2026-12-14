@@ -599,10 +599,6 @@ fn a_stop_while_the_payload_is_starting_stops_the_run() {
     const STOPS: u32 = 40;
     const APART: Duration = Duration::from_micros(250);
     for (mode, sandbox) in every_mode("a_stop_while_the_payload_is_starting_stops_the_run") {
-        // Bubblewrap alone can leave the payload behind (#314).
-        let detection = sandbox.detection();
-        let may_leak =
-            detection.available(Layer::Bubblewrap) && !detection.available(Layer::Cgroup);
         for delay in (0..STOPS).map(|stop| APART * stop) {
             let marker = marker(30);
             let job = Job::new("/bin/sleep").arg(&marker).limits(Limits {
@@ -632,11 +628,66 @@ fn a_stop_while_the_payload_is_starting_stops_the_run() {
             // Killed, but without the cgroup nothing waits for the last of it to be gone.
             let left = sleepers_after(&marker, Duration::from_secs(5));
             assert!(
-                left.is_empty() || may_leak,
+                left.is_empty(),
                 "{mode}, {delay:?}: {left:?} outlived the run"
             );
         }
     }
+}
+
+/// The moment at which killing only bubblewrap's process group leaves the payload running (#314):
+/// bubblewrap's child has left the group, and has not yet asked to die with bubblewrap. It lasts
+/// some tens of microseconds, so each stop here comes when the child is seen to have left. Were the
+/// child not killed by itself, about 1 in 5 of these stops would leave the payload.
+#[test]
+fn a_stop_as_bubblewraps_child_leaves_its_process_group_stops_the_run() {
+    let test = "a_stop_as_bubblewraps_child_leaves_its_process_group_stops_the_run";
+    let Some(full) = needs(test, &[Layer::Bubblewrap]) else {
+        return;
+    };
+    let sandbox = full.without(Layer::Cgroup);
+    for _ in 0..40 {
+        let marker = marker(30);
+        let job = Job::new("/bin/sleep").arg(&marker);
+        let stop = || {
+            // Bubblewrap is the only process this thread has started.
+            let Some(bwrap) = only_child("/proc/thread-self/children") else {
+                return false;
+            };
+            let Some(child) = only_child(&format!("/proc/{bwrap}/task/{bwrap}/children")) else {
+                return false;
+            };
+            // Not for long: the child may be waiting for the sandbox, which waits here.
+            let asked = Instant::now();
+            while asked.elapsed() < Duration::from_millis(20) {
+                if session(child).is_some_and(|session| session != bwrap) {
+                    return true;
+                }
+            }
+            false
+        };
+        let hooks = Hooks {
+            stop: Some(&stop),
+            results: None,
+        };
+        let outcome = sandbox.run_with(&job, hooks).unwrap();
+        assert_eq!(outcome.ending, Ending::Stopped, "{outcome:?}");
+        let left = sleepers_after(&marker, Duration::from_secs(5));
+        assert!(left.is_empty(), "{left:?} outlived the run");
+    }
+}
+
+/// The one pid a `/proc/…/children` file lists.
+fn only_child(children: &str) -> Option<i32> {
+    std::fs::read_to_string(children).ok()?.trim().parse().ok()
+}
+
+/// The session `pid` is in, from `/proc/<pid>/stat`: the fourth field after the command's name,
+/// which is in parentheses and may hold anything.
+fn session(pid: i32) -> Option<i32> {
+    let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let (_, rest) = stat.rsplit_once(')')?;
+    rest.split_whitespace().nth(3)?.parse().ok()
 }
 
 #[test]
