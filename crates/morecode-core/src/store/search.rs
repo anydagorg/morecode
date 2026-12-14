@@ -4,10 +4,10 @@ use std::collections::HashMap;
 
 use rusqlite::{Row, named_params};
 
-use super::Store;
 use super::error::Result;
 use super::index::{Difficulty, fts_query, topics_from_column};
 use super::progress::Status;
+use super::{HiddenTopics, Store};
 
 text_enum! {
     /// What a search is sorted by.
@@ -20,6 +20,9 @@ text_enum! {
         Title => "title",
         /// Easy, Medium, Hard.
         Difficulty => "difficulty",
+        /// Easy, Medium, Hard, then by title, ignoring case: an order that does not follow the
+        /// pack's, which groups problems by topic.
+        Easiest => "easiest",
         /// The order of the set the query filters by; display order without one.
         Set => "set",
     }
@@ -44,7 +47,7 @@ pub struct SearchQuery {
     pub starred: Option<bool>,
     /// Only the problems of this set, by id; resolved by [`Catalog::search`](crate::catalog::Catalog::search).
     pub set: Option<String>,
-    /// The order. Ties keep display order.
+    /// The order. Ties keep display order, but for [`Sort::Easiest`], where they go by slug.
     pub sort: Sort,
 }
 
@@ -57,6 +60,9 @@ pub struct ProblemSummary {
     pub difficulty: Difficulty,
     /// The main topic first, then the others, in the pack's order.
     pub topics: Vec<String>,
+    /// Do not show `topics`, or what gives them away: the user hides them
+    /// ([`Store::blind`]) and has not solved the problem.
+    pub topics_hidden: bool,
     pub status: Status,
     pub starred: bool,
     /// The runtime of the user's best submission, if there is one and it was timed.
@@ -105,15 +111,15 @@ ORDER BY ";
 /// [`SEARCH`] in the order `sort` asks for. Display order comes straight from the index
 /// `problems_by_pack`, with nothing to sort.
 fn search_sql(sort: Sort) -> String {
-    let first = match sort {
+    const DIFFICULTY: &str = "CASE p.difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END";
+    const DISPLAY: &str = "p.pack, p.position, p.slug";
+    match sort {
         // A set's order is not in the database for a pack's set: sorted once read.
-        Sort::Pack | Sort::Set => "",
-        Sort::Title => "p.title_folded, ",
-        Sort::Difficulty => {
-            "CASE p.difficulty WHEN 'easy' THEN 0 WHEN 'medium' THEN 1 ELSE 2 END, "
-        }
-    };
-    format!("{SEARCH}{first}p.pack, p.position, p.slug")
+        Sort::Pack | Sort::Set => format!("{SEARCH}{DISPLAY}"),
+        Sort::Title => format!("{SEARCH}p.title_folded, {DISPLAY}"),
+        Sort::Difficulty => format!("{SEARCH}{DIFFICULTY}, {DISPLAY}"),
+        Sort::Easiest => format!("{SEARCH}{DIFFICULTY}, p.title_folded, p.slug"),
+    }
 }
 
 /// `values` as a JSON array for `json_each`, or `NULL` when there are none.
@@ -122,14 +128,16 @@ fn json_set<'a>(values: impl Iterator<Item = &'a str>) -> Option<String> {
     (!values.is_empty()).then(|| serde_json::Value::from(values).to_string())
 }
 
-fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<ProblemSummary> {
+fn summary_from_row(row: &Row<'_>, hidden: HiddenTopics) -> rusqlite::Result<ProblemSummary> {
+    let status = row.get(5)?;
     Ok(ProblemSummary {
         slug: row.get(0)?,
         pack: row.get(1)?,
         title: row.get(2)?,
         difficulty: row.get(3)?,
         topics: topics_from_column(row, 4)?,
-        status: row.get(5)?,
+        topics_hidden: hidden.hides(status),
+        status,
         starred: row.get(6)?,
         best_runtime_ns: row.get(7)?,
     })
@@ -144,6 +152,7 @@ impl Store {
         within: Option<&[String]>,
     ) -> Result<Vec<ProblemSummary>> {
         let (text, words) = text_parameters(query.text.as_deref());
+        let hidden = HiddenTopics::read(self)?;
         let mut stmt = self.conn.prepare_cached(&search_sql(query.sort))?;
         let mut rows: Vec<ProblemSummary> = stmt
             .query_map(
@@ -156,7 +165,7 @@ impl Store {
                     ":starred": query.starred,
                     ":within": within.map(|slugs| serde_json::json!(slugs).to_string()),
                 },
-                summary_from_row,
+                |row| summary_from_row(row, hidden),
             )?
             .collect::<rusqlite::Result<_>>()?;
         if let (Sort::Set, Some(slugs)) = (query.sort, within) {

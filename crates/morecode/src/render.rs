@@ -6,6 +6,7 @@ use std::path::Path;
 
 use morecode::client::Judged;
 use morecode::position::line_column;
+use morecode::topics;
 use morecode::visuals::page_markdown;
 use serde_json::Value;
 
@@ -363,13 +364,48 @@ fn listed(problem: &Value) -> Vec<String> {
     ]
 }
 
-pub fn problems(found: &Value) -> String {
-    let rows: Vec<_> = items(found).map(listed).collect();
+/// A row of `problem` with, when `named`, its topics in the last column: "topic hidden" for a
+/// hidden one, unless `show`.
+fn with_topics(problem: &Value, named: bool, show: bool) -> Vec<String> {
+    let mut row = listed(problem);
+    if named {
+        row.push(topic_names(problem, show));
+    }
+    row
+}
+
+/// The topics of `problem` on one line, or that they are hidden.
+fn topic_names(problem: &Value, show: bool) -> String {
+    if topics::hidden(problem) && !show {
+        return topics::HIDDEN.to_owned();
+    }
+    let names: Vec<&str> = items(&problem["topics"]).map(text).collect();
+    names.join(", ")
+}
+
+/// Lists name topics only when asked to, or when one of them is hidden.
+fn names_topics<'a>(mut problems: impl Iterator<Item = &'a Value>, show: bool) -> bool {
+    show || problems.any(topics::hidden)
+}
+
+pub fn problems(found: &Value, show: bool) -> String {
+    let named = names_topics(items(found), show);
+    let rows: Vec<_> = items(found)
+        .map(|problem| with_topics(problem, named, show))
+        .collect();
     if rows.is_empty() {
         "  no problem matches".to_owned()
     } else {
         table(&rows)
     }
+}
+
+pub fn picked(problem: &Value) -> String {
+    table(&[vec![
+        text(&problem["title"]).to_owned(),
+        capitalised(text(&problem["difficulty"])),
+        text(&problem["slug"]).to_owned(),
+    ]])
 }
 
 pub fn progress(progress: &Value) -> String {
@@ -475,11 +511,13 @@ fn interface(problem: &Value) -> String {
     shown
 }
 
-pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
-    let topics: Vec<&str> = items(&problem["topics"]).map(text).collect();
+/// `show` names the topics even when they are hidden.
+pub fn problem(problem: &Value, hints: bool, solution: bool, show: bool) -> String {
+    let hidden = topics::hidden(problem) && !show;
+    let names = topic_names(problem, show);
     let mut facts = vec![capitalised(text(&problem["difficulty"]))];
-    if !topics.is_empty() {
-        facts.push(topics.join(", "));
+    if !names.is_empty() {
+        facts.push(names);
     }
     facts.push(match text(&problem["status"]) {
         "todo" => "not started".to_owned(),
@@ -488,13 +526,19 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     if problem["starred"] == true {
         facts.push("starred".to_owned());
     }
+    let statement = text(&problem["statement"]);
+    let statement = if hidden {
+        topics::without_wiki_links(statement)
+    } else {
+        statement.to_owned()
+    };
     let mut shown = format!(
         "{} ({})\n{}\n{}\n\n{}",
         text(&problem["title"]),
         text(&problem["slug"]),
         facts.join(" · "),
         interface(problem),
-        text(&problem["statement"]).trim_end(),
+        statement.trim_end(),
     );
     if let Some(video) = problem["video"].as_str() {
         let _ = write!(shown, "\n\nVideo (needs internet): {video}");
@@ -511,7 +555,7 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     let pages: Vec<&str> = items(&problem["wiki"])
         .map(|page| text(&page["slug"]))
         .collect();
-    if !pages.is_empty() {
+    if !pages.is_empty() && !hidden {
         let _ = write!(shown, "\n\nWiki: {}", pages.join(", "));
     }
     let mut more = Vec::new();
@@ -520,6 +564,9 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     }
     if !solution {
         more.push("--solution explains it".to_owned());
+    }
+    if hidden {
+        more.push("--topics names the topics".to_owned());
     }
     if !more.is_empty() {
         let _ = write!(shown, "\n\n({})", more.join(", "));
@@ -559,7 +606,9 @@ pub fn wiki_page(page: &Value) -> String {
     }
     let _ = write!(shown, "\n\n{}", page_markdown(page).trim_end());
     if items(&page["problems"]).next().is_some() {
-        let _ = write!(shown, "\n\nProblems\n{}", problems(&page["problems"]));
+        // The page is about a topic: nothing is hidden here.
+        let rows: Vec<_> = items(&page["problems"]).map(listed).collect();
+        let _ = write!(shown, "\n\nProblems\n{}", table(&rows));
     }
     if items(&page["backlinks"]).next().is_some() {
         let _ = write!(shown, "\n\nLinked from\n{}", pages(&page["backlinks"]));
@@ -794,7 +843,8 @@ pub fn sets(found: &Value) -> String {
     }
 }
 
-pub fn set(set: &Value) -> String {
+/// `show` names the topics, even the hidden ones.
+pub fn set(set: &Value, show: bool) -> String {
     let counts = &set["counts"];
     let mut shown = format!(
         "  {}  ({}, {})",
@@ -819,17 +869,18 @@ pub fn set(set: &Value) -> String {
         }
     }
     // One table, so the columns line up across the sections.
-    let numbered = |problem: &Value| {
-        let mut row = vec![format!(
-            "{:>3}",
-            problem["position"].as_u64().unwrap_or(0) + 1
-        )];
-        row.extend(listed(problem));
-        row
-    };
-    let rows: Vec<_> = items(&set["sections"])
-        .flat_map(|section| items(&section["problems"]))
-        .map(numbered)
+    let problems = || items(&set["sections"]).flat_map(|section| items(&section["problems"]));
+    let named = names_topics(problems(), show);
+    let rows: Vec<_> = problems()
+        .map(|problem| {
+            // Without a number where it would give the set's order away.
+            let number = problem["position"]
+                .as_u64()
+                .map(|at| format!("{:>3}", at + 1));
+            let mut row: Vec<String> = number.into_iter().collect();
+            row.extend(with_topics(problem, named, show));
+            row
+        })
         .collect();
     let lines = table(&rows);
     let mut lines = lines.lines();
@@ -870,18 +921,21 @@ mod tests {
             json!({"position": position, "slug": slug, "difficulty": "easy",
                    "status": status, "starred": false, "best_runtime_ns": null})
         };
-        let shown = set(&json!({
-            "id": "demo", "pack": "starter", "title": "Demo", "description": "Two parts.",
-            "counts": {"total": 3, "solved": 1, "attempted": 1,
-                       "easy": {"total": 3, "solved": 1}, "medium": {"total": 0, "solved": 0},
-                       "hard": {"total": 0, "solved": 0}},
-            "sections": [
-                {"title": "Arrays", "problems": [problem(0, "two-sum", "solved")]},
-                {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
-                                                problem(3, "bst", "todo")]},
-            ],
-            "missing": [{"position": 2, "slug": "gone"}],
-        }));
+        let shown = set(
+            &json!({
+                "id": "demo", "pack": "starter", "title": "Demo", "description": "Two parts.",
+                "counts": {"total": 3, "solved": 1, "attempted": 1,
+                           "easy": {"total": 3, "solved": 1}, "medium": {"total": 0, "solved": 0},
+                           "hard": {"total": 0, "solved": 0}},
+                "sections": [
+                    {"title": "Arrays", "problems": [problem(0, "two-sum", "solved")]},
+                    {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
+                                                    problem(3, "bst", "todo")]},
+                ],
+                "missing": [{"position": 2, "slug": "gone"}],
+            }),
+            false,
+        );
 
         assert_eq!(
             shown,
@@ -1119,7 +1173,7 @@ mod tests {
         ]);
 
         assert_eq!(
-            problems(&found),
+            problems(&found, false),
             "  ✓  longest-substring       Medium  41 ms\n  \
              ·  minimum-window          Hard    tried\n  \
              ·  sliding-window-maximum  Hard"

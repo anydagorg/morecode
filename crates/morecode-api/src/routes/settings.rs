@@ -1,10 +1,10 @@
-//! The theme and the text sizes.
+//! The theme, the text sizes and whether topics are hidden.
 
 use std::ops::RangeInclusive;
 
 use axum::Json;
 use axum::extract::State;
-use morecode_core::store::Store;
+use morecode_core::store::{BLIND_SETTING, Store};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -32,6 +32,9 @@ pub(crate) struct Settings {
     code_size_px: u32,
     /// The size of all other text, as a share of the theme's.
     app_text_percent: u32,
+    /// Hide a problem's topics until it is solved. A problem's `topics_hidden` says whether its
+    /// topics are.
+    blind: bool,
 }
 
 /// Only the settings given are changed.
@@ -43,6 +46,7 @@ pub(crate) struct SettingsUpdate {
     code_size_px: Option<u64>,
     /// 90, 100, 110, 125 or 150.
     app_text_percent: Option<u64>,
+    blind: Option<bool>,
 }
 
 fn theme(store: &Store) -> Result<String, morecode_core::store::StoreError> {
@@ -98,6 +102,7 @@ fn current(app: &App) -> Result<Settings, ApiError> {
             .store(|store| size(store, CODE_SIZE_KEY, is_code_size, DEFAULT_CODE_SIZE))?,
         app_text_percent: app
             .store(|store| size(store, APP_TEXT_KEY, is_app_text, DEFAULT_APP_TEXT))?,
+        blind: app.store(Store::blind)?,
     })
 }
 
@@ -124,7 +129,7 @@ fn is_theme_name(name: &str) -> bool {
 
 #[utoipa::path(
     patch, path = "/api/settings", operation_id = "updateSettings", tag = "settings",
-    summary = "Change the theme or the text sizes",
+    summary = "Change the theme, the text sizes or whether topics are hidden",
     request_body = SettingsUpdate,
     responses((status = 200, description = "The settings now", body = Settings), Failures),
 )]
@@ -162,6 +167,7 @@ pub(crate) async fn patch(
                 ),
                 (CODE_SIZE_KEY, code_size.map(serde_json::Value::from)),
                 (APP_TEXT_KEY, app_text.map(serde_json::Value::from)),
+                (BLIND_SETTING, update.blind.map(serde_json::Value::from)),
             ]
             .into_iter()
             .filter_map(|(key, value)| Some((key, value?.to_string())))

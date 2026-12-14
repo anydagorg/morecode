@@ -106,15 +106,26 @@ pub(crate) struct Search {
     starred: Option<bool>,
     /// Only the problems of this set, by id.
     set: Option<String>,
-    /// The set's order when `set` is given, else `pack`.
+    /// The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest
+    /// first, then by title, because a set and a pack group problems by topic.
     #[param(inline)]
     sort: Option<Sort>,
 }
 
-impl TryFrom<Search> for SearchQuery {
-    type Error = ApiError;
+/// What a list is sorted by when nobody asks. A pack and a set group their problems by topic, so
+/// their order is not used while the user hides topics.
+pub(super) fn default_sort(blind: bool, in_set: bool) -> store::Sort {
+    match (blind, in_set) {
+        (true, _) => store::Sort::Easiest,
+        (false, true) => store::Sort::Set,
+        (false, false) => store::Sort::Pack,
+    }
+}
 
-    fn try_from(search: Search) -> Result<Self, ApiError> {
+impl Search {
+    /// The query these filters ask for, while the setting `blind` is `blind`.
+    fn query(self, blind: bool) -> Result<SearchQuery, ApiError> {
+        let search = self;
         let sort = match search.sort {
             Some(Sort::Set) if search.set.is_none() => {
                 return Err(ApiError::new(
@@ -125,12 +136,13 @@ impl TryFrom<Search> for SearchQuery {
             }
             Some(Sort::Pack) => store::Sort::Pack,
             Some(Sort::Title) => store::Sort::Title,
+            // Its ties would follow the pack.
+            Some(Sort::Difficulty) if blind => store::Sort::Easiest,
             Some(Sort::Difficulty) => store::Sort::Difficulty,
             Some(Sort::Set) => store::Sort::Set,
-            None if search.set.is_some() => store::Sort::Set,
-            None => store::Sort::Pack,
+            None => default_sort(blind, search.set.is_some()),
         };
-        Ok(Self {
+        Ok(SearchQuery {
             text: search.text,
             difficulties: search.difficulty.into_iter().map(Into::into).collect(),
             topics: search.topic,
@@ -142,6 +154,38 @@ impl TryFrom<Search> for SearchQuery {
     }
 }
 
+/// The filters of `GET /api/problems`. Every one must pass; one left out filters nothing. Repeat a
+/// key to allow any of several.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct PickFrom {
+    /// Words of the title, or part of the slug.
+    text: Option<String>,
+    difficulty: Vec<Difficulty>,
+    /// Topic names, exactly. A problem passes under any of its topics, the main one or not.
+    topic: Vec<String>,
+    /// A solved problem is never picked, even when this asks for one.
+    status: Vec<Status>,
+    starred: Option<bool>,
+    /// Only the problems of this set, by id.
+    set: Option<String>,
+}
+
+impl From<PickFrom> for Search {
+    fn from(of: PickFrom) -> Self {
+        Self {
+            text: of.text,
+            difficulty: of.difficulty,
+            topic: of.topic,
+            status: of.status,
+            starred: of.starred,
+            set: of.set,
+            sort: None,
+        }
+    }
+}
+
 #[derive(Serialize, ToSchema)]
 pub(crate) struct ProblemSummary {
     slug: String,
@@ -150,6 +194,9 @@ pub(crate) struct ProblemSummary {
     difficulty: Difficulty,
     /// The main topic first, then the others, in the pack's order.
     topics: Vec<String>,
+    /// The user hides topics until a problem is solved (the setting `blind`), and this one is
+    /// not: do not show `topics`, the sections of a set or a wiki page about the problem.
+    topics_hidden: bool,
     status: Status,
     starred: bool,
     /// The best accepted submission's runtime.
@@ -165,6 +212,7 @@ impl From<Summary> for ProblemSummary {
             title: of.title,
             difficulty: of.difficulty.into(),
             topics: of.topics,
+            topics_hidden: of.topics_hidden,
             status: of.status.into(),
             starred: of.starred,
             best_runtime_ns: of.best_runtime_ns,
@@ -383,14 +431,42 @@ pub(crate) async fn list(
     State(state): State<AppState>,
     ApiQuery(search): ApiQuery<Search>,
 ) -> Result<Json<Vec<ProblemSummary>>, ApiError> {
-    let query = SearchQuery::try_from(search)?;
     let found = state
         .blocking(move |app| {
             let catalog = app.catalog();
+            let query = search.query(app.store(store::Store::blind)?)?;
             app.store(|store| catalog.search(store, &query))
         })
         .await?;
     Ok(Json(found.into_iter().map(Into::into).collect()))
+}
+
+#[utoipa::path(
+    get, path = "/api/pick", operation_id = "pickProblem", tag = "problems",
+    summary = "Pick a problem that is not solved, at random",
+    description = "Each problem that passes the filters and is not solved is as likely as any \
+        other. `nothing_to_pick` (404) when there is none.",
+    params(PickFrom),
+    responses((status = 200, description = "The problem", body = ProblemSummary), Failures),
+)]
+pub(crate) async fn pick(
+    State(state): State<AppState>,
+    ApiQuery(from): ApiQuery<PickFrom>,
+) -> Result<Json<ProblemSummary>, ApiError> {
+    let picked = state
+        .blocking(move |app| {
+            let catalog = app.catalog();
+            let query = Search::from(from).query(app.store(store::Store::blind)?)?;
+            app.store(|store| catalog.pick(store, &query, |count| fastrand::usize(..count)))?
+                .ok_or_else(|| {
+                    ApiError::not_found(
+                        "nothing_to_pick",
+                        "every problem that passes these filters is solved, or none passes",
+                    )
+                })
+        })
+        .await?;
+    Ok(Json(picked.into()))
 }
 
 #[utoipa::path(

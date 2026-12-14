@@ -9,7 +9,7 @@ use morecode_core::progress;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::problems::{Difficulty, Status};
+use super::problems::{self, Difficulty, Status};
 use crate::error::{ApiError, ApiPath, Failures};
 use crate::state::AppState;
 
@@ -50,8 +50,13 @@ pub(crate) async fn overview(State(state): State<AppState>) -> Result<Json<Progr
         .blocking(|app| {
             let catalog = app.catalog();
             let (listed, recorded) = app.store(|store| {
+                // In the order of the problem list, which must not give topics away either.
+                let query = SearchQuery {
+                    sort: problems::default_sort(store.blind()?, false),
+                    ..SearchQuery::default()
+                };
                 Ok::<_, morecode_core::catalog::CatalogError>((
-                    catalog.search(store, &SearchQuery::default())?,
+                    catalog.search(store, &query)?,
                     store.all_progress()?,
                 ))
             })?;
