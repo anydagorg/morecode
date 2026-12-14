@@ -8,6 +8,8 @@
 //! | `progress` | [`Store::progress`], [`Store::all_progress`], [`Store::save_progress`], [`Store::set_starred`], [`Store::starred`] |
 //! | `submissions`, `submission_cases` and `progress` together | [`Store::record_submission`] |
 //! | `drafts` | [`Store::draft`], [`Store::save_draft`], [`Store::delete_draft`] |
+//! | `not_run` | [`Store::not_run`], [`Store::not_run_of`], [`Store::save_draft_keeping`] |
+//! | `review_dates`, `attempt_events` | [`Store::review_history`], [`Store::review_histories`], [`Store::set_review_date`], [`Store::start_review`], [`Store::note_opened`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
 //! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
@@ -82,8 +84,10 @@ mod drafts;
 mod error;
 mod index;
 pub mod migrations;
+mod not_run;
 mod paths;
 mod progress;
+mod reviews;
 mod search;
 mod sets;
 mod settings;
@@ -96,8 +100,12 @@ pub use drafts::Draft;
 pub use error::{Result, StoreError};
 pub use index::{Difficulty, IndexProblem};
 pub use migrations::LATEST_VERSION;
+pub use not_run::NotRun;
 pub use paths::DataDir;
 pub use progress::{Progress, Status};
+pub use reviews::{
+    AttemptEvent, DateChoice, DateSet, Happened, Moment, ReviewHistory, StartedReview, Submitted,
+};
 pub use search::{ProblemSummary, SearchQuery, Sort};
 pub use sets::{SetChange, StoredSet};
 pub use submissions::{

@@ -21,6 +21,9 @@ pub use cases::{
 /// The verdict that passes, of a submission and of one case, as the judge names it.
 pub const ACCEPTED: &str = "accepted";
 
+/// The verdict of a submission that MoreCode itself failed to judge: it says nothing of the code.
+pub const INTERNAL_ERROR: &str = "internal_error";
+
 /// The language of drafts. The only one in wave 1.
 pub const LANGUAGE: &str = "python";
 

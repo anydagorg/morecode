@@ -7,7 +7,7 @@ use std::path::{self, Path};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use morecode::cli::{Case, Command, Config, Draft, Filters, Pack, SetCommand};
+use morecode::cli::{Case, Command, Config, Draft, Filters, Pack, Review, SetCommand};
 use morecode::client::{self, Client, Judged, Judging, path};
 use serde_json::{Map, Value, json};
 
@@ -125,6 +125,12 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
         } => {
             let problem = client.get(&path(&["problems", &slug]), &[])?;
             session.show(&problem, |it| render::problem(it, hints, solution));
+            if hints && problem["hints"].as_array().is_some_and(|it| !it.is_empty()) {
+                note_opened(client, &slug, &json!({"what": "hint"}));
+            }
+            if solution {
+                note_opened(client, &slug, &json!({"what": "solution"}));
+            }
         }
         Command::Draft(command) => draft(&session, command, prepared)?,
         Command::Lint { file } => lint(&session, &file, &prepared.code())?,
@@ -140,7 +146,13 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             client.delete(&path(&["runs", &id.to_string()]))?;
             session.show(&Value::Null, |_| format!("cancelled run {id}"));
         }
-        Command::History { slug, id, limit } => history(&session, slug, id, limit)?,
+        Command::History {
+            slug,
+            id,
+            not_run,
+            limit,
+        } => history(&session, slug, id, not_run, limit)?,
+        Command::Review { slug, command } => review(&session, slug, command)?,
         Command::Case(command) => cases(&session, command, prepared)?,
         Command::Progress => {
             let progress = client.get(&path(&["progress"]), &[])?;
@@ -511,10 +523,41 @@ fn judge(
     })
 }
 
+/// Tells the review queue that the user opened something that can give the problem away. It is not
+/// what the command was for, so a failure says nothing.
+fn note_opened(client: &Client, slug: &str, what: &Value) {
+    let _ = client.post(&path(&["reviews", slug, "opened"]), what);
+}
+
+fn review(session: &Session, slug: Option<String>, command: Option<Review>) -> Result<(), Failure> {
+    let client = &session.client;
+    match (command, slug) {
+        (Some(Review::Set { slug, date }), _) => {
+            let body = json!({"date": date});
+            let review = client.put(&path(&["reviews", &slug]), Some(&body))?;
+            session.show(&review, |it| render::review(it, now_ms()));
+        }
+        (Some(Review::Start { slug }), _) => {
+            let started = client.post(&path(&["reviews", &slug, "start"]), &Value::Null)?;
+            session.show(&started, |it| render::review_started(it, now_ms()));
+        }
+        (None, Some(slug)) => {
+            let review = client.get(&path(&["reviews", &slug]), &[])?;
+            session.show(&review, |it| render::review(it, now_ms()));
+        }
+        (None, None) => {
+            let reviews = client.get(&path(&["reviews"]), &[])?;
+            session.show(&reviews, render::reviews);
+        }
+    }
+    Ok(())
+}
+
 fn history(
     session: &Session,
     slug: Option<String>,
     id: Option<i64>,
+    not_run: Option<i64>,
     limit: Option<u32>,
 ) -> Result<(), Failure> {
     let client = &session.client;
@@ -526,17 +569,21 @@ fn history(
             .get(&path(&["problems", slug]), &[])
             .unwrap_or_default();
         session.show(&submission, |it| render::submission(it, &problem));
+        note_opened(
+            client,
+            slug,
+            &json!({"what": "submission", "submission": id}),
+        );
         return Ok(());
     }
-    let limit = limit.map(|limit| limit.to_string());
-    let mut query: Vec<(&str, &str)> = Vec::new();
-    if let Some(slug) = &slug {
-        query.push(("slug", slug));
+    if let Some(id) = not_run {
+        let code = client.get(&path(&["not-run", &id.to_string()]), &[])?;
+        session.show(&code, |it| render::not_run(it, now_ms()));
+        let slug = code["slug"].as_str().unwrap_or_default();
+        note_opened(client, slug, &json!({"what": "submission", "not_run": id}));
+        return Ok(());
     }
-    if let Some(limit) = &limit {
-        query.push(("limit", limit));
-    }
-    let found = client.get(&path(&["submissions"]), &query)?;
+    let found = client.history(slug.as_deref(), limit)?;
     session.show(&found, |it| render::history(it, now_ms()));
     Ok(())
 }
