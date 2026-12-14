@@ -3,16 +3,19 @@ import { Suspense, useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { lastOpened, visitedProblems } from "../screens/problems/lastOpened";
 import { listView } from "../screens/problems/listView";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Mark } from "./Mark";
 import { SandboxNoticeProvider } from "./SandboxNotice";
+import { SettingsProvider, useRememberPlace, useSettings } from "./SettingsDialog";
 import { SolveTimerProvider } from "./SolveTimer";
 import { Loading } from "./states";
 import { TextSizeProvider } from "./TextSize";
 import { UpdateButton } from "./UpdateButton";
+import "./TopBar.css";
 
 /** Takes the theme and the sizes from the settings. Without an answer, those on screen stay. */
 function useSavedTheme() {
@@ -33,10 +36,30 @@ function useSavedTheme() {
   }, [api, adopt, adoptSizes]);
 }
 
+/**
+ * Where the Problems tab leads: from a problem to the list as it was left, from the list to the
+ * list without filters, and from any other screen to where you last were under it.
+ */
+function useProblemsTab() {
+  const api = useApi();
+  const { pathname, search } = useLocation();
+  // Told of every move, for the next screen's tab.
+  useEffect(() => visitedProblems(api, pathname, search), [api, pathname, search]);
+  if (pathname === "/problems") return { to: "/problems" };
+  const open = pathname.startsWith("/problems/") ? undefined : lastOpened(api);
+  if (open) {
+    return {
+      to: { pathname: open.pathname, search: open.search },
+      title: `Back to ${open.title ?? open.slug}`,
+    };
+  }
+  const list = listView();
+  return { to: { pathname: list.pathname, search: list.search } };
+}
+
 function TopBar() {
-  const { pathname } = useLocation();
-  // A problem is open under Problems: the tab returns to the list as it was left.
-  const list = pathname.startsWith("/problems/") ? listView() : undefined;
+  const settings = useSettings();
+  const problems = useProblemsTab();
   return (
     <header className="mc-topbar">
       <span className="mc-brand">
@@ -44,7 +67,7 @@ function TopBar() {
         MoreCode
       </span>
       <nav className="mc-nav" aria-label="Main">
-        <NavLink to={list ? { pathname: list.pathname, search: list.search } : "/problems"}>
+        <NavLink to={problems.to} title={problems.title}>
           <List aria-hidden="true" />
           Problems
         </NavLink>
@@ -60,33 +83,45 @@ function TopBar() {
           <BookOpen aria-hidden="true" />
           Wiki
         </NavLink>
-        <NavLink to="/settings">
-          <SlidersHorizontal aria-hidden="true" />
-          Settings
-        </NavLink>
       </nav>
-      <UpdateButton />
+      <div className="mc-topbar-end">
+        <button
+          type="button"
+          className="mc-topbar-settings"
+          data-settings-button
+          aria-haspopup="dialog"
+          title="Settings"
+          onClick={(event) => settings.open(undefined, event.currentTarget)}
+        >
+          <SlidersHorizontal aria-hidden="true" />
+          <span className="mc-topbar-settings-text">Settings</span>
+        </button>
+        <UpdateButton />
+      </div>
     </header>
   );
 }
 
 export function Shell() {
   useSavedTheme();
+  useRememberPlace();
   const { pathname } = useLocation();
   return (
     <SolveTimerProvider>
       <SandboxNoticeProvider>
         <TextSizeProvider>
-          <div className="mc-app">
-            <TopBar />
-            <main className="mc-main">
-              <ErrorBoundary resetKey={pathname}>
-                <Suspense fallback={<Loading />}>
-                  <Outlet />
-                </Suspense>
-              </ErrorBoundary>
-            </main>
-          </div>
+          <SettingsProvider>
+            <div className="mc-app">
+              <TopBar />
+              <main className="mc-main">
+                <ErrorBoundary resetKey={pathname}>
+                  <Suspense fallback={<Loading />}>
+                    <Outlet />
+                  </Suspense>
+                </ErrorBoundary>
+              </main>
+            </div>
+          </SettingsProvider>
         </TextSizeProvider>
       </SandboxNoticeProvider>
     </SolveTimerProvider>

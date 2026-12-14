@@ -2,7 +2,8 @@
  * The window never scrolls, only the boxes inside it do (docs/architecture/ui.md, "What may
  * scroll"). jsdom has no layout, so this is checked here: each screen is opened in a small window
  * and walked through sizes and the jumps between them, at three text sizes, with everything in it
- * scrolled to its end at each one.
+ * scrolled to its end at each one. The settings dialog is walked too, over the list and over a
+ * problem, which it must leave as it was; in Chrome, a problem that was left comes back as it was.
  *
  * It runs in Chrome, or the browser that `MORECODE_E2E_BROWSER` names, on a `morecode serve` of its
  * own, then in the Electron shell. `MORECODE_BIN` is the binary, with `packs/` beside it or a debug
@@ -35,6 +36,13 @@ const SIZES = [
 const TEXT = [100, 90, 150];
 
 const article = (page) => page.locator(".mc-wiki-page h1").waitFor();
+const settingsButton = (page) => page.getByRole("button", { name: "Settings", exact: true });
+
+/** Opens the settings dialog. Its Updates section is the desktop app's, and the lowest in it. */
+async function settings(page) {
+  await settingsButton(page).click();
+  await page.getByRole("heading", { name: "Updates" }).waitFor();
+}
 const SCREENS = [
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
   ["the roadmap", "/roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
@@ -65,8 +73,8 @@ const SCREENS = [
       await page.getByRole("button", { name: "Test cases" }).click();
     },
   ],
-  // Its Updates section is the desktop app's: it is the lowest on the screen.
-  ["the settings", "/settings", (page) => page.getByRole("heading", { name: "Updates" }).waitFor()],
+  ["the settings over the problems", "/problems", settings],
+  ["the settings over a problem", "/problems/3sum", settings],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
@@ -92,7 +100,8 @@ function faults() {
     if (Math.abs(is - should) > 1) found.push(`${what} is ${is}, not ${should}`);
   };
   expect("as it was left, the document's scroll", root.scrollTop, 0);
-  for (const box of document.querySelectorAll(".mc-main, .mc-main *")) {
+  const dialog = document.querySelector("dialog[open]");
+  for (const box of document.querySelectorAll(".mc-main, .mc-main *, dialog, dialog *")) {
     if (/auto|scroll/.test(getComputedStyle(box).overflowY)) box.scrollTop = box.scrollHeight;
   }
   root.scrollTop = root.scrollHeight;
@@ -101,9 +110,21 @@ function faults() {
   expect("the document's width", root.scrollWidth, innerWidth);
   expect("the top bar's top", document.querySelector(".mc-topbar").getBoundingClientRect().top, 0);
   expect("the screen's bottom", main.getBoundingClientRect().bottom, innerHeight);
-  // From 760 px, in a window the desktop app can have, every screen but Settings has boxes of its own.
-  if (innerWidth > 760 && innerHeight >= 560 && !document.querySelector(".mc-settings")) {
+  // From 760 px, in a window the desktop app can have, every screen has boxes of its own.
+  if (innerWidth > 760 && innerHeight >= 560) {
     expect("the height of what .mc-main scrolls", main.scrollHeight, main.clientHeight);
+  }
+  if (dialog) {
+    const { left, top, right, bottom } = dialog.getBoundingClientRect();
+    if (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1) {
+      found.push(`the dialog is out of the window: ${left}, ${top}, ${right}, ${bottom}`);
+    }
+    const body = dialog.querySelector(".mc-settings");
+    expect("the width of what the dialog scrolls", body.scrollWidth, body.clientWidth);
+    const close = dialog.querySelector(".mc-settings-close").getBoundingClientRect();
+    if (close.top < 0 || close.bottom > innerHeight) found.push("its close button is out of sight");
+    // At 760 px and below it is the window.
+    if (innerWidth <= 760) expect("the dialog's width", right - left, innerWidth);
   }
   root.scrollTop = 0;
   return found;
@@ -160,6 +181,106 @@ await step("The window never scrolls, in a browser", async () => {
     await walk(page, new URL(address).origin, (width, height) =>
       page.setViewportSize({ width, height }),
     );
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+});
+
+/** Where a problem is: what must be the same after a visit elsewhere, or the dialog. */
+const place = (page) =>
+  page.evaluate(() => ({
+    address: location.hash,
+    code: Math.round(document.querySelector(".cm-scroller").scrollTop),
+    cursor: document.querySelector(".mc-ws-status span").textContent,
+    tab: document.querySelector('.mc-ws-tabs [aria-selected="true"]').textContent,
+    panel: Math.round(document.querySelector(".mc-ws-panel:not([hidden])").scrollTop),
+  }));
+
+// The editor is scrolled in the frames after it is drawn or resized, not at once.
+const scrolledTo = (page, top) =>
+  page.waitForFunction(
+    (top) => Math.abs(document.querySelector(".cm-scroller").scrollTop - top) <= 1,
+    top,
+  );
+
+await step("A problem that was left, for the dialog or a screen, is as it was", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
+    const { origin } = new URL(address);
+    await page.goto(address);
+    await page.locator(".mc-row").first().waitFor();
+    await page.goto(`${origin}/#/problems/3sum`);
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+a");
+    const code = Array.from({ length: 120 }, (_, i) => `line_${i + 1} = ${i + 1}`).join("\n");
+    await page.keyboard.insertText(code);
+    await page.locator(".cm-scroller").evaluate((box) => {
+      box.scrollTop = 900;
+    });
+    await page.locator(".cm-line", { hasText: /^line_60 = 60$/ }).click();
+    await page.locator(".mc-ws-panel:not([hidden])").evaluate((box) => {
+      box.scrollTop = 120;
+    });
+    const left = await place(page);
+    assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
+
+    await settingsButton(page).click();
+    await page.getByRole("heading", { name: "This machine" }).waitFor();
+    // Behind it nothing can be pressed, and the keys do not leave it.
+    const { x, y } = await page.locator(".mc-ws-submit").boundingBox();
+    const hit = await page.evaluate(
+      ([left, top]) => Boolean(document.elementFromPoint(left + 2, top + 2).closest("dialog")),
+      [x, y],
+    );
+    assert(hit, "Submit can be pressed behind the dialog");
+    for (let i = 0; i < 30; i += 1) {
+      await page.keyboard.press(i < 15 ? "Tab" : "Shift+Tab");
+      const inside = await page.evaluate(() => Boolean(document.activeElement.closest("dialog")));
+      assert(inside, "Tab left the dialog");
+    }
+    // A drag of the code's size past the edge leaves it open; a press outside closes it.
+    const slider = await page.getByRole("slider", { name: "Code" }).boundingBox();
+    await page.mouse.move(slider.x + slider.width / 4, slider.y + slider.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(5, slider.y, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(await page.locator("dialog[open]").count(), 1, "the drag closed it");
+    await page.getByRole("button", { name: "Back to the default sizes" }).click();
+    await page.mouse.click(5, 300);
+    assert.equal(await page.locator("dialog[open]").count(), 0, "a press outside did not close it");
+    await scrolledTo(page, left.code);
+    assert.deepEqual(await place(page), left, "behind the dialog");
+
+    await page.getByRole("link", { name: "Roadmap" }).click();
+    await page.locator(".mc-graph-view").waitFor();
+    await page.getByRole("link", { name: "Problems" }).click();
+    await page.locator(".cm-editor").waitFor();
+    await scrolledTo(page, left.code);
+    assert.deepEqual(await place(page), left, "back from the Roadmap");
+
+    // A draft that got shorter, as the command line can make it.
+    await page.getByRole("link", { name: "Roadmap" }).click();
+    await page.locator(".mc-graph-view").waitFor();
+    await page.evaluate(async () => {
+      const saved = await fetch("/api/drafts/3sum", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: "x = 1\n" }),
+      });
+      if (!saved.ok) throw new Error(await saved.text());
+    });
+    const broken = [];
+    page.on("pageerror", (error) => broken.push(error.message));
+    await page.getByRole("link", { name: "Problems" }).click();
+    await page.getByText("Line 2, column 1", { exact: true }).waitFor();
+    await page.locator(".cm-line", { hasText: /^x = 1$/ }).waitFor();
+    assert.deepEqual(broken, []);
   } finally {
     await browser?.close();
     await stop();

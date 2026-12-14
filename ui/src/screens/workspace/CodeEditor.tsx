@@ -9,7 +9,13 @@ import {
 import { python } from "@codemirror/lang-python";
 import { bracketMatching, indentOnInput, indentUnit } from "@codemirror/language";
 import { type Diagnostic, forceLinting, linter, lintGutter, lintKeymap } from "@codemirror/lint";
-import { Annotation, EditorState, StateEffect, type Text } from "@codemirror/state";
+import {
+  Annotation,
+  EditorSelection,
+  EditorState,
+  StateEffect,
+  type Text,
+} from "@codemirror/state";
 import {
   drawSelection,
   dropCursor,
@@ -28,6 +34,7 @@ import { clickAddsCursor, editorKeymap } from "./editorKeys";
 import { editorTheme } from "./editorTheme";
 import { EditorPanel } from "./FindPanel";
 import { find, findKeymap, type PanelModel } from "./find";
+import type { EditorPlace } from "./place";
 
 /** The spaces of one level of indentation. */
 const INDENT = 4;
@@ -82,6 +89,15 @@ function replaceCode(view: EditorView, code: string, silently: boolean): void {
   });
 }
 
+/** The selection as it was left, in code that may have changed since, and be shorter. */
+function selectionIn({ ranges, mainIndex }: EditorSelection, length: number): EditorSelection {
+  const within = (position: number) => Math.min(position, length);
+  return EditorSelection.create(
+    ranges.map((range) => EditorSelection.range(within(range.anchor), within(range.head))),
+    mainIndex,
+  );
+}
+
 interface Cursor {
   readonly line: number;
   readonly column: number;
@@ -97,6 +113,8 @@ export function CodeEditor({
   onChange,
   lint,
   globals = [],
+  place,
+  onPlace,
   ref,
 }: {
   initialCode: string;
@@ -105,13 +123,19 @@ export function CodeEditor({
   lint: (code: string, doc: Text) => Promise<Diagnostic[]>;
   /** The node classes the problem gives a solution, for completion. */
   globals?: readonly string[];
+  /** Where the cursor and the view were, to start there again. */
+  place?: EditorPlace | undefined;
+  /** Told each time the cursor moves or the code is scrolled. */
+  onPlace?: (place: EditorPlace) => void;
   ref: Ref<EditorHandle>;
 }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView>(null);
   // The editor is built once; it calls whatever these are now.
-  const callbacks = useRef({ onChange, lint });
-  callbacks.current = { onChange, lint };
+  const callbacks = useRef({ onChange, lint, onPlace });
+  callbacks.current = { onChange, lint, onPlace };
+  // What the next editor starts from, and what this one tells.
+  const left = useRef<EditorPlace>(place ?? {});
   const code = useRef(initialCode);
   // The problem's node classes; another problem remounts the editor.
   const initialGlobals = useRef(globals);
@@ -132,10 +156,17 @@ export function CodeEditor({
   useEffect(() => {
     const parent = host.current;
     if (!parent) return;
+    const tell = (next: EditorPlace) => {
+      left.current = { ...left.current, ...next };
+      callbacks.current.onPlace?.(left.current);
+    };
+    const { selection, scroll } = left.current;
     const editor = new EditorView({
       parent,
+      ...(scroll && { scrollTo: scroll }),
       state: EditorState.create({
         doc: code.current,
+        ...(selection && { selection: selectionIn(selection, code.current.length) }),
         extensions: [
           lineNumbers(),
           highlightActiveLineGutter(),
@@ -175,6 +206,7 @@ export function CodeEditor({
           EditorView.contentAttributes.of({ "aria-label": "Code" }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged || update.selectionSet) {
+              tell({ selection: update.state.selection });
               const now = cursorOf(update.state);
               setCursor((last) =>
                 last.line === now.line && last.column === now.column ? last : now,
@@ -189,7 +221,12 @@ export function CodeEditor({
       }),
     });
     view.current = editor;
+    setCursor(cursorOf(editor.state));
+    // Read while the editor is on the page: once it is taken off, its position reads as the top.
+    const scrolled = () => tell({ scroll: editor.scrollSnapshot() });
+    editor.scrollDOM.addEventListener("scroll", scrolled, { passive: true });
     return () => {
+      editor.scrollDOM.removeEventListener("scroll", scrolled);
       editor.destroy();
       view.current = null;
       setPanel(null);

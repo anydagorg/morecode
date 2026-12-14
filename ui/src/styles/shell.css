@@ -231,3 +231,11 @@ a {
     padding: var(--mc-ui-space-1) 6px;
   }
 }
+
+/* A phone: the name and Settings on one row, the tabs under them. */
+@media (max-width: 560px) {
+  .mc-nav {
+    order: 1;
+    width: 100%;
+  }
+}
