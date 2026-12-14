@@ -5,6 +5,10 @@
 //! The problems have the cases that make a real pack big, so a load that reads them is several
 //! times over the budget. A debug build parses TOML many times slower, so there the budget is only
 //! a coarse guard. CI runs this test in a release build too.
+//!
+//! The first load is timed after the fixture is written out, and its store lives in memory: either
+//! would otherwise put the disk's backlog of those 10,000 files in the measurement. What is timed
+//! is the load itself: hashing and reading the packs, and writing the index.
 
 mod catalog_common;
 
@@ -22,7 +26,7 @@ fn loading_500_bundled_problems_takes_under_250_ms() {
     } else {
         Duration::from_millis(250)
     };
-    let world = World::new();
+    let world = World::new_for_timing();
     let pack = world.bundled().join("starter");
     write(
         pack.join("pack.toml"),
@@ -49,6 +53,10 @@ fn loading_500_bundled_problems_takes_under_250_ms() {
             write(dir.join(format!("tests/{n:03}.json")), &case);
         }
     }
+
+    // Write the fixture out before the clock starts: the first start writes the index, and neither
+    // that write nor the pack reads may wait for the disk to finish with the files just written.
+    world.flush();
 
     // The first start writes the index; a later one finds it written.
     let timed = || {

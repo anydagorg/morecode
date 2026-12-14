@@ -78,6 +78,8 @@ before bundled packs were read as an index:
 The 300 and 500 are the bundled problems and renamed copies of them.
 `tests/catalog_load_performance.rs` holds the load of 500 generated bundled problems under 250 ms in
 a release build (about 50 ms on that desktop; reading every case takes about 0.9 s), which CI runs.
+It writes its fixture out before the clock starts and keeps its store on a memory file system, so
+the budget covers the load, never the disk's writeback of the 10,000 files written just before it.
 
 ### The wiki
 
