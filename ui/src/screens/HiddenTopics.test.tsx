@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "../App";
-import { createApi } from "../api/client";
+import { createApi, type Schemas } from "../api/client";
 import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
 
@@ -305,27 +305,41 @@ test("a Submit accepted after the user went back to the list shows the topic the
 });
 
 test("the recent submissions on Progress name no topic, and its topics are still there", async () => {
-  const { go } = await openProblem();
-  const submitted = async (verdict: string) => {
-    await click(screen.getByRole("button", { name: "Submit" }));
-    await waitFor(() =>
-      expect(screen.getByRole("region", { name: "Console" }).textContent).toContain(verdict),
-    );
-  };
-  await submitted("Wrong answer");
-  // Progress has its numbers once one problem was solved.
-  await go("/problems/two-sum");
-  await problemPage(TWO);
-  await act(async () =>
-    editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: RIGHT } }),
+  const mock = hidden();
+  // A topic is ranked after three solved problems, more than these problems can give one.
+  mock.on("GET /api/stats", () =>
+    json({
+      solved: 3,
+      total: 8,
+      by_difficulty: {
+        easy: { solved: 3, total: 4 },
+        medium: { solved: 0, total: 2 },
+        hard: { solved: 0, total: 2 },
+      },
+      weeks: [{ start: "2026-12-14", new: 3, reviewed: 0 }],
+      topics: [
+        {
+          name: "Sliding Window",
+          total: 4,
+          solved: 3,
+          right_first_time: 2,
+          usual_time_seconds: 240,
+          ranked: true,
+        },
+      ],
+    } satisfies Schemas["Stats"]),
   );
-  await submitted("Accepted");
+  const { go } = await openProblem(mock);
+  await click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() =>
+    expect(screen.getByRole("region", { name: "Console" }).textContent).toContain("Wrong answer"),
+  );
   await go("/progress");
   const recent = await screen.findByRole("region", { name: "Recent submissions" });
   expect(await within(recent).findByRole("link", { name: new RegExp(LONGEST) })).toBeTruthy();
   expectNoSecret(recent);
   // They are about a topic and not about a problem, as on the Roadmap.
-  const topics = await screen.findByRole("region", { name: "Topics to work on" });
+  const topics = screen.getByRole("table", { name: "Topics to work on" });
   expect(topics.textContent).toContain("Sliding Window");
 });
 
