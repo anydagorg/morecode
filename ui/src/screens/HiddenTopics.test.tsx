@@ -304,6 +304,21 @@ test("a Submit accepted after the user went back to the list shows the topic the
   expect(topicsOf(MERGE)?.textContent).toBe("");
 });
 
+test("the recent submissions on Progress name no topic, and its topics are still there", async () => {
+  const { go } = await openProblem();
+  await click(screen.getByRole("button", { name: "Submit" }));
+  await waitFor(() =>
+    expect(screen.getByRole("region", { name: "Console" }).textContent).toContain("Wrong answer"),
+  );
+  await go("/progress");
+  const recent = await screen.findByRole("region", { name: "Recent submissions" });
+  expect(await within(recent).findByRole("link", { name: new RegExp(LONGEST) })).toBeTruthy();
+  expectNoSecret(recent);
+  // They are about a topic and not about a problem, as on the Roadmap.
+  const topics = await screen.findByRole("region", { name: "Topics to work on" });
+  expect(topics.textContent).toContain("Sliding Window");
+});
+
 test("the roadmap offers no list of a topic's problems, and hides nothing else", async () => {
   show("/roadmap?topic=Sliding+Window", hidden());
   const panel = within(await screen.findByRole("complementary", { name: "Topic" }));

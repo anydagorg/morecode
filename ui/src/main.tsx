@@ -19,9 +19,16 @@ import { applyTheme } from "./theme/vars";
 async function mockFetch(): Promise<Fetch | undefined> {
   if (import.meta.env.MODE !== "mock") return undefined;
   const { createMockApi, sandbox } = await import("./api/mock");
-  const mock = createMockApi();
+  const params = new URLSearchParams(location.search);
+  // `?progress=empty`, `single`, `stress` or `full` before the `#`: the history to open with.
+  const wanted = params.get("progress");
+  const progress =
+    wanted === "empty" || wanted === "single" || wanted === "stress" || wanted === "full"
+      ? wanted
+      : undefined;
+  const mock = createMockApi({ progress });
   // `?sandbox=degraded` (or `container`) before the `#`: the machine reports that level.
-  const level = new URLSearchParams(location.search).get("sandbox");
+  const level = params.get("sandbox");
   if (level === "degraded" || level === "container") mock.data.machine.sandbox = sandbox(level);
   return mock.fetch;
 }

@@ -7,9 +7,10 @@ import { json, type MockHandler, type MockProblem, refuse } from "./mock";
 
 export type MockReview = Omit<Schemas["Review"], "problem">;
 
-/** The day the mock's days are counted from. */
-export const TODAY = Date.UTC(2026, 11, 1);
 const DAY = 86_400_000;
+/** The day the mock's days are counted from: one that stays the same in a test, today in the app. */
+export const TODAY =
+  import.meta.env.MODE === "mock" ? Math.floor(Date.now() / DAY) * DAY : Date.UTC(2026, 11, 1);
 const STEPS = [3, 7, 21, 60, 150];
 const ORDER = { easy: 0, medium: 1, hard: 2 };
 

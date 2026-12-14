@@ -84,3 +84,14 @@ test.each(readdirSync(path("../../themes")))(
     }
   },
 );
+
+/* The last 12 weeks: new is the accent, reviewed the warning, apart for red-green colour blindness. */
+test.each(readdirSync(path("../../themes")))(
+  "%s tells the new and reviewed weeks apart",
+  (folder) => {
+    const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+    expect(contrast(rgb(color.accent), rgb(color.card))).toBeGreaterThanOrEqual(3);
+    expect(contrast(rgb(color.warning), rgb(color.card))).toBeGreaterThanOrEqual(2);
+    expect(contrast(rgb(color.accent), rgb(color.warning))).toBeGreaterThanOrEqual(1.5);
+  },
+);

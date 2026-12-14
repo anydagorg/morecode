@@ -51,7 +51,7 @@ const scroll = (element: Element, top: number) =>
 const at = (router: ReturnType<typeof open>["router"]) =>
   router.state.location.pathname + router.state.location.search;
 
-test.each(["/roadmap", "/wiki"])(
+test.each(["/roadmap", "/progress", "/wiki"])(
   "from %s, Problems leads back to the open problem, as it was left",
   async (away) => {
     const { router, go } = open(`${PROBLEM}?set=blind-75`);

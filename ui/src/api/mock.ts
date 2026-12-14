@@ -122,53 +122,273 @@ function sets(): MockSet[] {
 }
 
 /**
- * The Two Sum history the dev mock opens with: 14 timed solves, oldest first, the best first. Only
- * `npm run dev:mock` opens with it; a test starts empty, so its first submission is 1.
+ * `npm run dev:mock` opens with a full history; `?progress=empty`, `?progress=single` and
+ * `?progress=stress` before the `#` pick the others. A test starts with the three problems and an
+ * empty history unless it asks for a preset.
  */
 const SEED_HISTORY = import.meta.env.MODE === "mock";
 
-const SOLVE_TIMES = [
-  { seconds: 754, created_at: Date.UTC(2025, 10, 2, 18, 8) },
-  { seconds: 980, created_at: Date.UTC(2025, 11, 14, 9, 21) },
-  { seconds: 1020, created_at: Date.UTC(2026, 0, 9, 20, 2) },
-  { seconds: 1105, created_at: Date.UTC(2026, 1, 18, 7, 45) },
-  { seconds: 1150, created_at: Date.UTC(2026, 2, 3, 19, 30) },
-  { seconds: 1200, created_at: Date.UTC(2026, 3, 11, 10, 12) },
-  { seconds: 1245, created_at: Date.UTC(2026, 4, 22, 21, 5) },
-  { seconds: 1300, created_at: Date.UTC(2026, 5, 7, 8, 40) },
-  { seconds: 1355, created_at: Date.UTC(2026, 6, 19, 16, 18) },
-  { seconds: 1410, created_at: Date.UTC(2026, 7, 26, 12, 55) },
-  { seconds: 1460, created_at: Date.UTC(2026, 8, 8, 18, 33) },
-  { seconds: 1495, created_at: Date.UTC(2026, 9, 17, 6, 7) },
-  { seconds: 1530, created_at: Date.UTC(2026, 10, 4, 22, 49) },
-  { seconds: 1560, created_at: Date.UTC(2026, 11, 1, 9, 26) },
-] as const;
+export type DemoProgress = "full" | "empty" | "single" | "stress";
 
+const DEMO_PROBLEMS: readonly {
+  slug: string;
+  title: string;
+  difficulty: Schemas["Difficulty"];
+  topics: string[];
+}[] = [
+  { slug: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays & Hashing"] },
+  {
+    slug: "group-anagrams",
+    title: "Group Anagrams",
+    difficulty: "medium",
+    topics: ["Arrays & Hashing"],
+  },
+  { slug: "sort-colors", title: "Sort Colors", difficulty: "medium", topics: ["Arrays & Hashing"] },
+  { slug: "3sum", title: "3Sum", difficulty: "medium", topics: ["Two Pointers"] },
+  {
+    slug: "trapping-rain-water",
+    title: "Trapping Rain Water",
+    difficulty: "hard",
+    topics: ["Two Pointers"],
+  },
+  { slug: "valid-parentheses", title: "Valid Parentheses", difficulty: "easy", topics: ["Stack"] },
+  { slug: "min-stack", title: "Min Stack", difficulty: "medium", topics: ["Stack"] },
+  {
+    slug: "longest-substring",
+    title: "Longest Substring Without Repeating Characters",
+    difficulty: "medium",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "longest-repeating-character-replacement",
+    title: "Longest Repeating Character Replacement",
+    difficulty: "medium",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "minimum-window-substring",
+    title: "Minimum Window Substring",
+    difficulty: "hard",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "sliding-window-maximum",
+    title: "Sliding Window Maximum",
+    difficulty: "hard",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "merge-k-sorted-lists",
+    title: "Merge k Sorted Lists",
+    difficulty: "hard",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "reverse-linked-list",
+    title: "Reverse Linked List",
+    difficulty: "easy",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "linked-list-cycle",
+    title: "Linked List Cycle",
+    difficulty: "easy",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "maximum-depth-of-binary-tree",
+    title: "Maximum Depth of Binary Tree",
+    difficulty: "easy",
+    topics: ["Trees"],
+  },
+  {
+    slug: "validate-binary-search-tree",
+    title: "Validate Binary Search Tree",
+    difficulty: "medium",
+    topics: ["Trees"],
+  },
+  {
+    slug: "binary-tree-level-order-traversal",
+    title: "Binary Tree Level Order Traversal",
+    difficulty: "medium",
+    topics: ["Trees"],
+  },
+  {
+    slug: "number-of-islands",
+    title: "Number of Islands",
+    difficulty: "medium",
+    topics: ["Graphs"],
+  },
+  { slug: "clone-graph", title: "Clone Graph", difficulty: "medium", topics: ["Graphs"] },
+  { slug: "course-schedule", title: "Course Schedule", difficulty: "medium", topics: ["Graphs"] },
+];
+
+interface DemoSubmission {
+  readonly slug: string;
+  readonly daysAgo: number;
+  readonly hour: number;
+  readonly minute?: number;
+  /** The solve's time; without one, the submission was a wrong answer. `null` is a solve not timed. */
+  readonly seconds?: number | null;
+  readonly mode?: "run";
+}
+
+/** The full history: solves spread over the 12 weeks, reviews, failed first tries and timed solves. */
+const FULL_HISTORY: readonly DemoSubmission[] = [
+  { slug: "two-sum", daysAgo: 60, hour: 9, seconds: 754 },
+  { slug: "two-sum", daysAgo: 20, hour: 11, seconds: 600 },
+  { slug: "two-sum", daysAgo: 2, hour: 8 },
+  { slug: "longest-substring", daysAgo: 55, hour: 10 },
+  { slug: "longest-substring", daysAgo: 54, hour: 10, seconds: 1500 },
+  { slug: "longest-substring", daysAgo: 33, hour: 21, seconds: 1200 },
+  { slug: "longest-substring", daysAgo: 0, hour: 0, mode: "run" },
+  { slug: "longest-repeating-character-replacement", daysAgo: 52, hour: 14, seconds: 900 },
+  { slug: "longest-repeating-character-replacement", daysAgo: 31, hour: 20, seconds: 1100 },
+  { slug: "minimum-window-substring", daysAgo: 48, hour: 8, seconds: 2400 },
+  { slug: "minimum-window-substring", daysAgo: 19, hour: 19, seconds: 1800 },
+  { slug: "number-of-islands", daysAgo: 50, hour: 16, seconds: 1200 },
+  { slug: "number-of-islands", daysAgo: 15, hour: 11, seconds: 1000 },
+  { slug: "clone-graph", daysAgo: 49, hour: 10 },
+  { slug: "clone-graph", daysAgo: 47, hour: 15, seconds: 1800 },
+  { slug: "clone-graph", daysAgo: 14, hour: 18, seconds: 1600 },
+  { slug: "course-schedule", daysAgo: 45, hour: 9, seconds: 900 },
+  { slug: "course-schedule", daysAgo: 12, hour: 13, seconds: 800 },
+  { slug: "merge-k-sorted-lists", daysAgo: 44, hour: 10 },
+  { slug: "merge-k-sorted-lists", daysAgo: 43, hour: 12, seconds: 1000 },
+  { slug: "merge-k-sorted-lists", daysAgo: 10, hour: 17, seconds: 900 },
+  { slug: "reverse-linked-list", daysAgo: 42, hour: 10, seconds: 600 },
+  { slug: "reverse-linked-list", daysAgo: 8, hour: 9, seconds: 500 },
+  { slug: "linked-list-cycle", daysAgo: 41, hour: 15, seconds: 1200 },
+  { slug: "linked-list-cycle", daysAgo: 7, hour: 8, seconds: 1100 },
+  { slug: "maximum-depth-of-binary-tree", daysAgo: 40, hour: 11, seconds: 420 },
+  { slug: "maximum-depth-of-binary-tree", daysAgo: 6, hour: 16, seconds: 380 },
+  { slug: "binary-tree-level-order-traversal", daysAgo: 38, hour: 14, seconds: 780 },
+  { slug: "valid-parentheses", daysAgo: 36, hour: 9, seconds: 300 },
+  { slug: "valid-parentheses", daysAgo: 1, hour: 8, seconds: 485 },
+  { slug: "group-anagrams", daysAgo: 35, hour: 10, seconds: 900 },
+  { slug: "group-anagrams", daysAgo: 1, hour: 17, seconds: 720 },
+];
+
+function stamp(now: number, daysAgo: number, hour = 10, minute = 0): number {
+  const date = new Date(now);
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, minute, 0, 0);
+  return date.getTime();
+}
+
+/** Two Sum has real code, so putting an old submission's code back can be tried. */
 const TWO_SUM_CODE =
   "class Solution:\n    def twoSum(self, nums: list[int], target: int) -> list[int]:\n" +
   "        seen = {}\n        for i, n in enumerate(nums):\n" +
   "            if target - n in seen:\n                return [seen[target - n], i]\n" +
   "            seen[n] = i\n        return []\n";
 
-/** The stored submission behind each seeded solve time, newest first as the history keeps them. */
-function solvedSubmissions(): Schemas["SubmissionDetail"][] {
-  return SOLVE_TIMES.map(({ seconds, created_at }, at) => ({
-    id: 1 + at,
-    slug: "two-sum",
-    language: "python",
-    mode: "submit" as const,
-    code: TWO_SUM_CODE,
-    verdict: "accepted" as const,
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_200_000,
-    memory_kb: 12_800,
-    ref_ratio: 1.25,
-    error: null,
-    solve_time_seconds: seconds,
-    created_at,
-    cases: [],
-  })).reverse();
+/** The stored submissions, newest first as the history keeps them. */
+function demoSubmissions(
+  specs: readonly DemoSubmission[],
+  now: number,
+): Schemas["SubmissionDetail"][] {
+  return specs
+    .map((spec) => ({ ...spec, created_at: stamp(now, spec.daysAgo, spec.hour, spec.minute) }))
+    .sort((a, b) => a.created_at - b.created_at)
+    .map(({ slug, mode, seconds, created_at }, at): Schemas["SubmissionDetail"] => {
+      const solved = seconds !== undefined;
+      return {
+        id: at + 1,
+        slug,
+        language: "python",
+        mode: mode ?? "submit",
+        code: slug === "two-sum" ? TWO_SUM_CODE : "class Solution:\n    pass\n",
+        verdict: solved ? "accepted" : "wrong_answer",
+        passed: solved ? 3 : 1,
+        total: 3,
+        runtime_ns: 1_200_000,
+        memory_kb: 12_800,
+        ref_ratio: solved ? 1.25 : null,
+        error: null,
+        solve_time_seconds: seconds ?? null,
+        created_at,
+        cases: [],
+      };
+    })
+    .reverse();
+}
+
+function statusesOf(
+  submissions: readonly Schemas["SubmissionDetail"][],
+): Map<string, Schemas["Status"]> {
+  const status = new Map<string, Schemas["Status"]>();
+  for (const { slug, mode, verdict } of submissions) {
+    if (mode === "submit" && verdict === "accepted") status.set(slug, "solved");
+    else if (!status.has(slug)) status.set(slug, "attempted");
+  }
+  return status;
+}
+
+function demoProblems(
+  base: readonly {
+    slug: string;
+    title: string;
+    difficulty: Schemas["Difficulty"];
+    topics: string[];
+  }[],
+  status: ReadonlyMap<string, Schemas["Status"]>,
+): MockProblem[] {
+  return base.map((one) => ({
+    ...one,
+    pack: "starter",
+    status: status.get(one.slug) ?? "todo",
+    starred: false,
+    best_runtime_ns: status.get(one.slug) === "solved" ? 1_200_000 : null,
+  }));
+}
+
+function demoData(
+  preset: DemoProgress,
+  now: number,
+): { problems: MockProblem[]; submissions: Schemas["SubmissionDetail"][] } {
+  if (preset === "stress") {
+    const longName = "Dynamic Programming Over Very Long Sequences And Intervals";
+    const base = [
+      ...Array.from({ length: 40 }, (_, at) => ({
+        slug: `stress-${at + 1}`,
+        title: `Stress Problem ${at + 1}`,
+        difficulty: (["easy", "medium", "hard"] as const)[at % 3] ?? "easy",
+        topics: [longName],
+      })),
+      ...Array.from({ length: 4 }, (_, at) => ({
+        slug: `graph-${at + 1}`,
+        title: `Graph Problem ${at + 1}`,
+        difficulty: "medium" as const,
+        topics: ["Graphs"],
+      })),
+    ];
+    const submissions = demoSubmissions(
+      base.map(({ slug }, at) =>
+        at < 40
+          ? { slug, daysAgo: 14, hour: 10, seconds: 600 + at * 10 }
+          : { slug, daysAgo: 30, hour: 10, seconds: null },
+      ),
+      now,
+    );
+    return { problems: demoProblems(base, statusesOf(submissions)), submissions };
+  }
+  const opened = new Date(now);
+  const history: Record<Exclude<DemoProgress, "stress">, readonly DemoSubmission[]> = {
+    full: FULL_HISTORY,
+    empty: [],
+    single: [
+      {
+        slug: "two-sum",
+        daysAgo: 0,
+        hour: opened.getHours(),
+        minute: Math.max(0, opened.getMinutes() - 5),
+        seconds: 90,
+      },
+    ],
+  };
+  const submissions = demoSubmissions(history[preset], now);
+  return { problems: demoProblems(DEMO_PROBLEMS, statusesOf(submissions)), submissions };
 }
 
 /** `GET /api/sets/{id}`: the set's problems with their progress, and what it adds up to. */
@@ -816,10 +1036,12 @@ function match(pattern: string, path: string): Record<string, string> | null {
   return params;
 }
 
-export function createMockApi() {
+export function createMockApi(options: { progress?: DemoProgress } = {}) {
   /* Fresh on every call, and mutable: handlers that write change it. */
+  const preset = options.progress ?? (SEED_HISTORY ? "full" : undefined);
+  const demo = preset ? demoData(preset, Date.now()) : null;
   const data = {
-    problems: problems(),
+    problems: demo ? demo.problems : problems(),
     wiki: wikiPages(),
     /** The packs' sets, then the user's, oldest first. */
     sets: sets(),
@@ -835,17 +1057,24 @@ export function createMockApi() {
     /** The user's test cases by slug, oldest first. */
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
-    submissions: SEED_HISTORY ? solvedSubmissions() : [],
+    submissions: demo ? demo.submissions : [],
     /** Which of `count` problems `GET /api/pick` answers, from 0; a test sets its own. */
     choose: (count: number) => Math.floor(Math.random() * count),
     /** When each solved problem comes back, by slug. */
-    reviews: new Map<string, MockReview>([["two-sum", mockReview(3)]]),
+    reviews: new Map<string, MockReview>(
+      demo
+        ? demo.problems
+            .filter((problem) => problem.status === "solved")
+            .map((problem, at) => [problem.slug, mockReview(4 * at - 4)])
+        : [["two-sum", mockReview(3)]],
+    ),
     /** Code that was kept and never run, newest first. */
     notRun: [] as Schemas["NotRunDetail"][],
   };
   let minutes = 0;
-  /** Every moment is a minute after the one before, on the mock's today. */
+  /** In a test every moment is a minute after the one before, on the mock's today. */
   const now = () => {
+    if (SEED_HISTORY) return Date.now();
     minutes += 1;
     return TODAY + (9 * 60 + minutes) * 60_000;
   };
