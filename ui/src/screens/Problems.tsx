@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link, useLocation } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { blindSettled, orderHidden } from "../blind";
+import { blindSettled, onBlindChange, orderHidden } from "../blind";
 import { SandboxNotice } from "../shell/SandboxNotice";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
@@ -55,6 +55,8 @@ export function Problems() {
     [api],
   );
   const result = useLoad(load);
+  const { refresh } = result;
+  useEffect(() => onBlindChange(api, refresh), [api, refresh]);
 
   if (result.status === "error") {
     return (
@@ -81,7 +83,7 @@ export function Problems() {
     );
   }
   const { problems, sets, blind } = result.data;
-  return <ProblemList loaded={problems} listed={sets} blind={blind} onStale={result.refresh} />;
+  return <ProblemList loaded={problems} listed={sets} blind={blind} onStale={refresh} />;
 }
 
 /** Said of a list whose order is not its own, because that would give topics away. */

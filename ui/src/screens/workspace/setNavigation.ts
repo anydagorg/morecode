@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Api, type Schemas, unwrap } from "../../api/client";
-import { blindSettled, orderHidden } from "../../blind";
+import { blindSettled, onBlindChange, orderHidden } from "../../blind";
 import { index, inSet } from "../problems/filters";
 import { listView } from "../problems/listView";
 import { fetchSet, type ProblemSet } from "../problems/sets";
@@ -71,9 +71,9 @@ function nextUnsolved(ordered: readonly Problem[], at: number): SetNeighbor | un
 
 /**
  * The problem's set, read when the address has `set`: its title, its order (through the table's
- * `inSet`, so both follow the same rule, also while topics are hidden), the arrows and the Accepted progress. A set that does
- * not exist or does not hold this problem gives no row and no error. `setParam` is null when the
- * address has no `set` at all, and empty for All problems.
+ * `inSet`, so both follow the same rule, also while topics are hidden), the arrows and the
+ * Accepted progress. A set that does not exist or does not hold this problem gives no row and no
+ * error. `setParam` is null when the address has no `set` at all, and empty for All problems.
  */
 export function useProblemSetNav(api: Api, slug: string, setParam: string | null) {
   const key = setParam === null ? NO_SET : setParam === "" ? ALL : setParam;
@@ -107,6 +107,7 @@ export function useProblemSetNav(api: Api, slug: string, setParam: string | null
   }, [api, setParam, key, version]);
 
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
+  useEffect(() => onBlindChange(api, refresh), [api, refresh]);
   const ready = read.key === key ? read : undefined;
 
   const nav = useMemo((): ProblemSetNav | null => {

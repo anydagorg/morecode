@@ -1,9 +1,9 @@
 import { Route as RouteIcon } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { readBlind } from "../blind";
+import { onBlindChange, readBlind } from "../blind";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { Graph } from "./roadmap/Graph";
@@ -36,6 +36,8 @@ export function Roadmap() {
     [api, id],
   );
   const result = useLoad(load);
+  const { refresh } = result;
+  useEffect(() => onBlindChange(api, refresh), [api, refresh]);
   // Once for the screen. Without an answer the panel lists no page: the roadmap works without them.
   const loadPages = useCallback(
     async (signal: AbortSignal) => unwrap(await api.client.GET("/api/wiki", { signal })),

@@ -115,6 +115,16 @@ export function ProblemColumn({
     if (target?.isConnected) target.focus({ preventScroll: true });
   }, []);
 
+  // Topics hidden while a page about them is open, in Settings over this screen: it goes with them,
+  // and the focus stays where it is, in Settings.
+  useEffect(() => {
+    if (!topicsHidden) return;
+    openNow.current = false;
+    returnTo.current = null;
+    setShowing(false);
+    setPage(null);
+  }, [topicsHidden]);
+
   // A hidden panel keeps its DOM, but not always its scroll position: put it back.
   useLayoutEffect(() => {
     if (showing && body.current && !pageNow.current?.hash) body.current.scrollTop = scroll.current;

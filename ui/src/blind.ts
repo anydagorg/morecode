@@ -6,11 +6,25 @@
 import { type Api, unwrap } from "./api/client";
 
 const saves = new WeakMap<Api, Promise<unknown>>();
+const listeners = new WeakMap<Api, Set<() => void>>();
+
+/**
+ * Calls `listener` each time the setting has changed: Settings opens over a screen that stays, and
+ * what is on it has to follow. A read it starts then waits for the last save (`blindSettled`).
+ */
+export function onBlindChange(api: Api, listener: () => void): () => void {
+  const all = listeners.get(api) ?? new Set();
+  listeners.set(api, all.add(listener));
+  return () => {
+    all.delete(listener);
+  };
+}
 
 /** Saves go one after the other, so the last change is the one the server keeps. */
 export function saveBlind(api: Api, blind: boolean): Promise<void> {
   const save = blindSettled(api).then(async () => {
     unwrap(await api.client.PATCH("/api/settings", { body: { blind } }));
+    for (const listener of listeners.get(api) ?? []) listener();
   });
   saves.set(
     api,
