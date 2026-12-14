@@ -3,7 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
-import { SELECTION_ACCENT } from "../src/screens/workspace/editorTheme.ts";
+import {
+  CURRENT_MATCH_WARNING,
+  MATCH_WARNING,
+  SELECTION_ACCENT,
+} from "../src/screens/workspace/editorTheme.ts";
 import { themeVars } from "../src/theme/vars.ts";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
@@ -50,6 +54,23 @@ test.each(readdirSync(path("../../themes")))(
     const { violet, spruce, coral, indigo, teal } = color.hues;
     for (const text of [color.slate, violet, spruce, coral, indigo, teal]) {
       expect(contrast(rgb(text), selection)).toBeGreaterThanOrEqual(2.9);
+    }
+  },
+);
+
+/* What is found: the code keeps its colours on a match, and has the ink's on the selected one. */
+test.each(readdirSync(path("../../themes")))(
+  "%s shows the matches and the code on them",
+  (folder) => {
+    const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+    const tint = (share) => mix(rgb(color.warning), rgb(color.card), share / 100);
+    const [match, current] = [tint(MATCH_WARNING), tint(CURRENT_MATCH_WARNING)];
+    expect(contrast(match, rgb(color.card))).toBeGreaterThanOrEqual(1.1);
+    expect(contrast(current, match)).toBeGreaterThanOrEqual(1.1);
+    expect(contrast(rgb(color.ink), current)).toBeGreaterThanOrEqual(4.5);
+    const { violet, spruce, coral, indigo, teal } = color.hues;
+    for (const text of [color.ink, color.slate, violet, spruce, coral, indigo, teal]) {
+      expect(contrast(rgb(text), match)).toBeGreaterThanOrEqual(2.9);
     }
   },
 );

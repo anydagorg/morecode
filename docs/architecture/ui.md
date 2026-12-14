@@ -287,6 +287,24 @@ The app's own shortcuts come first: Ctrl+Enter and Ctrl+Shift+Enter [run and sub
 and so insert no line, Ctrl+S formats, Alt+W is the [wiki panel's](#a-problem), and Ctrl with +, −
 and 0 sets the [text size](#text-sizes). There is no find or go-to-line panel.
 
+**Find, replace and go to line** (`find.ts` for what is open and the keys, `FindPanel.tsx` for how it
+looks) share one place, a card in the editor's top right corner, and one is open at a time.
+CodeMirror keeps the place above the code, so the code moves down and no line is under the card.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+F | Find, starting with the selection or the word at the cursor. The first match from the cursor on is selected as it is typed |
+| Ctrl+H (a Mac's Cmd+Alt+F) | Find and replace. Enter replaces the selected match, Ctrl+Alt+Enter all of them, as one step to undo |
+| Enter, Shift+Enter; F3, Shift+F3 | The next match, the one before. F3 works with the card closed too |
+| Alt+C, Alt+R | Match case, regular expression (`$1` in the replacement is then a group). Whole word has a button only: Alt+W is the wiki panel's |
+| Ctrl+G | Go to a line, or `12:5` for a column. The line is shown as it is typed, Enter goes there |
+| Escape | Closes the card, and after Ctrl+G scrolls back. The wiki panel stays open: it takes the next Escape |
+
+Matches are counted up to 999. A match is the theme's warning colour mixed into the card, stronger
+for the selected one, whose code is in the ink's colour (`MATCH_WARNING` and `CURRENT_MATCH_WARNING`
+in `editorTheme.ts`); `ui/scripts/themes.test.mjs` holds every theme to a contrast the code can be
+read with.
+
 **The selection** is the theme's accent mixed into the card (`SELECTION_ACCENT` in `editorTheme.ts`;
 `accentSoft` cannot be told from the card), and `scripts/themes.test.mjs` holds every theme to a
 contrast for it and for the code on it. The current line's tint is drawn over the selection, so it is
