@@ -7,6 +7,7 @@ import { SandboxNotice } from "../../shell/SandboxNotice";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { ListsPopover } from "../problems/ListsPopover";
 import { useStars } from "../problems/useStars";
+import { nodeClassesFor } from "./autocomplete";
 import { CodeEditor, type EditorHandle } from "./CodeEditor";
 import { Console, type ConsoleView } from "./Console";
 import { customCases } from "./customCases";
@@ -275,7 +276,13 @@ export function CodePane({
           {error}
         </p>
       )}
-      <CodeEditor ref={editor} initialCode={code} onChange={onChange} lint={lint} />
+      <CodeEditor
+        ref={editor}
+        initialCode={code}
+        onChange={onChange}
+        lint={lint}
+        globals={nodeClassesFor(problem)}
+      />
       <ResizeHandle
         pane="below"
         label="Resize the console"

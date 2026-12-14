@@ -53,7 +53,7 @@ does not fit scrolls in a box under it:
 | A problem | its tab (`.mc-ws-panel`), the wiki's page (`.mc-ws-wiki-body`), the editor, the console (`.mc-console-body`) |
 | The Roadmap, the Wiki and a problem in one column (760 px) | `.mc-main`; the graph sideways, and the wiki beside a problem still by itself |
 
-Small parts scroll in place too: a wide block of code, a picture, a visual's code, a case's value.
+Small parts scroll in place too: a wide block of code, a picture, a visual's code, a case's value and the completion list.
 
 **A box that scrolls and holds more than plain text is `position: relative`.** Text for screen readers
 only (`.mc-sr-only`) is `position: absolute`, and a box that is not positioned neither clips nor
@@ -224,7 +224,8 @@ Nothing is locked: every topic can be opened.
   [Add to list](#problem-sets), the save state, [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
-  Its [keys](#editor-keys) are VS Code's. No label names the language. A test holds a keystroke in
+  Its [keys](#editor-keys) are VS Code's, and its [completion list](#completion) offers names
+  offline, with no type inference. No label names the language. A test holds a keystroke in
   300 lines under 16 ms. The **status line** under it has the cursor's line and column, the
   indentation, and the [code's size](#text-sizes) between − and +; a press on the size goes back to
   the default. A change of size keeps the line at the top of the view where it is.
@@ -285,7 +286,41 @@ only: a Mac keeps CodeMirror's.
 
 The app's own shortcuts come first: Ctrl+Enter and Ctrl+Shift+Enter [run and submit](#run-and-submit)
 and so insert no line, Ctrl+S formats, Alt+W is the [wiki panel's](#a-problem), and Ctrl with +, −
-and 0 sets the [text size](#text-sizes). There is no find or go-to-line panel.
+and 0 sets the [text size](#text-sizes).
+
+### Completion
+
+`autocomplete.ts` draws a list while a name is typed, after a prelude module's dot, or with
+Ctrl+Space. It is offline and has no type inference: no list opens after the dot of a variable not
+named `self.` (`nums.`), and nothing opens in a string or a comment. What it offers:
+
+- **Names in scope:** variables, parameters, functions and classes, from CodeMirror's Python
+  language support; after `self.` the enclosing class's own methods and the attributes its code
+  assigns to `self`.
+- **Python's keywords and builtins.** The stock snippets are left out: their class template
+  over-indents a method's body with 4-space indentation, so keywords complete as plain words.
+- **The judge's prelude:** the names `PRELUDE` in `harness.py` defines without an import
+  (`Counter`, `deque`, `heappush`, `bisect_left`, `inf`, the `typing` names, the modules), and
+  `ListNode`, `TreeNode` and `Node` where the problem's signature uses them (`Node` for
+  `RandomListNode` and `GraphNode`).
+- **Members after a standard module's dot:** `bisect.`, `collections.`, `functools.`, `heapq.`,
+  `itertools.`, `math.`, `operator.`, `random.`, `re.` and `string.`, offering that module's
+  `__all__` (or its public names when it has none) and nothing else.
+
+`ui/scripts/completions.test.mjs` runs `harness.py`'s prelude on the bundled Python and fails when
+the names, keywords or module members differ from the lists in `autocomplete.ts`.
+
+| Keys | What they do |
+|---|---|
+| Typing a name, or a module's dot | Opens the list. Up/Down (and PageUp/PageDown) move, Enter or Tab accepts, Escape closes it |
+| Ctrl+Space | Opens the list without typing (after a name, a prelude module's dot or `self.`) |
+| Ctrl+Enter, Ctrl+Shift+Enter | Still [run and submit](#run-and-submit) with the list open, and accept nothing |
+
+Escape closes the list first, leaving the [wiki panel](#a-problem) and find panel open. With no
+list open, Escape then Tab still leaves the editor, every key in the [editor keys](#editor-keys)
+table does what it did, and Tab indents. The list is a card in the theme's `--mc-*` variables, in
+the code's font and `--ws-code` size, with the selected row on `accentSoft`; `scripts/themes.test.mjs`
+holds every theme's contrast for it.
 
 **Find, replace and go to line** (`find.ts` for what is open and the keys, `FindPanel.tsx` for how it
 looks) share one place, a card in the editor's top right corner, and one is open at a time.

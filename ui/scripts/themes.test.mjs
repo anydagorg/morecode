@@ -58,6 +58,16 @@ test.each(readdirSync(path("../../themes")))(
   },
 );
 
+/* What completion draws: ink and the accent's highlight on the selected row, details on the card. */
+test.each(readdirSync(path("../../themes")))("%s shows the completion list", (folder) => {
+  const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+  const selected = rgb(color.accentSoft);
+  expect(contrast(rgb(color.ink), selected)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(rgb(color.accent), selected)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(rgb(color.ink), rgb(color.card))).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(rgb(color.slate), rgb(color.card))).toBeGreaterThanOrEqual(4.5);
+});
+
 /* What is found: the code keeps its colours on a match, and has the ink's on the selected one. */
 test.each(readdirSync(path("../../themes")))(
   "%s shows the matches and the code on them",
