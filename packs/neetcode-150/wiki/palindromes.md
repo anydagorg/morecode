@@ -51,6 +51,13 @@ def count_palindromes(s: str) -> int:
     return total
 ```
 
+Both with the text of the animation:
+
+```python example
+longest_palindrome("abbac")  # "abba"
+count_palindromes("abbac")  # 7: five letters, bb and abba
+```
+
 ## Cost
 
 **O(n²) time**: there are 2n − 1 centres, and each grows over at most the whole text. O(1) space

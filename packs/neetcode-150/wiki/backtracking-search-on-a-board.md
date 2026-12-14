@@ -14,6 +14,34 @@ The mark says "on **this** path", not "seen before". That is the difference to a
 [flood fill](wiki:grids-and-flood-fill), which never comes back to a square and so never takes a mark
 away.
 
+## The example in code
+
+```python example
+def spells(board: list[list[str]], word: str) -> bool:
+    """Whether some path from square to square spells `word`."""
+    rows, cols = len(board), len(board[0])
+
+    def explore(r: int, c: int, i: int) -> bool:
+        if i == len(word):
+            return True
+        if not (0 <= r < rows and 0 <= c < cols):
+            return False
+        if board[r][c] != word[i]:
+            return False
+        board[r][c] = "#"  # in use
+        sides = ((r - 1, c), (r + 1, c), (r, c - 1), (r, c + 1))
+        found = any(explore(nr, nc, i + 1) for nr, nc in sides)
+        board[r][c] = word[i]  # free again
+        return found
+
+    squares = [(r, c) for r in range(rows) for c in range(cols)]
+    return any(explore(r, c, 0) for r, c in squares)
+
+
+board = [list("lex"), list("ser"), list("ont")]
+spells(board, "eels")  # True
+```
+
 ## Use it when
 
 - A path on a grid may not cross itself, and it matters which way it went.
@@ -33,7 +61,7 @@ that are taken.
 
 ## Template
 
-The code in the animation finds a word. This one places a queen in each row.
+The other kind of board: one queen in each row.
 
 ```python
 def queens(n: int):
@@ -59,6 +87,12 @@ def queens(n: int):
             falling.remove(r - c)
 
     yield from explore(0)
+```
+
+The first way to place four queens:
+
+```python example
+next(queens(4))  # [1, 3, 0, 2]: one column for each row
 ```
 
 It gives one answer at a time, so `next(queens(8))` stops at the first.

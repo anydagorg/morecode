@@ -54,6 +54,13 @@ def one_of_each(places: list[str]) -> list[str]:
     return found
 ```
 
+The three letters of the animation:
+
+```python example
+["".join(order) for order in orders(["a", "b", "c"])]
+# ["abc", "acb", "bac", "bca", "cab", "cba"]
+```
+
 `one_of_each` fills one place in **all** answers at a time, so there is nothing to undo. It works
 because every partial answer becomes a full one. When some are dead ends, go deep first: it keeps
 only one partial answer in memory. Python has both functions built in, as `itertools.permutations`

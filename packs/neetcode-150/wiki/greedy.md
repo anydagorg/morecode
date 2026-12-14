@@ -40,6 +40,29 @@ A choice that takes something away from later ones is a warning. In the drawing,
 places of 4 and 5. There you have to compare "take it" with "skip it", which is [dynamic
 programming](wiki:1-d-dynamic-programming).
 
+The quickest way to find out is to write both, the greedy rule and one that tries everything.
+Here they are for the two problems of the drawing, any two numbers and no two neighbours:
+
+```python example
+def largest_first(nums: list[int], gap: int) -> int:
+    """Two numbers at least `gap` places apart, the largest one first."""
+    first = nums.index(max(nums))
+    others = [x for i, x in enumerate(nums) if abs(i - first) >= gap]
+    return nums[first] + max(others)
+
+
+def best_pair(nums: list[int], gap: int) -> int:
+    """The same question, with every pair tried."""
+    n = len(nums)
+    pairs = [(i, j) for i in range(n) for j in range(i + gap, n)]
+    return max(nums[i] + nums[j] for i, j in pairs)
+
+
+nums = [4, 6, 5, 1]
+largest_first(nums, 1), best_pair(nums, 1)  # (11, 11): the best
+largest_first(nums, 2), best_pair(nums, 2)  # (7, 9): not the best
+```
+
 You can't see this from the examples of a problem: a wrong rule often passes all of them. Look for a
 case that breaks the rule **before** you write it, with three or four small numbers.
 

@@ -19,6 +19,25 @@ Think about the **last** choice. Whatever the best way to make 6 is, it ends wit
 what comes before that coin must be the best way to make what is left. So trying each last coin is
 enough.
 
+## The example in code
+
+```python example
+from math import inf
+
+
+def fewest_coins(amount: int, coins: list[int]) -> int:
+    """The fewest coins that make `amount`, or inf if none do."""
+    best = [0] + [inf] * amount  # best[a]: the fewest that make a
+    for a in range(1, amount + 1):
+        for coin in coins:  # try each as the last one
+            if coin <= a:
+                best[a] = min(best[a], best[a - coin] + 1)
+    return best[amount]
+
+
+fewest_coins(6, [1, 3, 4])  # 2: 3 + 3
+```
+
 ## Use it when
 
 - The question asks for the fewest, the most, how many ways, or whether it can be done.

@@ -30,6 +30,24 @@ look. So "have I met this before?" takes one lookup, not a walk over the list.
 - The sum or the product of everything before a place, or of a stretch:
   [Prefix sums](wiki:prefix-sums)
 
+## In the code
+
+A `set` is a dictionary with only the keys. It finds the repeat of the drawing in one pass:
+
+```python example
+def first_repeat(nums: list[int]) -> int | None:
+    """The first number that came by before."""
+    seen = set()
+    for x in nums:
+        if x in seen:  # one question, however many are in it
+            return x
+        seen.add(x)
+    return None
+
+
+first_repeat([7, 3, 9, 5, 3])  # 3
+```
+
 ## Why it is fast
 
 `x in nums` goes over a list item by item, so it is O(n). A `set` and a `dict` work out from the key

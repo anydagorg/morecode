@@ -63,6 +63,19 @@ def add(a, b):
     return dummy.next
 ```
 
+The two lists of the animation:
+
+```python example
+def values(node) -> list:
+    """The values of the list that starts at `node`."""
+    return [node.val, *values(node.next)] if node else []
+
+
+one = ListNode(1, ListNode(4))
+other = ListNode(2, ListNode(3, ListNode(5, ListNode(6))))
+values(merge_all([one, other]))  # [1, 2, 3, 4, 5, 6]
+```
+
 The `i` beside each value breaks ties. Without it, Python would compare two nodes, and it can't. At
 the end `tail` needs no care here: the last node taken is the last of its own list.
 

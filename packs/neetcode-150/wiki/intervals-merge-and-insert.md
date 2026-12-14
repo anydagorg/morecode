@@ -13,6 +13,24 @@ longer, or it starts after the block's end. Then the block is finished.
 Sorting is what makes one look enough. Every interval still to come starts later than this one. So
 when this one leaves a gap after the block, all the others do too.
 
+## The example in code
+
+```python example
+def merge(intervals: list[list[int]]) -> list[list[int]]:
+    """The blocks that the intervals form together."""
+    blocks = []
+    for start, end in sorted(intervals):
+        if blocks and start <= blocks[-1][1]:
+            # `max`, as it may end inside the block
+            blocks[-1][1] = max(blocks[-1][1], end)
+        else:
+            blocks.append([start, end])
+    return blocks
+
+
+merge([[5, 6], [1, 5], [8, 9], [2, 3]])  # [[1, 6], [8, 9]]
+```
+
 ## Use it when
 
 - You join intervals that overlap, or want the total time that is covered.

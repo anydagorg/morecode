@@ -61,6 +61,17 @@ def best_k(items, k: int, score) -> list:
     return [item for _, item in top.heap]
 ```
 
+The seven numbers of the animation:
+
+```python example
+top = TopK(3)
+for x in [5, 2, 8, 4, 9, 1, 6]:
+    top.add(x)
+
+top.kth()  # 6: the 3rd largest
+sorted(top.heap)  # [6, 8, 9]
+```
+
 For the `k` **smallest**, turn the score round: the closest points are those with the highest
 `-distance`. Python has this built in as `heapq.nlargest(k, items, key=...)` and `nsmallest`.
 

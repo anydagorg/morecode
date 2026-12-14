@@ -51,6 +51,17 @@ class Middle:
         return (self.high[0] - self.low[0]) / 2
 ```
 
+The five numbers of the animation:
+
+```python example
+middle, medians = Middle(), []
+for x in [5, 2, 8, 9, 3]:
+    middle.add(x)
+    medians.append(middle.median())
+
+medians  # [5, 3.5, 5, 6.5, 5]
+```
+
 In the last line the minus is a plus: `self.low[0]` is the negative of the number that is meant.
 
 ## Cost

@@ -21,6 +21,31 @@ Each side is again a smaller tree with its own two lists, so the same step works
 
 ![Building a tree from its preorder and in-order lists](visuals/tree-build.json)
 
+`place` says where a root is in the second list, and so where its two sides end:
+
+```python example
+def build(preorder: list[int], inorder: list[int]):
+    """The tree with these two lists. No value comes twice."""
+    place = {value: i for i, value in enumerate(inorder)}
+    roots = iter(preorder)
+
+    def part(first: int, last: int):
+        """The tree of the values at these places of `inorder`."""
+        if first > last:
+            return None
+        value = next(roots)
+        middle = place[value]
+        left = part(first, middle - 1)  # takes its roots first
+        right = part(middle + 1, last)
+        return TreeNode(value, left, right)
+
+    return part(0, len(inorder) - 1)
+
+
+root = build([3, 9, 4, 20, 15, 7], [4, 9, 3, 15, 20, 7])
+root.val, root.left.val, root.right.val  # (3, 9, 20)
+```
+
 ## From text
 
 To *serialize* a tree is to write it as text from which it can be built again. One list is enough
@@ -55,7 +80,14 @@ def from_text(text: str):
     return read()
 ```
 
-The tree with root 1 and children 2 and 3 becomes `1 2 # # 3 # #`. `read` takes the words in the
+A root of 1 with the children 2 and 3, as text and back again:
+
+```python example
+to_text(TreeNode(1, TreeNode(2), TreeNode(3)))  # "1 2 # # 3 # #"
+to_text(from_text("1 2 # # 3 # #"))  # "1 2 # # 3 # #"
+```
+
+`read` takes the words in the
 same order as `write` wrote them. That is the whole trick.
 
 ## Use it when

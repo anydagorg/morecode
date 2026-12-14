@@ -41,6 +41,30 @@ have come to and the amount that is left.
 Then say in one sentence what a cell holds: "`best[i][j]` is the longest common part of the first
 `i` and the first `j` letters". If you can't say it, the two numbers are not the right ones yet.
 
+In code, the two numbers are the two arguments. Can some of the items fill a knapsack to the top?
+
+```python example
+from functools import cache
+
+
+def can_fill(sizes: list[int], total: int) -> bool:
+    @cache  # each pair of numbers is worked out once
+    def can(i: int, left: int) -> bool:
+        """With the items from `i` on, and this much left."""
+        if left == 0:
+            return True
+        if left < 0 or i == len(sizes):
+            return False
+        # skip it, or take it
+        return can(i + 1, left) or can(i + 1, left - sizes[i])
+
+    return can(0, total)
+
+
+can_fill([3, 5, 6], 9)  # True: 3 + 6
+can_fill([3, 5, 6], 10)  # False
+```
+
 ## Cost
 
 **Cells × work for each cell.** Most tables take O(n × m) time, and those of ranges O(n³). When a

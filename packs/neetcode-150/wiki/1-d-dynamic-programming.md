@@ -43,7 +43,7 @@ When it takes two numbers to name a smaller problem, such as a place in each of 
 
 Here they are for the stairs in the drawing:
 
-```python
+```python example
 from functools import cache
 
 
@@ -51,7 +51,10 @@ from functools import cache
 def ways(n: int) -> int:  # 1. the number of ways to climb n stairs
     if n <= 2:  # 3. one stair has 1 way, two stairs have 2
         return n
-    return ways(n - 1) + ways(n - 2)  # 2. the last move was 1 stair, or 2
+    return ways(n - 1) + ways(n - 2)  # 2. the last step is 1, or 2
+
+
+ways(5)  # 8
 ```
 
 ## Cost

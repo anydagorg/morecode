@@ -18,6 +18,22 @@ whether that has come by already.
 Looking only back is enough. Of every pair, one comes second, and when it does, the first is already
 in the dictionary.
 
+## The example in code
+
+```python example
+def pair_with_sum(nums: list[int], target: int) -> tuple | None:
+    """The places of two numbers that add up to `target`."""
+    place = {}  # each number so far, and where it is
+    for i, x in enumerate(nums):
+        if target - x in place:  # what x needs
+            return place[target - x], i
+        place[x] = i  # only now, or x could be its own partner
+    return None
+
+
+pair_with_sum([4, 9, 1, 5, 3, 6], 8)  # (3, 4): 5 + 3
+```
+
 ## Use it when
 
 - You are about to compare every item with every other one.

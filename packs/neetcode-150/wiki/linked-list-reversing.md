@@ -54,6 +54,22 @@ def reverse_groups(head, k: int):
 Python reads all of the right side before it writes anything. That is why the line in `reverse`
 needs no `nxt`. On the left, `head` must come last: what stands before it still means the old node.
 
+The four nodes of the animation, and the same turned around in groups of three:
+
+```python example
+def values(node) -> list:
+    """The values of the list that starts at `node`."""
+    return [node.val, *values(node.next)] if node else []
+
+
+def four():
+    return ListNode(1, ListNode(2, ListNode(3, ListNode(4))))
+
+
+values(reverse(four()))  # [4, 3, 2, 1]
+values(reverse_groups(four(), 3))  # [3, 2, 1, 4]
+```
+
 In `reverse_groups`, `before` is the last node of the part that is done. A
 [dummy node](wiki:merging-with-a-dummy-node) plays that role for the first group.
 

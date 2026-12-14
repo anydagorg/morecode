@@ -39,6 +39,27 @@ empty list is `None` too.
 - Ask `while node` when you use the node, and `while node and node.next` when you use the one after.
 - Try it by hand with no node, with one, and with two. Most mistakes show there.
 
+Here the two lists of the drawing become one. Only two links change:
+
+```python example
+def values(node) -> list:
+    """The values of the list that starts at `node`."""
+    found = []
+    while node:
+        found.append(node.val)
+        node = node.next
+    return found
+
+
+a = ListNode(1, ListNode(4))
+b = ListNode(2, ListNode(3))
+rest = a.next  # keep the 4, or nothing leads to it any more
+a.next = b  # 1 → 2
+b.next.next = rest  # 3 → 4
+
+values(a)  # [1, 2, 3, 4]
+```
+
 ## With a dictionary beside it
 
 You can't jump to a node in the middle, you have to walk: O(n). A dictionary that leads to the nodes

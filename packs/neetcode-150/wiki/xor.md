@@ -13,6 +13,20 @@ the same bits twice and you are back where you were. So pairs cancel out.
 The order makes no difference. In each column the result only says whether the number of ones was
 odd or even, and that does not depend on who came first.
 
+## The example in code
+
+```python example
+def odd_one_out(nums: list[int]) -> int:
+    """The number that comes once, when all the others come twice."""
+    result = 0
+    for x in nums:
+        result ^= x  # the second time takes the first one back
+    return result
+
+
+odd_one_out([6, 3, 6, 5, 3])  # 5
+```
+
 ## Use it when
 
 - Everything comes **twice** but for one, and you may use only O(1) space.

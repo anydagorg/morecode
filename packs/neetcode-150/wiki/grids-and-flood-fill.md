@@ -63,6 +63,28 @@ def flood(starts, neighbours) -> set:
 `neighbours` is the rule of your problem: the sides that are land, the sides that are not lower, or
 the nodes in a list. With several starts, the result is all that any of them reaches.
 
+The two islands of the animation, one flood for each:
+
+```python example
+def islands(grid: list[list[int]]) -> list[int]:
+    """The size of each island of ones."""
+
+    def land(square):
+        return [(r, c) for r, c in sides(grid, *square) if grid[r][c]]
+
+    seen, sizes = set(), []
+    for r in range(len(grid)):
+        for c in range(len(grid[0])):
+            if grid[r][c] and (r, c) not in seen:  # a new one
+                island = flood([(r, c)], land)
+                seen |= island
+                sizes.append(len(island))
+    return sizes
+
+
+islands([[1, 1, 1, 0, 1], [0, 1, 0, 0, 1], [1, 1, 0, 0, 0]])  # [6, 2]
+```
+
 ## Cost
 
 **O(rows × columns) time and space**: each square is added once, and looked at from at most four

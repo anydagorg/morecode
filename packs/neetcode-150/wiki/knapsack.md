@@ -49,6 +49,13 @@ def ways_once(sizes: list[int], total: int) -> int:
     return ways[total]
 ```
 
+With the coins of the first animation:
+
+```python example
+ways_with_reuse([2, 3, 4], 6)  # 3: 2 + 4, 3 + 3, 2 + 2 + 2
+ways_once([2, 3, 4], 6)  # 1: only 2 + 4
+```
+
 For the best value in place of the number of ways, start with zeros and keep
 `max(best[amount], best[amount - size] + value)`.
 

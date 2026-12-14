@@ -91,7 +91,8 @@ included), from easiest to hardest, so a new problem of a topic is added to that
 the page of its technique.
 
 `crates/morecode-judge/tests/content_packs.rs` checks, for every page, that each fenced `python`
-block compiles, that its problems are in order of difficulty, that a link to a `#section` names a
+block compiles, that it has [its example as code](#the-example-as-code) and each result shown there is
+what the code gives, that its problems are in order of difficulty, that a link to a `#section` names a
 heading, and that each topic of the roadmap has one overview. A topic with more than one page counts
 as written, and is then checked with no change to the test: every page has a visual, the technique
 pages have `order` 1, 2, 3, …, each has a template, and [every template solves a
@@ -111,7 +112,43 @@ about one technique to its page, and drop nothing useful.
 
 **Words.** Plain words and short sentences, all our own: never copy or rephrase LeetCode, NeetCode or
 anyone else. Explain a term where it is first used. Say **why** a thing works, not only what it does.
-A technique page has 350 to 500 words with its code, an overview 250 to 350.
+A technique page has 400 to 650 words with its code, an overview 350 to 500.
+
+##### The example as code
+
+Every page, an overview and the two general ones too, has the example it explains as Python in its
+text: the numbers of its picture or of its prose, in a function short enough to read in one go, and a
+call with what it gives. The animation's own code shows one line at a time and is no page to read or
+copy from, and a still has none.
+
+The block is fenced as `python example`:
+
+````markdown
+```python example
+def odd_one_out(nums: list[int]) -> int:
+    """The number that comes once, when all the others come twice."""
+    result = 0
+    for x in nums:
+        result ^= x  # the second time takes the first one back
+    return result
+
+
+odd_one_out([6, 3, 6, 5, 3])  # 5
+```
+````
+
+- **The result is a comment after the expression**, or the comment lines right below it when it is
+  long. It is a Python value, with a remark behind `: ` where one helps: `# 2: 3 + 3`. An assignment
+  shows nothing, so write the name on a line of its own. Only what gives `None`, such as
+  `heap.append(2)`, needs no comment.
+- **The test runs it**, after the blocks above it on the page, and fails on a result that is missing or
+  wrong. `ListNode` and `TreeNode` are there, as in a solution. So an example may use the page's
+  template when the template stands above it.
+- **The same code stands on a page once.** When the template answers the question of the picture, the
+  example is only the call, after the template. When the template answers another question, the
+  example is a function of its own, under `## The example in code`.
+- Lines of at most 73 characters: that is what fits beside a problem in a window of 1280 px. Longer
+  ones scroll, and a result at their end is out of view.
 
 ##### An overview
 
@@ -124,6 +161,9 @@ Front matter: `overview`, one line for the wiki's home, and no `order`. Then:
    follows a rule: [Variable window](wiki:variable-window)`.
 4. What holds for the whole topic: its cost, when it does not work and what to use then, a method that
    every technique shares. Two or three short sections.
+5. In one of those, or under `## In the code`, [the example as code](#the-example-as-code). It shows the
+   idea that all the techniques share, or what the drawing shows, and does not copy a template of their
+   pages.
 
 ##### A page of a technique
 
@@ -131,12 +171,15 @@ Front matter: `order`, from 1, and `problems`, easiest first. Then:
 
 1. The idea in one or two sentences, with no heading, and the step-through visual right after it.
 2. A short paragraph on why it works, where the idea does not say it.
-3. `## Use it when`: the signs in a problem's text. Say when **not** to, with a link to what to use.
-4. `## Template`: Python to copy, with type hints where they help and a comment on the lines people get
-   wrong. The animation already shows the algorithm for one example, so let the template add something:
-   the general form, a second question the technique answers, or the shorter way to write it.
-5. `## Cost`: time and space, in bold where it matters, and the reason.
-6. `## Common mistakes`: three to five. Point at the animation when it shows one.
+3. `## The example in code`: [the example as code](#the-example-as-code), when the template does not
+   answer the same question.
+4. `## Use it when`: the signs in a problem's text. Say when **not** to, with a link to what to use.
+5. `## Template`: Python to copy, with type hints where they help and a comment on the lines people get
+   wrong. Let it add something to the example: the general form, a second question the technique
+   answers, or the shorter way to write it. If it can answer the example too, call it with the picture's
+   data in a `python example` block after it.
+6. `## Cost`: time and space, in bold where it matters, and the reason.
+7. `## Common mistakes`: three to five. Point at the animation when it shows one.
 
 The app adds the problems and the links to the pages before and after. Do not write them.
 
@@ -149,9 +192,10 @@ class Solution:
         return has_anagram(s2, s1)
 ```
 
-The test puts it after all the `python` blocks of the page and runs the result on every case of the
+The test puts it after all the Python blocks of the page and runs the result on every case of the
 problem, as it does a reference solution. So what is tested is the text of the page, not a copy. Every
-function and class of a template must be reached by one of these files. Keep them thin: an idea that is
+function and class of a template must be reached by one of these files; what a `python example` block
+defines need not be. Keep them thin: an idea that is
 needed to solve the problem belongs on the page.
 
 ##### A good visual

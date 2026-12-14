@@ -15,6 +15,24 @@ runs dry, drop every start up to here, not only the one you tried.
 
 ![Finding the start of a round trip that never runs out of fuel](visuals/running-dry.json)
 
+## The example in code
+
+```python example
+def first_start(gains: list[int]) -> int | None:
+    """Where to start so that the tank never runs dry."""
+    if sum(gains) < 0:
+        return None  # not enough fuel, wherever you start
+    start = tank = 0
+    for i, gain in enumerate(gains):
+        tank += gain
+        if tank < 0:
+            start, tank = i + 1, 0  # no start up to here works
+    return start
+
+
+first_start([2, 5, -8, 3, 1, -2])  # 3
+```
+
 ## Two questions to ask
 
 1. **Can I break it?** Try three or four small numbers, with equal ones and with one that is large.

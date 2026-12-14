@@ -46,7 +46,7 @@ A list of edges is slow to search. Turn it into lists of neighbours once:
 from collections import defaultdict
 
 
-def neighbours_of(edges: list[list[int]]) -> dict[int, list[int]]:
+def neighbours_of(edges: list) -> dict:
     near = defaultdict(list)
     for a, b in edges:
         near[a].append(b)
@@ -58,6 +58,26 @@ def neighbours_of(edges: list[list[int]]) -> dict[int, list[int]]:
 
 Loops would keep a walk busy for ever. So every walk has a set of nodes it has seen. Add a node when
 you **find** it, not when you come to it, or it can be waiting twice.
+
+Here is everything that is connected to `a` in the drawing:
+
+```python example
+def connected_to(start, near: dict) -> set:
+    seen = set()
+
+    def visit(node):
+        seen.add(node)
+        for other in near[node]:
+            if other not in seen:
+                visit(other)
+
+    visit(start)
+    return seen
+
+
+edges = [("a", "b"), ("a", "c"), ("b", "d"), ("c", "d"), ("e", "f")]
+connected_to("a", neighbours_of(edges))  # {"a", "b", "c", "d"}
+```
 
 ## Cost
 

@@ -50,6 +50,14 @@ def three_parts(nums: list[int], middle: int) -> None:
             i += 1
 ```
 
+One of each, as in the animation:
+
+```python example
+nums = [2, 2, 5, 5, 5, 7, 9]
+size = keep_at_most(nums, 1)
+nums[:size]  # [2, 5, 7, 9]
+```
+
 `keep_at_most` looks back from the writer, not from the reader. If the value `most` places back is
 equal to `x`, there are enough of them already.
 

@@ -43,6 +43,30 @@ mean, and keep it true:
 3. **The cut.** If the middle can still be the answer, keep it. If not, go past it. Each cut must
    make the range smaller, or the loop never ends.
 
+One loop does the three searches of the drawing. Only the question changes:
+
+```python example
+def first_yes(items: list[int], question) -> int:
+    """The first item that gets a yes. There must be one."""
+    low, high = 0, len(items) - 1  # 1. the answer is between them
+    while low < high:
+        middle = (low + high) // 2
+        if question(items[middle]):  # 2. not after the middle
+            high = middle  # 3. keep it: it may be the first yes
+        else:
+            low = middle + 1  # go past it
+    return items[low]
+
+
+def hours(speed: int) -> int:
+    return sum(-(-pile // speed) for pile in [5, 8, 3])  # rounded up
+
+
+first_yes([2, 4, 5, 8, 9], lambda x: x >= 5)  # 5
+first_yes([6, 8, 9, 1, 3], lambda x: x <= 3)  # 1: the smallest
+first_yes([1, 2, 3, 4, 5], lambda speed: hours(speed) <= 6)  # 3
+```
+
 ## When it does not work
 
 It needs a question that is no up to some place and yes from there on. In a list without any order,
