@@ -3,6 +3,7 @@ import {
   type KeyboardEvent,
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -24,9 +25,9 @@ const GAP = 4;
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * Your lists, with a checkbox each for whether this problem is in it, and "New list…". It is drawn
- * over the page, beside `anchor`: the table's cells would clip it. Escape, Tab past either end and
- * a click elsewhere close it.
+ * Your problem sets, with a checkbox each for whether this problem is in it, and "New problem
+ * set". It is drawn over the page, beside `anchor`: the table's cells would clip it. Escape, Tab
+ * past either end and a click elsewhere close it.
  */
 export function ListsPopover({
   slug,
@@ -44,6 +45,7 @@ export function ListsPopover({
 }) {
   const api = useApi();
   const box = useRef<HTMLDivElement>(null);
+  const headingId = useId();
   // The list of sets does not say what each holds, so each of yours is read.
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -64,9 +66,19 @@ export function ListsPopover({
     const popover = box.current;
     if (!popover) return;
     const at = anchor.getBoundingClientRect();
-    // Towards the middle of the window, where there is room.
-    if (at.left < window.innerWidth / 2) popover.style.left = `${at.left}px`;
-    else popover.style.right = `${window.innerWidth - at.right}px`;
+    const margin = 8;
+    const width = popover.offsetWidth;
+    // Towards the middle of the window, where there is room, and kept inside its edges.
+    if (at.left < window.innerWidth / 2) {
+      const left = Math.max(margin, Math.min(at.left, window.innerWidth - width - margin));
+      popover.style.left = `${left}px`;
+    } else {
+      const right = Math.max(
+        margin,
+        Math.min(window.innerWidth - at.right, window.innerWidth - width - margin),
+      );
+      popover.style.right = `${right}px`;
+    }
     const below = at.top < window.innerHeight / 2;
     if (below) popover.style.top = `${at.bottom + GAP}px`;
     else popover.style.bottom = `${window.innerHeight - at.top + GAP}px`;
@@ -110,14 +122,18 @@ export function ListsPopover({
       ref={box}
       className="mc-popover"
       role="dialog"
-      aria-label={`Lists for ${title}`}
+      aria-labelledby={headingId}
       tabIndex={-1}
       onKeyDown={onKeyDown}
     >
+      <h2 id={headingId} className="mc-popover-title">
+        Save to a problem set
+      </h2>
+      <span className="mc-sr-only">{title}</span>
       {result.status === "loading" && <p className="mc-popover-note">Loading…</p>}
       {result.status === "error" && (
         <p className="mc-list-error" role="alert">
-          Could not read your lists: {result.error.message}
+          Could not read your problem sets: {result.error.message}
         </p>
       )}
       {result.status === "ready" && (
@@ -177,7 +193,7 @@ function Lists({
 
   return (
     <>
-      {lists.length === 0 && <p className="mc-popover-note">You have no lists yet.</p>}
+      {lists.length === 0 && <p className="mc-popover-note">You have no problem sets yet.</p>}
       {lists.map((list) => (
         <label key={list.id} className="mc-popover-list">
           <input
@@ -205,7 +221,7 @@ function Lists({
           onClick={() => setNaming(true)}
         >
           <Plus aria-hidden="true" />
-          New list…
+          New problem set
         </button>
       )}
       {error && (

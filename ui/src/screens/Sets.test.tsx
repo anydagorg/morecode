@@ -51,8 +51,14 @@ function withList(problems = [...SLUGS]) {
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const button = (name: string) => screen.getByRole("button", { name });
 const noButton = (name: string | RegExp) => screen.queryByRole("button", { name });
-const choose = (name: string, value: string) =>
-  act(async () => fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } }));
+const picker = () => screen.getByRole("button", { name: /^Problem set: / });
+const openPicker = () => click(picker());
+const menu = () => screen.getByRole("menu", { name: "Problem set" });
+const option = (name: string | RegExp) => within(menu()).getByRole("menuitemradio", { name });
+const chooseSet = async (name: string | RegExp) => {
+  await openPicker();
+  await click(option(name));
+};
 const titles = () =>
   Array.from(document.querySelectorAll(".mc-row .mc-title"), (link) => link.textContent);
 /** Section titles and problems, as they are drawn. */
@@ -67,29 +73,34 @@ const held = (mock: Mock, id = "my-9") =>
   mock.data.sets.find((set) => set.id === id)?.sections[0]?.problems;
 const name = (value: string) =>
   act(async () =>
-    fireEvent.change(screen.getByRole("textbox", { name: "List name" }), { target: { value } }),
+    fireEvent.change(screen.getByRole("textbox", { name: "Problem set name" }), {
+      target: { value },
+    }),
   );
 const dialog = () => screen.getByRole("dialog");
 const box = (list: string) =>
   within(dialog()).getByRole<HTMLInputElement>("checkbox", { name: list });
 
-test("the picker offers all problems, the bundled sets, then your lists", async () => {
+test("the picker's menu offers all problems, the built-in sets, then yours with progress", async () => {
   await open("/problems", withList());
-  const picker = screen.getByRole("combobox", { name: "Problem set" });
-  expect(Array.from(picker.querySelectorAll("option"), (option) => option.textContent)).toEqual([
-    "All problems",
-    "Blind 75",
-    "Friday",
-  ]);
-  expect(Array.from(picker.querySelectorAll("optgroup"), (group) => group.label)).toEqual([
-    "Bundled sets",
-    "Your lists",
-  ]);
+  expect(picker().textContent).toBe("All problems");
+  await openPicker();
+  expect(
+    within(menu())
+      .getAllByRole("menuitemradio")
+      .map((item) => item.getAttribute("aria-label")),
+  ).toEqual(["All problems", "Blind 75, 1 of 3", "Friday, 1 of 3"]);
+  expect(within(menu()).getByRole("group", { name: "Built in" })).toBeTruthy();
+  expect(within(menu()).getByRole("group", { name: "Yours" })).toBeTruthy();
+  expect(within(menu()).getByRole("menuitem", { name: "New problem set" })).toBeTruthy();
+  await act(async () => fireEvent.keyDown(option(/^Blind 75/), { key: "Escape" }));
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(document.activeElement).toBe(picker());
 });
 
 test("a picked set shows its order, sections and progress, and survives a reload", async () => {
   const { mock, location } = await open();
-  await choose("Problem set", "blind-75");
+  await chooseSet(/^Blind 75/);
   const expected = ["Arrays & Hashing", TWO, "Linked List", MERGE, "Sliding Window", LONGEST];
   await waitFor(() => expect(lines()).toEqual(expected));
   const summary = screen.getByRole("region", { name: "Blind 75" });
@@ -97,12 +108,11 @@ test("a picked set shows its order, sections and progress, and survives a reload
     expect(within(summary).getByText(text)).toBeTruthy();
   }
   expect(location()).toBe("/problems?set=blind-75");
+  expect(picker().textContent).toBe("Blind 75");
 
   await reload(location(), mock);
   await waitFor(() => expect(lines()).toEqual(expected));
-  expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Problem set" }).value).toBe(
-    "blind-75",
-  );
+  expect(picker().textContent).toBe("Blind 75");
 });
 
 test("the other filters apply inside a set, and clearing them keeps it", async () => {
@@ -139,7 +149,7 @@ test("a bundled set offers no edit controls", async () => {
     expect(one.getAttribute("draggable")).toBe("false");
   }
   // Its problems can still go into a list of yours.
-  expect(button(`Add ${TWO} to a list`)).toBeTruthy();
+  expect(button(`Save ${TWO} to a problem set`)).toBeTruthy();
 });
 
 test("reorders a list by keyboard, keeping the focus, and the order survives a reload", async () => {
@@ -220,9 +230,9 @@ test("a long list draws only the rows in view, and a moved row stays drawn and f
     act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key, altKey }));
   const focused = () => document.activeElement?.getAttribute("href");
   for (let i = 0; i < 40; i += 1) await press("ArrowDown");
-  expect(focused()).toBe("/problems/problem-39");
+  expect(focused()).toBe("/problems/problem-39?set=my-9");
   for (let i = 0; i < 15; i += 1) await press("ArrowDown", true);
-  expect(focused()).toBe("/problems/problem-39");
+  expect(focused()).toBe("/problems/problem-39?set=my-9");
   expect(document.querySelectorAll(".mc-row").length).toBeLessThan(60);
   await waitFor(() => expect(held(mock)?.indexOf("problem-39")).toBe(54));
 }, 20_000);
@@ -241,21 +251,31 @@ test("goes back to the server's order when it refuses a move", async () => {
   await waitFor(() => expect(titles()).toEqual([TWO, LONGEST, MERGE]));
 });
 
-test("makes a list, renames it, and deletes it only when asked twice", async () => {
+test("makes a set, renames it, and deletes it only when asked twice", async () => {
   const { mock, location } = await open();
-  await click(button("New list"));
+  await openPicker();
+  await click(within(menu()).getByRole("menuitem", { name: "New problem set" }));
+  expect(within(menu()).getByRole("textbox", { name: "Problem set name" })).toBeTruthy();
   await name("  Redo on Friday ");
   await click(button("Create"));
   await screen.findByRole("region", { name: "Redo on Friday" });
   expect(location()).toBe("/problems?set=my-1");
-  expect(screen.getByText(/This list is empty/)).toBeTruthy();
+  expect(screen.getByText(/This set is empty/)).toBeTruthy();
+  expect(document.activeElement).toBe(picker());
+  expect(picker().textContent).toBe("Redo on Friday");
 
   await click(button("Rename"));
   await name("Got wrong twice");
   await click(button("Save"));
   await screen.findByRole("region", { name: "Got wrong twice" });
-  await waitFor(() => expect(screen.getByRole("option", { name: "Got wrong twice" })).toBeTruthy());
+  await waitFor(() => {
+    expect(picker().textContent).toBe("Got wrong twice");
+  });
   expect(document.activeElement).toBe(button("Rename"));
+  await openPicker();
+  expect(option(/^Got wrong twice/)).toBeTruthy();
+  await act(async () => fireEvent.keyDown(option(/^Got wrong twice/), { key: "Escape" }));
+  expect(document.activeElement).toBe(picker());
 
   await click(button("Delete"));
   expect(document.activeElement).toBe(button("Cancel"));
@@ -264,10 +284,11 @@ test("makes a list, renames it, and deletes it only when asked twice", async () 
   expect(mock.data.sets).toHaveLength(2);
 
   await click(button("Delete"));
-  await click(button("Delete list"));
+  await click(button("Delete set"));
   await waitFor(() => expect(location()).toBe("/problems"));
   expect(mock.data.sets.map((set) => set.id)).toEqual(["blind-75"]);
-  expect(screen.queryByRole("option", { name: "Got wrong twice" })).toBeNull();
+  await openPicker();
+  expect(within(menu()).queryByRole("menuitemradio", { name: /Got wrong twice/ })).toBeNull();
   expect(titles()).toHaveLength(3);
 });
 
@@ -278,16 +299,16 @@ test("Escape leaves the name as it was", async () => {
   await click(button("Rename"));
   await name("Monday");
   await act(async () =>
-    fireEvent.keyDown(screen.getByRole("textbox", { name: "List name" }), { key: "Escape" }),
+    fireEvent.keyDown(screen.getByRole("textbox", { name: "Problem set name" }), { key: "Escape" }),
   );
-  expect(screen.queryByRole("textbox", { name: "List name" })).toBeNull();
+  expect(screen.queryByRole("textbox", { name: "Problem set name" })).toBeNull();
   expect(mock.data.sets[1]?.title).toBe("Friday");
 });
 
 test("lists what no pack has now, to take out", async () => {
   const mock = withList(["two-sum", "gone-problem"]);
   await open("/problems?set=my-9", mock);
-  await click(await screen.findByRole("button", { name: "Remove gone-problem from the list" }));
+  await click(await screen.findByRole("button", { name: "Remove gone-problem from the set" }));
   await waitFor(() => expect(held(mock)).toEqual(["two-sum"]));
   await waitFor(() => expect(screen.queryByText("gone-problem")).toBeNull());
 });
@@ -304,7 +325,7 @@ test("a row puts its problem into lists and takes it out", async () => {
   const mock = withList(["two-sum"]);
   await open("/problems?set=my-9", mock);
   await waitFor(() => expect(titles()).toEqual([TWO]));
-  const opener = button(`Add ${TWO} to a list`);
+  const opener = button(`Save ${TWO} to a problem set`);
   opener.focus();
   await click(opener);
   await waitFor(() => expect(box("Friday").checked).toBe(true));
@@ -326,13 +347,13 @@ test("a row puts its problem into lists and takes it out", async () => {
 
 test("the popover closes at a click elsewhere, and at Tab past its end", async () => {
   await open();
-  const opener = button(`Add ${TWO} to a list`);
+  const opener = button(`Save ${TWO} to a problem set`);
   await click(opener);
   await act(async () => fireEvent.pointerDown(document.body));
   expect(screen.queryByRole("dialog")).toBeNull();
 
   await click(opener);
-  const create = await within(dialog()).findByRole("button", { name: "New list…" });
+  const create = await within(dialog()).findByRole("button", { name: "New problem set" });
   await act(async () => fireEvent.keyDown(create, { key: "Tab" }));
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(document.activeElement).toBe(opener);
@@ -344,7 +365,7 @@ test("takes a refused tick back and says why", async () => {
     refuse(500, "internal_error", "the disk is full"),
   );
   await open("/problems", mock);
-  await click(button(`Add ${TWO} to a list`));
+  await click(button(`Save ${TWO} to a problem set`));
   await click(await screen.findByRole("checkbox", { name: "Friday" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Could not add it to Friday: the disk is full",
@@ -355,8 +376,8 @@ test("takes a refused tick back and says why", async () => {
 test("from a problem, one added to a new list is in that list", async () => {
   const mock = createMockApi();
   show("/problems/longest-substring", mock);
-  await click(await screen.findByRole("button", { name: "Add to list" }));
-  await click(await screen.findByRole("button", { name: "New list…" }));
+  await click(await screen.findByRole("button", { name: "Save to a problem set" }));
+  await click(await screen.findByRole("button", { name: "New problem set" }));
   await name("Redo on Friday");
   await click(button("Create"));
   await waitFor(() => expect(box("Redo on Friday").checked).toBe(true));
@@ -365,4 +386,135 @@ test("from a problem, one added to a new list is in that list", async () => {
   await reload("/problems?set=my-1", mock);
   await waitFor(() => expect(titles()).toEqual([LONGEST]));
   expect(screen.getByRole("region", { name: "Redo on Friday" })).toBeTruthy();
+});
+
+test("the menu opens on the picked set and moves with the keyboard; the table's keys are off while it is open", async () => {
+  const { location } = await open("/problems?set=blind-75", withList());
+  await screen.findByRole("region", { name: "Blind 75" });
+  const trigger = picker();
+  expect(trigger.textContent).toBe("Blind 75");
+  const press = (key: string, on: Element = document.activeElement as Element) =>
+    act(async () => void fireEvent.keyDown(on, { key }));
+
+  trigger.focus();
+  await press("Enter", trigger);
+  expect(menu()).toBeTruthy();
+  expect(document.activeElement).toBe(option(/^Blind 75/));
+  expect(option(/^Blind 75/).getAttribute("aria-checked")).toBe("true");
+
+  await press("ArrowDown");
+  expect(document.activeElement).toBe(option(/^Friday/));
+  await press("ArrowUp");
+  expect(document.activeElement).toBe(option(/^Blind 75/));
+  await press("End");
+  expect(document.activeElement).toBe(
+    within(menu()).getByRole("menuitem", { name: "New problem set" }),
+  );
+  await press("Home");
+  expect(document.activeElement).toBe(option("All problems"));
+  await press("f");
+  expect(document.activeElement).toBe(option(/^Friday/));
+  await press("b");
+  expect(document.activeElement).toBe(option(/^Blind 75/));
+
+  // The table's keys do nothing while the menu is open.
+  await press("/");
+  expect(document.activeElement).toBe(option(/^Blind 75/));
+  expect(document.activeElement).not.toBe(
+    screen.getByRole("searchbox", { name: "Search problems" }),
+  );
+  await press("ArrowUp");
+  expect(document.activeElement).toBe(option("All problems"));
+
+  await press("Escape");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(document.activeElement).toBe(trigger);
+
+  // Space and Down open it on the picked set too.
+  for (const key of [" ", "ArrowDown"]) {
+    await press(key, trigger);
+    expect(document.activeElement).toBe(option(/^Blind 75/));
+    await press("Escape");
+    expect(document.activeElement).toBe(trigger);
+  }
+
+  await press("ArrowDown", trigger);
+  await press("ArrowDown");
+  expect(document.activeElement).toBe(option(/^Friday/));
+  await press("Enter");
+  expect(screen.queryByRole("menu")).toBeNull();
+  expect(location()).toBe("/problems?set=my-9");
+  expect(document.activeElement).toBe(trigger);
+  expect(trigger.textContent).toBe("Friday");
+});
+
+test("Save is in the header with its word, and in a row as an icon; only your sets are offered", async () => {
+  const mock = withList([]);
+  await open("/problems", mock);
+  const rowSave = button(`Save ${TWO} to a problem set`);
+  expect(rowSave.textContent).toBe("");
+  expect(rowSave.getAttribute("title")).toBe("Save to a problem set");
+  await click(rowSave);
+  let dialog = await screen.findByRole("dialog", { name: "Save to a problem set" });
+  expect(
+    within(dialog).getByRole("heading", { level: 2, name: "Save to a problem set" }),
+  ).toBeTruthy();
+  expect(within(dialog).queryByRole("checkbox", { name: "Blind 75" })).toBeNull();
+  expect(within(dialog).queryByText("Blind 75")).toBeNull();
+  await click(within(dialog).getByRole("checkbox", { name: "Friday" }));
+  await waitFor(() => expect(held(mock)).toEqual(["two-sum"]));
+  await act(async () => void fireEvent.keyDown(dialog, { key: "Escape" }));
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  cleanup();
+  const problem = withList([]);
+  show("/problems/two-sum", problem);
+  const headerSave = await screen.findByRole("button", { name: "Save to a problem set" });
+  expect(headerSave.textContent).toBe("Save");
+  expect(headerSave.getAttribute("title")).toBe("Save to a problem set");
+  await click(headerSave);
+  dialog = await screen.findByRole("dialog", { name: "Save to a problem set" });
+  expect(
+    within(dialog).getByRole("heading", { level: 2, name: "Save to a problem set" }),
+  ).toBeTruthy();
+  expect(within(dialog).queryByRole("checkbox", { name: "Blind 75" })).toBeNull();
+  await click(within(dialog).getByRole("checkbox", { name: "Friday" }));
+  await waitFor(() => expect(held(problem)).toEqual(["two-sum"]));
+});
+
+test("no text a user can read calls a problem set a list", async () => {
+  const mock = withList(["two-sum"]);
+  await open("/problems?set=my-9", mock);
+  await screen.findByRole("region", { name: "Friday" });
+  const noList = (root: ParentNode) => {
+    expect(root.textContent ?? "").not.toMatch(/\blists?\b/i);
+  };
+  const attrs = () => {
+    for (const element of document.querySelectorAll("[aria-label], [title], [placeholder]")) {
+      for (const attr of ["aria-label", "title", "placeholder"]) {
+        const value = element.getAttribute(attr);
+        if (value) expect(value, `${attr} of ${element.tagName}`).not.toMatch(/\blists?\b/i);
+      }
+    }
+  };
+  noList(document.body);
+  attrs();
+
+  await openPicker();
+  noList(menu());
+  attrs();
+  await act(async () => void fireEvent.keyDown(option(/^Friday/), { key: "Escape" }));
+
+  await click(button("Delete"));
+  noList(document.body);
+  await click(button("Cancel"));
+
+  await click(screen.getByRole("link", { name: TWO }));
+  const save = await screen.findByRole("button", { name: "Save to a problem set" });
+  noList(document.body);
+  attrs();
+  await click(save);
+  const dialog = await screen.findByRole("dialog", { name: "Save to a problem set" });
+  noList(dialog);
+  attrs();
 });

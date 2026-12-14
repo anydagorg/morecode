@@ -115,10 +115,12 @@ export interface Indexed extends Name {
 export const index = (problem: Problem): Indexed => ({ problem, ...nameOf(problem.title) });
 
 /**
- * The set's problems, in its order, as `GET /api/problems?set=` lists them: what the other filters
- * then search.
+ * The problems in the order they are worked through: the set's own order over `list`, or `list`'s
+ * own order for all problems (`slugs` null). A slug that no pack has now is skipped, and the other
+ * filters never change the order. The table and a problem's arrows both use this.
  */
-export function inSet(list: readonly Indexed[], slugs: readonly string[]): Indexed[] {
+export function inSet(list: readonly Indexed[], slugs: readonly string[] | null): Indexed[] {
+  if (slugs === null) return [...list];
   const bySlug = new Map(list.map((entry) => [entry.problem.slug, entry]));
   return slugs.flatMap((slug) => bySlug.get(slug) ?? []);
 }
