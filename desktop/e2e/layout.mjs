@@ -51,12 +51,13 @@ const SCREENS = [
   ["a section of a wiki page", "/wiki/topological-order#when-the-order-is-hidden", article],
   ["a problem", "/problems/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
   [
-    "the wiki beside a problem",
+    "a problem with the wiki and the console open",
     "/problems/3sum",
     async (page) => {
       await page.locator(".mc-ws-title").waitFor();
       await page.keyboard.press("Alt+w");
       await page.locator(".mc-ws-wiki-body h1").waitFor();
+      await page.getByRole("button", { name: "Test cases" }).click();
     },
   ],
   // Its Updates section is the desktop app's: it is the lowest on the screen.

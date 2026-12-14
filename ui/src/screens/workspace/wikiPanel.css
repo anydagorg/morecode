@@ -1,50 +1,27 @@
-/* The wiki beside a problem: the problem's column, the divider and the panel under it. */
+/* The wiki beside a problem: the problem's column and the panel under it. */
 
 .mc-ws-column {
   display: flex;
+  flex: 0 1 calc(var(--ws-split) * 1%);
   flex-direction: column;
-  min-width: 0;
+  /* In a window too narrow for both, the code keeps its width. */
+  min-width: min(
+    calc(110px + 130px * var(--mc-text-scale)),
+    calc(100vw - 9px - var(--ws-code-least))
+  );
   min-height: 0;
 }
 
 .mc-ws-column > .mc-ws-left {
   flex: 1 1 0;
-}
-
-.mc-ws-wiki-resize {
-  display: flex;
-  flex: 0 0 9px;
-  align-items: center;
-  justify-content: center;
-  height: 9px;
-  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  background: var(--mc-color-paper100);
-  cursor: row-resize;
-  touch-action: none;
-}
-
-.mc-ws-wiki-resize[hidden] {
-  display: none;
-}
-
-.mc-ws-wiki-resize:hover,
-.mc-ws-wiki-resize:active {
-  background: var(--mc-color-paper200);
-}
-
-.mc-ws-wiki-grip {
-  width: 34px;
-  height: 3px;
-  border-radius: var(--mc-ui-radius-pill);
-  background: var(--mc-color-muted);
+  min-height: var(--ws-pane-least);
 }
 
 .mc-ws-wiki {
   display: flex;
-  flex: 0 0 auto;
+  flex: 0 1 calc(var(--ws-wiki) * 1%);
   flex-direction: column;
-  min-height: 0;
-  height: calc(var(--ws-wiki) * 1%);
+  min-height: var(--ws-pane-least);
   background: var(--mc-color-card);
 }
 
@@ -139,6 +116,7 @@
 @media (max-width: 759px) {
   .mc-ws-column {
     display: block;
+    min-width: 0;
   }
 
   .mc-ws-column > .mc-ws-left {
@@ -149,13 +127,10 @@
     border-bottom: 0;
   }
 
-  .mc-ws-wiki-resize {
-    flex: none;
-  }
-
   .mc-ws-wiki {
     /* A height of its own, capped: the code stays a scroll away, not a gone one. */
-    height: min(calc(var(--ws-wiki) * 1vh), 420px);
+    height: calc(var(--ws-wiki) * 1vh);
+    max-height: 420px;
     border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
   }
 }

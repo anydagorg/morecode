@@ -24,8 +24,10 @@
 }
 
 .mc-ws-console-open {
-  flex: 0 1 50%;
-  min-height: 160px;
+  flex: 0 1 calc(var(--ws-console) * 1%);
+  min-height: var(--ws-pane-least);
+  /* Its handle has the line. */
+  border-top: 0;
 }
 
 .mc-console-head {

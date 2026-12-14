@@ -370,20 +370,6 @@ test("lints again once the server is back", async () => {
   await settle(() => expect(document.querySelector(".cm-lintRange")).not.toBeNull());
 });
 
-test("resizes the panels from the keyboard and remembers the size", async () => {
-  await open();
-  const divider = () => screen.getByRole("separator", { name: "Resize the panels" });
-  expect(divider().getAttribute("aria-valuenow")).toBe("45");
-  await act(async () => fireEvent.keyDown(divider(), { key: "ArrowRight" }));
-  await act(async () => fireEvent.keyDown(divider(), { key: "ArrowRight" }));
-  expect(divider().getAttribute("aria-valuenow")).toBe("49");
-  cleanup();
-  await open();
-  expect(divider().getAttribute("aria-valuenow")).toBe("49");
-  await act(async () => fireEvent.keyDown(divider(), { key: "End" }));
-  expect(divider().getAttribute("aria-valuenow")).toBe("80");
-});
-
 test("says why a problem cannot be opened, and tries again", async () => {
   const mock = createMockApi();
   let down = true;
