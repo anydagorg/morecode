@@ -5,6 +5,7 @@ import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { SandboxNotice } from "../../shell/SandboxNotice";
 import { useSolveTimer } from "../../shell/SolveTimer";
+import { listenKeys } from "../../shell/shortcuts";
 import { ListsPopover } from "../problems/ListsPopover";
 import { useStars } from "../problems/useStars";
 import { nodeClassesFor } from "./autocomplete";
@@ -13,6 +14,7 @@ import { Console, type ConsoleView } from "./Console";
 import { customCases } from "./customCases";
 import { toDiagnostics } from "./diagnostics";
 import { draftSaver } from "./drafts";
+import { placeOf } from "./place";
 import { ResizeHandle } from "./ResizeHandle";
 import { busy, type RunKind, runSession, type Solve } from "./runs";
 import { Timer, TimerNotice } from "./Timer";
@@ -80,6 +82,7 @@ export function CodePane({
   const api = useApi();
   const timer = useSolveTimer();
   const editor = useRef<EditorHandle>(null);
+  const place = placeOf(api, problem.slug);
   const saver = draftSaver(api, problem.slug);
   const save = useSyncExternalStore(saver.subscribe, saver.snapshot);
   const { stars, toggle, error: starError } = useStars(api);
@@ -152,8 +155,7 @@ export function CodePane({
       event.stopPropagation();
       if (!event.repeat) start(event.shiftKey ? "submit" : "run");
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return listenKeys(onKey, { capture: true });
   }, [start]);
 
   useEffect(() => void customCases(api, problem.slug).load(), [api, problem.slug]);
@@ -166,8 +168,7 @@ export function CodePane({
       event.preventDefault();
       if (!event.repeat) void format();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return listenKeys(onKey);
   }, [format]);
 
   // What is waiting goes as soon as the window is left, and when the problem is.
@@ -282,6 +283,10 @@ export function CodePane({
         onChange={onChange}
         lint={lint}
         globals={nodeClassesFor(problem)}
+        place={place.editor}
+        onPlace={(next) => {
+          place.editor = next;
+        }}
       />
       <ResizeHandle
         pane="below"

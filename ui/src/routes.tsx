@@ -3,9 +3,9 @@ import { Navigate, type RouteObject, useParams, useRouteError } from "react-rout
 import { Problems } from "./screens/Problems";
 import { problemPath } from "./screens/problems/ProblemTable";
 import { Roadmap } from "./screens/Roadmap";
-import { Settings } from "./screens/Settings";
 import { Wiki } from "./screens/Wiki";
 import { Workspace } from "./screens/Workspace";
+import { SettingsAddress } from "./shell/SettingsDialog";
 import { Shell } from "./shell/Shell";
 import { EmptyState, ErrorState } from "./shell/states";
 
@@ -33,7 +33,7 @@ export const routes: RouteObject[] = [
       { path: "roadmap/:id?", element: <Roadmap /> },
       { path: "workspace/:slug?", element: <WorkspaceRedirect /> },
       { path: "wiki/:slug?", element: <Wiki /> },
-      { path: "settings", element: <Settings /> },
+      { path: "settings", element: <SettingsAddress /> },
       { path: "*", element: <EmptyState icon={FileQuestion} title="No such screen" /> },
     ],
   },

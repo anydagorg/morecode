@@ -18,7 +18,7 @@
 |---|---|
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
-| `src/shell/` | The top bar and its [update button](#the-update-button), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
+| `src/shell/` | The top bar and its [update button](#the-update-button), the [settings dialog](#settings), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/topics/` | A topic's [drawing](#topic-icons), by name, and the open frame any other topic gets |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
@@ -29,10 +29,14 @@
 ## Shell and screens
 
 The routes are in the URL hash (`#/problems`, `#/problems/<slug>`, `#/roadmap/<id>`,
-`#/wiki/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
-`morecode://` without the server knowing any of them, and asset paths are relative. A problem is
-opened under Problems, which stays current; the old `#/workspace/<slug>` redirects to it, and
-`#/workspace` to the list.
+`#/wiki/<slug>`), so one build works from `morecode serve` and from Electron's `morecode://` without
+the server knowing any of them, and asset paths are relative. A problem is opened under Problems,
+which stays current; the old `#/workspace/<slug>` redirects to it, and `#/workspace` to the list.
+
+The top bar has a tab for each screen (Problems, Roadmap, Wiki), and at its right end
+**Settings**, then the [update button](#the-update-button). Settings is not a screen: it is a
+[dialog](#settings) over the screen you are on. At 900 px and below its button is the sliders icon
+alone, with its name kept for a screen reader.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -42,11 +46,12 @@ what it returns (`Loading`, `ErrorState`, `EmptyState`).
 ### What may scroll
 
 **The document never scrolls.** The app is as high as the window, the top bar stays in view, and what
-does not fit scrolls in a box under it:
+does not fit scrolls in a box under it, or in the [settings dialog](#settings) over it:
 
 | Screen | What scrolls |
 |---|---|
-| Settings, and an empty or error state | `.mc-main`, the box around every screen |
+| An empty or error state | `.mc-main`, the box around every screen |
+| The settings dialog | what is under its title (`.mc-settings`) |
 | Problems | the table (`.mc-table-view`) |
 | Roadmap | the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
 | Wiki | the list (`.mc-wiki-index`) and the page (`.mc-wiki-page`) |
@@ -69,7 +74,7 @@ list.
 
 ## The update button
 
-`shell/UpdateButton.tsx`, the last item of the top bar, at its right end. It shows what the
+`shell/UpdateButton.tsx`, the last item of the top bar, at its right end after Settings. It shows what the
 [bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`. What each state looks like
 is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and so do `unsupported`,
 `disabled`, `idle` and `checking`.
@@ -118,8 +123,21 @@ keystroke needs no request. `problems/filters.ts` repeats the
 - **Filters** are in the hash, named like the route's parameters
   (`#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`),
   and written with `replace`, so typing adds no history entry and Back from a problem restores them.
-  From the list, the Problems link in the top bar clears them; from a problem, it returns to the list
-  as it was left, filters and scroll position included (`problems/listView.ts`).
+  The Back button and the Problems tab bring the list back as it was left, its scroll position
+  included (`problems/listView.ts`).
+- **The Problems tab** in the top bar leads back to where you were:
+
+  | You are on | It leads to |
+  |---|---|
+  | another screen (Roadmap, Wiki, any added later) | where you last were under Problems: the open problem, or the list with its set, filters and scroll position |
+  | a problem | the list, as it was left |
+  | the list | the list without filters |
+
+  `problems/lastOpened.ts` keeps the open problem's whole address (a `set` included) and its title,
+  for as long as the page lives; from another screen the tab's tooltip says "Back to <title>". A new
+  start begins on the list. A problem opened from the Roadmap or the Wiki is then the one
+  remembered. One that cannot be loaded shows its error and is forgotten: the tab then leads to the
+  list. [A problem](#a-problem) comes back as it was left.
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
   Question tab. The topic filter finds a problem under any of them. Each topic in the table's column
   is [its drawing and its name](#topic-icons) in one element; the column cuts what does not fit, and
@@ -194,6 +212,12 @@ Nothing is locked: every topic can be opened.
 `screens/workspace/`. It loads the problem and its draft together
 (`GET /api/problems/{slug}`, `/api/drafts/{slug}`); a failure is an error state with Try again.
 
+- **As you left it** (`place.ts`). Coming back to the problem you were on, from any screen, finds
+  the tab that was open with its scroll position, the unfolded hints, the cursor and where the code
+  was scrolled to, and in one column the screen's own scroll; the draft and the last result are kept
+  anyway. It is kept for the last problem opened, in the page only: opening another starts afresh.
+  A cursor past the end of a draft that got shorter is put at its end, and a scroll position waits
+  for what is still loading, until the reader scrolls (`restoreScroll.ts`).
 - **Layout.** The problem on the left, over the wiki when it is open, and the code on the right, over
   the console, with [a handle on each boundary](#the-panes). Below 760 px they stack and the screen
   scrolls.
@@ -431,7 +455,7 @@ this machine (`ref_ratio`).
 
 `src/solveTimer.ts` is the state machine, apart from React, with the clock injected;
 `shell/SolveTimer.tsx` holds one timer above the routes, so it outlives the problem screen while
-the Wiki holds it, and `workspace/Timer.tsx` draws the header's group and the zero strip. Opening
+another screen holds it, and `workspace/Timer.tsx` draws the header's group and the zero strip. Opening
 a problem starts nothing. The timer counts with the difference between two `performance.now()`
 readings, never by adding up ticks: a throttled hidden window loses no time, and the clock that
 does not run while the machine sleeps counts no sleep. A countdown that reached zero while hidden
@@ -457,12 +481,15 @@ time is sent, so an Accepted Submit says `Solved in 14:02, your first time.`,
 no timer time says the timer was not running, so no time was saved. Any other verdict leaves the
 timer as it was, still running.
 
-Leaving the problem resets the timer, with one exception: the full Wiki screen pauses it, and
-`wiki/WikiTimer.tsx` shows above the page, on the accent's soft background, `Timer paused at 12:34.`
-with **Back to <problem title>**. Back on the same problem the time is still paused and does not
-resume by itself; from the Wiki to anything else resets it. A countdown at zero is kept the same way,
-and still asks what to do when the reader is back. The wiki
-panel that a problem may show is not a screen of its own and never pauses the timer.
+**The timer waits for you.** Leaving a problem for any other screen (the Wiki, the Roadmap, any
+added later) pauses it, and back on the same problem the time is still paused and does not resume by
+itself. The list of problems and another problem reset it, from wherever they are reached. A
+countdown at zero is kept the same way, and still asks what to do when the reader is back. The
+[settings dialog](#settings) and the wiki panel that a problem may show are not screens: the timer
+goes on.
+
+The Wiki screen says that it holds a time: `wiki/WikiTimer.tsx` shows above the page, on the
+accent's soft background, `Timer paused at 12:34.` with **Back to <problem title>**.
 
 ## Wiki
 
@@ -471,7 +498,7 @@ left, and the open page or the home on the right; below 760 px the list and a pa
 list then stands for the home), and a page links back to **All pages**. The pages are read only. The
 page itself (`WikiArticle.tsx`, with `useWikiPage` for the request) is [the panel's](#a-problem) too;
 only this screen's wrapper (`WikiPage.tsx`) draws **Back** and the page's topic.
-Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) when a problem was left for the Wiki.
+Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) of the problem that was left.
 
 - **By topic** (`topics.ts`). `GET /api/wiki`, asked once, gives the pages in [the order to read
   them](catalog.md#the-wiki); the screen groups them by the topic each belongs to, the first of its
@@ -552,9 +579,28 @@ panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE
 
 ## Settings
 
-`screens/Settings.tsx` reads `GET /api/machine`; the theme and the text sizes are already in use when
-it opens. There is no setting for how many runs go at once or how much memory they take: the server
-picks both ([core.md](core.md#limits)).
+A modal dialog over the screen you are on (`shell/SettingsDialog.tsx`), with `screens/Settings.tsx`
+in it. The screen stays mounted and dimmed behind it: nothing is loaded again or reset, a run goes
+on, and so does [the timer](#the-timer). It reads `GET /api/machine` each time it opens; the theme
+and the text sizes are already in use by then. There is no setting for how many runs go at once or
+how much memory they take: the server picks both ([core.md](core.md#limits)). Changes apply and are
+saved at once, so there is no Save or Cancel.
+
+- **Size.** 760 px wide, at most as high as the window less a margin; at 760 px and below it fills
+  the window. The title and the close button stay in view, and the rest scrolls under them.
+- **Opening.** The top bar's **Settings** button and links (`SettingsLink`, which names a section:
+  the sandbox notice's opens at This machine) open it without changing the address or the history.
+  `#/settings` still works: it replaces itself with where you last were, or the list, and opens the
+  dialog over it.
+- **Closing.** The close button, Escape, or a press outside it. A press that began inside, such as a
+  drag of the code's slider past the edge, does not close it. The focus goes back to what opened it.
+- **Modal.** It is an HTML `<dialog>` opened with `showModal()`: the focus goes into it, Tab goes
+  round inside it, and nothing behind it can be clicked or read by a screen reader.
+- **Shortcuts.** While it is open the app's shortcuts do nothing: Ctrl+Enter, Ctrl+Shift+Enter,
+  Ctrl+S, Alt+W, `/` and the arrows of the lists. The [text size](#text-sizes) keys go on working,
+  and their note shows over the dialog. A shortcut caught on the window or the document is attached
+  with `listenKeys` (`shell/shortcuts.ts`), which keeps it quiet while a modal dialog is open:
+  **a new one uses it too.**
 
 - **Theme.** The cards are `system` and each folder in `themes/`. A pick applies at once and is saved
   with `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal
@@ -572,7 +618,7 @@ picks both ([core.md](core.md#limits)).
   `setSettings` and show what the shell answers. With `forcedOff` (`MORECODE_UPDATES=off`) the toggle
   reads off and cannot be changed, and says why. **Check now** calls `check()` and shows its answer,
   or why the check failed, and is off unless the state allows a check. The section subscribes to
-  `onState` and stops when it leaves the screen.
+  `onState` and stops when the dialog closes.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
 
@@ -587,7 +633,8 @@ included (90, 100, 110, 125 or 150). `theme/sizes.ts` has the values; the server
   editor and its status line (`data-zoom="code"`), the app's text anywhere else. With the pointer
   out of the window the focus decides. The new size shows for a moment over what changed. They are
   caught on the window, so the browser's own zoom, which would enlarge both, is not reached; the
-  desktop window has none ([desktop.md](desktop.md#the-window)).
+  desktop window has none ([desktop.md](desktop.md#the-window)). They work with the
+  [settings dialog](#settings) open.
 - **Saving** (`shell/sizeSaver.ts`). One `PATCH /api/settings` 300 ms after the last change, and at
   once as the page closes. What the server does not take stays on screen and is sent again with the
   next change; Settings says why. As with the theme, a copy in `localStorage` spares the next start

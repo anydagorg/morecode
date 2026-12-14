@@ -1,0 +1,62 @@
+/* The right end of the top bar: Settings, then the update button. Theme variables only. */
+
+/* It takes what the navigation leaves, so that a long update message is cut and pushes nothing. */
+.mc-topbar-end {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mc-ui-space-2);
+}
+
+/* Room for both buttons, not for the message, which would put all this on a row of its own. */
+.mc-topbar-end:has(.mc-update) {
+  min-width: calc(270px * var(--mc-text-scale));
+}
+
+.mc-topbar-settings {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--mc-ui-control-md);
+  min-height: var(--mc-ui-control-md);
+  padding: var(--mc-ui-space-1) 10px;
+  border: var(--mc-metric-line-hair) solid transparent;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-slate);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mc-topbar-settings:hover {
+  color: var(--mc-color-ink);
+  background: var(--mc-color-paper200);
+}
+
+.mc-topbar-settings .lucide {
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
+}
+
+/* A narrow window: the icon alone, as the update button does. The name stays for a screen reader. */
+@media (max-width: 900px) {
+  .mc-topbar-end:has(.mc-update) {
+    min-width: calc(2 * var(--mc-ui-control-md) + var(--mc-ui-space-2));
+  }
+
+  .mc-topbar-settings {
+    padding: var(--mc-ui-space-1);
+  }
+
+  .mc-topbar-settings-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

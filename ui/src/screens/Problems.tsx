@@ -4,6 +4,7 @@ import { useLocation } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { SandboxNotice } from "../shell/SandboxNotice";
+import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import {
@@ -462,7 +463,6 @@ function useListKeys(
         else if (found.length > 0) table.current?.focusRow(Math.min(to, found.length - 1));
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return listenKeys(onKey);
   }, [searchBox, table, found]);
 }

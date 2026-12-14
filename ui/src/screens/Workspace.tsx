@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useState } from "react";
-import { Navigate, useParams } from "react-router";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Navigate, useLocation, useParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { useSolveTimer } from "../shell/SolveTimer";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
+import { forgetProblem, namedProblem, visitedProblems } from "./problems/lastOpened";
 import { CodePane } from "./workspace/CodePane";
 import { draftSaver } from "./workspace/drafts";
+import { placeOf } from "./workspace/place";
 import { ResizeHandle } from "./workspace/ResizeHandle";
+import { restoreScroll } from "./workspace/restoreScroll";
 import { ProblemColumn } from "./workspace/WikiPanel";
 import "./problems/problems.css";
 import "./workspace/workspace.css";
@@ -44,10 +47,39 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const result = useLoad(load);
   const title = result.status === "ready" ? result.data.problem.title : undefined;
 
-  // The Wiki screen's paused bar names the problem it is holding.
+  // The Wiki screen's paused bar and the Problems tab name the problem they lead back to.
+  const { pathname, search } = useLocation();
   useEffect(() => {
-    if (title !== undefined) timer.setTitle(slug, title);
-  }, [timer, slug, title]);
+    if (title === undefined) return;
+    timer.setTitle(slug, title);
+    // Again here: one that failed and then loaded was forgotten in between.
+    visitedProblems(api, pathname, search);
+    namedProblem(api, slug, title);
+  }, [api, timer, slug, title, pathname, search]);
+
+  // One that cannot be opened is not led back to.
+  const failed = result.status === "error";
+  useEffect(() => {
+    if (failed) forgetProblem(api, slug);
+  }, [api, slug, failed]);
+
+  // In one column the whole screen scrolls, so where it was is kept too.
+  const view = useRef<HTMLDivElement>(null);
+  const ready = result.status === "ready";
+  useLayoutEffect(() => {
+    const screen = view.current?.closest(".mc-main");
+    if (!ready || !screen) return;
+    const place = placeOf(api, slug);
+    const stop = restoreScroll(screen, place.scroll.screen ?? 0);
+    const scrolled = () => {
+      place.scroll.screen = screen.scrollTop;
+    };
+    screen.addEventListener("scroll", scrolled, { passive: true });
+    return () => {
+      stop();
+      screen.removeEventListener("scroll", scrolled);
+    };
+  }, [api, slug, ready]);
 
   if (result.status === "error") {
     return (
@@ -57,7 +89,7 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   if (result.status === "loading") return <Loading />;
   const { problem, code } = result.data;
   return (
-    <div className="mc-ws">
+    <div className="mc-ws" ref={view}>
       <ProblemColumn problem={problem} hintAsked={hintAsked} />
       <ResizeHandle
         pane="left"
