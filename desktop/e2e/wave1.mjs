@@ -525,10 +525,7 @@ try {
     assert.match(compared, /^CPU time[\d.]+× the referenceYours\d+(\.\d+)? (µs|ms|s)Reference/);
     assert.match(compared, /Memory.*Yours(< 0\.1|\d+(\.\d+)?) MBReference/);
     // The draft reaches the server before the app is closed.
-    await page
-      .getByRole("status")
-      .filter({ hasText: /^Saved$/ })
-      .waitFor();
+    await page.getByRole("status", { name: "Code saved" }).waitFor();
     await until("the server to have the draft", async () => {
       const draft = (await api(`/api/drafts/${SLUG}`)).body;
       return draft?.code?.trim() === FIXED.trim();

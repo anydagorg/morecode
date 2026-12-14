@@ -41,6 +41,26 @@ export const formatSeconds = (ns: number) => `${Math.max(1, Math.floor(ns / 1e9)
 export const formatWhen = (at: number) =>
   new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long" });
+const DAY_WITH_YEAR = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+const TIME = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/**
+ * The day a restored code is from, as the app writes dates: "7 December", with the year when it is
+ * not this one, and the time when it is from today: "14 December, 09:05".
+ */
+export function formatRestored(at: number, now = new Date()): string {
+  const date = new Date(at);
+  const thisYear = date.getFullYear() === now.getFullYear();
+  const today = thisYear && date.getMonth() === now.getMonth() && date.getDate() === now.getDate();
+  const day = (thisYear ? DAY : DAY_WITH_YEAR).format(date);
+  return today ? `${day}, ${TIME.format(date)}` : day;
+}
+
 /** A longer value is cut on screen: a case may be megabytes long. */
 export const SHOWN = 10_000;
 

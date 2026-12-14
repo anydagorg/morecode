@@ -32,6 +32,8 @@ export interface TimerState {
   readonly startedAt: number | null;
   /** The problem this timer belongs to; `null` when there is none. */
   readonly slug: string | null;
+  /** The problem's address after its path, such as the picked set, for the Wiki's way back. */
+  readonly search: string;
   readonly title: string | null;
   /** The problem whose timer the Wiki screen is holding, or `null`. */
   readonly pausedFrom: string | null;
@@ -46,6 +48,7 @@ export function initial(): TimerState {
     elapsedMs: 0,
     startedAt: null,
     slug: null,
+    search: "",
     title: null,
     pausedFrom: null,
     screen: "other",
@@ -158,7 +161,7 @@ export function keepCounting(state: TimerState, now: number): TimerState {
 }
 
 export type TimerScreenAddress =
-  | { readonly kind: "problem"; readonly slug: string }
+  | { readonly kind: "problem"; readonly slug: string; readonly search?: string }
   | { readonly kind: "wiki" }
   | { readonly kind: "other" };
 
@@ -169,23 +172,48 @@ export type TimerScreenAddress =
  */
 export function visit(state: TimerState, next: TimerScreenAddress, now: number): TimerState {
   if (next.kind === "problem") {
-    if (state.screen === "problem" && state.slug === next.slug) return state;
-    if ((state.phase === "paused" || state.phase === "zero") && state.pausedFrom === next.slug) {
-      return { ...state, screen: "problem", slug: next.slug, pausedFrom: null };
+    const search = next.search ?? "";
+    if (state.screen === "problem" && state.slug === next.slug) {
+      return state.search === search ? state : { ...state, search };
     }
-    return { ...reset(state), screen: "problem", slug: next.slug, title: null, pausedFrom: null };
+    if ((state.phase === "paused" || state.phase === "zero") && state.pausedFrom === next.slug) {
+      return { ...state, screen: "problem", slug: next.slug, search, pausedFrom: null };
+    }
+    return {
+      ...reset(state),
+      screen: "problem",
+      slug: next.slug,
+      search,
+      title: null,
+      pausedFrom: null,
+    };
   }
   if (next.kind === "wiki") {
     if (state.screen === "wiki") return state;
     // Up to now first: a countdown that has just ended is kept at its zero, as one paused is.
     const held = pause(tick(state, now), now);
     if (state.screen === "problem" && (held.phase === "paused" || held.phase === "zero")) {
+      // `search` stays on the state, so the Wiki's way back lands on the same set.
       return { ...held, screen: "wiki", pausedFrom: state.slug };
     }
-    return { ...reset(state), screen: "wiki", slug: null, title: null, pausedFrom: null };
+    return {
+      ...reset(state),
+      screen: "wiki",
+      slug: null,
+      search: "",
+      title: null,
+      pausedFrom: null,
+    };
   }
   if (state.screen === "other") return state;
-  return { ...reset(state), screen: "other", slug: null, title: null, pausedFrom: null };
+  return {
+    ...reset(state),
+    screen: "other",
+    slug: null,
+    search: "",
+    title: null,
+    pausedFrom: null,
+  };
 }
 
 /** The loaded problem's title, for the Wiki screen's paused bar. */
