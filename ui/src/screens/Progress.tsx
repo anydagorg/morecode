@@ -15,27 +15,16 @@ import "./progress/progress.css";
 
 type Stats = Schemas["Stats"];
 
+const NO_ROADMAP: ReadonlyMap<string, string> = new Map();
+
 /** A solved count and its bar: `18 of 29`. */
-function TallyBar({
-  label,
-  solved,
-  total,
-  tone,
-}: {
-  label: string;
-  solved: number;
-  total: number;
-  tone: "success" | "accent";
-}) {
+function TallyBar({ label, solved, total }: { label: string; solved: number; total: number }) {
   const share = total > 0 ? (solved / total) * 100 : 0;
   return (
     <div className="mc-solved-row">
       <span className={`mc-solved-name mc-difficulty-${label.toLowerCase()}`}>{label}</span>
       <span className="mc-progress-track" aria-hidden="true">
-        <span
-          className={tone === "success" ? "mc-progress-fill" : "mc-progress-fill mc-rft-fill"}
-          style={{ width: `${share}%` }}
-        />
+        <span className="mc-progress-fill" style={{ width: `${share}%` }} />
       </span>
       <span className="mc-solved-count">
         {solved} of {total}
@@ -58,7 +47,6 @@ function Solved({ stats }: { stats: Stats }) {
             label={DIFFICULTIES[difficulty]}
             solved={stats.by_difficulty[difficulty].solved}
             total={stats.by_difficulty[difficulty].total}
-            tone="success"
           />
         ))}
       </div>
@@ -111,28 +99,33 @@ export function Progress() {
     [api],
   );
   const loadRoadmapTopics = useCallback(
-    async (signal: AbortSignal): Promise<ReadonlySet<string>> => {
+    async (signal: AbortSignal): Promise<ReadonlyMap<string, string>> => {
+      const paths = new Map<string, string>();
       try {
-        const roadmaps = unwrap(await api.client.GET("/api/roadmaps", { signal }));
-        const first = roadmaps[0];
-        if (!first) return new Set<string>();
-        const roadmap = unwrap(
-          await api.client.GET("/api/roadmaps/{id}", {
-            params: { path: { id: first.id } },
-            signal,
-          }),
+        const listed = unwrap(await api.client.GET("/api/roadmaps", { signal }));
+        const roadmaps = await Promise.all(
+          listed.map(async ({ id }) =>
+            unwrap(
+              await api.client.GET("/api/roadmaps/{id}", { params: { path: { id } }, signal }),
+            ),
+          ),
         );
-        return new Set(roadmap.topics.map((topic) => topic.name));
+        // The first roadmap that has a topic is the one it leads to; `#/roadmap` is the first of all.
+        for (const [at, roadmap] of roadmaps.entries()) {
+          const path = at === 0 ? "/roadmap" : `/roadmap/${encodeURIComponent(roadmap.id)}`;
+          for (const { name } of roadmap.topics) if (!paths.has(name)) paths.set(name, path);
+        }
       } catch {
-        return new Set<string>();
+        // Without the roadmaps the topics are plain text, and their numbers are still right.
       }
+      return paths;
     },
     [api],
   );
   const stats = useLoad(loadStats);
   const recent = useLoad(loadRecent);
   const roadmap = useLoad(loadRoadmapTopics);
-  const roadmapTopics = roadmap.status === "ready" ? roadmap.data : new Set<string>();
+  const roadmapTopics = roadmap.status === "ready" ? roadmap.data : NO_ROADMAP;
 
   return (
     <div className="mc-progress">

@@ -28,13 +28,15 @@ function useWidth() {
 
 /**
  * The last 12 weeks as stacked SVG bars: new at the bottom, reviewed above it with a small gap.
- * Each week can be pointed at or tabbed to for its numbers; the same numbers are a table for a
- * screen reader. No chart library.
+ * Each week can be pointed at for its numbers, or moved to with the arrows once Tab is on the chart;
+ * the same numbers are a table for a screen reader. No chart library.
  */
 export function WeeksChart({ weeks }: { weeks: readonly Week[] }) {
   const [ref, width] = useWidth();
   const scale = useTextScale();
   const [active, setActive] = useState<number | null>(null);
+  /** The one week Tab stops at: the last one looked at by keyboard, or this week. */
+  const [stop, setStop] = useState(weeks.length - 1);
   const hits = useRef<Array<HTMLButtonElement | null>>([]);
 
   const left = 34 * scale;
@@ -53,7 +55,6 @@ export function WeeksChart({ weeks }: { weeks: readonly Week[] }) {
   const y = (value: number) =>
     scaleTop === 0 ? bottom : bottom - (Math.min(value, scaleTop) / scaleTop) * plotHeight;
 
-  const show = (at: number | null) => setActive(at);
   const step = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const move =
       event.key === "ArrowLeft"
@@ -72,12 +73,9 @@ export function WeeksChart({ weeks }: { weeks: readonly Week[] }) {
   };
 
   const activeWeek = active === null ? null : weeks[active];
-  let tipLeft = 0;
-  if (active !== null && activeWeek) {
-    const center = left + (active + 0.5) * column;
-    const half = Math.min(150 * scale, width / 2);
-    tipLeft = Math.min(Math.max(center, half), width - half);
-  }
+  // Over the middle of its week, and shifted by as much of itself as the week is along the plot: the
+  // first week's starts near it, the last week's ends near it, and none leaves the plot.
+  const tipCentre = active === null ? 0 : left + (active + 0.5) * column;
 
   return (
     <figure className="mc-weeks">
@@ -92,13 +90,7 @@ export function WeeksChart({ weeks }: { weeks: readonly Week[] }) {
         >
           {ticks.map((tick) => (
             <g key={tick}>
-              <line
-                className={tick === 0 ? "mc-week-grid mc-week-grid-base" : "mc-week-grid"}
-                x1={left}
-                x2={right}
-                y1={y(tick)}
-                y2={y(tick)}
-              />
+              <line className="mc-week-grid" x1={left} x2={right} y1={y(tick)} y2={y(tick)} />
               <text
                 className="mc-week-axis"
                 x={left - 6 * scale}
@@ -167,6 +159,7 @@ export function WeeksChart({ weeks }: { weeks: readonly Week[] }) {
               }}
               type="button"
               className="mc-week-hit"
+              tabIndex={at === stop ? 0 : -1}
               style={{
                 left: left + at * column,
                 top,
@@ -174,13 +167,16 @@ export function WeeksChart({ weeks }: { weeks: readonly Week[] }) {
                 height: plotHeight,
               }}
               aria-label={weekText(week)}
-              onPointerEnter={() => show(at)}
+              onPointerEnter={() => setActive(at)}
               onPointerLeave={(event) => {
                 if (document.activeElement !== event.currentTarget) {
                   setActive((now) => (now === at ? null : now));
                 }
               }}
-              onFocus={() => show(at)}
+              onFocus={() => {
+                setStop(at);
+                setActive(at);
+              }}
               onBlur={() => setActive((now) => (now === at ? null : now))}
               onKeyDown={(event) => step(event, at)}
             />
@@ -188,7 +184,15 @@ export function WeeksChart({ weeks }: { weeks: readonly Week[] }) {
         </fieldset>
 
         {activeWeek && (
-          <div className="mc-week-tip" style={{ left: tipLeft }} aria-hidden="true">
+          <div
+            className="mc-week-tip"
+            style={{
+              left: tipCentre,
+              bottom: height - top + 6 * scale,
+              transform: `translateX(${(-100 * tipCentre) / width}%)`,
+            }}
+            aria-hidden="true"
+          >
             {weekText(activeWeek)}
           </div>
         )}

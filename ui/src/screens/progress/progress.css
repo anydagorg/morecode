@@ -101,17 +101,18 @@
   font-size: var(--mc-ui-text-lg);
 }
 
+/* One grid for the rows, so the bars are as long as each other whatever the counts beside them. */
 .mc-solved-rows {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: calc(64px * var(--mc-text-scale)) minmax(40px, 1fr) max-content;
   gap: var(--mc-ui-space-2);
 }
 
 .mc-solved-row {
   display: grid;
-  grid-template-columns: calc(64px * var(--mc-text-scale)) minmax(40px, 1fr) max-content;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   align-items: center;
-  gap: var(--mc-ui-space-2);
 }
 
 .mc-solved-name {
@@ -124,7 +125,7 @@
   height: calc(8px * var(--mc-text-scale));
   overflow: hidden;
   border-radius: var(--mc-ui-radius-pill);
-  background: var(--mc-color-outlineSoft);
+  background: var(--mc-color-paper200);
 }
 
 .mc-progress-fill {
@@ -161,12 +162,8 @@
 }
 
 .mc-week-grid {
-  stroke: var(--mc-color-outlineSoft);
-  stroke-width: var(--mc-metric-line-hair);
-}
-
-.mc-week-grid-base {
   stroke: var(--mc-color-outline);
+  stroke-width: var(--mc-metric-line-hair);
 }
 
 .mc-week-axis {
@@ -213,11 +210,12 @@
   background: color-mix(in srgb, var(--mc-color-accent) 8%, transparent);
 }
 
+/* Above the plot, so it hides no bar; the chart places it over its week, inside the plot's width. */
 .mc-week-tip {
   position: absolute;
-  top: 0;
   z-index: var(--mc-ui-layer-popover);
-  max-width: calc(100% - 16px);
+  width: max-content;
+  max-width: 100%;
   padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
   border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
   border-radius: var(--mc-ui-radius-control);
@@ -227,7 +225,6 @@
   font-size: var(--mc-ui-text-sm);
   line-height: var(--mc-ui-leading-sm);
   text-align: center;
-  transform: translateX(-50%);
   pointer-events: none;
 }
 
@@ -322,7 +319,8 @@
 
 .mc-topic-link,
 .mc-topic-plain {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: var(--mc-ui-space-1);
   min-width: 0;
@@ -397,16 +395,18 @@
   margin: 0;
 }
 
+/* One grid for the rows, so the titles and the times line up whatever the verdicts are. */
 .mc-recent-list {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+  column-gap: var(--mc-ui-space-3);
 }
 
 .mc-recent-row {
   display: grid;
-  grid-template-columns: minmax(calc(80px * var(--mc-text-scale)), max-content) minmax(0, 1fr) max-content max-content;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
   align-items: center;
-  gap: var(--mc-ui-space-3);
   min-height: var(--mc-ui-row-list);
   padding: var(--mc-ui-space-2) 0;
   border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
@@ -435,6 +435,10 @@
   white-space: nowrap;
 }
 
+.mc-recent-when {
+  text-align: right;
+}
+
 .mc-recent-time {
   min-width: calc(44px * var(--mc-text-scale));
   font-family: var(--mc-font-mono);
@@ -443,9 +447,13 @@
 }
 
 @container (max-width: 520px) {
+  .mc-recent-list {
+    grid-template-columns: minmax(0, 1fr) max-content;
+    column-gap: var(--mc-ui-space-2);
+  }
+
   .mc-recent-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--mc-ui-space-1) var(--mc-ui-space-2);
+    row-gap: var(--mc-ui-space-1);
   }
 
   .mc-recent-title {

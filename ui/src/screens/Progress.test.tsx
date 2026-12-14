@@ -1,10 +1,19 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
-import { expect, test } from "vitest";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { App } from "../App";
 import { createApi, type Schemas } from "../api/client";
 import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
+import { whenSaid } from "./progress/RecentSubmissions";
+
+/* The middle of a day, so "2 hours ago" is the same day whenever the tests run. */
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date(2026, 11, 14, 15, 0) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 const WEEK_STARTS = [
   "2026-09-28",
@@ -147,11 +156,15 @@ test("shows the numbers of the hand-written history: solved, the 12 weeks, the r
   // The chart: 12 accessible controls with the numbers, the same numbers as a table, and the words.
   const weeks = screen.getAllByRole("button", { name: /^Week of / });
   expect(weeks).toHaveLength(12);
+  // Tab stops at the chart once, at this week, and then at the week last looked at.
+  const stops = () => weeks.filter((week) => week.tabIndex === 0);
+  expect(stops()).toEqual([weeks[11]]);
   const october = screen.getByRole("button", { name: "Week of 5 October: 4 new, 2 reviewed" });
   fireEvent.focus(october);
   expect(screen.getByText("Week of 5 October: 4 new, 2 reviewed")).toBeTruthy();
   fireEvent.keyDown(october, { key: "ArrowRight" });
   expect(document.activeElement).toBe(weeks[2]);
+  expect(stops()).toEqual([weeks[2]]);
   expect(screen.getByText("Week of 12 October: 0 new, 2 reviewed")).toBeTruthy();
   expect(document.querySelector(".mc-weeks-svg")?.textContent).toContain("10");
   const table = screen.getByRole("table", { name: "Last 12 weeks" });
@@ -313,4 +326,48 @@ test("when the stats fail the recent submissions still show", async () => {
   start("/progress", mock);
   expect((await screen.findByRole("alert")).textContent).toContain("Could not load your progress");
   expect(await screen.findByRole("link", { name: /Accepted, Two Sum/ })).toBeTruthy();
+});
+
+test("a topic that only another roadmap has leads to that roadmap", async () => {
+  const mock = createMockApi();
+  const [alpha] = HAND_STATS.topics;
+  mock.on("GET /api/stats", () =>
+    json({
+      ...HAND_STATS,
+      topics: ["Shared", "Only Second"].map((name) => ({ ...alpha, name })),
+    }),
+  );
+  const roadmap = (id: string, names: string[]) => ({
+    id,
+    name: id,
+    description: "",
+    topics: names.map((name) => ({ name, after: [], solved: 0, total: 1 })),
+  });
+  mock.on("GET /api/roadmaps", () => json([{ id: "one" }, { id: "my two" }]));
+  mock.on("GET /api/roadmaps/{id}", (_request, params) =>
+    json(
+      params.id === "one"
+        ? roadmap("one", ["Shared"])
+        : roadmap("my two", ["Shared", "Only Second"]),
+    ),
+  );
+  start("/progress", mock);
+  const href = async (name: string) =>
+    (await screen.findByRole("link", { name })).getAttribute("href");
+  expect(await href("Shared")).toBe("/roadmap?topic=Shared");
+  expect(await href("Only Second")).toBe("/roadmap/my%20two?topic=Only+Second");
+});
+
+test("yesterday is the day before, not a day of hours", () => {
+  const now = new Date(2026, 11, 14, 9, 0).getTime();
+  const at = (day: number, hour: number) => new Date(2026, 11, day, hour, 0).getTime();
+  expect(whenSaid(at(14, 1), now)).toBe("8 hours ago");
+  expect(whenSaid(at(13, 23), now)).toBe("Yesterday");
+  expect(whenSaid(at(13, 1), now)).toBe("Yesterday");
+  expect(whenSaid(at(12, 23), now)).toBe("2 days ago");
+  expect(whenSaid(at(8, 23), now)).toBe("6 days ago");
+  expect(whenSaid(at(7, 9), now)).toBe("7 Dec");
+  expect(whenSaid(new Date(2025, 11, 31, 9, 0).getTime(), now)).toBe("31 Dec 2025");
+  // Over midnight by a few minutes is still minutes.
+  expect(whenSaid(now - 9 * 3600_000 - 60_000, now - 9 * 3600_000 + 60_000)).toBe("2 minutes ago");
 });

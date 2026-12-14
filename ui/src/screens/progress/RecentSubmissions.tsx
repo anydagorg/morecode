@@ -11,7 +11,14 @@ export interface Recent {
 }
 
 const SHORT_DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
-/** `8:05` when the solve carried a time, or nothing. */
+
+/** How many midnights there were between two times: 1 is yesterday, however few hours ago. */
+function daysBetween(at: number, now: number): number {
+  const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
+  return Math.round((midnight(now) - midnight(at)) / 86_400_000);
+}
+
+/** `08:05` when the solve carried a time, or nothing. */
 function took(seconds: number | null): string {
   return seconds === null ? "" : formatTime(seconds);
 }
@@ -23,8 +30,8 @@ export function whenSaid(at: number, now = Date.now()): string {
   const minutes = Math.floor(seconds / 60);
   if (minutes < 60) return `${minutes} minute${minutes === 1 ? "" : "s"} ago`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
-  const days = Math.floor(hours / 24);
+  const days = daysBetween(at, now);
+  if (days === 0) return `${hours} hour${hours === 1 ? "" : "s"} ago`;
   if (days === 1) return "Yesterday";
   if (days < 7) return `${days} days ago`;
   const date = new Date(at);

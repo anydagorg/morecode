@@ -21,12 +21,13 @@ export function TopicsTable({
   roadmapTopics,
 }: {
   topics: readonly Topic[];
-  roadmapTopics: ReadonlySet<string>;
+  /** The Roadmap's path for each topic a roadmap has. */
+  roadmapTopics: ReadonlyMap<string, string>;
 }) {
   const navigate = useNavigate();
   const ranked = topics.filter((topic) => topic.ranked);
   return (
-    <section className="mc-progress-section mc-topics" aria-labelledby="mc-topics-heading">
+    <section className="mc-progress-section" aria-labelledby="mc-topics-heading">
       <h2 id="mc-topics-heading">Topics to work on</h2>
       {ranked.length > 0 && (
         <div className="mc-topics-box">
@@ -47,13 +48,11 @@ export function TopicsTable({
             </thead>
             <tbody>
               {ranked.map((topic) => {
-                const linked = roadmapTopics.has(topic.name);
-                const to = linked
-                  ? {
-                      pathname: "/roadmap",
-                      search: `?${new URLSearchParams({ topic: topic.name })}`,
-                    }
-                  : undefined;
+                const pathname = roadmapTopics.get(topic.name);
+                const to = pathname && {
+                  pathname,
+                  search: `?${new URLSearchParams({ topic: topic.name })}`,
+                };
                 const share = topic.solved > 0 ? (topic.right_first_time / topic.solved) * 100 : 0;
                 const name = (
                   <>
@@ -64,7 +63,7 @@ export function TopicsTable({
                 return (
                   <tr
                     key={topic.name}
-                    className={linked ? "mc-topic-row mc-topic-linked" : "mc-topic-row"}
+                    className={to ? "mc-topic-row mc-topic-linked" : "mc-topic-row"}
                     onClick={
                       to
                         ? (event) => {

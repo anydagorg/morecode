@@ -219,438 +219,49 @@ const DEMO_PROBLEMS: readonly {
 ];
 
 interface DemoSubmission {
-  slug: string;
-  mode: "run" | "submit";
-  verdict: Schemas["Verdict"];
-  passed: number;
-  total: number;
-  runtime_ns: number | null;
-  memory_kb: number | null;
-  ref_ratio: number | null;
-  solve_time_seconds: number | null;
-  days_ago: number;
-  hour?: number;
-  minute?: number;
+  readonly slug: string;
+  readonly daysAgo: number;
+  readonly hour: number;
+  readonly minute?: number;
+  /** The solve's time; without one, the submission was a wrong answer. `null` is a solve not timed. */
+  readonly seconds?: number | null;
+  readonly mode?: "run";
 }
 
 /** The full history: solves spread over the 12 weeks, reviews, failed first tries and timed solves. */
 const FULL_HISTORY: readonly DemoSubmission[] = [
-  {
-    slug: "two-sum",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_200_000,
-    memory_kb: 12_800,
-    ref_ratio: 1.25,
-    solve_time_seconds: 754,
-    days_ago: 60,
-    hour: 9,
-  },
-  {
-    slug: "two-sum",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_000_000,
-    memory_kb: 12_200,
-    ref_ratio: 1.05,
-    solve_time_seconds: 600,
-    days_ago: 20,
-    hour: 11,
-  },
-  {
-    slug: "two-sum",
-    mode: "submit",
-    verdict: "wrong_answer",
-    passed: 1,
-    total: 3,
-    runtime_ns: 900_000,
-    memory_kb: 12_000,
-    ref_ratio: null,
-    solve_time_seconds: null,
-    days_ago: 2,
-    hour: 8,
-  },
-  {
-    slug: "longest-substring",
-    mode: "submit",
-    verdict: "wrong_answer",
-    passed: 2,
-    total: 3,
-    runtime_ns: 1_500_000,
-    memory_kb: 14_000,
-    ref_ratio: null,
-    solve_time_seconds: null,
-    days_ago: 55,
-    hour: 10,
-  },
-  {
-    slug: "longest-substring",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_800_000,
-    memory_kb: 14_500,
-    ref_ratio: 1.4,
-    solve_time_seconds: 1500,
-    days_ago: 54,
-    hour: 10,
-  },
-  {
-    slug: "longest-substring",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_300_000,
-    memory_kb: 13_700,
-    ref_ratio: 1.15,
-    solve_time_seconds: 1200,
-    days_ago: 33,
-    hour: 21,
-  },
-  {
-    slug: "longest-substring",
-    mode: "run",
-    verdict: "wrong_answer",
-    passed: 1,
-    total: 3,
-    runtime_ns: 1_400_000,
-    memory_kb: 13_000,
-    ref_ratio: null,
-    solve_time_seconds: null,
-    days_ago: 0,
-    hour: 0,
-  },
-  {
-    slug: "longest-repeating-character-replacement",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_100_000,
-    memory_kb: 12_000,
-    ref_ratio: 1.1,
-    solve_time_seconds: 900,
-    days_ago: 52,
-    hour: 14,
-  },
-  {
-    slug: "longest-repeating-character-replacement",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 900_000,
-    memory_kb: 11_500,
-    ref_ratio: 0.95,
-    solve_time_seconds: 1100,
-    days_ago: 31,
-    hour: 20,
-  },
-  {
-    slug: "minimum-window-substring",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 2_600_000,
-    memory_kb: 15_100,
-    ref_ratio: 1.6,
-    solve_time_seconds: 2400,
-    days_ago: 48,
-    hour: 8,
-  },
-  {
-    slug: "minimum-window-substring",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 2_000_000,
-    memory_kb: 14_800,
-    ref_ratio: 1.2,
-    solve_time_seconds: 1800,
-    days_ago: 19,
-    hour: 19,
-  },
-  {
-    slug: "number-of-islands",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 4,
-    total: 4,
-    runtime_ns: 1_500_000,
-    memory_kb: 13_200,
-    ref_ratio: 1.2,
-    solve_time_seconds: 1200,
-    days_ago: 50,
-    hour: 16,
-  },
-  {
-    slug: "number-of-islands",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 4,
-    total: 4,
-    runtime_ns: 1_200_000,
-    memory_kb: 12_800,
-    ref_ratio: 1.0,
-    solve_time_seconds: 1000,
-    days_ago: 15,
-    hour: 11,
-  },
-  {
-    slug: "clone-graph",
-    mode: "submit",
-    verdict: "wrong_answer",
-    passed: 1,
-    total: 3,
-    runtime_ns: 1_100_000,
-    memory_kb: 12_000,
-    ref_ratio: null,
-    solve_time_seconds: null,
-    days_ago: 49,
-    hour: 10,
-  },
-  {
-    slug: "clone-graph",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 2_000_000,
-    memory_kb: 14_000,
-    ref_ratio: 1.3,
-    solve_time_seconds: 1800,
-    days_ago: 47,
-    hour: 15,
-  },
-  {
-    slug: "clone-graph",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_800_000,
-    memory_kb: 13_500,
-    ref_ratio: 1.15,
-    solve_time_seconds: 1600,
-    days_ago: 14,
-    hour: 18,
-  },
-  {
-    slug: "course-schedule",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_000_000,
-    memory_kb: 11_900,
-    ref_ratio: 0.9,
-    solve_time_seconds: 900,
-    days_ago: 45,
-    hour: 9,
-  },
-  {
-    slug: "course-schedule",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 950_000,
-    memory_kb: 11_700,
-    ref_ratio: 0.88,
-    solve_time_seconds: 800,
-    days_ago: 12,
-    hour: 13,
-  },
-  {
-    slug: "merge-k-sorted-lists",
-    mode: "submit",
-    verdict: "wrong_answer",
-    passed: 1,
-    total: 3,
-    runtime_ns: 1_000_000,
-    memory_kb: 12_000,
-    ref_ratio: null,
-    solve_time_seconds: null,
-    days_ago: 44,
-    hour: 10,
-  },
-  {
-    slug: "merge-k-sorted-lists",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_700_000,
-    memory_kb: 14_000,
-    ref_ratio: 1.3,
-    solve_time_seconds: 1000,
-    days_ago: 43,
-    hour: 12,
-  },
-  {
-    slug: "merge-k-sorted-lists",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_500_000,
-    memory_kb: 13_600,
-    ref_ratio: 1.1,
-    solve_time_seconds: 900,
-    days_ago: 10,
-    hour: 17,
-  },
-  {
-    slug: "reverse-linked-list",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 700_000,
-    memory_kb: 10_900,
-    ref_ratio: 0.8,
-    solve_time_seconds: 600,
-    days_ago: 42,
-    hour: 10,
-  },
-  {
-    slug: "reverse-linked-list",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 650_000,
-    memory_kb: 10_800,
-    ref_ratio: 0.75,
-    solve_time_seconds: 500,
-    days_ago: 8,
-    hour: 9,
-  },
-  {
-    slug: "linked-list-cycle",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 800_000,
-    memory_kb: 11_000,
-    ref_ratio: 0.9,
-    solve_time_seconds: 1200,
-    days_ago: 41,
-    hour: 15,
-  },
-  {
-    slug: "linked-list-cycle",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 750_000,
-    memory_kb: 10_900,
-    ref_ratio: 0.85,
-    solve_time_seconds: 1100,
-    days_ago: 7,
-    hour: 8,
-  },
-  {
-    slug: "maximum-depth-of-binary-tree",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 600_000,
-    memory_kb: 10_500,
-    ref_ratio: 0.7,
-    solve_time_seconds: 420,
-    days_ago: 40,
-    hour: 11,
-  },
-  {
-    slug: "maximum-depth-of-binary-tree",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 550_000,
-    memory_kb: 10_400,
-    ref_ratio: 0.65,
-    solve_time_seconds: 380,
-    days_ago: 6,
-    hour: 16,
-  },
-  {
-    slug: "binary-tree-level-order-traversal",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 900_000,
-    memory_kb: 11_200,
-    ref_ratio: 1.0,
-    solve_time_seconds: 780,
-    days_ago: 38,
-    hour: 14,
-  },
-  {
-    slug: "valid-parentheses",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 600_000,
-    memory_kb: 10_700,
-    ref_ratio: 0.8,
-    solve_time_seconds: 300,
-    days_ago: 36,
-    hour: 9,
-  },
-  {
-    slug: "valid-parentheses",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 550_000,
-    memory_kb: 10_500,
-    ref_ratio: 0.75,
-    solve_time_seconds: 485,
-    days_ago: 1,
-    hour: 8,
-  },
-  {
-    slug: "group-anagrams",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_200_000,
-    memory_kb: 12_000,
-    ref_ratio: 1.1,
-    solve_time_seconds: 900,
-    days_ago: 35,
-    hour: 10,
-  },
-  {
-    slug: "group-anagrams",
-    mode: "submit",
-    verdict: "accepted",
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_000_000,
-    memory_kb: 11_800,
-    ref_ratio: 0.95,
-    solve_time_seconds: 720,
-    days_ago: 1,
-    hour: 17,
-  },
+  { slug: "two-sum", daysAgo: 60, hour: 9, seconds: 754 },
+  { slug: "two-sum", daysAgo: 20, hour: 11, seconds: 600 },
+  { slug: "two-sum", daysAgo: 2, hour: 8 },
+  { slug: "longest-substring", daysAgo: 55, hour: 10 },
+  { slug: "longest-substring", daysAgo: 54, hour: 10, seconds: 1500 },
+  { slug: "longest-substring", daysAgo: 33, hour: 21, seconds: 1200 },
+  { slug: "longest-substring", daysAgo: 0, hour: 0, mode: "run" },
+  { slug: "longest-repeating-character-replacement", daysAgo: 52, hour: 14, seconds: 900 },
+  { slug: "longest-repeating-character-replacement", daysAgo: 31, hour: 20, seconds: 1100 },
+  { slug: "minimum-window-substring", daysAgo: 48, hour: 8, seconds: 2400 },
+  { slug: "minimum-window-substring", daysAgo: 19, hour: 19, seconds: 1800 },
+  { slug: "number-of-islands", daysAgo: 50, hour: 16, seconds: 1200 },
+  { slug: "number-of-islands", daysAgo: 15, hour: 11, seconds: 1000 },
+  { slug: "clone-graph", daysAgo: 49, hour: 10 },
+  { slug: "clone-graph", daysAgo: 47, hour: 15, seconds: 1800 },
+  { slug: "clone-graph", daysAgo: 14, hour: 18, seconds: 1600 },
+  { slug: "course-schedule", daysAgo: 45, hour: 9, seconds: 900 },
+  { slug: "course-schedule", daysAgo: 12, hour: 13, seconds: 800 },
+  { slug: "merge-k-sorted-lists", daysAgo: 44, hour: 10 },
+  { slug: "merge-k-sorted-lists", daysAgo: 43, hour: 12, seconds: 1000 },
+  { slug: "merge-k-sorted-lists", daysAgo: 10, hour: 17, seconds: 900 },
+  { slug: "reverse-linked-list", daysAgo: 42, hour: 10, seconds: 600 },
+  { slug: "reverse-linked-list", daysAgo: 8, hour: 9, seconds: 500 },
+  { slug: "linked-list-cycle", daysAgo: 41, hour: 15, seconds: 1200 },
+  { slug: "linked-list-cycle", daysAgo: 7, hour: 8, seconds: 1100 },
+  { slug: "maximum-depth-of-binary-tree", daysAgo: 40, hour: 11, seconds: 420 },
+  { slug: "maximum-depth-of-binary-tree", daysAgo: 6, hour: 16, seconds: 380 },
+  { slug: "binary-tree-level-order-traversal", daysAgo: 38, hour: 14, seconds: 780 },
+  { slug: "valid-parentheses", daysAgo: 36, hour: 9, seconds: 300 },
+  { slug: "valid-parentheses", daysAgo: 1, hour: 8, seconds: 485 },
+  { slug: "group-anagrams", daysAgo: 35, hour: 10, seconds: 900 },
+  { slug: "group-anagrams", daysAgo: 1, hour: 17, seconds: 720 },
 ];
 
 function stamp(now: number, daysAgo: number, hour = 10, minute = 0): number {
@@ -660,53 +271,51 @@ function stamp(now: number, daysAgo: number, hour = 10, minute = 0): number {
   return date.getTime();
 }
 
-function buildSubmissions(
+/** Two Sum has real code, so putting an old submission's code back can be tried. */
+const TWO_SUM_CODE =
+  "class Solution:\n    def twoSum(self, nums: list[int], target: int) -> list[int]:\n" +
+  "        seen = {}\n        for i, n in enumerate(nums):\n" +
+  "            if target - n in seen:\n                return [seen[target - n], i]\n" +
+  "            seen[n] = i\n        return []\n";
+
+/** The stored submissions, newest first as the history keeps them. */
+function demoSubmissions(
   specs: readonly DemoSubmission[],
   now: number,
 ): Schemas["SubmissionDetail"][] {
-  const list = specs
-    .map((spec) => ({
-      ...spec,
-      created_at: stamp(now, spec.days_ago, spec.hour ?? 10, spec.minute ?? 0),
-    }))
+  return specs
+    .map((spec) => ({ ...spec, created_at: stamp(now, spec.daysAgo, spec.hour, spec.minute) }))
     .sort((a, b) => a.created_at - b.created_at)
-    .map((spec, at): Schemas["SubmissionDetail"] => ({
-      id: at + 1,
-      slug: spec.slug,
-      language: "python",
-      mode: spec.mode,
-      code: "",
-      verdict: spec.verdict,
-      passed: spec.passed,
-      total: spec.total,
-      runtime_ns: spec.runtime_ns,
-      memory_kb: spec.memory_kb,
-      ref_ratio: spec.ref_ratio,
-      error: null,
-      solve_time_seconds: spec.solve_time_seconds,
-      created_at: spec.created_at,
-      cases: [],
-    }));
-  return list.reverse();
+    .map(({ slug, mode, seconds, created_at }, at): Schemas["SubmissionDetail"] => {
+      const solved = seconds !== undefined;
+      return {
+        id: at + 1,
+        slug,
+        language: "python",
+        mode: mode ?? "submit",
+        code: slug === "two-sum" ? TWO_SUM_CODE : "class Solution:\n    pass\n",
+        verdict: solved ? "accepted" : "wrong_answer",
+        passed: solved ? 3 : 1,
+        total: 3,
+        runtime_ns: 1_200_000,
+        memory_kb: 12_800,
+        ref_ratio: solved ? 1.25 : null,
+        error: null,
+        solve_time_seconds: seconds ?? null,
+        created_at,
+        cases: [],
+      };
+    })
+    .reverse();
 }
 
-function statusesFor(
-  specs: readonly DemoSubmission[],
+function statusesOf(
   submissions: readonly Schemas["SubmissionDetail"][],
 ): Map<string, Schemas["Status"]> {
   const status = new Map<string, Schemas["Status"]>();
-  for (const one of specs) {
-    const current = status.get(one.slug) ?? "todo";
-    const next: Schemas["Status"] =
-      one.mode === "submit" && one.verdict === "accepted"
-        ? "solved"
-        : current === "solved" || current === "attempted"
-          ? current
-          : "attempted";
-    status.set(one.slug, next);
-  }
-  for (const one of submissions) {
-    if (!status.has(one.slug)) status.set(one.slug, "attempted");
+  for (const { slug, mode, verdict } of submissions) {
+    if (mode === "submit" && verdict === "accepted") status.set(slug, "solved");
+    else if (!status.has(slug)) status.set(slug, "attempted");
   }
   return status;
 }
@@ -749,50 +358,32 @@ function demoData(
         topics: ["Graphs"],
       })),
     ];
-    const specs: DemoSubmission[] = base.map((one, at) => ({
-      slug: one.slug,
-      mode: "submit",
-      verdict: "accepted",
-      passed: 3,
-      total: 3,
-      runtime_ns: 1_000_000,
-      memory_kb: 12_000,
-      ref_ratio: 1.0,
-      solve_time_seconds: at < 40 ? 600 + at * 10 : null,
-      days_ago: at < 40 ? 14 : 30,
-      hour: 10,
-    }));
-    const submissions = buildSubmissions(specs, now);
-    const status = statusesFor(specs, submissions);
-    return { problems: demoProblems(base, status), submissions };
+    const submissions = demoSubmissions(
+      base.map(({ slug }, at) =>
+        at < 40
+          ? { slug, daysAgo: 14, hour: 10, seconds: 600 + at * 10 }
+          : { slug, daysAgo: 30, hour: 10, seconds: null },
+      ),
+      now,
+    );
+    return { problems: demoProblems(base, statusesOf(submissions)), submissions };
   }
-  if (preset === "empty") {
-    return { problems: demoProblems(DEMO_PROBLEMS, new Map()), submissions: [] };
-  }
-  if (preset === "single") {
-    const specs: DemoSubmission[] = [
+  const opened = new Date(now);
+  const history: Record<Exclude<DemoProgress, "stress">, readonly DemoSubmission[]> = {
+    full: FULL_HISTORY,
+    empty: [],
+    single: [
       {
         slug: "two-sum",
-        mode: "submit",
-        verdict: "accepted",
-        passed: 3,
-        total: 3,
-        runtime_ns: 1_200_000,
-        memory_kb: 12_800,
-        ref_ratio: 1.25,
-        solve_time_seconds: 90,
-        days_ago: 0,
-        hour: new Date(now).getHours(),
-        minute: Math.max(0, new Date(now).getMinutes() - 5),
+        daysAgo: 0,
+        hour: opened.getHours(),
+        minute: Math.max(0, opened.getMinutes() - 5),
+        seconds: 90,
       },
-    ];
-    const submissions = buildSubmissions(specs, now);
-    const status = statusesFor(specs, submissions);
-    return { problems: demoProblems(DEMO_PROBLEMS, status), submissions };
-  }
-  const submissions = buildSubmissions(FULL_HISTORY, now);
-  const status = statusesFor(FULL_HISTORY, submissions);
-  return { problems: demoProblems(DEMO_PROBLEMS, status), submissions };
+    ],
+  };
+  const submissions = demoSubmissions(history[preset], now);
+  return { problems: demoProblems(DEMO_PROBLEMS, statusesOf(submissions)), submissions };
 }
 
 /** `GET /api/sets/{id}`: the set's problems with their progress, and what it adds up to. */
