@@ -218,9 +218,8 @@ struct TopicAccumulator {
 }
 
 /// Walk the submissions in the order they were recorded (by id), keeping what each problem's
-/// history says. A Run never solves, never is the first Submit, and carries no solve time; an
-/// accepted Submit that is not a Submit cannot happen. A `solve_time_seconds` on a row that is not
-/// an accepted Submit is ignored too.
+/// history says. A Run counts for nothing here, accepted or not, and a `solve_time_seconds` counts
+/// only on an accepted Submit.
 fn histories(submissions: &[StatsSubmission]) -> BTreeMap<String, SlugHistory> {
     let mut ordered: Vec<&StatsSubmission> = submissions.iter().collect();
     ordered.sort_by_key(|submission| submission.id);

@@ -447,7 +447,8 @@ pub fn stats(stats: &Value) -> String {
             .map(|topic| {
                 let solved = topic["solved"].as_u64().unwrap_or(0);
                 vec![
-                    text(&topic["name"]).to_owned(),
+                    // Indented under its heading, and counted in the column's width.
+                    format!("  {}", text(&topic["name"])),
                     format!("{solved} of {}", topic["total"].as_u64().unwrap_or(0)),
                     format!(
                         "{} of {solved}",
@@ -487,7 +488,7 @@ pub fn stats(stats: &Value) -> String {
         let headings: Vec<String> = headers.iter().map(|header| (*header).to_owned()).collect();
         let _ = write!(shown, "\n\n{}", line(&headings));
         for row in &rows {
-            let _ = write!(shown, "\n  {}", line(row));
+            let _ = write!(shown, "\n{}", line(row));
         }
         let unranked: Vec<&str> = topics
             .iter()
@@ -1268,8 +1269,8 @@ mod tests {
              28 Sep               2          0\n  \
              this week            1          1\n\n\
              Topics to work on  Solved   Right first time  Usual time\n  \
-             Sliding Window     5 of 6   2 of 5            31:00\n  \
-             Graphs             4 of 13  2 of 4            27:30\n\
+             Sliding Window   5 of 6   2 of 5            31:00\n  \
+             Graphs           4 of 13  2 of 4            27:30\n\
              Not ranked yet (under three solved): Arrays"
         );
     }
