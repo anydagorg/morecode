@@ -9,6 +9,7 @@
 !runtime.lock
 !rust-toolchain.toml
 !scripts/fetch-runtime.sh
+!testdata/dev-packs/*/wiki/visuals
 !themes
 !ui
 ui/node_modules

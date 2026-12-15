@@ -270,6 +270,8 @@ fn borrowed<'a>(query: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
 struct WikiFilter {
     /// Words of the topic and the title, or part of the slug.
     text: Option<String>,
+    /// Only the pages of this subject, as `list_subjects` names it, such as `algorithms`.
+    subject: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -277,6 +279,15 @@ struct WikiFilter {
 struct Page {
     /// The wiki page, such as `sliding-window`.
     slug: String,
+    /// Refuse the page if it is of another subject than this one, such as `algorithms`.
+    subject: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct RoadmapFilter {
+    /// Only the roadmaps of this subject, as `list_subjects` names it, such as `algorithms`.
+    subject: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -291,6 +302,8 @@ struct Slug {
 struct RoadmapId {
     /// The roadmap, as `list_roadmaps` names it, such as `neetcode`.
     id: String,
+    /// Refuse the roadmap if it is of another subject than this one, such as `algorithms`.
+    subject: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -599,19 +612,34 @@ impl Server {
     }
 
     #[tool(
+        description = "List the subjects the packs teach, such as Algorithms, in the order of \
+                       Learn: each with its id (the `subject` of the wiki and roadmap tools), \
+                       title, packs, roadmaps, how many topics and wiki pages (lessons) it has, \
+                       and how many problems, and of them solved.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_subjects(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["subjects"]), &[])).await
+    }
+
+    #[tool(
         description = "List the wiki's pages of notes on patterns and topics, in the order to \
                        read them: topic by topic, each with its overview first. Each has its \
-                       slug, title and the topics it explains, the one it belongs to first; \
-                       `overview` is the topic in one line, null on any other page. \
-                       `get_problem` names a problem's pages in `wiki`.",
+                       slug, subject, title and the topics it explains, the one it belongs to \
+                       first; `overview` is the topic in one line, null on any other page. \
+                       `get_problem` names a problem's pages in `wiki`. A lesson of a subject \
+                       is a wiki page.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_wiki_pages(
         &self,
-        Parameters(WikiFilter { text }): Parameters<WikiFilter>,
+        Parameters(WikiFilter { text, subject }): Parameters<WikiFilter>,
     ) -> CallToolResult {
         call(move |client| {
-            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
+            let query: Vec<(&str, &str)> = [("text", &text), ("subject", &subject)]
+                .into_iter()
+                .filter_map(|(key, value)| Some((key, value.as_deref()?)))
+                .collect();
             client.get(&path(&["wiki"]), &query)
         })
         .await
@@ -625,9 +653,14 @@ impl Server {
                        the Markdown.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_wiki_page(&self, Parameters(Page { slug }): Parameters<Page>) -> CallToolResult {
+    async fn get_wiki_page(
+        &self,
+        Parameters(Page { slug, subject }): Parameters<Page>,
+    ) -> CallToolResult {
         call(move |client| {
-            let mut page = client.get(&path(&["wiki", &slug]), &[])?;
+            let page = client.get(&path(&["wiki", &slug]), &[])?;
+            let what = format!("the wiki page `{slug}`");
+            let mut page = client::of_subject(page, subject.as_deref(), &what)?;
             let markdown = page_markdown(&page);
             if let Some(fields) = page.as_object_mut() {
                 // As of `get_problem`: base64 an agent cannot look at, and drawings likewise.
@@ -950,11 +983,20 @@ impl Server {
     }
 
     #[tool(
-        description = "List the roadmaps: graphs of topics, each after the ones it builds on.",
+        description = "List the roadmaps: graphs of topics, each after the ones it builds on, \
+                       each with the subject it teaches.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn list_roadmaps(&self) -> CallToolResult {
-        call(|client| client.get(&path(&["roadmaps"]), &[])).await
+    async fn list_roadmaps(
+        &self,
+        Parameters(RoadmapFilter { subject }): Parameters<RoadmapFilter>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let query: Vec<(&str, &str)> =
+                subject.iter().map(|it| ("subject", it.as_str())).collect();
+            client.get(&path(&["roadmaps"]), &query)
+        })
+        .await
     }
 
     #[tool(
@@ -966,9 +1008,13 @@ impl Server {
     )]
     async fn get_roadmap(
         &self,
-        Parameters(RoadmapId { id }): Parameters<RoadmapId>,
+        Parameters(RoadmapId { id, subject }): Parameters<RoadmapId>,
     ) -> CallToolResult {
-        call(move |client| client.get(&path(&["roadmaps", &id]), &[])).await
+        call(move |client| {
+            let roadmap = client.get(&path(&["roadmaps", &id]), &[])?;
+            client::of_subject(roadmap, subject.as_deref(), &format!("the roadmap `{id}`"))
+        })
+        .await
     }
 
     #[tool(

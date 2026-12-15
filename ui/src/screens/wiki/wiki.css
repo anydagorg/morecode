@@ -151,69 +151,6 @@
   letter-spacing: -0.01em;
 }
 
-/* The home: every topic with its one-line idea and its pages. */
-.mc-wiki-title + p {
-  margin: var(--mc-ui-space-2) 0;
-}
-
-.mc-wiki-topics {
-  display: grid;
-  grid-template-columns: repeat(
-      auto-fill,
-      minmax(min(calc(270px * var(--mc-text-scale)), 100%), 1fr)
-    );
-  gap: 22px 28px;
-  margin-top: 18px;
-}
-
-/* The drawing, then everything else beside it. */
-.mc-wiki-topics section {
-  display: grid;
-  grid-template-columns: calc(32px * var(--mc-text-scale)) minmax(0, 1fr);
-  column-gap: var(--mc-ui-space-3);
-  align-content: start;
-}
-
-.mc-wiki-topics section > * {
-  grid-column: 2;
-}
-
-.mc-wiki-topics section > .mc-topic-icon {
-  grid-row: 1 / span 3;
-  grid-column: 1;
-}
-
-.mc-wiki-topics h2 {
-  margin: 0;
-  font-size: calc(15px * var(--mc-text-scale));
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-wiki-topic {
-  color: inherit;
-  text-decoration: none;
-}
-
-.mc-wiki-topic:hover {
-  text-decoration: underline;
-}
-
-.mc-wiki-topics p {
-  margin: 2px 0 0;
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-md);
-}
-
-.mc-wiki-topics ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px var(--mc-ui-space-3);
-  margin: 6px 0 0;
-  padding: 0;
-  font-size: var(--mc-ui-text-md);
-  list-style: none;
-}
-
 .mc-wiki-page > section {
   margin-top: var(--mc-ui-space-4);
   border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
@@ -314,8 +251,7 @@
     padding: 14px var(--mc-ui-space-4) 30px;
   }
 
-  .mc-wiki-open .mc-wiki-index,
-  .mc-wiki:not(.mc-wiki-open) .mc-wiki-page {
+  .mc-wiki-open .mc-wiki-index {
     display: none;
   }
 

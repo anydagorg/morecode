@@ -30,7 +30,7 @@ fn loading_500_bundled_problems_takes_under_250_ms() {
     let pack = world.bundled().join("starter");
     write(
         pack.join("pack.toml"),
-        "format = 1\nname = \"starter\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n",
+        "format = 1\nname = \"starter\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\nsubject = \"algorithms\"\n",
     );
     // About 5 kB a case, 100 kB a problem: a quarter of the bundled packs' average.
     let numbers: Vec<String> = (100_000..100_700).map(|n| n.to_string()).collect();

@@ -22,8 +22,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import common
 import visuals
 
-# The fixture pack of the tests, which is not under packs/.
-FIXTURES = {"example": common.ROOT / "crates/morecode-judge/tests/fixtures/example"}
+# The fixture pack of the tests and the development pack, which are not under packs/.
+FIXTURES = {
+    "example": common.ROOT / "crates/morecode-judge/tests/fixtures/example",
+    "system-design": common.ROOT / "testdata/dev-packs/system-design",
+}
 
 
 def pack_dir(pack: str) -> Path:

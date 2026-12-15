@@ -40,6 +40,7 @@ fn open(root: &Path, clock: &Arc<ManualClock>) -> Store {
 
 fn catalog(store: &Store) -> Catalog {
     let dirs = PackDirs {
+        dev: None,
         bundled: None,
         user: store.data_dir().packs_dir(),
     };

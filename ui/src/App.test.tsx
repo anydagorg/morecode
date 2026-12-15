@@ -28,19 +28,23 @@ test("opens on Problems, under the top bar", () => {
   expect(current.textContent).toBe("Problems");
 });
 
-test("navigates between the screens, and has no Workspace tab", () => {
+test("navigates between the screens, and has no Workspace, Wiki or Roadmap tab", async () => {
   const { router } = open();
   const nav = screen.getByRole("navigation", { name: "Main" });
   expect(
     within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Problems", "Roadmap", "Progress", "Wiki"]);
-  expect(screen.queryByRole("link", { name: "Workspace" })).toBeNull();
-  for (const name of ["Roadmap", "Progress", "Wiki", "Problems"]) {
+  ).toEqual(["Learn", "Problems", "Progress"]);
+  for (const name of ["Workspace", "Wiki", "Roadmap"]) {
+    expect(screen.queryByRole("link", { name })).toBeNull();
+  }
+  for (const name of ["Learn", "Progress", "Problems"]) {
     fireEvent.click(screen.getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
-    expect(heading()).toBe(name);
+    // Learn with one subject is headed by it.
+    const title = name === "Learn" ? "Algorithms" : name;
+    expect(await screen.findByRole("heading", { level: 1, name: title })).toBeTruthy();
   }
 });
 
@@ -95,8 +99,8 @@ test("a screen that throws leaves the top bar, and navigating away recovers", ()
   ] as RouteObject[];
   open("/broken", createMockApi(), table);
   expect(screen.getByRole("alert").textContent).toContain("the screen broke");
-  fireEvent.click(screen.getByRole("link", { name: "Roadmap" }));
+  fireEvent.click(screen.getByRole("link", { name: "Progress" }));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(heading()).toBe("Roadmap");
+  expect(heading()).toBe("Progress");
   quiet.mockRestore();
 });

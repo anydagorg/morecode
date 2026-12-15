@@ -17,11 +17,12 @@ const NOT_NEETCODE: [&str; 2] = ["remove-duplicates-from-sorted-array", "sort-co
 fn the_wiki_lists_the_basics_then_the_topics_in_the_roadmaps_order() {
     let world = World::new();
     let dirs = PackDirs {
+        dev: None,
         bundled: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")),
         user: world.user(),
     };
     let catalog = Catalog::load(dirs, &world.store).unwrap();
-    let pages = catalog.wiki(&world.store, None).unwrap();
+    let pages = catalog.wiki(&world.store, None, None).unwrap();
     let mut topics: Vec<&str> = pages.iter().filter_map(|page| page.topic()).collect();
     topics.dedup();
     assert_eq!(
@@ -58,6 +59,7 @@ fn the_wiki_lists_the_basics_then_the_topics_in_the_roadmaps_order() {
 fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
     let world = World::new();
     let dirs = PackDirs {
+        dev: None,
         bundled: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")),
         user: world.user(),
     };

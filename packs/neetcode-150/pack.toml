@@ -2,6 +2,7 @@ format = 1
 name = "neetcode-150"
 version = "0.1.0"
 licence = "MIT"
+subject = "algorithms"
 # The Blind 75 first, then the rest of the NeetCode 150, each in the NeetCode roadmap's order of
 # topics. Problems already in the starter pack are not repeated here.
 problems = [

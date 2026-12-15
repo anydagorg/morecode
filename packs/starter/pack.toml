@@ -2,6 +2,7 @@ format = 1
 name = "starter"
 version = "0.1.0"
 licence = "MIT"
+subject = "algorithms"
 # The NeetCode roadmap's order of topics.
 problems = [
   "two-sum",

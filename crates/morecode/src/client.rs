@@ -70,6 +70,19 @@ impl Error {
     }
 }
 
+/// `answer`, a wiki page or a roadmap, if it is of the subject `subject` (or none is asked for);
+/// `what` names it in the refusal, as "the wiki page `two-pointers`".
+pub fn of_subject(answer: Value, subject: Option<&str>, what: &str) -> Result<Value, Error> {
+    match (subject, answer["subject"].as_str()) {
+        (Some(wanted), Some(found)) if wanted != found => Err(Error::Refused {
+            status: 404,
+            code: "not_in_subject".to_owned(),
+            message: format!("{what} is in the subject `{found}`, not `{wanted}`"),
+        }),
+        _ => Ok(answer),
+    }
+}
+
 fn connection(error: impl std::fmt::Display) -> Error {
     Error::Connection(error.to_string())
 }

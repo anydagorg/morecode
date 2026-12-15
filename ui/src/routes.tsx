@@ -1,9 +1,11 @@
 import { FileQuestion } from "lucide-react";
-import { Navigate, type RouteObject, useParams, useRouteError } from "react-router";
+import { Navigate, type RouteObject, useLocation, useParams, useRouteError } from "react-router";
+import { Learn } from "./screens/Learn";
+import { lessonPath } from "./screens/learn/paths";
 import { Problems } from "./screens/Problems";
 import { Progress } from "./screens/Progress";
 import { problemPath } from "./screens/problems/ProblemTable";
-import { Roadmap } from "./screens/Roadmap";
+import { RoadmapRedirect } from "./screens/Roadmap";
 import { Wiki } from "./screens/Wiki";
 import { Workspace } from "./screens/Workspace";
 import { SettingsAddress } from "./shell/SettingsDialog";
@@ -22,6 +24,13 @@ function WorkspaceRedirect() {
   return <Navigate to={slug ? problemPath(slug) : "/problems"} replace />;
 }
 
+/** The old Wiki: its home is Learn, and a page is the same page under Learn, at the same section. */
+function WikiRedirect() {
+  const { slug } = useParams();
+  const { search, hash } = useLocation();
+  return <Navigate to={{ pathname: slug ? lessonPath(slug) : "/learn", search, hash }} replace />;
+}
+
 export const routes: RouteObject[] = [
   {
     path: "/",
@@ -31,10 +40,12 @@ export const routes: RouteObject[] = [
       { index: true, element: <Navigate to="/problems" replace /> },
       { path: "problems", element: <Problems /> },
       { path: "problems/:slug", element: <Workspace /> },
-      { path: "roadmap/:id?", element: <Roadmap /> },
+      { path: "learn", element: <Learn /> },
+      { path: "learn/:slug", element: <Wiki /> },
+      { path: "roadmap/:id?", element: <RoadmapRedirect /> },
       { path: "progress", element: <Progress /> },
       { path: "workspace/:slug?", element: <WorkspaceRedirect /> },
-      { path: "wiki/:slug?", element: <Wiki /> },
+      { path: "wiki/:slug?", element: <WikiRedirect /> },
       { path: "settings", element: <SettingsAddress /> },
       { path: "*", element: <EmptyState icon={FileQuestion} title="No such screen" /> },
     ],

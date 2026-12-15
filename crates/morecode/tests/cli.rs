@@ -99,7 +99,7 @@ impl Home {
         let pack = self.path().join("packs/learn");
         std::fs::create_dir_all(pack.join("problems")).unwrap();
         std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
-        let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+        let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\nsubject = \"algorithms\"\n";
         std::fs::write(pack.join("pack.toml"), manifest).unwrap();
         let shipped = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../packs/neetcode-150/roadmaps/neetcode.toml");
@@ -1154,6 +1154,80 @@ fn the_wiki_is_listed_searched_and_read() {
     );
     let refused: Value = serde_json::from_str(&home.refused(&["wiki", "nope", "--json"])).unwrap();
     assert_eq!(refused["code"], "unknown_page");
+}
+
+/// The subjects, as `GET /api/subjects` and MCP's `list_subjects` give them for the same packs.
+fn the_subjects() -> Value {
+    serde_json::json!([
+        {
+            "id": "algorithms", "title": "Algorithms", "packs": ["starter", "example"],
+            "roadmaps": [], "topics": 0, "pages": 2, "problems": 20, "solved": 0,
+        },
+        {
+            "id": "system-design", "title": "System design", "packs": ["system-design"],
+            "roadmaps": ["foundations"], "topics": 2, "pages": 2, "problems": 0, "solved": 0,
+        },
+    ])
+}
+
+#[test]
+fn subjects_are_listed_and_filter_the_wiki_and_the_roadmaps() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    copy_dir(
+        &root.join("crates/morecode-judge/tests/fixtures/example"),
+        &home.path().join("packs/example"),
+    );
+    copy_dir(
+        &root.join("testdata/dev-packs/system-design"),
+        &home.path().join("packs/system-design"),
+    );
+
+    assert_eq!(home.json(&["subjects"]), the_subjects());
+    assert_eq!(
+        home.ok(&["subjects"]),
+        "  algorithms     Algorithms     0 of 20 problems solved · 2 wiki pages\n  \
+         system-design  System design  2 topics · 2 wiki pages\n"
+    );
+    assert_eq!(
+        home.ok(&["wiki", "--subject", "system-design"]),
+        "  requirements  Requirements  Requirements  Ask what it must do before how\n  \
+         caching       Caching       Caching       Keep what is read often close\n"
+    );
+    assert_eq!(
+        home.ok(&["wiki", "--subject", "system-design", "--text", "cach"]),
+        "  caching  Caching  Caching  Keep what is read often close\n"
+    );
+    let pages = home.json(&["wiki", "--subject", "algorithms"]);
+    assert_eq!(pages.as_array().unwrap().len(), 2);
+    contains(
+        &home.ok(&["wiki", "caching", "--subject", "system-design"]),
+        &["Caching (caching)", "(a drawing)"],
+    );
+    contains(
+        &home.refused(&["wiki", "caching", "--subject", "algorithms"]),
+        &["the wiki page `caching` is in the subject `system-design`, not `algorithms`"],
+    );
+
+    contains(
+        &home.ok(&["roadmap", "--subject", "system-design"]),
+        &["foundations", "Foundations", "2 topics"],
+    );
+    contains(
+        &home.ok(&["roadmap", "--subject", "algorithms"]),
+        &["there is no roadmap"],
+    );
+    home.ok(&["roadmap", "foundations", "--subject", "system-design"]);
+    contains(
+        &home.refused(&["roadmap", "foundations", "--subject", "algorithms"]),
+        &["the roadmap `foundations` is in the subject `system-design`"],
+    );
+    let refused: Value =
+        serde_json::from_str(&home.refused(&["wiki", "--subject", "nowhere", "--json"])).unwrap();
+    assert_eq!(refused["code"], "unknown_subject");
 }
 
 /// The order the API, MCP and app tests ask for too.

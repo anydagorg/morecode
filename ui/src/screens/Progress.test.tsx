@@ -197,7 +197,7 @@ test("shows the numbers of the hand-written history: solved, the 12 weeks, the r
   ).toBe("02:00");
 });
 
-test("before the first solve it says so, links to the Roadmap, and still shows what was run", async () => {
+test("before the first solve it says so, links to the roadmap, and still shows what was run", async () => {
   const mock = createMockApi();
   mock.data.submissions = [
     submission({
@@ -213,9 +213,9 @@ test("before the first solve it says so, links to the Roadmap, and still shows w
   expect(await screen.findByText("Nothing solved yet. Your progress will show here.")).toBeTruthy();
   expect(screen.getByRole("link", { name: /Wrong answer, Two Sum/ })).toBeTruthy();
   await click(screen.getByRole("link", { name: "Open the Roadmap" }));
-  expect(location()).toBe("/roadmap");
+  expect(location()).toBe("/learn?view=roadmap");
   await screen.findByRole("heading", { level: 2, name: "NeetCode Roadmap" });
-  expect(router.state.location.pathname).toBe("/roadmap");
+  expect(router.state.location.pathname).toBe("/learn");
 });
 
 test("one solve shows one problem solved, one new week and the ranking note alone", async () => {
@@ -265,7 +265,7 @@ test("a week of 40 and a very long topic name fit the scale and the table", asyn
   expect(topic?.textContent).toContain("16:00");
 });
 
-test("a topic link opens that topic on the Roadmap, a row clicks too, and a topic in no roadmap is plain text", async () => {
+test("a topic link opens that topic on its roadmap, a row clicks too, and a topic in no roadmap is plain text", async () => {
   const mock = createMockApi({ progress: "full" });
   const stats: Schemas["Stats"] = {
     ...HAND_STATS,
@@ -303,7 +303,7 @@ test("a topic link opens that topic on the Roadmap, a row clicks too, and a topi
   expect(within(plain as HTMLElement).queryByRole("link")).toBeNull();
   // A click anywhere on the linked row goes to the topic, not just the link.
   await click(within(sliding as HTMLElement).getByText("3 of 4"));
-  expect(location()).toBe("/roadmap?topic=Sliding+Window");
+  expect(location()).toBe("/learn?view=roadmap&roadmap=neetcode&topic=Sliding+Window");
   expect(await screen.findByRole("heading", { level: 2, name: "Sliding Window" })).toBeTruthy();
   expect(within(plain as HTMLElement).queryByRole("link")).toBeNull();
 });
@@ -354,8 +354,8 @@ test("a topic that only another roadmap has leads to that roadmap", async () => 
   start("/progress", mock);
   const href = async (name: string) =>
     (await screen.findByRole("link", { name })).getAttribute("href");
-  expect(await href("Shared")).toBe("/roadmap?topic=Shared");
-  expect(await href("Only Second")).toBe("/roadmap/my%20two?topic=Only+Second");
+  expect(await href("Shared")).toBe("/learn?view=roadmap&roadmap=one&topic=Shared");
+  expect(await href("Only Second")).toBe("/learn?view=roadmap&roadmap=my+two&topic=Only+Second");
 });
 
 test("yesterday is the day before, not a day of hours", () => {

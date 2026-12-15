@@ -104,7 +104,7 @@ fn a_wrong_visual_is_reported_on_its_page_which_still_loads() {
     let dir = tmp.path().join("drawn");
     fs::create_dir_all(dir.join("problems")).unwrap();
     fs::create_dir_all(dir.join("wiki/visuals")).unwrap();
-    let manifest = "format = 1\nname = \"drawn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+    let manifest = "format = 1\nname = \"drawn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\nsubject = \"algorithms\"\n";
     fs::write(dir.join("pack.toml"), manifest).unwrap();
     let mut wrong = fixture("longest-window");
     wrong["steps"][1]["lines"] = json!([40]);

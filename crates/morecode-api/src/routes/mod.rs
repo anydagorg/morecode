@@ -16,6 +16,7 @@ mod runs;
 mod sets;
 mod settings;
 mod solving;
+mod subjects;
 mod visuals;
 mod wiki;
 
@@ -47,6 +48,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(problems::pick))
         .routes(routes!(problems::solve_times))
         .routes(routes!(problems::check_pack))
+        .routes(routes!(subjects::list))
         .routes(routes!(wiki::list))
         .routes(routes!(wiki::get_one))
         .routes(routes!(

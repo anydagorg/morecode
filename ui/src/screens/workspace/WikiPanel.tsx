@@ -207,8 +207,8 @@ export function ProblemColumn({
             <button
               type="button"
               className="mc-ws-wiki-icon"
-              aria-label="Open in Wiki"
-              title="Open in Wiki"
+              aria-label="Open in Learn"
+              title="Open in Learn"
               disabled={!page}
               onClick={() => page && void navigate(wikiPath(page.slug))}
             >

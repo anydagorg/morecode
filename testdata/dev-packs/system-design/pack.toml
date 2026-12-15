@@ -1,0 +1,7 @@
+format = 1
+name = "system-design"
+version = "0.1.0"
+licence = "MIT"
+subject = "system-design"
+# A stand-in for the System design subject, loaded only by debug builds and the tests
+# (docs/architecture/content.md, "The development pack"). Its content is replaced by a later wave.

@@ -17,7 +17,7 @@ fn with_the_neetcode_roadmap() -> Option<Server> {
     fs::create_dir_all(pack.join("roadmaps")).unwrap();
     fs::write(
         pack.join("pack.toml"),
-        "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n",
+        "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\nsubject = \"algorithms\"\n",
     )
     .unwrap();
     let shipped = Path::new(env!("CARGO_MANIFEST_DIR"))
