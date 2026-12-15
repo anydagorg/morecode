@@ -7,7 +7,7 @@ import { listenKeys } from "../../shell/shortcuts";
 import { wikiPath } from "../wiki/links";
 import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { type WikiOpener, WikiOpenProvider } from "../wiki/WikiLink";
-import { LeftPane } from "./LeftPane";
+import { LeftPane, type ReviewProps } from "./LeftPane";
 import { ResizeHandle } from "./ResizeHandle";
 import type { ProblemSetNav } from "./setNavigation";
 
@@ -61,6 +61,9 @@ export function ProblemColumn({
   nav,
   onNavigate,
   onRestore,
+  review,
+  reviewOpen = false,
+  onOpened,
 }: {
   problem: Problem;
   /** Rises each time the first hint is asked for. */
@@ -72,7 +75,7 @@ export function ProblemColumn({
   onNavigate?: (slug: string) => void;
   /** Puts an old submission's code back in the editor. */
   onRestore: (code: string, createdAt: number) => void;
-}) {
+} & ReviewProps) {
   const api = useApi();
   const navigate = useNavigate();
   const [page, setPage] = useState<Page | null>(null);
@@ -178,6 +181,9 @@ export function ProblemColumn({
           nav={nav}
           onNavigate={onNavigate}
           onRestore={onRestore}
+          review={review}
+          reviewOpen={reviewOpen}
+          onOpened={onOpened}
         />
         <ResizeHandle
           pane="below"

@@ -128,15 +128,16 @@ fn json_set<'a>(values: impl Iterator<Item = &'a str>) -> Option<String> {
     (!values.is_empty()).then(|| serde_json::Value::from(values).to_string())
 }
 
-fn summary_from_row(row: &Row<'_>, hidden: HiddenTopics) -> rusqlite::Result<ProblemSummary> {
+fn summary_from_row(row: &Row<'_>, hidden: &HiddenTopics) -> rusqlite::Result<ProblemSummary> {
     let status = row.get(5)?;
+    let slug: String = row.get(0)?;
     Ok(ProblemSummary {
-        slug: row.get(0)?,
+        topics_hidden: hidden.hides(&slug, status),
+        slug,
         pack: row.get(1)?,
         title: row.get(2)?,
         difficulty: row.get(3)?,
         topics: topics_from_column(row, 4)?,
-        topics_hidden: hidden.hides(status),
         status,
         starred: row.get(6)?,
         best_runtime_ns: row.get(7)?,
@@ -165,7 +166,7 @@ impl Store {
                     ":starred": query.starred,
                     ":within": within.map(|slugs| serde_json::json!(slugs).to_string()),
                 },
-                |row| summary_from_row(row, hidden),
+                |row| summary_from_row(row, &hidden),
             )?
             .collect::<rusqlite::Result<_>>()?;
         if let (Sort::Set, Some(slugs)) = (query.sort, within) {

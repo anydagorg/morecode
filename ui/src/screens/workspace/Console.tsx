@@ -9,6 +9,7 @@ import { CaseView, isCustom } from "./CaseView";
 import { Comparison, Explanation, HintButton, isCompared, isCostly } from "./Comparison";
 import { customCases } from "./customCases";
 import { formatMemory, VERDICTS, verdictClass } from "./format";
+import { ReviewDate } from "./ReviewDate";
 import { busy, type CaseReport, type Finished, type RunSession, type RunState } from "./runs";
 import type { SetProgress } from "./setNavigation";
 
@@ -225,6 +226,9 @@ function Cases({ problem, run }: { problem: Problem; run: RunState }) {
   );
 }
 
+const accepted = (run: RunState) =>
+  run.phase === "finished" && run.kind === "submit" && run.finished?.verdict === "accepted";
+
 /** After an accepted Submit in a set: its progress and the next problem that is not solved. */
 function AcceptedSet({
   run,
@@ -262,6 +266,7 @@ function Result({
   onHint,
   setProgress,
   onNavigate,
+  inReview,
 }: {
   problem: Problem;
   session: RunSession;
@@ -270,6 +275,7 @@ function Result({
   onHint: () => void;
   setProgress?: SetProgress | null;
   onNavigate?: (slug: string) => void;
+  inReview: boolean;
 }) {
   if (!run) {
     return <p className="mc-ws-empty">Run tries the examples and your test cases.</p>;
@@ -288,7 +294,16 @@ function Result({
         )}
       </div>
       <SolveTime run={run} />
-      <AcceptedSet run={run} progress={setProgress} onNavigate={onNavigate} />
+      {accepted(run) && (
+        <ReviewDate
+          slug={problem.slug}
+          solve={run.finished?.submission ?? null}
+          inReview={inReview}
+          onNavigate={onNavigate}
+        />
+      )}
+      {/* In a review, the next one of today takes the place of the set's. */}
+      {!inReview && <AcceptedSet run={run} progress={setProgress} onNavigate={onNavigate} />}
       {isCompared(run.finished) && (
         <>
           <Explanation of={run.finished} />
@@ -328,6 +343,7 @@ export function Console({
   onHint,
   setProgress,
   onNavigate,
+  inReview = false,
 }: {
   problem: Problem;
   session: RunSession;
@@ -339,6 +355,8 @@ export function Console({
   onHint: () => void;
   setProgress?: SetProgress | null;
   onNavigate?: (slug: string) => void;
+  /** It was opened for a review. */
+  inReview?: boolean;
 }) {
   const api = useApi();
   const store = customCases(api, problem.slug);
@@ -394,6 +412,7 @@ export function Console({
           onHint={onHint}
           setProgress={setProgress}
           onNavigate={onNavigate}
+          inReview={inReview}
         />
       </div>
       <div className="mc-console-body" hidden={view !== "cases"}>

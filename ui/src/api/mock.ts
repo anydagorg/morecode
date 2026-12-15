@@ -1065,7 +1065,8 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       demo
         ? demo.problems
             .filter((problem) => problem.status === "solved")
-            .map((problem, at) => [problem.slug, mockReview(4 * at - 4)])
+            // One late, two today, then one a day and further apart.
+            .map((problem, at) => [problem.slug, mockReview([-1, 0, 0, 1, 3][at] ?? 5 * at)])
         : [["two-sum", mockReview(3)]],
     ),
     /** Code that was kept and never run, newest first. */
@@ -1078,10 +1079,15 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     minutes += 1;
     return TODAY + (9 * 60 + minutes) * 60_000;
   };
-  /** A problem as the server answers it: its topics are hidden until it is solved. */
+  /**
+   * A problem as the server answers it: its topics are hidden until it is solved, and again from the
+   * day it comes back until it is solved again.
+   */
   const answered = (problem: MockProblem): Schemas["ProblemSummary"] => ({
     ...problem,
-    topics_hidden: data.settings.blind && problem.status !== "solved",
+    topics_hidden:
+      data.settings.blind &&
+      (problem.status !== "solved" || data.reviews.get(problem.slug)?.state === "due"),
   });
   const listed = () => data.problems.map(answered);
   /** The events of each run, by its id. */

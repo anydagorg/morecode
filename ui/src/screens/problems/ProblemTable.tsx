@@ -29,6 +29,9 @@ import { DIFFICULTIES, STATUSES, type Status } from "./filters";
 type Problem = Schemas["ProblemSummary"];
 type Section = Schemas["SetSection"];
 
+/** When each problem comes back, by slug: the words, and whether its day has come. */
+export type ComingBack = Map<string, { readonly label: string; readonly soon: boolean }>;
+
 /** Rows drawn past each edge of the view, so that scrolling shows no gap. */
 const OVERSCAN = 5;
 /** The columns every table has; a list of yours has one more, to reorder it. */
@@ -78,6 +81,8 @@ interface RowProps {
   /** Where the row being dragged would land, if it were dropped on this one. */
   readonly drop: "above" | "below" | undefined;
   readonly onDrag: (event: "start" | "over" | "end", slug: string) => void;
+  /** When it comes back, shown in the place of its best runtime. */
+  readonly comingBack: { readonly label: string; readonly soon: boolean } | undefined;
 }
 
 const Row = memo(function Row({
@@ -93,6 +98,7 @@ const Row = memo(function Row({
   below,
   drop,
   onDrag,
+  comingBack,
 }: RowProps) {
   const { slug, title } = problem;
   const move = (to: string | undefined) => {
@@ -196,7 +202,11 @@ const Row = memo(function Row({
           </span>
         ))}
       </td>
-      <td className="mc-runtime">{formatRuntime(problem.best_runtime_ns)}</td>
+      {comingBack ? (
+        <td className={comingBack.soon ? "mc-when mc-when-soon" : "mc-when"}>{comingBack.label}</td>
+      ) : (
+        <td className="mc-runtime">{formatRuntime(problem.best_runtime_ns)}</td>
+      )}
       <td className="mc-col-lists">
         <button
           type="button"
@@ -265,6 +275,7 @@ export function ProblemTable({
   onLists,
   sections,
   onMove,
+  comingBack,
   ref,
 }: {
   problems: readonly Problem[];
@@ -282,6 +293,8 @@ export function ProblemTable({
   sections?: ReadonlyMap<string, Section> | undefined;
   /** Given for a list of yours, whose rows can be moved. */
   onMove?: ((slug: string, to: string) => void) | undefined;
+  /** Given under "To review": when each problem comes back, in the place of the runtime. */
+  comingBack?: ComingBack | undefined;
   ref: Ref<TableHandle>;
 }) {
   const navigate = useNavigate();
@@ -402,7 +415,11 @@ export function ProblemTable({
             <th>Problem</th>
             <th className="mc-col-difficulty">Difficulty</th>
             <th className="mc-col-topic">Topic</th>
-            <th className="mc-col-runtime">Your best</th>
+            {comingBack ? (
+              <th className="mc-col-runtime mc-col-when">Comes back</th>
+            ) : (
+              <th className="mc-col-runtime">Your best</th>
+            )}
             <th className="mc-col-lists">
               <span className="mc-sr-only">Save</span>
             </th>
@@ -443,6 +460,7 @@ export function ProblemTable({
                     : undefined
                 }
                 onDrag={onDrag}
+                comingBack={comingBack?.get(problem.slug)}
               />
             );
           })}

@@ -156,6 +156,24 @@ keystroke needs no request. `problems/filters.ts` repeats the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/problems/<slug>`.
 
+### Reviews
+
+A solved problem comes back after a few days, by [the server's rule](core.md#reviews); the screens
+only show what `GET /api/reviews` says, through `reviews.ts`, and work out no date.
+
+- **The card** (`problems/ReviewCard.tsx`) is over the filters when something is due today: "3 to
+  review today", the titles in the server's order on one line, cut with an ellipsis (the whole line
+  in its tooltip), and **Start**, which opens the first. Its region is named by that count, and
+  Start's name says which problem it opens. With nothing due, or if the route fails, there is no card
+  and no space kept for it. Filters and sets do not change it: it is today's queue. It is read with
+  the list, so it follows each visit to the list.
+- **To review** is a value of the status filter (`status=review` in the address): every problem with
+  a date, soonest first, the order the server sends. The "Your best" column becomes "Comes back",
+  each with its day from `dayLabel`: "1 day late", "Today", "Tomorrow", the weekday within a week,
+  then the date (with its year when it is another). Late and today are in the warning colour and
+  bold. A set's sections and reordering are off, as the order is the dates'. With none: "Nothing to
+  review yet. Solved problems come back here after a few days." Pick one ignores it.
+
 ### Hidden topics
 
 With **Hide topics until a problem is solved** on ([Settings](#settings)), nothing on a problem that
@@ -175,6 +193,8 @@ about a whole list. The app never says "blind mode".
   Related reading; Alt+W does nothing. A [`wiki:` link](#wiki) in the Markdown of the Question reads
   "[topic hidden]". Show brings all of it back until the problem is left, and does not change the
   setting. Hints and Solution are as ever.
+- **A problem that is due** for [review](#reviews) counts as not solved, so its topics are hidden
+  again from the day it comes back until it is accepted.
 - **When a Submit is accepted** (`onSolved` in `workspace/runs.ts`), the page shows the topics at once
   and the list, if it is open, asks again: a run can end after the user has gone back to it.
 - **When the switch is pressed** (`onBlindChange` in `blind.ts`), the screen behind the settings
@@ -300,6 +320,19 @@ out (bars are shares of the numbers given).
 `screens/workspace/`. It loads the problem and its draft together
 (`GET /api/problems/{slug}`, `/api/drafts/{slug}`); a failure is an error state with Try again.
 
+- **A review starts empty.** When the problem is due and its review not yet started
+  (`GET /api/reviews/{slug}`, read with the problem), opening it, from Start, a row, an arrow, the
+  Roadmap or an address, first sends what the [draft saver](#the-draft-is-never-dropped) still has
+  waiting (`sendAll`), then `POST /api/reviews/{slug}/start`, and opens with the draft the server
+  answers: the starter code, the old draft now kept [under Not run](#the-submissions-tab). Once
+  started, it is not started again, so code typed in the review stays. If what was waiting cannot be
+  sent, nothing starts and the draft opens as it is, to start next time; if starting fails, the
+  problem opens with its draft and no bar. Only opening the problem starts it: a window left open
+  over midnight starts nothing by itself. If the review cannot be read, the problem opens as ever.
+- **The review bar** (`ReviewBar.tsx`), over the editor after the sandbox notice and before the
+  restore bar: "**Review.** Solved 7 days ago in 18:40.", without the time when the timer had none.
+  It is there when the problem was opened in a review that was going on, and stays for the visit,
+  Accepted included.
 - **As you left it** (`place.ts`). Coming back to the problem you were on, from any screen, finds
   the tab that was open with its scroll position, the unfolded hints, the cursor and where the code
   was scrolled to, and in one column the screen's own scroll; the draft and the last result are kept
@@ -505,6 +538,17 @@ button; All problems (`?set=`) is counted the same way, and with no `set` in the
 nothing. The set is read again after an accepted Submit,
 so the count includes the problem just solved.
 
+After any accepted Submit, `ReviewDate.tsx` reads the problem's review again and says when it comes
+back: "Comes back in **21 days**, on 4 January.", "Comes back tomorrow, on …", with the reasons after
+a struggle ("…: the solution was opened."), "Finished. It does not come back." at the end of the
+steps, and "It does not come back: you chose never." The sentence is a status region. **Change** is
+a menu (arrows, Home, End, Escape and Tab, as a menu does): Tomorrow, In 3, 7 or 21 days, Never, and
+The app's choice, which goes back to the rule's date (`PUT /api/reviews/{slug}` with `1d`, `3d`,
+`7d`, `21d`, `never` or `auto`). The line changes at once and goes back, with "Could not change the
+date: …", if the server refuses. In a review, it says "1 more to review today" with **Next:
+<title>**, the first left of today's queue, in the place of the set's count and Next; with none left
+"No more reviews today."
+
 `runs.ts` keeps one `RunSession` for each problem for as long as the page lives, so leaving the
 problem neither stops the run nor loses its answer. Its `apply` is the whole state machine: `starting`,
 `queued` (with the place in the queue, from 1), `running`, `finished`. Two ways out of it:
@@ -568,6 +612,18 @@ the draft, when "It is the same as your draft." stays. The detail also shows its
 ran, and its failing cases, which can be kept. Under the list, two bars compare the fastest accepted
 Submit with the reference solution on this machine (`ref_ratio`).
 
+**Not run** rows (`GET /api/not-run?slug=`) are the drafts a review kept, never run: they are in the
+list by date with the rest, with no cases, CPU time or memory, and open as a submission does
+(`GET /api/not-run/{id}`), with the comparison and **Put this code in the editor**. The list is read
+again on the way back from a detail, so a draft Put back kept is there.
+
+**Struggles.** Before Accepted, in a review and in a first solve, opening a hint (by a click or **Show
+a hint**), choosing the Solution tab, and opening a Run, Submit or Not run row are noted with
+`POST /api/reviews/{slug}/opened`; the server decides which make the solve a struggle, which brings
+the problem back in 3 days. A failed note is silent. Only what the user does is noted: a tab or fold
+brought back as it was left is not. In a review with older code in the list, one line above it says
+"Opening older code now brings this problem back in 3 days." until such code is opened.
+
 ### The draft is never dropped
 
 `drafts.ts` keeps one `DraftSaver` for each problem for as long as the page lives:
@@ -587,6 +643,12 @@ Submit with the reference solution on this machine (`ref_ratio`).
   edit typed just before Alt+N or Alt+P is there on the way back.
 - Restoring an old submission ([A problem](#a-problem)) and its Undo save through the same saver,
   so they are written, backed up and retried like typing.
+  **Put this code in the editor** is sent at once with `keep_current`, after anything typed before
+  it that was not sent yet, so a draft that was never run is kept under Not run and not lost; typing
+  over it before it is sent still keeps that draft.
+- Before a review starts ([A problem](#a-problem)), `sendAll` sends what is waiting, from the editor
+  or only from `localStorage`, and says whether the server has it all; if not, the review does not
+  start, so the start never empties code the server has not kept.
 
 ### The timer
 
@@ -825,7 +887,7 @@ TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile
 `src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
 `createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it
 (`src/api/mockReviews.ts` has the review queue and the code that was never run, with its days
-counted from a fixed `TODAY`; `sandbox(level)` builds the machine's sandbox for a test, or for
+counted from a fixed `TODAY` in tests and from today in the dev server; `sandbox(level)` builds the machine's sandbox for a test, or for
 `?sandbox=` in the URL). It has one bundled set, a Blind 75 of its three problems, and keeps your
 sets until the page is reloaded. It hides topics by the server's rule, and an accepted Submit solves
 its problem. A build leaves it out.

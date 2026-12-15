@@ -4,6 +4,8 @@
 
 pub mod rule;
 
+use std::collections::HashSet;
+
 use crate::catalog::{Catalog, CatalogError, ProblemSummary, SearchQuery};
 use crate::progress::{EditorCode, LANGUAGE, load_draft};
 use crate::store::{Date, DateChoice, Happened, NotRun, Store, StoreError, fold};
@@ -82,6 +84,26 @@ pub fn queue(store: &Store, catalog: &Catalog) -> Result<Queue> {
         today: list(today),
         coming: list(coming),
     })
+}
+
+/// The problems whose day has come, whether among today's five or not. Hidden topics hide again on
+/// these ([`crate::store::Store::blind`]).
+pub fn due(store: &Store) -> Result<HashSet<String>, StoreError> {
+    let histories = store.review_histories()?;
+    if histories.is_empty() {
+        return Ok(HashSet::new());
+    }
+    let today = store.local_today()?;
+    Ok(store
+        .problems()?
+        .into_iter()
+        .filter(|problem| {
+            histories.get(&problem.slug).is_some_and(|history| {
+                rule::review(history, problem.difficulty, today).standing == Standing::Due
+            })
+        })
+        .map(|problem| problem.slug)
+        .collect())
 }
 
 /// The review of one problem.

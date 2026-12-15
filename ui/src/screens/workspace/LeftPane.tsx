@@ -32,6 +32,16 @@ import type { ProblemSetNav } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
+/** What the problem's side needs of its review. */
+export interface ReviewProps {
+  /** Its review when it was opened; `null` when it could not be read. */
+  review?: Schemas["Review"] | null;
+  /** A review is going on and not solved yet: older code would make it a struggle. */
+  reviewOpen?: boolean;
+  /** The user opened a hint, the solution or older code. */
+  onOpened?: (body: Schemas["Opened"]) => void;
+}
+
 const TABS = [
   { id: "question", label: "Question", icon: FileText },
   { id: "hints", label: "Hints", icon: Lightbulb },
@@ -140,11 +150,14 @@ function Hints({
   images,
   asked,
   unfolded,
+  onOpen,
 }: Pick<Problem, "hints" | "images"> & {
   /** Opens the first one. */
   asked: boolean;
   /** Those that are open, kept as the reader opens and closes them. */
   unfolded: Set<number>;
+  /** The reader opens one. */
+  onOpen: () => void;
 }) {
   if (hints.length === 0) return <p>This problem has no hint.</p>;
   return (
@@ -160,7 +173,15 @@ function Hints({
             else unfolded.delete(i);
           }}
         >
-          <summary>Hint {i + 1}</summary>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: a summary is its details' own control. */}
+          <summary
+            // A click, the keyboard's included: what the reader does, not a fold put back.
+            onClick={(event) => {
+              if (!(event.currentTarget.parentElement as HTMLDetailsElement).open) onOpen();
+            }}
+          >
+            Hint {i + 1}
+          </summary>
           <Markdown text={hint} images={images} />
         </details>
       ))}
@@ -261,6 +282,9 @@ export function LeftPane({
   nav,
   onNavigate,
   onRestore,
+  review,
+  reviewOpen = false,
+  onOpened,
   ...topics
 }: {
   problem: Problem;
@@ -268,10 +292,18 @@ export function LeftPane({
   nav?: ProblemSetNav | null;
   onNavigate?: (slug: string) => void;
   onRestore: (code: string, createdAt: number) => void;
-} & HiddenTopics) {
+} & HiddenTopics &
+  ReviewProps) {
   const api = useApi();
   const place = placeOf(api, problem.slug);
-  const [tab, setTab] = useState<Tab>(place.tab);
+  const [tab, setShown] = useState<Tab>(place.tab);
+  const opened = useRef(onOpened);
+  opened.current = onOpened;
+  /** The reader picks a tab. The Solution's is noted; one put back as it was left is not. */
+  const setTab = (next: Tab) => {
+    if (next === "solution" && tab !== "solution") opened.current?.({ what: "solution" });
+    setShown(next);
+  };
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
     place.tab = tab;
@@ -279,7 +311,8 @@ export function LeftPane({
 
   useEffect(() => {
     if (hintAsked === 0) return;
-    setTab("hints");
+    opened.current?.({ what: "hint" });
+    setShown("hints");
     // Also brings it into view where the two sides are one column.
     tabs.current?.querySelector<HTMLElement>("#mc-tab-hints")?.focus();
   }, [hintAsked]);
@@ -346,11 +379,19 @@ export function LeftPane({
               images={problem.images}
               asked={hintAsked > 0}
               unfolded={place.hints}
+              onOpen={() => onOpened?.({ what: "hint" })}
             />
           )}
           {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
           {id === "submissions" && (
-            <Submissions problem={problem} active={tab === id} onRestore={onRestore} />
+            <Submissions
+              problem={problem}
+              active={tab === id}
+              onRestore={onRestore}
+              review={review}
+              reviewOpen={reviewOpen}
+              onOpened={onOpened}
+            />
           )}
         </Panel>
       ))}
