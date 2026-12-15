@@ -33,6 +33,8 @@ test("a machine that cannot say, or that counted nothing, is taken to have a CPU
 
 test("the strict bound holds with a CPU to spare, and the looser one only without", () => {
   const budget = { spare: 16, busy: 40 };
+  // CI sets it, and it would hold the strict bound here too.
+  vi.stubEnv("MORECODE_REQUIRE_TIME_BUDGETS", "");
   expect(limitFor(budget, true)).toBe(16);
   expect(limitFor(budget, false)).toBe(40);
 });
