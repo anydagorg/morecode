@@ -90,6 +90,7 @@ pub mod migrations;
 mod not_run;
 mod paths;
 mod progress;
+mod restore;
 mod reviews;
 mod search;
 mod sets;
@@ -110,6 +111,7 @@ pub use migrations::LATEST_VERSION;
 pub use not_run::NotRun;
 pub use paths::DataDir;
 pub use progress::{Progress, Status};
+pub use restore::Restored;
 pub use reviews::{
     AttemptEvent, DateChoice, DateSet, Happened, Moment, ReviewHistory, StartedReview, Submitted,
 };

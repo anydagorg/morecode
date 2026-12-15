@@ -146,6 +146,26 @@ pub enum Command {
     /// Read or change the settings.
     #[command(subcommand)]
     Config(Config),
+    /// Save a backup of all your data: progress, history, drafts, stars, your cases and sets,
+    /// review dates and settings. The server goes on working while it is taken.
+    Backup {
+        /// The file, or `-` for standard output; `morecode-backup-YYYY-MM-DD.db` in this
+        /// directory when left out.
+        file: Option<PathBuf>,
+        /// Replace the file if there is one.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Replace all your data with a backup's. Your data as it was is copied to `backups/` in the
+    /// data directory first; a backup of an older MoreCode is brought up to date.
+    Restore {
+        /// The backup, or `-` for standard input: a file `morecode backup` wrote, a copy from
+        /// `backups/`, or a whole `morecode.db`.
+        file: PathBuf,
+        /// Do not ask first. Needed when standard input is not a terminal, or is the backup.
+        #[arg(long)]
+        yes: bool,
+    },
     /// See the machine's resources, limits and sandbox layers.
     Machine,
     /// Create a problem from a template, in your `local` pack.

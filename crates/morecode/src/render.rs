@@ -75,7 +75,7 @@ fn times(ratio: f64) -> String {
     }
 }
 
-fn megabytes(bytes: u64) -> String {
+pub fn megabytes(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / f64::from(1u32 << 20))
 }
 
@@ -1117,6 +1117,36 @@ pub fn settings(settings: &Value) -> String {
     table(&rows)
 }
 
+/// What `POST /api/restore` answered, for a restore of `file`.
+pub fn restored(file: &Path, restored: &Value) -> String {
+    let rows = &restored["rows"];
+    let count = |table: &str, one: &str, many: &str| {
+        let n = rows[table].as_u64().unwrap_or(0);
+        format!("{n} {}", if n == 1 { one } else { many })
+    };
+    let from = restored["from_version"].as_i64().unwrap_or(0);
+    let to = restored["schema_version"].as_i64().unwrap_or(0);
+    let migrated = if from < to {
+        format!(" It was from an older MoreCode (schema version {from}) and is now up to date.")
+    } else {
+        String::new()
+    };
+    let source = if file == Path::new("-") {
+        "the backup".to_owned()
+    } else {
+        file.display().to_string()
+    };
+    format!(
+        "restored your data from {source}: {}, {}, {} of your own and {} of your own.{migrated}\n\
+         Your data as it was before is in {}",
+        count("submissions", "submission", "submissions"),
+        count("drafts", "draft", "drafts"),
+        count("custom_cases", "case", "cases"),
+        count("sets", "set", "sets"),
+        text(&restored["before_restore"]),
+    )
+}
+
 pub fn machine(machine: &Value) -> String {
     let load = &machine["load"];
     let workers = machine["workers"].as_u64().unwrap_or(1);
@@ -1281,6 +1311,22 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_restore_says_what_came_back_and_where_the_old_data_went() {
+        let answer = json!({
+            "from_version": 4, "schema_version": 5,
+            "rows": {"submissions": 214, "drafts": 1, "custom_cases": 0, "sets": 2},
+            "before_restore": "/d/backups/morecode-before-restore-2026-12-15-101112.db",
+        });
+        assert_eq!(
+            restored(Path::new("old.db"), &answer),
+            "restored your data from old.db: 214 submissions, 1 draft, 0 cases of your own and \
+             2 sets of your own. It was from an older MoreCode (schema version 4) and is now up \
+             to date.\nYour data as it was before is in \
+             /d/backups/morecode-before-restore-2026-12-15-101112.db"
+        );
+    }
 
     fn substring() -> Value {
         json!({"signature": {"params": [{"name": "s", "type": "str"}]}, "checker": {"kind": "exact"}})

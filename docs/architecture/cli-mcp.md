@@ -60,6 +60,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
+| `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 | `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 | `mcp setup [--agent claude-code\|opencode\|other]` | `GET /api/agents` |
@@ -78,6 +79,14 @@ their answers into text. `--help` on any command lists its arguments.
   `show` prints; `problems --topic` finds it under any.
 - `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
   left it says so and exits 1.
+- `backup` writes `morecode-backup-YYYY-MM-DD.db` in the working directory, the name the server
+  gives it, unless a file is named; `-` is standard output. It never replaces a file without
+  `--force`, and writes through a file of its own beside it, mode `0600`, so a failed backup leaves
+  no half file. `restore` reads a file or, with `-`, standard input; it asks first on a terminal
+  and otherwise needs `--yes`, as it does when the backup comes on standard input. It prints what
+  came back and where the data as it was before went. So a container's data comes out with
+  `docker exec <c> morecode backup - > morecode.db` and goes back with
+  `docker exec -i <c> morecode restore - --yes < morecode.db`.
 - `config set blind on` (`off`, `true` and `false` too) [hides topics until a problem is
   solved](#hidden-topics).
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
@@ -251,6 +260,7 @@ another.
 | `get_machine` | | `GET /api/machine` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |
+| `create_backup`, `restore_backup` | `path` | `GET /api/backup`, `POST /api/restore` |
 | `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 
 ### The last use by an agent
@@ -294,6 +304,10 @@ The setup has no tool: an agent that could call one is already set up. So the fe
   submissions, marked `not_run`, as `history --json` does.
 - **What an agent reads is not what you opened**: `get_problem` and `get_submission` note nothing, so
   an agent can read the hints to coach you and your review stays clean.
+- `create_backup` writes the file itself, at `path` (a relative one from where the MCP server
+  runs), never over one: that is `file_exists`. `restore_backup` reads it and sends it. Its
+  description says it replaces all the user's data and is only for when they ask; it is marked
+  destructive.
 - `get_stats` says in its description what it is good for: choosing what to practise next. It
   answers the route's JSON, the same numbers the command prints.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`

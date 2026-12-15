@@ -4,6 +4,7 @@
 
 pub(crate) mod agents;
 mod cases;
+mod data;
 mod history;
 mod machine;
 mod meta;
@@ -80,6 +81,8 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
         .routes(routes!(agents::get_agents))
+        .routes(routes!(data::back_up))
+        .routes(routes!(data::restore))
         .routes(routes!(meta::health))
         .routes(routes!(meta::openapi))
 }

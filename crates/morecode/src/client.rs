@@ -98,6 +98,33 @@ pub struct Caller {
     pub tool: String,
 }
 
+/// The media type of a backup.
+const BACKUP_TYPE: &str = "application/vnd.sqlite3";
+
+/// A backup of the user's data, as `GET /api/backup` gave it.
+#[derive(Debug, Clone)]
+pub struct Backup {
+    /// The file name the server suggests, such as `morecode-backup-2026-12-15.db`.
+    pub name: String,
+    pub bytes: Vec<u8>,
+}
+
+/// The file name of a `Content-Disposition: attachment; filename="..."`, when it is a plain one:
+/// no folder, nothing hidden.
+fn file_name(disposition: &str) -> Option<String> {
+    let name = disposition
+        .split(';')
+        .map(str::trim)
+        .find_map(|part| part.strip_prefix("filename="))?
+        .trim_matches('"');
+    let plain = !name.is_empty()
+        && !name.starts_with('.')
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b));
+    plain.then(|| name.to_owned())
+}
+
 /// A connection to one running server.
 pub struct Client {
     info: ServerInfo,
@@ -252,6 +279,17 @@ impl Client {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Response<Body>, Error> {
+        let body = body.map(|body| ("application/json", body.to_string().into_bytes()));
+        self.send_bytes(method, path, body)
+    }
+
+    /// Sends `body`, with its media type, and answers the response if it is a success.
+    fn send_bytes(
+        &self,
+        method: Method,
+        path: &str,
+        body: Option<(&str, Vec<u8>)>,
+    ) -> Result<Response<Body>, Error> {
         let mut request = self.request(method.clone(), path);
         // With no length, ureq sends these chunked even when there is no body, and writes the end
         // of it apart from the headers. A server that has answered by then closes over it, which
@@ -260,10 +298,11 @@ impl Client {
             request = request.header(header::CONTENT_LENGTH, 0);
         }
         let answer = match body {
-            Some(body) => {
+            Some((media_type, body)) => {
                 let request = request
-                    .header(header::CONTENT_TYPE, "application/json")
-                    .body(body.to_string())
+                    .header(header::CONTENT_TYPE, media_type)
+                    .header(header::CONTENT_LENGTH, body.len())
+                    .body(body)
                     .map_err(connection)?;
                 self.agent.run(request)
             }
@@ -321,6 +360,39 @@ impl Client {
 
     pub fn delete(&self, path: &str) -> Result<Value, Error> {
         self.call(Method::DELETE, path, None)
+    }
+
+    /// A backup of all the user's data: the file's bytes and the name the server gives it.
+    pub fn backup(&self) -> Result<Backup, Error> {
+        let answer = self.send(Method::GET, &path(&["backup"]), None)?;
+        let name = answer
+            .headers()
+            .get(header::CONTENT_DISPOSITION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(file_name)
+            .unwrap_or_else(|| "morecode-backup.db".to_owned());
+        let bytes = answer
+            .into_body()
+            .into_with_config()
+            .limit(BODY_LIMIT)
+            .read_to_vec()
+            .map_err(connection)?;
+        if !bytes.starts_with(b"SQLite format 3\0") {
+            return Err(Error::Unexpected(
+                "the backup is not an SQLite database".to_owned(),
+            ));
+        }
+        Ok(Backup { name, bytes })
+    }
+
+    /// Replaces all the user's data with the backup in `bytes`; answers what was restored.
+    pub fn restore(&self, bytes: Vec<u8>) -> Result<Value, Error> {
+        let answer = self.send_bytes(
+            Method::POST,
+            &path(&["restore"]),
+            Some((BACKUP_TYPE, bytes)),
+        )?;
+        serde_json::from_str(&read(answer)?).map_err(|error| Error::Unexpected(error.to_string()))
     }
 
     /// Reads run `id`'s events from the first, calling `each` for every one, and returns the
@@ -484,6 +556,24 @@ fn said(log: &Path, from: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_plain_file_name_is_taken_from_the_server() {
+        let name = |text: &str| file_name(text);
+        assert_eq!(
+            name("attachment; filename=\"morecode-backup-2026-12-15.db\"").as_deref(),
+            Some("morecode-backup-2026-12-15.db")
+        );
+        for other in [
+            "attachment",
+            "attachment; filename=\"../x.db\"",
+            "attachment; filename=\"/etc/x\"",
+            "attachment; filename=\".hidden\"",
+            "attachment; filename=\"\"",
+        ] {
+            assert_eq!(name(other), None, "{other}");
+        }
+    }
 
     #[test]
     fn a_path_part_cannot_leave_its_place() {
