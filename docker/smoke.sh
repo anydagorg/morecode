@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Starts a MoreCode image on an empty volume and uses it as a person would, and as hostile code
 # would: the UI is served, Two Sum is accepted, and a run can reach neither the server's data nor
-# anything an earlier run left. CI runs it on every image it builds.
+# anything an earlier run left, and the history outlives a restart and a new container on the
+# same volume (the README's update). CI runs it on every image it builds, amd64 and arm64.
 #
 #   docker/smoke.sh IMAGE          CONTAINER_ENGINE=podman to use podman
 #
@@ -144,4 +145,12 @@ connect
 [ "$(api GET '/api/submissions?slug=two-sum' | grep -o accepted | wc -l)" -ge 3 ] ||
   die 'the history did not survive a restart'
 echo 'ok: the history survives a restart'
+
+# An update, as the README says: the container is removed, and a new one made on the same volume.
+"$engine" rm -f "$name" >/dev/null
+"$engine" run -d --name "$name" -p 127.0.0.1::4400 -v "$name:/data" "$image" >/dev/null
+connect
+[ "$(api GET '/api/submissions?slug=two-sum' | grep -o accepted | wc -l)" -ge 3 ] ||
+  die 'the history did not survive a new container on the same volume'
+echo 'ok: the history survives a new container on the same volume, as an update makes'
 echo 'Docker smoke test passed.'

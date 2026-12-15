@@ -41,9 +41,9 @@ step by step. It is free and open source, and there is no account to make.
   tool.
 
 It may not be for you yet if you use another language or another desktop: solutions are in **Python
-only**, and the desktop app is for **Linux only**. On another system you can try the
-[Docker image](#docker) in a browser, though it is only tested on Linux. There is no AI inside the
-app, no leaderboard, and no sync between machines.
+only**, and the desktop app is for **Linux only**. On Windows and macOS you can use the
+[Docker image](#docker) in a browser (not yet tried on a Mac). There is no AI inside the app, no
+leaderboard, and no sync between machines.
 
 ## Quick start
 
@@ -205,6 +205,7 @@ release has the same files for x86_64 (`amd64` for the .deb) and for arm64:
 |---|---|
 | Ubuntu, Debian and others with `apt` | [the .deb](#the-deb): `MoreCode-<version>-amd64.deb`, or `-arm64.deb` |
 | Any other Linux (Fedora, Arch, …) | [the AppImage](#the-appimage): `MoreCode-<version>-x86_64.AppImage`, or `-arm64.AppImage` |
+| macOS or Windows | [the Docker image](#docker), in a browser: there is no desktop app for them yet |
 | A browser, with no desktop app | [the Docker image](#docker) |
 
 To check what you downloaded, put `SHA256SUMS` in the same folder and run
@@ -273,15 +274,48 @@ the environment of an MCP client. On a machine with `apt`, the .deb needs no FUS
 
 ### Docker
 
-For a browser, with no desktop app:
+The way to run MoreCode on **macOS and Windows**, and on Linux in a browser with no desktop app. The
+app is the same; you open it in your browser. These steps are tried on Windows 11 with Docker
+Desktop, but not yet on a Mac. Native apps for macOS and Windows may come later.
 
-```sh
-docker pull ghcr.io/anydagorg/morecode:latest
-docker run -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:latest
-```
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Linux, Docker
+   Engine is enough) and open it. It asks you to sign in: **Skip** is fine, MoreCode needs no Docker
+   account. Docker Desktop must be open whenever you use MoreCode.
 
-Open the address it prints, token included (`docker logs <container>` shows it again). Your data is
-in the `morecode` volume. The image does not update itself: pull a newer one.
+   On Windows, if Docker Desktop says **WSL not installed**, open PowerShell as administrator
+   (right-click Start, **Terminal (Admin)**), run `wsl --install`, let Windows restart if it asks,
+   and open Docker Desktop again.
+2. In a terminal (Terminal on macOS, PowerShell on Windows), start MoreCode:
+
+   ```sh
+   docker run -d --name morecode -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:latest
+   ```
+
+3. Get its address:
+
+   ```sh
+   docker logs morecode
+   ```
+
+   Open the address on the last `MoreCode is serving http://127.0.0.1:4400/?token=…` line in your
+   browser, token included. The token is new each time MoreCode starts. The first start downloads
+   the image and takes a minute; if there is no such line yet, wait a few seconds and run
+   `docker logs morecode` again.
+
+Your drafts, history and progress are in the `morecode` volume, not in the container, so they stay
+when you stop, update or remove the container. Every command here is the same in PowerShell, Terminal and any
+other shell.
+
+| To | Run |
+|---|---|
+| Stop it | `docker stop morecode` |
+| Start it again | `docker start morecode`, then `docker logs morecode` for the new address |
+| Update it, keeping your data | `docker pull ghcr.io/anydagorg/morecode:latest`, then `docker rm -f morecode`, then the `docker run` line of step 2 again |
+| Use the CLI | `docker exec morecode morecode problems`, and any other `morecode` command |
+| Remove it | `docker rm -f morecode`, then `docker volume rm morecode`, which **deletes your data** |
+
+The image does not update itself. `docker exec morecode morecode doctor` says how submitted code is
+kept apart: in a container, each run gets a user of its own.
 
 More on what each package needs, and on how the image keeps submitted code apart, is in
 [`docs/architecture/desktop.md`](docs/architecture/desktop.md).

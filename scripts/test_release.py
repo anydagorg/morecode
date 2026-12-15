@@ -460,7 +460,9 @@ class InstallNotes(unittest.TestCase):
         for line in (
             "sudo apt install ./MoreCode-0.2.0-amd64.deb\n",
             "chmod +x MoreCode-0.2.0-x86_64.AppImage && ./MoreCode-0.2.0-x86_64.AppImage\n",
-            "docker run -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:0.2.0\n",
+            "docker run -d --name morecode -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:0.2.0\n",
+            "docker logs morecode",
+            "**macOS and Windows**",
             "sha256sum -c SHA256SUMS --ignore-missing",
             "--appimage-extract-and-run",
             "fuse3",
