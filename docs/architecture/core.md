@@ -36,7 +36,11 @@ store creates the data directory and `backups/` with mode `0700`; an existing on
   backups/morecode-before-vN-YYYY-MM-DD-HHMMSS.db
                                            the copy taken before migrating away from version N
                                            (UTC; -2, -3… added if the name is taken)
+  backups/morecode-before-restore-YYYY-MM-DD-HHMMSS.db
+                                           the copy taken before a restore (the same way)
 ```
+
+Neither kind of `before-` copy is ever deleted automatically.
 
 ### Tables
 
@@ -161,9 +165,41 @@ versions and the copy taken before it, whether the index was recreated, and the 
 `server::serve_with` takes a `Timing` (the store's clock and the check interval); `tests/backup.rs`
 in `morecode-api` moves a `ManualClock` over midnight under a running server.
 
-To restore: quit MoreCode; move `morecode.db`, `morecode.db-wal` and `morecode.db-shm` aside (to a
-folder of their own, not deleted: they are the newest data you have if the restore goes wrong);
-copy the backup to `morecode.db`; start MoreCode. The index is rebuilt from the packs.
+### Backing up and restoring
+
+`Store::backup_bytes()` is the same copy as the daily one, taken now and given as the bytes of the
+file (the partial it went through is deleted): `GET /api/backup`, `morecode backup` and the
+`create_backup` tool. The server goes on working while it is taken.
+
+`Store::restore_backup(bytes)` (module `store::restore`) puts any of these back: a file
+`backup_bytes()` wrote, a daily or `before-` copy, or a whole `morecode.db`. It runs while the server
+does, and other connections see the result at once. In order:
+
+1. The bytes go to a partial file in `backups/`, so a crash leaves nothing that
+   `remove_stale_partials()` does not delete. They must start with SQLite's header, and the file
+   must pass `quick_check` and have a `user_version` from 1 to `LATEST_VERSION`: else
+   `StoreError::NotABackup`, or `StoreError::BackupTooNew` for a newer one.
+2. That file is migrated with the same migrations as opening, and must then have the user tables
+   with exactly this build's columns. The user tables are worked out from the migrations
+   themselves, on an in-memory database, so a new table is restored with no change here.
+3. The data as it is now is copied to `backups/morecode-before-restore-<UTC date>-<HHMMSS>.db`, and
+   then the write lock is taken. A backup cannot read the database while its own connection holds
+   that lock, so if `PRAGMA data_version` says another connection wrote in between, the copy is
+   taken again (up to 5 times).
+4. In that one transaction, with the backup attached: every user table is emptied and filled from
+   the backup's, and so are their rows of `sqlite_sequence`, so an id is still never reused.
+   Foreign keys are deferred and checked once at the end; a row that refers to nothing is
+   `NotABackup`. Any failure rolls it all back, and the `before-restore` copy, which is then the
+   data as it still is, is deleted.
+
+The index tables are not touched: they hold what the packs on this machine say. Progress on a
+problem of a pack this machine does not have is restored by its slug, as the store keeps it
+anyway. The user's own packs in `packs/` are files, and are not in a backup.
+
+`tests/restore.rs` covers a restore over changes, the copy taken before, another connection, a
+daily copy and a whole `morecode.db`, every older schema version, a newer one, and what is not a
+backup (empty, random, truncated, damaged, another program's, other columns), with nothing changed
+after a refusal.
 
 ### Time
 

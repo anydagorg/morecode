@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
 use crate::client::{self, Client, Judging, path};
+use crate::files;
 use crate::topics;
 use crate::visuals::page_markdown;
 
@@ -418,6 +419,13 @@ struct NewProblem {
     /// The main topic first; each once.
     #[serde(default)]
     topics: Vec<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct BackupFile {
+    /// The backup file; a relative path is taken from where this MCP server runs.
+    path: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1124,6 +1132,81 @@ impl Server {
     )]
     async fn create_problem(&self, Parameters(new): Parameters<NewProblem>) -> CallToolResult {
         call(move |client| client.post(&path(&["problems"]), &json!(new))).await
+    }
+
+    #[tool(
+        description = "Save a backup of all the user's data (progress, history, drafts, stars, \
+                       their cases and sets, review dates and settings) to a new file, never \
+                       over one that exists. `restore_backup` puts it back.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn create_backup(&self, Parameters(file): Parameters<BackupFile>) -> CallToolResult {
+        let Ok(target) = path::absolute(&file.path) else {
+            return refusal("invalid_argument", "`path` is not a usable file name");
+        };
+        let backup = match blocking(|client| client.backup()).await {
+            Ok(backup) => backup,
+            Err(error) => return refusal(error.code(), &error),
+        };
+        let size = backup.bytes.len();
+        let written = tokio::task::spawn_blocking({
+            let target = target.clone();
+            move || files::write_new(&target, &backup.bytes, false)
+        })
+        .await;
+        match written {
+            Ok(Ok(())) => answer(&json!({"path": target.display().to_string(), "bytes": size})),
+            Ok(Err(error)) if error.kind() == std::io::ErrorKind::AlreadyExists => refusal(
+                "file_exists",
+                format!("{} is there already; choose another name", target.display()),
+            ),
+            Ok(Err(error)) => refusal(
+                "invalid_argument",
+                format!("cannot write {}: {error}", target.display()),
+            ),
+            Err(panic) => refusal("unexpected_response", panic),
+        }
+    }
+
+    #[tool(
+        description = "Replace ALL the user's data (progress, history, drafts, stars, their cases \
+                       and sets, review dates and settings) with a backup file's: one \
+                       `create_backup` or `morecode backup` wrote, a copy from the data \
+                       directory's `backups/`, or a whole `morecode.db`. Do it only when the user \
+                       asks. Their data as it was is copied first; the answer says where. Refused \
+                       while a run or a submit is queued or running.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn restore_backup(&self, Parameters(file): Parameters<BackupFile>) -> CallToolResult {
+        let Ok(source) = path::absolute(&file.path) else {
+            return refusal("invalid_argument", "`path` is not a usable file name");
+        };
+        let read = tokio::task::spawn_blocking({
+            let source = source.clone();
+            move || std::fs::read(source)
+        })
+        .await;
+        let bytes = match read {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(error)) => {
+                return refusal(
+                    "invalid_argument",
+                    format!("cannot read {}: {error}", source.display()),
+                );
+            }
+            Err(panic) => return refusal("unexpected_response", panic),
+        };
+        call(move |client| client.restore(bytes)).await
     }
 
     #[tool(

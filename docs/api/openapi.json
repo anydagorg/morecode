@@ -6,6 +6,44 @@
     "version": "0.4.0"
   },
   "paths": {
+    "/api/backup": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Download a backup of all your data",
+        "description": "Progress, history, drafts, stars, your cases and sets, review dates and settings, as one SQLite database file: the same kind of copy as the daily one in `backups/`, without the index the packs rebuild. The server goes on working while it is taken.",
+        "operationId": "backUp",
+        "responses": {
+          "200": {
+            "description": "The backup",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`attachment; filename=\"morecode-backup-YYYY-MM-DD.db\"`"
+              }
+            },
+            "content": {
+              "application/vnd.sqlite3": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/drafts/{slug}": {
       "get": {
         "tags": [
@@ -791,6 +829,47 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Progress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/restore": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Replace all your data with a backup",
+        "description": "The body is a backup file: one from `GET /api/backup`, a copy from `backups/`, or a whole `morecode.db`, up to 512 MiB. A backup of an older MoreCode is migrated. Every user table is replaced in one transaction, after a copy of the data as it was to `backups/morecode-before-restore-YYYY-MM-DD-HHMMSS.db`, which is never deleted automatically. Any refusal or failure changes nothing. Refused while a run or a submit is queued or running.",
+        "operationId": "restore",
+        "requestBody": {
+          "description": "The backup file",
+          "content": {
+            "application/vnd.sqlite3": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreAnswer"
                 }
               }
             }
@@ -3373,6 +3452,44 @@
             "type": "integer",
             "description": "How many cases it runs.",
             "minimum": 0
+          }
+        }
+      },
+      "RestoreAnswer": {
+        "type": "object",
+        "description": "What a restore did.",
+        "required": [
+          "from_version",
+          "schema_version",
+          "rows",
+          "before_restore"
+        ],
+        "properties": {
+          "before_restore": {
+            "type": "string",
+            "description": "Where the data as it was just before the restore was copied, on the server's machine."
+          },
+          "from_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The schema version the backup was at. It was migrated to `schema_version`."
+          },
+          "rows": {
+            "type": "object",
+            "description": "How many rows each user table holds now, by table.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The schema version of the data now."
           }
         }
       },

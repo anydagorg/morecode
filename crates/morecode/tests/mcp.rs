@@ -1080,3 +1080,52 @@ fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
         json!(["Arrays & Hashing"])
     );
 }
+
+#[test]
+fn an_agent_backs_up_and_restores_the_users_data() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let two_sum = json!({"slug": "two-sum"});
+    let starred = |mcp: &mut Mcp| {
+        let found = mcp.ok("list_problems", json!({"starred": true}));
+        slugs(&found)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    mcp.ok("star_problem", two_sum.clone());
+
+    // A relative path is taken from where the MCP server runs: here, the home.
+    let written = mcp.ok("create_backup", json!({"path": "mine.db"}));
+    let file = home.path().join("mine.db");
+    assert_eq!(written["path"], file.to_str().unwrap());
+    assert!(
+        std::fs::read(&file)
+            .unwrap()
+            .starts_with(b"SQLite format 3\0")
+    );
+    let refused = mcp.refused("create_backup", json!({"path": "mine.db"}));
+    assert_eq!(refused["code"], "file_exists");
+
+    mcp.ok("unstar_problem", two_sum);
+    assert!(starred(&mut mcp).is_empty());
+    let restored = mcp.ok("restore_backup", json!({"path": file.to_str().unwrap()}));
+    assert!(
+        restored["before_restore"]
+            .as_str()
+            .unwrap()
+            .contains("/backups/morecode-before-restore-"),
+        "{restored}"
+    );
+    assert_eq!(starred(&mut mcp), ["two-sum"]);
+
+    let refused = mcp.refused("restore_backup", json!({"path": "nowhere.db"}));
+    assert_eq!(refused["code"], "invalid_argument");
+    std::fs::write(home.path().join("junk.db"), "junk").unwrap();
+    let refused = mcp.refused("restore_backup", json!({"path": "junk.db"}));
+    assert_eq!(refused["code"], "not_a_backup");
+    mcp.close();
+}

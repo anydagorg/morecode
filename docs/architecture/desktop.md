@@ -424,7 +424,11 @@ new at each start; a script reads it from `/data/server.json` (`docker exec <con
 on the network reach the port too: the token is all that stands in the way.
 
 **Data** is in `/data` (`MORECODE_HOME`). A named volume gets the right owner by itself; a bind
-mounted folder must belong to uid 10001.
+mounted folder must belong to uid 10001. A backup comes out and goes back through the CLI, as a
+file in `/data` that `docker cp` moves: `docker exec <c> morecode backup /data/backup.db --force`,
+then `docker cp <c>:/data/backup.db .`; and `docker cp backup.db <c>:/data/backup.db`, then
+`docker exec <c> morecode restore /data/backup.db --yes`. A shell that keeps bytes as they are can
+pipe them instead, with `backup -` and `docker exec -i … restore - --yes`.
 
 **Days** are the container's, UTC unless you say where you are, as in `-e TZ=Europe/Paris`. A review
 [comes back](core.md#reviews) at midnight there.

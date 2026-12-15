@@ -101,6 +101,8 @@ impl From<StoreError> for ApiError {
     fn from(error: StoreError) -> Self {
         match error {
             StoreError::Invalid { .. } => Self::refused("invalid_value", error.to_string()),
+            StoreError::NotABackup { .. } => Self::refused("not_a_backup", error.to_string()),
+            StoreError::BackupTooNew { .. } => Self::refused("backup_too_new", error.to_string()),
             other => Self::internal(other),
         }
     }
