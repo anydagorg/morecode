@@ -713,7 +713,7 @@ environment into the payload's arguments.
 | Mode | After the run | If the server dies |
 |---|---|---|
 | cgroup (with or without bubblewrap) | `cgroup.kill` on the scope, then `SIGKILL` to every process and thread still listed in it, and the server waits for it to empty: nothing in the scope survives, or the run is an `Err` (without bubblewrap, a payload that throttled a cgroup above its scope) | fd 5 closes and the keeper's helper kills `run`, then starts the reaper, which from a scope of its own writes `cgroup.kill` on the scope and lets systemd remove it. With bubblewrap nothing survives. Without bubblewrap the payload can stop this, and what it left in the scope (outside `run`, or everything) survives the server: it can kill the keeper's helper, hold fd 5 open through `/proc`, throttle its scope, which starves the helper (it runs in the same scope; nothing was killed four minutes later), or set the scope's `pids.max` so low (1) that the helper cannot fork `systemd-run` and the reaper never starts. Only a reaper started outside the scope before `go` would close this; [#143](https://github.com/anydagorg/morecode/issues/143) tracks it |
-| bubblewrap alone | the PID namespace ends with its first process, bubblewrap's child, which a stop or a limit kills [whenever it comes](#killing-bubblewraps-child): nothing survives | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives, unless the server dies in the first milliseconds, before bubblewrap's child has asked to die with it: [#321](https://github.com/anydagorg/morecode/issues/321) |
+| bubblewrap alone | the PID namespace ends with its first process, bubblewrap's child, which a stop or a limit kills [whenever it comes](#killing-bubblewraps-child): nothing survives | the death signal reaches [bubblewrap's guard](#bubblewraps-guard), which kills bubblewrap, then bubblewrap's child, whenever the server dies: nothing survives |
 | separate uid | every process of the uid is killed | the payload's first process gets `SIGKILL`; a process it moved out of its session lives on until that uid is next taken |
 | rlimits alone | its process group is killed; a process that left the session survives | the payload's first process gets `SIGKILL`; nothing else does |
 
@@ -730,6 +730,35 @@ child still sets up its mounts, so the child seldom waits.
 
 The death signal fires when the thread that called `run()` ends, so that thread must wait for the
 run, as `run()` does.
+
+#### Bubblewrap's guard
+
+The server's death signal cannot end bubblewrap's child either, for the same reason: it reaches
+bubblewrap alone, and a child that has not yet asked to die with bubblewrap runs on, the payload
+with it. A held child is no safer, since bubblewrap reads the end of the block pipe as "go on".
+Killed at points across a run's first 8 ms, a server left the payload running from about 1.8 ms
+to 3.2 ms after it started the run, every time ([#321](https://github.com/anydagorg/morecode/issues/321)).
+
+So without the cgroup layer, the process the server starts is not bubblewrap but its guard
+(`child::guard`, named `morecode-guard`): the server's child, after `fork`, makes a new session,
+becomes a child subreaper, asks for `SIGUSR1` (not `SIGKILL`) as its death signal, forks
+bubblewrap, and stays behind. Bubblewrap dies with the guard, and is in the guard's process group,
+so a stop that kills that group still reaches it and its held child. The guard closes every
+descriptor it has, so it holds no pipe of the server's, and waits:
+
+- `SIGUSR1`: the server died, and the guard kills bubblewrap, its own child, not yet reaped.
+- Bubblewrap ends: whatever bubblewrap leaves is now the guard's child, as its subreaper, and the
+  guard kills every child `/proc/thread-self/children` lists (bubblewrap's child, and with it the
+  PID namespace), then exits with bubblewrap's exit code, or 128 + n for a signal n.
+
+The payload cannot reach the guard, which is outside its PID namespace, nor change what it does:
+every step is the kernel's or the guard's. The guard is a copy-on-write image of the server, never
+`exec`ed, so it makes only raw system calls, as the code between `fork` and `exec` does; it costs
+one more `fork` per run, about 0.25 ms (bubblewrap alone, `/usr/bin/true`: a median of 4.0 ms
+before it, 4.3 ms with it, on an 8-core laptop). A program in front of the payload that checks the
+server is still there, the other way to tell the two apart, would need something to check and a
+shell to run it: bubblewrap closes every descriptor it was given before it waits for its child,
+and `sh` (bash on Arch) costs 1.5 ms to 2.8 ms more per run.
 
 A process that survives can no longer hang `run()`: stdin is written without blocking, and the
 writer stops when the payload has ended; the output readers wait at most a second in all for their
@@ -780,7 +809,8 @@ one more descriptor (6 through the keeper, 4 without) and closes it.
 number below it.
 
 The child setup (`sandbox/child.rs`) holds the sandbox's unsafe code: a `pre_exec` that sets the
-death signal (and checks the server has not died already), a new session, places the descriptors,
+death signal (and checks the server has not died already), a new session, under bubblewrap without
+the cgroup [the guard](#bubblewraps-guard), places the descriptors,
 joins a new session keyring, sets the rlimits, switches uid in a container and loads the filter; plus
 `wait4` and the uid kill.
 

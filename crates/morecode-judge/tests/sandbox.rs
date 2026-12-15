@@ -650,8 +650,12 @@ fn a_stop_as_bubblewraps_child_leaves_its_process_group_stops_the_run() {
         let marker = marker(30);
         let job = Job::new("/bin/sleep").arg(&marker);
         let stop = || {
-            // Bubblewrap is the only process this thread has started.
-            let Some(bwrap) = only_child("/proc/thread-self/children") else {
+            // Bubblewrap's guard is the only process this thread has started, and bubblewrap the
+            // guard's only child.
+            let Some(guard) = only_child("/proc/thread-self/children") else {
+                return false;
+            };
+            let Some(bwrap) = only_child(&format!("/proc/{guard}/task/{guard}/children")) else {
                 return false;
             };
             let Some(child) = only_child(&format!("/proc/{bwrap}/task/{bwrap}/children")) else {
@@ -660,7 +664,8 @@ fn a_stop_as_bubblewraps_child_leaves_its_process_group_stops_the_run() {
             // Not for long: the child may be waiting for the sandbox, which waits here.
             let asked = Instant::now();
             while asked.elapsed() < Duration::from_millis(20) {
-                if session(child).is_some_and(|session| session != bwrap) {
+                // The guard's session, which bubblewrap is in.
+                if session(child).is_some_and(|session| session != guard) {
                     return true;
                 }
             }
@@ -1782,6 +1787,78 @@ fn a_server_that_dies_takes_a_payload_whose_main_thread_ended_with_it() {
     assert!(gone, "the payload outlived its server");
     let ended = wait_for(Duration::from_secs(10), &|| active_units(&units).is_empty());
     assert!(ended, "the scope is left: {}", active_units(&units));
+}
+
+/// The server dies at points across a run's first milliseconds, with bubblewrap alone (#321).
+/// Bubblewrap's child asks to die with bubblewrap only once it has started the payload; were
+/// bubblewrap killed before that, as the server's death signal kills it, the payload would run on.
+/// Without the guard, the tries from about 1.8 ms to 3.2 ms after the server says the run starts
+/// leave it running (a debug build on an idle machine: 9 to 20 of them, every time).
+#[test]
+fn a_server_that_dies_as_a_run_starts_leaves_nothing_with_bubblewrap_alone() {
+    const NAME: &str = "a_server_that_dies_as_a_run_starts_leaves_nothing_with_bubblewrap_alone";
+    const STARTS: &str = "morecode-test-the-run-starts";
+    const TRIES: u32 = 64;
+    const ACROSS: Duration = Duration::from_millis(8);
+    if let Ok(marker) = std::env::var(DIE_MARKER) {
+        // The server: says when it starts the run, then runs it until it is killed.
+        let sandbox = needs(NAME, &[Layer::Bubblewrap])
+            .expect("checked by the test")
+            .without(Layer::Cgroup);
+        let job = Job::new("/bin/sleep").arg(&marker);
+        let mut stdout = std::io::stdout();
+        writeln!(stdout, "{STARTS}").unwrap();
+        stdout.flush().unwrap();
+        let _ = sandbox.run(&job);
+        return;
+    }
+    if needs(NAME, &[Layer::Bubblewrap]).is_none() {
+        return;
+    }
+    let mut left_by = Vec::new();
+    for try_ in 0..TRIES {
+        let after = ACROSS * try_ / TRIES;
+        let marker = marker(30);
+        let mut server = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", NAME, "--test-threads=1", "--nocapture"])
+            .env(DIE_MARKER, &marker)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut said = std::io::BufReader::new(server.stdout.take().unwrap());
+        let mut line = String::new();
+        // The harness has written "test <name> ... " on the same line.
+        while !line.trim_end().ends_with(STARTS) {
+            line.clear();
+            let read = std::io::BufRead::read_line(&mut said, &mut line).unwrap();
+            assert_ne!(read, 0, "the server ended before the run");
+        }
+        let starts = Instant::now();
+        while starts.elapsed() < after {
+            std::hint::spin_loop();
+        }
+        server.kill().unwrap();
+        server.wait().unwrap();
+        // Bubblewrap and its child carry the marker on their command lines, as the payload does.
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while !processes_with(&marker).is_empty() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let left = processes_with(&marker);
+        for pid in &left {
+            let _ = Command::new("kill")
+                .args(["-KILL", &pid.to_string()])
+                .status();
+        }
+        if !left.is_empty() {
+            left_by.push(after);
+        }
+    }
+    assert!(
+        left_by.is_empty(),
+        "a server killed this long after it started the run left it running: {left_by:?}"
+    );
 }
 
 /// The user manager's units matching `pattern` that are still loaded, one per line.
