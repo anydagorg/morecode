@@ -73,7 +73,7 @@
   line-height: 1.7;
 }
 
-@media (max-width: 560px) {
+@container mc-settings-pane (max-width: 600px) {
   .mc-settings-steps > span {
     grid-column: 1 / -1;
   }

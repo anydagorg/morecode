@@ -353,10 +353,14 @@ test("the roadmap offers no list of a topic's problems, and hides nothing else",
 });
 
 const theSwitch = () => screen.findByRole<HTMLInputElement>("switch");
+/** The top bar's Settings, then "All settings" in its quick panel, then Practice in the menu. */
 const openSettings = async () => {
   const button = screen.getByRole("button", { name: "Settings" });
   button.focus();
   await click(button);
+  await click(screen.getByRole("button", { name: "All settings" }));
+  const menu = await screen.findByRole("navigation", { name: "Settings sections" });
+  await click(within(menu).getByRole("button", { name: /^Practice/ }));
 };
 const closeSettings = () => click(screen.getByRole("button", { name: "Close settings" }));
 
@@ -483,6 +487,8 @@ test("the switch goes back and says why when the server does not save it", async
   const mock = createMockApi();
   mock.on("PATCH /api/settings", () => refuse(500, "broken", "The disk is full."));
   show("/settings", mock);
+  const menu = await screen.findByRole("navigation", { name: "Settings sections" });
+  fireEvent.click(within(menu).getByRole("button", { name: /^Practice/ }));
   const control = await theSwitch();
   fireEvent.click(control);
   expect(control.checked).toBe(true);

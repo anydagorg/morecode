@@ -36,9 +36,10 @@ opened under Problems, which stays current; the old `#/workspace/<slug>` redirec
 `#/wiki` to `#/learn`, and `#/roadmap/<id>?topic=<name>` to [Learn's roadmap view](#learn).
 
 The top bar has a tab for each screen (Learn, Problems, Progress), and at its right end
-**Settings**, then the [update button](#the-update-button). Settings is not a screen: it is a
-[dialog](#settings) over the screen you are on. At 900 px and below its button is the sliders icon
-alone, with its name kept for a screen reader, and the gaps are smaller.
+**Settings**, then the [update button](#the-update-button). Settings is not a screen: its button
+opens the [quick panel](#the-quick-panel), whose **All settings** opens a [dialog](#settings) over
+the screen you are on. At 900 px and below the button is the sliders icon alone, with its name kept
+for a screen reader, and the gaps are smaller.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -54,7 +55,7 @@ does not fit scrolls in a box under it, or in the [settings dialog](#settings) o
 | Screen | What scrolls |
 |---|---|
 | An empty or error state | `.mc-main`, the box around every screen |
-| The settings dialog | what is under its title (`.mc-settings`) |
+| The settings dialog | its menu (`.mc-settings-menu`) and the section beside it (`.mc-settings-pane`) |
 | Problems | the table (`.mc-table-view`) |
 | Learn | the list of lessons (`.mc-learn-list`); in the roadmap view, the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
 | Progress | the screen (`.mc-progress`) |
@@ -818,12 +819,18 @@ and the text sizes are already in use by then. There is no setting for how many 
 how much memory they take: the server picks both ([core.md](core.md#limits)). Changes apply and are
 saved at once, so there is no Save or Cancel.
 
-- **Size.** 760 px wide, at most as high as the window less a margin; at 760 px and below it fills
-  the window. The title and the close button stay in view, and the rest scrolls under them.
-- **Opening.** The top bar's **Settings** button and links (`SettingsLink`, which names a section:
-  the sandbox notice's opens at This machine, the list's "Change in Settings" at Practice) open it without changing the address or the history.
-  `#/settings` still works: it replaces itself with where you last were, or the list, and opens the
-  dialog over it.
+- **Sections.** A menu on the left (`Settings sections`) shows one section at a time: Appearance
+  (the theme and the text size), Practice, Agents, Updates (the desktop app's only) and This
+  machine. It opens at Appearance. The menu's current item has `aria-current`.
+- **Size.** 960 px wide and 760 px high, both at most the window less a margin, the same for every
+  section so that the menu does not move. At 760 px and below it fills the window and the menu goes
+  above the section, two items to a row. The title and the close button stay in view; the section
+  scrolls under them.
+- **Opening.** The quick panel's **All settings** and links (`SettingsLink`, which names a section:
+  the sandbox notice's opens at This machine, the list's "Change in Settings" at Practice) open it
+  without changing the address or the history. A link opens the section that holds the one it
+  names, and that section's heading takes the focus. `#/settings` still works: it replaces itself
+  with where you last were, or the list, and opens the dialog over it.
 - **Closing.** The close button, Escape, or a press outside it. A press that began inside, such as a
   drag of the code's slider past the edge, does not close it. The focus goes back to what opened it.
   The dialog is not a place in the history: the browser's Back and Forward move the screen behind
@@ -836,16 +843,18 @@ saved at once, so there is no Save or Cancel.
   with `listenKeys` (`shell/shortcuts.ts`), which keeps it quiet while a modal dialog is open:
   **a new one uses it too.**
 
-- **Theme.** The cards are `system` and each folder in `themes/`. A pick applies at once and is saved
-  with `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal
-  is shown.
-- **Text size** (`settings/TextSize.tsx`). The app's text as five buttons, the code as a slider and
-  the status line's − and +, a preview of both, and **Back to the default sizes**. A change applies
-  at once and is saved ([Text sizes](#text-sizes)). The button pressed stays under the pointer
-  while the page around it grows.
+- **Theme**, in Appearance. The cards are `system` and each folder in `themes/`, each with a small
+  picture of the app drawn in that theme's own colours (`settings/ThemeLook.tsx`); Follow the system
+  shows Paper and Paper dark side by side. A pick applies at once and is saved with
+  `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal is
+  shown (`useThemePick`, `settings/hooks.ts`, which the quick panel uses too).
+- **Text size** (`settings/TextSize.tsx`), in Appearance. The app's text as five buttons, the code
+  as a slider and the status line's − and +, a preview of both, one line on the keys, and **Back to
+  the default sizes**. A change applies at once and is saved ([Text sizes](#text-sizes)). The button
+  pressed stays under the pointer while the section around it grows.
 - **Practice** (`settings/Practice.tsx`). One switch, **Hide topics until a problem is solved**
   ([what it does](#hidden-topics)). Like the theme, it changes at once and goes back, with the reason,
-  if the server does not save it.
+  if the server does not save it (`useBlindSwitch`, which the quick panel uses too).
 - **Agents** (`settings/Agents.tsx`). How to add MoreCode's MCP server to an agent, from
   `GET /api/agents` ([cli-mcp.md](cli-mcp.md#adding-it-to-an-agent)): a tab each for Claude Code,
   OpenCode and Other (the arrow keys move between them), each step under what it is for, with
@@ -855,8 +864,9 @@ saved at once, so there is no Save or Cancel.
   [last use by an agent](cli-mcp.md#the-last-use-by-an-agent): "Last used by an agent 5 minutes
   ago, claude-code, calling list_problems.", or "No agent has used MoreCode yet." It adds nothing
   to an agent and makes no link: both are copied and run by hand.
-- **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
-  sandbox level and its layers, with `report` under "Full report".
+- **This machine.** Cores, memory and the scheduler's load as three tiles, each saying when a cgroup
+  limits it; the sandbox level as a badge (Full, Container or Degraded) with a line on what it
+  means, its layers, and `report` under "Full report".
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
   (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
   running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,
@@ -864,9 +874,27 @@ saved at once, so there is no Save or Cancel.
   `setSettings` and show what the shell answers. With `forcedOff` (`MORECODE_UPDATES=off`) the toggle
   reads off and cannot be changed, and says why. **Check now** calls `check()` and shows its answer,
   or why the check failed, and is off unless the state allows a check. The section subscribes to
-  `onState` and stops when the dialog closes.
+  `onState` while it is shown, and stops when another is picked or the dialog closes.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
+
+### The quick panel
+
+What the top bar's **Settings** button opens (`shell/QuickSettings.tsx`): a small panel under it,
+right-aligned with it and kept inside the window, with what is changed most often. Its button says
+whether it is open (`aria-expanded`).
+
+- **What it holds.** The theme, as a chip for each choice with a round swatch of its colours; the
+  app's text, a step smaller or larger (90% to 150%); the code, with the status line's
+  [− and +](#text-sizes); **Hide topics until solved**, which can be pressed once the setting is
+  read; and **All settings**, which closes it and opens the [dialog](#settings), whose focus then
+  goes back to the Settings button. Each change applies at once and is saved, as in the dialog, with
+  the same hooks, and a refusal shows in the panel.
+- **Opening and closing.** The focus goes to the theme in use. Escape (which nothing behind it
+  gets), Tab past either end, a press anywhere else, the button again, and a resize close it.
+  Escape and Tab give the focus back to the button.
+- **Not modal.** It is a `role="dialog"` popover, not a `<dialog>`: the screen behind it can still
+  be used, and the [problem list's keys](#problems) leave it be, as they do every popover.
 
 ## Text sizes
 

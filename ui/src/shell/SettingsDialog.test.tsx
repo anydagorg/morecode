@@ -42,12 +42,20 @@ const press = (key: string, more: KeyboardEventInit = {}, on: Element | null = n
 const button = (name: string) => screen.getByRole("button", { name });
 const dialog = () => screen.queryByRole("dialog", { name: "Settings" });
 const inDialog = () => within(screen.getByRole("dialog", { name: "Settings" }));
-/** The button in the top bar, which keeps the keyboard's focus as a press would give it. */
-async function openSettings() {
+/**
+ * The button in the top bar, which keeps the keyboard's focus as a press would give it, then "All
+ * settings" in the quick panel it opens; `at` is a section of the menu to go on to.
+ */
+async function openSettings(at?: string) {
   const settings = button("Settings");
   settings.focus();
   await click(settings);
-  await inDialog().findByRole("heading", { level: 2, name: "This machine" });
+  await click(screen.getByRole("button", { name: "All settings" }));
+  await inDialog().findByRole("heading", { level: 2, name: "Theme" });
+  if (at) {
+    const menu = within(inDialog().getByRole("navigation", { name: "Settings sections" }));
+    await click(menu.getByRole("button", { name: new RegExp(`^${at}`) }));
+  }
   return settings;
 }
 const closeSettings = () => click(button("Close settings"));
@@ -150,7 +158,7 @@ test("Escape closes it even when the focus has gone to the page", async () => {
 
 test("Tab goes round inside it", async () => {
   await problem();
-  await openSettings();
+  await openSettings("This machine");
   const close = button("Close settings");
   const report = inDialog().getByText("Full report");
   report.focus();

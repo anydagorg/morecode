@@ -31,7 +31,8 @@
   cursor: pointer;
 }
 
-.mc-topbar-settings:hover {
+.mc-topbar-settings:hover,
+.mc-topbar-settings[aria-expanded="true"] {
   color: var(--mc-color-ink);
   background: var(--mc-color-paper200);
 }
