@@ -315,7 +315,7 @@ other shell.
 | Update it, keeping your data | `docker pull ghcr.io/anydagorg/morecode:latest`, then `docker rm -f morecode`, then the `docker run` line of step 2 again |
 | Use the CLI | `docker exec morecode morecode problems`, and any other `morecode` command |
 | Back up your data to `morecode-backup.db` here | `docker exec morecode morecode backup /data/backup.db --force`, then `docker cp morecode:/data/backup.db morecode-backup.db` |
-| Restore it | `docker cp morecode-backup.db morecode:/data/backup.db`, then `docker exec morecode morecode restore /data/backup.db --yes` |
+| Restore it | `docker cp morecode-backup.db morecode:/data/backup.db`, then `docker exec -u root morecode chown morecode: /data/backup.db`, then `docker exec morecode morecode restore /data/backup.db --yes` |
 | Remove it | `docker rm -f morecode`, then `docker volume rm morecode`, which **deletes your data** |
 
 The image does not update itself. `docker exec morecode morecode doctor` says how submitted code is
