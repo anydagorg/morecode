@@ -887,7 +887,8 @@ TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile
 `src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
 `createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it
 (`src/api/mockReviews.ts` has the review queue and the code that was never run, with its days
-counted from a fixed `TODAY` in tests and from today in the dev server; `sandbox(level)` builds the machine's sandbox for a test, or for
+counted from a fixed `TODAY` in tests and from today in the dev server, where the first problem
+to review has a draft left half done, which starting it keeps under Not run; `sandbox(level)` builds the machine's sandbox for a test, or for
 `?sandbox=` in the URL). It has one bundled set, a Blind 75 of its three problems, and keeps your
 sets until the page is reloaded. It hides topics by the server's rule, and an accepted Submit solves
 its problem. A build leaves it out.

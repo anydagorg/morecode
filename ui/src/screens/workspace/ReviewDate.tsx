@@ -91,8 +91,12 @@ function ChangeMenu({ onPick }: { onPick: (choice: Choice) => void }) {
 
   useEffect(() => {
     if (!open) return;
+    // The console scrolls: bring the whole menu into its view, then focus an item where it is.
+    menu.current?.scrollIntoView?.({ block: "nearest" });
     const items = menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]');
-    (first.current === "first" ? items?.[0] : items?.[items.length - 1])?.focus();
+    (first.current === "first" ? items?.[0] : items?.[items.length - 1])?.focus({
+      preventScroll: true,
+    });
     const outside = (event: PointerEvent) => {
       if (!root.current?.contains(event.target as Node)) close(false);
     };

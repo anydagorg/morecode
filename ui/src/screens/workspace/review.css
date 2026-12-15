@@ -61,8 +61,8 @@
 
 .mc-review-menu {
   position: absolute;
+  top: calc(100% + 4px);
   right: 0;
-  bottom: calc(100% + 4px);
   z-index: var(--mc-ui-layer-popover);
   display: flex;
   flex-direction: column;

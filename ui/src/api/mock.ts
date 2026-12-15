@@ -1053,7 +1053,21 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     } as Schemas["Settings"],
     machine: machine(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
-    drafts: new Map<string, Schemas["Draft"]>(),
+    drafts: new Map<string, Schemas["Draft"]>(
+      // The first problem to review was left half done: starting it keeps that under Not run.
+      demo
+        ? demo.problems
+            .filter((problem) => problem.status === "solved")
+            .slice(0, 1)
+            .map((problem): [string, Schemas["Draft"]] => [
+              problem.slug,
+              {
+                code: "class Solution:\n    def twoSum(self, nums, target):\n        seen = {}\n        # half done, never run\n",
+                saved_at: Date.now() - 2 * 86_400_000,
+              },
+            ])
+        : [],
+    ),
     /** The user's test cases by slug, oldest first. */
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
@@ -1066,7 +1080,13 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
         ? demo.problems
             .filter((problem) => problem.status === "solved")
             // One late, two today, then one a day and further apart.
-            .map((problem, at) => [problem.slug, mockReview([-1, 0, 0, 1, 3][at] ?? 5 * at)])
+            .map((problem, at) => [
+              problem.slug,
+              mockReview(
+                [-1, 0, 0, 1, 3][at] ?? 5 * at,
+                at === 0 ? { solve_time_seconds: 1120 } : {},
+              ),
+            ])
         : [["two-sum", mockReview(3)]],
     ),
     /** Code that was kept and never run, newest first. */
