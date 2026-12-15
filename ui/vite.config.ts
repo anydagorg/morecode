@@ -30,6 +30,8 @@ export default defineConfig({
         test: {
           name: "timing",
           include: [TIMING],
+          // A busy machine can take longer than the default 5 s to run one, and its budget says how slow is too slow.
+          testTimeout: 30_000,
           fileParallelism: false,
           sequence: { groupOrder: 1 },
         },
