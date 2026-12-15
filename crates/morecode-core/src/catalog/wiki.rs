@@ -77,7 +77,6 @@ pub(super) fn problem_links(problem: &pack::ProblemIndex) -> Vec<ProblemLink> {
 pub(super) struct Source<'a> {
     pub dir: &'a Path,
     pub pack: &'a str,
-    pub subject: &'a str,
     pub pages: &'a [ReadPage],
     pub links: &'a [ProblemLink],
 }
@@ -207,7 +206,6 @@ impl Wiki {
                     summary: WikiSummary {
                         slug: page.slug.clone(),
                         pack: source.pack.to_owned(),
-                        subject: source.subject.to_owned(),
                         title: page.title.clone(),
                         topics: page.topics.clone(),
                         overview,

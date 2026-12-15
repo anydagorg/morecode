@@ -185,23 +185,12 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&found, render::sets);
         }
         Command::Set(command) => sets(&session, command)?,
-        Command::Subjects => {
-            let subjects = client.get(&path(&["subjects"]), &[])?;
-            session.show(&subjects, render::subjects);
-        }
-        Command::Roadmap { id: None, subject } => {
-            let query: Vec<(&str, &str)> =
-                subject.iter().map(|it| ("subject", it.as_str())).collect();
-            let roadmaps = client.get(&path(&["roadmaps"]), &query)?;
+        Command::Roadmap { id: None } => {
+            let roadmaps = client.get(&path(&["roadmaps"]), &[])?;
             session.show(&roadmaps, render::roadmaps);
         }
-        Command::Roadmap {
-            id: Some(id),
-            subject,
-        } => {
+        Command::Roadmap { id: Some(id) } => {
             let roadmap = client.get(&path(&["roadmaps", &id]), &[])?;
-            let roadmap =
-                client::of_subject(roadmap, subject.as_deref(), &format!("the roadmap `{id}`"))?;
             session.show(&roadmap, render::roadmap);
         }
         Command::Star { slug } => {
@@ -222,26 +211,15 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let machine = client.get(&path(&["machine"]), &[])?;
             session.show(&machine, render::machine);
         }
-        Command::Wiki {
-            slug: None,
-            text,
-            subject,
-        } => {
-            let query: Vec<(&str, &str)> = [("text", &text), ("subject", &subject)]
-                .into_iter()
-                .filter_map(|(key, value)| Some((key, value.as_deref()?)))
-                .collect();
+        Command::Wiki { slug: None, text } => {
+            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
             let pages = client.get(&path(&["wiki"]), &query)?;
             session.show(&pages, render::wiki);
         }
         Command::Wiki {
-            slug: Some(slug),
-            subject,
-            ..
+            slug: Some(slug), ..
         } => {
             let page = client.get(&path(&["wiki", &slug]), &[])?;
-            let page =
-                client::of_subject(page, subject.as_deref(), &format!("the wiki page `{slug}`"))?;
             session.show(&page, render::wiki_page);
         }
         Command::New {

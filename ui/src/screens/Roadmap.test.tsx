@@ -1,21 +1,21 @@
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "../App";
 import { createApi } from "../api/client";
-import { createMockApi, refuse } from "../api/mock";
+import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
 
-function start(path = "/learn?view=roadmap", mock = createMockApi()) {
+function start(path = "/roadmap", mock = createMockApi()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   const location = () => router.state.location.pathname + router.state.location.search;
   return { mock, router, location };
 }
 
-async function open(path = "/learn?view=roadmap", mock = createMockApi()) {
+async function open(path = "/roadmap", mock = createMockApi()) {
   const started = start(path, mock);
-  await screen.findByRole("complementary", { name: "Topic" });
+  await screen.findByRole("heading", { level: 2 });
   return started;
 }
 
@@ -31,7 +31,7 @@ const reading = () => within(panel()).queryByRole("list", { name: "Related readi
 
 test("draws the NeetCode roadmap's 18 topics and 21 edges, in layers", async () => {
   const { location } = await open();
-  expect(location()).toBe("/learn?view=roadmap");
+  expect(location()).toBe("/roadmap");
   expect(nodes()).toHaveLength(18);
   expect(document.querySelectorAll(".mc-edge")).toHaveLength(21);
 
@@ -66,10 +66,8 @@ test("draws a done topic as done, and the others with their share solved", async
 
 test("selects a topic and lists its problems, and a problem opens it", async () => {
   const { location, mock } = await open();
-  const reads = () => mock.requests.filter((one) => one === "GET /api/roadmaps/neetcode").length;
-  const read = reads();
   await click(node("Sliding Window"));
-  expect(location()).toBe("/learn?view=roadmap&topic=Sliding+Window");
+  expect(location()).toBe("/roadmap?topic=Sliding+Window");
   expect(node("Sliding Window").getAttribute("aria-current")).toBe("true");
   expect(heading()).toBe("Sliding Window");
   expect(panel().textContent).toContain("0 of 1 solved · after Two Pointers");
@@ -79,7 +77,7 @@ test("selects a topic and lists its problems, and a problem opens it", async () 
     expect(problem?.textContent).toContain(text);
   }
   // Selecting does not read the roadmap again.
-  expect(reads()).toBe(read);
+  expect(mock.requests.filter((one) => one === "GET /api/roadmaps/neetcode")).toHaveLength(1);
 
   await click(problem as Element);
   expect(location()).toBe("/problems/longest-substring");
@@ -91,7 +89,7 @@ test("a node is a focusable link, which is what Tab and Enter work with", async 
   trees.focus();
   expect(document.activeElement).toBe(trees);
   expect(trees.localName).toBe("a");
-  expect(trees.getAttribute("href")).toBe("/learn?view=roadmap&topic=Trees");
+  expect(trees.getAttribute("href")).toBe("/roadmap?topic=Trees");
   expect(trees.getAttribute("tabindex")).toBeNull();
   await click(trees);
   expect(heading()).toBe("Trees");
@@ -104,7 +102,7 @@ test("a node is a focusable link, which is what Tab and Enter work with", async 
 test("Up and Down move through a topic's problems", async () => {
   const mock = createMockApi();
   for (const problem of mock.data.problems) problem.topics = ["Stack"];
-  await open("/learn?view=roadmap&topic=Stack", mock);
+  await open("/roadmap?topic=Stack", mock);
   const [first, second, third] = problemLinks();
   first?.focus();
   const press = (key: string) => fireEvent.keyDown(document.activeElement as Element, { key });
@@ -118,7 +116,7 @@ test("Up and Down move through a topic's problems", async () => {
 });
 
 test("Show in Problems opens the Problems screen filtered by the topic", async () => {
-  const { location } = await open("/learn?view=roadmap&topic=Arrays+%26+Hashing");
+  const { location } = await open("/roadmap?topic=Arrays+%26+Hashing");
   await click(within(panel()).getByRole("link", { name: "Show in Problems" }));
   expect(location()).toBe("/problems?topic=Arrays+%26+Hashing");
   await screen.findByRole("table");
@@ -133,7 +131,7 @@ test("a problem counts under its main topic only, and Show in Problems finds it 
   for (const problem of mock.data.problems) {
     if (problem.slug === "longest-substring") problem.topics = ["Sliding Window", "Tries"];
   }
-  const { location } = await open("/learn?view=roadmap&topic=Sliding+Window", mock);
+  const { location } = await open("/roadmap?topic=Sliding+Window", mock);
   expect(problemLinks()).toHaveLength(1);
   expect(node("Sliding Window").getAttribute("aria-label")).toBe("Sliding Window, 0 of 1 solved");
 
@@ -150,10 +148,8 @@ test("a problem counts under its main topic only, and Show in Problems finds it 
 
 test("lists the topic's wiki pages, read once, and one click opens a page", async () => {
   const { location, mock } = await open();
-  const wiki = () => mock.requests.filter((one) => one === "GET /api/wiki").length;
   await click(node("Sliding Window"));
   await waitFor(() => expect(reading()).toBeTruthy());
-  const read = wiki();
   const titles = () =>
     within(reading() as HTMLElement)
       .getAllByRole("link")
@@ -167,18 +163,17 @@ test("lists the topic's wiki pages, read once, and one click opens a page", asyn
   await click(node("Two Pointers"));
   const links = within(reading() as HTMLElement).getAllByRole("link");
   expect(links.map((link) => link.textContent)).toEqual(["Two pointers"]);
-  // Choosing a topic does not read the wiki again.
-  expect(wiki()).toBe(read);
+  expect(mock.requests.filter((one) => one === "GET /api/wiki")).toHaveLength(1);
 
   await click(links[0] as Element);
-  expect(location()).toBe("/learn/two-pointers");
+  expect(location()).toBe("/wiki/two-pointers");
   expect(await screen.findByRole("heading", { level: 1, name: "Two pointers" })).toBeTruthy();
 });
 
 test("shows the roadmap without the pages when the wiki cannot be read", async () => {
   const mock = createMockApi();
   mock.on("GET /api/wiki", () => refuse(500, "broken", "no wiki"));
-  await open("/learn?view=roadmap&topic=Two+Pointers", mock);
+  await open("/roadmap?topic=Two+Pointers", mock);
   await waitFor(() => expect(mock.requests).toContain("GET /api/wiki"));
   expect(heading()).toBe("Two Pointers");
   expect(reading()).toBeNull();
@@ -186,8 +181,9 @@ test("shows the roadmap without the pages when the wiki cannot be read", async (
 });
 
 test("reads the progress again each time the screen is shown", async () => {
-  const { mock, router } = await open("/learn?view=roadmap&roadmap=neetcode&topic=Linked+List");
+  const { mock, router } = await open("/roadmap/neetcode?topic=Linked+List");
   expect(panel().textContent).toContain("0 of 1 solved");
+  expect(mock.requests).not.toContain("GET /api/roadmaps");
 
   await act(() => router.navigate("/problems/merge-k-sorted-lists"));
   const merge = mock.data.problems.find((p) => p.slug === "merge-k-sorted-lists");
@@ -198,40 +194,25 @@ test("reads the progress again each time the screen is shown", async () => {
   expect(node("Linked List").classList).toContain("mc-node-done");
 });
 
-test("the top bar's Learn link is current on a roadmap", async () => {
-  await open("/learn?view=roadmap&roadmap=neetcode");
+test("the top bar's Roadmap link is current on any roadmap", async () => {
+  await open("/roadmap/neetcode");
   const nav = screen.getByRole("navigation", { name: "Main" });
-  expect(within(nav).getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe(
+  expect(within(nav).getByRole("link", { name: "Roadmap" }).getAttribute("aria-current")).toBe(
     "page",
   );
 });
 
-test("the old roadmap addresses lead to Learn's roadmap view", async () => {
-  const bare = start("/roadmap");
-  await screen.findByRole("complementary", { name: "Topic" });
-  expect(bare.location()).toBe("/learn?view=roadmap");
-  expect(bare.router.state.historyAction).toBe("REPLACE");
-
-  cleanup();
-  const named = start("/roadmap/neetcode?topic=Trees");
-  await screen.findByRole("complementary", { name: "Topic" });
-  expect(named.location()).toBe("/learn?view=roadmap&roadmap=neetcode&topic=Trees");
-  expect(heading()).toBe("Trees");
-});
-
-test("without a roadmap Learn has no Roadmap view, and shows the list", async () => {
+test("says so when there is no roadmap, or none of that name", async () => {
   const empty = createMockApi();
-  empty.data.roadmaps = [];
-  start("/learn?view=roadmap", empty);
-  expect(await screen.findByRole("table")).toBeTruthy();
-  expect(screen.queryByRole("button", { name: "Roadmap" })).toBeNull();
-  expect(screen.queryByRole("complementary", { name: "Topic" })).toBeNull();
+  empty.on("GET /api/roadmaps", () => json([]));
+  start("/roadmap", empty);
+  expect(await screen.findByText("No problem pack has a roadmap.")).toBeTruthy();
 });
 
 test("shows a refusal, and tries again", async () => {
   const mock = createMockApi();
   mock.on("GET /api/roadmaps/{id}", () => refuse(404, "unknown_roadmap", "there is no roadmap"));
-  start("/learn?view=roadmap", mock);
+  start("/roadmap/nope", mock);
   expect((await screen.findByRole("alert")).textContent).toContain("there is no roadmap");
   mock.on("GET /api/roadmaps/{id}", () => refuse(500, "broken", "still no"));
   await click(screen.getByRole("button", { name: "Try again" }));

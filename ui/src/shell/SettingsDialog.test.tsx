@@ -245,7 +245,7 @@ test.each([
 
 test.each([
   ["the problem list", "/problems", "Search problems"],
-  ["a lesson", "/learn/big-o", "Search the wiki"],
+  ["the Wiki", "/wiki", "Search the wiki"],
 ])("/ does not go to the search of %s behind it", async (_name, path, label) => {
   open(path);
   const search = await screen.findByRole("searchbox", { name: label });
@@ -313,13 +313,13 @@ test("#/settings opens it over the list at a first start", async () => {
 
 test("#/settings opens it over where you last were, and adds nothing to go back to", async () => {
   const { router } = await problem();
-  await act(() => router.navigate("/learn"));
+  await act(() => router.navigate("/roadmap"));
   await act(() => router.navigate("/settings"));
   await screen.findByRole("dialog", { name: "Settings" });
-  await waitFor(() => expect(router.state.location.pathname).toBe("/learn"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/roadmap"));
   await closeSettings();
   await act(() => router.navigate(-1));
-  expect(router.state.location.pathname).toBe("/learn");
+  expect(router.state.location.pathname).toBe("/roadmap");
 });
 
 test("#/settings keeps a timer that is running on the problem", async () => {

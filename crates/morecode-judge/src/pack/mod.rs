@@ -53,7 +53,7 @@ pub use load::{
     Diagnostic, INDEX_FILES, Pack, Problem, ProblemIndex, case_file_name, load, load_index,
     load_partial, load_problem, validate,
 };
-pub use manifest::{DEFAULT_SUBJECT, FORMAT, Manifest, Source, is_slug};
+pub use manifest::{FORMAT, Manifest, Source, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
 pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
 pub use set::{OWN_SET_PREFIX, ProblemSet, SetSection, is_own_set_id};

@@ -360,7 +360,7 @@ fn a_problem_that_leaves_its_pack_stays_in_your_set() {
     fs::remove_dir_all(world.user().join("extra/problems/d")).unwrap();
     write(
         world.user().join("extra/pack.toml"),
-        "format = 1\nname = \"extra\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\nsubject = \"algorithms\"\n",
+        "format = 1\nname = \"extra\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n",
     );
     catalog.reload(&world.store).unwrap();
 

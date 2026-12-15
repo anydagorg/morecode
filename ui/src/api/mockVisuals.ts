@@ -8,7 +8,6 @@ import reverseList from "../../../crates/morecode-judge/tests/fixtures/example/w
 import treeHeight from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/tree-height.json";
 import twoWindows from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/two-windows.json";
 import upAndDown from "../../../crates/morecode-judge/tests/fixtures/example/wiki/visuals/up-and-down.json";
-import cacheRead from "../../../testdata/dev-packs/system-design/wiki/visuals/cache-read.json";
 import type { Schemas } from "./client";
 
 type Picture = Schemas["Picture"];
@@ -54,6 +53,5 @@ export const visuals: Record<string, Schemas["PageVisual"]> = Object.fromEntries
     "common-letters": commonLetters,
     "fewest-steps": fewestSteps,
     "reverse-list": reverseList,
-    "cache-read": cacheRead,
   }).map(([name, file]) => [`visuals/${name}.json`, { visual: served(file) }]),
 );

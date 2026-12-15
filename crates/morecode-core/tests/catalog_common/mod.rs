@@ -74,7 +74,7 @@ pub fn write_pack(packs: &Path, name: &str, specs: &[Spec]) -> PathBuf {
     write(
         pack.join("pack.toml"),
         &format!(
-            "format = 1\nname = \"{name}\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\nsubject = \"algorithms\"\n\
+            "format = 1\nname = \"{name}\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
              problems = {}\n",
             serde_json::to_string(&order).unwrap()
         ),
@@ -140,7 +140,6 @@ impl World {
     pub fn load(&self) -> Catalog {
         let bundled = self.bundled();
         let dirs = PackDirs {
-            dev: None,
             bundled: bundled.is_dir().then_some(bundled),
             user: self.user(),
         };

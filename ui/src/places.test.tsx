@@ -51,7 +51,7 @@ const scroll = (element: Element, top: number) =>
 const at = (router: ReturnType<typeof open>["router"]) =>
   router.state.location.pathname + router.state.location.search;
 
-test.each(["/learn", "/learn?view=roadmap", "/progress", "/learn/variable-window"])(
+test.each(["/roadmap", "/progress", "/wiki"])(
   "from %s, Problems leads back to the open problem, as it was left",
   async (away) => {
     const { router, go } = open(`${PROBLEM}?set=blind-75`);
@@ -87,7 +87,7 @@ test("the Question tab and its scroll position come back too", async () => {
   await click(tab("Solution"));
   await scroll(panel(), 30);
   await click(tab("Question"));
-  await go("/learn?view=roadmap");
+  await go("/roadmap");
   await toProblems();
   await onProblem();
   expect(tab("Question").getAttribute("aria-selected")).toBe("true");
@@ -116,7 +116,7 @@ test("a cursor past the end of code that got shorter is put at its end", async (
   await onProblem();
   const length = view().state.doc.length;
   await act(async () => view().dispatch({ selection: { anchor: length } }));
-  await go("/learn?view=roadmap");
+  await go("/roadmap");
   // Changed meanwhile, by the command line.
   mock.data.drafts.set("longest-substring", {
     code: "x = 1\n",
@@ -128,12 +128,12 @@ test("a cursor past the end of code that got shorter is put at its end", async (
   expect(view().state.selection.main.head).toBe(6);
 });
 
-test("a problem opened from a roadmap is then the one remembered", async () => {
-  const { router, go } = open("/learn?view=roadmap");
+test("a problem opened from the Roadmap is then the one remembered", async () => {
+  const { router, go } = open("/roadmap");
   await screen.findByRole("heading", { level: 1 });
   await go("/problems/two-sum");
   await onProblem("Two Sum");
-  await go("/learn");
+  await go("/wiki");
   await toProblems();
   expect(at(router)).toBe("/problems/two-sum");
 });
@@ -144,7 +144,7 @@ test("from the list with a set and filters, Problems leads back to it at the sam
   await screen.findByRole("link", { name: LONGEST });
   const table = () => document.querySelector(".mc-table-view") as Element;
   await scroll(table(), 36);
-  await go("/learn?view=roadmap");
+  await go("/roadmap");
   expect(problemsTab().getAttribute("title")).toBeNull();
   await toProblems();
   await screen.findByRole("link", { name: LONGEST });
@@ -168,7 +168,7 @@ test("a problem reached by a set's arrows is led back to with its set, arrows an
   await click(arrow("Next"));
   await onProblem("Merge k Sorted Lists");
   await inSet("2 of 3");
-  await go("/learn?view=roadmap");
+  await go("/roadmap");
   expect(problemsTab().getAttribute("title")).toBe("Back to Merge k Sorted Lists");
   await toProblems();
   await onProblem("Merge k Sorted Lists");
@@ -216,7 +216,7 @@ test("from a problem, Problems leads to the list as it was left, and from the li
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
   // Having gone to the list, that is where Problems leads from elsewhere.
-  await go("/learn?view=roadmap");
+  await go("/roadmap");
   await toProblems();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
@@ -227,18 +227,18 @@ test("from a problem, Problems leads to the list as it was left, and from the li
 test("a problem that cannot be opened any more shows its error, then Problems leads to the list", async () => {
   const { mock, router, go } = open(PROBLEM);
   await onProblem();
-  await go("/learn?view=roadmap");
+  await go("/roadmap");
   mock.on("GET /api/problems/{slug}", () => refuse(404, "unknown_problem", "no such problem"));
   await toProblems();
   expect(at(router)).toBe(PROBLEM);
   expect(await screen.findByText("Could not open the problem")).toBeTruthy();
-  await go("/learn?view=roadmap");
+  await go("/roadmap");
   expect(problemsTab().getAttribute("title")).toBeNull();
   await toProblems();
   expect(at(router)).toBe("/problems");
 });
 
-test.each(["/learn", "/learn/variable-window", "/nowhere"])(
+test.each(["/roadmap", "/wiki", "/nowhere"])(
   "leaving a problem for %s pauses the timer, and coming back finds it paused",
   async (away) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -248,8 +248,8 @@ test.each(["/learn", "/learn/variable-window", "/nowhere"])(
     await act(async () => void (await vi.advanceTimersByTimeAsync(90_000)));
     await go(away);
     await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
-    // The line about it shows on a lesson alone.
-    expect(screen.queryByText(/Timer paused at/) !== null).toBe(away.startsWith("/learn/"));
+    // The line about it stays on the Wiki alone.
+    expect(screen.queryByText(/Timer paused at/) !== null).toBe(away === "/wiki");
     await toProblems();
     await onProblem();
     // The time it was left at, not the minute spent away, and it stands still until started.
@@ -271,7 +271,7 @@ test.each([
   await onProblem();
   await click(screen.getByRole("button", { name: "Start the timer" }));
   await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
-  await go("/learn?view=roadmap");
+  await go("/roadmap");
   await go(next);
   await go(PROBLEM);
   await onProblem();

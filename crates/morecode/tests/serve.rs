@@ -324,7 +324,7 @@ fn generated_pack(packs: &Path, count: usize) {
         }
     }
     let manifest = format!(
-        "format = 1\nname = \"starter\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\nsubject = \"algorithms\"\n\
+        "format = 1\nname = \"starter\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
          problems = {slugs:?}\n"
     );
     std::fs::write(packs.join("starter/pack.toml"), manifest).unwrap();

@@ -26,11 +26,7 @@ async function mockFetch(): Promise<Fetch | undefined> {
     wanted === "empty" || wanted === "single" || wanted === "stress" || wanted === "full"
       ? wanted
       : undefined;
-  // `?subjects=one` before the `#`: Algorithms alone, as a release build has it.
-  const mock = createMockApi({
-    progress,
-    subjects: params.get("subjects") === "one" ? "one" : "two",
-  });
+  const mock = createMockApi({ progress });
   // `?sandbox=degraded` (or `container`) before the `#`: the machine reports that level.
   const level = params.get("sandbox");
   if (level === "degraded" || level === "container") mock.data.machine.sandbox = sandbox(level);

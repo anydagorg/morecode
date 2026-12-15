@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use super::case::Case;
 use super::image::{image_references, locate_image};
-use super::manifest::{DEFAULT_SUBJECT, Manifest, is_slug};
+use super::manifest::{Manifest, is_slug};
 use super::meta::{Checker, Meta};
 use super::roadmap::{RoadmapFile, load_roadmaps};
 use super::set::ProblemSet;
@@ -203,20 +203,8 @@ fn read_pack<'a, P: Slugged>(
         diagnostics: Vec::new(),
     };
     let manifest = loader.manifest();
-    // Whatever is wrong with `pack.toml` makes the whole pack unusable, but for a missing subject:
-    // a pack made before there were subjects is read as one of the default subject.
+    // Whatever is wrong with `pack.toml` makes the whole pack unusable.
     let manifest_is_sound = loader.diagnostics.is_empty();
-    if let Some(manifest) = &manifest
-        && manifest.subject.is_none()
-    {
-        loader.report(
-            Path::new(PACK_FILE),
-            format!(
-                "subject is missing: name what the pack teaches, such as \
-                 `subject = \"{DEFAULT_SUBJECT}\"`; it is read as `{DEFAULT_SUBJECT}`"
-            ),
-        );
-    }
     let found = loader.problems(problem);
     if let (Some(manifest), Some((slugs, _))) = (&manifest, &found) {
         loader.order(manifest, slugs);
@@ -226,12 +214,6 @@ fn read_pack<'a, P: Slugged>(
     let (wiki, wrong_pages) = load_wiki(dir);
     diagnostics.extend(wrong_pages);
     let roadmaps = load_roadmaps(dir, &mut diagnostics);
-    if found.as_ref().is_some_and(|(names, _)| names.is_empty()) && wiki.is_empty() {
-        diagnostics.push(Diagnostic {
-            path: PathBuf::from(PROBLEMS_DIR),
-            reason: "has no problems, and the pack has no wiki pages".to_owned(),
-        });
-    }
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
     else {
@@ -434,17 +416,16 @@ impl Loader<'_> {
     }
 
     /// Reads `problems/`: the names of its problem directories (valid or not), and every problem
-    /// that `problem` finds valid. A pack without the directory has no problem, as one that teaches
-    /// from its wiki alone may; `None` when it is there but cannot be read.
+    /// that `problem` finds valid. `None` when it cannot be read.
     fn problems<P>(
         &mut self,
         problem: fn(&mut Self, &Path, String) -> Option<P>,
     ) -> Option<(BTreeSet<String>, Vec<P>)> {
         let dir = Path::new(PROBLEMS_DIR);
-        if self.root.join(dir).symlink_metadata().is_err() && self.root.is_dir() {
-            return Some((BTreeSet::new(), Vec::new()));
-        }
         let names = self.list(dir)?;
+        if names.is_empty() {
+            self.report(dir, "has no problems");
+        }
         let mut slugs = BTreeSet::new();
         let mut problems = Vec::new();
         for name in names {

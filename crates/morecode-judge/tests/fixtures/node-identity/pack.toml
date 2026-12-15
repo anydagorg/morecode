@@ -2,5 +2,4 @@ format = 1
 name = "node-identity"
 version = "0.1.0"
 licence = "MIT"
-subject = "algorithms"
 problems = ["has-cycle", "copy-random-list", "clone-graph", "bst-ancestor"]

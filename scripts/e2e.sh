@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 # The end-to-end test: the wave 1 script of docs/plan.md, on the built app, with no network.
 # Steps 1 to 9 drive the Electron app (desktop/e2e/wave1.mjs), with the CLI for step 7 and an MCP
-# client for step 8; step 10 opens a `morecode serve` in Chrome (desktop/e2e/browser.mjs), and
-# desktop/e2e/learn.mjs opens Learn on a debug build, which has a second subject. Then
+# client for step 8; step 10 opens a `morecode serve` in Chrome (desktop/e2e/browser.mjs). Then
 # desktop/e2e/layout.mjs resizes every screen, in Chrome and in the app: the window never scrolls, and
 # desktop/e2e/resize.mjs drags the handles between a problem's panes, in Chrome. The packages are
 # tested for a release, by .github/workflows/e2e.yml: steps 1 to 9 on the AppImage (--appimage, here)
 # and step 10 on the Docker image.
 #
-#   scripts/e2e.sh                    build the UI, a release and a debug binary and the shell, then test
+#   scripts/e2e.sh                    build the UI, a release binary and the shell, then test
 #   scripts/e2e.sh --no-build         test what is built
 #   scripts/e2e.sh --appimage FILE    steps 1 to 9 only, on a built AppImage, extracted
 #
@@ -45,7 +44,6 @@ if "$build"; then
   done
   (cd ui && npm run build) # first: the release binary embeds it
   cargo build --release --locked -p morecode
-  cargo build --locked -p morecode # the debug build: Learn with the development pack's subject
   (cd desktop && npm run build)
 fi
 
@@ -66,8 +64,6 @@ else
   ln -s "$root/packs" "$app/packs"
   unset MORECODE_APP
   export MORECODE_BIN="$app/morecode"
-  # A debug build finds the packs, and the development ones, in this checkout.
-  export MORECODE_DEV_BIN="$target/debug/morecode"
   binary="$MORECODE_BIN"
 fi
 
@@ -99,7 +95,6 @@ fi
 offline "${display[@]}" node desktop/e2e/wave1.mjs
 if [[ -z "$appimage" ]]; then
   offline node desktop/e2e/browser.mjs
-  offline node desktop/e2e/learn.mjs
   offline "${display[@]}" node desktop/e2e/layout.mjs
   offline node desktop/e2e/resize.mjs
 fi

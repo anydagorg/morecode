@@ -7,24 +7,24 @@ const slug = fc.stringMatching(/^[a-z0-9]{1,8}(-[a-z0-9]{1,8}){0,3}$/);
 test("a wiki link leads to its page, and to its section", () => {
   expect(wikiTarget("wiki:two-pointers")).toEqual({
     slug: "two-pointers",
-    pathname: "/learn/two-pointers",
+    pathname: "/wiki/two-pointers",
     hash: "",
   });
   expect(wikiTarget("wiki:two-pointers#traps")).toEqual({
     slug: "two-pointers",
-    pathname: "/learn/two-pointers",
+    pathname: "/wiki/two-pointers",
     hash: "#traps",
   });
   fc.assert(
     fc.property(slug, fc.string(), (name, section) => {
       expect(wikiTarget(`wiki:${name}`)).toEqual({
         slug: name,
-        pathname: `/learn/${name}`,
+        pathname: `/wiki/${name}`,
         hash: "",
       });
       expect(wikiTarget(`wiki:${name}#${section}`)).toEqual({
         slug: name,
-        pathname: `/learn/${name}`,
+        pathname: `/wiki/${name}`,
         hash: `#${section}`,
       });
     }),

@@ -24,7 +24,6 @@ fn open(root: &Path, clock: &Arc<ManualClock>) -> Store {
 fn user_catalog(store: &Store) -> Catalog {
     Catalog::load(
         PackDirs {
-            dev: None,
             bundled: None,
             user: store.data_dir().packs_dir(),
         },

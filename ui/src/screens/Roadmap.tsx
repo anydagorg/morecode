@@ -1,29 +1,33 @@
+import { Route as RouteIcon } from "lucide-react";
 import { useCallback, useEffect } from "react";
-import { Navigate, useLocation, useParams, useSearchParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { onBlindChange, readBlind } from "../blind";
-import { ErrorState, Loading } from "../shell/states";
+import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
-import { learnPath } from "./learn/paths";
 import { Graph } from "./roadmap/Graph";
 import { TopicPanel } from "./roadmap/TopicPanel";
 import "./problems/problems.css";
 import "./roadmap/roadmap.css";
 
 /**
- * A roadmap's graph and the selected topic's panel, as Learn's Roadmap view shows them
- * (`?view=roadmap&topic=<name>`). It is read each time it is shown, as nothing announces a change of
- * progress.
+ * `#/roadmap/<id>?topic=<name>`; without an id, the first roadmap. It is read each time the screen
+ * is opened, as nothing announces a change of progress.
  */
-export function RoadmapView({ id, subject }: { id: string; subject: string }) {
+export function Roadmap() {
   const api = useApi();
+  const { id } = useParams();
   const [params] = useSearchParams();
 
   const load = useCallback(
     async (signal: AbortSignal) => {
+      const wanted = id ?? unwrap(await api.client.GET("/api/roadmaps", { signal }))[0]?.id;
+      if (wanted === undefined) return null;
       const [roadmap, blind] = await Promise.all([
-        api.client.GET("/api/roadmaps/{id}", { params: { path: { id } }, signal }).then(unwrap),
+        api.client
+          .GET("/api/roadmaps/{id}", { params: { path: { id: wanted } }, signal })
+          .then(unwrap),
         // Only for a link: the roadmap opens without an answer.
         readBlind(api, signal).catch(() => false),
       ]);
@@ -34,11 +38,10 @@ export function RoadmapView({ id, subject }: { id: string; subject: string }) {
   const result = useLoad(load);
   const { refresh } = result;
   useEffect(() => onBlindChange(api, refresh), [api, refresh]);
-  // Once for the view. Without an answer the panel lists no page: the roadmap works without them.
+  // Once for the screen. Without an answer the panel lists no page: the roadmap works without them.
   const loadPages = useCallback(
-    async (signal: AbortSignal) =>
-      unwrap(await api.client.GET("/api/wiki", { params: { query: { subject } }, signal })),
-    [api, subject],
+    async (signal: AbortSignal) => unwrap(await api.client.GET("/api/wiki", { signal })),
+    [api],
   );
   const wiki = useLoad(loadPages);
 
@@ -47,11 +50,26 @@ export function RoadmapView({ id, subject }: { id: string; subject: string }) {
       <ErrorState title="Could not load the roadmap" error={result.error} onRetry={result.reload} />
     );
   }
-  if (result.status === "loading") return <Loading />;
+  if (result.status === "loading") {
+    return (
+      <>
+        <h1 className="mc-sr-only">Roadmap</h1>
+        <Loading />
+      </>
+    );
+  }
+  if (!result.data) {
+    return (
+      <EmptyState icon={RouteIcon} title="Roadmap">
+        <p>No problem pack has a roadmap.</p>
+      </EmptyState>
+    );
+  }
   const { roadmap, blind } = result.data;
   const topic = roadmap.topics.find((one) => one.name === params.get("topic"));
   return (
     <div className="mc-roadmap">
+      <h1 className="mc-sr-only">Roadmap</h1>
       <div className="mc-graph-view">
         <Graph key={roadmap.id} roadmap={roadmap} selected={topic?.name} />
       </div>
@@ -65,11 +83,4 @@ export function RoadmapView({ id, subject }: { id: string; subject: string }) {
       />
     </div>
   );
-}
-
-/** The old `#/roadmap/<id>?topic=<name>`: Learn's Roadmap view of the same roadmap and topic. */
-export function RoadmapRedirect() {
-  const { id } = useParams();
-  const topic = new URLSearchParams(useLocation().search).get("topic") ?? undefined;
-  return <Navigate to={learnPath({ view: "roadmap", roadmap: id, topic })} replace />;
 }

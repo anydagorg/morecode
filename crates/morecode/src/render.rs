@@ -567,35 +567,6 @@ fn short_date(iso: &str) -> String {
     format!("{day} {name}")
 }
 
-/// Each subject with what it holds: its topics, problems and how many are solved, and its pages.
-pub fn subjects(found: &Value) -> String {
-    let rows: Vec<_> = items(found)
-        .map(|subject| {
-            let mut held = Vec::new();
-            if subject["topics"].as_u64().unwrap_or(0) > 0 {
-                held.push(format!("{} topics", subject["topics"]));
-            }
-            if subject["problems"].as_u64().unwrap_or(0) > 0 {
-                held.push(format!(
-                    "{} of {} problems solved",
-                    subject["solved"], subject["problems"]
-                ));
-            }
-            held.push(format!("{} wiki pages", subject["pages"]));
-            vec![
-                text(&subject["id"]).to_owned(),
-                text(&subject["title"]).to_owned(),
-                held.join(" · "),
-            ]
-        })
-        .collect();
-    if rows.is_empty() {
-        "  no pack names a subject".to_owned()
-    } else {
-        table(&rows)
-    }
-}
-
 pub fn roadmaps(found: &Value) -> String {
     let rows: Vec<_> = items(found)
         .map(|roadmap| {

@@ -34,7 +34,7 @@ fn of(slug: &str, difficulty: Difficulty, topics: &[&str]) -> Spec {
 }
 
 fn ids(catalog: &Catalog) -> Vec<String> {
-    catalog.roadmaps(None).into_iter().map(|r| r.id).collect()
+    catalog.roadmaps().into_iter().map(|r| r.id).collect()
 }
 
 /// The diagnostics as `path: reason`.
@@ -97,7 +97,7 @@ fn an_id_belongs_to_the_first_pack_that_has_it() {
     let catalog = world.load();
 
     assert_eq!(ids(&catalog), ["map", "other"]);
-    assert_eq!(catalog.roadmaps(None)[0].pack, "a-pack");
+    assert_eq!(catalog.roadmaps()[0].pack, "a-pack");
     assert_eq!(
         reasons(&catalog),
         ["roadmaps/map.toml: skipped: the pack `a-pack` already has a roadmap `map`"]
@@ -186,19 +186,19 @@ fn a_reload_reads_a_changed_roadmap() {
     let world = World::new();
     let pack = write_pack(&world.user(), "mine", &[spec("one", "One")]);
     let mut catalog = world.load();
-    assert!(catalog.roadmaps(None).is_empty());
+    assert!(catalog.roadmaps().is_empty());
 
     roadmap(&pack, "map", &[("Math", &[])]);
     assert_eq!(catalog.reload(&world.store).unwrap().read.len(), 1);
-    assert_eq!(catalog.roadmaps(None)[0].topics, 1);
+    assert_eq!(catalog.roadmaps()[0].topics, 1);
 
     roadmap(&pack, "map", &[("Math", &[]), ("Trees", &["Math"])]);
     catalog.reload(&world.store).unwrap();
-    assert_eq!(catalog.roadmaps(None)[0].topics, 2);
+    assert_eq!(catalog.roadmaps()[0].topics, 2);
 
     std::fs::remove_dir_all(pack.join("roadmaps")).unwrap();
     catalog.reload(&world.store).unwrap();
-    assert!(catalog.roadmaps(None).is_empty());
+    assert!(catalog.roadmaps().is_empty());
 }
 
 /// Up to three topics, in any order.
@@ -280,7 +280,6 @@ fn shipped(name: &str) -> PathBuf {
 fn the_neetcode_roadmap_has_its_18_topics_and_21_edges() {
     let world = World::new();
     let dirs = PackDirs {
-        dev: None,
         bundled: None,
         user: shipped(""),
     };

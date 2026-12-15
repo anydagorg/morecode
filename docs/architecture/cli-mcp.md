@@ -57,13 +57,12 @@ their answers into text. `--help` on any command lists its arguments.
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
 | `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
-| `subjects` | `GET /api/subjects` |
-| `roadmap [id] [--subject S]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
+| `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
 | `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
-| `wiki [--text T] [--subject S]`, `wiki <slug> [--subject S]` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 | `mcp setup [--agent claude-code\|opencode\|other]` | `GET /api/agents` |
 
 `serve`, `doctor` and `mcp` (which serves MCP) are not features, nor are the parents `draft`, `case`, `set`,
@@ -75,10 +74,6 @@ their answers into text. `--help` on any command lists its arguments.
   next page of its topic. `wiki` lists the pages [in the order to read them](catalog.md#the-wiki),
   an overview with its topic in one line. The captions of a [visual](content.md#visuals) take its
   place, numbered by step; `--json` has its data.
-- `subjects` lists what the packs teach, each with its title and figures ("18 topics · 45 of 150
-  problems solved · 92 wiki pages"). `--subject` keeps `wiki` and `roadmap` to one subject, and
-  refuses one no pack teaches (`unknown_subject`); with a slug or an id, it refuses a page or a
-  roadmap of another subject (`not_in_subject`), so an agent that asks for one subject gets it.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
   `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
   `show` prints; `problems --topic` finds it under any.
@@ -256,8 +251,7 @@ another.
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
 | `get_progress` | | `GET /api/progress` |
 | `get_stats` | | `GET /api/stats` |
-| `list_subjects` | | `GET /api/subjects` |
-| `list_roadmaps`, `get_roadmap` | [`subject`]; `id` [`subject`] | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
+| `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
 | `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
@@ -267,7 +261,7 @@ another.
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |
 | `create_backup`, `restore_backup` | `path` | `GET /api/backup`, `POST /api/restore` |
-| `list_wiki_pages`, `get_wiki_page` | [`text`, `subject`]; `slug` [`subject`] | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 
 ### The last use by an agent
 
