@@ -836,5 +836,14 @@ its problem. A build leaves it out.
 then the `*.timing.test.tsx` files, one at a time. A test that holds a time budget measures the wall
 clock, so it goes in such a file: no other test file runs beside it.
 
+A test that holds a time budget follows the judge's rule (`crates/morecode-judge/tests/load/mod.rs`),
+in `src/test/budget.ts`: the strict bound when at least one CPU was idle on average while it was
+measured (`/proc/stat`), and always under `MORECODE_REQUIRE_TIME_BUDGETS`, which CI sets; a looser one,
+still far below what a regression takes, only when none was. It passes if one of three tries is in
+budget. `Problems.timing.test.tsx` has a keystroke at 16 ms when a CPU is free and 40 ms when none is
+(an i5-8300H with two busy processes per CPU took 20 ms, and a keystroke that draws every row takes
+hundreds). The timing group has the same 30 s limit as the others, since a busy machine can take
+longer than Vitest's default 5 s to run one.
+
 `waitFor` and `findBy…` wait up to 20 s (`src/test/setup.ts`), as a busy machine can take seconds to
 draw a screen. A passing test is no slower for it, so give a wait no shorter limit of its own.
