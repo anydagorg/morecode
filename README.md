@@ -195,6 +195,9 @@ like this one ([more on adding it](docs/architecture/cli-mcp.md#adding-it-to-an-
 ```
 
 The .deb puts `morecode` on your `PATH`. With the AppImage, [link it once](#the-appimage).
+**Settings › Agents** in the app has the setup of Claude Code, OpenCode and other clients to copy
+(and, from the AppImage, the link commands), and says when an agent last used MoreCode;
+`morecode mcp setup` prints the same.
 
 ## Install
 

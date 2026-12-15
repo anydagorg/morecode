@@ -49,7 +49,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` (kept from an older version; nothing reads it) |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
-| `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
+| `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at`. `agent_last_use` is `{client, tool, at}`, the [last use by an agent](cli-mcp.md#the-last-use-by-an-agent) (`record_agent_use`, `last_agent_use`): only the latest, each name cut to 100 characters without control characters |
 | `sets` | user | `id` (only grows), `title`, `description`, `created_at`: the user's own [sets](catalog.md#sets); the packs' are files |
 | `set_items` | user | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set |
 | `review_dates` | user | `id`, `slug`, `choice` (`day`/`never`/`auto`), `day` (`YYYY-MM-DD` where the user is; only with `day`), `set_at`: each choice [made by hand](#a-date-set-by-hand), one row each |

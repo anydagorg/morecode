@@ -118,6 +118,13 @@ at `/api/openapi.json`. What is worth saying beyond it:
   failing one from a recorded run.
 - `PATCH /api/settings`: only the fields given; nothing is written if any is refused. `blind`
   (`true` or `false`) is whether to [hide topics until a problem is solved](catalog.md#hidden-topics).
+- `GET /api/agents`: `setup`, how to add MoreCode to Claude Code, OpenCode and any other MCP client
+  (each `{agent, name, steps}`, a step `{what, kind, text}` with `kind` `command` or `json`);
+  `link`, only when `APPIMAGE` is set in the server's environment, the two commands that link the
+  AppImage as `~/.local/bin/morecode`, with its path quoted for the shell; and `last_use`,
+  `{client, tool, at}` or `null`. A call with `X-MoreCode-Client` (and `X-MoreCode-Tool`), as
+  `morecode mcp` sends them, is kept as the last use once it is past the token gate
+  ([cli-mcp.md](cli-mcp.md#the-last-use-by-an-agent)).
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.

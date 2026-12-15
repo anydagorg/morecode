@@ -782,7 +782,7 @@ panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE
 A modal dialog over the screen you are on (`shell/SettingsDialog.tsx`), with `screens/Settings.tsx`
 in it. The screen stays mounted and dimmed behind it: nothing is loaded again or reset, a run goes
 on, and so does [the timer](#the-timer). Only the [topics switch](#hidden-topics) changes what it
-shows. It reads `GET /api/machine` each time it opens; the theme
+shows. It reads `GET /api/machine` and `GET /api/agents` each time it opens; the theme
 and the text sizes are already in use by then. There is no setting for how many runs go at once or
 how much memory they take: the server picks both ([core.md](core.md#limits)). Changes apply and are
 saved at once, so there is no Save or Cancel.
@@ -815,6 +815,15 @@ saved at once, so there is no Save or Cancel.
 - **Practice** (`settings/Practice.tsx`). One switch, **Hide topics until a problem is solved**
   ([what it does](#hidden-topics)). Like the theme, it changes at once and goes back, with the reason,
   if the server does not save it.
+- **Agents** (`settings/Agents.tsx`). How to add MoreCode's MCP server to an agent, from
+  `GET /api/agents` ([cli-mcp.md](cli-mcp.md#adding-it-to-an-agent)): a tab each for Claude Code,
+  OpenCode and Other (the arrow keys move between them), each step under what it is for, with
+  **Copy**. Copy writes the text to the clipboard and says Copied; where the clipboard refuses, it
+  selects the text and says to press Ctrl+C. When the server runs from an AppImage (`link`), the two
+  commands that link it as `morecode` come first, copied together. Then the
+  [last use by an agent](cli-mcp.md#the-last-use-by-an-agent): "Last used by an agent 5 minutes
+  ago, claude-code, calling list_problems.", or "No agent has used MoreCode yet." It adds nothing
+  to an agent and makes no link: both are copied and run by hand.
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
