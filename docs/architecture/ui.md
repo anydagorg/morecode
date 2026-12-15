@@ -18,7 +18,7 @@
 |---|---|
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
-| `src/shell/` | The top bar and its [update button](#the-update-button), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it) |
+| `src/shell/` | The top bar and its [update button](#the-update-button), the [settings dialog](#settings), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/topics/` | A topic's [drawing](#topic-icons), by name, and the open frame any other topic gets |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
@@ -29,19 +29,55 @@
 ## Shell and screens
 
 The routes are in the URL hash (`#/problems`, `#/problems/<slug>`, `#/roadmap/<id>`,
-`#/wiki/<slug>`, `#/settings`), so one build works from `morecode serve` and from Electron's
+`#/progress`, `#/wiki/<slug>`), so one build works from `morecode serve` and from Electron's
 `morecode://` without the server knowing any of them, and asset paths are relative. A problem is
 opened under Problems, which stays current; the old `#/workspace/<slug>` redirects to it, and
 `#/workspace` to the list.
 
+The top bar has a tab for each screen (Problems, Roadmap, Progress, Wiki), and at its right end
+**Settings**, then the [update button](#the-update-button). Settings is not a screen: it is a
+[dialog](#settings) over the screen you are on. At 900 px and below its button is the sliders icon
+alone, with its name kept for a screen reader, and the gaps are smaller.
+
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
 `useLoad(load)` runs a request with `load` wrapped in `useCallback`, and `shell/states.tsx` shows
-what it returns (`Loading`, `ErrorState`, `EmptyState`).
+what it returns (`Loading`, `ErrorState`, `EmptyState`). Its `refresh` asks again behind what is shown,
+and keeps that if the request fails; `reload` shows the loading state.
+
+### What may scroll
+
+**The document never scrolls.** The app is as high as the window, the top bar stays in view, and what
+does not fit scrolls in a box under it, or in the [settings dialog](#settings) over it:
+
+| Screen | What scrolls |
+|---|---|
+| An empty or error state | `.mc-main`, the box around every screen |
+| The settings dialog | what is under its title (`.mc-settings`) |
+| Problems | the table (`.mc-table-view`) |
+| Roadmap | the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
+| Progress | the screen (`.mc-progress`) |
+| Wiki | the list (`.mc-wiki-index`) and the page (`.mc-wiki-page`) |
+| A problem | its tab (`.mc-ws-panel`), the wiki's page (`.mc-ws-wiki-body`), the editor, the console (`.mc-console-body`) |
+| The Roadmap, the Wiki and a problem in one column (760 px) | `.mc-main`; the graph sideways, and the wiki beside a problem still by itself |
+
+Small parts scroll in place too: a wide block of code, a picture, a visual's code, a case's value and the completion list.
+
+**A box that scrolls and holds more than plain text is `position: relative`.** Text for screen readers
+only (`.mc-sr-only`) is `position: absolute`, and a box that is not positioned neither clips nor
+scrolls it: it is placed against the document, as deep as it is in the box, and the document grows past
+the window to hold it. The window then has a scroll of its own, which takes the top bar out of view,
+leaves the space under the app empty, and stays when the window is enlarged
+([#306](https://github.com/anydagorg/morecode/issues/306)). Do not hide that with `overflow: hidden` on
+the document: `scrollIntoView` scrolls such a box all the same.
+
+`desktop/e2e/layout.mjs` holds this in Chrome and in the desktop app
+([desktop.md](desktop.md#the-end-to-end-test)). A new screen, or a new box that scrolls, goes in its
+list.
 
 ## The update button
 
-`shell/UpdateButton.tsx`, the last item of the top bar, at its right end. It shows what the
+`shell/UpdateButton.tsx`, the last item of the top bar, at its right end after Settings. It shows what the
 [bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`. What each state looks like
 is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and so do `unsupported`,
 `disabled`, `idle` and `checking`.
@@ -51,6 +87,9 @@ is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and 
 - A refused restart (`busy`, `cancelled`, `failed`) is said beside the button for 5 s. The text is
   kept apart from the state, so it survives `ready` → `installing` → `ready`, whichever of the answer
   and the change arrives first.
+- An error says its short message, with the whole of it in the tooltip, and **Retry**. When the shell
+  gives a release page, a **Release page** link opens outside the app; it sits outside the note whose
+  message is cut, so it stays visible and clickable, and the keyboard reaches it.
 - It takes only the width the navigation leaves: a long error is cut, with the whole of it in the
   tooltip. At 900 px and below, which covers the app's smallest width (800 px), it is an icon only,
   its text hidden from the eye but not from a screen reader, and a refused restart is said under it.
@@ -80,15 +119,28 @@ variables.
 ## Problems
 
 `screens/Problems.tsx` with its parts in `screens/problems/`. It asks `GET /api/problems` once, with
-no filter (and `GET /api/sets` for the [set picker](#problem-sets)), and filters in the page, so a
+no filter (and `GET /api/sets` for the [set menu](#problem-sets)), and filters in the page, so a
 keystroke needs no request. `problems/filters.ts` repeats the
 [server's search](catalog.md#search) rules, text included: change them together.
 
 - **Filters** are in the hash, named like the route's parameters
   (`#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`),
   and written with `replace`, so typing adds no history entry and Back from a problem restores them.
-  From the list, the Problems link in the top bar clears them; from a problem, it returns to the list
-  as it was left, filters and scroll position included (`problems/listView.ts`).
+  The Back button and the Problems tab bring the list back as it was left, its scroll position
+  included (`problems/listView.ts`).
+- **The Problems tab** in the top bar leads back to where you were:
+
+  | You are on | It leads to |
+  |---|---|
+  | another screen (Roadmap, Wiki, any added later) | where you last were under Problems: the open problem, or the list with its set, filters and scroll position |
+  | a problem | the list, as it was left |
+  | the list | the list without filters |
+
+  `problems/lastOpened.ts` keeps the open problem's whole address (a `set` included) and its title,
+  for as long as the page lives; from another screen the tab's tooltip says "Back to <title>". A new
+  start begins on the list. A problem opened from the Roadmap or the Wiki is then the one
+  remembered. One that cannot be loaded shows its error and is forgotten: the tab then leads to the
+  list. [A problem](#a-problem) comes back as it was left.
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
   Question tab. The topic filter finds a problem under any of them. Each topic in the table's column
   is [its drawing and its name](#topic-icons) in one element; the column cuts what does not fit, and
@@ -96,34 +148,77 @@ keystroke needs no request. `problems/filters.ts` repeats the
 - **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
   included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
   wrap.
+- **Pick one**, after the filters, opens a problem that passes them and is not solved, at random
+  (`GET /api/pick`). It is off when none is left.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message.
 - **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/problems/<slug>`.
 
+### Hidden topics
+
+With **Hide topics until a problem is solved** on ([Settings](#settings)), nothing on a problem that
+is not solved says what it is about. The server decides for each problem
+([`topics_hidden`](catalog.md#hidden-topics)); the setting itself, read by `blind.ts`, is for what is
+about a whole list. The app never says "blind mode".
+
+- **The list.** A hidden row has no topic, in its tooltip and accessible name either. The topic filter
+  goes, and a `topic` in the address is ignored. A set with sections is one list without their
+  titles, and your own sets lose their reorder controls. One line says "Topics are hidden." with a
+  link to Settings.
+- **The order.** `inSet(list, slugs, hidden)` in `problems/filters.ts` is the one function for it: the
+  set's own order or the pack's and, while topics are hidden, easiest first and then by title. The
+  table, the [arrows](#a-problem), "n of m" and the Next button after Accepted all use it. It does not
+  look at the status, so solving a problem on the way moves none.
+- **A problem.** One pill, "Topic hidden" with **Show**, whether it has one topic or four, and no
+  Related reading; Alt+W does nothing. A [`wiki:` link](#wiki) in the Markdown of the Question reads
+  "[topic hidden]". Show brings all of it back until the problem is left, and does not change the
+  setting. Hints and Solution are as ever.
+- **When a Submit is accepted** (`onSolved` in `workspace/runs.ts`), the page shows the topics at once
+  and the list, if it is open, asks again: a run can end after the user has gone back to it.
+- **When the switch is pressed** (`onBlindChange` in `blind.ts`), the screen behind the settings
+  follows at once: the list, the roadmap's link, and an open problem with its place in the set. Of the
+  problem only `topics_hidden` is read again, so the editor, the tab and a run stay. Hiding also
+  closes the wiki beside it, and hides again what Show had brought back.
+- **The roadmap**, the wiki and Progress are about topics, not about a problem, and hide nothing, but
+  the roadmap's panel loses **Show in Problems**. Progress's recent submissions name no topic.
+
+`screens/HiddenTopics.test.tsx` goes over every place an unsolved problem is drawn.
+
 ## Problem sets
 
-The packs' sets, which are read-only (`pack` names the pack), and your lists (`pack` is null).
+The packs' sets, which are read-only (`pack` names the pack), and your problem sets (`pack` is null).
 `problems/sets.ts` holds the requests: writes go one after the other, and a read waits for the writes
 before it.
 
-- **Picker.** "All problems", the bundled sets, then your lists; the choice is the `set` parameter of
-  the hash. A picked set is read with `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows
-  its problems in its order, with its sections as title rows. The other filters apply inside it
-  (`inSet` in `filters.ts`), and "Clear filters" keeps it.
+- **Menu** (`SetMenu.tsx`). The button shows the picked set's name (or "All problems") and opens a
+  menu in its place: **All problems**, then **Built in**, then **Yours**, each set with its name, a
+  progress bar and "solved of total" from the `counts` of `GET /api/sets`, and **New problem set** at
+  the bottom. A group with no set in it is left out. The choice is the `set` parameter of the hash. A picked set is read with
+  `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows its problems in its order, with its
+  sections as title rows. The other filters apply inside it and "Clear filters" keeps it. Picking a
+  set closes the menu and gives the focus back to its button; New problem set asks for the name in
+  the menu and shows the new set. Enter, Space or Down opens it on the picked set; Up, Down, Home and
+  End move; typing a letter goes to the next name that starts with it; Enter picks and Escape closes.
+  The table's keys are off while it is open. It scrolls by itself when it is higher than the window
+  and fits at 360 px, where the bars go and the counts stay.
+- **Order** (`inSet` in `filters.ts`): the one place the order of a set is worked out, used by the
+  table and by a problem's arrows. It is the set's own order (the pack's order for All problems); a
+  problem no pack has now is skipped and not counted; the other filters and the status never change
+  it.
 - **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set.
-  One of your lists also has Rename and Delete (which asks first), and lists the problems no pack has
-  now, to take out. A bundled set offers no edit controls.
-- **Add to a list** (`ListsPopover.tsx`), from a problem's row and from the problem page's header: a
-  checkbox for each of your lists and "New list…". The list of sets does not say what each holds,
-  so it reads each of yours. It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past
-  either end and a click or scroll elsewhere close it.
-- **Reorder** (your lists only): drag a row, use its up and down buttons, or press Alt+Up and
-  Alt+Down anywhere on it. With other filters on, a move goes past the next problem shown. The move
-  shows at once (`moved` repeats the server's rule), then the set is read again, so a refused one
-  goes back.
-- **New list** is beside the picker, and shows the new list.
+  One of your sets also has Rename and Delete (which asks first), and lists the problems no pack has
+  now, to take out. A built-in set offers no edit controls.
+- **Save to a problem set** (`ListsPopover.tsx`), from a problem's row and from the problem page's
+  header: headed "Save to a problem set", a checkbox for each of your sets (never a built-in one)
+  and **New problem set**. `GET /api/sets` does not say what each holds, so it reads each of yours.
+  It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past either end and a click or
+  scroll elsewhere close it. The row's button is an icon alone, with the tooltip "Save to a problem
+  set"; the header's has the word Save as well.
+- **Reorder** (your sets only): drag a row, use its up and down buttons, or press Alt+Up and Alt+Down
+  anywhere on it. With other filters on, a move goes past the next problem shown. The move shows at
+  once (`moved` repeats the server's rule), then the set is read again, so a refused one goes back.
 
 ## Roadmap
 
@@ -157,14 +252,62 @@ opened, as no event announces a change of progress.
 
 Nothing is locked: every topic can be opened.
 
+## Progress
+
+`#/progress`: `screens/Progress.tsx` with its parts in `screens/progress/`. It reads `GET /api/stats`,
+`GET /api/submissions?limit=10` (and `GET /api/problems` for the titles and `GET /api/roadmaps/{id}`
+to know which roadmap has each topic), each on its own: if one of the stats or the recent
+submissions fails, the other still shows. The server sends every number; the screen only lays them
+out (bars are shares of the numbers given).
+
+- **Solved** (`Progress.tsx`): "42 of 152 problems" with the number large, then Easy, Medium and Hard
+  in their colours, a bar of the share solved, and "18 of 29".
+- **Last 12 weeks** (`WeeksChart.tsx`, `weeks.ts`): SVG drawn in the app, no chart library. A bar
+  for each week: new at the bottom in the accent, reviewed above it in the warning colour with a
+  small gap between the two; the legend names them. The quiet scale has at most three lines from 0
+  in whole numbers and fits the highest week (`weekScale`: 10 gives 0, 5, 10; 40 gives 0, 25, 50).
+  Dates are under every fourth week and "Now" under the last. Each week is a button over its
+  column: pointing at it or focusing it shows "Week of 26 October: 4 new, 2 reviewed" above the bars.
+  Tab stops at the chart once, at this week or the one last looked at, and Left and Right (Home and
+  End) move between weeks. The SVG is hidden from screen readers; a `.mc-sr-only`
+  table under it gives the same 12 weeks as Week, New, Reviewed. `ui/scripts/themes.test.mjs` holds
+  the accent and warning colours apart on the card and from each other in every theme, for red-green
+  colour blindness too.
+- **Topics to work on** (`TopicsTable.tsx`): a table of the ranked topics only, in the server's
+  order (weakest first), with each topic's drawing and name, solved ("5 of 6"), right first time
+  (an accent bar and "2 of 5") and usual time ("31:00", or "–"). Under it, "A topic is ranked once
+  you have solved three of its problems."; with none ranked, that line alone. A topic is an
+  `<a>` to the first roadmap that has it (`#/roadmap?topic=<name>`, or `#/roadmap/<id>?topic=<name>`
+  when that is not the first of all), and a click anywhere on the row goes there too; a topic in no roadmap is plain text. It does not look at the hide-topics setting (#327): it
+  is about topics, not about a problem. At narrow widths the table gives up the usual time column
+  (container below 640 px) and then the right-first-time column (below 440 px) before anything
+  scrolls sideways.
+- **Recent submissions** (`RecentSubmissions.tsx`): the newest ten Runs and Submits, each a link to
+  its problem, with the verdict, the problem's title (its slug when no pack has it now), the solve
+  time when one was kept, and when ("2 hours ago", "Yesterday" for the calendar day before, or the date). If they fail to load,
+  the section says so with Try again and the stats stay.
+- **Before the first solve**: "Nothing solved yet. Your progress will show here." and an **Open the
+  Roadmap** link; if anything was run or submitted, the recent ones are under it still. No streaks,
+  goals or missed days are said.
+
+`npm run dev:mock` opens with a full history (`?progress=full`), and `?progress=empty`,
+`?progress=single` and `?progress=stress` before the `#` give the empty one, one solve, and a week of
+40 with a very long topic name.
+
 ## A problem
 
 `#/problems/<slug>`: `screens/Workspace.tsx` (its layout keeps the name) with its parts in
 `screens/workspace/`. It loads the problem and its draft together
 (`GET /api/problems/{slug}`, `/api/drafts/{slug}`); a failure is an error state with Try again.
 
-- **Layout.** `Split.tsx`: the problem on the left, the code on the right, with a divider to drag or
-  move with the arrows (20 to 80 %, kept in `localStorage`). Below 760 px they stack and the screen
+- **As you left it** (`place.ts`). Coming back to the problem you were on, from any screen, finds
+  the tab that was open with its scroll position, the unfolded hints, the cursor and where the code
+  was scrolled to, and in one column the screen's own scroll; the draft and the last result are kept
+  anyway. It is kept for the last problem opened, in the page only: opening another starts afresh.
+  A cursor past the end of a draft that got shorter is put at its end, and a scroll position waits
+  for what is still loading, until the reader scrolls (`restoreScroll.ts`).
+- **Layout.** The problem on the left, over the wiki when it is open, and the code on the right, over
+  the console, with [a handle on each boundary](#the-panes). Below 760 px they stack and the screen
   scrolls.
 - **The wiki beside it** (`WikiPanel.tsx`): under the problem, in the problem's own column, a
   **Wiki** panel with the page ([the Wiki screen's](#wiki) page view), its own **Open in Wiki** and
@@ -174,16 +317,33 @@ Nothing is locked: every topic can be opened.
   has taken Escape. Opening moves the focus to its heading and closing gives it back; the page and
   its scroll position stay while the problem is open. A `wiki:` link inside it stays in it, at its
   section when it names one; **Open in Wiki** opens `#/wiki/<slug>`, and a modified click on such a
-  link is the browser's, so the full page opens as it does anywhere. Its divider is dragged or moved with Up and Down (4 % a step): 58 % by default, 20 to 82 %, kept in
-  `localStorage` as the split's is. Below 760 px it stays under the problem and above the code, capped
-  at 420 px, and scrolls rather than pushing the code away.
-- **Left** (`LeftPane.tsx`): Question, Hints (one fold each), Solution and
-  [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are kept. The
-  Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing: the main one
-  (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's soft background
-  with the accent's text; the others keep the pill's quiet look. `topics` may be empty.
-  Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its `wiki`),
-  where there are any, and each opens in [the panel](#a-problem).
+  link is the browser's, so the full page opens as it does anywhere. Below 760 px it stays under the
+  problem and above the code, capped at 420 px, and scrolls rather than pushing the code away.
+- **Left** (`LeftPane.tsx`): the **set row** above the tabs, then Question, Hints (one fold each),
+  Solution and [Submissions](#the-submissions-tab). A hidden panel stays mounted, so its folds are
+  kept. The Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing:
+  the main one (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's
+  soft background with the accent's text; the others keep the pill's quiet look. `topics` may be
+  empty. Under the statement, **Related reading** links the problem's [wiki](#wiki) pages (its
+  `wiki`), where there are any, and each opens in [the panel](#a-problem).
+- **Set row** (`LeftPane.tsx`, `workspace/setNavigation.ts`): shown when the address has `set`: the
+  set's name as a link back to its list (to where that list was last left, filters and scroll
+  included, when it was this set; `listView.ts`) on the left, and previous, "n of m" and next on the
+  right. The name is cut with an ellipsis and holds the whole of it in its tooltip; the numbers are
+  never cut. `?set=<id>` picks a set and `?set=` (present and empty) is All problems, whose row says
+  "All problems" and follows the pack's whole list. Without `set` at all there is no row, and the
+  question keeps its space: a problem opened from the Roadmap, from the Wiki page or from a typed
+  address is in no set. A set that does not exist or does not hold this problem shows no row either
+  and no error. The arrows follow [the set's order](#problem-sets), whatever the filters and status
+  say; a problem no pack has now is skipped and not counted. At the first problem previous is off,
+  at the last next is off; an off arrow can still be reached with the keyboard and its name and
+  tooltip say why. An arrow's name and tooltip are "Next: <title> (Alt+N)" and "Previous: <title>
+  (Alt+P)". **Alt+N** and **Alt+P** do the same wherever the focus is, the editor included, caught
+  before the editor as Alt+W is, and do nothing at an end or where there is no row. Each arrow adds a
+  history entry. Moving flushes the draft through `drafts.ts` before the next problem opens, a Run or
+  Submit under way carries on (`runs.ts`) and is shown when the problem is opened again, and the
+  [timer](#the-timer) resets as leaving a problem does. The full Wiki screen's **Back to <title>**
+  keeps the set.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
   problem's `images`. An image online is a link, any other shows its alternative text. A
@@ -191,14 +351,145 @@ Nothing is locked: every topic can be opened.
   any other link does nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
 - **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
-  [Add to list](#problem-sets), the save state, [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
-  [console](#the-console) is under the editor.
+  [Save to a problem set](#problem-sets), the save state, [the timer](#the-timer), Reset (asks
+  first), Format, [Run and Submit](#run-and-submit). The [console](#the-console) is under the editor.
+  While the draft is saved its state is a check mark alone, named "Code saved" for a screen reader
+  and in its tooltip; "Saving…" and "Not saved: …" keep their words. The bar stays on one row at
+  1280 px with the timer running and within two rows at its smallest width: in a narrow code pane
+  (a container query at 740 px) the star loses its word before Save does.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
-  Tab indents; Escape then Tab leaves it. No label names the language. A test holds a keystroke in
-  300 lines under 16 ms.
+  Its [keys](#editor-keys) are VS Code's, and its [completion list](#completion) offers names
+  offline, with no type inference. No label names the language. A test holds a keystroke in
+  300 lines under 16 ms. The **status line** under it has the cursor's line and column, the
+  indentation, and the [code's size](#text-sizes) between − and +; a press on the size goes back to
+  the default. A change of size keeps the line at the top of the view where it is.
 - **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
   (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
   from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
+- **Restored code** (`RestoreBar.tsx`) is the bar over the editor after **Put this code in the
+  editor** in [the Submissions tab](#the-submissions-tab): "Your code from 7 December is back.",
+  with **Undo** and Close, and announced as a status region. The date is the submission's, as
+  `formatRestored` writes dates: long day and month, with the year when it is another one and the
+  time when it is from today. It stays until closed, Undo is pressed, or the problem is left; below
+  760 px it is brought into view. The code goes into the editor at once, with `EditorHandle.replace`,
+  and becomes the draft, saved like anything typed. Restoring is one step in the editor's history,
+  and so is Undo: Undo puts back exactly the code from before the restore, also when something was
+  typed after it, and closes the bar, and Ctrl+Z brings back what Undo took away. Restoring a second
+  submission while the bar is there replaces it, and its Undo goes back to just before the second.
+  No submission, status or timer changes, and a run under way keeps the code it started with.
+
+### The panes
+
+`ResizeHandle.tsx` is the one handle, a 9 px band with a grip, for the three boundaries:
+
+| Boundary | Sizes | Default | `localStorage` |
+|---|---|---|---|
+| The problem and the code | the problem's column | 44 %: at 1280 px the header is on one row | `morecode.workspace.split` |
+| The problem and the wiki | the wiki, when it is open | 58 % | `morecode.workspace.wiki` |
+| The editor and the console | the console, when it is open | 50 % | `morecode.workspace.console` |
+
+It is dragged, or moved with the arrows (2 % a press, 10 % with Shift), Home and End; a double click
+goes back to the default. It is a `separator` that can be focused, and its value is the pane's share in
+percent, with how far it can go now. Dragging selects no text and leaves the focus where it was.
+
+**The smallest sizes are the panes' `min-width` and `min-height` in the stylesheet**, in pixels that
+grow with the [text](#text-sizes), and the handle reads them from there:
+
+| Pane | 100 % text | 150 % text |
+|---|---|---|
+| The code, wide: its header stays within two rows | 380 px | 490 px |
+| The problem, wide: its tabs stay within two rows | 240 px | 305 px |
+| The editor, high, over its status line | 100 px | 100 px |
+| The problem, the wiki and the console, high | 120 px | 180 px |
+
+Where both widths do not fit (under 805 px at 150 %), the code keeps its own. What is saved is the size
+that was picked: a smaller window limits what is shown, and a larger one brings it back.
+
+In one column only the wiki has a handle, as the rest is as high as what is in it.
+`desktop/e2e/resize.mjs` holds all this in Chrome ([desktop.md](desktop.md#the-end-to-end-test)). A
+control added to a pane's bar can need a larger smallest size: that test says so.
+
+### Editor keys
+
+`editorKeys.ts` puts VS Code's Linux keys before CodeMirror's default keymap, for Linux and Windows
+only: a Mac keeps CodeMirror's.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+←/→, with Shift to select | By word, as VS Code finds them: a run of letters, digits and `_`, or of punctuation. A lone mark next to a word is passed over (`(self` is one press) |
+| Ctrl+Backspace, Ctrl+Delete | Delete by word; two or more spaces go on their own |
+| Ctrl+D, Ctrl+Shift+L | Add the next occurrence; take them all |
+| Ctrl+Shift+↑/↓, Ctrl+Alt+↑/↓ | Add a cursor above or below; so do Alt+click and Ctrl+click |
+| Ctrl+L | Select the line, and one more with each press |
+| Ctrl+Shift+K | Delete the line |
+| Alt+↑/↓ | Move the line |
+| Shift+Alt+↑/↓, Ctrl+Shift+Alt+↑/↓ | Copy the line |
+| Ctrl+/, Ctrl+[, Ctrl+] | Comment, outdent, indent |
+| Ctrl+↑/↓ | Scroll by a line |
+| Ctrl+Home/End | Go to the start or the end of the code |
+| Tab, Shift+Tab | Spaces up to the next stop at the cursor, or indent and outdent what is selected. Escape, then Tab, leaves the editor |
+
+The app's own shortcuts come first: Ctrl+Enter and Ctrl+Shift+Enter [run and submit](#run-and-submit)
+and so insert no line, Ctrl+S formats, Alt+W is the [wiki panel's](#a-problem), Alt+N and Alt+P go to
+the next and previous problem of [the set row](#a-problem), and Ctrl with +, − and 0 sets the
+[text size](#text-sizes).
+
+### Completion
+
+`autocomplete.ts` draws a list while a name is typed, after a prelude module's dot, or with
+Ctrl+Space. It is offline and has no type inference: no list opens after the dot of a variable not
+named `self.` (`nums.`), and nothing opens in a string or a comment. What it offers:
+
+- **Names in scope:** variables, parameters, functions and classes, from CodeMirror's Python
+  language support; after `self.` the enclosing class's own methods and the attributes its code
+  assigns to `self`.
+- **Python's keywords and builtins.** The stock snippets are left out: their class template
+  over-indents a method's body with 4-space indentation, so keywords complete as plain words.
+- **The judge's prelude:** the names `PRELUDE` in `harness.py` defines without an import
+  (`Counter`, `deque`, `heappush`, `bisect_left`, `inf`, the `typing` names, the modules), and
+  `ListNode`, `TreeNode` and `Node` where the problem's signature uses them (`Node` for
+  `RandomListNode` and `GraphNode`).
+- **Members after a standard module's dot:** `bisect.`, `collections.`, `functools.`, `heapq.`,
+  `itertools.`, `math.`, `operator.`, `random.`, `re.` and `string.`, offering that module's
+  `__all__` (or its public names when it has none) and nothing else.
+
+`ui/scripts/completions.test.mjs` runs `harness.py`'s prelude on the bundled Python and fails when
+the names, keywords or module members differ from the lists in `autocomplete.ts`.
+
+| Keys | What they do |
+|---|---|
+| Typing a name, or a module's dot | Opens the list. Up/Down (and PageUp/PageDown) move, Enter or Tab accepts, Escape closes it. When the selected name is the word already typed (`pass`), Enter starts a new line and Tab indents |
+| Ctrl+Space | Opens the list without typing (after a name, a prelude module's dot or `self.`) |
+| Ctrl+Enter, Ctrl+Shift+Enter | Still [run and submit](#run-and-submit) with the list open, and accept nothing |
+
+Escape closes the list first, leaving the [wiki panel](#a-problem) and find panel open. With no
+list open, Escape then Tab still leaves the editor, every key in the [editor keys](#editor-keys)
+table does what it did, and Tab indents. The list is a card in the theme's `--mc-*` variables, in
+the code's font and `--ws-code` size, with the selected row on `accentSoft`; `scripts/themes.test.mjs`
+holds every theme's contrast for it.
+
+**Find, replace and go to line** (`find.ts` for what is open and the keys, `FindPanel.tsx` for how it
+looks) share one place, a card in the editor's top right corner, and one is open at a time.
+CodeMirror keeps the place above the code, so the code moves down and no line is under the card.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+F | Find, starting with the selection or the word at the cursor. The first match from the cursor on is selected as it is typed |
+| Ctrl+H (a Mac's Cmd+Alt+F) | Find and replace. Enter replaces the selected match, Ctrl+Alt+Enter all of them, as one step to undo |
+| Enter, Shift+Enter; F3, Shift+F3 | The next match, the one before. F3 works with the card closed too |
+| Alt+C, Alt+R | Match case, regular expression (`$1` in the replacement is then a group). Whole word has a button only: Alt+W is the wiki panel's |
+| Ctrl+G | Go to a line, or `12:5` for a column. The line is shown as it is typed, Enter goes there |
+| Escape | Closes the card, and after Ctrl+G scrolls back. The wiki panel stays open: it takes the next Escape |
+
+Matches are counted up to 999. A match is the theme's warning colour mixed into the card, stronger
+for the selected one, whose code is in the ink's colour (`MATCH_WARNING` and `CURRENT_MATCH_WARNING`
+in `editorTheme.ts`); `ui/scripts/themes.test.mjs` holds every theme to a contrast the code can be
+read with.
+
+**The selection** is the theme's accent mixed into the card (`SELECTION_ACCENT` in `editorTheme.ts`;
+`accentSoft` cannot be told from the card), and `scripts/themes.test.mjs` holds every theme to a
+contrast for it and for the code on it. The current line's tint is drawn over the selection, so it is
+left out while anything is selected. The e2e run reads the painted pixels in both themes.
 
 ### Run and Submit
 
@@ -206,6 +497,13 @@ Nothing is locked: every topic can be opened.
 `POST /api/submissions`, both with the editor's code. The shortcuts are caught on the window before
 the editor sees them, as CodeMirror would add a line. The run is followed with
 `GET /api/runs/{id}/events` ([api.md](api.md#events)).
+
+After an Accepted Submit in a set, the console's result shows "<set> · <solved> of <total> solved"
+and **Next: <title>**, leading to the next problem after this one that is not solved, round to the
+start of the set when there is none after it. With every problem solved it shows the count without a
+button; All problems (`?set=`) is counted the same way, and with no `set` in the address it shows
+nothing. The set is read again after an accepted Submit,
+so the count includes the problem just solved.
 
 `runs.ts` keeps one `RunSession` for each problem for as long as the page lives, so leaving the
 problem neither stops the run nor loses its answer. Its `apply` is the whole state machine: `starting`,
@@ -224,12 +522,20 @@ beside its progress. Pressed before the server has answered with an id, it is se
 
 `Console.tsx` is folded away until a run, with two views:
 
-- **Result:** the verdict, the cases passed, runtime and memory ("< 0.1 MB" for what the judge
-  counts as next to nothing), an accepted Submit's `ref_ratio` ("1.2× the reference"), a syntax or load error, anything printed outside the cases, and a tab
+- **Result:** the verdict and the cases that were correct; a Run's runtime and memory ("< 0.1 MB" for
+  what the judge counts as next to nothing); a syntax or load error, anything printed outside the cases, and a tab
   for each case (the first failing one is open). A case (`CaseView.tsx`) shows its input, output,
   expected value, stdout, stderr and traceback; a wrong answer's message only where the two values
   do not explain it (a custom checker, or no expected value), as the CLI does. **Diff** compares the
   expected value with the output, one element to a line (`diff.ts`).
+  For a Submit judged next to the reference (`finished.comparison`), `Comparison.tsx` adds a card
+  with two rows, CPU time and memory, each with a bar for the solution and one for the reference, the
+  ratio or the difference, and the limit when it was not accepted. Above it, "Works, but too slow"
+  and its siblings say that the logic is right and what it costs too much of; an accepted one that
+  takes over ten times as long gets a tip; one the time limit stopped says how far it got, and never
+  that it works. Those open on their slowest case, marked with a clock, and have **Show a hint**,
+  which opens the first hint on the problem's side. While it runs, the `step` events say "Running
+  the reference…", "Running your solution: 12 of 48 cases done" and "Comparing the two…".
 - **Test cases** (`CasesEditor.tsx`): add, edit and delete the user's cases, one JSON value for each
   parameter. There is no route to change a case, so an edit adds the new one and deletes the old one:
   it moves to the end of the list.
@@ -252,11 +558,15 @@ shows the newest ten, the best even when it is older, and **Show all N**; with n
 how to get a time, and if the route fails the history still shows.
 
 `Submissions.tsx` reads `GET /api/submissions?slug=` each time the tab is shown and when a run ends:
-the newest 100 Runs and Submits, with verdict, cases, runtime, memory and when, under a
-**Submissions** heading. Opening one (`GET /api/submissions/{id}`) shows a read-only line diff from
-its code to the draft as it is now, its error where no case ran, and its failing cases, which can be
-kept. Under the list, two bars compare the fastest accepted Submit with the reference solution on
-this machine (`ref_ratio`).
+the newest 100 Runs and Submits, with verdict, cases, CPU time, memory and when, under a
+**Submissions** heading. Opening one (`GET /api/submissions/{id}`) shows a read-only line diff of
+what putting its code in the editor will do: red (−) is in the editor now and goes, green (+) comes
+back with the submission's code, and the line says "− is in your editor now, + comes back with this
+code." On the same line as **All submissions**, above that comparison, **Put this code in the
+editor** is there for every Run and Submit, accepted or not; it is off while the code is the same as
+the draft, when "It is the same as your draft." stays. The detail also shows its error where no case
+ran, and its failing cases, which can be kept. Under the list, two bars compare the fastest accepted
+Submit with the reference solution on this machine (`ref_ratio`).
 
 ### The draft is never dropped
 
@@ -273,12 +583,16 @@ this machine (`ref_ratio`).
   is always `morecode://app`; a browser on another port does not see it, and has only the request
   sent as the page closed.
 - Reset is `DELETE /api/drafts/{slug}`, through the same queue. In the editor it can be undone.
+- Moving to the next or previous problem sends what is waiting before the next problem opens, so an
+  edit typed just before Alt+N or Alt+P is there on the way back.
+- Restoring an old submission ([A problem](#a-problem)) and its Undo save through the same saver,
+  so they are written, backed up and retried like typing.
 
 ### The timer
 
 `src/solveTimer.ts` is the state machine, apart from React, with the clock injected;
 `shell/SolveTimer.tsx` holds one timer above the routes, so it outlives the problem screen while
-the Wiki holds it, and `workspace/Timer.tsx` draws the header's group and the zero strip. Opening
+another screen holds it, and `workspace/Timer.tsx` draws the header's group and the zero strip. Opening
 a problem starts nothing. The timer counts with the difference between two `performance.now()`
 readings, never by adding up ticks: a throttled hidden window loses no time, and the clock that
 does not run while the machine sleeps counts no sleep. A countdown that reached zero while hidden
@@ -304,12 +618,16 @@ time is sent, so an Accepted Submit says `Solved in 14:02, your first time.`,
 no timer time says the timer was not running, so no time was saved. Any other verdict leaves the
 timer as it was, still running.
 
-Leaving the problem resets the timer, with one exception: the full Wiki screen pauses it, and
-`wiki/WikiTimer.tsx` shows above the page, on the accent's soft background, `Timer paused at 12:34.`
-with **Back to <problem title>**. Back on the same problem the time is still paused and does not
-resume by itself; from the Wiki to anything else resets it. A countdown at zero is kept the same way,
-and still asks what to do when the reader is back. The wiki
-panel that a problem may show is not a screen of its own and never pauses the timer.
+**The timer waits for you.** Leaving a problem for any other screen (the Wiki, the Roadmap, any
+added later) pauses it, and back on the same problem the time is still paused and does not resume by
+itself. The list of problems and another problem reset it, from wherever they are reached. A
+countdown at zero is kept the same way, and still asks what to do when the reader is back. The
+[settings dialog](#settings) and the wiki panel that a problem may show are not screens: the timer
+goes on.
+
+The Wiki screen says that it holds a time: `wiki/WikiTimer.tsx` shows above the page, on the
+accent's soft background, `Timer paused at 12:34.` with **Back to <problem title>**, which leads to
+the problem's address as it was left, its set included, as [the Problems tab](#problems) does.
 
 ## Wiki
 
@@ -318,7 +636,7 @@ left, and the open page or the home on the right; below 760 px the list and a pa
 list then stands for the home), and a page links back to **All pages**. The pages are read only. The
 page itself (`WikiArticle.tsx`, with `useWikiPage` for the request) is [the panel's](#a-problem) too;
 only this screen's wrapper (`WikiPage.tsx`) draws **Back** and the page's topic.
-Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) when a problem was left for the Wiki.
+Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) of the problem that was left.
 
 - **By topic** (`topics.ts`). `GET /api/wiki`, asked once, gives the pages in [the order to read
   them](catalog.md#the-wiki); the screen groups them by the topic each belongs to, the first of its
@@ -399,28 +717,44 @@ panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE
 
 ## Settings
 
-`screens/Settings.tsx` reads `GET /api/settings` and `GET /api/machine` together, so the limits are
-shown against the machine they apply to.
+A modal dialog over the screen you are on (`shell/SettingsDialog.tsx`), with `screens/Settings.tsx`
+in it. The screen stays mounted and dimmed behind it: nothing is loaded again or reset, a run goes
+on, and so does [the timer](#the-timer). Only the [topics switch](#hidden-topics) changes what it
+shows. It reads `GET /api/machine` each time it opens; the theme
+and the text sizes are already in use by then. There is no setting for how many runs go at once or
+how much memory they take: the server picks both ([core.md](core.md#limits)). Changes apply and are
+saved at once, so there is no Save or Cancel.
+
+- **Size.** 760 px wide, at most as high as the window less a margin; at 760 px and below it fills
+  the window. The title and the close button stay in view, and the rest scrolls under them.
+- **Opening.** The top bar's **Settings** button and links (`SettingsLink`, which names a section:
+  the sandbox notice's opens at This machine, the list's "Change in Settings" at Practice) open it without changing the address or the history.
+  `#/settings` still works: it replaces itself with where you last were, or the list, and opens the
+  dialog over it.
+- **Closing.** The close button, Escape, or a press outside it. A press that began inside, such as a
+  drag of the code's slider past the edge, does not close it. The focus goes back to what opened it.
+  The dialog is not a place in the history: the browser's Back and Forward move the screen behind
+  it, and it stays open.
+- **Modal.** It is an HTML `<dialog>` opened with `showModal()`: the focus goes into it, Tab goes
+  round inside it, and nothing behind it can be clicked or read by a screen reader.
+- **Shortcuts.** While it is open the app's shortcuts do nothing: Ctrl+Enter, Ctrl+Shift+Enter,
+  Ctrl+S, Alt+W, `/` and the arrows of the lists. The [text size](#text-sizes) keys go on working,
+  and their note shows over the dialog. A shortcut caught on the window or the document is attached
+  with `listenKeys` (`shell/shortcuts.ts`), which keeps it quiet while a modal dialog is open:
+  **a new one uses it too.**
 
 - **Theme.** The cards are `system` and each folder in `themes/`. A pick applies at once and is saved
   with `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal
   is shown.
-- **Limits.** Workers and the memory budget are sliders whose ends are the machine's: workers from 1
-  to `cores`, the budget from `min_memory_budget_mb` to `max_memory_budget_mb`. A sentence says how
-  many runs at once and how much memory each gets. "Save limits" is off until a value changed, and
-  sends only the values that changed. A refusal from the server (422) is shown inline; nothing is
-  saved. The sliders cannot reach a value the server would refuse, but the server's check is the one
-  that counts (D8).
+- **Text size** (`settings/TextSize.tsx`). The app's text as five buttons, the code as a slider and
+  the status line's − and +, a preview of both, and **Back to the default sizes**. A change applies
+  at once and is saved ([Text sizes](#text-sizes)). The button pressed stays under the pointer
+  while the page around it grows.
+- **Practice** (`settings/Practice.tsx`). One switch, **Hide topics until a problem is solved**
+  ([what it does](#hidden-topics)). Like the theme, it changes at once and goes back, with the reason,
+  if the server does not save it.
 - **This machine.** Cores, memory and whether a cgroup limits either; the scheduler's load; the
   sandbox level and its layers, with `report` under "Full report".
-- **Speed** (`settings/Speed.tsx`). The speed factor and time of `calibration` from `GET
-  /api/machine`, or that the machine was never calibrated, with a warning when it is not `current`
-  and another when `other_work.busy` says it was made on a busy machine. Recalibrate follows `POST
-  /api/machine/calibration` with no body, which measures the machine alone
-  ([api.md](api.md#calibration)), shows each step and how it ended (that each problem is timed on
-  its next run, or, when it joined a calibration of every reference, how many were timed and which
-  were not, or why it was not kept), and reads the machine again: a busy calibration that was kept
-  is then warned of once, in the rows. Leaving the screen stops reading; the calibration goes on.
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
   (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
   running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,
@@ -428,9 +762,35 @@ shown against the machine they apply to.
   `setSettings` and show what the shell answers. With `forcedOff` (`MORECODE_UPDATES=off`) the toggle
   reads off and cannot be changed, and says why. **Check now** calls `check()` and shows its answer,
   or why the check failed, and is off unless the state allows a check. The section subscribes to
-  `onState` and stops when it leaves the screen.
+  `onState` and stops when the dialog closes.
 
 Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
+
+## Text sizes
+
+Two settings that never change each other: `code_size_px`, the text of the editor and of nothing
+else (10 to 28, 13 by default), and `app_text_percent`, all other text, code samples and results
+included (90, 100, 110, 125 or 150). `theme/sizes.ts` has the values; the server refuses any other.
+
+- **Shortcuts** (`shell/TextSize.tsx`). Ctrl/Cmd with +, − or 0, and Ctrl/Cmd with the wheel, which
+  is also what a pinch on a touchpad sends, change **what the pointer is over**: the code over the
+  editor and its status line (`data-zoom="code"`), the app's text anywhere else. With the pointer
+  out of the window the focus decides. The new size shows for a moment over what changed. They are
+  caught on the window, so the browser's own zoom, which would enlarge both, is not reached; the
+  desktop window has none ([desktop.md](desktop.md#the-window)). They work with the
+  [settings dialog](#settings) open.
+- **Saving** (`shell/sizeSaver.ts`). One `PATCH /api/settings` 300 ms after the last change, and at
+  once as the page closes. What the server does not take stays on screen and is sent again with the
+  next change; Settings says why. As with the theme, a copy in `localStorage` spares the next start
+  a jump, and the settings win over it.
+- **The app's text** is the theme's, scaled: `withTextSize` multiplies `ui.text`, `ui.leading`,
+  `ui.control` and `ui.row`, so `useTheme().theme` and the `--mc-*` variables agree (the problem list
+  counts on the height of its rows). Spaces stay, so that more fits. A length written in a stylesheet
+  that has to grow with the text (an icon, a column of a table) is
+  `calc(15px * var(--mc-text-scale))`. The roadmap and the wiki's pictures are laid out in their own
+  pixels and enlarged with `zoom`; a `--mc-ui-text-*` inside them is divided by the scale, as it has
+  grown already.
+- **The code** is `--ws-code`, set on the editor's element by `CodeEditor.tsx`.
 
 ## Themes
 
@@ -464,12 +824,26 @@ TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile
 `docs/api/openapi.json` is generated by the server ([`api.md`](api.md#one-declaration)).
 `src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
 `createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it
-(`sandbox(level)` builds the machine's sandbox for a test, or for `?sandbox=` in the URL). It has one
-bundled set, a Blind 75 of its three problems, and keeps your lists until the page is reloaded. A
-build leaves it out.
+(`src/api/mockReviews.ts` has the review queue and the code that was never run, with its days
+counted from a fixed `TODAY`; `sandbox(level)` builds the machine's sandbox for a test, or for
+`?sandbox=` in the URL). It has one bundled set, a Blind 75 of its three problems, and keeps your
+sets until the page is reloaded. It hides topics by the server's rule, and an accepted Submit solves
+its problem. A build leaves it out.
 
 ## Tests
 
 `npm run test` runs two groups, one after the other (`vite.config.ts`): every test file in parallel,
 then the `*.timing.test.tsx` files, one at a time. A test that holds a time budget measures the wall
 clock, so it goes in such a file: no other test file runs beside it.
+
+A test that holds a time budget follows the judge's rule (`crates/morecode-judge/tests/load/mod.rs`),
+in `src/test/budget.ts`: the strict bound when at least one CPU was idle on average while it was
+measured (`/proc/stat`), and always under `MORECODE_REQUIRE_TIME_BUDGETS`, which CI sets; a looser one,
+still far below what a regression takes, only when none was. It passes if one of three tries is in
+budget. `Problems.timing.test.tsx` has a keystroke at 16 ms when a CPU is free and 40 ms when none is
+(an i5-8300H with two busy processes per CPU took 20 ms, and a keystroke that draws every row takes
+hundreds). The timing group has the same 30 s limit as the others, since a busy machine can take
+longer than Vitest's default 5 s to run one.
+
+`waitFor` and `findBy…` wait up to 20 s (`src/test/setup.ts`), as a busy machine can take seconds to
+draw a screen. A passing test is no slower for it, so give a wait no shorter limit of its own.

@@ -14,6 +14,23 @@ Every place up to the furthest can be reached, as a jump may also be shorter. So
 one jump form one block, and those after two jumps the next. Looking at a whole block before you
 count the jump means that no choice has to be taken back.
 
+## The example in code
+
+```python example
+def fewest_jumps(nums: list[int]) -> int:
+    """The fewest jumps to the last place, which can be reached."""
+    jumps = end = reach = 0  # end: the last place of this block
+    for i in range(len(nums) - 1):
+        reach = max(reach, i + nums[i])
+        if i == end:  # the whole block was looked at
+            jumps += 1
+            end = reach
+    return jumps
+
+
+fewest_jumps([2, 4, 1, 1, 3, 1, 1, 1])  # 3
+```
+
 ## Use it when
 
 - Each place says how far you can go **at most**, and every shorter step is allowed too.

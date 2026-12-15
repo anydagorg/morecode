@@ -29,9 +29,14 @@ one walk through them answers most questions.
 There are many ways to overlap, but only two ways not to: one ends before the other starts, or the
 other way round. So turn it around. They overlap when **each starts before the other ends**:
 
-```python
+```python example
 def overlap(a: list[int], b: list[int]) -> bool:
     return a[0] < b[1] and b[0] < a[1]
+
+
+overlap([1, 4], [4, 7])  # False: one ends as the other starts
+overlap([1, 5], [3, 7])  # True: they share 3 and 4
+overlap([1, 8], [3, 5])  # True: one inside the other
 ```
 
 Is it a clash when one ends at 4 and the next starts at 4? For meetings it is not. In *Merge

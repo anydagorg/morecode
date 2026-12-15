@@ -1,4 +1,4 @@
-import { memo, type ReactElement } from "react";
+import { type CSSProperties, memo, type ReactElement } from "react";
 import "./TopicIcon.css";
 
 /*
@@ -175,6 +175,12 @@ export const TOPIC_ICON_NAMES: readonly string[] = [...DRAWINGS.keys()];
 /** Whether a topic has a drawing; anything else, a user's pack included, gets the open frame. */
 export const hasTopicIcon = (topic: string): boolean => DRAWINGS.has(topic);
 
+/** A drawing in the page grows with the app's text, as the name beside it does. */
+export const grown = (size: number): CSSProperties => ({
+  width: `calc(${size}px * var(--mc-text-scale))`,
+  height: `calc(${size}px * var(--mc-text-scale))`,
+});
+
 /**
  * A topic's drawing, at the size its place asks for, beside the topic's name. It is decoration:
  * the name says it, so it is hidden from a screen reader and never carries a label.
@@ -200,6 +206,8 @@ export const TopicIcon = memo(function TopicIcon({
       y={y}
       width={size}
       height={size}
+      // Inside another SVG it has that one's scale.
+      style={x === undefined ? grown(size) : undefined}
       viewBox="0 0 24 24"
       aria-hidden="true"
       focusable="false"

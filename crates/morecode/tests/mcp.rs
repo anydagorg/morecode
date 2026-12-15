@@ -4,9 +4,11 @@
 //! The server needs the bundled runtime. Without it those tests are skipped with the reason on
 //! stderr; `MORECODE_REQUIRE_SANDBOX` turns the skip into a failure, as in the judge's tests.
 
+mod past;
+
 use std::collections::{BTreeSet, HashMap};
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{TcpListener, TcpStream};
+use std::io::{BufRead, BufReader, Write};
+use std::net::TcpStream;
 use std::path::Path;
 use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
@@ -479,6 +481,61 @@ fn run_history_and_cases_are_one_loop() {
 }
 
 #[test]
+fn an_agent_lists_starts_and_moves_reviews_and_reading_hints_is_no_struggle() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    past::solved(home.path(), &[("two-sum", 3)], "half an idea");
+    let (mut mcp, _) = Mcp::start(&home);
+    let two_sum = json!({"slug": "two-sum"});
+
+    let found = mcp.ok("list_reviews", json!({}));
+    assert_eq!(found["today"][0]["problem"]["slug"], "two-sum", "{found}");
+    assert_eq!(found["coming"], json!([]));
+    assert_eq!(mcp.ok("list_reviews", two_sum.clone())["state"], "due");
+
+    let started = mcp.ok("start_review", two_sum.clone());
+    assert_eq!(
+        (&started["started"], &started["not_run"]),
+        (&json!(true), &json!(1))
+    );
+    assert_eq!(mcp.ok("start_review", two_sum.clone())["started"], false);
+    let listed = mcp.ok("list_submissions", two_sum.clone());
+    assert_eq!(
+        (&listed[0]["id"], &listed[0]["not_run"]),
+        (&json!(1), &json!(true))
+    );
+    let kept = mcp.ok("get_submission", json!({"id": 1, "not_run": true}));
+    assert_eq!(kept["code"], "half an idea");
+    assert_eq!(mcp.ok("get_submission", json!({"id": 1}))["code"], "pass");
+
+    // To coach, an agent reads what the user has not opened.
+    mcp.ok(
+        "get_problem",
+        json!({"slug": "two-sum", "hints": true, "solution": true}),
+    );
+    mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM}),
+    );
+    let after = mcp.ok("list_reviews", two_sum.clone());
+    assert_eq!(
+        (&after["days"], &after["struggles"]),
+        (&json!(7), &json!([]))
+    );
+
+    let set = json!({"slug": "two-sum", "date": "never"});
+    assert_eq!(mcp.ok("set_review", set)["state"], "never");
+    let wrong = json!({"slug": "two-sum", "date": "0d"});
+    assert_eq!(
+        mcp.refused("set_review", wrong)["code"],
+        "invalid_review_date"
+    );
+    mcp.close();
+}
+
+#[test]
 fn submit_solution_takes_a_solve_time_and_get_solve_times_reads_it() {
     if !has_runtime() {
         return;
@@ -547,6 +604,65 @@ fn submit_solution_takes_a_solve_time_and_get_solve_times_reads_it() {
 }
 
 #[test]
+fn stats_are_the_same_numbers_from_the_route_the_command_and_the_tool() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let command = || -> Value {
+        let output = Command::new(env!("CARGO_BIN_EXE_morecode"))
+            .env("MORECODE_HOME", home.path())
+            .env(
+                "MORECODE_PACKS",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+            )
+            .args(["stats", "--json"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let route = || {
+        morecode::client::Client::find(home.path())
+            .unwrap()
+            .get("/api/stats", &[])
+            .unwrap()
+    };
+
+    let empty_tool = mcp.ok("get_stats", json!({}));
+    assert_eq!(empty_tool["solved"], 0);
+    assert_eq!(empty_tool["total"], 18);
+    assert_eq!(empty_tool["weeks"].as_array().unwrap().len(), 12);
+    assert_eq!(empty_tool, route());
+    assert_eq!(empty_tool, command());
+
+    let judged = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 90}),
+    );
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    let tool = mcp.ok("get_stats", json!({}));
+    assert_eq!(tool["solved"], 1);
+    assert_eq!(tool["weeks"].as_array().unwrap().last().unwrap()["new"], 1);
+    let arrays = tool["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|topic| topic["name"] == "Arrays & Hashing")
+        .unwrap();
+    assert_eq!(arrays["usual_time_seconds"], 90.0);
+    assert_eq!(tool, route());
+    assert_eq!(tool, command());
+    mcp.close();
+}
+
+#[test]
 fn drafts_stars_settings_the_machine_and_packs() {
     if !has_runtime() {
         return;
@@ -582,14 +698,16 @@ fn drafts_stars_settings_the_machine_and_packs() {
 
     let settings = mcp.ok("get_settings", json!({}));
     assert_eq!(settings["theme"], "system");
-    let changed = mcp.ok("update_settings", json!({"workers": 1}));
-    assert_eq!(changed["workers"], 1);
+    let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
+    let changed = mcp.ok("update_settings", sizes);
+    assert_eq!(changed["code_size_px"], 18);
+    assert_eq!(changed["app_text_percent"], 125);
     assert_eq!(changed["theme"], "system");
     assert_eq!(
-        mcp.refused("update_settings", json!({"workers": 100000}))["code"],
-        "invalid_workers"
+        mcp.refused("update_settings", json!({"code_size_px": 9}))["code"],
+        "invalid_code_size_px"
     );
-    assert_eq!(mcp.ok("get_machine", json!({}))["workers"], 1);
+    assert!(mcp.ok("get_machine", json!({}))["cores"].as_u64() >= Some(1));
 
     let created = mcp.ok(
         "create_problem",
@@ -632,7 +750,6 @@ fn a_run_is_cancelled_by_its_tool_or_by_giving_up_the_call() {
     }
     let home = Home::new();
     let (mut mcp, _) = Mcp::start(&home);
-    mcp.ok("update_settings", json!({"workers": 1}));
     // The server numbers its jobs; learn where it is.
     let first = mcp.ok("run_code", json!({"slug": "two-sum", "code": TWO_SUM}));
     let next = first["id"].as_u64().unwrap() + 1;
@@ -723,97 +840,6 @@ fn code_is_linted_and_formatted() {
         mcp.refused("format_code", json!({"code": "def f(:"}))["code"],
         "syntax_error"
     );
-    mcp.close();
-}
-
-/// A server that answers each route with what a test gives, for what the real one cannot do yet.
-fn stand_in(answers: fn(&str) -> (&'static str, String)) -> Home {
-    let home = Home::new();
-    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-    let info = ServerInfo {
-        host: "127.0.0.1".parse().unwrap(),
-        port: listener.local_addr().unwrap().port(),
-        pid: std::process::id(),
-        token: "stand-in-token".to_owned(),
-    };
-    let json = serde_json::to_string(&info).unwrap();
-    std::fs::write(home.path().join("server.json"), json).unwrap();
-    thread::spawn(move || {
-        for stream in listener.incoming() {
-            let mut reader = BufReader::new(stream.unwrap());
-            let mut head = String::new();
-            while !head.ends_with("\r\n\r\n") {
-                if reader.read_line(&mut head).unwrap() == 0 {
-                    break;
-                }
-            }
-            let lower = head.to_lowercase();
-            // Closing over bytes not read resets the connection, so a body must say its length.
-            assert!(!lower.contains("transfer-encoding:"), "chunked: {head}");
-            let length = lower
-                .lines()
-                .find_map(|line| line.strip_prefix("content-length:").map(str::to_owned))
-                .map_or(0, |value| value.trim().parse().unwrap());
-            reader.read_exact(&mut vec![0; length]).unwrap();
-            let route = head.split(" HTTP/").next().unwrap();
-            let (kind, answer) = answers(route);
-            let _ = write!(
-                reader.get_mut(),
-                "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
-                 Connection: close\r\n\r\n{answer}",
-                answer.len()
-            );
-        }
-    });
-    home
-}
-
-#[test]
-fn calibrate_reads_the_stream_to_its_end() {
-    let home = stand_in(|route| {
-        match route {
-        "POST /api/machine/calibration" => (
-            "text/event-stream",
-            "event: queued\ndata: {\"event\":\"queued\"}\n\n\
-             :keep-alive\n\n\
-             event: progress\ndata: {\"event\":\"progress\",\"done\":0,\"total\":2,\"slug\":null}\n\n\
-             event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"calibrated\",\
-             \"speed_factor\":1.5,\"timed\":2,\"failed\":[],\"error\":null}\n\n"
-                .to_owned(),
-        ),
-        _ => ("application/json", "{}".to_owned()),
-    }
-    });
-    let (mut mcp, _) = Mcp::start(&home);
-
-    let end = json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 2, "failed": [], "error": null});
-    assert_eq!(mcp.ok("calibrate_machine", json!({})), end);
-    assert_eq!(
-        mcp.ok("calibrate_machine", json!({"all_references": true})),
-        end
-    );
-    mcp.close();
-}
-
-#[test]
-fn a_calibration_on_a_busy_machine_that_was_not_kept_is_machine_busy() {
-    let home = stand_in(|route| match route {
-        "POST /api/machine/calibration" => (
-            "text/event-stream",
-            "event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"busy\",\
-             \"speed_factor\":0.7,\"timed\":0,\"failed\":[],\"other_work\":{\"busy_cpus\":11.5,\
-             \"cpus\":12,\"busy\":true},\"error\":\"not kept\"}\n\n"
-                .to_owned(),
-        ),
-        _ => ("application/json", "{}".to_owned()),
-    });
-    let (mut mcp, _) = Mcp::start(&home);
-
-    let refused = mcp.refused("calibrate_machine", json!({}));
-    assert_eq!(refused["code"], "machine_busy", "{refused}");
-    let end: Value = serde_json::from_str(refused["message"].as_str().unwrap()).unwrap();
-    assert_eq!(end["other_work"]["busy"], true, "{end}");
-    assert_eq!(end["error"], "not kept");
     mcp.close();
 }
 
@@ -949,4 +975,108 @@ fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
     let refused = mcp.refused("get_set", json!({"id": "my-1"}));
     assert_eq!(refused["code"], "unknown_set");
     mcp.close();
+}
+
+#[test]
+fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    let pack = home.path().join("packs/example");
+    copy_dir(&example, &pack);
+    std::fs::create_dir_all(pack.join("sets")).unwrap();
+    std::fs::write(
+        pack.join("sets/fixture.toml"),
+        "title = \"Fixture\"\ndescription = \"\"\n\
+         [[sections]]\ntitle = \"Windows\"\nproblems = [\"longest-substring\", \"two-sum\"]\n\
+         [[sections]]\ntitle = \"Steps\"\nproblems = [\"climbing-stairs\"]\n",
+    )
+    .unwrap();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    // Off: the routes' answers.
+    let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
+    assert_eq!(problem["topics_hidden"], false);
+    assert_eq!(problem["topics"], json!(["Arrays & Hashing"]));
+    assert!(problem["wiki"].is_array());
+    let set = mcp.ok("get_set", json!({"id": "fixture"}));
+    assert_eq!(set["sections"][0]["title"], "Windows");
+    let one = json!({"set": "fixture", "difficulty": ["medium"]});
+    assert_eq!(
+        mcp.ok("pick_problem", one)["topics"],
+        json!(["Sliding Window"])
+    );
+
+    let settings = mcp.ok("update_settings", json!({"blind": true}));
+    assert_eq!(settings["blind"], true);
+
+    let listed = mcp.ok("list_problems", json!({"set": "fixture"}));
+    assert_eq!(
+        slugs(&listed),
+        ["climbing-stairs", "two-sum", "longest-substring"]
+    );
+    let set = mcp.ok("get_set", json!({"id": "fixture"}));
+    assert_eq!(set["sections"].as_array().unwrap().len(), 1);
+    assert_eq!(set["sections"][0]["title"], Value::Null);
+    assert_eq!(slugs(&set["sections"][0]["problems"]), slugs(&listed));
+    let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
+    let picked = mcp.ok("pick_problem", json!({"set": "fixture"}));
+    assert!(slugs(&listed).contains(&picked["slug"].as_str().unwrap()));
+    mcp.ok("create_set", json!({"title": "Mine"}));
+    let added = mcp.ok("add_to_set", json!({"id": "my-1", "slug": "two-sum"}));
+    // A problem that is not solved has a review too, without a date.
+    let review = mcp.ok("list_reviews", json!({"slug": "two-sum"}));
+    assert_eq!(review["state"], "unsolved");
+    let started = mcp.ok("start_review", json!({"slug": "two-sum"}));
+    assert_eq!(started["started"], false);
+    for answer in [&listed, &set, &problem, &picked, &added, &review, &started] {
+        let text = answer.to_string();
+        assert!(text.contains("\"topics_hidden\":true"), "{text}");
+        for word in [
+            "\"topics\"",
+            "\"wiki\"",
+            "Hashing",
+            "Sliding",
+            "Windows",
+            "\"position\":2",
+        ] {
+            assert!(!text.contains(word), "{word} is in {text}");
+        }
+    }
+    assert_eq!(added["sections"][0]["problems"][0]["position"], 0);
+
+    let shown = json!({"slug": "two-sum", "show_topics": true});
+    let problem = mcp.ok("get_problem", shown);
+    assert_eq!(problem["topics"], json!(["Arrays & Hashing"]));
+    assert!(!problem["wiki"].as_array().unwrap().is_empty());
+    let listed = mcp.ok(
+        "list_problems",
+        json!({"show_topics": true, "text": "two-sum"}),
+    );
+    assert_eq!(listed[0]["topics"], json!(["Arrays & Hashing"]));
+    let set = mcp.ok("get_set", json!({"id": "fixture", "show_topics": true}));
+    assert_eq!(set["sections"][0]["title"], "Windows");
+    assert_eq!(
+        set["sections"][0]["problems"][0]["topics"],
+        json!(["Sliding Window"])
+    );
+
+    let solution = json!({"slug": "two-sum", "code": TWO_SUM});
+    let judged = mcp.ok("submit_solution", solution);
+    assert_eq!(judged["finished"]["verdict"], "accepted");
+    let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
+    assert_eq!(problem["topics"], json!(["Arrays & Hashing"]));
+    assert_eq!(
+        mcp.refused("pick_problem", json!({"text": "two-sum"}))["code"],
+        "nothing_to_pick"
+    );
+    // Its review is of a solved problem, so it has its topics.
+    let reviews = mcp.ok("list_reviews", json!({}));
+    assert_eq!(
+        reviews["coming"][0]["problem"]["topics"],
+        json!(["Arrays & Hashing"])
+    );
 }

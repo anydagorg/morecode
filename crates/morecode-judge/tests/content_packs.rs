@@ -1,9 +1,9 @@
 //! Every bundled content pack (each directory of `packs/` but `starter`, which
 //! `scripts/check-starter.py` covers until the judge runs packs) is valid, and each of its
 //! reference solutions passes every one of its cases through the harness and the checkers.
-//! The wiki pages of every bundled pack are checked too: their Python compiles, and the pages of each
-//! topic that is written as an overview and its techniques have visuals, and templates that solve a
-//! bundled problem.
+//! The wiki pages of every bundled pack are checked too: their Python compiles, each has its example as
+//! code that gives the result it shows, and the pages of each topic that is written as an overview and
+//! its techniques have visuals, and templates that solve a bundled problem.
 //!
 //! The references are the pack's own, trusted code, so they run without a sandbox, with the
 //! bundled Python (`scripts/fetch-runtime.sh`). How the cases are built is in
@@ -211,20 +211,30 @@ fn wiki_pages() -> Vec<WikiPage> {
     pages
 }
 
-/// The text of every code block fenced as `python`.
-fn python_blocks(markdown: &str) -> Vec<String> {
+/// A code block fenced as `python`, or as `python example`: a page's example, with its results.
+#[derive(serde::Serialize)]
+struct Block {
+    example: bool,
+    source: String,
+}
+
+fn blocks(markdown: &str) -> Vec<Block> {
     let mut blocks = Vec::new();
-    let mut open: Option<String> = None;
+    let mut open: Option<Block> = None;
     for event in Parser::new(markdown) {
         match event {
-            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info)))
-                if info.split_whitespace().next() == Some("python") =>
-            {
-                open = Some(String::new());
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => {
+                let mut words = info.split_whitespace();
+                if words.next() == Some("python") {
+                    open = Some(Block {
+                        example: words.next() == Some("example"),
+                        source: String::new(),
+                    });
+                }
             }
             Event::Text(text) => {
                 if let Some(block) = &mut open {
-                    block.push_str(&text);
+                    block.source.push_str(&text);
                 }
             }
             Event::End(TagEnd::CodeBlock) => blocks.extend(open.take()),
@@ -232,6 +242,12 @@ fn python_blocks(markdown: &str) -> Vec<String> {
         }
     }
     blocks
+}
+
+/// The text of every block of Python, the examples included.
+fn python_blocks(markdown: &str) -> Vec<String> {
+    let sources = blocks(markdown).into_iter().map(|block| block.source);
+    sources.collect()
 }
 
 /// What `script` prints when the bundled Python runs it with `input` as its standard input.
@@ -294,6 +310,152 @@ fn a_python_block_that_does_not_compile_is_caught() {
     assert_eq!(blocks.len(), 2);
     let errors = compile_errors(&runtime, &blocks);
     assert_eq!(errors, "block 2, line 1: 'return' outside function\n");
+}
+
+/// What is wrong with the examples of `pages`, given as (name, blocks), one line per finding.
+///
+/// The blocks of a page run one after the other, as a reader would paste them. In an example, an
+/// expression at the top level shows what it gives in a comment after it, or in the lines below it
+/// when it is long: a Python value, and then a remark if `: ` stands between them. Only what gives
+/// `None`, as a call that changes a list does, may stay without one.
+fn wrong_examples(runtime: &Runtime, pages: &[(String, Vec<Block>)]) -> Vec<String> {
+    const RUN: &str = r#"
+import ast, json, sys
+
+class ListNode:
+    def __init__(self, val=0, next=None):
+        self.val, self.next = val, next
+
+class TreeNode:
+    def __init__(self, val=0, left=None, right=None):
+        self.val, self.left, self.right = val, left, right
+
+def shown(comment):
+    # The value a comment starts with. Its remark may hold a ': ' too, so the longest value counts.
+    parts = comment.split(': ')
+    for end in range(len(parts), 0, -1):
+        try:
+            return [ast.literal_eval(': '.join(parts[:end]).strip())]
+        except (SyntaxError, ValueError):
+            pass
+    return []
+
+def comment_after(lines, node):
+    after = lines[node.end_lineno - 1].encode()[node.end_col_offset:].decode().strip()
+    if after:
+        return after.lstrip('#').strip()
+    below = []
+    for line in lines[node.end_lineno:]:
+        if not line.startswith('#'):
+            break
+        below.append(line.lstrip('#').strip())
+    return ' '.join(below)
+
+def same(a, b):
+    return a == b and isinstance(a, bool) == isinstance(b, bool)
+
+def problems(blocks):
+    names, results = {'ListNode': ListNode, 'TreeNode': TreeNode}, 0
+    for block in blocks:
+        source, lines = block['source'], block['source'].splitlines()
+        for node in ast.parse(source).body:
+            if not (block['example'] and isinstance(node, ast.Expr)):
+                exec(compile(ast.Module([node], []), 'page', 'exec'), names)
+                continue
+            code = ast.get_source_segment(source, node)
+            value = eval(compile(ast.Expression(node.value), 'page', 'eval'), names)
+            comment = comment_after(lines, node)
+            if not comment and value is None:
+                continue
+            claim = shown(comment)
+            if not claim:
+                yield f'`{code}` gives {value!r}, and shows no value'
+            elif not same(value, claim[0]):
+                yield f'`{code}` gives {value!r}, not {claim[0]!r}'
+            else:
+                results += 1
+    if not results:
+        yield 'no `python example` block shows a result'
+
+for name, blocks in json.load(sys.stdin):
+    try:
+        for problem in problems(blocks):
+            print(f'{name}: {problem}')
+    except Exception as error:
+        print(f'{name}: {type(error).__name__}: {error}')
+"#;
+    let json = serde_json::to_vec(pages).expect("the pages as JSON");
+    python(runtime, RUN, &json)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+#[test]
+fn every_wiki_page_has_an_example_that_gives_what_it_shows() {
+    let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
+    let pages: Vec<(String, Vec<Block>)> = wiki_pages()
+        .into_iter()
+        .map(|page| (format!("{}.md", page.slug), blocks(&page.body)))
+        .collect();
+    assert!(!pages.is_empty(), "no pack has a wiki page");
+    let wrong = wrong_examples(&runtime, &pages);
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The test above can fail: on a page without an example, on one without a result, and on a result
+/// that is missing or not what the code gives.
+#[test]
+fn an_example_that_shows_the_wrong_result_is_caught() {
+    let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
+    let page = |name: &str, markdown: &str| (name.to_owned(), blocks(markdown));
+    let example = |code: &str| {
+        format!("```python\ndef f(x): return x\n```\n\n```python example\n{code}\n```\n")
+    };
+    let right: Vec<_> = [
+        "f(1)  # 1",
+        "f(1)  # 1: a remark: with a colon",
+        "f({1: 2})  # {1: 2}",
+        "f([1,\n   2])  # [1, 2]",
+        "f([1, 2])\n# [1,\n#  2]",
+        "f(TreeNode(3).val)  # 3\n[].append(1)",
+        "f(None)  # None: nothing there",
+        "f('é')  # 'é'",
+    ]
+    .iter()
+    .map(|code| page(code, &example(code)))
+    .collect();
+    let none: [&str; 0] = [];
+    assert_eq!(wrong_examples(&runtime, &right), none);
+
+    let wrong = [
+        page("no code", "Only text."),
+        page("no example", "```python\n1 + 1  # 3\n```\n"),
+        page("no result", &example("x = f(1)")),
+        page("wrong", &example("f(1)  # 2")),
+        page("a bool", &example("f(True)  # 1")),
+        page("not shown", &example("f(0)")),
+        page("only words", &example("f(0)  # nothing")),
+        page("fails", &example("f(1)  # 1\nf()  # 1")),
+    ];
+    let no_result = "no `python example` block shows a result";
+    assert_eq!(
+        wrong_examples(&runtime, &wrong),
+        [
+            format!("no code: {no_result}"),
+            format!("no example: {no_result}"),
+            format!("no result: {no_result}"),
+            "wrong: `f(1)` gives 1, not 2".into(),
+            format!("wrong: {no_result}"),
+            "a bool: `f(True)` gives True, not 1".into(),
+            format!("a bool: {no_result}"),
+            "not shown: `f(0)` gives 0, and shows no value".into(),
+            format!("not shown: {no_result}"),
+            "only words: `f(0)` gives 0, and shows no value".into(),
+            format!("only words: {no_result}"),
+            "fails: TypeError: f() missing 1 required positional argument: 'x'".into(),
+        ]
+    );
 }
 
 /// The anchor GitHub gives a heading: lowercase, punctuation dropped, a hyphen per space.
@@ -494,7 +656,8 @@ print('\\n'.join(name for name in parts if name not in reached))
 }
 
 /// A page's templates are what a reader copies, so what runs here is the page's own text: all of its
-/// `python` blocks, with a file that calls them for one problem after them.
+/// Python blocks, with a file that calls them for one problem after them. Its examples run too, but
+/// what only an example defines needs no file: the test of the examples checks what it gives.
 #[test]
 fn every_template_of_a_written_topic_solves_a_problem_it_is_for() {
     let runtime = Runtime::resolve().expect("the bundled runtime: run scripts/fetch-runtime.sh");
@@ -511,7 +674,11 @@ fn every_template_of_a_written_topic_solves_a_problem_it_is_for() {
     let mut wrong = Vec::new();
 
     for page in written_topics(&pages).into_values().flatten() {
-        let template = python_blocks(&page.body).join("\n\n");
+        let template: String = blocks(&page.body)
+            .into_iter()
+            .filter(|block| !block.example)
+            .map(|block| block.source + "\n\n")
+            .collect();
         if template.is_empty() && page.overview.is_none() {
             wrong.push(format!("{}.md has no template", page.slug));
         }

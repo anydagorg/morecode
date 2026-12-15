@@ -809,11 +809,12 @@ dependencies = [
 
 [[package]]
 name = "morecode"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "assert_cmd",
  "clap",
  "morecode-api",
+ "morecode-core",
  "morecode-judge",
  "proptest",
  "rmcp",
@@ -827,10 +828,11 @@ dependencies = [
 
 [[package]]
 name = "morecode-api"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "base64 0.22.1",
+ "fastrand",
  "futures-util",
  "http-body-util",
  "morecode-core",
@@ -849,11 +851,12 @@ dependencies = [
 
 [[package]]
 name = "morecode-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "morecode-judge",
  "proptest",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",
@@ -862,7 +865,7 @@ dependencies = [
 
 [[package]]
 name = "morecode-judge"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "libc",
  "proptest",

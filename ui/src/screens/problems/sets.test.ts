@@ -13,6 +13,7 @@ const summary = (name: string): Schemas["ProblemSummary"] => ({
   title: name.toUpperCase(),
   difficulty: "easy",
   topics: [],
+  topics_hidden: false,
   status: "todo",
   starred: false,
   best_runtime_ns: null,
@@ -113,7 +114,7 @@ test("inside a set, a search finds only its problems, in its order", () => {
   fc.assert(
     fc.property(input, ({ slugs, chosen, text }) => {
       const all = slugs.map((name) => index(summary(name)));
-      const found = search(inSet(all, chosen), { ...NO_FILTERS, text }).map((p) => p.slug);
+      const found = search(inSet(all, chosen, false), { ...NO_FILTERS, text }).map((p) => p.slug);
       expect(found).toEqual(
         chosen.filter((name) => slugs.includes(name) && (!text || name.includes(text))),
       );

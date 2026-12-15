@@ -37,6 +37,18 @@ powers](wiki:digits-and-powers).
 | `x & (x - 1)` | `x` without its lowest 1 |
 | `x & -x` | only the lowest 1 |
 
+With the two numbers of the drawing:
+
+```python example
+a, b = 0b1100, 0b1010  # 12 and 10
+
+a & b  # 8
+a | b  # 14
+a ^ b  # 6
+a >> 2 & 1  # 1: bit 2 of 12, worth 4
+a & (a - 1)  # 8: without its lowest 1
+```
+
 ## In Python
 
 A whole number has no fixed width here. A negative one acts as if it had ones without end in front:

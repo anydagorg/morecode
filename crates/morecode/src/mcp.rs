@@ -20,6 +20,7 @@ use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
 use crate::client::{self, Client, Judging, path};
+use crate::topics;
 use crate::visuals::page_markdown;
 
 /// The name of every tool the server offers, from the same list it serves.
@@ -78,6 +79,19 @@ async fn call(
     work: impl FnOnce(&Client) -> Result<Value, client::Error> + Send + 'static,
 ) -> CallToolResult {
     reply(blocking(work).await)
+}
+
+/// One route's answer, without the topics of the problems in it that are hidden. A set keeps its own
+/// order, so this is for the user's own ones.
+async fn call_hiding(
+    work: impl FnOnce(&Client) -> Result<Value, client::Error> + Send + 'static,
+) -> CallToolResult {
+    call(move |client| {
+        let mut answer = work(client)?;
+        topics::hide_all(&mut answer);
+        Ok(answer)
+    })
+    .await
 }
 
 /// Queues a Run or a Submit and waits for its verdict. A client that cancels the call cancels the
@@ -171,8 +185,63 @@ struct Filters {
     starred: bool,
     /// Only a set's problems, by its id from `list_sets`.
     set: Option<String>,
-    /// The set's order with `set`, else the pack's own order, when left out.
+    /// The set's order with `set`, else the pack's own order, when left out; the easiest first,
+    /// then by title, while the user hides topics (the setting `blind`).
     sort: Option<Sort>,
+    /// Include the topics of the problems whose topics are hidden. They give the approach away:
+    /// ask only when wanted.
+    #[serde(default)]
+    show_topics: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PickFrom {
+    /// Words of the title, or part of the slug.
+    text: Option<String>,
+    /// Any of these.
+    #[serde(default)]
+    difficulty: Vec<Difficulty>,
+    /// Any of these topics, in any case, as `list_problems` takes them.
+    #[serde(default)]
+    topics: Vec<String>,
+    /// Any of these; a solved problem is never picked.
+    #[serde(default)]
+    status: Vec<Status>,
+    /// Only the starred ones.
+    #[serde(default)]
+    starred: bool,
+    /// Only a set's problems, by its id from `list_sets`.
+    set: Option<String>,
+}
+
+impl PickFrom {
+    /// The filters as the routes take them.
+    fn query(self, client: &Client) -> Result<Vec<(&'static str, String)>, client::Error> {
+        let mut query = Vec::new();
+        query.extend(self.text.map(|it| ("text", it)));
+        query.extend(
+            self.difficulty
+                .into_iter()
+                .map(|it| ("difficulty", word(it))),
+        );
+        let topics = client.topic_names(&self.topics)?;
+        query.extend(topics.into_iter().map(|it| ("topic", it)));
+        query.extend(self.status.into_iter().map(|it| ("status", word(it))));
+        if self.starred {
+            query.push(("starred", "true".to_owned()));
+        }
+        query.extend(self.set.map(|it| ("set", it)));
+        Ok(query)
+    }
+}
+
+/// `query` as the client sends it.
+fn borrowed<'a>(query: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
+    query
+        .iter()
+        .map(|(key, value)| (*key, value.as_str()))
+        .collect()
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -214,6 +283,10 @@ struct Read {
     /// Include the solution article. It spoils the problem: ask only when wanted.
     #[serde(default)]
     solution: bool,
+    /// Include the topics and the wiki pages even when they are hidden (`topics_hidden`). They
+    /// give the approach away: ask only when wanted.
+    #[serde(default)]
+    show_topics: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -266,15 +339,26 @@ struct History {
 struct Submission {
     /// The `id` in `list_submissions`, or `finished.submission` of a run.
     id: i64,
+    /// True for an entry that `list_submissions` marks `not_run`: code that was never run.
+    #[serde(default)]
+    not_run: bool,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Calibrate {
-    /// Time every problem's reference solution now too. Takes minutes on a large catalog; for
-    /// checking a pack.
-    #[serde(default)]
-    all_references: bool,
+struct ReviewFilter {
+    /// Only this problem's review, whether it has a date or not.
+    slug: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReviewDate {
+    /// The problem, such as `two-sum`.
+    slug: String,
+    /// Days from today such as `3d`, a day such as `2027-01-04`, `never`, or `auto` to go back to
+    /// what MoreCode works out.
+    date: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -308,12 +392,16 @@ struct SettingsUpdate {
     /// `system`, or the name of a theme.
     #[serde(skip_serializing_if = "Option::is_none")]
     theme: Option<String>,
-    /// How many runs may go at once: from 1 to the cores `get_machine` reports.
+    /// The size of the text in the code editor, in pixels: from 10 to 28.
     #[serde(skip_serializing_if = "Option::is_none")]
-    workers: Option<u32>,
-    /// The memory all running runs may hold together, in the range `get_machine` reports.
+    code_size_px: Option<u32>,
+    /// The size of all other text in the app, in percent: 90, 100, 110, 125 or 150.
     #[serde(skip_serializing_if = "Option::is_none")]
-    memory_budget_mb: Option<u64>,
+    app_text_percent: Option<u32>,
+    /// Hide a problem's topics until the user has solved it, everywhere: in the app, the command
+    /// line and these tools.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    blind: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -344,6 +432,17 @@ struct Pack {
 struct SetId {
     /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
     id: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ReadSet {
+    /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
+    id: String,
+    /// Include the hidden topics, and the set's own sections, order and positions, which give
+    /// them away: ask only when wanted.
+    #[serde(default)]
+    show_topics: bool,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -393,26 +492,50 @@ impl Server {
     #[tool(
         description = "List, search and filter the practice problems. Each has its slug, title, \
                        difficulty, topics (the main one first), status (todo, attempted, \
-                       solved), star and best runtime. Every filter given must pass.",
+                       solved), star and best runtime. Every filter given must pass. When \
+                       `topics_hidden` is true the user does not want to know the topics before \
+                       solving the problem: they are left out unless `show_topics`, and you must \
+                       not name them.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_problems(&self, Parameters(filters): Parameters<Filters>) -> CallToolResult {
         call(move |client| {
-            let topics = client.topic_names(&filters.topics)?;
-            let difficulty: Vec<String> = filters.difficulty.into_iter().map(word).collect();
-            let status: Vec<String> = filters.status.into_iter().map(word).collect();
-            let sort = filters.sort.map(word);
-            let mut query: Vec<(&str, &str)> = Vec::new();
-            query.extend(filters.text.iter().map(|it| ("text", it.as_str())));
-            query.extend(difficulty.iter().map(|it| ("difficulty", it.as_str())));
-            query.extend(topics.iter().map(|it| ("topic", it.as_str())));
-            query.extend(status.iter().map(|it| ("status", it.as_str())));
-            if filters.starred {
-                query.push(("starred", "true"));
+            let from = PickFrom {
+                text: filters.text,
+                difficulty: filters.difficulty,
+                topics: filters.topics,
+                status: filters.status,
+                starred: filters.starred,
+                set: filters.set,
+            };
+            let mut query = from.query(client)?;
+            query.extend(filters.sort.map(|it| ("sort", word(it))));
+            let mut found = client.get(&path(&["problems"]), &borrowed(&query))?;
+            if !filters.show_topics {
+                found
+                    .as_array_mut()
+                    .into_iter()
+                    .flatten()
+                    .for_each(topics::hide);
             }
-            query.extend(filters.set.iter().map(|it| ("set", it.as_str())));
-            query.extend(sort.iter().map(|it| ("sort", it.as_str())));
-            client.get(&path(&["problems"]), &query)
+            Ok(found)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Pick one problem the user has not solved, at random, from those that pass \
+                       the filters, each as likely as any other. Answers it as `list_problems` \
+                       lists it, without topics that are hidden; `nothing_to_pick` when there is \
+                       none.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn pick_problem(&self, Parameters(from): Parameters<PickFrom>) -> CallToolResult {
+        call(move |client| {
+            let query = from.query(client)?;
+            let mut picked = client.get(&path(&["pick"]), &borrowed(&query))?;
+            topics::hide(&mut picked);
+            Ok(picked)
         })
         .await
     }
@@ -420,7 +543,9 @@ impl Server {
     #[tool(
         description = "Read one problem: statement (Markdown), signature, starter code, \
                        examples, limits and status. Hints and the solution article are left out \
-                       unless asked for. Images are not included, only the alternative text in \
+                       unless asked for, and so are the topics and wiki pages when \
+                       `topics_hidden` is true: the user does not want to know them before \
+                       solving it, so do not name them. Images are not included, only the alternative text in \
                        the Markdown.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -436,6 +561,9 @@ impl Server {
                 if !read.solution {
                     fields.remove("solution");
                 }
+            }
+            if !read.show_topics {
+                topics::hide(&mut problem);
             }
             Ok(problem)
         })
@@ -575,12 +703,18 @@ impl Server {
     #[tool(
         description = "Submit a solution against every case of the problem and wait for the \
                        verdict; this is what marks it solved. It stops at the first case that \
-                       fails. `elapsed_seconds` is the workspace timer's elapsed time, kept only \
+                       fails. The problem's reference solution runs beside it, and a solution \
+                       that passes every case but costs far more is not accepted: its verdict is \
+                       `too_slow`, `too_much_memory` or `too_slow_and_too_much_memory`, so its \
+                       logic is right and it needs a better approach. `elapsed_seconds` is the workspace timer's elapsed time, kept only \
                        when the verdict is accepted. Answers the run's `id`, the failing cases in \
-                       `cases` (`index` from 0; empty when accepted) and the summary in `finished` \
-                       (`verdict`, `passed`, `total`, `runtime_ns`, `submission`, and `ref_ratio`: \
-                       an accepted one's runtime over the reference solution's, 1.2 being 1.2 \
-                       times as long). Long values are cut.",
+                       `cases` (`index` from 0; empty when every case passed) and the summary in \
+                       `finished` (`verdict`, `passed`, `total`, `runtime_ns`: CPU time, \
+                       `submission`, and `comparison` with the reference: `ratio`, its CPU time \
+                       over the reference's, 1.2 being 1.2 times as long; the limits \
+                       `time_factor` and `extra_memory_bytes`; `faster_approach`, true when an \
+                       accepted one could probably be much faster; and `stopped`, true when the \
+                       time limit ended it first). Long values are cut.",
         annotations(destructive_hint = false, open_world_hint = false)
     )]
     async fn submit_solution(
@@ -614,39 +748,96 @@ impl Server {
 
     #[tool(
         description = "List past Runs and Submits, newest first, with their verdicts and, for \
-                       an accepted Submit, `ref_ratio`: its runtime over the reference \
-                       solution's. `get_submission` has the code and cases of one.",
+                       a Submit that passed every case, `ref_ratio`: its CPU time over the \
+                       reference solution's. `get_submission` has the code and cases of one. \
+                       Code that was in the editor and never run is listed among them with \
+                       `not_run: true` and no verdict; its `id` goes with `not_run` to \
+                       `get_submission`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_submissions(
         &self,
         Parameters(History { slug, limit }): Parameters<History>,
     ) -> CallToolResult {
+        call(move |client| client.history(slug.as_deref(), limit)).await
+    }
+
+    #[tool(
+        description = "Read one past Run or Submit: its code, verdict, `ref_ratio` (the CPU \
+                       time of a Submit that passed every case over the reference solution's) and \
+                       cases (`index` from 0). Long values are cut. With `not_run`, code that \
+                       was never run: it has no verdict and no cases.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_submission(
+        &self,
+        Parameters(Submission { id, not_run }): Parameters<Submission>,
+    ) -> CallToolResult {
         call(move |client| {
-            let limit = limit.map(|limit| limit.to_string());
-            let mut query: Vec<(&str, &str)> = Vec::new();
-            query.extend(slug.iter().map(|it| ("slug", it.as_str())));
-            query.extend(limit.iter().map(|it| ("limit", it.as_str())));
-            client.get(&path(&["submissions"]), &query)
+            if not_run {
+                return client.get(&path(&["not-run", &id.to_string()]), &[]);
+            }
+            let found = client.get(&path(&["submissions", &id.to_string()]), &[])?;
+            Ok(shape::submission(found))
         })
         .await
     }
 
     #[tool(
-        description = "Read one past Run or Submit: its code, verdict, `ref_ratio` (an accepted \
-                       Submit's runtime over the reference solution's) and cases (`index` from \
-                       0). Long values are cut.",
+        description = "See when solved problems come back for review: `today`, what to review \
+                       today in order (at most five a day), and `coming`, every other date, \
+                       soonest first. Each has its `problem`, `day`, `days` from today (negative \
+                       when late), `step` (how many days it waits: 3, 7, 21, 60 or 150), \
+                       `solved_at` and `solve_time_seconds` of the last solve, and `struggles`, \
+                       why that one was not clean. With `slug`, one problem's, whose `state` is \
+                       `unsolved`, `coming`, `due`, `finished` or `never`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_submission(
+    async fn list_reviews(
         &self,
-        Parameters(Submission { id }): Parameters<Submission>,
+        Parameters(ReviewFilter { slug }): Parameters<ReviewFilter>,
     ) -> CallToolResult {
-        call(move |client| {
-            let found = client.get(&path(&["submissions", &id.to_string()]), &[])?;
-            Ok(shape::submission(found))
+        call_hiding(move |client| match slug {
+            Some(slug) => client.get(&path(&["reviews", &slug]), &[]),
+            None => client.get(&path(&["reviews"]), &[]),
         })
         .await
+    }
+
+    #[tool(
+        description = "Set the day a solved problem comes back for review, or that it never does. \
+                       A day holds until the next solve, and `never` until it is changed.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn set_review(
+        &self,
+        Parameters(ReviewDate { slug, date }): Parameters<ReviewDate>,
+    ) -> CallToolResult {
+        call_hiding(move |client| {
+            client.put(&path(&["reviews", &slug]), Some(&json!({"date": date})))
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Start the review of a problem that is due: the user's editor goes back to \
+                       the starter code, and code in it that was never run is kept \
+                       (`not_run`, its id for `get_submission`). Once for each review: \
+                       `started` is false, and nothing changes, when the problem is not due or \
+                       its review was started before.",
+        annotations(
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn start_review(&self, Parameters(Slug { slug }): Parameters<Slug>) -> CallToolResult {
+        call_hiding(move |client| client.post(&path(&["reviews", &slug, "start"]), &Value::Null))
+            .await
     }
 
     #[tool(
@@ -718,6 +909,19 @@ impl Server {
     }
 
     #[tool(
+        description = "See the user's progress numbers, good for choosing what to practise next: \
+                       solved of the total and by difficulty, the last 12 weeks of new and \
+                       reviewed solves, and for each main topic its solved of the total, how many \
+                       were right first time, and the usual (median) time in seconds; ranked \
+                       topics (three solved) come first, the weakest first. A problem that left \
+                       its pack counts only in the weeks, and an empty history answers zeros.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_stats(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["stats"]), &[])).await
+    }
+
+    #[tool(
         description = "List the roadmaps: graphs of topics, each after the ones it builds on.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
@@ -774,11 +978,21 @@ impl Server {
 
     #[tool(
         description = "Read one set: its problems in order, in `sections`, each with its \
-                       `position` (from 0), difficulty, status and star, and the counts.",
+                       `position` (from 0), difficulty, status and star, and the counts. While \
+                       the user hides topics (the setting `blind`) it is one section, the \
+                       easiest first, without section titles, topics that are hidden or, in a \
+                       pack's set, positions, unless `show_topics`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_set(&self, Parameters(SetId { id }): Parameters<SetId>) -> CallToolResult {
-        call(move |client| client.get(&path(&["sets", &id]), &[])).await
+    async fn get_set(&self, Parameters(read): Parameters<ReadSet>) -> CallToolResult {
+        call(move |client| {
+            let mut set = topics::read_set(client, &read.id, read.show_topics)?;
+            if !read.show_topics {
+                topics::hide_all(&mut set);
+            }
+            Ok(set)
+        })
+        .await
     }
 
     #[tool(
@@ -806,7 +1020,7 @@ impl Server {
                 .map(|it| ("description".to_owned(), it.into())),
         );
         let id = update.id;
-        call(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
+        call_hiding(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
     }
 
     #[tool(
@@ -834,7 +1048,7 @@ impl Server {
         &self,
         Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
     ) -> CallToolResult {
-        call(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
+        call_hiding(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
     }
 
     #[tool(
@@ -845,7 +1059,7 @@ impl Server {
         &self,
         Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
     ) -> CallToolResult {
-        call(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
+        call_hiding(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
     }
 
     #[tool(
@@ -860,7 +1074,7 @@ impl Server {
         &self,
         Parameters(SetMove { id, slug, position }): Parameters<SetMove>,
     ) -> CallToolResult {
-        call(move |client| {
+        call_hiding(move |client| {
             client.patch(
                 &path(&["sets", &id, "problems", &slug]),
                 &json!({"position": position}),
@@ -870,7 +1084,8 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the settings: theme, workers and memory budget.",
+        description = "Read the settings: the theme, the text sizes and `blind`, whether a problem's \
+                       topics are hidden until it is solved.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {
@@ -878,8 +1093,7 @@ impl Server {
     }
 
     #[tool(
-        description = "Change the settings given and leave the others; answers them all. The \
-                       machine's limits are enforced.",
+        description = "Change the settings given and leave the others; answers them all.",
         annotations(
             destructive_hint = true,
             idempotent_hint = true,
@@ -894,53 +1108,13 @@ impl Server {
     }
 
     #[tool(
-        description = "See the machine: cores, memory, the limits in force, what is running now, \
-                       which sandbox layers protect it, and its speed in `calibration` \
-                       (`speed_factor`, 2 being twice the speed the time limits were designed \
-                       on; `calibrated_at` in milliseconds since the Unix epoch; `current`, \
-                       false when measured on another setup; `other_work.busy`, true when other \
-                       work kept the machine busy meanwhile, so the speed reads slower than the \
-                       machine is and it is measured again at the next start; null before the \
-                       first one).",
+        description = "See the machine: cores, memory, how much runs may take of them (a Submit \
+                       always runs alone), what is running now and which sandbox layers protect \
+                       it.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_machine(&self) -> CallToolResult {
         call(|client| client.get(&path(&["machine"]), &[])).await
-    }
-
-    #[tool(
-        description = "Measure the machine's speed again and wait for it: it runs alone, after \
-                       the runs before it. Each problem's reference solution, which sets its time \
-                       limit, is then timed again on its next run. Only needed when verdicts of \
-                       time limit look wrong. Call it while nothing else keeps the machine busy. \
-                       Two answers concern a busy machine. The error `machine_busy`: this one was \
-                       not kept, and the earlier one, made on an idle machine, stays with its \
-                       reference times. A success with `other_work.busy` true: there was no such \
-                       earlier one, so this one is kept, reads slower than the machine is, and is \
-                       measured again at the next start.",
-        annotations(
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn calibrate_machine(
-        &self,
-        Parameters(Calibrate { all_references }): Parameters<Calibrate>,
-    ) -> CallToolResult {
-        match blocking(move |client| client.calibrate(all_references, |_| {})).await {
-            Ok(mut end) => {
-                if let Some(fields) = end.as_object_mut() {
-                    fields.remove("event");
-                }
-                match end["outcome"].as_str() {
-                    Some("calibrated") => answer(&end),
-                    Some("busy") => refusal("machine_busy", &end),
-                    _ => refusal("not_calibrated", &end),
-                }
-            }
-            Err(error) => reply(Err(error)),
-        }
     }
 
     #[tool(
@@ -980,6 +1154,9 @@ impl Server {
                     names (or, for a design problem, the class with its constructor and the \
                     `design` methods, which each case calls in sequence; for a round trip, the \
                     class with both methods). A run's cases are counted from 0. Lists of problems \
-                    to work through are sets: `list_sets`, `get_set`, and the user's own ones."
+                    to work through are sets: `list_sets`, `get_set`, and the user's own ones. \
+                    Solved problems come back for review: `list_reviews` says which today. \
+                    `pick_problem` picks an unsolved one at random. Never name the topics of a \
+                    problem whose `topics_hidden` is true, unless the user asks."
 )]
 impl rmcp::ServerHandler for Server {}

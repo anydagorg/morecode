@@ -303,21 +303,6 @@ impl Client {
         events(stream, &format!("run {id}"), each)
     }
 
-    /// Calibrates the machine, or joins the calibration already going, calling `each` for every
-    /// event, and returns the `finished` event that ends them. The calibration goes on when the
-    /// caller stops reading.
-    /// With `all_references`, every problem's reference solution is timed too.
-    pub fn calibrate(
-        &self,
-        all_references: bool,
-        each: impl FnMut(&Value),
-    ) -> Result<Value, Error> {
-        let path = path(&["machine", "calibration"]);
-        let body = all_references.then(|| json!({"references": "all"}));
-        let stream = self.send(Method::POST, &path, body.as_ref())?;
-        events(stream, "the calibration", each)
-    }
-
     /// Queues a Run or a Submit of `code` and waits for it to end. `queued` is called with the
     /// server's answer (the run's id, to cancel it with), then `each` with every event.
     pub fn judge(
@@ -354,6 +339,28 @@ impl Client {
             cases,
             finished,
         })
+    }
+
+    /// Past Runs and Submits with the code that was never run among them, newest first: of `slug`,
+    /// or of every problem. At most `limit` in all, 100 when left out, as the routes count. What
+    /// was never run is marked `"not_run": true`, and its `id` is one of `/api/not-run`.
+    pub fn history(&self, slug: Option<&str>, limit: Option<u32>) -> Result<Value, Error> {
+        let limit = limit.unwrap_or(100);
+        let count = limit.to_string();
+        let mut query = vec![("limit", count.as_str())];
+        query.extend(slug.map(|slug| ("slug", slug)));
+        let read = |route: &str| match self.get(&path(&[route]), &query)? {
+            Value::Array(found) => Ok(found),
+            other => Err(Error::Unexpected(format!("no list in {route}: {other}"))),
+        };
+        let mut found = read("submissions")?;
+        for mut one in read("not-run")? {
+            one["not_run"] = true.into();
+            found.push(one);
+        }
+        found.sort_by_key(|one| std::cmp::Reverse(one["created_at"].as_i64()));
+        found.truncate(limit as usize);
+        Ok(found.into())
     }
 
     /// The topics as the packs spell them, for filters typed in any case. One that no problem

@@ -4,9 +4,10 @@
 //! The server needs the bundled runtime. Without it those tests are skipped with the reason on
 //! stderr; `MORECODE_REQUIRE_SANDBOX` turns the skip into a failure, as in the judge's tests.
 
+mod past;
+
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
-use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::{Arc, Mutex};
@@ -90,21 +91,6 @@ impl Home {
             dir: TempDir::new().unwrap(),
             packs: Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/starter-only"),
         }
-    }
-
-    /// A copy of the starter pack in which `slug` has the longest time limit there is, whatever
-    /// its reference takes. For a test of something else: a limit calibrated on a busy machine
-    /// can end a correct run as `Time limit exceeded`.
-    fn with_roomy_time_limits(mut self, slug: &str) -> Self {
-        let packs = self.path().join("bundled");
-        let starter = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/starter");
-        copy_dir(&starter, &packs.join("starter"));
-        let meta = packs.join("starter/problems").join(slug).join("meta.toml");
-        let mut text = std::fs::read_to_string(&meta).unwrap();
-        text.push_str("\n[limits]\ntime_factor = 1e9\n");
-        std::fs::write(meta, text).unwrap();
-        self.packs = packs;
-        self
     }
 
     /// Adds the checkout's NeetCode roadmap, in a user pack with no problems of its own. Before
@@ -387,11 +373,105 @@ fn drafts_are_kept() {
 }
 
 #[test]
+fn reviews_are_listed_started_and_moved() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let solved = [("two-sum", 4), ("longest-substring", 6)];
+    past::solved(home.path(), &solved, "half an idea");
+    assert_eq!(
+        home.ok(&["review"]),
+        "To review today\n  two-sum            Easy    1 day late\nNext\n  \
+         longest-substring  Medium  tomorrow\n"
+    );
+    contains(
+        &home.ok(&["review", "two-sum"]),
+        &[
+            "two-sum is to review: 1 day late",
+            "last solved 4 days ago in 18:40, with a struggle: it took long",
+        ],
+    );
+    contains(
+        &home.ok(&["review", "start", "longest-substring"]),
+        &["nothing changed", "comes back tomorrow"],
+    );
+
+    contains(
+        &home.ok(&["review", "start", "two-sum"]),
+        &["back to its starter code", "morecode history --not-run 1"],
+    );
+    contains(&home.ok(&["draft", "get", "two-sum"]), &["class Solution"]);
+    let again = home.json(&["review", "start", "two-sum"]);
+    assert_eq!(again["started"], false);
+    contains(
+        &home.ok(&["history", "two-sum"]),
+        &["Not run (--not-run 1)", "Accepted"],
+    );
+    let listed = home.json(&["history", "two-sum"]);
+    assert_eq!(listed[0]["not_run"], true, "{listed}");
+    assert_eq!(listed[1]["verdict"], "accepted");
+    assert_eq!(
+        home.json(&["history", "--limit", "1"])
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+
+    // Hints, the solution and older code: each is noted, and the solve then is a struggle.
+    home.ok(&["show", "two-sum"]);
+    home.ok(&["show", "two-sum", "--hints"]);
+    home.ok(&["show", "two-sum", "--solution"]);
+    contains(
+        &home.ok(&["history", "--not-run", "1"]),
+        &["Not run", "half an idea"],
+    );
+    let file = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &file]);
+    // After Accepted it changes nothing.
+    home.ok(&["history", "--id", "1"]);
+    let after = home.json(&["review", "two-sum"]);
+    assert_eq!(
+        after["struggles"],
+        json!(["hint", "solution", "older_code"])
+    );
+    assert_eq!(after["days"], 3);
+
+    contains(
+        &home.ok(&["review", "set", "two-sum", "1d"]),
+        &["two-sum comes back tomorrow (set by hand)"],
+    );
+    contains(
+        &home.ok(&["review", "set", "two-sum", "never"]),
+        &["two-sum never comes back"],
+    );
+    assert_eq!(
+        home.json(&["review", "set", "two-sum", "auto"])["state"],
+        "coming"
+    );
+    contains(&home.ok(&["review"]), &["Nothing to review today\nNext\n"]);
+    contains(
+        &home.refused(&["review", "set", "two-sum", "soon"]),
+        &["`soon` is no date"],
+    );
+    contains(
+        &home.refused(&["review", "set", "merge-intervals", "3d"]),
+        &["not solved yet"],
+    );
+    contains(
+        &home.ok(&["review", "merge-intervals"]),
+        &["not solved yet"],
+    );
+    home.refused(&["history", "--not-run", "9"]);
+}
+
+#[test]
 fn run_submit_history_and_cases_are_one_loop() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new().with_roomy_time_limits("two-sum");
+    let home = Home::new();
     let wrong = home.file("wrong.py", FIRST_TWO);
     let right = home.file("right.py", TWO_SUM);
     contains(&home.ok(&["history"]), &["nothing run yet"]);
@@ -478,12 +558,25 @@ fn run_submit_history_and_cases_are_one_loop() {
 
     let accepted = home.output(&["submit", "two-sum", &right, "--elapsed", "1122"]);
     assert_eq!(accepted.status.code(), Some(0), "{accepted:?}");
-    // The run times the reference if the start-up calibration did not, so it is compared.
     contains(
         &stdout(&accepted),
         &["  Accepted  ", "× the reference · solved in 18:42"],
     );
     contains(&stderr(&accepted), &["✓ case 1"]);
+
+    // It works, but costs far more than the reference: not accepted.
+    let slow = home.file(
+        "slow.py",
+        &TWO_SUM.replacen("):\n", "):\n        sum(range(5_000_000))\n", 1),
+    );
+    contains(
+        &home.exits(2, &["submit", "two-sum", &slow]),
+        &[
+            "  Works, but too slow  ",
+            "Your logic is right",
+            "× the CPU time of the reference solution (limit 50×)",
+        ],
+    );
 
     let judged = home.json(&["submit", "two-sum", &right]);
     assert_eq!(judged["finished"]["verdict"], "accepted");
@@ -504,7 +597,7 @@ fn run_submit_history_and_cases_are_one_loop() {
     contains(
         &history,
         &[
-            "#6  two-sum  run     Accepted",
+            "#7  two-sum  run     Accepted",
             "#1  two-sum  run",
             "just now",
         ],
@@ -521,10 +614,6 @@ fn run_submit_history_and_cases_are_one_loop() {
     contains(&home.refused(&["history", "nope"]), &["nope"]);
 
     contains(&history, &["× ref"]);
-    // The start-up calibration takes every worker, so the runs above waited for it.
-    let machine = home.ok(&["machine"]);
-    contains(&machine, &["  speed ", "× · calibrated "]);
-    assert!(!machine.contains("not current"), "{machine}");
     contains(
         &home.ok(&["progress"]),
         &["1 solved · 0 attempted · 17 not started", "✓  two-sum"],
@@ -547,7 +636,7 @@ fn submit_takes_a_solve_time_and_solve_times_reads_it_oldest_first() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new().with_roomy_time_limits("two-sum");
+    let home = Home::new();
     let right = home.file("right.py", TWO_SUM);
     let wrong = home.file("wrong.py", FIRST_TWO);
     let times = |home: &Home| home.json(&["solve-times", "two-sum"]);
@@ -590,6 +679,56 @@ fn submit_takes_a_solve_time_and_solve_times_reads_it_oldest_first() {
         &home.refused(&["solve-times", "nope"]),
         &["there is no problem `nope`"],
     );
+}
+
+#[test]
+fn stats_say_nothing_solved_yet_and_then_show_the_numbers() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    assert_eq!(home.ok(&["stats"]), "Nothing solved yet.\n");
+    let empty = home.json(&["stats"]);
+    assert_eq!(empty["solved"], 0);
+    assert_eq!(empty["total"], 18);
+    assert_eq!(empty["weeks"].as_array().unwrap().len(), 12);
+    assert!(
+        empty["weeks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|week| week["new"] == 0 && week["reviewed"] == 0)
+    );
+
+    let right = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &right, "--elapsed", "90"]);
+    let shown = home.ok(&["stats"]);
+    contains(
+        &shown,
+        &[
+            "Solved 1 of 18",
+            "Easy 1 of 6",
+            "Last 12 weeks",
+            "this week",
+            "Topics to work on",
+            "Not ranked yet (under three solved):",
+            "Arrays & Hashing",
+        ],
+    );
+    let stats = home.json(&["stats"]);
+    assert_eq!(stats["solved"], 1);
+    assert_eq!(stats["weeks"].as_array().unwrap().last().unwrap()["new"], 1);
+    let arrays = stats["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|topic| topic["name"] == "Arrays & Hashing")
+        .unwrap();
+    assert_eq!(arrays["total"], 3, "under its main topic only");
+    assert_eq!(arrays["solved"], 1);
+    assert_eq!(arrays["right_first_time"], 1);
+    assert_eq!(arrays["usual_time_seconds"], 90.0);
+    assert_eq!(arrays["ranked"], false);
 }
 
 #[test]
@@ -644,19 +783,25 @@ fn settings_and_the_machine() {
 
     contains(
         &home.ok(&["config", "get"]),
-        &["theme", "system", "workers", "memory_budget_mb"],
+        &["theme", "system", "code_size_px", "app_text_percent"],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
-    assert_eq!(home.ok(&["config", "set", "workers", "1"]), "workers = 1\n");
-    assert_eq!(home.json(&["config", "get", "workers"]), 1);
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"
     );
-    // The server holds the limits, and its message says what they are.
+    assert_eq!(
+        home.ok(&["config", "set", "code_size_px", "16"]),
+        "code_size_px = 16\n"
+    );
     contains(
-        &home.refused(&["config", "set", "workers", "100000"]),
-        &["workers must be from 1 to"],
+        &home.refused(&["config", "set", "app_text_percent", "120"]),
+        &["90, 100, 110, 125 or 150"],
+    );
+    // The server picks the run limits itself.
+    contains(
+        &home.refused(&["config", "set", "workers", "2"]),
+        &["workers"],
     );
     contains(
         &home.refused(&["config", "set", "nonsense", "1"]),
@@ -667,7 +812,10 @@ fn settings_and_the_machine() {
         &["there is no setting `nonsense`"],
     );
 
-    contains(&home.ok(&["machine"]), &["cores", "workers 1", "sandbox: "]);
+    contains(
+        &home.ok(&["machine"]),
+        &["cores", "a Submit runs alone", "sandbox: "],
+    );
     assert!(home.json(&["machine"])["cores"].as_u64().unwrap() >= 1);
 }
 
@@ -769,94 +917,6 @@ fn lint_points_at_the_line_and_column_and_fmt_formats() {
     contains(&home.refused(&["fmt", &broken]), &["morecode: "]);
 }
 
-#[test]
-fn calibrate_shows_its_progress_and_its_end() {
-    if !has_runtime() {
-        return;
-    }
-    let home = Home::new();
-
-    // Made while other work kept the machine busy, a calibration is not kept in place of an
-    // earlier one that was not (#107), here the start-up's or the one before it.
-    let refused = |output: &Output| {
-        let shown = stdout(output);
-        let refused = shown.contains("CPUs busy while it measured") && shown.contains("not kept");
-        assert_eq!(output.status.code(), Some(i32::from(refused)), "{output:?}");
-        refused
-    };
-    let output = home.output(&["calibrate", "--all"]);
-    contains(
-        &stderr(&output),
-        &["Ctrl-C stops following it", "  timing ", "/18: "],
-    );
-    let shown = if refused(&output) {
-        ["  busy   speed factor ", "was not kept"]
-    } else {
-        ["  calibrated   speed factor ", "18 problems timed"]
-    };
-    contains(&stdout(&output), &shown);
-
-    let output = home.output(&["calibrate", "--json"]);
-    let end: Value = serde_json::from_str(&stdout(&output)).unwrap();
-    let kept = !refused(&output);
-    let outcome = if kept { "calibrated" } else { "busy" };
-    assert_eq!(end["outcome"], outcome, "{end}");
-    assert!(end["speed_factor"].as_f64().unwrap() > 0.0);
-    assert_eq!(end["timed"], 0, "the machine alone");
-    let output = home.output(&["calibrate"]);
-    if !refused(&output) {
-        let shown = stdout(&output);
-        contains(&shown, &["each problem is timed on its next run"]);
-    }
-}
-
-#[test]
-fn interrupting_calibrate_leaves_the_calibration_going() {
-    if !has_runtime() {
-        return;
-    }
-    let home = Home::new();
-    let mut following = Command::new(env!("CARGO_BIN_EXE_morecode"))
-        .env("MORECODE_HOME", home.path())
-        .env("MORECODE_PACKS", &home.packs)
-        // Long enough to be interrupted; it queues behind the start-up calibration.
-        .args(["calibrate", "--all"])
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        // A group of its own, so that the signal reaches it as a terminal's Ctrl-C would.
-        .process_group(0)
-        .spawn()
-        .unwrap();
-    let mut said = BufReader::new(following.stderr.take().unwrap());
-    let mut line = String::new();
-    while !line.contains("timing ") && !line.contains("measuring ") {
-        line.clear();
-        assert_ne!(said.read_line(&mut line).unwrap(), 0, "no step was shown");
-    }
-    let server = home.server().unwrap();
-
-    let interrupted = Command::new("kill")
-        .args(["-INT", "--", &format!("-{}", following.id())])
-        .status()
-        .unwrap();
-    assert!(interrupted.success());
-    let ended = following.wait().unwrap();
-    assert_eq!(ended.code(), None, "ended by the signal: {ended:?}");
-
-    // Only the calibration that was followed times problems, so this is its end; or it was not
-    // kept in place of the start-up's, as the machine was busy (the start-up's never is refused).
-    let log = home.path().join("server.log");
-    let deadline = Instant::now() + Duration::from_secs(180);
-    while !["morecode: calibrated 18 problems", "was not kept"]
-        .iter()
-        .any(|end| std::fs::read_to_string(&log).unwrap().contains(end))
-    {
-        assert!(Instant::now() < deadline, "it was not finished");
-        thread::sleep(Duration::from_millis(100));
-    }
-    assert_eq!(home.server(), Some(server));
-}
-
 /// A server that answers each route with what a test gives, and remembers what it was sent.
 struct StandIn {
     home: Home,
@@ -909,36 +969,7 @@ fn stand_in(answers: fn(&str) -> String) -> StandIn {
     StandIn { home, requests }
 }
 
-/// An end the real server cannot be made to give on demand, over a stand-in.
-#[test]
-fn a_calibration_that_did_not_calibrate_is_exit_code_1() {
-    let stand = stand_in(|_| {
-        "event: queued\ndata: {\"event\":\"queued\"}\n\n\
-         event: finished\ndata: {\"event\":\"finished\",\"outcome\":\"failed\",\
-         \"speed_factor\":null,\"timed\":0,\"failed\":[],\"error\":\"no benchmark\"}\n\n"
-            .to_owned()
-    });
-    let home = &stand.home;
-
-    let output = home.output(&["calibrate"]);
-    assert_eq!(output.status.code(), Some(1), "{output:?}");
-    assert_eq!(stdout(&output), "  failed\n  no benchmark\n");
-    contains(&stderr(&output), &["waiting to start"]);
-    let end: Value = serde_json::from_str(&home.exits(1, &["calibrate", "--json"])).unwrap();
-    assert_eq!(end["error"], "no benchmark");
-
-    let requests = stand.requests.lock().unwrap();
-    let asked = requests
-        .iter()
-        .find(|request| request.starts_with("POST /api/machine/calibration "))
-        .unwrap();
-    contains(
-        &asked.to_lowercase(),
-        &["authorization: bearer stand-in-token", "content-length: 0"],
-    );
-}
-
-/// The other request with no body: a `PUT`.
+/// A request with no body: a `PUT`.
 #[test]
 fn a_request_with_nothing_to_send_says_its_length_is_0() {
     let stand = stand_in(|_| "{\"slug\":\"two-sum\",\"starred\":true}".to_owned());
@@ -1146,4 +1177,145 @@ fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
 
     home.ok(&["set", "delete", "my-1"]);
     contains(&home.refused(&["set", "show", "my-1"]), &["no set `my-1`"]);
+}
+
+#[test]
+fn hidden_topics_are_left_out_until_solved_or_asked_for() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // Wiki pages about Two Sum, and a set whose sections and order say what is what.
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    let pack = home.path().join("packs/example");
+    copy_dir(&example, &pack);
+    std::fs::create_dir_all(pack.join("sets")).unwrap();
+    std::fs::write(
+        pack.join("sets/fixture.toml"),
+        "title = \"Fixture\"\ndescription = \"\"\n\
+         [[sections]]\ntitle = \"Windows\"\nproblems = [\"longest-substring\", \"two-sum\"]\n\
+         [[sections]]\ntitle = \"Steps\"\nproblems = [\"climbing-stairs\"]\n",
+    )
+    .unwrap();
+    home.ok(&["set", "new", "Mine"]);
+    for slug in ["longest-substring", "two-sum"] {
+        home.ok(&["set", "add", "my-1", slug]);
+    }
+
+    let of_set = ["problems", "--set", "fixture"];
+    assert_eq!(home.ok(&["config", "get", "blind"]), "false\n");
+    assert_eq!(
+        home.ok(&of_set),
+        "  ·  longest-substring  Medium\n  ·  two-sum            Easy\n  ·  climbing-stairs    Easy\n"
+    );
+    assert_eq!(
+        home.ok(&["problems", "--set", "my-1", "--topics"]),
+        "  ·  longest-substring  Medium    Sliding Window\n  \
+         ·  two-sum            Easy      Arrays & Hashing\n"
+    );
+    contains(
+        &home.ok(&["show", "two-sum"]),
+        &["Easy · Arrays & Hashing · ", "Wiki: "],
+    );
+    contains(
+        &home.ok(&["set", "show", "fixture"]),
+        &["\n\n  Windows\n", "\n\n  Steps\n"],
+    );
+
+    for (word, told) in [("true", "true"), ("off", "false"), ("on", "true")] {
+        assert_eq!(
+            home.ok(&["config", "set", "blind", word]),
+            format!("blind = {told}\n")
+        );
+    }
+    home.refused(&["config", "set", "blind", "maybe"]);
+
+    assert_eq!(
+        home.ok(&of_set),
+        "  ·  climbing-stairs    Easy      topic hidden\n  \
+         ·  two-sum            Easy      topic hidden\n  \
+         ·  longest-substring  Medium    topic hidden\n"
+    );
+    let sorted = home.ok(&["problems", "--set", "fixture", "--sort", "title"]);
+    assert!(sorted.starts_with("  ·  climbing-stairs    Easy      topic hidden\n  ·  longest"));
+    assert_eq!(
+        home.ok(&["problems", "--topic", "sliding window"]),
+        "  ·  longest-substring  Medium    topic hidden\n"
+    );
+    assert_eq!(
+        home.ok(&["problems", "--topic", "sliding window", "--topics"]),
+        "  ·  longest-substring  Medium    Sliding Window\n"
+    );
+
+    let shown = home.ok(&["show", "two-sum"]);
+    contains(&shown, &["Easy · topic hidden · not started", "--topics"]);
+    for word in ["Hashing", "Wiki", "hash-map-lookup", "(wiki:"] {
+        assert!(!shown.contains(word), "{word} is in:\n{shown}");
+    }
+    contains(
+        &home.ok(&["show", "two-sum", "--topics"]),
+        &["Easy · Arrays & Hashing · ", "Wiki: hash-map-lookup"],
+    );
+
+    assert_eq!(
+        home.ok(&["set", "show", "fixture"]),
+        "  Fixture  (fixture, example)\n  0/3 solved   Easy 0/2   Medium 0/1\n\n  \
+         ·  climbing-stairs    Easy      topic hidden\n  \
+         ·  two-sum            Easy      topic hidden\n  \
+         ·  longest-substring  Medium    topic hidden\n"
+    );
+    contains(
+        &home.ok(&["set", "show", "fixture", "--topics"]),
+        &["\n\n  Windows\n    1  ·  longest-substring  Medium    Sliding Window\n"],
+    );
+    // The user's own set keeps the numbers `set move` takes.
+    contains(
+        &home.ok(&["set", "show", "my-1"]),
+        &["\n    2  ·  two-sum            Easy      topic hidden\n    1  ·  longest-substring"],
+    );
+
+    // JSON is the route's answer, whole.
+    let set = home.json(&["set", "show", "fixture"]);
+    assert_eq!(set["sections"][0]["title"], "Windows");
+    let problem = home.json(&["show", "two-sum"]);
+    assert_eq!(problem["topics_hidden"], true);
+    assert_eq!(problem["topics"], json!(["Arrays & Hashing"]));
+
+    let file = home.file("sol.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &file]);
+    contains(
+        &home.ok(&of_set),
+        &["  Arrays & Hashing\n", "topic hidden\n"],
+    );
+    contains(
+        &home.ok(&["show", "two-sum"]),
+        &["Arrays & Hashing · solved", "Wiki: hash-map-lookup"],
+    );
+}
+
+#[test]
+fn pick_names_an_unsolved_problem_that_passes_the_filters() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    assert_eq!(
+        home.ok(&["pick", "sum", "--difficulty", "easy"]),
+        "  Two Sum  Easy  two-sum\n"
+    );
+    assert_eq!(
+        home.json(&[
+            "pick",
+            "--topic",
+            "sliding window",
+            "--difficulty",
+            "medium"
+        ])["slug"],
+        "longest-substring"
+    );
+    contains(
+        &home.refused(&["pick", "--status", "solved"]),
+        &["is solved, or none passes"],
+    );
 }

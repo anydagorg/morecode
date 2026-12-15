@@ -2,7 +2,8 @@
 //! describes exactly what is on the wire; the conversions name every field, so a field the judge
 //! gains does not compile until it is added here.
 
-use morecode_judge::pipeline::{CaseReport, Summary, Verdict as Judged};
+use morecode_judge::comparison::Comparison as Compared;
+use morecode_judge::pipeline::{CaseReport, Step as Reached, Summary, Verdict as Judged};
 use serde::Serialize;
 use serde_json::Value as Json;
 use utoipa::ToSchema;
@@ -12,6 +13,12 @@ use utoipa::ToSchema;
 #[serde(rename_all = "snake_case")]
 pub enum Verdict {
     Accepted,
+    /// Every case passed, but it took far more CPU time than the reference solution.
+    TooSlow,
+    /// Every case passed, but it used far more memory than the reference solution.
+    TooMuchMemory,
+    /// Every case passed, but it cost far more of both.
+    TooSlowAndTooMuchMemory,
     WrongAnswer,
     TimeLimit,
     MemoryLimit,
@@ -25,6 +32,9 @@ impl From<Judged> for Verdict {
     fn from(verdict: Judged) -> Self {
         match verdict {
             Judged::Accepted => Self::Accepted,
+            Judged::TooSlow => Self::TooSlow,
+            Judged::TooMuchMemory => Self::TooMuchMemory,
+            Judged::TooSlowAndTooMuchMemory => Self::TooSlowAndTooMuchMemory,
             Judged::WrongAnswer => Self::WrongAnswer,
             Judged::TimeLimit => Self::TimeLimit,
             Judged::MemoryLimit => Self::MemoryLimit,
@@ -62,7 +72,7 @@ pub struct CaseEvent {
     /// Which case it is: `pack:3` or `custom:7`.
     pub name: String,
     pub verdict: Verdict,
-    /// The method call alone.
+    /// The CPU time of the method call alone.
     #[schema(required = true)]
     pub time_ns: Option<u64>,
     /// One value per parameter.
@@ -110,13 +120,68 @@ impl CaseEvent {
     }
 }
 
+/// A correct solution next to the problem's reference solution, run on the same cases beside it.
+#[derive(Debug, Clone, Serialize, ToSchema)]
+pub struct Comparison {
+    /// The reference's `runtime_ns`.
+    pub reference_runtime_ns: u64,
+    /// The reference's `memory_bytes`; `null` where the sandbox cannot measure memory.
+    #[schema(required = true)]
+    pub reference_memory_bytes: Option<u64>,
+    /// The solution's CPU time over the reference's (1.2 is "1.2× the reference").
+    pub ratio: f64,
+    /// The ratio past which a solution is too slow.
+    pub time_factor: f64,
+    /// How much more memory than the reference is too much.
+    pub extra_memory_bytes: u64,
+    pub too_slow: bool,
+    pub too_much_memory: bool,
+    /// Fast enough, but there is probably a faster approach.
+    pub faster_approach: bool,
+    /// The time limit stopped the solution: `ratio` is what it had reached by then, and whether
+    /// it is correct is not known.
+    pub stopped: bool,
+}
+
+/// The ratio worth keeping: that of a solution that finished.
+pub(crate) fn known_ratio(compared: &Compared) -> Option<f64> {
+    (!compared.stopped).then_some(compared.ratio)
+}
+
+impl From<Compared> for Comparison {
+    fn from(compared: Compared) -> Self {
+        let Compared {
+            reference_runtime_ns,
+            reference_memory_bytes,
+            ratio,
+            time_factor,
+            extra_memory_bytes,
+            too_slow,
+            too_much_memory,
+            faster_approach,
+            stopped,
+        } = compared;
+        Self {
+            reference_runtime_ns,
+            reference_memory_bytes,
+            ratio,
+            time_factor,
+            extra_memory_bytes,
+            too_slow,
+            too_much_memory,
+            faster_approach,
+            stopped,
+        }
+    }
+}
+
 /// The end of a run: the last event of its stream.
 #[derive(Debug, Clone, Serialize, ToSchema)]
 pub struct FinishedEvent {
     pub verdict: Verdict,
     pub passed: u32,
     pub total: u32,
-    /// The sum of the cases' call times.
+    /// The CPU time of the cases' calls, summed.
     #[schema(required = true)]
     pub runtime_ns: Option<u64>,
     #[schema(required = true)]
@@ -143,8 +208,11 @@ pub struct FinishedEvent {
     /// Why a run that should be in the history is not.
     #[schema(required = true)]
     pub record_error: Option<String>,
-    /// The runtime over the reference solution's on this machine (1.2 is "1.2× the reference");
-    /// only an accepted Submit has one.
+    /// How the solution compares with the reference; only a Submit that passed every case, or that
+    /// the time limit stopped, has one.
+    #[schema(required = true)]
+    pub comparison: Option<Comparison>,
+    /// `comparison.ratio` of a solution that was not stopped, as the history keeps it.
     #[schema(required = true)]
     pub ref_ratio: Option<f64>,
 }
@@ -156,8 +224,9 @@ impl FinishedEvent {
             passed,
             total,
             runtime_ns,
-            // Only the reference ratio uses it.
-            fastest_runtime_ns: _,
+            comparison,
+            // For the server's log.
+            not_compared: _,
             memory_bytes,
             cpu_time_ns,
             wall_time_ns,
@@ -188,7 +257,8 @@ impl FinishedEvent {
             stderr,
             submission: None,
             record_error: None,
-            ref_ratio: None,
+            ref_ratio: comparison.as_ref().and_then(known_ratio),
+            comparison: comparison.map(Comparison::from),
         }
     }
 
@@ -209,7 +279,30 @@ impl FinishedEvent {
             stderr: String::new(),
             submission: None,
             record_error: None,
+            comparison: None,
             ref_ratio: None,
+        }
+    }
+}
+
+/// What a Submit is doing, in this order; one that fails ends at the step it reached.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RunStep {
+    /// The reference solution runs.
+    Reference,
+    /// The solution runs: its cases follow.
+    Solution,
+    /// Every case passed; the two are timed again, in turns.
+    Comparing,
+}
+
+impl From<Reached> for RunStep {
+    fn from(step: Reached) -> Self {
+        match step {
+            Reached::Reference => Self::Reference,
+            Reached::Solution => Self::Solution,
+            Reached::Comparing => Self::Comparing,
         }
     }
 }
@@ -226,6 +319,10 @@ pub enum RunEvent {
     Started {
         total: usize,
     },
+    /// A Submit goes on to its next step.
+    Step {
+        step: RunStep,
+    },
     Case(CaseEvent),
     Finished(FinishedEvent),
 }
@@ -235,6 +332,7 @@ impl RunEvent {
         match self {
             Self::Queued { .. } => "queued",
             Self::Started { .. } => "started",
+            Self::Step { .. } => "step",
             Self::Case(_) => "case",
             Self::Finished(_) => "finished",
         }

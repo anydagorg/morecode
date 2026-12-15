@@ -18,7 +18,7 @@ use http_body_util::BodyExt;
 use morecode_api::{AppState, Token, router};
 use morecode_core::catalog::PackDirs;
 use morecode_core::resources::Machine;
-use morecode_core::store::DataDir;
+use morecode_core::store::{Clock, DataDir, SystemClock};
 use morecode_judge::Judge;
 use morecode_judge::runtime::Runtime;
 use morecode_judge::sandbox::Sandbox;
@@ -102,6 +102,11 @@ pub fn server_with(prepare: impl FnOnce(&Path)) -> Option<Server> {
     Some(open(data, judge))
 }
 
+/// A fresh server on `machine`, or `None` (the test skipped) without the runtime.
+pub fn server_on(machine: Machine) -> Option<Server> {
+    Some(open_on(machine, TempDir::new().unwrap(), judge()?))
+}
+
 /// Copies the judge's example pack, which has two wiki pages, into `data`'s user packs. Its one
 /// problem is the starter pack's too, so only the pages are added.
 pub fn add_example_pack(data: &Path) {
@@ -129,18 +134,32 @@ pub fn add_fixture_pack(data: &Path, name: &str) {
     );
 }
 
+/// A fresh server whose store goes by `clock`, or `None` (the test skipped) without the runtime.
+pub fn server_by(clock: Arc<dyn Clock>) -> Option<Server> {
+    let machine = Machine::new([0, 1], 8192);
+    Some(open_by(machine, TempDir::new().unwrap(), judge()?, clock))
+}
+
 /// A fresh server, or `None` (the test skipped) without the runtime.
 pub fn server() -> Option<Server> {
     Some(open(TempDir::new().unwrap(), judge()?))
 }
 
 fn open(data: TempDir, judge: Arc<Judge>) -> Server {
+    open_on(Machine::new([0, 1], 8192), data, judge)
+}
+
+fn open_on(machine: Machine, data: TempDir, judge: Arc<Judge>) -> Server {
+    open_by(machine, data, judge, Arc::new(SystemClock))
+}
+
+fn open_by(machine: Machine, data: TempDir, judge: Arc<Judge>, clock: Arc<dyn Clock>) -> Server {
     let dir = DataDir::new(data.path());
     let packs = PackDirs {
         bundled: Some(starter_only()),
         user: dir.packs_dir(),
     };
-    let state = AppState::new(dir, packs, Machine::new([0, 1], 8192), judge).unwrap();
+    let state = AppState::with_clock(dir, packs, machine, judge, clock).unwrap();
     let router = router(state.clone(), Token::fixed(TOKEN));
     Server {
         data,

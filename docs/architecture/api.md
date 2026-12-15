@@ -9,8 +9,8 @@ hands it over.
 - **D1.** The HTTP API is the only way into the core: the UI, the CLI and MCP all use it.
 - **D2, D12.** `morecode serve` serves the same UI to the desktop window and to a browser (port 4400
   in Docker).
-- **D8.** The server refuses a workers or memory setting above what the machine has, whichever client
-  sends it.
+- **D8.** The server works out how many runs may go at once, and in how much memory, from what the
+  machine has. No client can change it.
 
 ## `morecode serve`
 
@@ -59,17 +59,18 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 400 | `invalid_body` (not JSON), `invalid_query` |
 | 401 | `unauthorized` |
 | 403 | `cross_origin` |
-| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_case`, `unknown_set`, `not_in_set`, `unknown_route`, `not_found` |
+| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `not_in_set`, `nothing_to_pick`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished` |
 | 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_workers`, `invalid_memory_budget_mb`, `invalid_theme`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `syntax_error` (format of code that does not parse) |
+| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
 A route that takes a slug answers 404 for a problem no pack has, even if the store still holds a
-draft or progress for it. `GET /api/submissions?slug=` is the exception: it lists the history of a
-problem that has left its pack, and is 404 only for a slug with neither.
+draft or progress for it. `GET /api/submissions?slug=` and `GET /api/not-run?slug=` are the
+exception: they list the history of a
+problem that has left its pack, and are 404 only for a slug with neither.
 
 ## Routes
 
@@ -81,6 +82,13 @@ at `/api/openapi.json`. What is worth saying beyond it:
   problems, in its order unless `sort` says otherwise; `sort=set` without `set` is 400
   `invalid_query`. `topic` finds a problem under any of its `topics`, whose first is the
   [main one](content.md#topics).
+- `topics_hidden`, on a problem of `GET /api/problems`, `GET /api/problems/{slug}` and
+  `GET /api/sets/{id}`, says whether to [hide its topics](catalog.md#hidden-topics). `topics`, `wiki`
+  and a set's sections are sent as ever: the client leaves them out. While the setting `blind` is on,
+  `GET /api/problems` and `GET /api/progress` list the easiest first, then by title, unless `sort`
+  says otherwise (`sort=difficulty` then breaks its ties by title too, not by the pack's order).
+- `GET /api/pick`: one problem that is not solved, at random, as the list gives it. It takes the
+  filters of `GET /api/problems`, without `sort`; 404 `nothing_to_pick` when none passes.
 - `/api/sets`: `GET` lists the sets with their counts, `POST` `{title, description?}` makes one of
   your own (201). `GET`, `PATCH` `{title?, description?}` and `DELETE` (204) on `/api/sets/{id}`;
   `PUT`, `PATCH` `{position}` (from 0) and `DELETE` on `/api/sets/{id}/problems/{slug}` add, move
@@ -108,29 +116,52 @@ at `/api/openapi.json`. What is worth saying beyond it:
   link to another page is `wiki:<slug>` in the Markdown, which the client resolves.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.
-- `PATCH /api/settings`: only the fields given; nothing is written if any is refused.
+- `PATCH /api/settings`: only the fields given; nothing is written if any is refused. `blind`
+  (`true` or `false`) is whether to [hide topics until a problem is solved](catalog.md#hidden-topics).
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
-- `GET /api/machine`: `calibration` is the stored [calibration](#calibration), `null` on a machine
-  never calibrated: `speed_factor` (1 is the machine the limits were designed on, 2 one twice as
-  fast), `calibrated_at` (milliseconds since the Unix epoch), `current`, `false` when it was
-  measured with another runtime, processor or sandbox (the next start redoes it), and `other_work`
-  (`busy_cpus` of `cpus`, the CPUs MoreCode may use or its CPU quota, and `busy` when that was more
-  than about a third of what the calibration's own runs left of them: the next start redoes it too;
-  `null` where the machine cannot say). The route only reads; it never starts a calibration.
+- `GET /api/machine`: what the machine has, `workers` and `memory_budget_mb`
+  ([what runs may take of it](core.md#limits)), the scheduler's `load` and the sandbox.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
+- `GET /api/stats`: the numbers of the [stats](core.md#stats): `solved` and `total` loaded
+  problems, `by_difficulty` (`easy`, `medium`, `hard`, each `{solved, total}`), `weeks` (always 12,
+  oldest first, this one last, each `{start, new, reviewed}` with `start` the local Monday as
+  `YYYY-MM-DD`) and `topics` (ranked first, weakest first, then the unranked by name: `name`,
+  `total`, `solved`, `right_first_time`, `usual_time_seconds` as the median or `null`, `ranked`).
+  A problem that left its pack counts only in the weeks, and an empty history answers zeros.
 - `GET /api/problems/{slug}/solve-times`: how long each accepted Submit of the problem took,
   oldest first: `times` is a list of `{submission, seconds, created_at}` and `best` is the smallest
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
+- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming}`, each in order.
+  `today` has at most five, less those done today, and `coming` goes on where it ends: what is due and
+  waits for another day, then every later date. A review has its `problem` as the list gives it, its
+  `state` (`unsolved`, `coming`, `due`, `finished`, `never`), the `day` and how many `days` from
+  today that is (negative when late), the `step` (3, 7, 21, 60 or 150), `by_hand`, `started_at`, and
+  the last solve that counted: `solved_at`, `solve_time_seconds` and why it was a struggle,
+  `struggles`. Days are the user's calendar days.
+- `GET /api/reviews/{slug}`: the same of one problem, solved or not, whatever its state. After an
+  accepted Submit it says when the problem comes back. `PUT` `{date}` sets that
+  [by hand](core.md#a-date-set-by-hand): `3d`, `2027-01-04`, `never` or `auto`. A problem not solved
+  is 422 `not_solved`; another text, or a day that cannot be, 422 `invalid_review_date`.
+- `POST /api/reviews/{slug}/start`: [starts the review](core.md#starting-one) and empties the editor
+  if the problem is due and it was not started before; `started` says whether this request did. Send
+  it each time a problem is opened. Either way the answer has the `review` and the `draft` to show,
+  and `not_run` is the id of the code it kept, if any.
+- `POST /api/reviews/{slug}/opened` `{what}` (204): the user opened a `hint`, the `solution` or a
+  `submission`. The last needs which one, as `submission` or `not_run` (an id), since only code from
+  before the review makes it a struggle.
+- `GET /api/not-run` and `GET /api/not-run/{id}`: [code that was never
+  run](core.md#code-that-was-never-run), listed and read as submissions are (`slug`, `limit`; newest
+  first, without code in the list).
+- `PUT /api/drafts/{slug}`: `keep_current: true` first keeps the draft it replaces, if that was never
+  run.
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.
-- `POST /api/machine/calibration` takes an optional `{references}` (`on_first_use`, the default,
-  or `all`) and answers with a [stream](#calibration).
 
 ### One declaration
 
@@ -151,8 +182,9 @@ MORECODE_UPDATE_OPENAPI=1 cargo test -p morecode-api --test openapi
 `POST /api/runs` (Run: the examples, then the user's cases) and `POST /api/submissions` (Submit:
 every case of the pack) answer 202 with `{id, total, skipped}`. The run is a
 [scheduler](core.md#the-scheduler) job needing the problem's `memory_mb` (at least the judge's 64 MiB
-floor); more than the whole budget is 422 `run_too_big`. Its time limit is the
-[calibrated](#calibration) one. It is pinned to the scheduler's cores only where a cpuset set them
+floor); more than the whole budget is 422 `run_too_big`. A Submit also runs the
+reference solution and is judged against it ([judge.md](judge.md#comparison-with-the-reference)).
+It is pinned to the scheduler's cores only where a cpuset set them
 aside (`Machine::pins_runs`).
 
 ### Events
@@ -165,8 +197,9 @@ document):
 |---|---|
 | `queued` | `position` (0 is next). Sent while it waits, and may be sent once even for a run that starts at once. |
 | `started` | `total` |
+| `step` | `step`: what a Submit goes on to, `reference` (the reference solution runs), `solution` (its cases follow) or `comparing` (every case passed) |
 | `case` | the judge's [case report](judge.md#events), with `name` (`pack:3`, `custom:7`) |
-| `finished` | the judge's summary, with `submission` (its id in the history, or `null`), `record_error` and `ref_ratio` ([below](#what-is-recorded), or `null`) |
+| `finished` | the judge's summary, with `submission` (its id in the history, or `null`), `record_error`, `comparison` with the reference (`null` for a Run, and for a Submit that failed a case) and `ref_ratio` ([below](#what-is-recorded), or `null`) |
 
 **The stream ends after exactly one `finished`**, whatever happened: a run cancelled while queued
 has verdict `cancelled`, and one MoreCode failed to run has `internal_error`. Reading a stream gives
@@ -181,45 +214,10 @@ may follow one run. The server keeps finished runs' events for the last 64 runs 
 A finished run is written with `progress::record_submission` before `finished` is sent, so a client
 that reads `submission` can use it at once. A **cancelled** run is not recorded, nor is one that
 never reached the judge. Input and expected value are kept whole, so a failing case can be kept.
-An accepted Submit also records `ref_ratio`, its fastest runtime over the reference solution's, which
-its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give. A Submit that
+A Submit that passed every case also records `ref_ratio`, its CPU time over the reference solution's
+(`comparison.ratio`), accepted or not, which its `finished` event, `GET /api/submissions` and `GET /api/submissions/{id}` give. A Submit that
 carried `elapsed_seconds` records it too, as `solve_time_seconds`, but only when the verdict is
 Accepted; a Submit with another verdict, and every Run, drops it.
-
-## Calibration
-
-The [judge measures](judge.md#calibration), [core keeps](core.md#calibration), and
-`src/calibration.rs` says when. A calibration is one scheduler job that reserves the whole memory
-budget, so it takes every worker and runs alone. It measures the machine's speed and saves it,
-which forgets every reference time kept before; a cancelled or failed one saves nothing. It times
-no reference unless asked for `all`, which times that of every problem the catalog lists: minutes
-on a large catalog, during which runs wait, so it is for pack authors and unattended runs. Asking
-while a calibration that does at least as much is queued or running follows it; asking for `all`
-while one of the machine alone is going queues a second one behind it.
-
-A calibration made while other work kept the machine busy ([judge.md](judge.md#on-a-busy-machine))
-is saved only when there is no current calibration made on an idle machine to keep instead; when
-there is, it ends `busy`, saves nothing and forgets no reference time. A busy one that was kept is redone at the next start.
-
-- **At start-up**, when there is no stored calibration, it is from another machine, runtime or
-  sandbox, or it was made on a busy machine (`AppState::calibrate_if_needed`). It is queued before
-  the first request is taken, so a run sent meanwhile waits for it (`queued`, then `started`). It is a job like a run, so it takes a
-  job id, and shows in `/api/machine`'s `load`.
-- **On demand**, `POST /api/machine/calibration`: `text/event-stream` of `CalibrationEvent`, as
-  `queued` (waiting for runs to end), `progress` (`done`, `total`, `slug`, `null` for the
-  benchmark) and one `finished` (`outcome` `calibrated`, `busy` (measured on a busy
-  machine and not kept), `cancelled` or `failed`, `speed_factor` as measured, `timed`, `failed` with
-  each untimed problem's `slug` and `reason`, `other_work` as in `GET /api/machine`, `error`). Without `all` there
-  is one step, `timed` is 0 and `failed` is empty. Each reader gets the
-  state now and then the changes; a slow one skips to the newest. Closing the stream does not stop
-  the calibration.
-
-**A run's limits** are `Calibration::limits(problem, cases)`. A problem with no current reference
-time (its first run since the last calibration, or since it or the machine changed) is timed first,
-inside the run's own job, and the time is kept for the next run. Such a timing may share the machine
-with other runs or other programs. When they kept it busy the time is kept, as a limit that is too
-generous is better than the ceiling, but marked so, and the problem's next run times it again
-([judge.md](judge.md#on-a-busy-machine)). A reference that cannot be timed leaves the 10 s ceiling and no ratio, and is tried again by the next run.
 
 ## The store, and not blocking
 
@@ -228,8 +226,8 @@ one. `AppState::blocking` moves the work to tokio's blocking pool, where `App::s
 idle connection (opening one if none is, keeping at most 4 afterwards). WAL lets them read while one
 writes. A run's thread records its result the same way. The catalog is behind a `RwLock`, written
 only when a problem is created. The judge runs code only inside a scheduler job, on that job's
-thread; asking what this machine is (`Judge::environment`, which starts the bundled Python the first
-time) is the one thing done outside one.
+thread. A Run is submitted to share the machine with others, a Submit to [run
+alone](core.md#slots), so that nothing MoreCode does slows what it measures.
 
 Nothing watches the packs on disk: files edited by hand show on the next read of the problem, but a
 new or renamed problem, or a changed title, appears in the list after a restart.

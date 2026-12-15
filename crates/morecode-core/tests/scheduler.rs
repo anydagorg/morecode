@@ -1,4 +1,4 @@
-//! The run scheduler: admission, FIFO order, core assignment, cancellation and settings changes,
+//! The run scheduler: admission, FIFO order, core assignment, jobs that run alone and cancellation,
 //! with a state-machine property test over the real (threaded) scheduler.
 
 mod deep;
@@ -10,14 +10,12 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use morecode_core::resources::{Limits, LimitsError, LimitsUpdate, Machine, load_limits};
+use morecode_core::resources::{Limits, Machine};
 use morecode_core::scheduler::{
-    CancelReason, Event, Failure, JobHandle, JobId, JobStatus, Listener, Outcome, Scheduler,
-    SubmitError,
+    CancelReason, Event, Failure, JobHandle, JobId, JobStatus, Listener, Outcome, RunContext,
+    Scheduler, SubmitError,
 };
-use morecode_core::store::{DataDir, Store};
 use proptest::prelude::*;
-use tempfile::TempDir;
 
 const LONG: Duration = Duration::from_secs(30);
 
@@ -38,37 +36,54 @@ struct Controlled {
     handle: JobHandle,
     finish: Sender<()>,
     memory_mb: u64,
+    alone: bool,
 }
 
 /// A job that returns when told to or when cancelled.
 fn submit(scheduler: &Scheduler, memory_mb: u64) -> Result<Controlled, SubmitError> {
-    submit_job(scheduler, memory_mb, true)
+    submit_job(scheduler, memory_mb, false, true)
+}
+
+/// [`submit`], for a job that runs alone.
+fn submit_alone(scheduler: &Scheduler, memory_mb: u64) -> Result<Controlled, SubmitError> {
+    submit_job(scheduler, memory_mb, true, true)
 }
 
 /// A job that returns only when told to, cancelled or not: it holds its slots until then.
-fn submit_stubborn(scheduler: &Scheduler, memory_mb: u64) -> Result<Controlled, SubmitError> {
-    submit_job(scheduler, memory_mb, false)
+fn submit_stubborn(
+    scheduler: &Scheduler,
+    memory_mb: u64,
+    alone: bool,
+) -> Result<Controlled, SubmitError> {
+    submit_job(scheduler, memory_mb, alone, false)
 }
 
 fn submit_job(
     scheduler: &Scheduler,
     memory_mb: u64,
+    alone: bool,
     stops_on_cancel: bool,
 ) -> Result<Controlled, SubmitError> {
     let (finish, finished) = mpsc::channel::<()>();
     let on_cancel = finish.clone();
-    let handle = scheduler.submit(memory_mb, move |ctx| {
+    let work = move |ctx: &RunContext| {
         if stops_on_cancel {
             ctx.cancel_token().on_cancel(move || {
                 let _ = on_cancel.send(());
             });
         }
         let _ = finished.recv();
-    })?;
+    };
+    let handle = if alone {
+        scheduler.submit_alone(memory_mb, work)?
+    } else {
+        scheduler.submit(memory_mb, work)?
+    };
     Ok(Controlled {
         handle,
         finish,
         memory_mb,
+        alone,
     })
 }
 
@@ -87,7 +102,7 @@ fn events() -> (Listener, Arc<Mutex<Vec<Event>>>) {
 
 #[test]
 fn jobs_run_on_distinct_cores_up_to_the_worker_count() {
-    let scheduler = Scheduler::new(machine(), limits(3, 3 * 1024)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(3, 3 * 1024));
     let jobs: Vec<_> = (0..5).map(|_| submit(&scheduler, 512).unwrap()).collect();
 
     let cores: Vec<_> = jobs[..3]
@@ -111,7 +126,7 @@ fn jobs_run_on_distinct_cores_up_to_the_worker_count() {
 
 #[test]
 fn a_job_needing_more_memory_takes_several_slots() {
-    let scheduler = Scheduler::new(machine(), limits(4, 2048)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(4, 2048));
     let big = submit(&scheduler, 1000).unwrap();
     match big.handle.status() {
         JobStatus::Running {
@@ -140,36 +155,65 @@ fn a_job_needing_more_memory_takes_several_slots() {
 }
 
 #[test]
-fn a_job_bigger_than_the_budget_is_refused_at_submit() {
-    let scheduler = Scheduler::new(machine(), limits(2, 1024)).unwrap();
-    let error = scheduler.submit(1025, |_| {}).unwrap_err();
+fn a_job_bigger_than_the_machine_can_run_is_refused_at_submit() {
+    let scheduler = Scheduler::new(machine(), limits(2, 1024));
+    let max_mb = machine().max_memory_mb();
+    let error = scheduler.submit(max_mb + 1, |_| {}).unwrap_err();
     assert_eq!(
         error,
         SubmitError::TooBig {
-            memory_mb: 1025,
-            budget_mb: 1024
+            memory_mb: max_mb + 1,
+            max_mb
         }
     );
     assert!(scheduler.snapshot().queued.is_empty());
 }
 
 #[test]
-fn limits_beyond_the_machine_are_refused() {
-    assert!(matches!(
-        Scheduler::new(machine(), limits(9, 1024)),
-        Err(LimitsError::Workers { value: 9, .. })
-    ));
-    let scheduler = Scheduler::new(machine(), limits(2, 1024)).unwrap();
-    assert!(matches!(
-        scheduler.set_limits(limits(2, 1 << 30)),
-        Err(LimitsError::MemoryBudget { .. })
-    ));
-    assert_eq!(scheduler.limits(), limits(2, 1024));
+fn a_job_bigger_than_the_budget_runs_alone() {
+    let scheduler = Scheduler::new(machine(), limits(2, 1024));
+    let small = submit(&scheduler, 100).unwrap();
+    let big = submit(&scheduler, 3000).unwrap();
+    let after = submit(&scheduler, 100).unwrap();
+    assert_eq!(big.handle.status(), JobStatus::Queued { position: 0 });
+    finish(&small);
+    assert_eq!(
+        big.handle.status(),
+        JobStatus::Running {
+            cores: vec![0, 1],
+            reserved_mb: 3000,
+            cancelling: false
+        }
+    );
+    assert_eq!(after.handle.status(), JobStatus::Queued { position: 0 });
+    finish(&big);
+    assert_eq!(after.handle.cores(), Some(vec![0]));
+    finish(&after);
+}
+
+#[test]
+fn a_job_submitted_alone_has_nothing_beside_it() {
+    let scheduler = Scheduler::new(machine(), limits(4, 4096));
+    let first = submit(&scheduler, 100).unwrap();
+    let alone = submit_alone(&scheduler, 100).unwrap();
+    let after = [
+        submit(&scheduler, 100).unwrap(),
+        submit(&scheduler, 100).unwrap(),
+    ];
+    assert_eq!(alone.handle.status(), JobStatus::Queued { position: 0 });
+    finish(&first);
+    assert!(alone.handle.cores().is_some());
+    assert_eq!(scheduler.snapshot().running.len(), 1);
+    finish(&alone);
+    assert_eq!(scheduler.snapshot().running.len(), 2);
+    for job in &after {
+        finish(job);
+    }
 }
 
 #[test]
 fn cancelling_a_queued_job_removes_it_and_lets_the_next_start() {
-    let scheduler = Scheduler::new(machine(), limits(2, 1024)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(2, 1024));
     let small = submit(&scheduler, 100).unwrap();
     let big = submit(&scheduler, 1024).unwrap();
     let after = submit(&scheduler, 100).unwrap();
@@ -195,7 +239,7 @@ fn cancelling_a_queued_job_removes_it_and_lets_the_next_start() {
 
 #[test]
 fn cancelling_a_running_job_signals_it_and_frees_its_slots_when_it_returns() {
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(1, 1024));
     let (stop_tx, stop_rx) = mpsc::channel::<()>();
     let (seen_tx, seen_rx) = mpsc::channel::<bool>();
     let running = scheduler
@@ -231,45 +275,8 @@ fn cancelling_a_running_job_signals_it_and_frees_its_slots_when_it_returns() {
 }
 
 #[test]
-fn new_limits_apply_to_jobs_that_start_afterwards() {
-    let scheduler = Scheduler::new(machine(), limits(4, 4096)).unwrap();
-    let running: Vec<_> = (0..4).map(|_| submit(&scheduler, 512).unwrap()).collect();
-    let next = submit(&scheduler, 512).unwrap();
-    let huge = submit(&scheduler, 3000).unwrap();
-
-    scheduler.set_limits(limits(2, 2048)).unwrap();
-    assert_eq!(
-        huge.handle.outcome(),
-        Some(Outcome::Cancelled(CancelReason::TooBig {
-            memory_mb: 3000,
-            budget_mb: 2048
-        }))
-    );
-    // The four running jobs keep their slots, above the new limit of 2.
-    let snapshot = scheduler.snapshot();
-    assert_eq!(snapshot.used_workers, 4);
-    assert!(snapshot.running.iter().all(|r| r.limits == limits(4, 4096)));
-
-    finish(&running[0]);
-    finish(&running[1]);
-    assert!(matches!(next.handle.status(), JobStatus::Queued { .. }));
-    finish(&running[2]);
-    // One old job holds 1 slot and 1024 MB; `next` needs 1 slot and 1024 MB under the new limits.
-    assert_eq!(
-        next.handle.status(),
-        JobStatus::Running {
-            cores: vec![0],
-            reserved_mb: 1024,
-            cancelling: false
-        }
-    );
-    finish(&running[3]);
-    finish(&next);
-}
-
-#[test]
 fn a_panicking_job_fails_and_frees_its_slots() {
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(1, 1024));
     let panicking = scheduler
         .submit(100, |_| panic!("the job panicked on purpose"))
         .unwrap();
@@ -284,7 +291,7 @@ fn a_panicking_job_fails_and_frees_its_slots() {
 
 #[test]
 fn shutdown_cancels_everything_and_refuses_new_jobs() {
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(1, 1024));
     let running = submit(&scheduler, 100).unwrap();
     let waiting = submit(&scheduler, 100).unwrap();
     scheduler.shutdown();
@@ -305,7 +312,7 @@ fn shutdown_cancels_everything_and_refuses_new_jobs() {
 #[test]
 fn the_listener_hears_every_change_in_order() {
     let (listener, log) = events();
-    let scheduler = Scheduler::with_listener(machine(), limits(1, 1024), listener).unwrap();
+    let scheduler = Scheduler::with_listener(machine(), limits(1, 1024), listener);
     let a = submit(&scheduler, 100).unwrap();
     let b = submit(&scheduler, 100).unwrap();
     let c = submit(&scheduler, 100).unwrap();
@@ -347,7 +354,7 @@ fn the_listener_hears_every_change_in_order() {
 
 #[test]
 fn a_cancelled_job_that_panics_still_fails() {
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(1, 1024));
     let job = scheduler
         .submit(100, |ctx| {
             ctx.cancel_token().wait_timeout(LONG);
@@ -362,26 +369,6 @@ fn a_cancelled_job_that_panics_still_fails() {
 }
 
 #[test]
-fn raising_the_limits_starts_a_queued_job() {
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
-    let running = submit(&scheduler, 100).unwrap();
-    let waiting = submit(&scheduler, 100).unwrap();
-    assert_eq!(waiting.handle.status(), JobStatus::Queued { position: 0 });
-
-    scheduler.set_limits(limits(2, 2048)).unwrap();
-    assert_eq!(
-        waiting.handle.status(),
-        JobStatus::Running {
-            cores: vec![1],
-            reserved_mb: 1024,
-            cancelling: false
-        }
-    );
-    finish(&running);
-    finish(&waiting);
-}
-
-#[test]
 fn a_panicking_listener_wedges_nothing() {
     for panic_on in ["Queued", "Started", "Ended"] {
         let listener: Listener = Arc::new(move |event: &Event| {
@@ -392,7 +379,7 @@ fn a_panicking_listener_wedges_nothing() {
             };
             assert_ne!(name, panic_on, "the listener panicked on purpose");
         });
-        let scheduler = Scheduler::with_listener(machine(), limits(1, 1024), listener).unwrap();
+        let scheduler = Scheduler::with_listener(machine(), limits(1, 1024), listener);
         let first = submit(&scheduler, 100).expect("submit returns");
         let second = submit(&scheduler, 100).expect("submit returns");
         assert_eq!(finish(&first), Outcome::Finished, "listener on {panic_on}");
@@ -409,7 +396,7 @@ fn a_panicking_listener_wedges_nothing() {
 
 #[test]
 fn cancel_callbacks_are_dropped_when_the_job_ends() {
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(1, 1024));
     let (result_tx, result_rx) = mpsc::channel::<&str>();
     let handle = scheduler
         .submit(100, move |ctx| {
@@ -433,7 +420,7 @@ fn cancel_callbacks_are_dropped_when_the_job_ends() {
 
 #[test]
 fn a_job_ends_only_after_its_cancel_callbacks_return() {
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(1, 1024));
     let callback_done = Arc::new(AtomicBool::new(false));
     let (registered_tx, registered_rx) = mpsc::channel::<()>();
     let done = callback_done.clone();
@@ -465,8 +452,8 @@ fn a_job_ends_only_after_its_cancel_callbacks_return() {
 
 #[test]
 fn job_ids_convert_to_and_from_numbers() {
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
-    let job = submit_stubborn(&scheduler, 100).unwrap();
+    let scheduler = Scheduler::new(machine(), limits(1, 1024));
+    let job = submit_stubborn(&scheduler, 100, false).unwrap();
     let id = job.handle.id();
     let text = id.to_string();
     let parsed: JobId = text.parse().unwrap();
@@ -483,55 +470,24 @@ fn job_ids_convert_to_and_from_numbers() {
     assert_eq!(finish(&job), Outcome::Cancelled(CancelReason::Requested));
 }
 
-#[test]
-fn save_limits_stores_and_applies_in_one_step() {
-    let tmp = TempDir::new().unwrap();
-    let store = Store::open(DataDir::new(tmp.path())).unwrap();
-    let scheduler = Scheduler::new(machine(), limits(1, 1024)).unwrap();
-    let applied = scheduler
-        .save_limits(
-            &store,
-            LimitsUpdate {
-                workers: Some(3),
-                memory_budget_mb: None,
-            },
-        )
-        .unwrap();
-    assert_eq!(applied.workers, 3);
-    assert_eq!(scheduler.limits(), applied);
-    assert_eq!(load_limits(&store, scheduler.machine()).unwrap(), applied);
-
-    let refused = scheduler.save_limits(
-        &store,
-        LimitsUpdate {
-            workers: Some(99),
-            memory_budget_mb: None,
-        },
-    );
-    assert!(refused.is_err());
-    assert_eq!(scheduler.limits(), applied);
-    assert_eq!(load_limits(&store, scheduler.machine()).unwrap(), applied);
-}
-
 #[derive(Debug, Clone)]
 enum Op {
-    Submit(u64),
+    /// The memory it needs, and whether it runs alone.
+    Submit(u64, bool),
     /// Cancel the job at this index of all jobs submitted so far (modulo their number).
     Cancel(usize),
     /// Let the running job at this index (modulo their number) return.
     Finish(usize),
-    SetLimits(u32, u64),
     Shutdown,
 }
 
 fn op() -> impl Strategy<Value = Op> {
     prop_oneof![
-        8 => (0u64..=5000).prop_map(Op::Submit),
+        // Some above any budget, some above the machine.
+        8 => (0u64..=5000, prop::bool::weighted(0.2)).prop_map(|(m, a)| Op::Submit(m, a)),
+        1 => (14_000u64..=15_000).prop_map(|m| Op::Submit(m, false)),
         4 => any::<usize>().prop_map(Op::Cancel),
         6 => any::<usize>().prop_map(Op::Finish),
-        4 => (1u32..=8, 256u64..=4096).prop_map(|(w, b)| Op::SetLimits(w, b)),
-        // Raising the limits while jobs wait must start them at once: make that common.
-        2 => Just(Op::SetLimits(8, 8192)),
         1 => Just(Op::Shutdown),
     ]
 }
@@ -590,35 +546,33 @@ proptest! {
 
     #[test]
     fn the_admission_rule_holds_under_any_sequence(
-        initial in (1u32..=8, 256u64..=4096),
+        initial in (1u32..=8, 512u64..=4096),
         ops in prop::collection::vec(op(), 1..40),
     ) {
         let machine = machine();
         let (listener, log) = events();
         let scheduler =
-            Scheduler::with_listener(machine.clone(), limits(initial.0, initial.1), listener)
-                .unwrap();
+            Scheduler::with_listener(machine.clone(), limits(initial.0, initial.1), listener);
         let mut h = Harness { jobs: Vec::new(), model: Vec::new(), index_of: BTreeMap::new() };
         let mut shut_down = false;
         let mut started: BTreeSet<JobId> = BTreeSet::new();
 
         for op in ops {
-            let limits_now = scheduler.limits();
             match op {
-                Op::Submit(memory_mb) => match submit_stubborn(&scheduler, memory_mb) {
+                Op::Submit(memory_mb, alone) => match submit_stubborn(&scheduler, memory_mb, alone) {
                     Ok(job) => {
                         prop_assert!(!shut_down, "a job was queued after shutdown");
-                        prop_assert!(memory_mb <= limits_now.memory_budget_mb);
+                        prop_assert!(memory_mb <= machine.max_memory_mb());
                         h.index_of.insert(job.handle.id(), h.jobs.len());
                         h.jobs.push(job);
                         h.model.push(Model::Queued);
                     }
                     Err(SubmitError::ShutDown) => prop_assert!(shut_down),
-                    Err(SubmitError::TooBig { memory_mb: m, budget_mb }) => {
+                    Err(SubmitError::TooBig { memory_mb: m, max_mb }) => {
                         prop_assert!(!shut_down);
                         prop_assert_eq!(m, memory_mb);
-                        prop_assert_eq!(budget_mb, limits_now.memory_budget_mb);
-                        prop_assert!(memory_mb > budget_mb);
+                        prop_assert_eq!(max_mb, machine.max_memory_mb());
+                        prop_assert!(memory_mb > max_mb);
                     }
                 },
                 Op::Cancel(i) if !h.jobs.is_empty() => {
@@ -643,17 +597,6 @@ proptest! {
                     let running = h.running();
                     if !running.is_empty() {
                         h.finish(running[i % running.len()])?;
-                    }
-                }
-                Op::SetLimits(workers, budget) => {
-                    scheduler.set_limits(limits(workers, budget)).unwrap();
-                    for j in 0..h.jobs.len() {
-                        if h.model[j] == Model::Queued && h.jobs[j].memory_mb > budget {
-                            h.model[j] = Model::Ended(Outcome::Cancelled(CancelReason::TooBig {
-                                memory_mb: h.jobs[j].memory_mb,
-                                budget_mb: budget,
-                            }));
-                        }
                     }
                 }
                 Op::Shutdown => {
@@ -720,30 +663,33 @@ proptest! {
 
             // The admission rule, after every step.
             let limits = snapshot.limits;
+            prop_assert_eq!((limits.workers, limits.memory_budget_mb), initial);
+            let runs_alone = |job: &Controlled| job.alone || job.memory_mb > limits.memory_budget_mb;
             let mut cores = BTreeSet::new();
-            for job in &snapshot.running {
-                let memory_mb = h.jobs[h.index_of[&job.id]].memory_mb;
-                prop_assert_eq!(job.cores.len() as u64, job.limits.slots_for(memory_mb));
-                prop_assert!(job.reserved_mb >= memory_mb);
-                for core in &job.cores {
+            for running in &snapshot.running {
+                let job = &h.jobs[h.index_of[&running.id]];
+                if runs_alone(job) {
+                    prop_assert_eq!(snapshot.running.len(), 1, "a job runs beside {}", running.id);
+                    prop_assert_eq!(running.cores.len() as u64, u64::from(limits.workers));
+                    prop_assert!(running.reserved_mb >= limits.memory_budget_mb);
+                } else {
+                    prop_assert_eq!(running.cores.len() as u64, limits.slots_for(job.memory_mb));
+                    prop_assert!(snapshot.reserved_mb <= limits.memory_budget_mb);
+                }
+                prop_assert!(running.reserved_mb >= job.memory_mb);
+                prop_assert!(running.reserved_mb <= machine.max_memory_mb());
+                for core in &running.cores {
                     prop_assert!(machine.cpus().contains(core));
                     prop_assert!(cores.insert(*core), "core {} is held twice", core);
                 }
             }
+            prop_assert!(snapshot.used_workers <= u64::from(limits.workers));
             let new: Vec<JobId> = running_ids
                 .iter()
                 .copied()
                 .filter(|id| !started.contains(id))
                 .collect();
             if !new.is_empty() {
-                // Every start in this step happened under the current limits, and nothing ended
-                // after it: the totals now are the totals right after the last start.
-                prop_assert!(snapshot.used_workers <= u64::from(limits.workers));
-                prop_assert!(snapshot.reserved_mb <= limits.memory_budget_mb);
-                for id in &new {
-                    let job = snapshot.running.iter().find(|r| r.id == *id).unwrap();
-                    prop_assert_eq!(job.limits, limits);
-                }
                 // FIFO: no job starts before one submitted earlier.
                 let last = started.iter().next_back().copied();
                 prop_assert!(new.iter().all(|id| Some(*id) > last));
@@ -764,12 +710,16 @@ proptest! {
             );
             // The head waits only when it does not fit.
             if let Some(head) = snapshot.queued.first() {
-                let memory_mb = h.jobs[h.index_of[head]].memory_mb;
-                let slots = limits.slots_for(memory_mb);
+                let job = &h.jobs[h.index_of[head]];
+                let slots = limits.slots_for(job.memory_mb);
                 prop_assert!(
-                    snapshot.used_workers + slots > u64::from(limits.workers)
-                        || snapshot.reserved_mb + limits.memory_of_slots(slots)
-                            > limits.memory_budget_mb,
+                    if runs_alone(job) {
+                        !snapshot.running.is_empty()
+                    } else {
+                        snapshot.used_workers + slots > u64::from(limits.workers)
+                            || snapshot.reserved_mb + limits.memory_of_slots(slots)
+                                > limits.memory_budget_mb
+                    },
                     "the head could start but waits"
                 );
             }

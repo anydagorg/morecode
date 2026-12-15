@@ -41,8 +41,7 @@ const write = (text: string) =>
       userEvent: "input.type",
     }),
   );
-const settle = (check: () => void) => waitFor(check, { timeout: 3000 });
-const said = (text: string) => settle(() => expect(region().textContent).toContain(text));
+const said = (text: string) => waitFor(() => expect(region().textContent).toContain(text));
 const caseTabs = () =>
   inConsole()
     .queryAllByRole("tab")
@@ -51,6 +50,13 @@ const caseTabs = () =>
 const shown = (label: string) =>
   [...region().querySelectorAll("dt")].find((term) => term.textContent === label)
     ?.nextElementSibling?.textContent;
+
+/** The card that compares a Submit with the reference. */
+const compared = () =>
+  inConsole()
+    .queryAllByRole("figure", { name: "Your solution against the reference solution" })
+    .map((card) => card.textContent);
+const explained = () => region().querySelector(".mc-run-say")?.textContent;
 
 /** A stream the test writes to as it goes, as a run that takes its time. */
 function liveStream() {
@@ -82,6 +88,7 @@ const cancelled: Schemas["RunEvent"] = {
   cpu_time_ns: null,
   wall_time_ns: null,
   ref_ratio: null,
+  comparison: null,
   failed_case: null,
   error: "the run was cancelled",
   syntax_error: null,
@@ -96,7 +103,7 @@ test("a failing Run shows the case, Keep adds it, and the next Run includes it",
   await write(SOLUTION("print(s)\n        return 3"));
   await click(button("Run"));
   await said("Wrong answer");
-  expect(region().textContent).toContain("Run · 1 of 2 cases passed · 38 ms · 12.5 MB");
+  expect(region().textContent).toContain("Run · 1 of 2 cases correct · 38 ms · 12.5 MB");
   expect(caseTabs()).toEqual(["Case 1: Accepted", "Case 2: Wrong answer"]);
   // The first failing case is the one shown.
   expect(shown("Input")).toBe('s = "abba"');
@@ -119,7 +126,7 @@ test("a failing Run shows the case, Keep adds it, and the next Run includes it",
   expect(button("Test cases (1)")).toBeTruthy();
 
   await click(button("Run"));
-  await settle(() =>
+  await waitFor(() =>
     expect(caseTabs()).toEqual([
       "Case 1: Accepted",
       "Case 2: Wrong answer",
@@ -147,36 +154,42 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
   await said("Wrong answer");
   await write(SOLUTION("return len(s)"));
   await click(button("Submit"));
-  await said("Submit · 3 of 3 cases passed · 38 ms · 12.5 MB · 1.3× the reference");
+  await said("Submit · 3 of 3 cases correct");
+  expect(compared()).toEqual([
+    "CPU time1.3× the referenceYours13 msReference10 msMemory" +
+      "About the same as the referenceYours12.5 MBReference12.4 MB",
+  ]);
+  expect(screen.queryByRole("button", { name: "Show a hint" })).toBeNull();
   expect(region().textContent).toContain("Accepted");
   expect(caseTabs()).toEqual(["Case 1: Accepted", "Case 2: Accepted", "Case 3: Accepted"]);
   await write(SOLUTION("return 7"));
 
   await click(screen.getByRole("tab", { name: "Submissions" }));
   const panel = () => screen.getByRole("tabpanel", { name: "Submissions" });
-  await settle(() => expect(within(panel()).getAllByRole("row")).toHaveLength(3));
+  await waitFor(() => expect(within(panel()).getAllByRole("row")).toHaveLength(3));
   const rows = within(panel()).getAllByRole("row").slice(1);
   expect(rows.map((row) => within(row).getByRole("button").getAttribute("aria-label"))).toEqual([
     "Open Submit 2: Accepted",
     "Open Run 1: Wrong answer",
   ]);
   expect(rows[0]?.textContent).toContain("3/3");
-  expect(rows[0]?.textContent).toContain("38 ms");
+  expect(rows[0]?.textContent).toContain("13 ms");
   expect(rows[0]?.textContent).toContain("12.5 MB");
   expect(rows[0]?.querySelector("time")?.getAttribute("datetime")).toBe("2026-12-01T09:02:00.000Z");
   const bars = within(panel()).getByRole("figure", {
     name: "Your best run against the reference solution",
   });
-  expect(bars.textContent).toContain("38 ms");
-  expect(bars.textContent).toContain("30 ms");
+  expect(bars.textContent).toContain("13 ms");
+  expect(bars.textContent).toContain("10 ms");
   expect(bars.textContent).toContain("1.3×");
 
   await click(within(panel()).getByRole("button", { name: "Open Run 1: Wrong answer" }));
   const diff = await within(panel()).findByRole("figure", {
-    name: "This submission's code against your draft",
+    name: "Your draft against this submission's code",
   });
-  expect(diff.querySelector("del")?.textContent).toContain("return 3");
-  expect(diff.querySelector("ins")?.textContent).toContain("return 7");
+  expect(panel().textContent).toContain("− is in your editor now, + comes back with this code.");
+  expect(diff.querySelector("del")?.textContent).toContain("return 7");
+  expect(diff.querySelector("ins")?.textContent).toContain("return 3");
   expect(within(panel()).getByRole("region", { name: "Case 2" }).textContent).toContain("abba");
   // The diff follows the draft.
   await write(SOLUTION("return 3"));
@@ -184,7 +197,7 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
 
   // A case can be kept from the history too.
   await click(within(panel()).getByRole("button", { name: "Keep as test case" }));
-  await settle(() => expect(button("Test cases (1)")).toBeTruthy());
+  await waitFor(() => expect(button("Test cases (1)")).toBeTruthy());
   await click(within(panel()).getByRole("button", { name: "All submissions" }));
   expect(within(panel()).getAllByRole("row")).toHaveLength(3);
 });
@@ -275,7 +288,7 @@ test("cancels a run that the server has not answered for yet", async () => {
   await click(button("Cancel run"));
   expect(deletes).toEqual([]);
   await act(async () => answer(Response.json({ id: 4, total: 2, skipped: [] }, { status: 202 })));
-  await settle(() => expect(deletes).toEqual(["4"]));
+  await waitFor(() => expect(deletes).toEqual(["4"]));
 });
 
 test("survives an outage: the code stays, the stream is read again", async () => {
@@ -320,6 +333,99 @@ test("a stream that ends early can be read again, and a forgotten run says where
   await said("The server no longer has this run.");
 });
 
+test("a Submit that works but is too slow fails, says why, and leads to a hint", async () => {
+  const { mock } = await open();
+  await write(SOLUTION("return len(s)  # slow"));
+  await click(button("Submit"));
+  await said("Works, but too slow");
+  expect(region().textContent).toContain("Submit · 3 of 3 cases correct");
+  expect(explained()).toBe(
+    "Your logic is right: all 3 cases gave the correct answer. It is not accepted because it " +
+      "takes 852× the CPU time of the reference solution. Look for an approach that does less work.",
+  );
+  expect(compared()[0]).toContain("852× the reference · limit 50×");
+  // Not solved, so it has no time.
+  expect(region().textContent).not.toContain("Solved in");
+  expect(mock.data.submissions[0]).toMatchObject({ verdict: "too_slow", solve_time_seconds: null });
+
+  // The slowest case is the one to look at.
+  expect(caseTabs()).toEqual([
+    "Case 1: Accepted",
+    "Case 2: Accepted",
+    "Case 3: Accepted, the slowest",
+  ]);
+  expect(shown("CPU time")).toBe("9.0 ms, the slowest case");
+
+  await click(button("Show a hint"));
+  const tab = screen.getByRole("tab", { name: "Hints" });
+  expect(tab.getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tab);
+  const hints = screen.getByRole("tabpanel", { name: "Hints" });
+  const unfolded = [...hints.querySelectorAll("details")].map((hint) => hint.open);
+  expect(unfolded[0]).toBe(true);
+  expect(unfolded.slice(1)).not.toContain(true);
+});
+
+test("says which of memory and time a Submit used too much of, and tips off a slowish one", async () => {
+  await open();
+  await write(SOLUTION("return len(s)  # heavy"));
+  await click(button("Submit"));
+  await said("Works, but uses too much memory");
+  expect(explained()).toContain(
+    "because it uses 183 MB more memory than the reference solution. Look for an approach that " +
+      "keeps less at once.",
+  );
+  expect(compared()[0]).toContain("Memory183 MB more · limit 100 MB more");
+
+  await write(SOLUTION("return len(s)  # slow # heavy"));
+  await click(button("Submit"));
+  await said("Works, but too slow and uses too much memory");
+  expect(explained()).toContain(
+    "takes 852× the CPU time of the reference solution and uses 183 MB more memory.",
+  );
+
+  await write(SOLUTION("return len(s)  # tip"));
+  await click(button("Submit"));
+  await said("Accepted");
+  expect(explained()).toBe(
+    "There is probably a faster approach: this one takes 13× the CPU time of the reference solution.",
+  );
+  expect(button("Show a hint")).toBeTruthy();
+});
+
+test("a Submit the time limit stopped is never said to work", async () => {
+  await open();
+  await write(SOLUTION("return len(s)  # stuck"));
+  await click(button("Submit"));
+  await said("Too slow to finish");
+  expect(explained()).toBe(
+    "The first 2 cases gave the correct answer, so the idea may be right. Case 3 was still " +
+      "running after 10 s. The reference solution finishes all 3 in 10 ms.",
+  );
+  expect(compared()).toEqual([
+    "CPU timeOver 971× the reference · limit 50×Yours> 10 sReference10 ms",
+  ]);
+  expect(region().textContent).not.toContain("Your logic is right");
+});
+
+test("a Submit says what it is doing, step by step", async () => {
+  const mock = createMockApi();
+  const stream = liveStream();
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  await open(mock);
+  await click(button("Submit"));
+  await stream.send({ event: "started", total: 3 });
+  await stream.send({ event: "step", step: "reference" });
+  await said("Running the reference…");
+  await stream.send({ event: "step", step: "solution" });
+  await said("Running your solution: 0 of 3 cases done");
+  await stream.send({ event: "step", step: "comparing" });
+  await said("Comparing the two…");
+  await stream.send(cancelled);
+  await stream.end();
+  await said("Cancelled");
+});
+
 test("shows a syntax error, and a traceback with the case that raised", async () => {
   await open();
   await write("class Solution:\n    def f(self\n");
@@ -336,7 +442,7 @@ test("shows a syntax error, and a traceback with the case that raised", async ()
   await click(screen.getByRole("tab", { name: "Submissions" }));
   const panel = screen.getByRole("tabpanel", { name: "Submissions" });
   await click(await within(panel).findByRole("button", { name: "Open Submit 1: Syntax error" }));
-  await settle(() => expect(panel.textContent).toContain("SyntaxError on line 2"));
+  await waitFor(() => expect(panel.textContent).toContain("SyntaxError on line 2"));
 });
 
 test("adds, edits and deletes test cases, and says what is wrong with one", async () => {
@@ -359,8 +465,8 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
   await fill("s", '"abba"');
   await fill("expected", "2");
   await click(button("Add case"));
-  await settle(() => expect(cases()).toMatchObject([{ input: ["abba"], expected: 2 }]));
-  await settle(() => expect((field("s") as HTMLTextAreaElement).value).toBe(""));
+  await waitFor(() => expect(cases()).toMatchObject([{ input: ["abba"], expected: 2 }]));
+  await waitFor(() => expect((field("s") as HTMLTextAreaElement).value).toBe(""));
 
   await click(button("Edit test case 1"));
   expect((field("s") as HTMLTextAreaElement).value).toBe('"abba"');
@@ -371,7 +477,7 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
   await fill("s", '"tmmzuxt"');
   await fill("expected", "");
   await click(button("Save case"));
-  await settle(() => expect(cases()).toMatchObject([{ input: ["tmmzuxt"], expected: null }]));
+  await waitFor(() => expect(cases()).toMatchObject([{ input: ["tmmzuxt"], expected: null }]));
   expect(cases()).toHaveLength(1);
 
   // An edit whose old case cannot be deleted adds the new one once, and says so.
@@ -394,7 +500,7 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
   });
   await click(button("Delete test case 2"));
   await click(await screen.findByRole("button", { name: "Delete test case 1" }));
-  await settle(() => expect(cases()).toEqual([]));
+  await waitFor(() => expect(cases()).toEqual([]));
 });
 
 test("says why a problem's own checker refused an answer", async () => {
@@ -421,7 +527,7 @@ test("says why a problem's own checker refused an answer", async () => {
     stdout: "",
     stderr: "",
   });
-  await settle(() => expect(shown("Why")).toBe("2 is not a queen's column"));
+  await waitFor(() => expect(shown("Why")).toBe("2 is not a queen's column"));
 });
 
 test("names the call that went wrong in a design problem", async () => {
@@ -451,5 +557,5 @@ test("names the call that went wrong in a design problem", async () => {
     stdout: "",
     stderr: "",
   });
-  await settle(() => expect(shown("Why")).toBe("call 2, getMin(): expected -3, got -2"));
+  await waitFor(() => expect(shown("Why")).toBe("call 2, getMin(): expected -3, got -2"));
 });

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import fc from "fast-check";
 import { expect, test } from "vitest";
+import type { Schemas } from "../../api/client";
 import { apply, busy, type RunEvent, type RunState, started } from "./runs";
 
 const report = (index: number): RunEvent => ({
@@ -28,6 +29,7 @@ const finished = (total: number): RunEvent => ({
   cpu_time_ns: 1,
   wall_time_ns: 1,
   ref_ratio: null,
+  comparison: null,
   failed_case: null,
   error: null,
   syntax_error: null,
@@ -37,16 +39,23 @@ const finished = (total: number): RunEvent => ({
   record_error: null,
 });
 
+const step = (compared: boolean, step: Schemas["RunStep"]): RunEvent[] =>
+  compared ? [{ event: "step", step }] : [];
+
 /** A stream as the server sends it: queued places, the start, the cases in order, one end. */
 const stream = fc
   .record({
     queued: fc.array(fc.nat(5), { maxLength: 4 }),
     total: fc.nat(6),
+    compared: fc.boolean(),
   })
-  .map(({ queued, total }): RunEvent[] => [
+  .map(({ queued, total, compared }): RunEvent[] => [
     ...queued.map((position): RunEvent => ({ event: "queued", position })),
     { event: "started", total },
+    ...step(compared, "reference"),
+    ...step(compared, "solution"),
     ...Array.from({ length: total }, (_, i) => report(i)),
+    ...step(compared, "comparing"),
     finished(total),
   ]);
 

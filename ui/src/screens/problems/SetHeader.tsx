@@ -9,15 +9,18 @@ type Mode = "view" | "renaming" | "deleting";
 
 /**
  * The picked set's progress, over all its problems whatever the other filters say. One of your
- * lists can also be renamed and deleted here; a pack's set offers nothing to change.
+ * lists can also be renamed and deleted here; a pack's set offers nothing to change. `order` says how
+ * the list is sorted, when that is not the set's own order.
  */
 export function SetHeader({
   set,
+  order,
   onRename,
   onDelete,
   onRemove,
 }: {
   set: ProblemSet;
+  order?: string | undefined;
   onRename: (title: string) => Promise<void>;
   onDelete: () => Promise<void>;
   /** Takes out a problem that no pack has, which has no row to do it from. */
@@ -44,7 +47,7 @@ export function SetHeader({
     setError(undefined);
     onDelete().catch((failure: unknown) => {
       const why = failure instanceof Error ? failure.message : String(failure);
-      setError(`Could not delete the list: ${why}`);
+      setError(`Could not delete the problem set: ${why}`);
     });
   };
 
@@ -61,6 +64,7 @@ export function SetHeader({
           </span>
         ))}
         <span className="mc-set-gap" />
+        {order && <span className="mc-list-order">{order}</span>}
         {own && mode === "view" && (
           <>
             <button
@@ -96,9 +100,9 @@ export function SetHeader({
         )}
         {mode === "deleting" && (
           <>
-            <span>Delete the list “{set.title}”? Its problems keep their progress.</span>
+            <span>Delete the problem set “{set.title}”? Its problems keep their progress.</span>
             <button type="button" className="mc-button mc-set-danger" onClick={confirmDelete}>
-              Delete list
+              Delete set
             </button>
             <button ref={keep} type="button" className="mc-button" onClick={() => setMode("view")}>
               Cancel
@@ -116,7 +120,7 @@ export function SetHeader({
               <button
                 type="button"
                 className="mc-icon-button"
-                aria-label={`Remove ${slug} from the list`}
+                aria-label={`Remove ${slug} from the set`}
                 onClick={() => onRemove(slug)}
               >
                 <X aria-hidden="true" />

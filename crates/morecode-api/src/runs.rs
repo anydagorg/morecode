@@ -16,7 +16,7 @@ use morecode_core::scheduler::{
 };
 use morecode_core::store::{CaseResult, Mode as Recorded, NewSubmission};
 use morecode_judge::Judge;
-use morecode_judge::calibration::time_limits;
+use morecode_judge::comparison;
 use morecode_judge::pack::Problem;
 use morecode_judge::pipeline::{
     CancelFn, Control, Event, Mode, Request, Summary, TestCase, Verdict as Judged,
@@ -24,8 +24,7 @@ use morecode_judge::pipeline::{
 use serde_json::Value as Json;
 use tokio::sync::watch;
 
-use crate::calibration;
-use crate::events::{CaseEvent, FinishedEvent, RunEvent, Verdict};
+use crate::events::{CaseEvent, FinishedEvent, RunEvent, Verdict, known_ratio};
 use crate::state::Stores;
 
 /// Finished runs kept for late readers: at most this many, and while their events fit in
@@ -110,17 +109,6 @@ impl Run {
             Outcome::Cancelled(CancelReason::ShutDown) => {
                 (Verdict::Cancelled, "the server is shutting down".to_owned())
             }
-            Outcome::Cancelled(CancelReason::TooBig {
-                memory_mb,
-                budget_mb,
-            }) => (
-                Verdict::Cancelled,
-                SubmitError::TooBig {
-                    memory_mb,
-                    budget_mb,
-                }
-                .to_string(),
-            ),
             Outcome::Finished | Outcome::Failed(_) => (
                 Verdict::InternalError,
                 "MoreCode could not run this; its log says why".to_owned(),
@@ -206,7 +194,8 @@ impl Runs {
         self.known().get(&id).cloned()
     }
 
-    /// Queues `work` and keeps its run under the job's id.
+    /// Queues `work` and keeps its run under the job's id. A Submit runs alone, so that nothing
+    /// MoreCode does slows what it measures.
     pub(crate) fn submit(
         &self,
         scheduler: &Scheduler,
@@ -217,7 +206,13 @@ impl Runs {
         // Held across `submit`, so the listener's thread finds the run for the job's first event.
         let mut known = self.known();
         let sent = Arc::clone(&run);
-        let job = scheduler.submit(memory_mb, move |context| work.execute(&sent, context))?;
+        let alone = work.mode == Mode::Submit;
+        let job = move |context: &RunContext| work.execute(&sent, context);
+        let job = if alone {
+            scheduler.submit_alone(memory_mb, job)?
+        } else {
+            scheduler.submit(memory_mb, job)?
+        };
         known.insert(job.id(), run);
         forget_old(&mut known);
         Ok(job.id())
@@ -273,31 +268,23 @@ impl Work {
             cancel: &cancel,
             cores: if self.pin { context.cores() } else { &[] },
         };
-        // Times the reference first when there is no time for it; the limits follow from it.
-        let calibration = calibration::for_run(
-            &self.judge,
-            &self.stores,
-            &self.problem,
-            context.reserved_mb(),
-            &control,
-        );
-        let cases = self.cases.len();
-        let limits = calibration.as_ref().map_or_else(
-            || time_limits(&self.problem, None, cases),
-            |calibration| calibration.limits(&self.problem, cases),
-        );
         let request = Request {
             problem: &self.problem,
             code: &self.code,
             mode: self.mode,
             cases: &self.cases,
-            limits,
+            limits: match self.mode {
+                Mode::Run => comparison::run_limits(&self.problem),
+                Mode::Submit => comparison::submit_limits(&self.problem),
+            },
+            compare: self.mode == Mode::Submit,
         };
         let mut rows = Vec::new();
         let judged = self
             .judge
             .run(&request, &control, &mut |event| match event {
                 Event::Started { total } => run.send(&RunEvent::Started { total }),
+                Event::Step { step } => run.send(&RunEvent::Step { step: step.into() }),
                 Event::Case(report) => {
                     let name = self.names[report.index].clone();
                     rows.push(row(&report, name.clone()));
@@ -308,10 +295,13 @@ impl Work {
             });
         let finished = match judged {
             Ok(summary) => {
-                let ratio = calibration
-                    .as_ref()
-                    .and_then(|calibration| calibration.ref_ratio(&request, &summary));
-                self.record(summary, ratio, &rows)
+                if let Some(why) = &summary.not_compared {
+                    eprintln!(
+                        "morecode: a submit of `{}` was accepted without a comparison: {why}",
+                        self.problem.slug
+                    );
+                }
+                self.record(summary, &rows)
             }
             // The request is checked before it is queued.
             Err(refused) => FinishedEvent::without_judging(
@@ -324,12 +314,7 @@ impl Work {
     }
 
     /// Writes the result to the history, unless the run was cancelled.
-    fn record(
-        &self,
-        summary: Summary,
-        ref_ratio: Option<f64>,
-        rows: &[CaseResult],
-    ) -> FinishedEvent {
+    fn record(&self, summary: Summary, rows: &[CaseResult]) -> FinishedEvent {
         if summary.verdict == Judged::Cancelled {
             return FinishedEvent::new(summary);
         }
@@ -346,7 +331,7 @@ impl Work {
             total: summary.total,
             runtime_ns: summary.runtime_ns,
             memory_kb: summary.memory_bytes.map(|bytes| bytes / 1024),
-            ref_ratio,
+            ref_ratio: summary.comparison.as_ref().and_then(known_ratio),
             error: summary.error.clone(),
             elapsed_seconds: self.elapsed_seconds,
         };
@@ -355,7 +340,6 @@ impl Work {
             .with(|store| progress::record_submission(store, &new, rows))
             .and_then(|recorded| recorded);
         let mut finished = FinishedEvent::new(summary);
-        finished.ref_ratio = ref_ratio;
         match recorded {
             Ok(recorded) => finished.submission = Some(recorded.id),
             Err(error) => {

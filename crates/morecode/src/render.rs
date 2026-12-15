@@ -6,6 +6,7 @@ use std::path::Path;
 
 use morecode::client::Judged;
 use morecode::position::line_column;
+use morecode::topics;
 use morecode::visuals::page_markdown;
 use serde_json::Value;
 
@@ -34,8 +35,11 @@ fn capitalised(word: &str) -> String {
 pub fn verdict(code: &str) -> &str {
     match code {
         "accepted" => "Accepted",
+        "too_slow" => "Works, but too slow",
+        "too_much_memory" => "Works, but uses too much memory",
+        "too_slow_and_too_much_memory" => "Works, but too slow and uses too much memory",
         "wrong_answer" => "Wrong answer",
-        "time_limit" => "Time limit exceeded",
+        "time_limit" => "Too slow to finish",
         "memory_limit" => "Memory limit exceeded",
         "runtime_error" => "Runtime error",
         "syntax_error" => "Syntax error",
@@ -59,10 +63,12 @@ fn runtime(ns: u64) -> String {
     }
 }
 
-/// A runtime over the reference solution's: `1.2×`. A second decimal keeps a tiny one from
+/// A runtime over the reference solution's: `1.2×`, `852×`. A second decimal keeps a tiny one from
 /// reading as nothing.
 fn times(ratio: f64) -> String {
-    if ratio < 0.095 {
+    if ratio >= 9.95 {
+        format!("{ratio:.0}×")
+    } else if ratio < 0.095 {
         format!("{ratio:.2}×")
     } else {
         format!("{ratio:.1}×")
@@ -195,6 +201,67 @@ pub fn case_progress(case: &Value) -> String {
     shown
 }
 
+/// What a correct solution costs too much of, or that a faster approach is likely; what the one
+/// the time limit stopped had reached. `None` when there is nothing to say.
+fn cost(finished: &Value) -> Option<String> {
+    let compared = &finished["comparison"];
+    let ratio = times(compared["ratio"].as_f64()?);
+    if compared["stopped"] == true {
+        let reference = compared["reference_runtime_ns"].as_u64().map(runtime)?;
+        return (compared["too_slow"] == true).then(|| {
+            format!(
+                "  Stopped at {ratio} the CPU time of the reference solution, which finishes every \
+                 case in {reference}."
+            )
+        });
+    }
+    let mut over = Vec::new();
+    let mut less = Vec::new();
+    if compared["too_slow"] == true {
+        let limit = times(compared["time_factor"].as_f64()?);
+        over.push(format!(
+            "takes {ratio} the CPU time of the reference solution (limit {limit})"
+        ));
+        less.push("does less work");
+    }
+    if compared["too_much_memory"] == true {
+        let more = finished["memory_bytes"]
+            .as_u64()?
+            .saturating_sub(compared["reference_memory_bytes"].as_u64()?);
+        let limit = compared["extra_memory_bytes"].as_u64()?;
+        over.push(format!(
+            "uses {} more memory than the reference solution (limit {})",
+            megabytes(more),
+            megabytes(limit)
+        ));
+        less.push("keeps less at once");
+    }
+    if !over.is_empty() {
+        return Some(format!(
+            "  Your logic is right: every case gave the correct answer. It is not accepted because \
+             it {}.\n  Look for an approach that {}.",
+            over.join(" and "),
+            less.join(" and ")
+        ));
+    }
+    (compared["faster_approach"] == true).then(|| {
+        format!(
+            "  There is probably a faster approach: this one takes {ratio} the CPU time of the \
+             reference solution."
+        )
+    })
+}
+
+/// What a Submit is doing, as it goes on to it.
+pub fn step(step: &str) -> Option<&'static str> {
+    match step {
+        "reference" => Some("  running the reference solution"),
+        "solution" => Some("  running your solution"),
+        "comparing" => Some("  comparing the two"),
+        _ => None,
+    }
+}
+
 /// The end of a Run or a Submit. `spent` is the time the user took to solve it, in seconds.
 pub fn result(slug: &str, problem: &Value, judged: &Judged, spent: Option<u64>) -> String {
     let finished = &judged.finished;
@@ -210,13 +277,18 @@ pub fn result(slug: &str, problem: &Value, judged: &Judged, spent: Option<u64>) 
     if let Some(bytes) = finished["memory_bytes"].as_u64() {
         let _ = write!(shown, "   {}", megabytes(bytes));
     }
+    // One that is not accepted says it below, with what it means.
     let compared = finished["ref_ratio"]
         .as_f64()
+        .filter(|_| finished["verdict"] == "accepted")
         .map(|ratio| format!("{} the reference", times(ratio)));
     let solved = spent.map(|seconds| format!("solved in {}", clock(seconds)));
     let after: Vec<String> = compared.into_iter().chain(solved).collect();
     if !after.is_empty() {
         let _ = write!(shown, "\n  {}", after.join(" · "));
+    }
+    if let Some(cost) = cost(finished) {
+        let _ = write!(shown, "\n{cost}");
     }
     let syntax = &finished["syntax_error"];
     if !syntax.is_null() {
@@ -292,13 +364,48 @@ fn listed(problem: &Value) -> Vec<String> {
     ]
 }
 
-pub fn problems(found: &Value) -> String {
-    let rows: Vec<_> = items(found).map(listed).collect();
+/// A row of `problem` with, when `named`, its topics in the last column: "topic hidden" for a
+/// hidden one, unless `show`.
+fn with_topics(problem: &Value, named: bool, show: bool) -> Vec<String> {
+    let mut row = listed(problem);
+    if named {
+        row.push(topic_names(problem, show));
+    }
+    row
+}
+
+/// The topics of `problem` on one line, or that they are hidden.
+fn topic_names(problem: &Value, show: bool) -> String {
+    if topics::hidden(problem) && !show {
+        return topics::HIDDEN.to_owned();
+    }
+    let names: Vec<&str> = items(&problem["topics"]).map(text).collect();
+    names.join(", ")
+}
+
+/// Lists name topics only when asked to, or when one of them is hidden.
+fn names_topics<'a>(mut problems: impl Iterator<Item = &'a Value>, show: bool) -> bool {
+    show || problems.any(topics::hidden)
+}
+
+pub fn problems(found: &Value, show: bool) -> String {
+    let named = names_topics(items(found), show);
+    let rows: Vec<_> = items(found)
+        .map(|problem| with_topics(problem, named, show))
+        .collect();
     if rows.is_empty() {
         "  no problem matches".to_owned()
     } else {
         table(&rows)
     }
+}
+
+pub fn picked(problem: &Value) -> String {
+    table(&[vec![
+        text(&problem["title"]).to_owned(),
+        capitalised(text(&problem["difficulty"])),
+        text(&problem["slug"]).to_owned(),
+    ]])
 }
 
 pub fn progress(progress: &Value) -> String {
@@ -314,6 +421,150 @@ pub fn progress(progress: &Value) -> String {
         let _ = write!(shown, "\n{}", table(&started));
     }
     shown
+}
+
+/// The stats as the plan shows them: the solved counts, the last 12 weeks and the ranked topics.
+pub fn stats(stats: &Value) -> String {
+    if stats["solved"].as_u64() == Some(0) {
+        return "Nothing solved yet.".to_owned();
+    }
+    let by = &stats["by_difficulty"];
+    let tally = |name: &str| {
+        let of = &by[name];
+        format!(
+            "{} {} of {}",
+            capitalised(name),
+            of["solved"].as_u64().unwrap_or(0),
+            of["total"].as_u64().unwrap_or(0)
+        )
+    };
+    let mut shown = format!(
+        "Solved {} of {}   {}   {}   {}",
+        stats["solved"].as_u64().unwrap_or(0),
+        stats["total"].as_u64().unwrap_or(0),
+        tally("easy"),
+        tally("medium"),
+        tally("hard"),
+    );
+
+    let weeks: Vec<&Value> = items(&stats["weeks"]).collect();
+    let count = weeks.len();
+    let _ = write!(
+        shown,
+        "\n\n{:<20}{:>4}{:>11}",
+        "Last 12 weeks", "New", "Reviewed"
+    );
+    for (at, week) in weeks.into_iter().enumerate() {
+        let label = if at + 1 == count {
+            "this week".to_owned()
+        } else {
+            short_date(text(&week["start"]))
+        };
+        let _ = write!(
+            shown,
+            "\n  {:<18}{:>4}{:>11}",
+            label,
+            week["new"].as_u64().unwrap_or(0),
+            week["reviewed"].as_u64().unwrap_or(0)
+        );
+    }
+
+    let topics: Vec<&Value> = items(&stats["topics"]).collect();
+    if !topics.is_empty() {
+        let headers = [
+            "Topics to work on",
+            "Solved",
+            "Right first time",
+            "Usual time",
+        ];
+        let rows: Vec<Vec<String>> = topics
+            .iter()
+            .filter(|topic| topic["ranked"] == true)
+            .map(|topic| {
+                let solved = topic["solved"].as_u64().unwrap_or(0);
+                vec![
+                    // Indented under its heading, and counted in the column's width.
+                    format!("  {}", text(&topic["name"])),
+                    format!("{solved} of {}", topic["total"].as_u64().unwrap_or(0)),
+                    format!(
+                        "{} of {solved}",
+                        topic["right_first_time"].as_u64().unwrap_or(0)
+                    ),
+                    topic["usual_time_seconds"]
+                        .as_f64()
+                        .map_or_else(|| "–".to_owned(), |seconds| clock(seconds.round() as u64)),
+                ]
+            })
+            .collect();
+        let mut widths: Vec<usize> = headers
+            .iter()
+            .map(|header| header.chars().count())
+            .collect();
+        for row in &rows {
+            for (at, cell) in row.iter().enumerate() {
+                widths[at] = widths[at].max(cell.chars().count());
+            }
+        }
+        let line = |cells: &[String]| {
+            cells
+                .iter()
+                .enumerate()
+                .map(|(at, cell)| {
+                    let width = widths[at];
+                    if at + 1 == cells.len() {
+                        cell.clone()
+                    } else {
+                        format!("{cell:<width$}  ")
+                    }
+                })
+                .collect::<String>()
+                .trim_end()
+                .to_owned()
+        };
+        let headings: Vec<String> = headers.iter().map(|header| (*header).to_owned()).collect();
+        let _ = write!(shown, "\n\n{}", line(&headings));
+        for row in &rows {
+            let _ = write!(shown, "\n{}", line(row));
+        }
+        let unranked: Vec<&str> = topics
+            .iter()
+            .filter(|topic| topic["ranked"] != true)
+            .map(|topic| text(&topic["name"]))
+            .collect();
+        if !unranked.is_empty() {
+            let _ = write!(
+                shown,
+                "\nNot ranked yet (under three solved): {}",
+                unranked.join(", ")
+            );
+        }
+    }
+    shown
+}
+
+/// `2026-09-28` as `28 Sep`.
+fn short_date(iso: &str) -> String {
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let mut parts = iso.split('-');
+    let (Some(_year), Some(month), Some(day)) = (parts.next(), parts.next(), parts.next()) else {
+        return iso.to_owned();
+    };
+    let Some(month) = month
+        .parse::<usize>()
+        .ok()
+        .and_then(|month| month.checked_sub(1))
+    else {
+        return iso.to_owned();
+    };
+    let Some(name) = MONTHS.get(month) else {
+        return iso.to_owned();
+    };
+    let Some(day) = day.parse::<u32>().ok() else {
+        return iso.to_owned();
+    };
+    format!("{day} {name}")
 }
 
 pub fn roadmaps(found: &Value) -> String {
@@ -404,11 +655,13 @@ fn interface(problem: &Value) -> String {
     shown
 }
 
-pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
-    let topics: Vec<&str> = items(&problem["topics"]).map(text).collect();
+/// `show` names the topics even when they are hidden.
+pub fn problem(problem: &Value, hints: bool, solution: bool, show: bool) -> String {
+    let hidden = topics::hidden(problem) && !show;
+    let names = topic_names(problem, show);
     let mut facts = vec![capitalised(text(&problem["difficulty"]))];
-    if !topics.is_empty() {
-        facts.push(topics.join(", "));
+    if !names.is_empty() {
+        facts.push(names);
     }
     facts.push(match text(&problem["status"]) {
         "todo" => "not started".to_owned(),
@@ -417,13 +670,19 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     if problem["starred"] == true {
         facts.push("starred".to_owned());
     }
+    let statement = text(&problem["statement"]);
+    let statement = if hidden {
+        topics::without_wiki_links(statement)
+    } else {
+        statement.to_owned()
+    };
     let mut shown = format!(
         "{} ({})\n{}\n{}\n\n{}",
         text(&problem["title"]),
         text(&problem["slug"]),
         facts.join(" · "),
         interface(problem),
-        text(&problem["statement"]).trim_end(),
+        statement.trim_end(),
     );
     if let Some(video) = problem["video"].as_str() {
         let _ = write!(shown, "\n\nVideo (needs internet): {video}");
@@ -440,7 +699,7 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     let pages: Vec<&str> = items(&problem["wiki"])
         .map(|page| text(&page["slug"]))
         .collect();
-    if !pages.is_empty() {
+    if !pages.is_empty() && !hidden {
         let _ = write!(shown, "\n\nWiki: {}", pages.join(", "));
     }
     let mut more = Vec::new();
@@ -449,6 +708,9 @@ pub fn problem(problem: &Value, hints: bool, solution: bool) -> String {
     }
     if !solution {
         more.push("--solution explains it".to_owned());
+    }
+    if hidden {
+        more.push("--topics names the topics".to_owned());
     }
     if !more.is_empty() {
         let _ = write!(shown, "\n\n({})", more.join(", "));
@@ -488,7 +750,9 @@ pub fn wiki_page(page: &Value) -> String {
     }
     let _ = write!(shown, "\n\n{}", page_markdown(page).trim_end());
     if items(&page["problems"]).next().is_some() {
-        let _ = write!(shown, "\n\nProblems\n{}", problems(&page["problems"]));
+        // The page is about a topic: nothing is hidden here.
+        let rows: Vec<_> = items(&page["problems"]).map(listed).collect();
+        let _ = write!(shown, "\n\nProblems\n{}", table(&rows));
     }
     if items(&page["backlinks"]).next().is_some() {
         let _ = write!(shown, "\n\nLinked from\n{}", pages(&page["backlinks"]));
@@ -516,6 +780,13 @@ fn ago(then: i64, now: i64) -> String {
 }
 
 fn summary(submission: &Value) -> Vec<String> {
+    if submission["not_run"] == true {
+        let mut row = vec![String::new(); 8];
+        row[1] = text(&submission["slug"]).to_owned();
+        // Its id is not a submission's, so say what takes it.
+        row[3] = format!("Not run (--not-run {})", submission["id"]);
+        return row;
+    }
     vec![
         format!("#{}", submission["id"]),
         text(&submission["slug"]).to_owned(),
@@ -587,6 +858,174 @@ pub fn submission(submission: &Value, problem: &Value) -> String {
     shown
 }
 
+/// Code that was kept and never run.
+pub fn not_run(code: &Value, now: i64) -> String {
+    format!(
+        "  {}  Not run  {}\n\n{}",
+        text(&code["slug"]),
+        ago(code["created_at"].as_i64().unwrap_or(0), now),
+        text(&code["code"]).trim_end()
+    )
+}
+
+/// `2027-01-04` as `4 January 2027`, with its weekday.
+fn date(day: &str) -> Option<(String, &'static str)> {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    const WEEKDAYS: [&str; 7] = [
+        "Sunday",
+        "Monday",
+        "Tuesday",
+        "Wednesday",
+        "Thursday",
+        "Friday",
+        "Saturday",
+    ];
+    let mut parts = day.split('-').map(str::parse::<usize>);
+    let (year, month, day) = (
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+        parts.next()?.ok()?,
+    );
+    let name = MONTHS.get(month.checked_sub(1)?)?;
+    // Sakamoto's: a year begins in March.
+    let before = [0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4][month - 1];
+    let from = if month < 3 {
+        year.checked_sub(1)?
+    } else {
+        year
+    };
+    let weekday = WEEKDAYS[(from + from / 4 - from / 100 + from / 400 + before + day) % 7];
+    Some((format!("{day} {name} {year}"), weekday))
+}
+
+/// The day of a review in a list: how late, today, tomorrow, the weekday within a week, the date.
+fn review_day(review: &Value) -> String {
+    let day = text(&review["day"]);
+    match review["days"].as_i64() {
+        Some(-1) => "1 day late".to_owned(),
+        Some(days @ ..-1) => format!("{} days late", -days),
+        Some(0) => "today".to_owned(),
+        Some(1) => "tomorrow".to_owned(),
+        Some(2..7) => date(day).map_or(day, |(_, weekday)| weekday).to_owned(),
+        _ => date(day).map_or(day.to_owned(), |(date, _)| date),
+    }
+}
+
+fn review_row(review: &Value) -> Vec<String> {
+    let problem = &review["problem"];
+    vec![
+        text(&problem["slug"]).to_owned(),
+        capitalised(text(&problem["difficulty"])),
+        review_day(review),
+    ]
+}
+
+/// What to review today, then every coming date.
+pub fn reviews(found: &Value) -> String {
+    let today: Vec<_> = items(&found["today"]).map(review_row).collect();
+    let coming: Vec<_> = items(&found["coming"]).map(review_row).collect();
+    if today.is_empty() && coming.is_empty() {
+        return "  nothing to review yet: solved problems come back here after a few days"
+            .to_owned();
+    }
+    // One table, so that both parts line up.
+    let lines = table(&[today.as_slice(), coming.as_slice()].concat());
+    let mut lines = lines.lines();
+    let mut shown = if today.is_empty() {
+        "Nothing to review today".to_owned()
+    } else {
+        "To review today".to_owned()
+    };
+    for line in lines.by_ref().take(today.len()) {
+        let _ = write!(shown, "\n{line}");
+    }
+    if !coming.is_empty() {
+        shown.push_str("\nNext");
+    }
+    for line in lines {
+        let _ = write!(shown, "\n{line}");
+    }
+    shown
+}
+
+fn struggle(why: &str) -> &str {
+    match why {
+        "solution" => "the solution was opened",
+        "hint" => "a hint was opened",
+        "older_code" => "older code was opened",
+        "failed_submits" => "two or more submits were not accepted",
+        "slow" => "it took long",
+        other => other,
+    }
+}
+
+/// When one problem comes back, and how it was last solved.
+pub fn review(review: &Value, now: i64) -> String {
+    let slug = text(&review["problem"]["slug"]);
+    let days = review["days"].as_i64().unwrap_or(0);
+    let mut shown = match text(&review["state"]) {
+        "unsolved" => return format!("  {slug} is not solved yet: it comes back once it is"),
+        "finished" => format!("  {slug} is finished: it does not come back"),
+        "never" => format!("  {slug} never comes back"),
+        "due" if days == 0 => format!("  {slug} is to review today"),
+        "due" => format!("  {slug} is to review: {}", review_day(review)),
+        _ if days == 1 => format!("  {slug} comes back tomorrow"),
+        _ => {
+            let day = text(&review["day"]);
+            let day = date(day).map_or(day.to_owned(), |(date, _)| date);
+            format!("  {slug} comes back in {days} days, on {day}")
+        }
+    };
+    if review["by_hand"] == true {
+        shown.push_str(" (set by hand)");
+    }
+    if review["started_at"].is_i64() {
+        shown.push_str("\n  its review is started");
+    }
+    if let Some(at) = review["solved_at"].as_i64() {
+        let _ = write!(shown, "\n  last solved {}", ago(at, now));
+        if let Some(seconds) = review["solve_time_seconds"].as_u64() {
+            let _ = write!(shown, " in {}", clock(seconds));
+        }
+        let why: Vec<&str> = items(&review["struggles"])
+            .map(|why| struggle(text(why)))
+            .collect();
+        if !why.is_empty() {
+            let _ = write!(shown, ", with a struggle: {}", why.join(", "));
+        }
+    }
+    shown
+}
+
+/// What starting a review did.
+pub fn review_started(answer: &Value, now: i64) -> String {
+    let slug = text(&answer["review"]["problem"]["slug"]);
+    if answer["started"] == true {
+        let mut shown = format!("  started: {slug} is back to its starter code");
+        if let Some(id) = answer["not_run"].as_i64() {
+            let _ = write!(
+                shown,
+                "\n  the code you never ran is kept: morecode history --not-run {id}"
+            );
+        }
+        return shown;
+    }
+    format!("  nothing changed\n{}", review(&answer["review"], now))
+}
+
 pub fn cases(found: &Value, problem: &Value) -> String {
     let rows: Vec<_> = items(found)
         .map(|case| {
@@ -626,118 +1065,21 @@ pub fn settings(settings: &Value) -> String {
     table(&rows)
 }
 
-/// The calibrated speed, as `GET /api/machine` reports it: `null` until the first calibration.
-fn speed(calibration: &Value, now: i64) -> String {
-    let Some(factor) = calibration["speed_factor"].as_f64() else {
-        return "not calibrated yet".to_owned();
-    };
-    let when = ago(calibration["calibrated_at"].as_i64().unwrap_or(0), now);
-    let mut shown = format!("speed {factor:.2}× · calibrated {when}");
-    if calibration["current"] == false {
-        shown.push_str(
-            "\n  not current: it was measured with another runtime, processor or sandbox, \
-             so `morecode calibrate` measures it again",
-        );
-    }
-    if let Some(busy) = busy(&calibration["other_work"]) {
-        let _ = write!(
-            shown,
-            "\n  {busy}, so it is likely slower than this machine: it is measured again at the next \
-             start, or run `morecode calibrate` when the machine is idle"
-        );
-    }
-    shown
-}
-
-/// What kept the machine busy during a calibration, when it did; `None` when it did not.
-fn busy(other_work: &Value) -> Option<String> {
-    (other_work["busy"] == true).then(|| {
-        // 12, or 1.5 under a CPU quota.
-        let cpus = (other_work["cpus"].as_f64().unwrap_or(0.0) * 10.0).round() / 10.0;
-        format!(
-            "other work kept {:.1} of {cpus} CPUs busy while it measured",
-            other_work["busy_cpus"].as_f64().unwrap_or(0.0),
-        )
-    })
-}
-
-pub fn machine(machine: &Value, now: i64) -> String {
+pub fn machine(machine: &Value) -> String {
     let load = &machine["load"];
+    let workers = machine["workers"].as_u64().unwrap_or(1);
     format!(
         "  {} cores · {} MB of memory\n  \
-         workers {} · memory budget {} MB ({} to {})\n  \
-         {} running, {} queued\n  \
-         {}\n{}",
+         up to {workers} run{} at once, in {} MB; a Submit runs alone\n  \
+         {} running, {} queued\n{}",
         machine["cores"],
         machine["memory_mb"],
-        machine["workers"],
+        if workers == 1 { "" } else { "s" },
         machine["memory_budget_mb"],
-        machine["min_memory_budget_mb"],
-        machine["max_memory_budget_mb"],
         load["running"],
         load["queued"],
-        speed(&machine["calibration"], now),
         text(&machine["sandbox"]["report"]).trim_end(),
     )
-}
-
-/// A step of a calibration as it begins; `None` for the event that ends it.
-pub fn calibration_step(event: &Value) -> Option<String> {
-    match event["event"].as_str()? {
-        "queued" => Some("  waiting to start".to_owned()),
-        "progress" => Some(match event["slug"].as_str() {
-            // The first step is the benchmark of the machine, so the problems count from 1.
-            Some(slug) => format!(
-                "  timing {}/{}: {slug}",
-                event["done"],
-                event["total"].as_u64().unwrap_or(1).saturating_sub(1),
-            ),
-            None => "  measuring the machine".to_owned(),
-        }),
-        _ => None,
-    }
-}
-
-/// How a calibration ended, and the problems it could not time.
-pub fn calibration(finished: &Value) -> String {
-    let mut shown = format!("  {}", text(&finished["outcome"]));
-    if let Some(speed) = finished["speed_factor"].as_f64() {
-        let timed = finished["timed"].as_u64().unwrap_or(0);
-        let _ = write!(shown, "   speed factor {speed:.2}");
-        if finished["outcome"] != "calibrated" {
-            // Not kept: the earlier one and its reference times stay.
-        } else if timed == 0 && items(&finished["failed"]).next().is_none() {
-            shown.push_str("\n  each problem is timed on its next run");
-        } else {
-            let _ = write!(
-                shown,
-                "   {timed} problem{} timed",
-                if timed == 1 { "" } else { "s" },
-            );
-        }
-    }
-    if let Some(error) = finished["error"].as_str() {
-        let _ = write!(shown, "\n  {}", error.trim_end());
-    }
-    // One that was not kept says why in its error, and the earlier one stays as it is.
-    if finished["outcome"] == "calibrated"
-        && let Some(busy) = busy(&finished["other_work"])
-    {
-        let _ = write!(
-            shown,
-            "\n  {busy}, so it is likely slower than this machine: it is measured again at the next \
-             start, or run `morecode calibrate` when the machine is idle"
-        );
-    }
-    for problem in items(&finished["failed"]) {
-        let _ = write!(
-            shown,
-            "\n  {} has no reference time: {}",
-            text(&problem["slug"]),
-            text(&problem["reason"]).trim_end(),
-        );
-    }
-    shown
 }
 
 /// ruff's findings in `code`, read from `file`: `sol.py:3:8: F401 `os` imported but unused`, and
@@ -820,7 +1162,8 @@ pub fn sets(found: &Value) -> String {
     }
 }
 
-pub fn set(set: &Value) -> String {
+/// `show` names the topics, even the hidden ones.
+pub fn set(set: &Value, show: bool) -> String {
     let counts = &set["counts"];
     let mut shown = format!(
         "  {}  ({}, {})",
@@ -845,17 +1188,18 @@ pub fn set(set: &Value) -> String {
         }
     }
     // One table, so the columns line up across the sections.
-    let numbered = |problem: &Value| {
-        let mut row = vec![format!(
-            "{:>3}",
-            problem["position"].as_u64().unwrap_or(0) + 1
-        )];
-        row.extend(listed(problem));
-        row
-    };
-    let rows: Vec<_> = items(&set["sections"])
-        .flat_map(|section| items(&section["problems"]))
-        .map(numbered)
+    let problems = || items(&set["sections"]).flat_map(|section| items(&section["problems"]));
+    let named = names_topics(problems(), show);
+    let rows: Vec<_> = problems()
+        .map(|problem| {
+            // Without a number where it would give the set's order away.
+            let number = problem["position"]
+                .as_u64()
+                .map(|at| format!("{:>3}", at + 1));
+            let mut row: Vec<String> = number.into_iter().collect();
+            row.extend(with_topics(problem, named, show));
+            row
+        })
         .collect();
     let lines = table(&rows);
     let mut lines = lines.lines();
@@ -896,18 +1240,21 @@ mod tests {
             json!({"position": position, "slug": slug, "difficulty": "easy",
                    "status": status, "starred": false, "best_runtime_ns": null})
         };
-        let shown = set(&json!({
-            "id": "demo", "pack": "starter", "title": "Demo", "description": "Two parts.",
-            "counts": {"total": 3, "solved": 1, "attempted": 1,
-                       "easy": {"total": 3, "solved": 1}, "medium": {"total": 0, "solved": 0},
-                       "hard": {"total": 0, "solved": 0}},
-            "sections": [
-                {"title": "Arrays", "problems": [problem(0, "two-sum", "solved")]},
-                {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
-                                                problem(3, "bst", "todo")]},
-            ],
-            "missing": [{"position": 2, "slug": "gone"}],
-        }));
+        let shown = set(
+            &json!({
+                "id": "demo", "pack": "starter", "title": "Demo", "description": "Two parts.",
+                "counts": {"total": 3, "solved": 1, "attempted": 1,
+                           "easy": {"total": 3, "solved": 1}, "medium": {"total": 0, "solved": 0},
+                           "hard": {"total": 0, "solved": 0}},
+                "sections": [
+                    {"title": "Arrays", "problems": [problem(0, "two-sum", "solved")]},
+                    {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
+                                                    problem(3, "bst", "todo")]},
+                ],
+                "missing": [{"position": 2, "slug": "gone"}],
+            }),
+            false,
+        );
 
         assert_eq!(
             shown,
@@ -916,6 +1263,71 @@ mod tests {
              Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy\n  \
              gone (number 3) is in no pack now"
         );
+    }
+
+    fn back(slug: &str, difficulty: &str, day: &str, days: i64) -> Value {
+        json!({"problem": {"slug": slug, "difficulty": difficulty}, "day": day, "days": days})
+    }
+
+    #[test]
+    fn the_reviews_read_as_in_the_plan() {
+        let shown = reviews(&json!({
+            "today": [
+                back("longest-repeating-character-replacement", "medium", "2026-12-13", -1),
+                back("course-schedule", "medium", "2026-12-14", 0),
+            ],
+            "coming": [
+                back("merge-intervals", "medium", "2026-12-15", 1),
+                back("valid-anagram", "easy", "2026-12-17", 3),
+                back("two-sum", "easy", "2027-01-04", 21),
+            ],
+        }));
+        assert_eq!(
+            shown,
+            "To review today\n  \
+             longest-repeating-character-replacement  Medium  1 day late\n  \
+             course-schedule                          Medium  today\n\
+             Next\n  \
+             merge-intervals                          Medium  tomorrow\n  \
+             valid-anagram                            Easy    Thursday\n  \
+             two-sum                                  Easy    4 January 2027"
+        );
+        let late = back("a", "easy", "2026-12-01", -13);
+        assert_eq!(review_day(&late), "13 days late");
+        let none = reviews(&json!({"today": [], "coming": []}));
+        assert!(none.contains("nothing to review yet"), "{none}");
+    }
+
+    #[test]
+    fn dates_have_their_name_and_weekday() {
+        for (day, name, weekday) in [
+            ("2026-12-14", "14 December 2026", "Monday"),
+            ("2027-01-01", "1 January 2027", "Friday"),
+            ("2028-02-29", "29 February 2028", "Tuesday"),
+            ("2028-03-01", "1 March 2028", "Wednesday"),
+        ] {
+            assert_eq!(date(day), Some((name.to_owned(), weekday)), "{day}");
+        }
+        assert_eq!(date("soon"), None);
+        assert_eq!(date("2026-13-01"), None);
+    }
+
+    #[test]
+    fn one_review_says_when_it_comes_back_and_why() {
+        let now = 20 * 86_400_000;
+        let mut one = back("two-sum", "easy", "2027-01-04", 3);
+        one["state"] = "coming".into();
+        one["solved_at"] = json!(now);
+        one["solve_time_seconds"] = json!(1120);
+        one["struggles"] = json!(["solution", "slow"]);
+        assert_eq!(
+            review(&one, now),
+            "  two-sum comes back in 3 days, on 4 January 2027\n  last solved just now in 18:40, \
+             with a struggle: the solution was opened, it took long"
+        );
+        one["by_hand"] = true.into();
+        one["state"] = "never".into();
+        assert!(review(&one, now).starts_with("  two-sum never comes back (set by hand)"));
     }
 
     #[test]
@@ -1000,6 +1412,85 @@ mod tests {
         );
     }
 
+    /// A Submit whose comparison with the reference differs from a plain one in `with`.
+    fn compared(verdict: &str, with: Value) -> Judged {
+        let mut comparison = json!({
+            "reference_runtime_ns": 1_990_000, "reference_memory_bytes": 1 << 20, "ratio": 1.2,
+            "time_factor": 50.0, "extra_memory_bytes": 100 << 20, "too_slow": false,
+            "too_much_memory": false, "faster_approach": false, "stopped": false,
+        });
+        for (name, value) in with.as_object().unwrap() {
+            comparison[name] = value.clone();
+        }
+        Judged {
+            queued: json!({"id": 1}),
+            cases: Vec::new(),
+            finished: json!({"verdict": verdict, "passed": 48, "total": 48,
+                             "runtime_ns": 1_690_000_000, "memory_bytes": 184 << 20,
+                             "ref_ratio": comparison["ratio"], "comparison": comparison}),
+        }
+    }
+
+    #[test]
+    fn a_solution_that_works_but_costs_too_much_says_so_and_what_to_look_for() {
+        let shown = |verdict, with| {
+            result(
+                "longest-substring",
+                &substring(),
+                &compared(verdict, with),
+                None,
+            )
+        };
+        assert_eq!(
+            shown("too_slow", json!({"ratio": 851.6, "too_slow": true})),
+            "  Works, but too slow  48/48 cases   1.7 s   184.0 MB\n  \
+             Your logic is right: every case gave the correct answer. It is not accepted because \
+             it takes 852× the CPU time of the reference solution (limit 50×).\n  \
+             Look for an approach that does less work."
+        );
+        let memory = shown("too_much_memory", json!({"too_much_memory": true}));
+        assert!(
+            memory.starts_with("  Works, but uses too much memory  48/48 cases")
+                && memory.contains(
+                    "because it uses 183.0 MB more memory than the reference solution (limit \
+                     100.0 MB)."
+                )
+                && memory.ends_with("Look for an approach that keeps less at once."),
+            "{memory}"
+        );
+        let both = shown(
+            "too_slow_and_too_much_memory",
+            json!({"ratio": 164.0, "too_slow": true, "too_much_memory": true}),
+        );
+        assert!(
+            both.contains("takes 164× the CPU time")
+                && both.contains(" and uses 183.0 MB more")
+                && both.ends_with("that does less work and keeps less at once."),
+            "{both}"
+        );
+        let tip = shown("accepted", json!({"ratio": 12.9, "faster_approach": true}));
+        assert!(
+            tip.ends_with(
+                "\n  13× the reference\n  There is probably a faster approach: this one takes 13× \
+                 the CPU time of the reference solution."
+            ),
+            "{tip}"
+        );
+        let stopped = shown(
+            "time_limit",
+            json!({"ratio": 5025.0, "too_slow": true, "stopped": true}),
+        );
+        assert!(
+            stopped.starts_with("  Too slow to finish  ")
+                && !stopped.contains("right")
+                && stopped.ends_with(
+                    "Stopped at 5025× the CPU time of the reference solution, which finishes \
+                     every case in 2.0 ms."
+                ),
+            "{stopped}"
+        );
+    }
+
     /// The plan's `1.2× the reference · solved in 18:42`.
     #[test]
     fn a_compared_submit_says_how_it_stands_to_the_reference() {
@@ -1042,40 +1533,52 @@ mod tests {
     }
 
     #[test]
-    fn the_machine_says_how_fast_it_is_and_since_when() {
-        let shown = |calibration: Value| {
-            let answer =
-                json!({"calibration": calibration, "sandbox": {"report": "sandbox: full\n"}});
-            machine(&answer, 2 * 3_600_000)
-        };
-        let stored =
-            |current: bool| json!({"speed_factor": 1.254, "calibrated_at": 0, "current": current});
-
-        let current = shown(stored(true));
-        assert!(
-            current.contains("\n  speed 1.25× · calibrated 2 h ago\nsandbox: full"),
-            "{current}"
+    fn stats_show_the_solved_counts_the_last_weeks_and_the_ranked_topics() {
+        assert_eq!(stats(&json!({"solved": 0})), "Nothing solved yet.");
+        let shown = stats(&json!({
+            "solved": 42,
+            "total": 152,
+            "by_difficulty": {
+                "easy": {"solved": 18, "total": 29},
+                "medium": {"solved": 22, "total": 102},
+                "hard": {"solved": 2, "total": 21},
+            },
+            "weeks": [
+                {"start": "2026-09-28", "new": 2, "reviewed": 0},
+                {"start": "2026-12-14", "new": 1, "reviewed": 1},
+            ],
+            "topics": [
+                {"name": "Sliding Window", "solved": 5, "total": 6,
+                 "right_first_time": 2, "usual_time_seconds": 1860.0, "ranked": true},
+                {"name": "Graphs", "solved": 4, "total": 13,
+                 "right_first_time": 2, "usual_time_seconds": 1650.0, "ranked": true},
+                {"name": "Arrays", "solved": 1, "total": 2,
+                 "right_first_time": 1, "usual_time_seconds": null, "ranked": false},
+            ],
+        }));
+        assert_eq!(
+            shown,
+            "Solved 42 of 152   Easy 18 of 29   Medium 22 of 102   Hard 2 of 21\n\n\
+             Last 12 weeks        New   Reviewed\n  \
+             28 Sep               2          0\n  \
+             this week            1          1\n\n\
+             Topics to work on  Solved   Right first time  Usual time\n  \
+             Sliding Window   5 of 6   2 of 5            31:00\n  \
+             Graphs           4 of 13  2 of 4            27:30\n\
+             Not ranked yet (under three solved): Arrays"
         );
-        assert!(shown(stored(false)).contains(
-            "calibrated 2 h ago\n  not current: it was measured with another runtime, \
-             processor or sandbox, so `morecode calibrate` measures it again\n"
-        ));
-        assert!(shown(Value::Null).contains("\n  not calibrated yet\n"));
+    }
 
-        let mut busy = stored(true);
-        busy["other_work"] = json!({"busy_cpus": 11.46, "cpus": 12.0, "busy": true});
-        assert!(
-            shown(busy.clone()).contains(
-                "calibrated 2 h ago\n  other work kept 11.5 of 12 CPUs busy while it measured, \
-                 so it is likely slower than this machine: it is measured again at the next start, or \
-                 run `morecode calibrate` when the machine is idle\nsandbox: full"
-            ),
-            "{}",
-            shown(busy)
+    #[test]
+    fn the_machine_says_what_it_has_and_what_runs_may_take() {
+        let answer = json!({"cores": 8, "memory_mb": 16384, "workers": 4, "memory_budget_mb": 4096,
+            "load": {"running": 1, "queued": 2}, "sandbox": {"report": "sandbox: full\n"}});
+        assert_eq!(
+            machine(&answer),
+            "  8 cores · 16384 MB of memory\n  \
+             up to 4 runs at once, in 4096 MB; a Submit runs alone\n  \
+             1 running, 2 queued\nsandbox: full"
         );
-        let mut idle = stored(true);
-        idle["other_work"] = json!({"busy_cpus": 0.3, "cpus": 12, "busy": false});
-        assert!(shown(idle).contains("calibrated 2 h ago\nsandbox: full"));
     }
 
     #[test]
@@ -1091,7 +1594,7 @@ mod tests {
         ]);
 
         assert_eq!(
-            problems(&found),
+            problems(&found, false),
             "  ✓  longest-substring       Medium  41 ms\n  \
              ·  minimum-window          Hard    tried\n  \
              ·  sliding-window-maximum  Hard"
@@ -1135,73 +1638,6 @@ mod tests {
         assert_eq!(
             diagnostics(&json!({"diagnostics": []}), "sol.py", code),
             "  no problem found"
-        );
-    }
-
-    #[test]
-    fn a_calibration_says_its_steps_and_how_it_ended() {
-        let progress = |done: u64, slug: Value| {
-            calibration_step(&json!({"event": "progress", "done": done, "total": 19, "slug": slug}))
-        };
-        assert_eq!(
-            progress(0, Value::Null).as_deref(),
-            Some("  measuring the machine")
-        );
-        assert_eq!(
-            progress(3, json!("two-sum")).as_deref(),
-            Some("  timing 3/18: two-sum")
-        );
-        assert_eq!(calibration_step(&json!({"event": "finished"})), None);
-
-        assert_eq!(
-            calibration(
-                &json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 1,
-                                "failed": [{"slug": "mine", "reason": "no reference"}],
-                                "error": null})
-            ),
-            "  calibrated   speed factor 1.50   1 problem timed\n  \
-             mine has no reference time: no reference"
-        );
-        assert_eq!(
-            calibration(
-                &json!({"outcome": "calibrated", "speed_factor": 1.5, "timed": 0,
-                                "failed": [], "error": null})
-            ),
-            "  calibrated   speed factor 1.50\n  each problem is timed on its next run"
-        );
-        assert_eq!(
-            calibration(
-                &json!({"outcome": "failed", "speed_factor": null, "timed": 0,
-                                "failed": [], "error": "the benchmark failed"})
-            ),
-            "  failed\n  the benchmark failed"
-        );
-
-        let busy = json!({"busy_cpus": 11.46, "cpus": 12.0, "busy": true});
-        assert_eq!(
-            calibration(
-                &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
-                                "failed": [], "other_work": busy, "error": null})
-            ),
-            "  calibrated   speed factor 0.70   18 problems timed\n  \
-             other work kept 11.5 of 12 CPUs busy while it measured, so it is likely slower than this \
-             machine: it is measured again at the next start, or run `morecode calibrate` when \
-             the machine is idle"
-        );
-        // Not kept: the error says why, once.
-        assert_eq!(
-            calibration(&json!({"outcome": "busy", "speed_factor": 0.7, "timed": 0,
-                                "failed": [], "other_work": busy, "error": "not kept"})),
-            "  busy   speed factor 0.70\n  not kept"
-        );
-        // Under a CPU quota of one and a half.
-        let quota = json!({"busy_cpus": 1.2, "cpus": 1.5, "busy": true});
-        assert!(
-            calibration(
-                &json!({"outcome": "calibrated", "speed_factor": 0.7, "timed": 18,
-                                "failed": [], "other_work": quota, "error": null})
-            )
-            .contains("other work kept 1.2 of 1.5 CPUs busy while it measured, so"),
         );
     }
 

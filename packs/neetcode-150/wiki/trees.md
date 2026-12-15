@@ -46,6 +46,33 @@ is an empty tree.
 - A tree has no loops and one way to each node, so you don't need the set of visited nodes that a
   [graph](wiki:graphs) does.
 
+Two of the walks in the drawing. Only the place of `node.val` differs:
+
+```python example
+def depth_first(node) -> list:
+    """The node, then its left side, then its right side."""
+    if not node:
+        return []
+    left, right = depth_first(node.left), depth_first(node.right)
+    return [node.val, *left, *right]
+
+
+def left_to_right(node) -> list:
+    """In order: the left side, the node, the right side."""
+    if not node:
+        return []
+    left, right = left_to_right(node.left), left_to_right(node.right)
+    return [*left, node.val, *right]
+
+
+left = TreeNode(2, TreeNode(3), TreeNode(4))
+right = TreeNode(5, TreeNode(6), TreeNode(7))
+root = TreeNode(1, left, right)
+
+depth_first(root)  # [1, 2, 3, 4, 5, 6, 7]
+left_to_right(root)  # [3, 2, 4, 1, 6, 5, 7]
+```
+
 ## Cost
 
 Every walk visits each node once: **O(n) time**. They differ in space. Depth-first keeps one path,

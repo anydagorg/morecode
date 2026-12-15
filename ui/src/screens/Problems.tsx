@@ -1,14 +1,18 @@
-import { List, ListPlus, Search, Star } from "lucide-react";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { EyeOff, List, Search, Shuffle, Star } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { blindSettled, onBlindChange, orderHidden } from "../blind";
 import { SandboxNotice } from "../shell/SandboxNotice";
+import { SettingsLink } from "../shell/SettingsDialog";
+import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import {
   DIFFICULTIES,
   type Difficulty,
+  type Filters,
   index,
   inSet,
   NO_FILTERS,
@@ -17,11 +21,11 @@ import {
   search,
   toggleDifficulty,
 } from "./problems/filters";
-import { ListNameForm } from "./problems/ListNameForm";
 import { ListsPopover } from "./problems/ListsPopover";
 import { listScroll, rememberList } from "./problems/listView";
 import { ProblemTable, type TableHandle } from "./problems/ProblemTable";
 import { SetHeader } from "./problems/SetHeader";
+import { SetMenu } from "./problems/SetMenu";
 import {
   createList,
   deleteList,
@@ -33,6 +37,7 @@ import {
 import { useSet } from "./problems/useSet";
 import { useStars } from "./problems/useStars";
 import { useUrlFilters } from "./problems/useUrlFilters";
+import { onSolved } from "./workspace/runs";
 import "./problems/problems.css";
 
 type Problem = Schemas["ProblemSummary"];
@@ -41,15 +46,19 @@ export function Problems() {
   const api = useApi();
   const load = useCallback(
     async (signal: AbortSignal) => {
+      // A switch still being saved would otherwise be missed by the read of the problems.
+      await blindSettled(api);
       const [problems, sets] = await Promise.all([
         api.client.GET("/api/problems", { signal }).then(unwrap),
         fetchSets(api, signal),
       ]);
-      return { problems, sets };
+      return { problems, sets, blind: await orderHidden(api, problems, signal) };
     },
     [api],
   );
   const result = useLoad(load);
+  const { refresh } = result;
+  useEffect(() => onBlindChange(api, refresh), [api, refresh]);
 
   if (result.status === "error") {
     return (
@@ -75,8 +84,12 @@ export function Problems() {
       </EmptyState>
     );
   }
-  return <ProblemList loaded={result.data.problems} listed={result.data.sets} />;
+  const { problems, sets, blind } = result.data;
+  return <ProblemList loaded={problems} listed={sets} blind={blind} onStale={refresh} />;
 }
+
+/** Said of a list whose order is not its own, because that would give topics away. */
+const EASIEST_FIRST = "Easiest first";
 
 /** The problem whose lists are being picked, and the button that asked. */
 interface Picking {
@@ -88,12 +101,20 @@ interface Picking {
 function ProblemList({
   loaded,
   listed,
+  blind,
+  onStale,
 }: {
   loaded: readonly Problem[];
   listed: readonly SetSummary[];
+  /** Topics are hidden until a problem is solved: nothing here may give one away. */
+  blind: boolean;
+  /** The problems are not what they were: they are read again, behind the ones shown. */
+  onStale: () => void;
 }) {
   const api = useApi();
-  const [filters, setFilters] = useUrlFilters();
+  const [asked, setFilters] = useUrlFilters();
+  // Nor is a topic a filter then, also when the address has one.
+  const filters = useMemo(() => (blind ? { ...asked, topic: "" } : asked), [asked, blind]);
   const { stars, toggle, error } = useStars(api);
   const searchBox = useRef<HTMLInputElement>(null);
   const table = useRef<TableHandle>(null);
@@ -115,8 +136,7 @@ function ProblemList({
   useLayoutEffect(() => {
     rememberList({ pathname, search: params, scrollTop: at.current });
   }, [pathname, params]);
-  const [naming, setNaming] = useState(false);
-  const newList = useRef<HTMLButtonElement>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [removeError, setRemoveError] = useState<string>();
 
@@ -134,37 +154,32 @@ function ProblemList({
     [indexed, stars],
   );
   const entries = useMemo(() => set?.sections.flatMap((section) => section.problems), [set]);
-  // What the filters search: every problem, or the picked set's in its order.
+  // What the filters search: every problem, or the picked set's.
   const shown = useMemo(
-    () =>
-      filters.set
-        ? inSet(
-            current,
-            (entries ?? []).map((entry) => entry.slug),
-          )
-        : current,
-    [current, filters.set, entries],
+    () => inSet(current, filters.set ? (entries ?? []).map((entry) => entry.slug) : null, blind),
+    [current, filters.set, entries, blind],
   );
   const found = useMemo(() => search(shown, filters), [shown, filters]);
   const sections = useMemo(
     () =>
       set &&
+      !blind &&
       new Map(
         set.sections.flatMap((section) =>
           section.problems.map((problem) => [problem.slug, section] as const),
         ),
       ),
-    [set],
+    [set, blind],
   );
   const onMove = useMemo(
     () =>
-      set?.pack === null
+      set?.pack === null && !blind
         ? (slug: string, to: string) => {
             const target = entries?.find((entry) => entry.slug === to);
             if (target) move(slug, target.position);
           }
         : undefined,
-    [set, entries, move],
+    [set, entries, move, blind],
   );
   const topics = useMemo(() => {
     const names = new Set(loaded.flatMap((problem) => problem.topics));
@@ -173,7 +188,19 @@ function ProblemList({
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [loaded, filters.topic]);
 
-  useListKeys(searchBox, table, found);
+  useListKeys(searchBox, table, found, !menuOpen);
+
+  // A Submit the user left behind was accepted: its topics are no longer hidden.
+  useEffect(() => {
+    if (!blind) return;
+    return onSolved(api, () => {
+      onStale();
+      reload();
+    });
+  }, [api, blind, onStale, reload]);
+
+  const picker = usePick(filters, (slug) => table.current?.openRow(slug));
+  const nothingToPick = !found.some((problem) => problem.status !== "solved");
 
   // A list was made or changed: the picker's names and the picked set may be out of date.
   const refresh = useCallback(() => {
@@ -186,16 +213,11 @@ function ProblemList({
       setPicking((before) => (before?.anchor === anchor ? null : { slug, title, anchor })),
     [],
   );
-  const stopNaming = () => {
-    setNaming(false);
-    newList.current?.focus();
-  };
 
   const create = async (title: string) => {
     const made = await createList(api, title);
     setSets(await fetchSets(api));
     setFilters({ ...NO_FILTERS, set: made.id });
-    stopNaming();
   };
 
   return (
@@ -203,24 +225,16 @@ function ProblemList({
       <h1 className="mc-sr-only">Problems</h1>
       <SandboxNotice />
       <div className="mc-filters">
-        <SetPicker
+        <SetMenu
           sets={sets}
           value={filters.set}
           onChange={(id) => {
             setRemoveError(undefined);
             setFilters({ ...filters, set: id });
           }}
+          onCreate={create}
+          onOpenChange={setMenuOpen}
         />
-        <button
-          ref={newList}
-          type="button"
-          className="mc-chip"
-          aria-expanded={naming}
-          onClick={() => setNaming(!naming)}
-        >
-          <ListPlus aria-hidden="true" />
-          New list
-        </button>
         <span className="mc-search">
           <Search aria-hidden="true" />
           <input
@@ -255,18 +269,20 @@ function ProblemList({
             {DIFFICULTIES[difficulty]}
           </button>
         ))}
-        <select
-          aria-label="Topic"
-          value={filters.topic}
-          onChange={(event) => setFilters({ ...filters, topic: event.target.value })}
-        >
-          <option value="">All topics</option>
-          {topics.map((topic) => (
-            <option key={topic} value={topic}>
-              {topic}
-            </option>
-          ))}
-        </select>
+        {!blind && (
+          <select
+            aria-label="Topic"
+            value={filters.topic}
+            onChange={(event) => setFilters({ ...filters, topic: event.target.value })}
+          >
+            <option value="">All topics</option>
+            {topics.map((topic) => (
+              <option key={topic} value={topic}>
+                {topic}
+              </option>
+            ))}
+          </select>
+        )}
         <select
           aria-label="Status"
           value={filters.status}
@@ -281,12 +297,34 @@ function ProblemList({
             </option>
           ))}
         </select>
+        <button
+          type="button"
+          className="mc-chip"
+          // Not `disabled`: it can still be reached to read why.
+          aria-disabled={nothingToPick}
+          title={
+            nothingToPick && (set || !filters.set) ? "Every problem shown is solved" : undefined
+          }
+          onClick={() => {
+            if (!nothingToPick) void picker.pick();
+          }}
+        >
+          <Shuffle aria-hidden="true" />
+          Pick one
+        </button>
       </div>
-      {naming && <ListNameForm action="Create" onSubmit={create} onCancel={stopNaming} />}
+      {blind && (
+        <p className="mc-topics-hidden">
+          <EyeOff aria-hidden="true" />
+          Topics are hidden.
+          <SettingsLink section="practice">Change in Settings</SettingsLink>
+        </p>
+      )}
       {set && (
         <SetHeader
           key={set.id}
           set={set}
+          order={blind ? EASIEST_FIRST : undefined}
           onRename={async (title) => {
             await renameList(api, set.id, title);
             refresh();
@@ -304,7 +342,7 @@ function ProblemList({
           }}
         />
       )}
-      {[error, picked.error, removeError].map(
+      {[error, picked.error, removeError, picker.error].map(
         (message) =>
           message && (
             <p key={message} className="mc-problems-error" role="alert">
@@ -335,19 +373,20 @@ function ProblemList({
           <ProblemTable
             ref={table}
             problems={found}
+            setId={filters.set}
             scrollKey={filters}
             restoreScroll={restoreScroll}
             onScrollTop={remember}
             onStar={toggle}
             onLists={openLists}
-            sections={sections}
+            sections={sections || undefined}
             onMove={onMove}
           />
           {shown.length === 0 ? (
             <div className="mc-no-match">
               <p>
                 {set?.pack === null
-                  ? "This list is empty. Add problems to it with the list button on a problem."
+                  ? "This set is empty. Add problems to it with the Save button on a problem."
                   : "This set has no problem to show."}
               </p>
               <button
@@ -372,9 +411,12 @@ function ProblemList({
               </div>
             )
           )}
-          <p className="mc-count" role="status">
-            {found.length} of {shown.length} problems
-          </p>
+          <div className="mc-count-line">
+            <p className="mc-count" role="status">
+              {found.length} of {shown.length} problems
+            </p>
+            {blind && !set && <span className="mc-list-order">{EASIEST_FIRST}</span>}
+          </div>
         </>
       )}
       {picking && (
@@ -384,42 +426,33 @@ function ProblemList({
   );
 }
 
-function SetPicker({
-  sets,
-  value,
-  onChange,
-}: {
-  sets: readonly SetSummary[];
-  value: string;
-  onChange: (id: string) => void;
-}) {
-  const groups = [
-    ["Bundled sets", sets.filter((set) => set.pack !== null)],
-    ["Your lists", sets.filter((set) => set.pack === null)],
-  ] as const;
-  return (
-    <select
-      aria-label="Problem set"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      <option value="">All problems</option>
-      {groups.map(
-        ([label, group]) =>
-          group.length > 0 && (
-            <optgroup key={label} label={label}>
-              {group.map((set) => (
-                <option key={set.id} value={set.id}>
-                  {set.title}
-                </option>
-              ))}
-            </optgroup>
-          ),
-      )}
-      {/* A set from the URL that does not exist still shows as what is selected. */}
-      {value && !sets.some((set) => set.id === value) && <option value={value}>{value}</option>}
-    </select>
-  );
+/** Asks the server for an unsolved problem that passes `filters`, at random, and opens it. */
+function usePick(filters: Filters, open: (slug: string) => void) {
+  const api = useApi();
+  const [error, setError] = useState<string>();
+  const asking = useRef(false);
+  const pick = async () => {
+    if (asking.current) return;
+    asking.current = true;
+    setError(undefined);
+    const { set, text, difficulties, topic, status, starred } = filters;
+    const query = {
+      ...(set && { set }),
+      ...(text && { text }),
+      ...(topic && { topic: [topic] }),
+      ...(status && { status: [status] }),
+      ...(starred && { starred }),
+      difficulty: [...difficulties],
+    };
+    try {
+      open(unwrap(await api.client.GET("/api/pick", { params: { query } })).slug);
+    } catch (failure) {
+      const why = failure instanceof Error ? failure.message : String(failure);
+      setError(`Could not pick a problem: ${why}`);
+    }
+    asking.current = false;
+  };
+  return { pick, error };
 }
 
 /**
@@ -433,14 +466,17 @@ function useListKeys(
   searchBox: React.RefObject<HTMLInputElement | null>,
   table: React.RefObject<TableHandle | null>,
   found: readonly Problem[],
+  enabled: boolean,
 ) {
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (!enabled) return;
       if (event.defaultPrevented || event.isComposing) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target as HTMLElement;
+      if (target.closest?.('[role="menu"]')) return;
       // Some layouts need Shift to type a slash.
       if (event.shiftKey && event.key !== "/") return;
-      const target = event.target as HTMLElement;
       const inSearch = target === searchBox.current;
       // Any other field, a select included, uses these keys itself, and so does a popover.
       const own = "input, select, textarea, [contenteditable], [role=dialog]";
@@ -462,7 +498,6 @@ function useListKeys(
         else if (found.length > 0) table.current?.focusRow(Math.min(to, found.length - 1));
       }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [searchBox, table, found]);
+    return listenKeys(onKey);
+  }, [searchBox, table, found, enabled]);
 }

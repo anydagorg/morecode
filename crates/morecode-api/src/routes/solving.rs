@@ -2,7 +2,7 @@
 
 use axum::Json;
 use axum::extract::State;
-use morecode_core::progress;
+use morecode_core::{progress, reviews};
 use morecode_judge::ruff;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -20,6 +20,25 @@ pub(crate) struct Draft {
     saved_at: Option<i64>,
 }
 
+impl From<progress::EditorCode> for Draft {
+    fn from(of: progress::EditorCode) -> Self {
+        Self {
+            code: of.code,
+            saved_at: of.saved_at,
+        }
+    }
+}
+
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct NewDraft {
+    code: String,
+    /// First keep the draft this replaces in `/api/not-run`, if it was never run: for code that
+    /// takes the place of what the user typed.
+    #[serde(default)]
+    keep_current: bool,
+}
+
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Code {
@@ -35,10 +54,7 @@ fn load(app: &crate::state::App, slug: &str) -> Result<Draft, ApiError> {
     let code = app
         .store(|store| progress::load_draft(store, &catalog, slug))?
         .ok_or_else(|| ApiError::unknown_problem(slug))?;
-    Ok(Draft {
-        code: code.code,
-        saved_at: code.saved_at,
-    })
+    Ok(code.into())
 }
 
 #[utoipa::path(
@@ -59,18 +75,23 @@ pub(crate) async fn get_draft(
     put, path = "/api/drafts/{slug}", operation_id = "saveDraft", tag = "drafts",
     summary = "Save the draft of a problem",
     params(("slug" = String, Path)),
-    request_body = Code,
+    request_body = NewDraft,
     responses((status = 200, description = "The saved draft", body = Draft), Failures),
 )]
 pub(crate) async fn save_draft(
     State(state): State<AppState>,
     ApiPath(slug): ApiPath<String>,
-    ApiJson(body): ApiJson<Code>,
+    ApiJson(body): ApiJson<NewDraft>,
 ) -> Result<Json<Draft>, ApiError> {
     let draft = state
         .blocking(move |app| {
             app.require(&slug)?;
-            app.store(|store| progress::save_draft(store, &slug, &body.code))?;
+            if body.keep_current {
+                let catalog = app.catalog();
+                app.store(|store| reviews::replace_draft(store, &catalog, &slug, &body.code))?;
+            } else {
+                app.store(|store| progress::save_draft(store, &slug, &body.code))?;
+            }
             load(app, &slug)
         })
         .await?;

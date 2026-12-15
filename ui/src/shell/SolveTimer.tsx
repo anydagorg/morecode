@@ -4,16 +4,20 @@ import { SolveTimer, type TimerScreenAddress } from "../solveTimer";
 
 const SolveTimerContext = createContext<SolveTimer | null>(null);
 
-/** The hash route as the timer's state machine names it. The wiki panel is not one of these. */
-export function screenOf(pathname: string): TimerScreenAddress {
+/**
+ * The hash route as the timer's state machine names it, or `null` for an address that only leads on
+ * to another. The wiki panel and the settings dialog are not screens.
+ */
+export function screenOf(pathname: string): TimerScreenAddress | null {
   const problem = /^\/(?:problems|workspace)\/([^/]+)\/?$/.exec(pathname);
   if (problem?.[1]) return { kind: "problem", slug: decodeURIComponent(problem[1]) };
-  if (pathname === "/wiki" || pathname.startsWith("/wiki/")) return { kind: "wiki" };
-  return { kind: "other" };
+  if (pathname === "/problems" || pathname === "/workspace") return { kind: "list" };
+  if (pathname === "/" || pathname === "/settings") return null;
+  return { kind: "away" };
 }
 
 /**
- * Above the routes, so the timer outlives a problem screen while the Wiki holds it paused.
+ * Above the routes, so the timer outlives a problem screen while another one holds it paused.
  * It ticks from the clock rather than from the ticks it saw; a throttled or missed interval
  * changes nothing.
  */
@@ -22,7 +26,8 @@ export function SolveTimerProvider({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
 
   useEffect(() => {
-    timer.visit(screenOf(pathname));
+    const screen = screenOf(pathname);
+    if (screen) timer.visit(screen);
   }, [timer, pathname]);
 
   useEffect(() => {

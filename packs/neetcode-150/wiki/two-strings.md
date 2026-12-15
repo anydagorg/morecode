@@ -19,6 +19,35 @@ other. Only the last letter of each is new. What comes before them is a cell you
 For the two last letters there are only three things to do: use both up (the diagonal), or leave one
 of them out (above, or on the left). No other case exists, so the best of the three is right.
 
+## The example in code
+
+The same three choices, as a function that asks about shorter beginnings:
+
+```python example
+from functools import cache
+
+
+def fewest_edits(a: str, b: str) -> int:
+    """The fewest letters to change, remove or add."""
+
+    @cache
+    def edits(i: int, j: int) -> int:
+        """From the first `i` letters of `a` to the first `j` of `b`."""
+        if i == 0 or j == 0:
+            return i + j  # only add, or only remove
+        if a[i - 1] == b[j - 1]:
+            return edits(i - 1, j - 1)  # equal: nothing to do
+        change = edits(i - 1, j - 1)
+        remove = edits(i - 1, j)
+        add = edits(i, j - 1)
+        return 1 + min(change, remove, add)
+
+    return edits(len(a), len(b))
+
+
+fewest_edits("lane", "plan")  # 2: add a p, remove the e
+```
+
 ## Use it when
 
 - Two texts or lists are compared, matched or mixed, and the **order** of the letters counts.

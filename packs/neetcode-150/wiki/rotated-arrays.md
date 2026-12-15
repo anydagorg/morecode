@@ -14,6 +14,30 @@ value is in it.
 To see which side is in order, compare the middle with the first number. If the first is not larger,
 nothing was cut between them.
 
+## The example in code
+
+```python example
+def search(nums: list[int], target: int) -> int:
+    """The place of `target`, or -1."""
+    low, high = 0, len(nums) - 1
+    while low <= high:
+        middle = (low + high) // 2
+        if nums[middle] == target:
+            return middle
+        if nums[low] <= nums[middle]:  # in order up to the middle
+            go_left = nums[low] <= target < nums[middle]
+        else:  # in order from the middle on
+            go_left = not nums[middle] < target <= nums[high]
+        if go_left:
+            high = middle - 1
+        else:
+            low = middle + 1
+    return -1
+
+
+search([11, 12, 15, 1, 2, 4, 5, 6, 8], 1)  # 3
+```
+
 ## Use it when
 
 - A sorted list was "rotated" or "shifted", or it goes up, drops once, and goes up again.

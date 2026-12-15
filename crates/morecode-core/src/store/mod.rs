@@ -5,11 +5,14 @@
 //! | Tables | Functions |
 //! |---|---|
 //! | `submissions`, `submission_cases` | [`Store::insert_submission`], [`Store::submission`], [`Store::submissions`], [`Store::submission_cases`], [`Store::solve_times`] |
+//! | `problems`, `submissions` (for the stats) | [`Store::stats_input`] |
 //! | `progress` | [`Store::progress`], [`Store::all_progress`], [`Store::save_progress`], [`Store::set_starred`], [`Store::starred`] |
 //! | `submissions`, `submission_cases` and `progress` together | [`Store::record_submission`] |
 //! | `drafts` | [`Store::draft`], [`Store::save_draft`], [`Store::delete_draft`] |
+//! | `not_run` | [`Store::not_run`], [`Store::not_run_of`], [`Store::save_draft_keeping`] |
+//! | `review_dates`, `attempt_events` | [`Store::review_history`], [`Store::review_histories`], [`Store::set_review_date`], [`Store::start_review`], [`Store::note_opened`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
-//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`] |
+//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
 //! | `wiki_pages` (index) | [`Store::replace_wiki_index`], [`Store::search_wiki`] |
 //! | `sets`, `set_items` | [`Store::create_set`], [`Store::user_sets`], [`Store::user_set`], [`Store::update_set`], [`Store::delete_set`], [`Store::set_items`], [`Store::add_set_item`], [`Store::remove_set_item`], [`Store::move_set_item`] |
@@ -76,30 +79,41 @@ macro_rules! text_enum {
 }
 
 pub mod backup;
+mod blind;
 pub mod clock;
 mod custom_cases;
 mod drafts;
 mod error;
 mod index;
 pub mod migrations;
+mod not_run;
 mod paths;
 mod progress;
+mod reviews;
 mod search;
 mod sets;
 mod settings;
+mod stats;
 mod submissions;
 mod wiki;
 
+pub use blind::BLIND_SETTING;
+pub(crate) use blind::HiddenTopics;
 pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
 pub use drafts::Draft;
 pub use error::{Result, StoreError};
 pub use index::{Difficulty, IndexProblem};
 pub use migrations::LATEST_VERSION;
+pub use not_run::NotRun;
 pub use paths::DataDir;
 pub use progress::{Progress, Status};
+pub use reviews::{
+    AttemptEvent, DateChoice, DateSet, Happened, Moment, ReviewHistory, StartedReview, Submitted,
+};
 pub use search::{ProblemSummary, SearchQuery, Sort};
 pub use sets::{SetChange, StoredSet};
+pub use stats::{StatsInput, StatsProblem, StatsSubmission};
 pub use submissions::{
     CaseResult, MAX_SOLVE_TIME_SECONDS, Mode, NewSubmission, SolveTime, Submission,
 };

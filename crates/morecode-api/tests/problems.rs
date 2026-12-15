@@ -6,7 +6,8 @@ use std::fs;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
-use common::{TOKEN, server, starter_pack};
+use common::{TOKEN, TWO_SUM, server, server_with, starter_pack};
+use morecode_core::store::{DataDir, Store};
 use serde_json::{Value, json};
 
 fn slugs(list: &Value) -> Vec<&str> {
@@ -38,7 +39,7 @@ async fn problems_are_listed_searched_and_filtered() {
         all[0],
         json!({
             "slug": "two-sum", "pack": "starter", "title": "Two Sum", "difficulty": "easy",
-            "topics": ["Arrays & Hashing"], "status": "todo", "starred": false,
+            "topics": ["Arrays & Hashing"], "topics_hidden": false, "status": "todo", "starred": false,
             "best_runtime_ns": null,
         })
     );
@@ -285,22 +286,40 @@ async fn stars_show_in_the_list_and_the_progress() {
 }
 
 #[tokio::test]
-async fn settings_are_kept_and_never_above_the_machine() {
+async fn settings_are_kept_and_a_refused_one_changes_nothing() {
     let Some(server) = server() else { return };
-    // Half of the two cores, a quarter of the 8 GB.
-    let defaults = json!({"theme": "system", "workers": 1, "memory_budget_mb": 2048});
+    let defaults = json!({
+        "theme": "system",
+        "code_size_px": 13,
+        "app_text_percent": 100,
+        "blind": false,
+    });
     assert_eq!(server.read("/api/settings").await, defaults);
 
     for (body, code) in [
-        (json!({"workers": 3}), "invalid_workers"),
-        (json!({"workers": 0}), "invalid_workers"),
-        (
-            json!({"memory_budget_mb": 8192}),
-            "invalid_memory_budget_mb",
-        ),
         // Refused as a whole: the good half is not kept either.
-        (json!({"theme": "paper", "workers": 3}), "invalid_workers"),
-        (json!({"theme": "../x", "workers": 2}), "invalid_theme"),
+        (
+            json!({"theme": "../x", "code_size_px": 16}),
+            "invalid_theme",
+        ),
+        (json!({"code_size_px": 9}), "invalid_code_size_px"),
+        (json!({"code_size_px": 29}), "invalid_code_size_px"),
+        (
+            json!({"code_size_px": 4_294_967_309_u64}),
+            "invalid_code_size_px",
+        ),
+        (
+            json!({"app_text_percent": 120, "theme": "paper"}),
+            "invalid_app_text_percent",
+        ),
+        // The server picks the run limits itself.
+        (json!({"theme": "paper", "workers": 2}), "invalid_body"),
+        (json!({"memory_budget_mb": 1024}), "invalid_body"),
+        (json!({"blind": "on"}), "invalid_body"),
+        (
+            json!({"blind": true, "code_size_px": 9}),
+            "invalid_code_size_px",
+        ),
         (json!({"colour": "red"}), "invalid_body"),
     ] {
         let answer = server
@@ -311,17 +330,152 @@ async fn settings_are_kept_and_never_above_the_machine() {
     }
     assert_eq!(server.read("/api/settings").await, defaults);
 
-    let wanted = json!({"theme": "paper-dark", "workers": 2, "memory_budget_mb": 1024});
+    let wanted = json!({
+        "theme": "paper-dark",
+        "code_size_px": 28,
+        "app_text_percent": 125,
+        "blind": true,
+    });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
         .await;
     assert_eq!(answer.json(), wanted);
-    let machine = server.read("/api/machine").await;
-    assert_eq!(machine["workers"], 2);
-    assert_eq!(machine["memory_budget_mb"], 1024);
 
     let server = server.restart();
     assert_eq!(server.read("/api/settings").await, wanted);
+}
+
+#[tokio::test]
+async fn topics_are_hidden_until_solved_and_lists_do_not_give_them_away() {
+    let Some(server) = server() else { return };
+    server
+        .finish("/api/submissions", "jump-game", "class Solution: pass\n")
+        .await;
+    let as_packed = server.read("/api/problems").await;
+    let answer = server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"blind": true, "theme": "paper"})),
+        )
+        .await;
+    assert_eq!(answer.json()["blind"], true);
+    let server = server.restart();
+
+    let all = server.read("/api/problems").await;
+    assert_ne!(slugs(&all), slugs(&as_packed));
+    let ranks: Vec<(usize, String)> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            assert_eq!(p["topics_hidden"], true, "{p}");
+            assert!(!p["topics"].as_array().unwrap().is_empty(), "{p}");
+            let of = p["difficulty"].as_str().unwrap();
+            let rank = ["easy", "medium", "hard"].iter().position(|d| *d == of);
+            (rank.unwrap(), p["title"].as_str().unwrap().to_lowercase())
+        })
+        .collect();
+    assert!(ranks.is_sorted(), "{ranks:?}");
+    let progress = server.read("/api/progress").await;
+    assert_eq!(slugs(&progress["problems"]), slugs(&all));
+    let by_difficulty = server.read("/api/problems?sort=difficulty").await;
+    assert_eq!(slugs(&by_difficulty), slugs(&all));
+    let packed = server.read("/api/problems?sort=pack").await;
+    assert_eq!(slugs(&packed), slugs(&as_packed), "asked for");
+    let found = server.read("/api/problems?topic=Sliding%20Window").await;
+    assert_eq!(slugs(&found), ["longest-substring"], "still a filter");
+
+    assert_eq!(
+        server.read("/api/problems/two-sum").await["topics_hidden"],
+        true
+    );
+    let finished = server.finish("/api/submissions", "two-sum", TWO_SUM).await;
+    assert_eq!(finished["verdict"], "accepted", "{finished}");
+    assert_eq!(
+        server.read("/api/problems/two-sum").await["topics_hidden"],
+        false
+    );
+    let solved = server.read("/api/problems?status=solved").await;
+    assert_eq!(slugs(&solved), ["two-sum"]);
+    assert_eq!(solved[0]["topics_hidden"], false);
+
+    server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"blind": false})),
+        )
+        .await;
+    let off = server.read("/api/problems").await;
+    assert_eq!(slugs(&off), slugs(&as_packed));
+}
+
+#[tokio::test]
+async fn a_problem_is_picked_from_the_unsolved_ones_that_pass() {
+    let Some(server) = server() else { return };
+    let finished = server.finish("/api/submissions", "two-sum", TWO_SUM).await;
+    assert_eq!(finished["verdict"], "accepted", "{finished}");
+
+    let easy = server
+        .read("/api/problems?difficulty=easy&status=todo")
+        .await;
+    let mut picked = std::collections::BTreeSet::new();
+    for _ in 0..200 {
+        let one = server.read("/api/pick?difficulty=easy").await;
+        assert!(easy.as_array().unwrap().contains(&one), "{one}");
+        picked.insert(one["slug"].as_str().unwrap().to_owned());
+    }
+    // One of these few being missed 200 times in a row does not happen.
+    assert_eq!(picked.len(), easy.as_array().unwrap().len());
+    assert_eq!(
+        server.read("/api/pick?text=sum&difficulty=medium").await["slug"],
+        "3sum"
+    );
+
+    for query in ["text=two-sum", "status=solved", "starred=true", "text=zzz"] {
+        let answer = server.get(&format!("/api/pick?{query}")).await;
+        assert_eq!(answer.status, StatusCode::NOT_FOUND, "{query}");
+        assert_eq!(answer.code(), "nothing_to_pick", "{query}");
+    }
+    let answer = server.get("/api/pick?set=nope").await;
+    assert_eq!(answer.code(), "unknown_set");
+    let answer = server.get("/api/pick?sort=title").await;
+    assert_eq!(answer.code(), "invalid_query");
+}
+
+/// What 0.3.0 kept in the settings, beside what is still read.
+#[tokio::test]
+async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
+    let Some(server) = server_with(|data| {
+        let store = Store::open(DataDir::new(data)).unwrap();
+        for (key, value) in [
+            ("theme", r#""paper-dark""#),
+            ("workers", "2"),
+            ("memory_budget_mb", "512"),
+            (
+                "calibration",
+                r#"{"version":3,"environment":{},"benchmark_ns":1,"speed_factor":1.5}"#,
+            ),
+            ("reference_time.two-sum", r#"{"runtime_ns":1}"#),
+        ] {
+            store.set_setting(key, value).unwrap();
+        }
+    }) else {
+        return;
+    };
+    assert_eq!(
+        server.read("/api/settings").await,
+        json!({
+            "theme": "paper-dark", "code_size_px": 13, "app_text_percent": 100, "blind": false,
+        })
+    );
+    // Half of the two cores, a quarter of the 8 GB.
+    let machine = server.read("/api/machine").await;
+    assert_eq!(machine["workers"], 1);
+    assert_eq!(machine["memory_budget_mb"], 2048);
+    let finished = server.finish("/api/submissions", "two-sum", TWO_SUM).await;
+    assert_eq!(finished["verdict"], "accepted", "{finished}");
 }
 
 #[tokio::test]
@@ -330,8 +484,6 @@ async fn the_machine_says_what_it_has_and_how_runs_are_isolated() {
     let machine = server.read("/api/machine").await;
     assert_eq!(machine["cores"], 2);
     assert_eq!(machine["memory_mb"], 8192);
-    assert_eq!(machine["max_memory_budget_mb"], 6144);
-    assert_eq!(machine["min_memory_budget_mb"], 256);
     assert_eq!(
         machine["load"],
         json!({"used_workers": 0, "reserved_mb": 0, "queued": 0, "running": 0})

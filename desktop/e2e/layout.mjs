@@ -1,0 +1,323 @@
+/*
+ * The window never scrolls, only the boxes inside it do (docs/architecture/ui.md, "What may
+ * scroll"). jsdom has no layout, so this is checked here: each screen is opened in a small window
+ * and walked through sizes and the jumps between them, at three text sizes, with everything in it
+ * scrolled to its end at each one. The settings dialog is walked too, over the list and over a
+ * problem, which it must leave as it was; in Chrome, a problem that was left comes back as it was.
+ *
+ * It runs in Chrome, or the browser that `MORECODE_E2E_BROWSER` names, on a `morecode serve` of its
+ * own, then in the Electron shell. `MORECODE_BIN` is the binary, with `packs/` beside it or a debug
+ * one; `MORECODE_E2E_DISPLAY` is as in wave1.mjs. `scripts/e2e.sh` runs it on every change.
+ */
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync } from "node:fs";
+import { createRequire } from "node:module";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { _electron, chromium } from "playwright-core";
+import { serve, step } from "./support.mjs";
+
+const executablePath = process.env.MORECODE_E2E_BROWSER || undefined;
+
+/** Where a screen is opened: the document must not be scrolled even before anything is resized. */
+const FIRST = [1280, 600];
+/** Small to large and back, over the 760 px where a screen goes to one column. */
+const SIZES = [
+  [2560, 1400],
+  [1280, 700],
+  [640, 700],
+  [2560, 700],
+  [759, 900],
+  [760, 900],
+  [400, 400],
+  [1280, 1400],
+  [800, 560],
+];
+const TEXT = [100, 90, 150];
+
+const article = (page) => page.locator(".mc-wiki-page h1").waitFor();
+const settingsButton = (page) => page.getByRole("button", { name: "Settings", exact: true });
+
+/** Opens the settings dialog. Its Updates section is the desktop app's, and the lowest in it. */
+async function settings(page) {
+  await settingsButton(page).click();
+  await page.getByRole("heading", { name: "Updates" }).waitFor();
+}
+const SCREENS = [
+  ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
+  ["the roadmap", "/roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
+  [
+    "the progress",
+    "/progress",
+    (page) => page.getByText("Nothing solved yet. Your progress will show here.").waitFor(),
+  ],
+  [
+    "the wiki, with every topic open",
+    "/wiki",
+    async (page) => {
+      await page.getByRole("searchbox", { name: "Search the wiki" }).fill("a");
+      await page.locator(".mc-wiki-index li").nth(40).waitFor();
+    },
+  ],
+  ["a wiki page", "/wiki/trees", article],
+  ["a wiki page with visuals", "/wiki/from-both-ends", article],
+  ["a section of a wiki page", "/wiki/topological-order#when-the-order-is-hidden", article],
+  ["a problem", "/problems/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
+  [
+    "a problem with the wiki and the console open",
+    "/problems/3sum",
+    async (page) => {
+      await page.locator(".mc-ws-title").waitFor();
+      await page.keyboard.press("Alt+w");
+      await page.locator(".mc-ws-wiki-body h1").waitFor();
+      await page.getByRole("button", { name: "Test cases" }).click();
+    },
+  ],
+  ["the settings over the problems", "/problems", settings],
+  ["the settings over a problem", "/problems/3sum", settings],
+];
+
+/** The part of the shell's bridge that the Settings screen asks, for a browser. */
+function bridge() {
+  const settings = { enabled: true, channel: "stable", forcedOff: false };
+  window.morecodeDesktop = {
+    version: 2,
+    appVersion: "0.0.0",
+    updates: {
+      state: async () => ({ kind: "idle", checkedAt: null }),
+      onState: () => () => {},
+      settings: async () => settings,
+    },
+  };
+}
+
+/** Scrolls each box to its end, as a reader can, then the document, and says what is wrong. */
+function faults() {
+  const root = document.documentElement;
+  const main = document.querySelector(".mc-main");
+  const found = [];
+  const expect = (what, is, should) => {
+    if (Math.abs(is - should) > 1) found.push(`${what} is ${is}, not ${should}`);
+  };
+  expect("as it was left, the document's scroll", root.scrollTop, 0);
+  const dialog = document.querySelector("dialog[open]");
+  for (const box of document.querySelectorAll(".mc-main, .mc-main *, dialog, dialog *")) {
+    if (/auto|scroll/.test(getComputedStyle(box).overflowY)) box.scrollTop = box.scrollHeight;
+  }
+  root.scrollTop = root.scrollHeight;
+  expect("the document's scroll", root.scrollTop, 0);
+  expect("the document's height", root.scrollHeight, innerHeight);
+  expect("the document's width", root.scrollWidth, innerWidth);
+  expect("the top bar's top", document.querySelector(".mc-topbar").getBoundingClientRect().top, 0);
+  expect("the screen's bottom", main.getBoundingClientRect().bottom, innerHeight);
+  // From 760 px, in a window the desktop app can have, every screen has boxes of its own.
+  if (innerWidth > 760 && innerHeight >= 560) {
+    expect("the height of what .mc-main scrolls", main.scrollHeight, main.clientHeight);
+  }
+  if (dialog) {
+    const { left, top, right, bottom } = dialog.getBoundingClientRect();
+    if (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1) {
+      found.push(`the dialog is out of the window: ${left}, ${top}, ${right}, ${bottom}`);
+    }
+    const body = dialog.querySelector(".mc-settings");
+    expect("the width of what the dialog scrolls", body.scrollWidth, body.clientWidth);
+    const close = dialog.querySelector(".mc-settings-close").getBoundingClientRect();
+    if (close.top < 0 || close.bottom > innerHeight) found.push("its close button is out of sight");
+    // At 760 px and below it is the window.
+    if (innerWidth <= 760) expect("the dialog's width", right - left, innerWidth);
+  }
+  root.scrollTop = 0;
+  return found;
+}
+
+/** Walks every screen of `page` through the sizes. `resize` gives the window's inside a size. */
+async function walk(page, origin, resize) {
+  const wrong = [];
+  for (const text of TEXT) {
+    await page.evaluate(async (app_text_percent) => {
+      const saved = await fetch("/api/settings", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ app_text_percent }),
+      });
+      if (!saved.ok) throw new Error(await saved.text());
+    }, text);
+    for (const [name, path, opened] of SCREENS) {
+      await resize(...FIRST);
+      await page.goto(`${origin}/#${path}`);
+      // The same document otherwise, with the last screen's state.
+      await page.reload();
+      await page.waitForFunction(
+        (scale) => document.documentElement.style.getPropertyValue("--mc-text-scale") === scale,
+        String(text / 100),
+      );
+      await opened(page);
+      for (const [width, height] of [FIRST, ...SIZES]) {
+        await resize(width, height);
+        await page.waitForFunction(
+          ([w, h]) => innerWidth === w && innerHeight === h,
+          [width, height],
+        );
+        for (const fault of await page.evaluate(faults)) {
+          wrong.push(`${name}, text at ${text}%, ${width} × ${height}: ${fault}`);
+        }
+      }
+    }
+  }
+  assert.equal(wrong.length, 0, `${wrong.length} faults:\n${wrong.join("\n")}`);
+}
+
+await step("The window never scrolls, in a browser", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage();
+    await page.addInitScript(bridge);
+    await page.goto(address);
+    await page.locator(".mc-row").first().waitFor();
+    await walk(page, new URL(address).origin, (width, height) =>
+      page.setViewportSize({ width, height }),
+    );
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+});
+
+/** Where a problem is: what must be the same after a visit elsewhere, or the dialog. */
+const place = (page) =>
+  page.evaluate(() => ({
+    address: location.hash,
+    code: Math.round(document.querySelector(".cm-scroller").scrollTop),
+    cursor: document.querySelector(".mc-ws-status span").textContent,
+    tab: document.querySelector('.mc-ws-tabs [aria-selected="true"]').textContent,
+    panel: Math.round(document.querySelector(".mc-ws-panel:not([hidden])").scrollTop),
+  }));
+
+// The editor is scrolled in the frames after it is drawn or resized, not at once.
+const scrolledTo = (page, top) =>
+  page.waitForFunction(
+    (top) => Math.abs(document.querySelector(".cm-scroller").scrollTop - top) <= 1,
+    top,
+  );
+
+await step("A problem that was left, for the dialog or a screen, is as it was", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
+    const { origin } = new URL(address);
+    await page.goto(address);
+    await page.locator(".mc-row").first().waitFor();
+    await page.goto(`${origin}/#/problems/3sum`);
+    await page.locator(".cm-content").click();
+    await page.keyboard.press("Control+a");
+    const code = Array.from({ length: 120 }, (_, i) => `line_${i + 1} = ${i + 1}`).join("\n");
+    await page.keyboard.insertText(code);
+    await page.locator(".cm-scroller").evaluate((box) => {
+      box.scrollTop = 900;
+    });
+    await page.locator(".cm-line", { hasText: /^line_60 = 60$/ }).click();
+    await page.locator(".mc-ws-panel:not([hidden])").evaluate((box) => {
+      box.scrollTop = 120;
+    });
+    const left = await place(page);
+    assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
+
+    await settingsButton(page).click();
+    await page.getByRole("heading", { name: "This machine" }).waitFor();
+    // Behind it nothing can be pressed, and the keys do not leave it.
+    const { x, y } = await page.locator(".mc-ws-submit").boundingBox();
+    const hit = await page.evaluate(
+      ([left, top]) => Boolean(document.elementFromPoint(left + 2, top + 2).closest("dialog")),
+      [x, y],
+    );
+    assert(hit, "Submit can be pressed behind the dialog");
+    for (let i = 0; i < 30; i += 1) {
+      await page.keyboard.press(i < 15 ? "Tab" : "Shift+Tab");
+      const inside = await page.evaluate(() => Boolean(document.activeElement.closest("dialog")));
+      assert(inside, "Tab left the dialog");
+    }
+    // A drag of the code's size past the edge leaves it open; a press outside closes it.
+    const slider = await page.getByRole("slider", { name: "Code" }).boundingBox();
+    await page.mouse.move(slider.x + slider.width / 4, slider.y + slider.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(5, slider.y, { steps: 5 });
+    await page.mouse.up();
+    assert.equal(await page.locator("dialog[open]").count(), 1, "the drag closed it");
+    await page.getByRole("button", { name: "Back to the default sizes" }).click();
+    await page.mouse.click(5, 300);
+    assert.equal(await page.locator("dialog[open]").count(), 0, "a press outside did not close it");
+    await scrolledTo(page, left.code);
+    assert.deepEqual(await place(page), left, "behind the dialog");
+
+    await page.getByRole("link", { name: "Roadmap" }).click();
+    await page.locator(".mc-graph-view").waitFor();
+    await page.getByRole("link", { name: "Problems" }).click();
+    await page.locator(".cm-editor").waitFor();
+    await scrolledTo(page, left.code);
+    assert.deepEqual(await place(page), left, "back from the Roadmap");
+
+    // A draft that got shorter, as the command line can make it.
+    await page.getByRole("link", { name: "Roadmap" }).click();
+    await page.locator(".mc-graph-view").waitFor();
+    await page.evaluate(async () => {
+      const saved = await fetch("/api/drafts/3sum", {
+        method: "PUT",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ code: "x = 1\n" }),
+      });
+      if (!saved.ok) throw new Error(await saved.text());
+    });
+    const broken = [];
+    page.on("pageerror", (error) => broken.push(error.message));
+    await page.getByRole("link", { name: "Problems" }).click();
+    await page.getByText("Line 2, column 1", { exact: true }).waitFor();
+    await page.locator(".cm-line", { hasText: /^x = 1$/ }).waitFor();
+    assert.deepEqual(broken, []);
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+});
+
+await step("The window never scrolls, in the desktop app", async () => {
+  const home = mkdtempSync(join(tmpdir(), "morecode-e2e-layout-"));
+  const windowed = ["x11", "xvfb"].includes(process.env.MORECODE_E2E_DISPLAY ?? "");
+  let app = null;
+  try {
+    app = await _electron.launch({
+      executablePath: createRequire(import.meta.url)("electron"),
+      args: [
+        resolve(import.meta.dirname, ".."),
+        `--user-data-dir=${join(home, "profile")}`,
+        windowed ? "--ozone-platform=x11" : "--ozone-platform=headless",
+      ],
+      env: { ...process.env, MORECODE_HOME: join(home, "data"), MORECODE_UPDATES: "off" },
+    });
+    const page = await app.firstWindow();
+    await page.locator(".mc-row").first().waitFor();
+    // A tiling window manager does not ask for the window's minimum size.
+    await app.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()[0].setMinimumSize(1, 1),
+    );
+    await walk(page, "morecode://app", (width, height) =>
+      app.evaluate(
+        ({ BrowserWindow }, [w, h]) => BrowserWindow.getAllWindows()[0].setContentSize(w, h),
+        [width, height],
+      ),
+    );
+  } finally {
+    const closed = app?.waitForEvent("close");
+    await app?.evaluate(({ app: shell }) => shell.quit()).catch(() => {});
+    await closed;
+    rmSync(home, { recursive: true, force: true, maxRetries: 10 });
+  }
+});
+console.log("\nThe layout passed.");

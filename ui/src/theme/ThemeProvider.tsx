@@ -9,6 +9,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
+import { cachedSizes, cacheSizes, type Sizes, withTextSize } from "./sizes";
 import {
   cacheChoice,
   cachedChoice,
@@ -22,12 +23,17 @@ import { applyTheme, type Theme } from "./vars";
 export interface ThemeControl {
   /** What the user picked: `system` or a theme name. */
   readonly choice: ThemeChoice;
-  /** The theme on screen. */
+  /** The theme on screen, its text at the size the user picked. */
   readonly theme: Theme;
   /** The user picked a theme. Saving it to the settings is the caller's job. */
   readonly setChoice: (choice: ThemeChoice) => void;
   /** The settings arrived. Ignored once the user has picked, so a slow answer cannot undo that. */
   readonly adopt: (choice: ThemeChoice) => void;
+  /** The size of the code, and that of all other text. */
+  readonly sizes: Sizes;
+  /** As `setChoice` and `adopt`, for the sizes. */
+  readonly setSizes: (sizes: Sizes) => void;
+  readonly adoptSizes: (sizes: Sizes) => void;
 }
 
 const ThemeContext = createContext<ThemeControl | null>(null);
@@ -35,8 +41,13 @@ const ThemeContext = createContext<ThemeControl | null>(null);
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [choice, setState] = useState(cachedChoice);
   const prefersDark = useSyncExternalStore(onSystemSchemeChange, systemPrefersDark);
-  const theme = resolveTheme(choice, prefersDark);
+  const [sizes, setSizesState] = useState(cachedSizes);
+  const theme = useMemo(
+    () => withTextSize(resolveTheme(choice, prefersDark), sizes.app),
+    [choice, prefersDark, sizes.app],
+  );
   const picked = useRef(false);
+  const sized = useRef(false);
 
   useLayoutEffect(() => applyTheme(theme), [theme]);
 
@@ -58,9 +69,27 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     [show],
   );
 
+  const showSizes = useCallback((next: Sizes) => {
+    cacheSizes(next);
+    setSizesState(next);
+  }, []);
+  const setSizes = useCallback(
+    (next: Sizes) => {
+      sized.current = true;
+      showSizes(next);
+    },
+    [showSizes],
+  );
+  const adoptSizes = useCallback(
+    (next: Sizes) => {
+      if (!sized.current) showSizes(next);
+    },
+    [showSizes],
+  );
+
   const control = useMemo(
-    () => ({ choice, theme, setChoice, adopt }),
-    [choice, theme, setChoice, adopt],
+    () => ({ choice, theme, setChoice, adopt, sizes, setSizes, adoptSizes }),
+    [choice, theme, setChoice, adopt, sizes, setSizes, adoptSizes],
   );
   return <ThemeContext value={control}>{children}</ThemeContext>;
 }
@@ -70,3 +99,6 @@ export function useTheme(): ThemeControl {
   if (!control) throw new Error("useTheme needs a ThemeProvider above it");
   return control;
 }
+
+/** How much larger than the theme's the text is: 1 without a provider, so a drawing needs none. */
+export const useTextScale = (): number => useContext(ThemeContext)?.theme.textScale ?? 1;

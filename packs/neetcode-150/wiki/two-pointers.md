@@ -25,6 +25,26 @@ something for good, so one walk over the list is enough.
   [Read and write in place](wiki:read-and-write-in-place)
 - Three numbers that add up to something: [Fix one, move two](wiki:fix-one-move-two)
 
+## In the code
+
+Does a text read the same both ways? Each step settles two letters, and nobody has to look at them
+again.
+
+```python example
+def same_both_ways(text: str) -> bool:
+    left, right = 0, len(text) - 1
+    while left < right:
+        if text[left] != text[right]:
+            return False
+        left += 1
+        right -= 1
+    return True
+
+
+same_both_ways("level")  # True
+same_both_ways("lever")  # False
+```
+
 ## Why it is fast
 
 A list of n items has about n²/2 pairs. A pointer that moves leaves one item behind, and with it

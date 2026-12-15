@@ -100,8 +100,10 @@ started, the same cover shows why, with **Try again**; this is also what a faile
 ### The window
 
 Its size, place and maximized state are kept in `window-state.json` in the profile, and a place that
-is no longer on a screen is dropped. The menu bar is hidden; its shortcuts (quit, editing, zoom,
-reload, developer tools, full screen) work.
+is no longer on a screen is dropped. The menu bar is hidden; its shortcuts (quit, editing, reload,
+developer tools, full screen) work. It has no zoom: those shortcuts are the page's
+([Text sizes](ui.md#text-sizes)), and a zoom that an older version left in the profile is undone
+when the page loads.
 
 ### The icon
 
@@ -138,7 +140,7 @@ The jobs of `.github/workflows/e2e.yml`:
 
 | Job | When | Steps | On what |
 |---|---|---|---|
-| `e2e` | every pull request, the merge queue, pushes to `develop` | 1 to 10 | `scripts/e2e.sh`: the checkout's build, and its own `morecode serve` for step 10; offline, under xvfb |
+| `e2e` | every pull request, the merge queue, pushes to `develop` | 1 to 10 | `scripts/e2e.sh`: the checkout's build, and its own `morecode serve` for step 10, then `layout.mjs` and `resize.mjs`; offline, under xvfb |
 | `e2e (AppImage)` | `release/*`, `hotfix/*`, by hand | 1 to 9 | `scripts/e2e.sh --appimage`: the AppImage that `Build the AppImage` made on Ubuntu 22.04, as [`package.yml`](#the-package-workflow) does; offline, under xvfb |
 | `e2e (Docker)` | `release/*`, `hotfix/*`, by hand | 10 | the [image](#the-docker-image) built there, run on port 4400, with `browser.mjs` given the token from its `/data/server.json`; this one has a network |
 
@@ -156,20 +158,21 @@ AppImage's own runtime and mount are not tried.
 |---|---|
 | `desktop/e2e/wave1.mjs` | 1 to 9 in the Electron app with Playwright, step 7 with the CLI and step 8 with an MCP client over `morecode mcp`'s stdio, all on one data directory |
 | `desktop/e2e/browser.mjs` | 10: the app in Chrome, from a `morecode serve` it starts, or from `MORECODE_E2E_URL` |
+| `desktop/e2e/layout.mjs` | none of the script's: every screen in Chrome, then in the Electron app, through window sizes from 400 × 400 to 2560 × 1400 and text at 90, 100 and 150 %, checking that [the window never scrolls](ui.md#what-may-scroll) |
+| `desktop/e2e/resize.mjs` | none of the script's: the handles between a problem's [panes](ui.md#the-panes) in Chrome, dragged past both ends in a large and a small window and with text at 90, 100 and 150 %, checking that no control is lost, that the sizes are kept, and that the editor is drawn right |
 
 Step 4 departs from the script's words: no example of Longest Substring expects 2, so a case of the
 user's (`"abba"`, expected 2) makes a second buggy version fail with 3 against 2, and the case kept
 is the failing example of the first (4 against 3); the next Run has to include it and pass it, and
 step 6 finds both cases after the restart. Step 2 counts the Medium problems before it picks the
-topic, as the pack's only Sliding Window problem would be the one row either way. Step 9 sets one
-worker on the Settings screen, opens the problem, and only then holds the worker with a Submit of
-another problem through the API (Run and Submit are off while the problem's own run goes on): the
+topic, as the pack's only Sliding Window problem would be the one row either way. Step 9 opens
+the problem, and only then holds the machine with a Submit of another problem through the API (Run and Submit are off while the problem's own run goes on): the
 held job ends at its time limit after a few seconds.
 
 **Budgets**, printed with what was measured: the cold start (a new data directory and no server,
 after a first launch elsewhere has read the files into the page cache) to the problem list under
 1.5 s, a search keystroke under 16 ms (the median, in the page) and a Two Sum Run, queued to
-verdict, under 300 ms (the median of five, after the calibration). Each is multiplied by
+verdict, under 300 ms (the median of five). Each is multiplied by
 `MORECODE_E2E_FACTOR`: 4 in CI and 2 elsewhere by default, as a shared runner's timings are noisy.
 
 `MORECODE_E2E_DISPLAY=xvfb` draws in an `xvfb-run` display (CI), `x11` on `$DISPLAY`; the default is
@@ -323,9 +326,9 @@ then:
 
 Cancelling the dialog changes nothing: the app goes on, and **Restart to update** stays. When the
 dialog cannot be shown (no polkit agent, or you may not administer the machine) or `apt-get` fails,
-the button shows why, and the release page has the .deb to install by hand
-(`sudo apt install ./MoreCode-*.deb`). Run as root, as in a container, the app calls `apt-get`
-itself.
+the button shows why; when it cannot get permission, it also links the release page, which has the
+.deb to install by hand (`sudo apt install ./MoreCode-*.deb`). Run as root, as in a container, the app
+calls `apt-get` itself.
 
 **How the AppImage does it.** Its runtime leaves the name it was run by in `$ARGV0`.
 [`appimage-launcher.sh`](../../desktop/packaging/appimage-launcher.sh) stands where AppRun expects the
@@ -422,6 +425,9 @@ on the network reach the port too: the token is all that stands in the way.
 
 **Data** is in `/data` (`MORECODE_HOME`). A named volume gets the right owner by itself; a bind
 mounted folder must belong to uid 10001.
+
+**Days** are the container's, UTC unless you say where you are, as in `-e TZ=Europe/Paris`. A review
+[comes back](core.md#reviews) at midnight there.
 
 **Not root, yet one uid per run.** The server is the user `morecode` (10001). The judge's
 [separate uid](judge.md#layers) needs `CAP_SETUID`, `CAP_SETGID`, `CAP_CHOWN` and `CAP_KILL`, which

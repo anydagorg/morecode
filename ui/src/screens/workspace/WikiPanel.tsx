@@ -1,40 +1,17 @@
 import { BookOpen, ExternalLink, X } from "lucide-react";
-import {
-  type CSSProperties,
-  type RefObject,
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react";
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import type { Api, Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
+import { listenKeys } from "../../shell/shortcuts";
 import { wikiPath } from "../wiki/links";
 import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { type WikiOpener, WikiOpenProvider } from "../wiki/WikiLink";
 import { LeftPane } from "./LeftPane";
+import { ResizeHandle } from "./ResizeHandle";
+import type { ProblemSetNav } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
-
-/** The panel's height, as the split's width is kept. */
-const KEY = "morecode.workspace.wiki";
-const DEFAULT = 58;
-const MIN = 20;
-const MAX = 82;
-const STEP = 4;
-
-const clamp = (percent: number) => Math.min(MAX, Math.max(MIN, percent));
-
-function saved(): number {
-  try {
-    const percent = Number(localStorage.getItem(KEY));
-    return percent ? clamp(percent) : DEFAULT;
-  } catch {
-    return DEFAULT;
-  }
-}
 
 interface Page {
   slug: string;
@@ -76,13 +53,30 @@ function PanelPage({
  * The problem's column: the problem, then the wiki panel under it. The split keeps the code
  * column its full width, and the panel never replaces the problem.
  */
-export function ProblemColumn({ problem }: { problem: Problem }) {
+export function ProblemColumn({
+  problem,
+  hintAsked = 0,
+  topicsHidden,
+  onShowTopics,
+  nav,
+  onNavigate,
+  onRestore,
+}: {
+  problem: Problem;
+  /** Rises each time the first hint is asked for. */
+  hintAsked?: number;
+  /** Nothing may name the problem's topics, a wiki page about it included. */
+  topicsHidden: boolean;
+  onShowTopics: () => void;
+  nav?: ProblemSetNav | null;
+  onNavigate?: (slug: string) => void;
+  /** Puts an old submission's code back in the editor. */
+  onRestore: (code: string, createdAt: number) => void;
+}) {
   const api = useApi();
   const navigate = useNavigate();
   const [page, setPage] = useState<Page | null>(null);
   const [showing, setShowing] = useState(false);
-  const [percent, setPercent] = useState(saved);
-  const column = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
   /** Where the panel was left, so that closing and opening it again keeps the reader's place. */
@@ -122,6 +116,16 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
     if (target?.isConnected) target.focus({ preventScroll: true });
   }, []);
 
+  // Topics hidden while a page about them is open, in Settings over this screen: it goes with them,
+  // and the focus stays where it is, in Settings.
+  useEffect(() => {
+    if (!topicsHidden) return;
+    openNow.current = false;
+    returnTo.current = null;
+    setShowing(false);
+    setPage(null);
+  }, [topicsHidden]);
+
   // A hidden panel keeps its DOM, but not always its scroll position: put it back.
   useLayoutEffect(() => {
     if (showing && body.current && !pageNow.current?.hash) body.current.scrollTop = scroll.current;
@@ -142,14 +146,15 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
         close();
         return;
       }
+      // Its pages are about its topics, the last one read too.
+      if (topicsHidden) return;
       const last = readsOf(api).get(problem.slug);
       if (last) open(last.slug, last.hash);
       else if (first) open(first, "");
     };
     // Before the editor: Alt+W is the panel's, wherever the focus is.
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
-  }, [api, close, first, open, problem.slug]);
+    return listenKeys(onKey, { capture: true });
+  }, [api, close, first, open, problem.slug, topicsHidden]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -159,62 +164,29 @@ export function ProblemColumn({ problem }: { problem: Problem }) {
       event.preventDefault();
       close();
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return listenKeys(onKey, { capture: true });
   }, [close]);
-
-  const resize = (next: number) => {
-    const value = clamp(next);
-    setPercent(value);
-    try {
-      localStorage.setItem(KEY, String(value));
-    } catch {
-      // The next visit starts from the default.
-    }
-  };
 
   return (
     <WikiOpenProvider open={open}>
-      <div
-        className={showing ? "mc-ws-column mc-ws-column-wiki" : "mc-ws-column"}
-        ref={column}
-        style={{ "--ws-wiki": percent } as CSSProperties}
-      >
-        <LeftPane problem={problem} />
-        {/* biome-ignore lint/a11y/useSemanticElements: an <hr> cannot be focused and dragged. */}
-        <div
-          className="mc-ws-wiki-resize"
-          role="separator"
-          aria-label="Resize the wiki"
-          aria-orientation="horizontal"
-          aria-valuemin={MIN}
-          aria-valuemax={MAX}
-          aria-valuenow={Math.round(percent)}
+      <div className={showing ? "mc-ws-column mc-ws-column-wiki" : "mc-ws-column"}>
+        <LeftPane
+          problem={problem}
+          hintAsked={hintAsked}
+          topicsHidden={topicsHidden}
+          onShowTopics={onShowTopics}
+          nav={nav}
+          onNavigate={onNavigate}
+          onRestore={onRestore}
+        />
+        <ResizeHandle
+          pane="below"
+          label="Resize the wiki"
+          variable="--ws-wiki"
+          initial={58}
+          storageKey="morecode.workspace.wiki"
           hidden={!showing}
-          tabIndex={0}
-          onPointerDown={(event) => {
-            event.preventDefault();
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            if (!event.currentTarget.hasPointerCapture(event.pointerId)) return;
-            const { top = 0, height = 0 } = column.current?.getBoundingClientRect() ?? {};
-            if (height > 0) resize(((top + height - event.clientY) / height) * 100);
-          }}
-          onKeyDown={(event) => {
-            const next =
-              event.key === "ArrowUp"
-                ? percent + STEP
-                : event.key === "ArrowDown"
-                  ? percent - STEP
-                  : undefined;
-            if (next === undefined) return;
-            event.preventDefault();
-            resize(next);
-          }}
-        >
-          <span className="mc-ws-wiki-grip" aria-hidden="true" />
-        </div>
+        />
         <section
           className="mc-ws-wiki"
           aria-labelledby="mc-ws-wiki-title"

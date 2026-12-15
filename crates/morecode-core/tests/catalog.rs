@@ -12,6 +12,7 @@ use morecode_core::catalog::{
     Catalog, CatalogError, Diagnostic, Difficulty, PackDirs, ProblemSummary, SearchQuery, Sort,
     Status,
 };
+use morecode_core::store::BLIND_SETTING;
 use morecode_judge::pack;
 use proptest::prelude::*;
 
@@ -67,6 +68,7 @@ fn get_returns_the_whole_problem_with_its_examples_and_progress() {
             title: "Double It".into(),
             difficulty: Difficulty::Easy,
             topics: vec!["Math".into()],
+            topics_hidden: false,
             status: Status::Solved,
             starred: true,
             best_runtime_ns: Some(1_500),
@@ -98,6 +100,77 @@ fn get_returns_the_whole_problem_with_its_examples_and_progress() {
         "{error}"
     );
     assert!(error.to_string().contains("hints.md"), "{error}");
+}
+
+#[test]
+fn topics_are_hidden_until_solved_only_while_the_user_asks_for_it() {
+    let world = World::new();
+    let specs = [
+        spec("todo", "Todo"),
+        spec("tried", "Tried"),
+        spec("done", "Done"),
+    ];
+    write_pack(&world.user(), "local", &specs);
+    world.record("tried", Status::Attempted, false, None);
+    world.record("done", Status::Solved, false, None);
+    let catalog = world.load();
+    // Read from the list and from each problem, which must agree.
+    let hidden = || -> Vec<(String, bool)> {
+        let all = world.search(&catalog, &SearchQuery::default());
+        for problem in &all {
+            let detail = catalog.get(&world.store, &problem.slug).unwrap().unwrap();
+            assert_eq!(&detail.summary, problem);
+            assert_eq!(problem.topics, ["Math"], "still told, with the field");
+        }
+        all.into_iter().map(|p| (p.slug, p.topics_hidden)).collect()
+    };
+    let expected = |todo: bool, tried: bool| {
+        [("todo", todo), ("tried", tried), ("done", false)]
+            .map(|(slug, hidden)| (slug.to_owned(), hidden))
+    };
+
+    assert_eq!(hidden(), expected(false, false), "off by default");
+    for (value, on) in [("true", true), ("false", false), ("\"nonsense\"", false)] {
+        world.store.set_setting(BLIND_SETTING, value).unwrap();
+        assert_eq!(world.store.blind().unwrap(), on, "{value}");
+        assert_eq!(hidden(), expected(on, on), "{value}");
+    }
+
+    world.store.set_setting(BLIND_SETTING, "true").unwrap();
+    world.record("tried", Status::Solved, false, None);
+    assert_eq!(hidden(), expected(true, false), "solved: shown at once");
+}
+
+/// A pack groups its problems by topic, so an order that followed it would give topics away.
+#[test]
+fn easiest_first_does_not_follow_the_packs_order() {
+    let hard = |slug: &str, title: &str| Spec {
+        difficulty: Difficulty::Hard,
+        ..spec(slug, title)
+    };
+    let mut specs = [
+        hard("b", "Apple"),
+        spec("e", "same title"),
+        spec("d", "Same Title"),
+        spec("c", "apple"),
+        hard("a", "Árbol"),
+        spec("f", "Banana"),
+    ];
+    let query = SearchQuery {
+        sort: Sort::Easiest,
+        ..SearchQuery::default()
+    };
+    for _ in 0..specs.len() {
+        specs.rotate_left(1);
+        let world = World::new();
+        let (first, second) = specs.split_at(3);
+        write_pack(&world.user(), "one", first);
+        write_pack(&world.user(), "two", second);
+        assert_eq!(
+            world.slugs(&world.load(), &query),
+            ["c", "f", "d", "e", "b", "a"]
+        );
+    }
 }
 
 #[test]
@@ -587,6 +660,15 @@ fn query() -> impl Strategy<Value = SearchQuery> {
         )
 }
 
+/// Easy, then Medium, then Hard.
+fn rank(difficulty: Difficulty) -> u8 {
+    match difficulty {
+        Difficulty::Easy => 0,
+        Difficulty::Medium => 1,
+        Difficulty::Hard => 2,
+    }
+}
+
 /// What a set holds: some of the generated problems (by number, those that exist), in any order.
 fn members() -> impl Strategy<Value = Vec<usize>> {
     prop::sample::subsequence((0..12).collect::<Vec<usize>>(), 0..=12).prop_shuffle()
@@ -704,10 +786,10 @@ proptest! {
                     }
                 }
                 Sort::Title => expected.sort_by_key(|g| g.spec.title.to_lowercase()),
-                Sort::Difficulty => expected.sort_by_key(|g| match g.spec.difficulty {
-                    Difficulty::Easy => 0,
-                    Difficulty::Medium => 1,
-                    Difficulty::Hard => 2,
+                Sort::Difficulty => expected.sort_by_key(|g| rank(g.spec.difficulty)),
+                Sort::Easiest => expected.sort_by_key(|g| {
+                    let Spec { slug, title, difficulty, .. } = &g.spec;
+                    (rank(*difficulty), title.to_lowercase(), slug)
                 }),
             }
             prop_assert_eq!(
@@ -715,6 +797,23 @@ proptest! {
                 expected.iter().map(|g| g.spec.slug.as_str()).collect::<Vec<_>>(),
                 "{:?}", query
             );
+
+            // Every unsolved one it found can be picked, and nothing else.
+            let unsolved: Vec<&ProblemSummary> =
+                found.iter().filter(|p| p.status != Status::Solved).collect();
+            for (at, wanted) in unsolved.iter().enumerate() {
+                let picked = catalog
+                    .pick(&world.store, &query, |count| {
+                        assert_eq!(count, unsolved.len());
+                        at
+                    })
+                    .unwrap();
+                prop_assert_eq!(picked.as_ref(), Some(*wanted), "{:?}", query);
+            }
+            if unsolved.is_empty() {
+                let picked = catalog.pick(&world.store, &query, |_| unreachable!()).unwrap();
+                prop_assert_eq!(picked, None, "{:?}", query);
+            }
             for (summary, wanted) in found.iter().zip(expected) {
                 let (status, starred, runtime) =
                     wanted.progress.unwrap_or((Status::Todo, false, None));

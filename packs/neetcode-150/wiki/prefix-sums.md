@@ -16,6 +16,26 @@ a dictionary, with how often each occurred.
 
 ![Counting the stretches that add up to 5 in a list with negative numbers](visuals/stretches-with-sum.json)
 
+## The example in code
+
+```python example
+from collections import Counter
+
+
+def count_stretches(nums: list[int], k: int) -> int:
+    """How many stretches add up to `k`."""
+    seen = Counter()  # how often each earlier total occurred
+    total = found = 0
+    for x in nums:
+        seen[total] += 1  # the first one is 0: nothing added yet
+        total += x
+        found += seen[total - k]
+    return found
+
+
+count_stretches([2, 3, -1, 1, 5, -3], 5)  # 5
+```
+
 ## Use it when
 
 - You need the sums of many stretches of one list.
@@ -58,6 +78,13 @@ def product_of_others(nums: list[int]) -> list[int]:
         answer[i] *= after
         after *= nums[i]
     return answer
+```
+
+The stretch in the first drawing is 6, 2 and 5:
+
+```python example
+totals = prefix_sums([4, 1, 6, 2, 5, 3])
+totals[5] - totals[2]  # 13: 18 - 5
 ```
 
 It works for more than sums. `product_of_others` keeps a product from each side. In *Trapping Rain

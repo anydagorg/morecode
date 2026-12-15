@@ -20,6 +20,8 @@ export interface Theme {
   readonly type: { readonly [key: string]: Tree };
   readonly metric: { readonly [key: string]: Tree };
   readonly ui: { readonly [group: string]: { readonly [step: string]: string | number } };
+  /** Not of the file: how much larger than the file's its text is (`withTextSize`). */
+  readonly textScale?: number;
 }
 
 /** Numbers that are not lengths, by leaf name (AnyDag's list). */
@@ -90,6 +92,7 @@ export function themeVars(theme: Theme): Map<string, string> {
       out.set(`--mc-ui-${group}-${step}`, typeof value === "number" ? `${value}${unit}` : value);
     }
   }
+  out.set("--mc-text-scale", String(theme.textScale ?? 1));
   out.set("--mc-font-sans", theme.fonts.sans);
   out.set("--mc-font-mono", theme.fonts.mono);
   for (const [hue, value] of Object.entries(theme.color.hues)) {

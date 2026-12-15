@@ -3,6 +3,11 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
+import {
+  CURRENT_MATCH_WARNING,
+  MATCH_WARNING,
+  SELECTION_ACCENT,
+} from "../src/screens/workspace/editorTheme.ts";
 import { themeVars } from "../src/theme/vars.ts";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
@@ -23,3 +28,70 @@ test("every --mc-* variable the styles use exists in every theme", () => {
     expect([...used].filter((name) => !vars.has(name))).toEqual([]);
   }
 });
+
+const rgb = (hex) => [1, 3, 5].map((at) => Number.parseInt(hex.slice(at, at + 2), 16));
+/** `share` of `a`, the rest `b`, as `color-mix(in srgb, …)` mixes them. */
+const mix = (a, b, share) => a.map((value, at) => value * share + b[at] * (1 - share));
+const luminance = (colour) =>
+  colour
+    .map((value) => value / 255)
+    .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, value, at) => sum + value * [0.2126, 0.7152, 0.0722][at], 0);
+const contrast = (a, b) => {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+};
+
+/* What editorTheme.ts draws: the selection on the card, its line's tint left out. */
+test.each(readdirSync(path("../../themes")))(
+  "%s shows the selection and the code on it",
+  (folder) => {
+    const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+    const card = rgb(color.card);
+    const selection = mix(rgb(color.accent), card, SELECTION_ACCENT / 100);
+    expect(contrast(selection, card)).toBeGreaterThanOrEqual(1.5);
+    expect(contrast(rgb(color.ink), selection)).toBeGreaterThanOrEqual(4.5);
+    const { violet, spruce, coral, indigo, teal } = color.hues;
+    for (const text of [color.slate, violet, spruce, coral, indigo, teal]) {
+      expect(contrast(rgb(text), selection)).toBeGreaterThanOrEqual(2.9);
+    }
+  },
+);
+
+/* What completion draws: ink and the accent's highlight on the selected row, details on the card. */
+test.each(readdirSync(path("../../themes")))("%s shows the completion list", (folder) => {
+  const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+  const selected = rgb(color.accentSoft);
+  expect(contrast(rgb(color.ink), selected)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(rgb(color.accent), selected)).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(rgb(color.ink), rgb(color.card))).toBeGreaterThanOrEqual(4.5);
+  expect(contrast(rgb(color.slate), rgb(color.card))).toBeGreaterThanOrEqual(4.5);
+});
+
+/* What is found: the code keeps its colours on a match, and has the ink's on the selected one. */
+test.each(readdirSync(path("../../themes")))(
+  "%s shows the matches and the code on them",
+  (folder) => {
+    const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+    const tint = (share) => mix(rgb(color.warning), rgb(color.card), share / 100);
+    const [match, current] = [tint(MATCH_WARNING), tint(CURRENT_MATCH_WARNING)];
+    expect(contrast(match, rgb(color.card))).toBeGreaterThanOrEqual(1.1);
+    expect(contrast(current, match)).toBeGreaterThanOrEqual(1.1);
+    expect(contrast(rgb(color.ink), current)).toBeGreaterThanOrEqual(4.5);
+    const { violet, spruce, coral, indigo, teal } = color.hues;
+    for (const text of [color.ink, color.slate, violet, spruce, coral, indigo, teal]) {
+      expect(contrast(rgb(text), match)).toBeGreaterThanOrEqual(2.9);
+    }
+  },
+);
+
+/* The last 12 weeks: new is the accent, reviewed the warning, apart for red-green colour blindness. */
+test.each(readdirSync(path("../../themes")))(
+  "%s tells the new and reviewed weeks apart",
+  (folder) => {
+    const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+    expect(contrast(rgb(color.accent), rgb(color.card))).toBeGreaterThanOrEqual(3);
+    expect(contrast(rgb(color.warning), rgb(color.card))).toBeGreaterThanOrEqual(2);
+    expect(contrast(rgb(color.accent), rgb(color.warning))).toBeGreaterThanOrEqual(1.5);
+  },
+);

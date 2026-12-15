@@ -14,6 +14,23 @@ Follow one cell to see why. The first mirror takes row `r`, column `c` to row `c
 second takes that to column `n - 1 - r`. So what was in the first row is in the last column, which
 is what a quarter turn does.
 
+## The example in code
+
+```python example
+def rotate(grid: list[list]) -> None:
+    """A quarter turn to the right, in place."""
+    for r in range(len(grid)):
+        for c in range(r + 1, len(grid)):  # each pair only once
+            grid[r][c], grid[c][r] = grid[c][r], grid[r][c]
+    for row in grid:
+        row.reverse()
+
+
+grid = [["a", "b", "c"], ["d", "e", "f"], ["g", "h", "i"]]
+rotate(grid)
+grid  # [["g", "d", "a"], ["h", "e", "b"], ["i", "f", "c"]]
+```
+
 ## Use it when
 
 - A square has to be turned or mirrored, and the statement asks for O(1) extra space.

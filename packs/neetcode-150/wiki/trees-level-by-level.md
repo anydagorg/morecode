@@ -40,6 +40,18 @@ def rows(root):
         row = [child for node in row for child in (node.left, node.right) if child]
 ```
 
+The tree of the animation:
+
+```python example
+left = TreeNode(2, None, TreeNode(4, TreeNode(5)))
+root = TreeNode(1, left, TreeNode(3))
+
+[[node.val for node in row] for row in rows(root)]
+# [[1], [2, 3], [4], [5]]
+
+[row[-1].val for row in rows(root)]  # [1, 3, 4, 5]: seen from the right
+```
+
 Most questions are then one line about a row: all its values, its last node, its largest value, or
 how many rows there are.
 

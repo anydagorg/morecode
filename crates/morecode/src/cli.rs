@@ -40,7 +40,9 @@ pub enum Command {
     /// Give an agent every feature: an MCP server on standard input and output.
     Mcp,
     /// List, search and filter problems.
-    Problems(Filters),
+    Problems(Listing),
+    /// Pick a problem you have not solved, at random, from the ones that pass the filters.
+    Pick(Filters),
     /// Read a problem, with its hints and solution.
     Show {
         slug: String,
@@ -50,6 +52,9 @@ pub enum Command {
         /// Show the solution article too.
         #[arg(long)]
         solution: bool,
+        /// Show the topics even when they are hidden until you solve it.
+        #[arg(long)]
+        topics: bool,
     },
     /// Read, save or reset the draft code of a problem.
     #[command(subcommand)]
@@ -89,22 +94,36 @@ pub enum Command {
         /// The id `run` or `submit` printed.
         id: u64,
     },
-    /// List past runs and submits, or read one.
+    /// List past runs and submits, and the code you never ran, or read one.
     History {
         /// Only this problem's.
         slug: Option<String>,
         /// Read one, with its code and cases.
-        #[arg(long, conflicts_with_all = ["slug", "limit"])]
+        #[arg(long, conflicts_with_all = ["slug", "limit", "not_run"])]
         id: Option<i64>,
+        /// Read code that was never run, kept when a review or older code took its place.
+        #[arg(long, value_name = "ID", conflicts_with_all = ["slug", "limit"])]
+        not_run: Option<i64>,
         /// The newest this many; 100 when left out.
         #[arg(long)]
         limit: Option<u32>,
+    },
+    /// See what to review today and what comes next, or when one problem comes back.
+    #[command(args_conflicts_with_subcommands = true)]
+    Review {
+        /// Only this problem.
+        slug: Option<String>,
+        #[command(subcommand)]
+        command: Option<Review>,
     },
     /// List, add, keep and delete your own test cases.
     #[command(subcommand)]
     Case(Case),
     /// See what is solved, attempted and not started.
     Progress,
+    /// See your progress by week and by topic: solved, new, reviewed, right first time and usual
+    /// time.
+    Stats,
     /// List the problem sets, the packs' and yours, with your progress.
     Sets,
     /// Read a set, or make and change your own.
@@ -125,15 +144,6 @@ pub enum Command {
     Config(Config),
     /// See the machine's resources, limits and sandbox layers.
     Machine,
-    /// Measure the machine's speed again, and wait for it.
-    ///
-    /// Each problem's reference solution, which sets its time limit, is then timed on its next
-    /// run. Ctrl-C stops following the calibration, which goes on in the server.
-    Calibrate {
-        /// Time every problem's reference solution now too (minutes on a large catalog).
-        #[arg(long)]
-        all: bool,
-    },
     /// Create a problem from a template, in your `local` pack.
     New {
         /// Lowercase words joined by hyphens.
@@ -180,9 +190,19 @@ pub struct Filters {
     /// Only a set's problems, by its id (`morecode sets`).
     #[arg(long)]
     pub set: Option<String>,
-    /// By the set's order with `--set`, else by the pack's order, when left out.
+}
+
+#[derive(Args)]
+pub struct Listing {
+    #[command(flatten)]
+    pub filters: Filters,
+    /// By the set's order with `--set`, else by the pack's order, when left out; the easiest
+    /// first, then by title, while topics are hidden.
     #[arg(long)]
     pub sort: Option<Sort>,
+    /// Show the topics, even the hidden ones.
+    #[arg(long)]
+    pub topics: bool,
 }
 
 #[derive(Clone, Copy, ValueEnum)]
@@ -242,10 +262,14 @@ impl Sort {
 
 #[derive(Subcommand)]
 pub enum SetCommand {
-    /// Read a set: its problems in order, with your progress on each.
+    /// Read a set: its problems in order, with your progress on each. While topics are hidden,
+    /// one list, the easiest first.
     Show {
         /// The id `morecode sets` prints.
         id: String,
+        /// Show the topics, even the hidden ones, and the set's sections and order.
+        #[arg(long)]
+        topics: bool,
     },
     /// Make a set of your own.
     New {
@@ -293,6 +317,19 @@ pub enum Draft {
 }
 
 #[derive(Subcommand)]
+pub enum Review {
+    /// Set the day a solved problem comes back.
+    Set {
+        slug: String,
+        /// Days from today such as `3d`, a day such as `2027-01-04`, `never`, or `auto` for what
+        /// MoreCode says.
+        date: String,
+    },
+    /// Start the review of a problem that is due: its draft goes back to the starter code.
+    Start { slug: String },
+}
+
+#[derive(Subcommand)]
 pub enum Case {
     /// List your cases of a problem.
     List { slug: String },
@@ -328,7 +365,8 @@ pub enum Case {
 pub enum Config {
     /// Print every setting, or one.
     Get { key: Option<String> },
-    /// Change a setting: `theme`, `workers` or `memory_budget_mb`.
+    /// Change a setting: `theme`, `code_size_px`, `app_text_percent` or `blind` (`on` or `off`),
+    /// which hides a problem's topics until you solve it.
     Set { key: String, value: String },
 }
 

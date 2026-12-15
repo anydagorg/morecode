@@ -30,8 +30,26 @@ one.
 
 ## In the code
 
-Python's `heapq` works on a plain list. `heapify(items)` makes a heap of it, `heappush` adds an item,
-`heappop` takes out the smallest, and `items[0]` looks at it.
+A heap is kept in a plain list, row by row. So the parent of place `i` is at `(i - 1) // 2`. This is
+how the 2 climbs in the drawing:
+
+```python example
+def push(heap: list[int], x: int) -> None:
+    heap.append(x)
+    i = len(heap) - 1
+    while i > 0 and heap[i] < heap[(i - 1) // 2]:  # too low
+        parent = (i - 1) // 2
+        heap[i], heap[parent] = heap[parent], heap[i]
+        i = parent
+
+
+heap = [3, 5, 4, 9, 6]
+push(heap, 2)
+heap  # [2, 5, 3, 9, 6, 4]
+```
+
+Python has this built in, as `heapq`. `heapify(items)` makes a heap of a list, `heappush`
+adds an item, `heappop` takes out the smallest, and `items[0]` looks at it.
 
 - Only `items[0]` has a promised place. The rest of the list is **not** sorted.
 - To have the largest on top, store `-x`, and turn the sign back when you take it out.

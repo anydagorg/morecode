@@ -45,6 +45,12 @@ def reachable(values: list[int], limit: int) -> set[int]:
 numbers are enough. In `reachable`, both choices live on: the old totals skip `x`, the new ones take
 it.
 
+The row of the animation:
+
+```python example
+best_total([6, 7, 6, 1, 2, 9])  # 21: 6 + 6 + 9
+```
+
 For houses in a **circle**, the first and the last are neighbours. Solve it twice, once without the
 first and once without the last, and keep the better one.
 

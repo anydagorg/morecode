@@ -28,6 +28,35 @@ In the animation, a task that rests is not in the heap: it is not ready, however
 It waits in a queue, and the one that went in first is ready first. Keep the two apart, and ask the
 queue before each step who has come back.
 
+Here `ready` is the heap, and `resting` is the queue:
+
+```python example
+from collections import Counter, deque
+from heapq import heapify, heappop, heappush
+
+
+def schedule(tasks: str, rest: int) -> str:
+    """The tasks in the order they run; `-` is a slot without one."""
+    ready = [(-left, task) for task, left in Counter(tasks).items()]
+    heapify(ready)  # the one with the most left on top
+    resting = deque()  # (the slot it is ready at, -left, task)
+    slots = ""
+    while ready or resting:
+        if resting and resting[0][0] == len(slots):
+            heappush(ready, resting.popleft()[1:])  # back from its rest
+        if not ready:
+            slots += "-"
+            continue
+        left, task = heappop(ready)
+        slots += task
+        if left < -1:  # not its last one
+            resting.append((len(slots) + rest, left + 1, task))
+    return slots
+
+
+schedule("AAABBC", 2)  # "ABCAB-A"
+```
+
 ## Template
 
 ```python

@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
@@ -57,56 +57,107 @@ function Bars({ of }: { of: Timed }) {
         </div>
       ))}
       <figcaption>
-        Your best accepted run takes {formatRatio(of.ref_ratio)} the time of the reference solution
-        on this machine.
+        Your best accepted run takes {formatRatio(of.ref_ratio)} the CPU time of the reference
+        solution on this machine.
       </figcaption>
     </figure>
   );
 }
 
 /** One submission: what it said, and its code against the draft. */
-function Detail({ problem, id }: { problem: Problem; id: number }) {
+function Detail({
+  problem,
+  id,
+  onBack,
+  onRestore,
+}: {
+  problem: Problem;
+  id: number;
+  onBack: () => void;
+  onRestore: (code: string, createdAt: number) => void;
+}) {
   const api = useApi();
   const saver = draftSaver(api, problem.slug);
   const draft = useSyncExternalStore(saver.subscribe, saver.code);
   const load = useCallback(
-    async (signal: AbortSignal) =>
-      unwrap(await api.client.GET("/api/submissions/{id}", { params: { path: { id } }, signal })),
+    async (signal: AbortSignal) => {
+      const options = { params: { path: { id } }, signal };
+      const one = unwrap(await api.client.GET("/api/submissions/{id}", options));
+      // The editor has \n only; code sent by the command line or an agent may have \r\n.
+      return { ...one, code: one.code.replace(/\r\n?/g, "\n") };
+    },
     [api, id],
   );
   const result = useLoad(load);
-  if (result.status === "loading") return <Loading />;
-  if (result.status === "error") {
-    return (
-      <ErrorState
-        title="Could not open the submission"
-        error={result.error}
-        onRetry={result.reload}
-      />
-    );
-  }
-  const one = result.data;
+  const one = result.status === "ready" ? result.data : undefined;
+  const same = one?.code === draft;
+  return (
+    <>
+      <div className="mc-submission-head">
+        <button type="button" className="mc-button" onClick={onBack}>
+          <ArrowLeft aria-hidden="true" />
+          All submissions
+        </button>
+        {one && (
+          <button
+            type="button"
+            className="mc-button mc-submission-put"
+            disabled={same}
+            onClick={() => onRestore(one.code, one.created_at)}
+          >
+            <Undo2 aria-hidden="true" />
+            Put this code in the editor
+          </button>
+        )}
+      </div>
+      {result.status === "loading" ? (
+        <Loading />
+      ) : result.status === "error" ? (
+        <ErrorState
+          title="Could not open the submission"
+          error={result.error}
+          onRetry={result.reload}
+        />
+      ) : (
+        <SubmissionBody problem={problem} one={result.data} draft={draft} same={same} />
+      )}
+    </>
+  );
+}
+
+function SubmissionBody({
+  problem,
+  one,
+  draft,
+  same,
+}: {
+  problem: Problem;
+  one: Schemas["SubmissionDetail"];
+  draft: string;
+  same: boolean;
+}) {
   const failures = one.cases.filter(({ verdict }) => verdict !== "accepted");
   return (
     <>
       <p className="mc-run-summary">
         <strong className={verdictClass(one.verdict)}>{VERDICTS[one.verdict]}</strong>
         <span>
-          {MODES[one.mode]} · {one.passed} of {one.total} passed · {formatRuntime(one.runtime_ns)} ·{" "}
+          {MODES[one.mode]} · {one.passed} of {one.total} correct · {formatRuntime(one.runtime_ns)}{" "}
+          {one.ref_ratio !== null && `(${formatRatio(one.ref_ratio)} the reference) `}·{" "}
           {memory(one)} · {formatWhen(one.created_at)}
         </span>
       </p>
       {one.error && <pre className="mc-run-error">{one.error}</pre>}
       <h2>Its code against your draft</h2>
       <p className="mc-ws-empty">
-        {one.code === draft
+        {same
           ? "It is the same as your draft."
-          : "− is only in this submission, + only in your draft."}
+          : "− is in your editor now, + comes back with this code."}
       </p>
       <DiffView
-        label="This submission's code against your draft"
-        before={one.code.split("\n")}
-        after={draft.split("\n")}
+        label="Your draft against this submission's code"
+        before={draft.split("\n")}
+        after={one.code.split("\n")}
       />
       {failures.length > 0 && <h2>Failing cases</h2>}
       {failures.slice(0, FAILURES).map((judged) => (
@@ -123,7 +174,15 @@ function Detail({ problem, id }: { problem: Problem; id: number }) {
 }
 
 /** The history of this problem's Runs and Submits. It is read when the tab is shown. */
-export function Submissions({ problem, active }: { problem: Problem; active: boolean }) {
+export function Submissions({
+  problem,
+  active,
+  onRestore,
+}: {
+  problem: Problem;
+  active: boolean;
+  onRestore: (code: string, createdAt: number) => void;
+}) {
   const api = useApi();
   const session = runSession(api, problem.slug);
   // A run that ends while the tab is open is added to it.
@@ -175,11 +234,13 @@ export function Submissions({ problem, active }: { problem: Problem; active: boo
   if (open !== undefined) {
     return (
       <div className="mc-submissions">
-        <button type="button" className="mc-button" onClick={() => setOpen(undefined)}>
-          <ArrowLeft aria-hidden="true" />
-          All submissions
-        </button>
-        <Detail key={open} problem={problem} id={open} />
+        <Detail
+          key={open}
+          problem={problem}
+          id={open}
+          onBack={() => setOpen(undefined)}
+          onRestore={onRestore}
+        />
       </div>
     );
   }
@@ -209,7 +270,7 @@ export function Submissions({ problem, active }: { problem: Problem; active: boo
             <tr>
               <th>Verdict</th>
               <th>Cases</th>
-              <th>Runtime</th>
+              <th>CPU time</th>
               <th>Memory</th>
               <th>When</th>
             </tr>

@@ -9,6 +9,14 @@
       "mcp": ["list_problems"]
     },
     {
+      "id": "pick",
+      "what": "Pick a problem that is not solved, at random",
+      "status": "done",
+      "rest": ["GET /api/pick"],
+      "cli": ["pick"],
+      "mcp": ["pick_problem"]
+    },
+    {
       "id": "show",
       "what": "Read a problem with its hints and solution",
       "status": "done",
@@ -78,19 +86,33 @@
     },
     {
       "id": "history",
-      "what": "List past submissions, of one problem or all",
+      "what": "List past submissions and the code that was never run, of one problem or all",
       "status": "done",
-      "rest": ["GET /api/submissions"],
+      "rest": ["GET /api/submissions", "GET /api/not-run"],
       "cli": ["history"],
       "mcp": ["list_submissions"]
     },
     {
       "id": "submission",
-      "what": "Read one submission with its code and cases",
+      "what": "Read one submission with its code and cases, or code that was never run",
       "status": "done",
-      "rest": ["GET /api/submissions/{id}"],
+      "rest": ["GET /api/submissions/{id}", "GET /api/not-run/{id}"],
       "cli": ["history"],
       "mcp": ["get_submission"]
+    },
+    {
+      "id": "reviews",
+      "what": "See which solved problems come back today and later, change a date, and start a review with an empty editor",
+      "status": "done",
+      "rest": [
+        "GET /api/reviews",
+        "GET /api/reviews/{slug}",
+        "PUT /api/reviews/{slug}",
+        "POST /api/reviews/{slug}/start",
+        "POST /api/reviews/{slug}/opened"
+      ],
+      "cli": ["review", "review set", "review start"],
+      "mcp": ["list_reviews", "set_review", "start_review"]
     },
     {
       "id": "cases",
@@ -111,6 +133,14 @@
       "rest": ["GET /api/progress"],
       "cli": ["progress"],
       "mcp": ["get_progress"]
+    },
+    {
+      "id": "stats",
+      "what": "See solved problems, the last 12 weeks of new and reviewed solves, and the topics to work on",
+      "status": "done",
+      "rest": ["GET /api/stats"],
+      "cli": ["stats"],
+      "mcp": ["get_stats"]
     },
     {
       "id": "roadmap",
@@ -167,7 +197,7 @@
     },
     {
       "id": "settings",
-      "what": "Read and change the theme, workers and memory budget",
+      "what": "Read and change the theme, the text sizes and whether topics are hidden until a problem is solved",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],
@@ -175,19 +205,11 @@
     },
     {
       "id": "machine",
-      "what": "See the machine's resources, limits, sandbox layers and speed",
+      "what": "See the machine's resources, limits and sandbox layers",
       "status": "done",
       "rest": ["GET /api/machine"],
       "cli": ["machine"],
       "mcp": ["get_machine"]
-    },
-    {
-      "id": "calibrate",
-      "what": "Measure the machine's speed again, optionally timing every reference",
-      "status": "done",
-      "rest": ["POST /api/machine/calibration"],
-      "cli": ["calibrate"],
-      "mcp": ["calibrate_machine"]
     },
     {
       "id": "new-problem",

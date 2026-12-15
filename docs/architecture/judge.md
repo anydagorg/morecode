@@ -1,7 +1,7 @@
 # Judge
 
 `crates/morecode-judge`: pack-format types, case codecs, the harness, checkers, the sandbox, runtime
-resolution and calibration. It knows nothing of HTTP or SQLite.
+resolution and the comparison with the reference. It knows nothing of HTTP or SQLite.
 
 ## Decisions
 
@@ -11,9 +11,9 @@ resolution and calibration. It knows nothing of HTTP or SQLite.
   `/box` writable), cgroup v2 limits delegated with `systemd-run --user --scope`, and rlimits. It is
   detected at start-up and falls back to rlimits with a visible warning. In Docker the container is
   the sandbox and each run gets its own uid.
-- **D7.** A time limit is a multiple of the reference solution's time on this machine. A
-  calibration run measures the machine; each reference is timed when it is first needed. Submit
-  reports the median of three timed runs.
+- **D7.** A Submit runs the problem's reference solution beside the user's, on the same cases, and
+  compares their CPU time and memory, so how fast the machine is cancels out. A correct solution
+  that costs far more is not accepted: it "works, but is too slow".
 - Results travel on file descriptor 3, never stdout, so user `print`s cannot forge them.
 
 ## The bundled runtime
@@ -227,14 +227,14 @@ from `pack::load` or `Case::decode`, already checked and canonical.
    If its top level raises, or it lacks the class or the method, that is one `load_error` line and
    the run ends.
 5. For each case: decodes the arguments (`ListNode` from its values, `TreeNode` from level order,
-   the node-identity types as in [Node identity](#node-identity)), creates a new instance of the class, calls the method between two `time.perf_counter_ns()`
-   reads, encodes the return value and, if asked, the arguments after the call, and writes the line.
+   the node-identity types as in [Node identity](#node-identity)), creates a new instance of the class, calls the method between two reads of the CPU
+   clock (`Stopwatch`, [Metrics](#metrics)), encodes the return value and, if asked, the arguments after the call, and writes the line.
    While the case runs, `sys.stdout` and `sys.stderr` are per-case buffers.
    - **A design problem** (`content.md`, "Design problems and round trips"): decodes the
      constructor's arguments, creates the instance, then makes each call of `calls` on it in order,
      decoding its arguments by the method's parameter types and encoding its result by its return
      type (`null` for `None`, whatever came back). `output` is the list of results. `time_ns` is the
-     constructor and the calls alone, each between two `time.perf_counter_ns()` reads. An exception
+     constructor and the calls alone, each between two reads of the CPU clock. An exception
      names the call it came from: `message` ends with `(in call 6, top())` and the traceback starts
      with `In call 6, top():`; a result that cannot be written is an `OutputError` naming it (`the
      result of call 2, get(1), is a set, …`).
@@ -273,7 +273,7 @@ their order to that reader.
 | `after` | `ok`, when asked | the arguments after the call, one per parameter, encoded like `output`; asked for by `Harness::for_problem` when the checker is `in-place` or `custom` |
 | `rejected` | `ok`, when the harness rejects the answer itself | why: a returned copy shares a node with an argument, or a returned `TreeNode in <param>` is not a node of that tree ([Node identity](#node-identity)); `output` is still written, or `null` when it cannot be |
 | `type`, `message`, `traceback` | `exception` | the class name, `str(exc)`, and the traceback trimmed to frames in `solution.py` (the innermost 50, with a count of the rest) and the exception line, cut at 64 KiB; for an `OutputError`, just `OutputError: <message>` |
-| `time_ns` | always | the call alone, in ns; for an exception, until it raised |
+| `time_ns` | always | the call alone, in ns of CPU time; for an exception, until it raised |
 | `stdout`, `stderr` | always | what the case wrote to `sys.stdout` / `sys.stderr` (including `.buffer`), the first 64 KiB of UTF-8 each |
 | `stdout_truncated`, `stderr_truncated` | always | whether that was cut |
 
@@ -713,12 +713,52 @@ environment into the payload's arguments.
 | Mode | After the run | If the server dies |
 |---|---|---|
 | cgroup (with or without bubblewrap) | `cgroup.kill` on the scope, then `SIGKILL` to every process and thread still listed in it, and the server waits for it to empty: nothing in the scope survives, or the run is an `Err` (without bubblewrap, a payload that throttled a cgroup above its scope) | fd 5 closes and the keeper's helper kills `run`, then starts the reaper, which from a scope of its own writes `cgroup.kill` on the scope and lets systemd remove it. With bubblewrap nothing survives. Without bubblewrap the payload can stop this, and what it left in the scope (outside `run`, or everything) survives the server: it can kill the keeper's helper, hold fd 5 open through `/proc`, throttle its scope, which starves the helper (it runs in the same scope; nothing was killed four minutes later), or set the scope's `pids.max` so low (1) that the helper cannot fork `systemd-run` and the reaper never starts. Only a reaper started outside the scope before `go` would close this; [#143](https://github.com/anydagorg/morecode/issues/143) tracks it |
-| bubblewrap alone | the PID namespace ends with bubblewrap | `--die-with-parent` and the death signal end bubblewrap, and with it the namespace: nothing survives |
+| bubblewrap alone | the PID namespace ends with its first process, bubblewrap's child, which a stop or a limit kills [whenever it comes](#killing-bubblewraps-child): nothing survives | the death signal reaches [bubblewrap's guard](#bubblewraps-guard), which kills bubblewrap, then bubblewrap's child, whenever the server dies: nothing survives |
 | separate uid | every process of the uid is killed | the payload's first process gets `SIGKILL`; a process it moved out of its session lives on until that uid is next taken |
 | rlimits alone | its process group is killed; a process that left the session survives | the payload's first process gets `SIGKILL`; nothing else does |
 
+#### Killing bubblewrap's child
+
+Killing bubblewrap ends the namespace only once its child has asked to die with it, and the child
+asks late: it leaves bubblewrap's process group (`--new-session`), starts the payload, and then asks.
+A `SIGKILL` to the group in between reached bubblewrap alone, the request came too late to fire, and
+the payload ran on. So without the cgroup layer (`cgroup.kill` reaches everything anyway), `sandbox/init.rs` has
+bubblewrap say who its child is (`--info-fd`) and hold it just before it leaves the group
+(`--block-fd`). The server opens a pidfd on the child, then lets it go. A kill reaches the child
+through the group while it is held, and through the pidfd afterwards. Bubblewrap says it while the
+child still sets up its mounts, so the child seldom waits.
+
 The death signal fires when the thread that called `run()` ends, so that thread must wait for the
 run, as `run()` does.
+
+#### Bubblewrap's guard
+
+The server's death signal cannot end bubblewrap's child either, for the same reason: it reaches
+bubblewrap alone, and a child that has not yet asked to die with bubblewrap runs on, the payload
+with it. A held child is no safer, since bubblewrap reads the end of the block pipe as "go on".
+Killed at points across a run's first 8 ms, a server left the payload running from about 1.8 ms
+to 3.2 ms after it started the run, every time ([#321](https://github.com/anydagorg/morecode/issues/321)).
+
+So without the cgroup layer, the process the server starts is not bubblewrap but its guard
+(`child::guard`, named `morecode-guard`): the server's child, after `fork`, makes a new session,
+becomes a child subreaper, asks for `SIGUSR1` (not `SIGKILL`) as its death signal, forks
+bubblewrap, and stays behind. Bubblewrap dies with the guard, and is in the guard's process group,
+so a stop that kills that group still reaches it and its held child. The guard closes every
+descriptor it has, so it holds no pipe of the server's, and waits:
+
+- `SIGUSR1`: the server died, and the guard kills bubblewrap, its own child, not yet reaped.
+- Bubblewrap ends: whatever bubblewrap leaves is now the guard's child, as its subreaper, and the
+  guard kills every child `/proc/thread-self/children` lists (bubblewrap's child, and with it the
+  PID namespace), then exits with bubblewrap's exit code, or 128 + n for a signal n.
+
+The payload cannot reach the guard, which is outside its PID namespace, nor change what it does:
+every step is the kernel's or the guard's. The guard is a copy-on-write image of the server, never
+`exec`ed, so it makes only raw system calls, as the code between `fork` and `exec` does; it costs
+one more `fork` per run, about 0.25 ms (bubblewrap alone, `/usr/bin/true`: a median of 4.0 ms
+before it, 4.3 ms with it, on an 8-core laptop). A program in front of the payload that checks the
+server is still there, the other way to tell the two apart, would need something to check and a
+shell to run it: bubblewrap closes every descriptor it was given before it waits for its child,
+and `sh` (bash on Arch) costs 1.5 ms to 2.8 ms more per run.
 
 A process that survives can no longer hang `run()`: stdin is written without blocking, and the
 writer stops when the payload has ended; the output readers wait at most a second in all for their
@@ -769,7 +809,8 @@ one more descriptor (6 through the keeper, 4 without) and closes it.
 number below it.
 
 The child setup (`sandbox/child.rs`) holds the sandbox's unsafe code: a `pre_exec` that sets the
-death signal (and checks the server has not died already), a new session, places the descriptors,
+death signal (and checks the server has not died already), a new session, under bubblewrap without
+the cgroup [the guard](#bubblewraps-guard), places the descriptors,
 joins a new session keyring, sets the rlimits, switches uid in a container and loads the filter; plus
 `wait4` and the uid kill.
 
@@ -813,11 +854,13 @@ comes.
 `Sandbox::run_with(&job, Hooks { stop, results })` is `run` with two hooks, both optional
 (`run(&job)` is `run_with(&job, Hooks::default())`):
 
-- **`stop`**, a `&dyn Fn() -> bool`, is asked on the thread that called `run_with`: every 5 ms with
-  the keeper (with the clocks), and at most every 10 ms without it (the pidfd wait is cut short).
-  Once it says true, the payload is killed as at a limit (`cgroup.kill`; without the keeper its
-  process group, before the payload is reaped, so the pid cannot have been reused) and the run
-  ends `Ending::Stopped`. The pipeline uses it for a cancel and for Submit's first failure.
+- **`stop`**, a `&dyn Fn() -> bool`, is asked on the thread that called `run_with`: with the
+  keeper, as the run is released and then every 5 ms (with the clocks), and at most every 10 ms
+  without it (the pidfd wait is cut short). Once it says true, even before the payload has
+  started, the payload is killed as at a limit (`cgroup.kill`; without the keeper its process
+  group and [bubblewrap's child](#killing-bubblewraps-child), before the payload is reaped, so the
+  pid cannot have been reused) and the run ends
+  `Ending::Stopped`. The pipeline uses it for a cancel and for Submit's first failure.
 - **`results`**, an `mpsc::Sender<Vec<u8>>`, gets fd 3's bytes as the reader takes them, in
   order: exactly what `Outcome::results` keeps, nothing past `Limits::output`. The sender is
   dropped when that reader ends, shortly after the run, which ends the receiver's loop.
@@ -933,11 +976,12 @@ request with no case is refused (`Err(Refused::NoCases)`: nothing runs, no event
    solution's. A damaged runtime (no `encodings`, no `threading.py`, no `lib/`) is caught this way,
    and `os._exit(70)`, `os._exit(127)` or a forged `bwrap: ` line stays the user's
    `runtime_error`.
-7. **Times an accepted Submit twice more** (`TIMED_RUNS` is 3, D7): the same job, nothing judged
-   and no event, on the same cores. The summary's `runtime_ns`, `memory_bytes`, `cpu_time_ns` and
-   `wall_time_ns` are those of the execution with the median runtime. A repeat that fails (a limit,
-   a crash, an exception) or is cancelled is left out, and the verdict stays `accepted`: it was
-   known. With one repeat left out, the lower of the two is taken. A Run is timed once.
+7. **Times a Submit in which every case passed twice more** (`TIMED_RUNS` is 3): the same job,
+   nothing judged, on the same cores. The summary's `runtime_ns`, `memory_bytes`, `cpu_time_ns` and
+   `wall_time_ns` are those of the fastest execution. A repeat that fails (a limit, a crash, an
+   exception) or is cancelled is left out: every case is known to pass. A Run is timed once. With
+   `Request::compare`, the reference runs first and is timed beside it, and the verdict comes from
+   the two ([Comparison with the reference](#comparison-with-the-reference)).
 8. **Sends `Finished`** with the `Summary`, and returns it.
 
 ### Verdicts
@@ -947,6 +991,7 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 | Verdict | When |
 |---|---|
 | `accepted` | exit code 0, no run line, fd 3 complete (not cut off, not past the output limit), exactly one line per case, and every case passed its checker |
+| `too_slow`, `too_much_memory`, `too_slow_and_too_much_memory` | as `accepted`, but a Submit cost far more than the reference ([Comparison with the reference](#comparison-with-the-reference)); never a case's verdict |
 | `wrong_answer` | a checker said `Fail` (its reason is the case's `message`), or the harness rejected the answer ([Node identity](#node-identity)) |
 | `time_limit` | the sandbox killed the run at its CPU or wall-clock limit, whatever the payload did to its process group or its keeper meanwhile (stopped them, left the `run` leaf) |
 | `memory_limit` | the cgroup's out-of-memory kill, or `MemoryError` from a case, from writing its result, or from the solution's top level (without the cgroup, the address-space rlimit makes allocations fail where the cgroup would kill) |
@@ -955,7 +1000,7 @@ Serialized in snake_case (`Verdict::as_str`); the passing one is exactly `accept
 | `cancelled` | the caller cancelled before the verdict was known |
 | `internal_error` | the judge's fault, never the user's: the sandbox failed (`run` returned `Err`); the installation is broken (the run exited with a code but 0 or died of a signal, and the empty harness, run afresh, fails too); fd 3 held something the harness does not write; a checker failed (`CheckError`); a case had no expected value |
 
-A case's verdict is one of the first five, or `internal_error`. The run's verdict is the process's
+A case's verdict is `accepted`, `wrong_answer`, `time_limit`, `memory_limit`, `runtime_error` or `internal_error`. The run's verdict is the process's
 own end when it stopped early (a limit, a crash: that outranks a wrong answer before it), else the
 first case that did not pass, else `accepted`. The case the process was on when it stopped is sent
 with that verdict and no time; the cases after it never ran and are not sent.
@@ -964,7 +1009,9 @@ with that verdict and no time; the cases after it never ran and are not sent.
 
 `Event` serializes with an `event` tag, ready for SSE: `{"event":"started","total":3}`,
 `{"event":"case","index":0,"verdict":"accepted","time_ns":2140,"input":[[3,8,11,4],7],"expected":[0,3],"output":[0,3],"output_truncated":false,"message":null,"stdout":"","stderr":""}`,
-`{"event":"finished","verdict":"accepted","passed":3,"total":3,"runtime_ns":6420,"memory_bytes":131072,"cpu_time_ns":31000000,"wall_time_ns":44000000,"failed_case":null,"error":null,"syntax_error":null,"stdout":"","stderr":""}`.
+`{"event":"finished","verdict":"accepted","passed":3,"total":3,"runtime_ns":6420,"comparison":null,"not_compared":null,"memory_bytes":131072,"cpu_time_ns":31000000,"wall_time_ns":44000000,"failed_case":null,"error":null,"syntax_error":null,"stdout":"","stderr":""}`.
+A compared Submit also sends `{"event":"step","step":"reference"}`, then `solution` before its first
+case and `comparing` once every case has passed, as each begins.
 `input` is the whole JSON array of arguments and `expected` one JSON value, neither cut short, as
 `progress::record_submission` wants them. Under `in-place`, `output` is the argument after the call.
 What is sent on is cut, never what is judged: past `REPORTED_KEPT` (64 KiB) of JSON, `output` is a
@@ -1004,9 +1051,14 @@ and that feeding the same inputs again gives the same events.
 
 ### Metrics
 
-- **Per case**: `time_ns`, the method call alone (the harness's `perf_counter_ns`).
+- **Per case**: `time_ns`, the CPU time of the method call alone, so that other work on the machine
+  does not count. It is the thread's clock (`thread_time_ns`), which is exact. The process's clock
+  also counts the threads a solution starts, but under a CPU limit, which the sandbox sets, the
+  kernel moves it only at its timer's ticks (up to 10 ms), and many solutions take microseconds: it
+  is used only when it is more than 20 ms ahead of the thread's. Time asleep counts in neither; the
+  wall-clock limit bounds it.
 - **Runtime**: `Summary::runtime_ns`, the sum of the cases' call times; `None` when no case
-  returned. For an accepted Submit it is the median of three executions (step 7), so it need not be
+  returned. For a Submit in which every case passed it is the fastest of three executions (step 7), so it need not be
   the sum of the `time_ns` the `Case` events carried, which are the first execution's.
 - **Memory**: the cgroup's `memory.peak` for the run (sampled from `memory.current` before Linux
   5.19, see [Without memory.peak](#without-memorypeak)) less `Judge::baseline_memory()`, the peak of
@@ -1022,7 +1074,7 @@ and that feeding the same inputs again gives the same events.
 
 `Limits { cpu_time, wall_time, memory }` bound the whole process (Python's start-up, loading the
 solution, every case); `Limits::new(cpu, memory_mb)` sets the wall clock at twice the CPU time
-plus a second. The pipeline takes them as given; [Calibration](#calibration) works them out. The
+plus a second. [`comparison`](#comparison-with-the-reference) has those of a Run and of a Submit. The
 memory limit is never set below `MEMORY_FLOOR` (64 MiB): without the cgroup the sandbox caps the address space at twice the limit,
 and the harness's 64 MiB thread stack and the interpreter need about 128 MiB of it. `Limits::output`
 is `output_limit(cases)`: 1 MiB per case plus 8 MiB, from 16 to 256 MiB, room for each case's 64 KiB
@@ -1035,7 +1087,7 @@ it); `Control::default()` never cancels. The scheduler's `CancelToken` lives in 
 and `Cancel` here, so no third crate may implement one for the other: it comes in as a closure,
 `CancelFn(move || token.is_cancelled())`, or through an `AtomicBool` its `on_cancel` sets. The sandbox asks it every 5 ms with the keeper and every
 10 ms without (`Hooks::stop`) and kills through its own path (`cgroup.kill`, or the process group
-before the payload is reaped), so a cancel never signals a process that is gone. A cancel ends a
+and bubblewrap's child before the payload is reaped), so a cancel never signals a process that is gone. A cancel ends a
 run in under 10 ms in every mode here (`tests/pipeline.rs` holds it under 200 ms), and in under
 200 ms while a backlog of large results waits to be judged, since the reader stops judging once
 cancelled (a 150 MiB result: 76 s before that and the linear line split, 0.1 s after, in
@@ -1096,187 +1148,57 @@ during a 150 MiB answer ends the run in 0.1 s (76 s before).
 `scripts/test_starter_tools.py` parses every problem's `starter.py` and `reference.py` (`ast`, no
 code runs) and checks the class, the method and its parameters against `meta.toml`.
 
-## Calibration
+## Comparison with the reference
 
-`morecode_judge::calibration` measures the machine and turns the measurements into time limits
-(D7). The judge measures and computes; `morecode_core::calibration` stores the data
-([`core.md`](core.md#calibration)). Nothing here knows SQLite.
+Interview problems are sized so that the wanted approach is quick and the naive one is not. A limit
+in seconds says little about which one a solution is: on a fast machine comparing every pair of
+10,000 values takes under two seconds, and it used to be accepted (#300). So a Submit
+(`Request::compare`) runs `reference.py` next to the solution and judges the solution by the ratio.
+`comparison.rs` has the rule and its numbers, and runs nothing; the pipeline measures.
 
-### What it measures
+1. **The reference runs first**, on the same cases, for at most 60 s of CPU (`LONGEST_STOP`).
+2. **The solution runs**, and is stopped after 10 s of CPU (`STOP`), or ten times what the
+   reference's whole process took where that is more, up to 60 s. That is far past "too slow", so
+   that most slow solutions finish and can be told that they work. One that fails a case, or is
+   stopped, ends here.
+3. **The two are timed again**, in turns, each first in turn, for three executions of each, when one
+   of each took less than a second together (`SHORT`). Longer ones are timed once, or twice when
+   the ratio is within a factor of two of the problem's limit (`CLOSE`). The fastest of each counts.
+4. **The verdict.** Both measures leave out Python's start-up and the harness:
 
-`Judge::calibrate(problems, memory_mb, control, progress) -> Result<Calibrated, CalibrationError>`
-blocks while it runs, one process at a time, in the sandbox:
+| | Not accepted when | Because |
+|---|---|---|
+| CPU time | over `time_factor` (50) × the reference's, plus 200 ms (`TIME_SLACK`) | many references take microseconds, where a multiple alone says nothing |
+| Memory | over the reference's plus `extra_memory_mb` (100 MB) | a table where the reference keeps one row is hundreds of times its memory, and a few megabytes |
 
-1. **The benchmark** (`calibration/benchmark.py`): fixed interpreter work of the kinds solutions do
-   (arithmetic, list, dict and set access, calls, recursion, sorting), about 150 ms, run once to
-   warm up and then five times. `benchmark_ns` is the fastest call time and `speed_factor` is
-   `155 ms / benchmark_ns`: 1 on the development machine, 2 on one twice as fast. A wrong answer
-   from it fails the calibration.
-2. **The reference solution of each of `problems`**, on all its cases, three times. With no
-   problems it measures the machine alone, which is all that decides whether a calibration is
-   current. A `ReferenceTime` is the
-   fastest run's `runtime_ns` (the calls alone, as a submission's is counted) and its
-   `overhead_ns`: the rest of the process (Python's start-up, loading, decoding the cases), from
-   the CPU time the limit counts, or the wall clock where the sandbox cannot count CPU time
-   (bubblewrap alone).
+An accepted solution over 10 × the reference's CPU time plus 10 ms (`TIP_FACTOR`, `TIP_SLACK`) has
+`faster_approach` set: there is probably one. `Summary::comparison` has the reference's measures, the
+ratio, the limits and the three findings. One the time limit stopped has it too, with `stopped` set
+and the ratio it had reached (`Comparison::stopped`): nothing says that it works. Without the cgroup
+no memory is measured, so only CPU time is compared.
 
-**The fastest, not the median.** Work beside a run only ever slows it, so the fastest of several
-runs is the one least disturbed. A burst that lands in one run, or in two of five, is left out,
-where the median moves as soon as it lands in half of them. The overhead is the same run's and not
-the least of them: it is what the calls' wall clock leaves of the process's CPU time, so a run whose
-calls waited for a CPU has too little of it (none, seen in a container with two busy loops on
-`--cpus=2`). `FORMAT` 1 kept the medians; 2 keeps
-the fastest, so calibrations stored by 1 are redone. `NOMINAL_NS` was measured with the median of
-the benchmark, which is within a few per cent of its fastest, so a speed factor now reads that much
-higher.
+**Nothing carries over between the runs.** Each execution is a process of its own in a fresh box, so
+no Python cache does; what the machine's caches keep, taking turns shares out. Over ten runs in turns
+of one program against itself, the CPU times were within 7% on an idle machine and on a busy one,
+where the wall clock's differed by a factor of two.
 
-A reference that fails is listed in `Calibrated::failed` and the others go on; a cancel, or a
-failing benchmark, ends the whole with an error and nothing to store.
-`Judge::time_reference(environment, problem, memory_mb, control)` is step 2 for one problem,
-which is how a server times one when a run first needs it ([`api.md`](api.md#calibration)). On the
-development machine the benchmark takes about 1 s, and with the 18 starter problems 4.5 s: that
-second part grows with the catalog, so a server does it only on request.
+**A reference that fails** (a pack's fault) leaves the solution accepted, as nothing says that it
+costs too much: `Summary::not_compared` says why, and the server logs it.
 
-**Pinned runs.** Each timed run is pinned to one CPU, going through `control.cores` (or, with none,
-the calling thread's own CPUs) in the same order every time. Cores differ in speed: on the
-development machine one core ran the benchmark in 125 ms and another in 156 ms, each repeating
-within 5%, while unpinned runs spread over 25% and two calibrations could differ by more than 15%.
-Pinned, they agree within 2%.
+**Where the numbers come from.** Every approach that NeetCode's articles label for the NeetCode 150,
+516 of them, was submitted (i5-11400H, full sandbox). Of
+those that passed every case, the good ones were nearly all under 20×, with a logarithm more than the
+reference reaching 30×, and the naive ones that took over a second were mostly over 100×. Fifty is
+between, and the tip covers what is under it. A good solution that needs more memory than the reference says so in its problem's
+`meta.toml`: a recursion with a cache over every pair of two strings (Longest Common Subsequence needs
+355 MB) is a right answer in an interview.
 
-**Alone.** Anything running beside a calibration slows what it measures. A server submits it to the
-scheduler as one job that reserves the whole memory budget, which takes every worker, so it runs
-alone and within the limits (D8), and passes that budget as `memory_mb`. No run of a calibration
-gets more memory than that, or than its problem's `memory_mb`.
+**A Run** is not compared. It has 5 s of CPU (`RUN_STOP`): its cases are small, and an endless loop is the
+usual reason to reach it.
 
-### On a busy machine
-
-The scheduler keeps MoreCode's own runs away from a calibration, not a user's build or another
-program. Work like that slows every run a calibration times, and keeping the fastest does not help
-when it lasts the whole calibration: on a 12-thread i5-11400H whose idle speed factor is 1.98, a
-shell loop on every CPU brought it to 0.75 and made Trapping Rain Water's reference nearly three
-times slower, and so its limit looser.
-
-So a calibration counts the work beside it (`calibration/load.rs`). Each timed run is watched from
-just before it starts to just after it ends: what the CPUs did meanwhile, less the run's own CPU
-time (one CPU where the sandbox cannot count it), is other work, and a burst inside a run is counted
-too. `OtherWork` is the average over the runs: other work's `busy_cpus`, the runs' `own_cpus`, and
-the `cpus` MoreCode may use, which are not the machine's:
-
-- **The CPUs of this process's affinity mask** (`sched_getaffinity`, as `taskset` and
-  `docker run --cpuset-cpus` set it), from their own lines of `/proc/stat`, which shows every CPU of
-  the host even in a container.
-- **Its cgroup's CPU quota**, where one binds (`cpu.max` of its cgroup or one above it, as
-  `docker run --cpus` sets it): other work in that cgroup, from its `cpu.stat`, takes time the runs
-  would have had. Both are counted under a quota, and the one nearer to busy is kept.
-
-**When a machine is busy.** `OtherWork::busy()` is true when `busy_cpus` is more than `HELPERS`
-(0.1) and `BUSY_SHARE` (a third) of what the runs left of the CPUs, `cpus - own_cpus`. Measured on
-a 12-thread i5-11400H with N shell loops on the same CPUs, five calibrations and ten reference
-timings each (`busy_cpus` is that of the calibrations, "Busy" counts all fifteen):
-
-| CPUs | Loops | `busy_cpus` | Speed factor | Trapping Rain Water | Busy |
-|---|---|---|---|---|---|
-| 12 | 0 | 0.4 to 1.4 | 1.90 to 1.98 | 12 ms | 0 |
-| 12 | 2 | 2.4 to 3.3 | 1.70 to 1.91 | 12 to 14 ms | 2 |
-| 12 | 3 | 3.7 to 3.9 | 1.68 to 1.84 | 12 to 14 ms | 2 |
-| 12 | 4 | 4.7 to 5.3 | 1.60 to 1.78 | 13 to 32 ms | 15 |
-| 12 | 5 | 5.8 to 6.4 | 1.36 to 1.66 | 13 to 35 ms | 15 |
-| 12 | 12 | 11.1 to 11.2 | 0.73 to 0.76 | 36 ms | 15 |
-| 2, by `taskset` | 0 | 0.1 to 0.2 | 1.90 to 1.96 | 12 ms | 0 |
-| 2, by `taskset` | 1 | 1.0 to 1.1 | 1.88 to 1.92 | 12 ms | 15 |
-| 1, by `taskset` | 0 | 0.06 to 0.10 | 1.89 to 1.94 | 12 ms | 1 |
-| 1, by `taskset` | 1 | 0.17 to 0.23 | 1.80 to 1.91 | 12 to 13 ms | 15 |
-| container, `--cpuset-cpus=0,1` | 0 | 0.04 to 0.17 | 1.96 to 2.03 | 11 to 12 ms | 0 |
-| container, `--cpuset-cpus=0,1` | 2 | 1.3 to 1.4 | 1.67 to 1.92 | 12 to 14 ms | 15 |
-| container, `--cpuset-cpus=3` | 0 | 0.02 to 0.03 | 1.59 to 1.96 | 12 to 13 ms | 0 |
-| container, `--cpuset-cpus=3` | 1 | 0.24 to 0.41 | 1.53 to 1.79 | 12 to 14 ms | 15 |
-| container, `--cpus=1` | 0 | 0.01 of the quota | 1.97 to 2.01 | 11 to 12 ms | 0 |
-| container, `--cpus=1` | 1 | 0.49 to 0.51 | 0.85 to 1.20 | 12 ms | 15 |
-
-With fewer CPUs the runs leave less for other work to fill: on one CPU a loop that is always ready
-to run counts only what the runs do not take, and the sandbox's own helpers count as much as half of
-that. `HELPERS` is there for them.
-
-**What a busy measurement is worth.** It is kept as measured when there is nothing better, as a
-time limit that is too loose is better than none, but never silently as the machine's speed
-([`api.md`](api.md#calibration)):
-
-- **A calibration** made on a busy machine (`Calibration::busy()`, over every timed run of it) does
-  not replace a current one made on an idle machine (`Calibration::replaces`): that one stays, and
-  the end of the calibration's stream says so (`outcome` `busy`). Kept because there was nothing
-  better, it is measured again at the next start, and `GET /api/machine`, `morecode machine`, the
-  MCP's `get_machine` and the Settings screen say that it was made on a busy machine and is likely
-  slower than it.
-- **A reference time** has a mark of its own, `ReferenceTime::busy`, over its own three runs, as most
-  are timed one at a time by a problem's first run, perhaps beside other runs of MoreCode, which
-  count as other work like any. One that is marked is timed again by the problem's next run
-  (`Judge::retime_reference`), until the machine is idle for it. While it is not, that costs the run
-  one more execution, not three, and the faster of the two measurements is kept.
-
-**What it cannot see.** Work on a CPU MoreCode may not use (a sibling thread of its own, a lower
-clock), or on the host of a virtual machine that does not report stolen time, as Docker Desktop's
-on macOS and Windows. Without a count of the run's own CPU time (bubblewrap alone) a run is taken to
-fill a CPU, so on a single one nothing is left to count.
-
-Slow readings also happen on a machine that looks idle (#107: 0.51 and 0.70 against a usual 1.25 to
-1.30, with 0.1 to 0.3 CPUs of other work between steps). Keeping the fastest run is for those; the
-count is for load that lasts.
-
-### Time limits
-
-`time_limits(problem, reference, cases)`, or `calibration.limits(problem, cases)`, gives the
-`pipeline::Limits` of a run of `cases` cases. The CPU time is
-
-```
-min(10 s, overhead + max(time_factor × reference runtime, 100 ms × cases))
-```
-
-with `time_factor` from `meta.toml` (3 by default). The 100 ms per case (`CASE_FLOOR`) is shared by
-the run's cases, as the limit is the whole process's and not each call's: the starter problems'
-references take microseconds (Trapping Rain Water, with 100,000 heights, 20 ms), so their limits
-are the floor plus the overhead, about 0.5 to 1.6 s. The 10 s (`CEILING`) bounds the whole. With no
-reference time the CPU time is the ceiling, so an unmeasured problem is never failed unfairly.
-The wall clock and memory are as in `Limits::new`.
-
-### The reference ratio
-
-`calibration.ref_ratio(&request, &summary)` is what a submission records as `ref_ratio` ("1.2×"):
-`summary.fastest_runtime_ns` over the reference's `runtime_ns`: the fastest of three runs each, so
-that the reference itself is 1×. The `runtime_ns` a submission shows is the median of its three. It is `None`
-for a Run, a Submit that was not accepted, or one of only some of the cases. Where the reference
-takes microseconds, the ratio is coarse.
-
-### When to calibrate again
-
-A `Calibration` records its `Environment`: the format of this module (`FORMAT`), the bundled
-Python's `sys.version` (version and build), the CPU's architecture and model, and the sandbox
-layers in use. `judge.environment()` gives the current one; `calibration.is_current(&environment)`
-false means calibrate again, which is how a new runtime does. So does `calibration.busy()`: the
-server redoes a calibration made on a busy machine at its next start. Each `ReferenceTime` also
-carries a fingerprint of the environment, the signature, the checker, `reference.py` and the
-cases' arguments, so `calibration.reference(problem)` ignores a time the problem or the machine has
-moved away from.
-
-### Tests
-
-`calibration/tests.rs` covers the formula (and a property test of its bounds), the fingerprint,
-the ratio, keeping the fastest, and how other work is counted and when it makes a machine busy,
-without running anything. `tests/calibration_busy.rs`, a binary of its own, calibrates with a
-thread spinning on every CPU it may use and checks that the calibration and each of its reference
-times say the machine was busy. `tests/calibration.rs` runs the real thing, one test at a time:
-two calibrations of the starter pack agree within 15% (speed factor, every time limit, Trapping
-Rain Water's reference time; up to three pairs in a row), an O(n²) Trapping Rain Water is a
-`time_limit` on the 100,000 heights while the reference is accepted, every starter reference passes
-under its own limit, a failing reference is named, and a cancel ends it.
-
-Agreement is a promise about an idle machine, and calibration times wall clock, so a disagreement
-fails the test only when other work left the machine idle during both calibrations: at most one CPU
-busy, as `/proc/stat` counts it in a 50 ms gap before each step and after the last, when the
-calibration has nothing running. Other work is counted by CPUs busy rather than by run-queue delay
-because it moves the timings (a shared core, a lower clock) well before anything has to wait for a
-CPU. When every pair that disagreed ran beside other work, the test says it is inconclusive and
-passes. `MORECODE_REQUIRE_AGREEMENT`, which `ci.yml` sets, takes that way out: every disagreement
-counts, whatever else was running.
+`comparison.rs` tests the rule on those measurements and as properties; `tests/comparison.rs` runs
+it: the reference against itself, a quadratic solution, memory, a stopped one, a broken reference, a
+cancel, and the steps.
 
 ## Hostile corpus
 

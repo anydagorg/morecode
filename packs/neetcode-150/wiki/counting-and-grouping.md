@@ -63,6 +63,16 @@ def in_order(items, values) -> list:
     return [value for value in values for _ in range(count[value])]
 ```
 
+The words and the numbers of the two drawings:
+
+```python example
+words = ["pot", "arm", "top", "tap", "ram", "opt"]
+group_by(words, lambda word: "".join(sorted(word)))
+# [["pot", "top", "opt"], ["arm", "ram"], ["tap"]]
+
+most_frequent([7, 3, 7, 5, 3, 7], 2)  # [7, 3]
+```
+
 A count also says where something **ends**. To join words into one text and split them again, write
 each length in front: `3#dog5#sheep`. The reader takes the digits up to the `#`, then that many
 letters. Whatever the words hold, even a `#`, it is never read as a length.

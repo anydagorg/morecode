@@ -16,7 +16,10 @@
    however long a date is ("2 Nov", "2 Nov 2025"). */
 .mc-solve-list {
   display: grid;
-  grid-template-columns: minmax(56px, max-content) minmax(0, 1fr) 104px;
+  grid-template-columns: minmax(calc(56px * var(--mc-text-scale)), max-content) minmax(0, 1fr) calc(
+      104px *
+      var(--mc-text-scale)
+    );
   gap: 6px var(--mc-ui-space-2);
   margin: 0;
   padding: 0;
@@ -43,7 +46,7 @@
 
 .mc-solve-bar {
   display: block;
-  height: 14px;
+  height: calc(14px * var(--mc-text-scale));
   border-radius: var(--mc-metric-radius-bar);
   background: var(--mc-color-outline);
 }

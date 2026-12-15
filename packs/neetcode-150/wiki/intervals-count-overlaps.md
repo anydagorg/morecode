@@ -18,6 +18,23 @@ and at every end one less. The largest count on the way is the number of rooms.
 That many rooms are needed, since so many meetings run at one moment. They are also enough: when a
 meeting starts, the others that run are fewer than that, so a room is free.
 
+## The example in code
+
+```python example
+def most_at_once(meetings: list[list[int]]) -> int:
+    """The largest number of meetings that run at the same time."""
+    changes = [(start, 1) for start, _ in meetings]
+    changes += [(end, -1) for _, end in meetings]
+    running = most = 0
+    for _, change in sorted(changes):  # at the same hour, -1 comes first
+        running += change
+        most = max(most, running)
+    return most
+
+
+most_at_once([[1, 4], [2, 6], [4, 7], [5, 8]])  # 3
+```
+
 ## Use it when
 
 - The question is how many run at once, or how many rooms, seats or machines are needed.
@@ -61,6 +78,12 @@ def shortest_around(intervals: list[list[int]], points: list[int]) -> dict[int, 
             heapq.heappop(running)  # over, and so for every later point
         found[point] = running[0][0] if running else -1
     return found
+```
+
+With the meetings of the drawing:
+
+```python example
+most_kept([[1, 9], [2, 5], [4, 6], [5, 8]])  # 2: 2-5 and 5-8
 ```
 
 ## Cost

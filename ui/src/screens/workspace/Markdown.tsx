@@ -2,7 +2,8 @@
  * A pack's Markdown. Raw HTML in it is not rendered. Nothing is fetched: an image shows when it is
  * in the text itself (`data:`) or is one of the pack's, which come with the text as `images`. A
  * `wiki:` link opens that page in the app, and a web link opens outside it. An image of a wiki page
- * that is one of its `visuals` is drawn where it stands.
+ * that is one of its `visuals` is drawn where it stands. With `wikiHidden` a `wiki:` link, whose words
+ * name a topic, is replaced by a note.
  */
 import { memo, useMemo } from "react";
 import ReactMarkdown, {
@@ -31,7 +32,7 @@ function onlyImage(paragraph: ExtraProps["node"]) {
     : null;
 }
 
-const componentsFor = (images: Images, visuals: Visuals): Components => ({
+const componentsFor = (images: Images, visuals: Visuals, wikiHidden: boolean): Components => ({
   p: ({ node, children }) => {
     const image = onlyImage(node);
     const path = String(image?.src);
@@ -44,6 +45,7 @@ const componentsFor = (images: Images, visuals: Visuals): Components => ({
   },
   a: ({ href, children }) => {
     const page = href ? wikiTarget(href) : null;
+    if (page && wikiHidden) return <span className="mc-ws-missing">[topic hidden]</span>;
     if (page)
       return (
         <WikiLink slug={page.slug} hash={page.hash}>
@@ -89,12 +91,17 @@ export const Markdown = memo(function Markdown({
   text,
   images = none,
   visuals = none,
+  wikiHidden = false,
 }: {
   text: string;
   images?: Images;
   visuals?: Visuals;
+  wikiHidden?: boolean;
 }) {
-  const components = useMemo(() => componentsFor(images, visuals), [images, visuals]);
+  const components = useMemo(
+    () => componentsFor(images, visuals, wikiHidden),
+    [images, visuals, wikiHidden],
+  );
   return (
     <div className="mc-md">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components} urlTransform={urls}>

@@ -1,19 +1,90 @@
-/* The settings screen. Colours come from the theme only (scripts/check-colours.mjs). */
+/* The settings dialog. Colours come from the theme only (scripts/check-colours.mjs). */
 
-.mc-settings {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mc-ui-space-5);
-  max-width: 760px;
-  margin: 0 auto;
-  padding: var(--mc-ui-space-5) var(--mc-ui-space-4);
+.mc-settings-dialog {
+  width: min(760px, 100% - 2 * var(--mc-ui-space-5));
+  max-width: none;
+  max-height: calc(100% - 2 * var(--mc-ui-space-5));
+  padding: 0;
+  overflow: hidden;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-dialog);
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  box-shadow: var(--mc-ui-elevation-modal);
 }
 
-.mc-settings-title {
+/* Only while it is open: a closed dialog is not drawn. */
+.mc-settings-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.mc-settings-dialog::backdrop {
+  background: var(--mc-color-scrim);
+}
+
+/* The title and the close button stay in view; what is under them scrolls. */
+.mc-settings-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-ui-space-3);
+  padding: var(--mc-ui-space-3) var(--mc-ui-space-4);
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+}
+
+.mc-settings-head h1 {
   margin: 0;
   font-size: var(--mc-ui-text-title);
   line-height: var(--mc-ui-leading-title);
   font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-close {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: var(--mc-ui-control-md);
+  height: var(--mc-ui-control-md);
+  padding: 0;
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-slate);
+  cursor: pointer;
+}
+
+.mc-settings-close:hover {
+  color: var(--mc-color-ink);
+  background: var(--mc-color-paper200);
+}
+
+.mc-settings-close svg {
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
+}
+
+/* Positioned: it holds text for screen readers only (docs/architecture/ui.md, "What may scroll"). */
+.mc-settings {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-5);
+  min-height: 0;
+  overflow: auto;
+  padding: var(--mc-ui-space-4);
+}
+
+/* A narrow window: the dialog is the window. */
+@media (max-width: 760px) {
+  .mc-settings-dialog {
+    width: 100%;
+    height: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
 }
 
 .mc-settings-section h2,
@@ -34,8 +105,8 @@
 }
 
 .mc-settings .lucide {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
   color: var(--mc-color-slate);
 }
 
@@ -55,7 +126,7 @@
 
 .mc-settings-themes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc(180px * var(--mc-text-scale)), 1fr));
   gap: var(--mc-ui-space-3);
   margin: 0;
   padding: 0;
@@ -106,7 +177,7 @@
 
 .mc-settings-field {
   display: grid;
-  grid-template-columns: 9rem 1fr 6.5rem;
+  grid-template-columns: calc(9rem * var(--mc-text-scale)) 1fr calc(6.5rem * var(--mc-text-scale));
   align-items: center;
   column-gap: var(--mc-ui-space-3);
   row-gap: var(--mc-ui-space-1);
@@ -141,6 +212,12 @@
   background: var(--mc-color-paper100);
 }
 
+.mc-settings-release {
+  color: var(--mc-color-dangerText);
+  text-decoration: underline;
+  white-space: nowrap;
+}
+
 .mc-settings-actions {
   display: flex;
   justify-content: flex-end;
@@ -172,26 +249,6 @@
 
 .mc-settings-muted {
   color: var(--mc-color-slate);
-}
-
-.mc-settings-calibration {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--mc-ui-space-2);
-}
-
-.mc-settings-calibration p,
-.mc-settings-untimed {
-  margin: 0;
-}
-
-.mc-settings-calibration progress {
-  accent-color: var(--mc-color-accent);
-}
-
-.mc-settings-stale {
-  color: var(--mc-color-danger);
 }
 
 .mc-settings-layers {
@@ -229,7 +286,7 @@
 
 .mc-settings-channels {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(calc(180px * var(--mc-text-scale)), 1fr));
   gap: var(--mc-ui-space-3);
   margin: 0 0 var(--mc-ui-space-2);
   padding: 0;
@@ -256,6 +313,56 @@
 
 .mc-settings-switch p {
   margin: 0;
+}
+
+/* A setting that is on or off: its name, what it does, and the switch beside them. */
+.mc-settings-toggle {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: var(--mc-ui-space-3);
+  row-gap: var(--mc-ui-space-1);
+  padding: var(--mc-ui-space-3);
+  border: 1px solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-card);
+  cursor: pointer;
+}
+
+.mc-settings-toggle:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-settings-toggle .mc-settings-card-note {
+  grid-column: 1;
+}
+
+.mc-settings-toggle input {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  width: calc(36px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
+  margin: 0;
+  padding: calc(2px * var(--mc-text-scale));
+  appearance: none;
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-muted);
+  cursor: pointer;
+}
+
+.mc-settings-toggle input::before {
+  content: "";
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-card);
+}
+
+.mc-settings-toggle input:checked {
+  justify-content: flex-end;
+  background: var(--mc-color-accent);
 }
 
 @media (max-width: 560px) {

@@ -49,6 +49,18 @@ def median(a: list[int], b: list[int]) -> float:
     return (before + after) / 2
 ```
 
+The three piles of the animation, and the median of two short lists:
+
+```python example
+def hours(speed: int) -> int:
+    """For the three piles. A part of an hour counts as a whole one."""
+    return sum(-(-pile // speed) for pile in [5, 8, 3])
+
+
+smallest_enough(1, 8, lambda speed: hours(speed) <= 6)  # 3
+median([1, 4], [2, 3, 5])  # 3
+```
+
 `median` guesses how many numbers of `a` are in the smaller half of all of them. The rest of that
 half comes from `b`. The guess is enough when the next number of `a` is not smaller than the last
 one taken from `b`. Then the two numbers beside the cut give the median.

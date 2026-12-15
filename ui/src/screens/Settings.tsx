@@ -1,34 +1,23 @@
-import { Cpu, Palette, ShieldCheck, SlidersHorizontal } from "lucide-react";
-import { type FormEvent, useCallback, useState } from "react";
+import { Cpu, Palette, ShieldCheck } from "lucide-react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { readBlind } from "../blind";
 import { useDesktop } from "../shell/desktop";
-import { EmptyState, ErrorState } from "../shell/states";
+import { ErrorState } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { useTheme } from "../theme/ThemeProvider";
 import { SYSTEM, themes } from "../theme/themes";
-import { Speed } from "./settings/Speed";
+import { Practice } from "./settings/Practice";
+import { TextSize } from "./settings/TextSize";
 import { Updates } from "./settings/Updates";
 import "./Settings.css";
 
-type Settings = Schemas["Settings"];
 type Machine = Schemas["Machine"];
-type Update = Schemas["SettingsUpdate"];
-
-/** The screen's first answer: both reads, so the limits can be shown against the machine. */
-interface Data {
-  readonly settings: Settings;
-  readonly machine: Machine;
-}
 
 /** `1024` → `1.0 GB`, `512` → `512 MB`. */
 export function formatMb(mb: number): string {
   return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${mb} MB`;
-}
-
-/** The memory each of `workers` runs may take from the budget, rounded down. */
-export function perRun(budgetMb: number, workers: number): number {
-  return workers > 0 ? Math.floor(budgetMb / workers) : 0;
 }
 
 const SANDBOX_LEVEL: Record<Machine["sandbox"]["level"], string> = {
@@ -43,82 +32,70 @@ function themeLabel(name: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function Settings() {
+/** A section's heading is `settings-<name>`. */
+export type SettingsSection = "theme" | "text" | "practice" | "machine" | "updates";
+
+/** What the [settings dialog](../shell/SettingsDialog.tsx) holds, under its title. */
+export function Settings({ section }: { section?: SettingsSection | undefined }) {
   const api = useApi();
-  const load = useCallback(async (): Promise<Data> => {
-    const [settings, machine] = await Promise.all([
-      api.client.GET("/api/settings"),
-      api.client.GET("/api/machine"),
+  const load = useCallback(async () => {
+    const [machine, blind] = await Promise.all([
+      api.client.GET("/api/machine").then(unwrap),
+      readBlind(api),
     ]);
-    return { settings: unwrap(settings), machine: unwrap(machine) };
+    return { machine, blind };
   }, [api]);
   const state = useLoad(load);
+  const body = useRef<HTMLDivElement>(null);
 
-  // The title is there from the first frame, so the page is named while the answer is on its way.
-  if (state.status === "loading") {
-    return (
-      <EmptyState icon={SlidersHorizontal} title="Settings">
-        <p role="status">Reading the settings…</p>
-      </EmptyState>
-    );
-  }
-  if (state.status === "error") {
-    return (
-      <ErrorState
-        title="The settings could not be read"
-        error={state.error}
-        onRetry={state.reload}
-      />
-    );
-  }
-  return <Loaded initial={state.data} />;
+  // Opened at a section: it comes to the top and takes the focus, once it is there.
+  const ready = state.status === "ready";
+  useLayoutEffect(() => {
+    const box = body.current;
+    const heading = section && box?.querySelector<HTMLElement>(`#settings-${section}`);
+    if (!ready || !box || !heading) return;
+    box.scrollTop += heading.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    heading.focus({ preventScroll: true });
+  }, [ready, section]);
+
+  return (
+    <div className="mc-settings" ref={body}>
+      {state.status === "loading" && <p role="status">Reading the settings…</p>}
+      {state.status === "error" && (
+        <ErrorState
+          title="The settings could not be read"
+          error={state.error}
+          onRetry={state.reload}
+        />
+      )}
+      {state.status === "ready" && <Loaded {...state.data} />}
+    </div>
+  );
 }
 
-function Loaded({ initial }: { initial: Data }) {
+function Loaded({ machine, blind }: { machine: Machine; blind: boolean }) {
   const api = useApi();
   const theme = useTheme();
   // Only the desktop shell has updates: in a browser, Docker or the mock API there is no section.
   const desktop = useDesktop();
-  const [settings, setSettings] = useState(initial.settings);
-  const [machine, setMachine] = useState(initial.machine);
   const [themeError, setThemeError] = useState<string | null>(null);
-
-  const readMachine = useCallback(async () => {
-    setMachine(unwrap(await api.client.GET("/api/machine")));
-  }, [api]);
-
-  /** Saves the fields given. Resolves to the server's message when it refuses, or `null`. */
-  const save = useCallback(
-    async (update: Update): Promise<string | null> => {
-      try {
-        const saved = unwrap(await api.client.PATCH("/api/settings", { body: update }));
-        setSettings(saved);
-        await readMachine();
-        return null;
-      } catch (error) {
-        return error instanceof Error ? error.message : String(error);
-      }
-    },
-    [api, readMachine],
-  );
 
   const pickTheme = async (name: string) => {
     const previous = theme.choice;
     theme.setChoice(name);
     setThemeError(null);
-    const problem = await save({ theme: name });
-    if (problem) {
+    try {
+      unwrap(await api.client.PATCH("/api/settings", { body: { theme: name } }));
+    } catch (error) {
       theme.setChoice(previous);
-      setThemeError(problem);
+      setThemeError(error instanceof Error ? error.message : String(error));
     }
   };
 
   return (
-    <div className="mc-settings">
-      <h1 className="mc-settings-title">Settings</h1>
-
+    <>
       <section className="mc-settings-section" aria-labelledby="settings-theme">
-        <h2 id="settings-theme">
+        <h2 id="settings-theme" tabIndex={-1}>
           <Palette className="lucide" aria-hidden="true" />
           Theme
         </h2>
@@ -149,121 +126,29 @@ function Loaded({ initial }: { initial: Data }) {
             </label>
           ))}
         </fieldset>
-        {themeError && <Refusal message={themeError} />}
+        {themeError && (
+          <p className="mc-settings-refusal" role="alert">
+            The server did not save that: {themeError}
+          </p>
+        )}
       </section>
 
-      <Limits
-        key={`${settings.workers}/${settings.memory_budget_mb}`}
-        settings={settings}
-        machine={machine}
-        save={save}
-      />
+      <TextSize />
 
-      <ThisMachine machine={machine} onCalibrated={readMachine} />
+      <Practice blind={blind} />
+
+      <ThisMachine machine={machine} />
 
       {desktop && <Updates bridge={desktop} />}
-    </div>
+    </>
   );
 }
 
-function Limits({
-  settings,
-  machine,
-  save,
-}: {
-  settings: Settings;
-  machine: Machine;
-  save: (update: Update) => Promise<string | null>;
-}) {
-  const [workers, setWorkers] = useState(settings.workers);
-  const [memory, setMemory] = useState(settings.memory_budget_mb);
-  const [problem, setProblem] = useState<string | null>(null);
-  const [saving, setSaving] = useState(false);
-
-  const update: Update = {};
-  if (workers !== settings.workers) update.workers = workers;
-  if (memory !== settings.memory_budget_mb) update.memory_budget_mb = memory;
-  const dirty = Object.keys(update).length > 0;
-
-  const submit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setSaving(true);
-    setProblem(await save(update));
-    setSaving(false);
-  };
-
-  return (
-    <section className="mc-settings-section" aria-labelledby="settings-limits">
-      <h2 id="settings-limits">
-        <SlidersHorizontal className="lucide" aria-hidden="true" />
-        Limits
-      </h2>
-      <form className="mc-settings-form" onSubmit={(event) => void submit(event)}>
-        <div className="mc-settings-field">
-          <label htmlFor="settings-workers">Workers</label>
-          <input
-            id="settings-workers"
-            type="range"
-            min={1}
-            max={Math.max(1, machine.cores)}
-            step={1}
-            value={workers}
-            onChange={(event) => setWorkers(Number(event.currentTarget.value))}
-          />
-          <output htmlFor="settings-workers">{workers}</output>
-          <p className="mc-settings-hint">
-            From 1 to {machine.cores}, the cores of this machine.
-            {machine.cpu_limited_by_cgroup && " A cgroup limits the CPU here."}
-          </p>
-        </div>
-
-        <div className="mc-settings-field">
-          <label htmlFor="settings-memory">Memory budget</label>
-          <input
-            id="settings-memory"
-            type="range"
-            min={machine.min_memory_budget_mb}
-            max={machine.max_memory_budget_mb}
-            step={1}
-            value={memory}
-            onChange={(event) => setMemory(Number(event.currentTarget.value))}
-          />
-          <output htmlFor="settings-memory">{formatMb(memory)}</output>
-          <p className="mc-settings-hint">
-            From {formatMb(machine.min_memory_budget_mb)} to{" "}
-            {formatMb(machine.max_memory_budget_mb)}, of {formatMb(machine.memory_mb)} on this
-            machine.
-            {machine.memory_limited_by_cgroup && " A cgroup limits the memory here."}
-          </p>
-        </div>
-
-        <p className="mc-settings-summary">
-          Up to {workers} {workers === 1 ? "run" : "runs"} at once,{" "}
-          {formatMb(perRun(memory, workers))} each.
-        </p>
-
-        <div className="mc-settings-actions">
-          <button type="submit" className="mc-button" disabled={!dirty || saving}>
-            {saving ? "Saving…" : "Save limits"}
-          </button>
-        </div>
-        {problem && <Refusal message={problem} />}
-      </form>
-    </section>
-  );
-}
-
-function ThisMachine({
-  machine,
-  onCalibrated,
-}: {
-  machine: Machine;
-  onCalibrated: () => Promise<void>;
-}) {
+function ThisMachine({ machine }: { machine: Machine }) {
   const { sandbox, load } = machine;
   return (
     <section className="mc-settings-section" aria-labelledby="settings-machine">
-      <h2 id="settings-machine">
+      <h2 id="settings-machine" tabIndex={-1}>
         <Cpu className="lucide" aria-hidden="true" />
         This machine
       </h2>
@@ -282,7 +167,6 @@ function ThisMachine({
         <dd>
           {load.running} running, {load.queued} waiting, {formatMb(load.reserved_mb)} reserved
         </dd>
-        <Speed calibration={machine.calibration} onCalibrated={onCalibrated} />
       </dl>
 
       <h3 className="mc-settings-subhead">
@@ -305,13 +189,5 @@ function ThisMachine({
         <pre className="mc-settings-report">{sandbox.report}</pre>
       </details>
     </section>
-  );
-}
-
-function Refusal({ message }: { message: string }) {
-  return (
-    <p className="mc-settings-refusal" role="alert">
-      The server did not save that: {message}
-    </p>
   );
 }

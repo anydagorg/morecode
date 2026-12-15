@@ -10,7 +10,7 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 | Layer | Owns | Must not know |
 |---|---|---|
 | `crates/morecode-core` | the store (SQLite, migrations), catalog and search, progress, drafts, stars, custom cases, settings, the scheduler, machine resources | HTTP, Python, the sandbox |
-| `crates/morecode-judge` | pack-format types, case codecs, the harness, checkers, the sandbox, runtime resolution, calibration | HTTP, SQLite |
+| `crates/morecode-judge` | pack-format types, case codecs, the harness, checkers, the sandbox, runtime resolution, the comparison with the reference | HTTP, SQLite |
 | `crates/morecode-api` | axum routes, SSE, the token gate, OpenAPI, the embedded UI | how a run is sandboxed |
 | `crates/morecode` | the binary: `serve`, the clap CLI, the MCP server; CLI and MCP only call HTTP routes | the store (every read and write is a route) |
 | `ui/` | React screens, themes, the API client | the disk, Python |
@@ -20,7 +20,7 @@ is in [`AGENTS.md`](AGENTS.md). **Read both before your first change.**
 
 - **Parity:** every feature has a route, a CLI command and an MCP tool, listed in `docs/parity.json`;
   a test fails when one is missing. What only the desktop app can do is in its `desktop_only` list.
-- **Resources:** workers and memory never exceed what the machine has; the server enforces it.
+- **Resources:** the server picks how many runs go at once and their memory, always within what the machine has; a Submit runs alone.
 - **No colour literal in `ui/src`** outside the theme files: use the `--mc-*` variables.
 - **Offline:** nothing at run time may need the network. Videos are links shown with their title.
   The one exception is the desktop app's updater ([`docs/architecture/updates.md`](docs/architecture/updates.md)):
@@ -67,8 +67,10 @@ the scripts. Others are added by the issues that create them and listed here as 
   look at every picture; needs ImageMagick and Chrome.
 - `scripts/e2e.sh`: the wave 1 script of `docs/plan.md` end to end, offline: builds the UI, a release
   binary and the shell, then drives the app (steps 1 to 9, with the CLI and an MCP client) and a
-  browser (step 10). CI's `e2e` job; `--no-build` tests what is built, and `--appimage <file>` runs
-  steps 1 to 9 on a built AppImage, as a release does (`docs/architecture/desktop.md`).
+  browser (step 10), then resizes every screen in both, as the window itself must never scroll, and
+  drags the handles between a problem's panes. CI's `e2e` job; `--no-build` tests what is built, and
+  `--appimage <file>` runs steps 1 to 9 on a built AppImage, as a release does
+  (`docs/architecture/desktop.md`).
 - `npm run package --prefix desktop`: build the AppImage and the .deb into `desktop/out/`;
   `desktop/scripts/package-smoke.sh` tries them on a clean Ubuntu 24.04 container, offline.
 - `desktop/scripts/apparmor-smoke.sh <deb>`: the .deb on this machine itself (not a container), with

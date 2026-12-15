@@ -10,7 +10,6 @@ use crate::resources::{Limits, Machine};
 pub(crate) struct Reservation {
     pub(crate) cores: Vec<usize>,
     pub(crate) reserved_mb: u64,
-    pub(crate) limits: Limits,
 }
 
 impl Reservation {
@@ -22,6 +21,7 @@ impl Reservation {
 struct Waiting<T> {
     id: JobId,
     memory_mb: u64,
+    alone: bool,
     payload: T,
 }
 
@@ -29,6 +29,8 @@ struct Waiting<T> {
 /// so a big job is never overtaken by small ones behind it.
 pub(crate) struct Queue<T> {
     limits: Limits,
+    /// The most memory one job may need ([`Machine::max_memory_mb`]).
+    max_memory_mb: u64,
     cpus: Vec<usize>,
     busy: Vec<bool>,
     waiting: VecDeque<Waiting<T>>,
@@ -42,6 +44,7 @@ impl<T> Queue<T> {
         let cpus = machine.cpus().to_vec();
         Self {
             limits,
+            max_memory_mb: machine.max_memory_mb(),
             busy: vec![false; cpus.len()],
             cpus,
             waiting: VecDeque::new(),
@@ -63,22 +66,24 @@ impl<T> Queue<T> {
         self.reserved_mb
     }
 
-    /// Whether a job needing `memory_mb` could ever start under the current limits.
+    /// Whether a job needing `memory_mb` could ever start on this machine.
     pub(crate) fn check(&self, memory_mb: u64) -> Result<(), SubmitError> {
-        if memory_mb > self.limits.memory_budget_mb {
+        if memory_mb > self.max_memory_mb {
             return Err(SubmitError::TooBig {
                 memory_mb,
-                budget_mb: self.limits.memory_budget_mb,
+                max_mb: self.max_memory_mb,
             });
         }
         Ok(())
     }
 
-    /// Add a job at the back; [`Self::check`] it first.
-    pub(crate) fn push(&mut self, id: JobId, memory_mb: u64, payload: T) {
+    /// Add a job at the back; [`Self::check`] it first. It runs `alone` when asked to, and when
+    /// it needs more than the budget.
+    pub(crate) fn push(&mut self, id: JobId, memory_mb: u64, alone: bool, payload: T) {
         self.waiting.push_back(Waiting {
             id,
             memory_mb,
+            alone: alone || memory_mb > self.limits.memory_budget_mb,
             payload,
         });
     }
@@ -127,34 +132,25 @@ impl<T> Queue<T> {
         Some(reservation)
     }
 
-    /// Use `limits` for every job that starts from now on. Running jobs keep what they hold.
-    /// Returns the waiting jobs that can no longer ever start (each with the memory it needs),
-    /// removed from the queue.
-    pub(crate) fn set_limits(&mut self, limits: Limits) -> Vec<(JobId, u64, T)> {
-        self.limits = limits;
-        let (keep, reject): (VecDeque<_>, VecDeque<_>) = self
-            .waiting
-            .drain(..)
-            .partition(|w| w.memory_mb <= limits.memory_budget_mb);
-        self.waiting = keep;
-        reject
-            .into_iter()
-            .map(|w| (w.id, w.memory_mb, w.payload))
-            .collect()
-    }
-
-    /// Start jobs from the front while the front one fits: enough free workers under the current
-    /// limits, enough of the budget, and a free core for each slot.
+    /// Start jobs from the front while the front one fits: enough free workers, enough of the
+    /// budget, and a free core for each slot. One that runs alone waits until nothing else runs,
+    /// and then holds every worker and the whole budget, or more if it needs more.
     pub(crate) fn start_ready(&mut self) -> Vec<(JobId, Reservation, T)> {
         let mut started = Vec::new();
+        let workers = u64::from(self.limits.workers);
+        let budget = self.limits.memory_budget_mb;
         while let Some(head) = self.waiting.front() {
-            let limits = self.limits;
-            let slots = limits.slots_for(head.memory_mb);
-            let reserved_mb = limits.memory_of_slots(slots);
-            let free_cores = self.busy.iter().filter(|b| !**b).count() as u64;
-            let fits = self.used_slots + slots <= u64::from(limits.workers)
-                && self.reserved_mb + reserved_mb <= limits.memory_budget_mb
-                && slots <= free_cores;
+            let (slots, reserved_mb, fits) = if head.alone {
+                (workers, budget.max(head.memory_mb), self.running.is_empty())
+            } else {
+                let slots = self.limits.slots_for(head.memory_mb);
+                let reserved_mb = self.limits.memory_of_slots(slots);
+                let free_cores = self.busy.iter().filter(|b| !**b).count() as u64;
+                let fits = self.used_slots + slots <= workers
+                    && self.reserved_mb + reserved_mb <= budget
+                    && slots <= free_cores;
+                (slots, reserved_mb, fits)
+            };
             if !fits {
                 break;
             }
@@ -169,11 +165,7 @@ impl<T> Queue<T> {
                     cores.push(self.cpus[index]);
                 }
             }
-            let reservation = Reservation {
-                cores,
-                reserved_mb,
-                limits,
-            };
+            let reservation = Reservation { cores, reserved_mb };
             self.used_slots += slots;
             self.reserved_mb += reserved_mb;
             self.running.insert(head.id, reservation.clone());
@@ -200,7 +192,7 @@ mod tests {
     #[test]
     fn a_big_job_takes_several_slots_and_distinct_cores() {
         let mut q = queue(4, 1024);
-        q.push(JobId(1), 600, ());
+        q.push(JobId(1), 600, false, ());
         let started = q.start_ready();
         assert_eq!(started.len(), 1);
         assert_eq!(started[0].1.cores, vec![0, 1, 2]);
@@ -211,9 +203,9 @@ mod tests {
     #[test]
     fn the_head_is_never_overtaken() {
         let mut q = queue(4, 1024);
-        q.push(JobId(1), 256, ());
-        q.push(JobId(2), 1024, ());
-        q.push(JobId(3), 256, ());
+        q.push(JobId(1), 256, false, ());
+        q.push(JobId(2), 1024, false, ());
+        q.push(JobId(3), 256, false, ());
         let started: Vec<_> = q.start_ready().into_iter().map(|s| s.0).collect();
         assert_eq!(started, vec![JobId(1)]);
         assert_eq!(q.waiting_ids(), vec![JobId(2), JobId(3)]);
@@ -226,24 +218,42 @@ mod tests {
     }
 
     #[test]
-    fn lower_limits_wait_for_running_jobs_and_reject_what_can_never_fit() {
-        let mut q = queue(4, 2048);
-        for id in 1..=4 {
-            q.push(JobId(id), 100, ());
-        }
-        assert_eq!(q.start_ready().len(), 4);
-        q.push(JobId(5), 100, ());
-        q.push(JobId(6), 1500, ());
-        let rejected = q.set_limits(Limits {
-            workers: 2,
-            memory_budget_mb: 1024,
-        });
-        assert_eq!(rejected.len(), 1);
-        assert_eq!((rejected[0].0, rejected[0].1), (JobId(6), 1500));
+    fn a_job_that_runs_alone_waits_for_the_others_and_holds_them_back() {
+        let mut q = queue(4, 1024);
+        let next = |q: &mut Queue<()>| -> Vec<_> {
+            q.start_ready()
+                .into_iter()
+                .map(|s| (s.0.get(), s.1))
+                .collect()
+        };
+        q.push(JobId(1), 100, false, ());
+        q.push(JobId(2), 100, true, ());
+        q.push(JobId(3), 100, false, ());
+        assert_eq!(next(&mut q).len(), 1);
         q.release(JobId(1));
+
+        let alone = next(&mut q);
+        assert_eq!(alone.len(), 1);
+        assert_eq!(alone[0].0, 2);
+        assert_eq!(alone[0].1.cores, vec![0, 1, 2, 3]);
+        assert_eq!(alone[0].1.reserved_mb, 1024);
         q.release(JobId(2));
-        assert!(q.start_ready().is_empty(), "4 slots were taken, 2 are left");
-        q.release(JobId(3));
+        assert_eq!(next(&mut q)[0].0, 3);
+    }
+
+    #[test]
+    fn a_job_above_the_budget_runs_alone_if_the_machine_has_the_memory() {
+        let mut q = queue(4, 1024);
+        assert!(q.check(62 * 1024).is_ok());
+        assert!(q.check(62 * 1024 + 1).is_err());
+        q.push(JobId(1), 100, false, ());
+        q.push(JobId(2), 3000, false, ());
         assert_eq!(q.start_ready().len(), 1);
+        q.release(JobId(1));
+        let started = q.start_ready();
+        assert_eq!(started[0].1.reserved_mb, 3000);
+        assert_eq!((q.used_slots(), q.reserved_mb()), (4, 3000));
+        q.release(JobId(2));
+        assert_eq!((q.used_slots(), q.reserved_mb()), (0, 0));
     }
 }

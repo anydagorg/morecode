@@ -1,18 +1,24 @@
 import type { Text } from "@codemirror/state";
-import { CloudUpload, ListPlus, Play, RotateCcw, Star, WandSparkles } from "lucide-react";
+import { Check, CloudUpload, ListPlus, Play, RotateCcw, Star, WandSparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
 import { SandboxNotice } from "../../shell/SandboxNotice";
 import { useSolveTimer } from "../../shell/SolveTimer";
+import { listenKeys } from "../../shell/shortcuts";
 import { ListsPopover } from "../problems/ListsPopover";
 import { useStars } from "../problems/useStars";
+import { nodeClassesFor } from "./autocomplete";
 import { CodeEditor, type EditorHandle } from "./CodeEditor";
 import { Console, type ConsoleView } from "./Console";
 import { customCases } from "./customCases";
 import { toDiagnostics } from "./diagnostics";
 import { draftSaver } from "./drafts";
+import { placeOf } from "./place";
+import { ResizeHandle } from "./ResizeHandle";
+import { RestoreBar, type RestoreRequest } from "./RestoreBar";
 import { busy, type RunKind, runSession, type Solve } from "./runs";
+import type { ProblemSetNav } from "./setNavigation";
 import { Timer, TimerNotice } from "./Timer";
 
 type Problem = Schemas["ProblemDetail"];
@@ -42,7 +48,7 @@ function useLint() {
   return { lint, error };
 }
 
-/** "Add to list" in the header: the button and its popover. */
+/** "Save to a problem set" in the header: the button and its popover. */
 function Lists({ slug, title }: { slug: string; title: string }) {
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const close = useCallback(() => setAnchor(null), []);
@@ -50,26 +56,43 @@ function Lists({ slug, title }: { slug: string; title: string }) {
     <>
       <button
         type="button"
-        className="mc-button"
-        // An icon alone: with words the bar would wrap, and move the editor, at the usual width.
-        aria-label="Add to list"
-        title="Add to list"
+        className="mc-button mc-ws-save-set"
+        aria-label="Save to a problem set"
+        title="Save to a problem set"
         aria-haspopup="dialog"
         aria-expanded={anchor !== null}
         onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
       >
         <ListPlus aria-hidden="true" />
+        Save
       </button>
       {anchor && <ListsPopover slug={slug} title={title} anchor={anchor} onClose={close} />}
     </>
   );
 }
 
-/** The workspace's header, the editor under it and the console under that. */
-export function CodePane({ problem, code }: { problem: Problem; code: string }) {
+/** The workspace's header, the editor under it and the console under that, with its handle. */
+export function CodePane({
+  problem,
+  code,
+  restore,
+  onHint,
+  nav,
+  onNavigate,
+  onAccepted,
+}: {
+  problem: Problem;
+  code: string;
+  restore?: RestoreRequest;
+  onHint: () => void;
+  nav?: ProblemSetNav | null;
+  onNavigate?: (slug: string) => void;
+  onAccepted?: () => void;
+}) {
   const api = useApi();
   const timer = useSolveTimer();
   const editor = useRef<EditorHandle>(null);
+  const place = placeOf(api, problem.slug);
   const saver = draftSaver(api, problem.slug);
   const save = useSyncExternalStore(saver.subscribe, saver.snapshot);
   const { stars, toggle, error: starError } = useStars(api);
@@ -77,6 +100,11 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
   const { lint, error: lintError } = useLint();
   const [formatError, setFormatError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
+  /** The restored code's bar: the code before the restore and when the restored code is from. */
+  const [restored, setRestored] = useState<{ before: string; from: number; at: number } | null>(
+    null,
+  );
+  const handledRestore = useRef(0);
   const session = runSession(api, problem.slug);
   const run = useSyncExternalStore(session.subscribe, session.snapshot);
   const running = busy(run);
@@ -112,6 +140,28 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
     saver.reset(problem.starter);
   };
 
+  // An old submission's code was asked back: replace the editor's code at once, as the draft.
+  useEffect(() => {
+    if (!restore || restore.at === handledRestore.current) return;
+    const before = editor.current?.code();
+    if (before === undefined) return;
+    handledRestore.current = restore.at;
+    editor.current?.replace(restore.code);
+    setRestored({ before, from: restore.createdAt, at: restore.at });
+  }, [restore]);
+
+  const undoRestore = () => {
+    if (!restored) return;
+    editor.current?.replace(restored.before);
+    setRestored(null);
+    editor.current?.focus();
+  };
+
+  const closeRestore = () => {
+    setRestored(null);
+    editor.current?.focus();
+  };
+
   const start = useCallback(
     (kind: RunKind) => {
       const code = editor.current?.code();
@@ -134,6 +184,11 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
     timer.accept(problem.slug, solve.seconds);
   }, [accepted, problem.slug, solve, timer]);
 
+  // The set's progress changed with the accepted Submit: read it again so the count is true.
+  useEffect(() => {
+    if (accepted) onAccepted?.();
+  }, [accepted, onAccepted]);
+
   // Ctrl/Cmd+Enter runs, with Shift it submits. Caught before the editor, which would add a line.
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -142,8 +197,7 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
       event.stopPropagation();
       if (!event.repeat) start(event.shiftKey ? "submit" : "run");
     };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
+    return listenKeys(onKey, { capture: true });
   }, [start]);
 
   useEffect(() => void customCases(api, problem.slug).load(), [api, problem.slug]);
@@ -156,8 +210,7 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
       event.preventDefault();
       if (!event.repeat) void format();
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return listenKeys(onKey);
   }, [format]);
 
   // What is waiting goes as soon as the window is left, and when the problem is.
@@ -195,11 +248,20 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
           onClick={() => toggle({ ...problem, starred })}
         >
           <Star aria-hidden="true" />
-          Star
+          <span className="mc-ws-star-word">Star</span>
         </button>
         <Lists slug={problem.slug} title={problem.title} />
-        <span className={`mc-ws-save mc-ws-save-${save.status}`} role="status">
-          {save.status === "saved" && "Saved"}
+        <span
+          className={`mc-ws-save mc-ws-save-${save.status}`}
+          role="status"
+          title={save.status === "saved" ? "Code saved" : undefined}
+        >
+          {save.status === "saved" && (
+            <>
+              <Check aria-hidden="true" />
+              <span className="mc-sr-only">Code saved</span>
+            </>
+          )}
           {save.status === "saving" && "Saving…"}
           {save.status === "failed" && `Not saved: ${save.error}`}
         </span>
@@ -261,18 +323,47 @@ export function CodePane({ problem, code }: { problem: Problem; code: string }) 
       </div>
       <TimerNotice />
       <SandboxNotice />
+      {restored && (
+        <RestoreBar
+          key={restored.at}
+          from={restored.from}
+          onUndo={undoRestore}
+          onClose={closeRestore}
+        />
+      )}
       {error && (
         <p className="mc-ws-error" role="alert">
           {error}
         </p>
       )}
-      <CodeEditor ref={editor} initialCode={code} onChange={onChange} lint={lint} />
+      <CodeEditor
+        ref={editor}
+        initialCode={code}
+        onChange={onChange}
+        lint={lint}
+        globals={nodeClassesFor(problem)}
+        place={place.editor}
+        onPlace={(next) => {
+          place.editor = next;
+        }}
+      />
+      <ResizeHandle
+        pane="below"
+        label="Resize the console"
+        variable="--ws-console"
+        initial={50}
+        storageKey="morecode.workspace.console"
+        hidden={view === null}
+      />
       <Console
         problem={problem}
         session={session}
         view={view}
         onView={setView}
         onRetry={() => start(run?.kind ?? "run")}
+        onHint={onHint}
+        setProgress={nav?.progress ?? null}
+        onNavigate={onNavigate}
       />
     </section>
   );

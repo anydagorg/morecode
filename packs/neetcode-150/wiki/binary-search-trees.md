@@ -19,6 +19,28 @@ That one rule gives you two tools:
 - **Search.** Compare with the node, and one whole side is out of the question. Go down the other.
 - **Sorted order.** Walk left side, node, right side, and the values come from smallest to largest.
 
+## The example in code
+
+```python example
+from math import inf
+
+
+def is_search_tree(node, low=-inf, high=inf) -> bool:
+    """Whether every value is between the limits its ancestors set."""
+    if not node:
+        return True
+    if not low < node.val < high:
+        return False
+    left = is_search_tree(node.left, low, node.val)
+    right = is_search_tree(node.right, node.val, high)
+    return left and right
+
+
+left = TreeNode(2, TreeNode(1), TreeNode(3))
+right = TreeNode(8, TreeNode(4), TreeNode(9))
+is_search_tree(TreeNode(5, left, right))  # False: 4 is on the right of 5
+```
+
 ## Use it when
 
 - The problem says "binary search tree" or "BST". If your solution never uses the order, look again:

@@ -3,7 +3,7 @@
   "info": {
     "title": "MoreCode API",
     "description": "The one door into MoreCode: the UI, the CLI and the MCP server all use it. Every request needs the per-launch token, as `Authorization: Bearer <token>` (it is in `server.json` in the data directory) or as the cookie the browser gets from `/?token=<token>`. Every error is `{ code, message }`.",
-    "version": "0.3.0"
+    "version": "0.4.0"
   },
   "paths": {
     "/api/drafts/{slug}": {
@@ -59,7 +59,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Code"
+                "$ref": "#/components/schemas/NewDraft"
               }
             }
           },
@@ -211,7 +211,7 @@
         "tags": [
           "machine"
         ],
-        "summary": "See the machine's resources, limits, sandbox layers and speed",
+        "summary": "See the machine's resources, limits and sandbox layers",
         "operationId": "getMachine",
         "responses": {
           "200": {
@@ -230,36 +230,80 @@
         }
       }
     },
-    "/api/machine/calibration": {
-      "post": {
+    "/api/not-run": {
+      "get": {
         "tags": [
-          "machine"
+          "history"
         ],
-        "summary": "Measure the machine's speed again: server-sent events, ending with `finished`",
-        "operationId": "calibrateMachine",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "oneOf": [
-                  {
-                    "$ref": "#/components/schemas/CalibrationRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
-              }
+        "summary": "List the code that was kept and never run, newest first",
+        "operationId": "listNotRun",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "query",
+            "description": "Only this problem's.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "The newest this many; 100 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
             }
           }
-        },
+        ],
         "responses": {
           "200": {
-            "description": "Each event's data is a `CalibrationEvent`",
+            "description": "Newest first",
             "content": {
-              "text/event-stream": {
+              "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CalibrationEvent"
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/NotRun"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/not-run/{id}": {
+      "get": {
+        "tags": [
+          "history"
+        ],
+        "summary": "Read code that was kept and never run",
+        "operationId": "getNotRun",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The code",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotRunDetail"
                 }
               }
             }
@@ -316,6 +360,94 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PackReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/pick": {
+      "get": {
+        "tags": [
+          "problems"
+        ],
+        "summary": "Pick a problem that is not solved, at random",
+        "description": "Each problem that passes the filters and is not solved is as likely as any other. `nothing_to_pick` (404) when there is none.",
+        "operationId": "pickProblem",
+        "parameters": [
+          {
+            "name": "text",
+            "in": "query",
+            "description": "Words of the title, or part of the slug.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "difficulty",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Difficulty"
+              }
+            }
+          },
+          {
+            "name": "topic",
+            "in": "query",
+            "description": "Topic names, exactly. A problem passes under any of its topics, the main one or not.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "A solved problem is never picked, even when this asks for one.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/Status"
+              }
+            }
+          },
+          {
+            "name": "starred",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "set",
+            "in": "query",
+            "description": "Only the problems of this set, by id.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The problem",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemSummary"
                 }
               }
             }
@@ -397,7 +529,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "The set's order when `set` is given, else `pack`.",
+            "description": "The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest\nfirst, then by title, because a set and a pack group problems by topic.",
             "required": false,
             "schema": {
               "type": "string",
@@ -659,6 +791,179 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Progress"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/reviews": {
+      "get": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "List what to review today, and every coming date",
+        "operationId": "listReviews",
+        "responses": {
+          "200": {
+            "description": "The reviews",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Reviews"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/reviews/{slug}": {
+      "get": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Read when a problem comes back",
+        "operationId": "getReview",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Its review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Set the day a solved problem comes back",
+        "operationId": "setReviewDate",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewDate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Its review",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/reviews/{slug}/opened": {
+      "post": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Note that the user opened a hint, the solution or earlier code",
+        "description": "Before the problem is accepted, that can make the solve a struggle; after it, it changes nothing. It can be sent again for the same thing.",
+        "operationId": "noteOpened",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Opened"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Noted"
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/reviews/{slug}/start": {
+      "post": {
+        "tags": [
+          "reviews"
+        ],
+        "summary": "Start the review of a problem that is due, with an empty editor",
+        "description": "Once for each review, so it can be sent each time a problem is opened. Code in the draft that was never run is kept in `/api/not-run`, and the draft goes back to the starter code.",
+        "operationId": "startReview",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "What it did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedReview"
                 }
               }
             }
@@ -1161,7 +1466,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, workers or memory budget",
+        "summary": "Change the theme, the text sizes or whether topics are hidden",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -1246,6 +1551,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Star"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/stats": {
+      "get": {
+        "tags": [
+          "progress"
+        ],
+        "summary": "See solved problems, the last 12 weeks and the topics to work on",
+        "operationId": "getStats",
+        "responses": {
+          "200": {
+            "description": "The stats",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Stats"
                 }
               }
             }
@@ -1496,155 +1825,6 @@
           }
         }
       },
-      "CalibrationEnd": {
-        "type": "object",
-        "description": "The end of a calibration: the last event of its stream.",
-        "required": [
-          "outcome",
-          "speed_factor",
-          "timed",
-          "failed",
-          "other_work",
-          "error"
-        ],
-        "properties": {
-          "error": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Why it was not calibrated."
-          },
-          "failed": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/UntimedProblem"
-            },
-            "description": "The problems that have none."
-          },
-          "other_work": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/OtherWork",
-                "description": "What other work did while it measured; `null` when nothing was measured or the machine\ncould not say."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "outcome": {
-            "$ref": "#/components/schemas/CalibrationOutcome"
-          },
-          "speed_factor": {
-            "type": [
-              "number",
-              "null"
-            ],
-            "format": "double",
-            "description": "What it measured: 1 is the machine the limits were designed on, 2 one twice as fast."
-          },
-          "timed": {
-            "type": "integer",
-            "description": "How many problems have a new reference time.",
-            "minimum": 0
-          }
-        }
-      },
-      "CalibrationEvent": {
-        "oneOf": [
-          {
-            "type": "object",
-            "description": "Waiting for the runs before it to end.",
-            "required": [
-              "event"
-            ],
-            "properties": {
-              "event": {
-                "type": "string",
-                "enum": [
-                  "queued"
-                ]
-              }
-            }
-          },
-          {
-            "type": "object",
-            "description": "Step `done + 1` of `total` has begun.",
-            "required": [
-              "done",
-              "total",
-              "slug",
-              "event"
-            ],
-            "properties": {
-              "done": {
-                "type": "integer",
-                "minimum": 0
-              },
-              "event": {
-                "type": "string",
-                "enum": [
-                  "progress"
-                ]
-              },
-              "slug": {
-                "type": [
-                  "string",
-                  "null"
-                ],
-                "description": "The problem being timed; `null` for the benchmark of the machine."
-              },
-              "total": {
-                "type": "integer",
-                "minimum": 0
-              }
-            }
-          },
-          {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/CalibrationEnd"
-              },
-              {
-                "type": "object",
-                "required": [
-                  "event"
-                ],
-                "properties": {
-                  "event": {
-                    "type": "string",
-                    "enum": [
-                      "finished"
-                    ]
-                  }
-                }
-              }
-            ]
-          }
-        ],
-        "description": "Where a calibration is. The SSE event's name is the value of `event`."
-      },
-      "CalibrationOutcome": {
-        "type": "string",
-        "description": "How a calibration ended.",
-        "enum": [
-          "calibrated",
-          "busy",
-          "cancelled",
-          "failed"
-        ]
-      },
-      "CalibrationRequest": {
-        "type": "object",
-        "description": "What a calibration is asked to do; the whole body may be left out.",
-        "properties": {
-          "references": {
-            "$ref": "#/components/schemas/References"
-          }
-        },
-        "additionalProperties": false
-      },
       "CaseEvent": {
         "type": "object",
         "description": "One case, judged.",
@@ -1721,7 +1901,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The method call alone.",
+            "description": "The CPU time of the method call alone.",
             "minimum": 0
           },
           "verdict": {
@@ -1774,6 +1954,68 @@
           }
         },
         "additionalProperties": false
+      },
+      "Comparison": {
+        "type": "object",
+        "description": "A correct solution next to the problem's reference solution, run on the same cases beside it.",
+        "required": [
+          "reference_runtime_ns",
+          "reference_memory_bytes",
+          "ratio",
+          "time_factor",
+          "extra_memory_bytes",
+          "too_slow",
+          "too_much_memory",
+          "faster_approach",
+          "stopped"
+        ],
+        "properties": {
+          "extra_memory_bytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "How much more memory than the reference is too much.",
+            "minimum": 0
+          },
+          "faster_approach": {
+            "type": "boolean",
+            "description": "Fast enough, but there is probably a faster approach."
+          },
+          "ratio": {
+            "type": "number",
+            "format": "double",
+            "description": "The solution's CPU time over the reference's (1.2 is \"1.2× the reference\")."
+          },
+          "reference_memory_bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The reference's `memory_bytes`; `null` where the sandbox cannot measure memory.",
+            "minimum": 0
+          },
+          "reference_runtime_ns": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The reference's `runtime_ns`.",
+            "minimum": 0
+          },
+          "stopped": {
+            "type": "boolean",
+            "description": "The time limit stopped the solution: `ratio` is what it had reached by then, and whether\nit is correct is not known."
+          },
+          "time_factor": {
+            "type": "number",
+            "format": "double",
+            "description": "The ratio past which a solution is too slow."
+          },
+          "too_much_memory": {
+            "type": "boolean"
+          },
+          "too_slow": {
+            "type": "boolean"
+          }
+        }
       },
       "CreatedProblem": {
         "type": "object",
@@ -1930,9 +2172,21 @@
           "stderr",
           "submission",
           "record_error",
+          "comparison",
           "ref_ratio"
         ],
         "properties": {
+          "comparison": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Comparison",
+                "description": "How the solution compares with the reference; only a Submit that passed every case, or that\nthe time limit stopped, has one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "cpu_time_ns": {
             "type": [
               "integer",
@@ -1982,7 +2236,7 @@
               "null"
             ],
             "format": "double",
-            "description": "The runtime over the reference solution's on this machine (1.2 is \"1.2× the reference\");\nonly an accepted Submit has one."
+            "description": "`comparison.ratio` of a solution that was not stopped, as the history keeps it."
           },
           "runtime_ns": {
             "type": [
@@ -1990,7 +2244,7 @@
               "null"
             ],
             "format": "int64",
-            "description": "The sum of the cases' call times.",
+            "description": "The CPU time of the cases' calls, summed.",
             "minimum": 0
           },
           "stderr": {
@@ -2204,30 +2458,15 @@
           "memory_mb",
           "cpu_limited_by_cgroup",
           "memory_limited_by_cgroup",
-          "min_memory_budget_mb",
-          "max_memory_budget_mb",
           "workers",
           "memory_budget_mb",
           "load",
-          "sandbox",
-          "calibration"
+          "sandbox"
         ],
         "properties": {
-          "calibration": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/MachineCalibration",
-                "description": "The last calibration; `null` when the machine was never calibrated."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "cores": {
             "type": "integer",
             "format": "int32",
-            "description": "The most `workers` can be.",
             "minimum": 0
           },
           "cpu_limited_by_cgroup": {
@@ -2236,14 +2475,10 @@
           "load": {
             "$ref": "#/components/schemas/Load"
           },
-          "max_memory_budget_mb": {
-            "type": "integer",
-            "format": "int64",
-            "minimum": 0
-          },
           "memory_budget_mb": {
             "type": "integer",
             "format": "int64",
+            "description": "The memory all running runs may hold together, worked out from the memory. A run that needs\nmore runs alone.",
             "minimum": 0
           },
           "memory_limited_by_cgroup": {
@@ -2254,57 +2489,14 @@
             "format": "int64",
             "minimum": 0
           },
-          "min_memory_budget_mb": {
-            "type": "integer",
-            "format": "int64",
-            "description": "The range `memory_budget_mb` may take.",
-            "minimum": 0
-          },
           "sandbox": {
             "$ref": "#/components/schemas/Sandbox"
           },
           "workers": {
             "type": "integer",
             "format": "int32",
-            "description": "The limits in force.",
+            "description": "How many runs may go at once; the server works it out from the cores. A Submit always runs\nalone.",
             "minimum": 0
-          }
-        }
-      },
-      "MachineCalibration": {
-        "type": "object",
-        "description": "The calibration the machine has, as `GET /api/machine` answers it.",
-        "required": [
-          "speed_factor",
-          "calibrated_at",
-          "current",
-          "other_work"
-        ],
-        "properties": {
-          "calibrated_at": {
-            "type": "integer",
-            "format": "int64",
-            "description": "When it was measured, in milliseconds since the Unix epoch."
-          },
-          "current": {
-            "type": "boolean",
-            "description": "Whether it was measured on this runtime, processor and sandbox. One that was not is\nredone at the next start."
-          },
-          "other_work": {
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/OtherWork",
-                "description": "What other work did while it was measured; `null` where the machine could not say."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "speed_factor": {
-            "type": "number",
-            "format": "double",
-            "description": "1 is the machine the limits were designed on, 2 one twice as fast."
           }
         }
       },
@@ -2398,6 +2590,22 @@
         },
         "additionalProperties": false
       },
+      "NewDraft": {
+        "type": "object",
+        "required": [
+          "code"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "keep_current": {
+            "type": "boolean",
+            "description": "First keep the draft this replaces in `/api/not-run`, if it was never run: for code that\ntakes the place of what the user typed."
+          }
+        },
+        "additionalProperties": false
+      },
       "NewProblem": {
         "type": "object",
         "required": [
@@ -2477,37 +2685,94 @@
         },
         "additionalProperties": false
       },
+      "NotRun": {
+        "type": "object",
+        "description": "Code that was in the editor and never run, kept when something else took its place. It is no\nsubmission: it has no verdict and counts in nothing.",
+        "required": [
+          "id",
+          "slug",
+          "language",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was kept, in milliseconds since the Unix epoch."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "language": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
+      "NotRunDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NotRun"
+          },
+          {
+            "type": "object",
+            "required": [
+              "code"
+            ],
+            "properties": {
+              "code": {
+                "type": "string"
+              }
+            }
+          }
+        ]
+      },
+      "Opened": {
+        "type": "object",
+        "required": [
+          "what"
+        ],
+        "properties": {
+          "not_run": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of `submission`: instead, the id of the code that was never run."
+          },
+          "submission": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Of `submission`: the id of the submission that was opened."
+          },
+          "what": {
+            "$ref": "#/components/schemas/OpenedWhat"
+          }
+        },
+        "additionalProperties": false
+      },
+      "OpenedWhat": {
+        "type": "string",
+        "description": "What can give a problem away.",
+        "enum": [
+          "hint",
+          "solution",
+          "submission"
+        ]
+      },
       "Origin": {
         "type": "string",
         "enum": [
           "typed",
           "kept"
         ]
-      },
-      "OtherWork": {
-        "type": "object",
-        "description": "What other work did while a calibration measured.",
-        "required": [
-          "busy_cpus",
-          "cpus",
-          "busy"
-        ],
-        "properties": {
-          "busy": {
-            "type": "boolean",
-            "description": "Whether that made the machine busy: other work kept more than about a third of what the\ncalibration's own runs left of those CPUs busy. Such a calibration is likely slower than\nthe machine, so its time limits are looser than they should be. It is measured again at\nthe next start, and it never replaces one made on an idle machine."
-          },
-          "busy_cpus": {
-            "type": "number",
-            "format": "double",
-            "description": "How many CPUs work other than the calibration's own runs kept busy, on average, while\nthose runs ran."
-          },
-          "cpus": {
-            "type": "number",
-            "format": "double",
-            "description": "The CPUs MoreCode may use: those it may run on, or its cgroup's CPU quota where that is\nless (1.5 for `docker run --cpus=1.5`)."
-          }
-        }
       },
       "PackPath": {
         "type": "object",
@@ -2893,18 +3158,26 @@
         "type": "object",
         "required": [
           "time_factor",
-          "memory_mb"
+          "memory_mb",
+          "extra_memory_mb"
         ],
         "properties": {
+          "extra_memory_mb": {
+            "type": "integer",
+            "format": "int32",
+            "description": "A correct Submit that uses this much more memory than the reference uses too much.",
+            "minimum": 0
+          },
           "memory_mb": {
             "type": "integer",
             "format": "int32",
+            "description": "The most memory a run may use.",
             "minimum": 0
           },
           "time_factor": {
             "type": "number",
             "format": "double",
-            "description": "The time limit as a multiple of the reference solution's time."
+            "description": "A correct Submit that takes more times the reference's CPU time than this is too slow."
           }
         }
       },
@@ -2999,6 +3272,7 @@
           "title",
           "difficulty",
           "topics",
+          "topics_hidden",
           "status",
           "starred",
           "best_runtime_ns"
@@ -3037,6 +3311,10 @@
               "type": "string"
             },
             "description": "The main topic first, then the others, in the pack's order."
+          },
+          "topics_hidden": {
+            "type": "boolean",
+            "description": "The user hides topics until a problem is solved (the setting `blind`), and this one is\nnot: do not show `topics`, the sections of a set or a wiki page about the problem."
           }
         }
       },
@@ -3098,13 +3376,138 @@
           }
         }
       },
-      "References": {
+      "Review": {
+        "type": "object",
+        "description": "When a problem comes back. Days are calendar days where the user is.",
+        "required": [
+          "problem",
+          "state",
+          "day",
+          "days",
+          "step",
+          "by_hand",
+          "started_at",
+          "solved_at",
+          "solve_time_seconds",
+          "struggles"
+        ],
+        "properties": {
+          "by_hand": {
+            "type": "boolean",
+            "description": "The day, or never, was set by hand."
+          },
+          "day": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The day it comes back, as `2027-01-04`; `null` unless it is `coming` or `due`."
+          },
+          "days": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How many days from today that is; negative when it is late."
+          },
+          "problem": {
+            "$ref": "#/components/schemas/ProblemSummary"
+          },
+          "solve_time_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long that took; `null` when it carried no time.",
+            "minimum": 0
+          },
+          "solved_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was last solved: the first accepted Submit of that day."
+          },
+          "started_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the review that is going on was started, in milliseconds since the Unix epoch; `null`\nwhen none is."
+          },
+          "state": {
+            "$ref": "#/components/schemas/ReviewState"
+          },
+          "step": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The step it is on, as how many days that one waits: 3, 7, 21, 60 or 150. `null` before the\nfirst solve and past the last step. A date set by hand does not change it.",
+            "minimum": 0
+          },
+          "struggles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Struggle"
+            },
+            "description": "Why that solve was a struggle, which brings the problem back in 3 days; empty for a clean\none."
+          }
+        }
+      },
+      "ReviewDate": {
+        "type": "object",
+        "required": [
+          "date"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "A number of days from today (`1d` is tomorrow), a day (`2027-01-04`), `never`, or `auto` to\ngo back to the rule. A day holds until the next solve; never holds until it is changed.",
+            "example": "3d"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReviewState": {
         "type": "string",
-        "description": "Which reference solutions a calibration times, beside measuring the machine.",
+        "description": "Where a problem stands: `unsolved` has no date yet, `coming` comes back on a later day, `due` is\none whose day has come, `finished` was solved cleanly at the last step, and `never` was told\nnot to come back.",
         "enum": [
-          "on_first_use",
-          "all"
+          "unsolved",
+          "coming",
+          "due",
+          "finished",
+          "never"
         ]
+      },
+      "Reviews": {
+        "type": "object",
+        "description": "Every problem that has a date. Both lists go by day, the longest overdue first, then by\ndifficulty and title, and `coming` goes on where `today` ends.",
+        "required": [
+          "today",
+          "coming"
+        ],
+        "properties": {
+          "coming": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "description": "Every other one. Those that are due and wait for another day are first."
+          },
+          "today": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "description": "What to review today: at most five, less the reviews already done today."
+          }
+        }
       },
       "Roadmap": {
         "type": "object",
@@ -3417,6 +3820,25 @@
             }
           },
           {
+            "type": "object",
+            "description": "A Submit goes on to its next step.",
+            "required": [
+              "step",
+              "event"
+            ],
+            "properties": {
+              "event": {
+                "type": "string",
+                "enum": [
+                  "step"
+                ]
+              },
+              "step": {
+                "$ref": "#/components/schemas/RunStep"
+              }
+            }
+          },
+          {
             "allOf": [
               {
                 "$ref": "#/components/schemas/CaseEvent"
@@ -3460,6 +3882,15 @@
           }
         ],
         "description": "One event of a run's stream. The SSE event's name is the value of `event`."
+      },
+      "RunStep": {
+        "type": "string",
+        "description": "What a Submit is doing, in this order; one that fails ends at the step it reached.",
+        "enum": [
+          "reference",
+          "solution",
+          "comparing"
+        ]
       },
       "Sandbox": {
         "type": "object",
@@ -3677,25 +4108,30 @@
         "type": "object",
         "required": [
           "theme",
-          "workers",
-          "memory_budget_mb"
+          "code_size_px",
+          "app_text_percent",
+          "blind"
         ],
         "properties": {
-          "memory_budget_mb": {
+          "app_text_percent": {
             "type": "integer",
-            "format": "int64",
-            "description": "The memory all running runs may hold together.",
+            "format": "int32",
+            "description": "The size of all other text, as a share of the theme's.",
+            "minimum": 0
+          },
+          "blind": {
+            "type": "boolean",
+            "description": "Hide a problem's topics until it is solved. A problem's `topics_hidden` says whether its\ntopics are."
+          },
+          "code_size_px": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The size of the text in the code editor, and of nothing else.",
             "minimum": 0
           },
           "theme": {
             "type": "string",
             "description": "`system`, or the name of a folder in `themes/`."
-          },
-          "workers": {
-            "type": "integer",
-            "format": "int32",
-            "description": "How many runs may go at once.",
-            "minimum": 0
           }
         }
       },
@@ -3703,12 +4139,28 @@
         "type": "object",
         "description": "Only the settings given are changed.",
         "properties": {
-          "memory_budget_mb": {
+          "app_text_percent": {
             "type": [
               "integer",
               "null"
             ],
             "format": "int64",
+            "description": "90, 100, 110, 125 or 150.",
+            "minimum": 0
+          },
+          "blind": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "code_size_px": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "From 10 to 28.",
             "minimum": 0
           },
           "theme": {
@@ -3716,15 +4168,6 @@
               "string",
               "null"
             ]
-          },
-          "workers": {
-            "type": [
-              "integer",
-              "null"
-            ],
-            "format": "int64",
-            "description": "From 1 to the cores `/api/machine` reports.",
-            "minimum": 0
           }
         },
         "additionalProperties": false
@@ -3862,6 +4305,177 @@
           }
         }
       },
+      "StartedReview": {
+        "type": "object",
+        "required": [
+          "started",
+          "not_run",
+          "review",
+          "draft"
+        ],
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/Draft",
+            "description": "What the editor holds now."
+          },
+          "not_run": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The code that was in the draft and never run, by its id in `/api/not-run`; `null` when there\nwas none to keep."
+          },
+          "review": {
+            "$ref": "#/components/schemas/Review"
+          },
+          "started": {
+            "type": "boolean",
+            "description": "Whether this request started it and emptied the editor. `false` when the problem is not due\nor its review was started before: then nothing has changed."
+          }
+        }
+      },
+      "Stats": {
+        "type": "object",
+        "required": [
+          "solved",
+          "total",
+          "by_difficulty",
+          "weeks",
+          "topics"
+        ],
+        "properties": {
+          "by_difficulty": {
+            "$ref": "#/components/schemas/StatsByDifficulty"
+          },
+          "solved": {
+            "type": "integer",
+            "description": "Loaded problems with an accepted Submit.",
+            "minimum": 0
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsTopic"
+            },
+            "description": "Ranked topics first, weakest first, then the unranked by name. A problem counts under its\nmain topic only."
+          },
+          "total": {
+            "type": "integer",
+            "description": "All loaded problems.",
+            "minimum": 0
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StatsWeek"
+            },
+            "description": "The last 12 weeks, this one included, oldest first."
+          }
+        }
+      },
+      "StatsByDifficulty": {
+        "type": "object",
+        "required": [
+          "easy",
+          "medium",
+          "hard"
+        ],
+        "properties": {
+          "easy": {
+            "$ref": "#/components/schemas/StatsTally"
+          },
+          "hard": {
+            "$ref": "#/components/schemas/StatsTally"
+          },
+          "medium": {
+            "$ref": "#/components/schemas/StatsTally"
+          }
+        }
+      },
+      "StatsTally": {
+        "type": "object",
+        "description": "How many problems there are and how many are solved.",
+        "required": [
+          "solved",
+          "total"
+        ],
+        "properties": {
+          "solved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "StatsTopic": {
+        "type": "object",
+        "required": [
+          "name",
+          "total",
+          "solved",
+          "right_first_time",
+          "usual_time_seconds",
+          "ranked"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "ranked": {
+            "type": "boolean",
+            "description": "Three of its problems are solved. Ranked topics come first, the weakest first."
+          },
+          "right_first_time": {
+            "type": "integer",
+            "description": "How many of the solved problems had their first Submit ever accepted (skipping\n`internal_error`).",
+            "minimum": 0
+          },
+          "solved": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "usual_time_seconds": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The median of the timed solves, in seconds; `null` when none was timed."
+          }
+        }
+      },
+      "StatsWeek": {
+        "type": "object",
+        "required": [
+          "start",
+          "new",
+          "reviewed"
+        ],
+        "properties": {
+          "new": {
+            "type": "integer",
+            "description": "Problems solved for the first time in this week.",
+            "minimum": 0
+          },
+          "reviewed": {
+            "type": "integer",
+            "description": "Problems solved again on a later day in this week, at most one for each problem and day.",
+            "minimum": 0
+          },
+          "start": {
+            "type": "string",
+            "description": "The day the week begins (a Monday), local, as `YYYY-MM-DD`."
+          }
+        }
+      },
       "Status": {
         "type": "string",
         "description": "Where the user stands on a problem; `todo` is not started.",
@@ -3869,6 +4483,17 @@
           "todo",
           "attempted",
           "solved"
+        ]
+      },
+      "Struggle": {
+        "type": "string",
+        "description": "Why a solve was not a clean one. Before it was accepted: `solution` or `hint` was opened,\n`older_code` from before the review was, or `failed_submits`, two or more; or it was `slow`, over\n15, 30 or 45 minutes for Easy, Medium and Hard.",
+        "enum": [
+          "solution",
+          "hint",
+          "older_code",
+          "failed_submits",
+          "slow"
         ]
       },
       "Submission": {
@@ -4180,28 +4805,15 @@
           }
         }
       },
-      "UntimedProblem": {
-        "type": "object",
-        "description": "A problem whose reference solution could not be timed.",
-        "required": [
-          "slug",
-          "reason"
-        ],
-        "properties": {
-          "reason": {
-            "type": "string"
-          },
-          "slug": {
-            "type": "string"
-          }
-        }
-      },
       "Value": {},
       "Verdict": {
         "type": "string",
         "description": "How a run, or one case of it, ended.",
         "enum": [
           "accepted",
+          "too_slow",
+          "too_much_memory",
+          "too_slow_and_too_much_memory",
           "wrong_answer",
           "time_limit",
           "memory_limit",

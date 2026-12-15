@@ -1,11 +1,34 @@
-import { BookOpen, FileText, History, Lightbulb, Video } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import {
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  FileText,
+  History,
+  Lightbulb,
+  Video,
+} from "lucide-react";
+import {
+  type ReactNode,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { flushSync } from "react-dom";
+import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
+import { useApi } from "../../api/context";
+import { listenKeys } from "../../shell/shortcuts";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
 import { WikiLink } from "../wiki/WikiLink";
 import { Markdown } from "./Markdown";
+import { type ProblemPlace, placeOf } from "./place";
+import { restoreScroll } from "./restoreScroll";
 import { Submissions } from "./Submissions";
+import type { ProblemSetNav } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
@@ -63,35 +86,80 @@ function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
   );
 }
 
-function Question({ problem }: { problem: Problem }) {
+interface HiddenTopics {
+  /** Says that the topics are hidden, in their place, and nothing that names them. */
+  readonly topicsHidden: boolean;
+  readonly onShowTopics: () => void;
+}
+
+function Question({ problem, topicsHidden, onShowTopics }: { problem: Problem } & HiddenTopics) {
+  const pills = useRef<HTMLParagraphElement>(null);
+  const show = () => {
+    flushSync(onShowTopics);
+    // The button is gone: the focus stays where it was, on what it showed.
+    pills.current?.focus();
+  };
   return (
     <>
       <h1 className="mc-ws-title">{problem.title}</h1>
-      <p className="mc-ws-pills">
+      <p className="mc-ws-pills" ref={pills} tabIndex={-1}>
         <span className={`mc-pill mc-difficulty-${problem.difficulty}`}>
           {DIFFICULTIES[problem.difficulty]}
         </span>
-        {problem.topics.map((topic, at) => (
-          <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
-            <TopicIcon topic={topic} size={15} />
-            {topic}
+        {topicsHidden ? (
+          <span className="mc-pill mc-pill-hidden">
+            <EyeOff aria-hidden="true" />
+            Topic hidden
+            <button
+              type="button"
+              className="mc-pill-show"
+              aria-label="Show the topic"
+              onClick={show}
+            >
+              Show
+            </button>
           </span>
-        ))}
+        ) : (
+          problem.topics.map((topic, at) => (
+            <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
+              <TopicIcon topic={topic} size={15} />
+              {topic}
+            </span>
+          ))
+        )}
       </p>
-      <Markdown text={problem.statement} images={problem.images} />
+      <Markdown text={problem.statement} images={problem.images} wikiHidden={topicsHidden} />
       {problem.video && <VideoLink url={problem.video} title={problem.title} />}
-      <RelatedReading pages={problem.wiki} />
+      {!topicsHidden && <RelatedReading pages={problem.wiki} />}
     </>
   );
 }
 
-function Hints({ hints, images }: Pick<Problem, "hints" | "images">) {
+function Hints({
+  hints,
+  images,
+  asked,
+  unfolded,
+}: Pick<Problem, "hints" | "images"> & {
+  /** Opens the first one. */
+  asked: boolean;
+  /** Those that are open, kept as the reader opens and closes them. */
+  unfolded: Set<number>;
+}) {
   if (hints.length === 0) return <p>This problem has no hint.</p>;
   return (
     <>
       {hints.map((hint, i) => (
-        // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
-        <details key={i} className="mc-ws-hint">
+        <details
+          // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
+          key={i}
+          className="mc-ws-hint"
+          open={unfolded.has(i) || (asked && i === 0)}
+          onToggle={(event) => {
+            if (event.currentTarget.open) unfolded.add(i);
+            else unfolded.delete(i);
+          }}
+        >
           <summary>Hint {i + 1}</summary>
           <Markdown text={hint} images={images} />
         </details>
@@ -100,10 +168,138 @@ function Hints({ hints, images }: Pick<Problem, "hints" | "images">) {
   );
 }
 
+/** One tab's panel, scrolled to where it was left when it is first shown. */
+function Panel({
+  id,
+  active,
+  place,
+  children,
+}: {
+  id: Tab;
+  active: boolean;
+  place: ProblemPlace;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
+  const stop = useRef<() => void>(undefined);
+  useLayoutEffect(() => {
+    if (!active || restored.current || !box.current) return;
+    restored.current = true;
+    stop.current = restoreScroll(box.current, place.scroll[id] ?? 0);
+  }, [active, id, place]);
+  useEffect(() => () => stop.current?.(), []);
+  return (
+    <div
+      ref={box}
+      id={`mc-panel-${id}`}
+      className="mc-ws-panel"
+      role="tabpanel"
+      aria-labelledby={`mc-tab-${id}`}
+      hidden={!active}
+      onScroll={(event) => {
+        place.scroll[id] = event.currentTarget.scrollTop;
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** The row above the tabs: the set's name, and the arrows around "n of m". */
+function SetRow({ nav, onNavigate }: { nav: ProblemSetNav; onNavigate: (slug: string) => void }) {
+  const previous = nav.previous
+    ? `Previous: ${nav.previous.title} (Alt+P)`
+    : "Previous: this is the first problem (Alt+P)";
+  const next = nav.next
+    ? `Next: ${nav.next.title} (Alt+N)`
+    : "Next: this is the last problem (Alt+N)";
+  return (
+    <div className="mc-ws-set">
+      <Link className="mc-ws-set-link" to={nav.listTo} title={nav.title}>
+        {nav.title}
+      </Link>
+      <span className="mc-ws-set-steps">
+        <button
+          type="button"
+          className="mc-ws-set-arrow"
+          aria-label={previous}
+          title={previous}
+          aria-keyshortcuts="Alt+P"
+          aria-disabled={!nav.previous}
+          onClick={() => {
+            if (nav.previous) onNavigate(nav.previous.slug);
+          }}
+        >
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <span className="mc-ws-set-count">
+          {nav.position} of {nav.total}
+        </span>
+        <button
+          type="button"
+          className="mc-ws-set-arrow"
+          aria-label={next}
+          title={next}
+          aria-keyshortcuts="Alt+N"
+          aria-disabled={!nav.next}
+          onClick={() => {
+            if (nav.next) onNavigate(nav.next.slug);
+          }}
+        >
+          <ChevronRight aria-hidden="true" />
+        </button>
+      </span>
+    </div>
+  );
+}
+
 /** The statement side. A panel that is not shown stays mounted, so its folds are kept. */
-export function LeftPane({ problem }: { problem: Problem }) {
-  const [tab, setTab] = useState<Tab>("question");
+export function LeftPane({
+  problem,
+  hintAsked,
+  nav,
+  onNavigate,
+  onRestore,
+  ...topics
+}: {
+  problem: Problem;
+  hintAsked: number;
+  nav?: ProblemSetNav | null;
+  onNavigate?: (slug: string) => void;
+  onRestore: (code: string, createdAt: number) => void;
+} & HiddenTopics) {
+  const api = useApi();
+  const place = placeOf(api, problem.slug);
+  const [tab, setTab] = useState<Tab>(place.tab);
   const tabs = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    place.tab = tab;
+  }, [place, tab]);
+
+  useEffect(() => {
+    if (hintAsked === 0) return;
+    setTab("hints");
+    // Also brings it into view where the two sides are one column.
+    tabs.current?.querySelector<HTMLElement>("#mc-tab-hints")?.focus();
+  }, [hintAsked]);
+
+  // Alt+N and Alt+P walk the set wherever the focus is, the editor included.
+  useEffect(() => {
+    if (!nav || !onNavigate) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const key = event.key.toLowerCase();
+      const forward = event.code === "KeyN" || key === "n";
+      const backward = event.code === "KeyP" || key === "p";
+      if (!forward && !backward) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const target = forward ? nav.next : nav.previous;
+      if (target) onNavigate(target.slug);
+    };
+    return listenKeys(onKey, { capture: true });
+  }, [nav, onNavigate]);
 
   const move = (event: React.KeyboardEvent) => {
     const at = TABS.findIndex(({ id }) => id === tab);
@@ -123,6 +319,7 @@ export function LeftPane({ problem }: { problem: Problem }) {
 
   return (
     <section className="mc-ws-left" aria-label="Problem">
+      {nav && onNavigate && <SetRow nav={nav} onNavigate={onNavigate} />}
       <div className="mc-ws-tabs" role="tablist" ref={tabs} onKeyDown={move}>
         {TABS.map(({ id, label, icon: Icon }) => (
           <button
@@ -141,19 +338,21 @@ export function LeftPane({ problem }: { problem: Problem }) {
         ))}
       </div>
       {TABS.map(({ id }) => (
-        <div
-          key={id}
-          id={`mc-panel-${id}`}
-          className="mc-ws-panel"
-          role="tabpanel"
-          aria-labelledby={`mc-tab-${id}`}
-          hidden={tab !== id}
-        >
-          {id === "question" && <Question problem={problem} />}
-          {id === "hints" && <Hints hints={problem.hints} images={problem.images} />}
+        <Panel key={id} id={id} active={tab === id} place={place}>
+          {id === "question" && <Question problem={problem} {...topics} />}
+          {id === "hints" && (
+            <Hints
+              hints={problem.hints}
+              images={problem.images}
+              asked={hintAsked > 0}
+              unfolded={place.hints}
+            />
+          )}
           {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
-          {id === "submissions" && <Submissions problem={problem} active={tab === id} />}
-        </div>
+          {id === "submissions" && (
+            <Submissions problem={problem} active={tab === id} onRestore={onRestore} />
+          )}
+        </Panel>
       ))}
     </section>
   );

@@ -2,10 +2,10 @@
 //!
 //! Knows nothing about HTTP, Python or the sandbox.
 
-pub mod calibration;
 pub mod catalog;
 pub mod progress;
 pub mod resources;
+pub mod reviews;
 pub mod scheduler;
 pub mod sets;
 pub mod store;

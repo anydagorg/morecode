@@ -42,7 +42,11 @@ export const STATUS_ICONS = {
   todo: Circle,
 } satisfies Record<Status, unknown>;
 
-export const problemPath = (slug: string) => `/problems/${encodeURIComponent(slug)}`;
+/** A problem's address; `set` adds the picked set, empty included as `?set=`. */
+export const problemPath = (slug: string, set?: string) => {
+  const path = `/problems/${encodeURIComponent(slug)}`;
+  return set === undefined ? path : `${path}?set=${encodeURIComponent(set)}`;
+};
 
 export function formatRuntime(ns: number | null): string {
   if (ns === null) return "–";
@@ -58,6 +62,8 @@ const onResize = (listener: () => void) => {
 
 interface RowProps {
   readonly problem: Problem;
+  /** The picked set of the list it is opened from; empty is All problems. */
+  readonly setId: string;
   readonly position: number;
   /** Its number among the table's lines, from 1 for the header. */
   readonly line: number;
@@ -76,6 +82,7 @@ interface RowProps {
 
 const Row = memo(function Row({
   problem,
+  setId,
   position,
   line,
   onStar,
@@ -92,7 +99,9 @@ const Row = memo(function Row({
     if (to !== undefined) onMove?.(slug, to);
   };
   const StatusIcon = STATUS_ICONS[problem.status];
-  const topics = problem.topics.join(", ");
+  // Not even in a tooltip or for a screen reader: the line above the list says why it is empty.
+  const named = problem.topics_hidden ? [] : problem.topics;
+  const topics = named.join(", ") || undefined;
   return (
     <tr
       className={drop ? `mc-row mc-drop-${drop}` : "mc-row"}
@@ -174,13 +183,13 @@ const Row = memo(function Row({
       </td>
       <td title={problem.title}>
         {/* A dragged link would carry its address, not the row. */}
-        <Link className="mc-title" to={problemPath(slug)} draggable={onMove === undefined}>
+        <Link className="mc-title" to={problemPath(slug, setId)} draggable={onMove === undefined}>
           {problem.title}
         </Link>
       </td>
       <td className={`mc-difficulty-${problem.difficulty}`}>{DIFFICULTIES[problem.difficulty]}</td>
       <td className="mc-topics" title={topics} aria-label={topics}>
-        {problem.topics.map((topic) => (
+        {named.map((topic) => (
           <span key={topic} className="mc-topic-tag">
             <TopicIcon topic={topic} size={15} />
             <span>{topic}</span>
@@ -192,9 +201,9 @@ const Row = memo(function Row({
         <button
           type="button"
           className="mc-icon-button"
-          aria-label={`Add ${title} to a list`}
+          aria-label={`Save ${title} to a problem set`}
           aria-haspopup="dialog"
-          title="Add to a list"
+          title="Save to a problem set"
           onClick={(event) => onLists(problem, event.currentTarget)}
         >
           <ListPlus aria-hidden="true" />
@@ -248,6 +257,7 @@ export interface TableHandle {
  */
 export function ProblemTable({
   problems,
+  setId,
   scrollKey,
   restoreScroll = 0,
   onScrollTop,
@@ -258,6 +268,8 @@ export function ProblemTable({
   ref,
 }: {
   problems: readonly Problem[];
+  /** The picked set of the list, added to the address of a problem it opens. */
+  setId: string;
   /** A new value scrolls back to the top. */
   scrollKey: unknown;
   /** Where the list was left, when it is opened again by the Problems tab or by Back. */
@@ -278,7 +290,10 @@ export function ProblemTable({
   const windowHeight = useSyncExternalStore(onResize, () => window.innerHeight);
   const box = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(restoreScroll);
-  const [onOpen] = useState(() => (slug: string) => void navigate(problemPath(slug)));
+  const onOpen = useCallback(
+    (slug: string) => void navigate(problemPath(slug, setId)),
+    [navigate, setId],
+  );
 
   const [key, setKey] = useState(scrollKey);
   if (key !== scrollKey) {
@@ -389,7 +404,7 @@ export function ProblemTable({
             <th className="mc-col-topic">Topic</th>
             <th className="mc-col-runtime">Your best</th>
             <th className="mc-col-lists">
-              <span className="mc-sr-only">Lists</span>
+              <span className="mc-sr-only">Save</span>
             </th>
           </tr>
         </thead>
@@ -411,6 +426,7 @@ export function ProblemTable({
               <Row
                 key={problem.slug}
                 problem={problem}
+                setId={setId}
                 position={position}
                 line={index}
                 onStar={onStar}

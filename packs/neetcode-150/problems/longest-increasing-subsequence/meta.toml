@@ -9,3 +9,7 @@ returns = "int"
 params = [
   { name = "nums", type = "list[int]" },
 ]
+
+[limits]
+# A table over every pair is a good solution, and keeps far more than the reference.
+extra_memory_mb = 220

@@ -48,7 +48,7 @@ function fakeBridge(options: { settings?: Partial<UpdateSettings>; state?: Updat
       return settings;
     }),
   };
-  const bridge: DesktopBridge = { version: 1, appVersion: "0.2.0", updates };
+  const bridge: DesktopBridge = { version: 2, appVersion: "0.2.0", updates };
   return {
     bridge,
     updates,
@@ -115,6 +115,35 @@ describe("each state has its line", () => {
     render(<Updates bridge={bridge} />);
     expect(await screen.findByText(text)).toBeTruthy();
   });
+});
+
+test("an install error with a release page links to it, and a download error does not", async () => {
+  const page = "https://github.com/anydagorg/morecode/releases/tag/v0.2.1";
+  const install = fakeBridge({
+    state: {
+      kind: "error",
+      version: "0.3.0",
+      stage: "install",
+      message: "Could not get permission to install",
+      releasePage: page,
+    },
+  });
+  const first = render(<Updates bridge={install.bridge} />);
+  const link = await screen.findByRole<HTMLAnchorElement>("link", { name: "Release page" });
+  expect(link.href).toBe(page);
+  expect(link.target).toBe("_blank");
+  expect(link.rel).toBe("noreferrer");
+  expect(screen.getByRole("status").textContent).toContain(
+    "The update to 0.3.0 could not be installed: Could not get permission to install",
+  );
+  first.unmount();
+
+  const download = fakeBridge({
+    state: { kind: "error", version: "0.3.0", stage: "download", message: "network down" },
+  });
+  render(<Updates bridge={download.bridge} />);
+  await screen.findByText("The update to 0.3.0 could not be downloaded: network down");
+  expect(screen.queryByRole("link", { name: "Release page" })).toBeNull();
 });
 
 test("shows the version running, and when it last checked", async () => {
@@ -257,5 +286,5 @@ test("with no bridge the Settings screen renders as before, with no Updates sect
   await openSettings();
   expect(screen.queryByRole("heading", { level: 2, name: "Updates" })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: "Check for updates" })).toBeNull();
-  expect(screen.getByRole("heading", { level: 2, name: "Limits" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2, name: "This machine" })).toBeTruthy();
 });

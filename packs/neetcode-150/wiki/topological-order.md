@@ -45,6 +45,15 @@ def in_order(nodes, edges) -> list:
 The last line finds the circle. Those in one always wait for each other, so none of them is ever
 added, and the order is too short.
 
+The six tasks of the animation, and two tasks that wait for each other:
+
+```python example
+edges = [("a", "c"), ("b", "c"), ("b", "e")]
+edges += [("c", "d"), ("d", "f"), ("e", "f")]
+in_order("abcdef", edges)  # ["a", "b", "c", "e", "d", "f"]
+in_order("ab", [("a", "b"), ("b", "a")])  # []: a circle
+```
+
 ## When the order is hidden
 
 A list of words sorted by an unknown alphabet tells you about pairs of letters. Compare each word

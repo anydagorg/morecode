@@ -47,6 +47,12 @@ def evaluate(tokens: list[str]) -> int:
     return stack.pop()
 ```
 
+The formula of the animation:
+
+```python example
+evaluate("6 1 8 - 2 / *".split())  # -18: 6 × ((1 - 8) / 2)
+```
+
 ## Formulas as people write them
 
 In `2 + 3 * 4`, the `+` can't be worked out when you read it, because the `*` has to go first. So

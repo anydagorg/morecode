@@ -73,8 +73,8 @@ a {
 }
 
 .mc-mark {
-  width: 18px;
-  height: 18px;
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
 }
 
 .mc-mark-dot {
@@ -103,8 +103,8 @@ a {
 }
 
 .mc-nav .lucide {
-  width: 15px;
-  height: 15px;
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
 }
 
 .mc-nav > a:hover {
@@ -137,7 +137,13 @@ a {
   color: var(--mc-color-accent);
 }
 
+/*
+ * The only box that may scroll a whole screen: the document never does. A box that scrolls and holds
+ * more than plain text is positioned, or the absolute elements in it (the text for screen readers)
+ * are placed against the document, which then grows past the window (docs/architecture/ui.md).
+ */
 .mc-main {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow: auto;
@@ -171,8 +177,8 @@ a {
 }
 
 .mc-state .lucide {
-  width: 32px;
-  height: 32px;
+  width: calc(32px * var(--mc-text-scale));
+  height: calc(32px * var(--mc-text-scale));
   color: var(--mc-color-muted);
 }
 
@@ -206,5 +212,30 @@ a {
 @media (prefers-reduced-motion: reduce) {
   .mc-spin {
     animation: none;
+  }
+}
+
+/* The app's smallest window, with the update button and the text at 150%: the five tabs still fit. */
+@media (max-width: 900px) {
+  .mc-topbar {
+    gap: var(--mc-ui-space-1) var(--mc-ui-space-2);
+    padding: var(--mc-ui-space-2);
+  }
+
+  .mc-brand {
+    gap: var(--mc-ui-space-1);
+  }
+
+  .mc-nav > a {
+    gap: 4px;
+    padding: var(--mc-ui-space-1) 6px;
+  }
+}
+
+/* A phone: the name and Settings on one row, the tabs under them. */
+@media (max-width: 560px) {
+  .mc-nav {
+    order: 1;
+    width: 100%;
   }
 }

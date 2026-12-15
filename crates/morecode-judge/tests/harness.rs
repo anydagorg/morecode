@@ -555,25 +555,38 @@ class Solution:
 }
 
 #[test]
-fn time_ns_counts_only_the_call() {
+fn time_ns_counts_the_cpu_time_of_the_call_alone() {
     let solution = r#"
-import time
+import threading, time
+def work(ms):
+    end = time.thread_time() + ms / 1000
+    while time.thread_time() < end:
+        pass
 class Solution:
     def __init__(self):
-        time.sleep(0.3)
-    def f(self, n):
-        time.sleep(n / 1000)
+        work(300)
+    def f(self, n, threads):
+        if threads:
+            started = [threading.Thread(target=work, args=(n,)) for _ in range(threads)]
+            for t in started: t.start()
+            for t in started: t.join()
+        else:
+            work(n)
+            time.sleep(0.3)
         return n
 "#;
-    let harness = Harness::new(signature("f", &[("n", "int")], "int"), false);
-    let (_, report) = run_harness(&harness, solution, &[vec![json!(0)], vec![json!(50)]]);
-    assert!(
-        report.cases[0].time_ns < 100_000_000,
-        "{}",
-        report.cases[0].time_ns
+    let harness = Harness::new(
+        signature("f", &[("n", "int"), ("threads", "int")], "int"),
+        false,
     );
-    assert!(report.cases[1].time_ns >= 50_000_000);
-    assert!(report.cases[1].time_ns < 300_000_000);
+    let case = |n: u64, threads: u64| vec![json!(n), json!(threads)];
+    let (_, report) = run_harness(&harness, solution, &[case(0, 0), case(50, 0), case(50, 2)]);
+    let ms: Vec<u64> = report.cases.iter().map(|c| c.time_ns / 1_000_000).collect();
+    // Neither making the instance nor sleeping counts.
+    assert!(ms[0] < 40, "{ms:?}");
+    assert!((50..200).contains(&ms[1]), "{ms:?}");
+    // The threads a solution starts do: their two 50 ms, less a tick of the coarse clock.
+    assert!((80..400).contains(&ms[2]), "{ms:?}");
 }
 
 #[test]

@@ -1,0 +1,89 @@
+/* The text sizes in Settings. The rows are those of the limits (Settings.css). */
+
+.mc-settings-steps {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mc-settings-steps > span {
+  display: flex;
+  grid-column: 2 / -1;
+  flex-wrap: wrap;
+  gap: var(--mc-ui-space-1);
+}
+
+.mc-settings-steps .mc-button {
+  min-width: calc(58px * var(--mc-text-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-settings-steps .mc-button[aria-pressed="true"] {
+  border-color: var(--mc-color-accent);
+  background: var(--mc-color-accentSoft);
+}
+
+.mc-settings-field .mc-zoom {
+  justify-self: end;
+}
+
+.mc-settings kbd {
+  padding: 1px 5px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-metric-radius-small);
+  background: var(--mc-color-paper100);
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-ui-text-xs);
+}
+
+/* High enough for both at every size, so that it does not move what is under it. */
+.mc-settings-preview {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  overflow: hidden;
+}
+
+.mc-settings-preview > div {
+  height: calc(50px + 84px * var(--mc-text-scale));
+  padding: var(--mc-ui-space-3);
+  overflow: hidden;
+}
+
+.mc-settings-preview > div + div {
+  border-left: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+}
+
+.mc-settings-preview span {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-settings-preview :is(p, pre) {
+  margin: 0;
+}
+
+.mc-settings-preview p {
+  font-size: var(--mc-ui-text-lg);
+  line-height: var(--mc-ui-leading-lg);
+}
+
+.mc-settings-preview pre {
+  line-height: 1.7;
+}
+
+@media (max-width: 560px) {
+  .mc-settings-steps > span {
+    grid-column: 1 / -1;
+  }
+
+  .mc-settings-preview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mc-settings-preview > div + div {
+    border-top: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+    border-left: 0;
+  }
+}

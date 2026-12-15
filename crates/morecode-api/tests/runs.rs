@@ -7,7 +7,8 @@ use std::time::{Duration, Instant};
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
-use common::{ASLEEP, FIRST_TWO, Server, TOKEN, TWO_SUM, parse_events, server};
+use common::{ASLEEP, FIRST_TWO, Server, TOKEN, TWO_SUM, parse_events, server, server_on};
+use morecode_core::resources::Machine;
 use serde_json::{Value, json};
 
 #[tokio::test]
@@ -289,7 +290,38 @@ async fn with_one_worker_the_second_run_waits_and_both_can_be_cancelled() {
 }
 
 #[tokio::test]
-async fn a_run_needing_more_than_the_memory_budget_is_refused() {
+async fn a_submit_runs_alone_and_runs_go_together() {
+    let Some(server) = server_on(Machine::new(0..4, 8192)) else {
+        return;
+    };
+    let queue = |path| server.queue(path, "two-sum", ASLEEP);
+    let run = queue("/api/runs").await;
+    let beside = queue("/api/runs").await;
+    wait_for_load(&server, 2, 0).await;
+    let submit = queue("/api/submissions").await;
+    let cancel = |id: u64| {
+        let server = &server;
+        async move {
+            let path = format!("/api/runs/{id}");
+            let answer = server.request(Method::DELETE, &path, None).await;
+            assert_eq!(answer.status, StatusCode::NO_CONTENT);
+        }
+    };
+
+    // One worker is free, but the Submit waits for both, and the Run after it for the Submit.
+    cancel(run).await;
+    wait_for_load(&server, 1, 1).await;
+    cancel(beside).await;
+    let after = queue("/api/runs").await;
+    wait_for_load(&server, 1, 1).await;
+    cancel(submit).await;
+    wait_for_load(&server, 1, 0).await;
+    cancel(after).await;
+    wait_for_load(&server, 0, 0).await;
+}
+
+#[tokio::test]
+async fn a_run_above_the_memory_budget_runs_and_one_above_the_machine_is_refused() {
     let Some(server) = server() else { return };
     let created = server
         .post("/api/problems", json!({"slug": "greedy"}))
@@ -298,11 +330,16 @@ async fn a_run_needing_more_than_the_memory_budget_is_refused() {
     let meta = std::path::Path::new(created["path"].as_str().unwrap()).join("meta.toml");
     let text = fs::read_to_string(&meta).unwrap();
     assert!(text.contains("memory_mb = 256"), "{text}");
-    fs::write(&meta, text.replace("memory_mb = 256", "memory_mb = 4096")).unwrap();
+    let needs = |mb: u32| {
+        let text = text.replace("memory_mb = 256", &format!("memory_mb = {mb}"));
+        fs::write(&meta, text).unwrap();
+        server.post("/api/runs", json!({"slug": "greedy", "code": ""}))
+    };
 
-    let answer = server
-        .post("/api/runs", json!({"slug": "greedy", "code": ""}))
-        .await;
+    // This 8 GB machine budgets 2 GB for runs, and keeps 2 GB for itself.
+    let answer = needs(6144).await;
+    assert_eq!(answer.status, StatusCode::ACCEPTED, "{}", answer.text);
+    let answer = needs(6145).await;
     assert_eq!(
         answer.status,
         StatusCode::UNPROCESSABLE_ENTITY,

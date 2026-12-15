@@ -2,7 +2,9 @@
  * The API without a server: a `fetch` for `createApi`, used by tests and by `npm run dev:mock`.
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
+import { index, inSet, parseFilters, search } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
+import { type MockReview, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
 
 export type MockHandler = (
@@ -28,7 +30,10 @@ export function eventStream(events: readonly { event?: string; data: unknown }[]
   return new Response(text, { headers: { "content-type": "text/event-stream" } });
 }
 
-function problems(): Schemas["ProblemSummary"][] {
+/** A problem as the mock keeps it: whether its topics are hidden is said as it is answered. */
+export type MockProblem = Omit<Schemas["ProblemSummary"], "topics_hidden">;
+
+function problems(): MockProblem[] {
   return [
     {
       slug: "two-sum",
@@ -75,7 +80,7 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
     design: null,
     round_trip: null,
     checker: { kind: "exact" },
-    limits: { time_factor: 3, memory_mb: 256 },
+    limits: { time_factor: 50, memory_mb: 256, extra_memory_mb: 100 },
     video: "https://example.org/videos/walkthrough",
     statement: `Solve **${summary.title}**.\n\n## Constraints\n\n- \`0 <= len(s) <= 5 * 10^4\``,
     hints: ["Think of a window.", "Slide it along."],
@@ -117,53 +122,273 @@ function sets(): MockSet[] {
 }
 
 /**
- * The Two Sum history the dev mock opens with: 14 timed solves, oldest first, the best first. Only
- * `npm run dev:mock` opens with it; a test starts empty, so its first submission is 1.
+ * `npm run dev:mock` opens with a full history; `?progress=empty`, `?progress=single` and
+ * `?progress=stress` before the `#` pick the others. A test starts with the three problems and an
+ * empty history unless it asks for a preset.
  */
 const SEED_HISTORY = import.meta.env.MODE === "mock";
 
-const SOLVE_TIMES = [
-  { seconds: 754, created_at: Date.UTC(2025, 10, 2, 18, 8) },
-  { seconds: 980, created_at: Date.UTC(2025, 11, 14, 9, 21) },
-  { seconds: 1020, created_at: Date.UTC(2026, 0, 9, 20, 2) },
-  { seconds: 1105, created_at: Date.UTC(2026, 1, 18, 7, 45) },
-  { seconds: 1150, created_at: Date.UTC(2026, 2, 3, 19, 30) },
-  { seconds: 1200, created_at: Date.UTC(2026, 3, 11, 10, 12) },
-  { seconds: 1245, created_at: Date.UTC(2026, 4, 22, 21, 5) },
-  { seconds: 1300, created_at: Date.UTC(2026, 5, 7, 8, 40) },
-  { seconds: 1355, created_at: Date.UTC(2026, 6, 19, 16, 18) },
-  { seconds: 1410, created_at: Date.UTC(2026, 7, 26, 12, 55) },
-  { seconds: 1460, created_at: Date.UTC(2026, 8, 8, 18, 33) },
-  { seconds: 1495, created_at: Date.UTC(2026, 9, 17, 6, 7) },
-  { seconds: 1530, created_at: Date.UTC(2026, 10, 4, 22, 49) },
-  { seconds: 1560, created_at: Date.UTC(2026, 11, 1, 9, 26) },
-] as const;
+export type DemoProgress = "full" | "empty" | "single" | "stress";
 
+const DEMO_PROBLEMS: readonly {
+  slug: string;
+  title: string;
+  difficulty: Schemas["Difficulty"];
+  topics: string[];
+}[] = [
+  { slug: "two-sum", title: "Two Sum", difficulty: "easy", topics: ["Arrays & Hashing"] },
+  {
+    slug: "group-anagrams",
+    title: "Group Anagrams",
+    difficulty: "medium",
+    topics: ["Arrays & Hashing"],
+  },
+  { slug: "sort-colors", title: "Sort Colors", difficulty: "medium", topics: ["Arrays & Hashing"] },
+  { slug: "3sum", title: "3Sum", difficulty: "medium", topics: ["Two Pointers"] },
+  {
+    slug: "trapping-rain-water",
+    title: "Trapping Rain Water",
+    difficulty: "hard",
+    topics: ["Two Pointers"],
+  },
+  { slug: "valid-parentheses", title: "Valid Parentheses", difficulty: "easy", topics: ["Stack"] },
+  { slug: "min-stack", title: "Min Stack", difficulty: "medium", topics: ["Stack"] },
+  {
+    slug: "longest-substring",
+    title: "Longest Substring Without Repeating Characters",
+    difficulty: "medium",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "longest-repeating-character-replacement",
+    title: "Longest Repeating Character Replacement",
+    difficulty: "medium",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "minimum-window-substring",
+    title: "Minimum Window Substring",
+    difficulty: "hard",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "sliding-window-maximum",
+    title: "Sliding Window Maximum",
+    difficulty: "hard",
+    topics: ["Sliding Window"],
+  },
+  {
+    slug: "merge-k-sorted-lists",
+    title: "Merge k Sorted Lists",
+    difficulty: "hard",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "reverse-linked-list",
+    title: "Reverse Linked List",
+    difficulty: "easy",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "linked-list-cycle",
+    title: "Linked List Cycle",
+    difficulty: "easy",
+    topics: ["Linked List"],
+  },
+  {
+    slug: "maximum-depth-of-binary-tree",
+    title: "Maximum Depth of Binary Tree",
+    difficulty: "easy",
+    topics: ["Trees"],
+  },
+  {
+    slug: "validate-binary-search-tree",
+    title: "Validate Binary Search Tree",
+    difficulty: "medium",
+    topics: ["Trees"],
+  },
+  {
+    slug: "binary-tree-level-order-traversal",
+    title: "Binary Tree Level Order Traversal",
+    difficulty: "medium",
+    topics: ["Trees"],
+  },
+  {
+    slug: "number-of-islands",
+    title: "Number of Islands",
+    difficulty: "medium",
+    topics: ["Graphs"],
+  },
+  { slug: "clone-graph", title: "Clone Graph", difficulty: "medium", topics: ["Graphs"] },
+  { slug: "course-schedule", title: "Course Schedule", difficulty: "medium", topics: ["Graphs"] },
+];
+
+interface DemoSubmission {
+  readonly slug: string;
+  readonly daysAgo: number;
+  readonly hour: number;
+  readonly minute?: number;
+  /** The solve's time; without one, the submission was a wrong answer. `null` is a solve not timed. */
+  readonly seconds?: number | null;
+  readonly mode?: "run";
+}
+
+/** The full history: solves spread over the 12 weeks, reviews, failed first tries and timed solves. */
+const FULL_HISTORY: readonly DemoSubmission[] = [
+  { slug: "two-sum", daysAgo: 60, hour: 9, seconds: 754 },
+  { slug: "two-sum", daysAgo: 20, hour: 11, seconds: 600 },
+  { slug: "two-sum", daysAgo: 2, hour: 8 },
+  { slug: "longest-substring", daysAgo: 55, hour: 10 },
+  { slug: "longest-substring", daysAgo: 54, hour: 10, seconds: 1500 },
+  { slug: "longest-substring", daysAgo: 33, hour: 21, seconds: 1200 },
+  { slug: "longest-substring", daysAgo: 0, hour: 0, mode: "run" },
+  { slug: "longest-repeating-character-replacement", daysAgo: 52, hour: 14, seconds: 900 },
+  { slug: "longest-repeating-character-replacement", daysAgo: 31, hour: 20, seconds: 1100 },
+  { slug: "minimum-window-substring", daysAgo: 48, hour: 8, seconds: 2400 },
+  { slug: "minimum-window-substring", daysAgo: 19, hour: 19, seconds: 1800 },
+  { slug: "number-of-islands", daysAgo: 50, hour: 16, seconds: 1200 },
+  { slug: "number-of-islands", daysAgo: 15, hour: 11, seconds: 1000 },
+  { slug: "clone-graph", daysAgo: 49, hour: 10 },
+  { slug: "clone-graph", daysAgo: 47, hour: 15, seconds: 1800 },
+  { slug: "clone-graph", daysAgo: 14, hour: 18, seconds: 1600 },
+  { slug: "course-schedule", daysAgo: 45, hour: 9, seconds: 900 },
+  { slug: "course-schedule", daysAgo: 12, hour: 13, seconds: 800 },
+  { slug: "merge-k-sorted-lists", daysAgo: 44, hour: 10 },
+  { slug: "merge-k-sorted-lists", daysAgo: 43, hour: 12, seconds: 1000 },
+  { slug: "merge-k-sorted-lists", daysAgo: 10, hour: 17, seconds: 900 },
+  { slug: "reverse-linked-list", daysAgo: 42, hour: 10, seconds: 600 },
+  { slug: "reverse-linked-list", daysAgo: 8, hour: 9, seconds: 500 },
+  { slug: "linked-list-cycle", daysAgo: 41, hour: 15, seconds: 1200 },
+  { slug: "linked-list-cycle", daysAgo: 7, hour: 8, seconds: 1100 },
+  { slug: "maximum-depth-of-binary-tree", daysAgo: 40, hour: 11, seconds: 420 },
+  { slug: "maximum-depth-of-binary-tree", daysAgo: 6, hour: 16, seconds: 380 },
+  { slug: "binary-tree-level-order-traversal", daysAgo: 38, hour: 14, seconds: 780 },
+  { slug: "valid-parentheses", daysAgo: 36, hour: 9, seconds: 300 },
+  { slug: "valid-parentheses", daysAgo: 1, hour: 8, seconds: 485 },
+  { slug: "group-anagrams", daysAgo: 35, hour: 10, seconds: 900 },
+  { slug: "group-anagrams", daysAgo: 1, hour: 17, seconds: 720 },
+];
+
+function stamp(now: number, daysAgo: number, hour = 10, minute = 0): number {
+  const date = new Date(now);
+  date.setDate(date.getDate() - daysAgo);
+  date.setHours(hour, minute, 0, 0);
+  return date.getTime();
+}
+
+/** Two Sum has real code, so putting an old submission's code back can be tried. */
 const TWO_SUM_CODE =
   "class Solution:\n    def twoSum(self, nums: list[int], target: int) -> list[int]:\n" +
   "        seen = {}\n        for i, n in enumerate(nums):\n" +
   "            if target - n in seen:\n                return [seen[target - n], i]\n" +
   "            seen[n] = i\n        return []\n";
 
-/** The stored submission behind each seeded solve time, newest first as the history keeps them. */
-function solvedSubmissions(): Schemas["SubmissionDetail"][] {
-  return SOLVE_TIMES.map(({ seconds, created_at }, at) => ({
-    id: 1 + at,
-    slug: "two-sum",
-    language: "python",
-    mode: "submit" as const,
-    code: TWO_SUM_CODE,
-    verdict: "accepted" as const,
-    passed: 3,
-    total: 3,
-    runtime_ns: 1_200_000,
-    memory_kb: 12_800,
-    ref_ratio: 1.25,
-    error: null,
-    solve_time_seconds: seconds,
-    created_at,
-    cases: [],
-  })).reverse();
+/** The stored submissions, newest first as the history keeps them. */
+function demoSubmissions(
+  specs: readonly DemoSubmission[],
+  now: number,
+): Schemas["SubmissionDetail"][] {
+  return specs
+    .map((spec) => ({ ...spec, created_at: stamp(now, spec.daysAgo, spec.hour, spec.minute) }))
+    .sort((a, b) => a.created_at - b.created_at)
+    .map(({ slug, mode, seconds, created_at }, at): Schemas["SubmissionDetail"] => {
+      const solved = seconds !== undefined;
+      return {
+        id: at + 1,
+        slug,
+        language: "python",
+        mode: mode ?? "submit",
+        code: slug === "two-sum" ? TWO_SUM_CODE : "class Solution:\n    pass\n",
+        verdict: solved ? "accepted" : "wrong_answer",
+        passed: solved ? 3 : 1,
+        total: 3,
+        runtime_ns: 1_200_000,
+        memory_kb: 12_800,
+        ref_ratio: solved ? 1.25 : null,
+        error: null,
+        solve_time_seconds: seconds ?? null,
+        created_at,
+        cases: [],
+      };
+    })
+    .reverse();
+}
+
+function statusesOf(
+  submissions: readonly Schemas["SubmissionDetail"][],
+): Map<string, Schemas["Status"]> {
+  const status = new Map<string, Schemas["Status"]>();
+  for (const { slug, mode, verdict } of submissions) {
+    if (mode === "submit" && verdict === "accepted") status.set(slug, "solved");
+    else if (!status.has(slug)) status.set(slug, "attempted");
+  }
+  return status;
+}
+
+function demoProblems(
+  base: readonly {
+    slug: string;
+    title: string;
+    difficulty: Schemas["Difficulty"];
+    topics: string[];
+  }[],
+  status: ReadonlyMap<string, Schemas["Status"]>,
+): MockProblem[] {
+  return base.map((one) => ({
+    ...one,
+    pack: "starter",
+    status: status.get(one.slug) ?? "todo",
+    starred: false,
+    best_runtime_ns: status.get(one.slug) === "solved" ? 1_200_000 : null,
+  }));
+}
+
+function demoData(
+  preset: DemoProgress,
+  now: number,
+): { problems: MockProblem[]; submissions: Schemas["SubmissionDetail"][] } {
+  if (preset === "stress") {
+    const longName = "Dynamic Programming Over Very Long Sequences And Intervals";
+    const base = [
+      ...Array.from({ length: 40 }, (_, at) => ({
+        slug: `stress-${at + 1}`,
+        title: `Stress Problem ${at + 1}`,
+        difficulty: (["easy", "medium", "hard"] as const)[at % 3] ?? "easy",
+        topics: [longName],
+      })),
+      ...Array.from({ length: 4 }, (_, at) => ({
+        slug: `graph-${at + 1}`,
+        title: `Graph Problem ${at + 1}`,
+        difficulty: "medium" as const,
+        topics: ["Graphs"],
+      })),
+    ];
+    const submissions = demoSubmissions(
+      base.map(({ slug }, at) =>
+        at < 40
+          ? { slug, daysAgo: 14, hour: 10, seconds: 600 + at * 10 }
+          : { slug, daysAgo: 30, hour: 10, seconds: null },
+      ),
+      now,
+    );
+    return { problems: demoProblems(base, statusesOf(submissions)), submissions };
+  }
+  const opened = new Date(now);
+  const history: Record<Exclude<DemoProgress, "stress">, readonly DemoSubmission[]> = {
+    full: FULL_HISTORY,
+    empty: [],
+    single: [
+      {
+        slug: "two-sum",
+        daysAgo: 0,
+        hour: opened.getHours(),
+        minute: Math.max(0, opened.getMinutes() - 5),
+        seconds: 90,
+      },
+    ],
+  };
+  const submissions = demoSubmissions(history[preset], now);
+  return { problems: demoProblems(DEMO_PROBLEMS, statusesOf(submissions)), submissions };
 }
 
 /** `GET /api/sets/{id}`: the set's problems with their progress, and what it adds up to. */
@@ -203,10 +428,10 @@ function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["
 }
 
 /** The routes of the problem sets, refusing what the server refuses. */
-function setRoutes(data: {
-  problems: Schemas["ProblemSummary"][];
-  sets: MockSet[];
-}): [string, MockHandler][] {
+function setRoutes(
+  data: { sets: MockSet[] },
+  problems: () => Schemas["ProblemSummary"][],
+): [string, MockHandler][] {
   let last = 0;
   const forSet =
     (answer: (set: MockSet, request: Request, slug: string) => Response | Promise<Response>) =>
@@ -226,7 +451,7 @@ function setRoutes(data: {
       }
       return answer(set, slugs, request, slug);
     });
-  const view = (set: MockSet, status = 200) => json(viewSet(set, data.problems), status);
+  const view = (set: MockSet, status = 200) => json(viewSet(set, problems()), status);
   const untitled = () => refuse(422, "invalid_set", "a set needs a title");
   const notInSet = (set: MockSet, slug: string) =>
     refuse(404, "not_in_set", `the set \`${set.id}\` does not hold \`${slug}\``);
@@ -237,7 +462,7 @@ function setRoutes(data: {
       () =>
         json(
           data.sets.map((set) => {
-            const { sections: _, missing: __, ...summary } = viewSet(set, data.problems);
+            const { sections: _, missing: __, ...summary } = viewSet(set, problems());
             return summary satisfies Schemas["SetSummary"];
           }),
         ),
@@ -280,7 +505,7 @@ function setRoutes(data: {
     [
       "PUT /api/sets/{id}/problems/{slug}",
       forOwn(async (set, slugs, _request, slug) => {
-        if (!data.problems.some((p) => p.slug === slug)) {
+        if (!problems().some((p) => p.slug === slug)) {
           return refuse(404, "unknown_problem", `there is no problem \`${slug}\``);
         }
         if (!slugs.includes(slug)) slugs.push(slug);
@@ -339,7 +564,7 @@ const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
 };
 
 /** The roadmap laid out with the progress on `problems`, as the server does it. */
-function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadmap"] {
+function roadmap(problems: readonly MockProblem[]): Schemas["Roadmap"] {
   const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
   /** The longest path to a topic from one with no prerequisites. */
   const layerOf = (name: string): number =>
@@ -379,6 +604,129 @@ function roadmap(problems: readonly Schemas["ProblemSummary"][]): Schemas["Roadm
     topics: topics.sort((a, b) => a.layer - b.layer || a.position - b.position),
     edges: NEETCODE.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
   };
+}
+
+/** `GET /api/stats`: counted from the mock's problems and submissions, as the server counts them. */
+function stats(
+  problems: readonly MockProblem[],
+  submissions: readonly Schemas["SubmissionDetail"][],
+  now = new Date(),
+): Schemas["Stats"] {
+  const DAY = 86_400_000;
+  const dayOf = (ms: number) => {
+    const date = new Date(ms);
+    return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY);
+  };
+  const isoOf = (days: number) => new Date(days * DAY).toISOString().slice(0, 10);
+  const mondayOf = (days: number) => days - ((((days + 3) % 7) + 7) % 7);
+
+  type History = { days: Set<number>; first: boolean | null; timed: number[] };
+  const histories = new Map<string, History>();
+  for (const one of [...submissions].sort((a, b) => a.id - b.id)) {
+    const history = histories.get(one.slug) ?? {
+      days: new Set<number>(),
+      first: null,
+      timed: [],
+    };
+    const accepted = one.mode === "submit" && one.verdict === "accepted";
+    if (accepted) {
+      history.days.add(dayOf(one.created_at));
+      if (one.solve_time_seconds !== null) history.timed.push(one.solve_time_seconds);
+    }
+    if (one.mode === "submit" && one.verdict !== "internal_error" && history.first === null) {
+      history.first = accepted;
+    }
+    histories.set(one.slug, history);
+  }
+
+  const tally = () => ({ solved: 0, total: 0 });
+  const byDifficulty: Schemas["StatsByDifficulty"] = {
+    easy: tally(),
+    medium: tally(),
+    hard: tally(),
+  };
+  type Topic = { total: number; solved: number; right: number; timed: number[] };
+  const byTopic = new Map<string, Topic>();
+  let solved = 0;
+  for (const problem of problems) {
+    byDifficulty[problem.difficulty].total += 1;
+    const history = histories.get(problem.slug);
+    const done = history !== undefined && history.days.size > 0;
+    if (done) {
+      solved += 1;
+      byDifficulty[problem.difficulty].solved += 1;
+    }
+    const topicName = problem.topics[0];
+    if (topicName !== undefined) {
+      const topic = byTopic.get(topicName) ?? { total: 0, solved: 0, right: 0, timed: [] };
+      topic.total += 1;
+      if (done && history !== undefined) {
+        topic.solved += 1;
+        if (history.first === true) topic.right += 1;
+        topic.timed.push(...history.timed);
+      }
+      byTopic.set(topicName, topic);
+    }
+  }
+
+  const median = (times: readonly number[]): number | null => {
+    if (times.length === 0) return null;
+    const sorted = [...times].sort((a, b) => a - b);
+    const middle = Math.floor(sorted.length / 2);
+    if (sorted.length % 2 === 1) return sorted[middle] ?? null;
+    return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
+  };
+  const topics: Schemas["StatsTopic"][] = [...byTopic].map(([name, topic]) => ({
+    name,
+    total: topic.total,
+    solved: topic.solved,
+    right_first_time: topic.right,
+    usual_time_seconds: median(topic.timed),
+    ranked: topic.solved >= 3,
+  }));
+  topics.sort((a, b) => {
+    if (a.ranked !== b.ranked) return a.ranked ? -1 : 1;
+    if (a.ranked) {
+      const share = a.right_first_time * b.solved - b.right_first_time * a.solved;
+      if (share !== 0) return share;
+      if (a.usual_time_seconds !== null && b.usual_time_seconds !== null) {
+        if (a.usual_time_seconds !== b.usual_time_seconds) {
+          return b.usual_time_seconds - a.usual_time_seconds;
+        }
+      } else if (a.usual_time_seconds !== null) return -1;
+      else if (b.usual_time_seconds !== null) return 1;
+    }
+    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
+  });
+
+  const currentMonday = mondayOf(dayOf(now.getTime()));
+  const firstMonday = currentMonday - 7 * 11;
+  const weeks: Schemas["StatsWeek"][] = Array.from({ length: 12 }, (_, at) => ({
+    start: isoOf(firstMonday + 7 * at),
+    new: 0,
+    reviewed: 0,
+  }));
+  const weekOf = (day: number) => {
+    const offset = mondayOf(day) - firstMonday;
+    if (offset < 0 || offset % 7 !== 0) return -1;
+    const index = offset / 7;
+    return index < weeks.length ? index : -1;
+  };
+  for (const history of histories.values()) {
+    const days = [...history.days].sort((a, b) => a - b);
+    const [first, ...rest] = days;
+    if (first === undefined) continue;
+    const week = weekOf(first);
+    const entry = weeks[week];
+    if (entry) entry.new += 1;
+    for (const day of rest) {
+      const index = weekOf(day);
+      const review = weeks[index];
+      if (review) review.reviewed += 1;
+    }
+  }
+
+  return { solved, total: problems.length, by_difficulty: byDifficulty, weeks, topics };
 }
 
 /** A wiki page as the mock keeps it; its problems and backlinks are worked out on request. */
@@ -535,6 +883,45 @@ function judge(
   return { cases: judged, syntax: null };
 }
 
+const MB = 1024 * 1024;
+
+/**
+ * How a right solution compares with the reference. A comment in the code says what it costs:
+ * `# slow`, `# heavy` (both may be there), `# tip`, or `# stuck`, which the time limit stops at
+ * the last case.
+ */
+function compare(code: string): {
+  verdict: Schemas["Verdict"];
+  runtime_ns: number;
+  memory_bytes: number;
+  comparison: Schemas["Comparison"];
+} {
+  const has = (word: string) => code.includes(`# ${word}`);
+  const stopped = has("stuck");
+  const too_slow = stopped || has("slow");
+  const too_much_memory = !stopped && has("heavy");
+  const faster_approach = !too_slow && has("tip");
+  const ratio = stopped ? 971 : too_slow ? 852.4 : faster_approach ? 12.9 : 1.25;
+  const reference_runtime_ns = 10_300_000;
+  const over = [too_slow && "too_slow", too_much_memory && "too_much_memory"].filter(Boolean);
+  return {
+    verdict: stopped ? "time_limit" : ((over.join("_and_") || "accepted") as Schemas["Verdict"]),
+    runtime_ns: ratio * reference_runtime_ns,
+    memory_bytes: (too_much_memory ? 195.5 : 12.5) * MB,
+    comparison: {
+      reference_runtime_ns,
+      reference_memory_bytes: 12.4 * MB,
+      ratio,
+      time_factor: 50,
+      extra_memory_bytes: 100 * MB,
+      too_slow,
+      too_much_memory,
+      faster_approach,
+      stopped,
+    },
+  };
+}
+
 /** What ruff says about the one mistake the mock knows: an import that is never used. */
 function lint(code: string): Schemas["Lint"] {
   const diagnostics: Schemas["Diagnostic"][] = [];
@@ -600,66 +987,37 @@ function machine(): Schemas["Machine"] {
     memory_mb: 16384,
     cpu_limited_by_cgroup: false,
     memory_limited_by_cgroup: false,
-    min_memory_budget_mb: 256,
-    max_memory_budget_mb: 12288,
     workers: 4,
-    memory_budget_mb: 2048,
+    memory_budget_mb: 4096,
     load: { used_workers: 0, reserved_mb: 0, queued: 0, running: 0 },
-    calibration: {
-      speed_factor: 1.25,
-      calibrated_at: Date.UTC(2026, 11, 1, 9, 30),
-      current: true,
-      other_work: { busy_cpus: 0.3, cpus: 8, busy: false },
-    },
     sandbox: sandbox("full"),
   };
 }
 
-/** `POST /api/machine/calibration`: a calibration that has already run when the stream is read. */
-function calibrate(data: { machine: Schemas["Machine"] }): Response {
-  const speed_factor = 1.5;
-  const other_work = { busy_cpus: 0.2, cpus: 8, busy: false };
-  data.machine.calibration = { speed_factor, calibrated_at: Date.now(), current: true, other_work };
-  const events: Schemas["CalibrationEvent"][] = [
-    { event: "queued" },
-    { event: "progress", done: 0, total: 1, slug: null },
-    {
-      event: "finished",
-      outcome: "calibrated",
-      speed_factor,
-      timed: 0,
-      failed: [],
-      other_work,
-      error: null,
-    },
-  ];
-  return eventStream(events.map((event) => ({ event: event.event, data: event })));
-}
-
 /** `PATCH /api/settings` as the server answers it: the same refusals for the same values. */
 function updateSettings(
-  data: { settings: Schemas["Settings"]; machine: Schemas["Machine"] },
+  data: { settings: Schemas["Settings"] },
   request: Request,
 ): Promise<Response> | Response {
   return request.json().then((update: Schemas["SettingsUpdate"]) => {
-    const { cores, min_memory_budget_mb, max_memory_budget_mb } = data.machine;
-    if (update.workers != null && (update.workers < 1 || update.workers > cores)) {
-      return refuse(422, "invalid_workers", `Workers must be from 1 to the ${cores} cores here.`);
-    }
-    const budget = update.memory_budget_mb;
-    if (budget != null && (budget < min_memory_budget_mb || budget > max_memory_budget_mb)) {
-      return refuse(
-        422,
-        "invalid_memory_budget_mb",
-        `The memory budget must be from ${min_memory_budget_mb} to ${max_memory_budget_mb} MB here.`,
-      );
-    }
     if (update.theme != null && !["system", "paper", "paper-dark"].includes(update.theme)) {
       return refuse(422, "invalid_theme", `There is no theme called ${update.theme}.`);
     }
-    if (update.workers != null) data.settings.workers = update.workers;
-    if (budget != null) data.settings.memory_budget_mb = budget;
+    const { code_size_px, app_text_percent, blind } = update;
+    if (code_size_px != null && (code_size_px < 10 || code_size_px > 28)) {
+      return refuse(422, "invalid_code_size_px", "code_size_px must be from 10 to 28");
+    }
+    if (app_text_percent != null && ![90, 100, 110, 125, 150].includes(app_text_percent)) {
+      return refuse(
+        422,
+        "invalid_app_text_percent",
+        "app_text_percent must be 90, 100, 110, 125 or 150",
+      );
+    }
+    if (code_size_px != null) data.settings.code_size_px = code_size_px;
+    if (app_text_percent != null) data.settings.app_text_percent = app_text_percent;
     if (update.theme != null) data.settings.theme = update.theme;
+    if (blind != null) data.settings.blind = blind;
     return json(data.settings);
   });
 }
@@ -678,22 +1036,54 @@ function match(pattern: string, path: string): Record<string, string> | null {
   return params;
 }
 
-export function createMockApi() {
+export function createMockApi(options: { progress?: DemoProgress } = {}) {
   /* Fresh on every call, and mutable: handlers that write change it. */
+  const preset = options.progress ?? (SEED_HISTORY ? "full" : undefined);
+  const demo = preset ? demoData(preset, Date.now()) : null;
   const data = {
-    problems: problems(),
+    problems: demo ? demo.problems : problems(),
     wiki: wikiPages(),
     /** The packs' sets, then the user's, oldest first. */
     sets: sets(),
-    settings: { theme: "system", workers: 4, memory_budget_mb: 2048 } as Schemas["Settings"],
+    settings: {
+      theme: "system",
+      code_size_px: 13,
+      app_text_percent: 100,
+      blind: false,
+    } as Schemas["Settings"],
     machine: machine(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
     drafts: new Map<string, Schemas["Draft"]>(),
     /** The user's test cases by slug, oldest first. */
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
-    submissions: SEED_HISTORY ? solvedSubmissions() : [],
+    submissions: demo ? demo.submissions : [],
+    /** Which of `count` problems `GET /api/pick` answers, from 0; a test sets its own. */
+    choose: (count: number) => Math.floor(Math.random() * count),
+    /** When each solved problem comes back, by slug. */
+    reviews: new Map<string, MockReview>(
+      demo
+        ? demo.problems
+            .filter((problem) => problem.status === "solved")
+            .map((problem, at) => [problem.slug, mockReview(4 * at - 4)])
+        : [["two-sum", mockReview(3)]],
+    ),
+    /** Code that was kept and never run, newest first. */
+    notRun: [] as Schemas["NotRunDetail"][],
   };
+  let minutes = 0;
+  /** In a test every moment is a minute after the one before, on the mock's today. */
+  const now = () => {
+    if (SEED_HISTORY) return Date.now();
+    minutes += 1;
+    return TODAY + (9 * 60 + minutes) * 60_000;
+  };
+  /** A problem as the server answers it: its topics are hidden until it is solved. */
+  const answered = (problem: MockProblem): Schemas["ProblemSummary"] => ({
+    ...problem,
+    topics_hidden: data.settings.blind && problem.status !== "solved",
+  });
+  const listed = () => data.problems.map(answered);
   /** The events of each run, by its id. */
   const runs = new Map<number, Schemas["RunEvent"][]>();
   let lastCase = 0;
@@ -701,10 +1091,7 @@ export function createMockApi() {
   /** A route of one problem: 404 for a slug no pack has. */
   const forProblem =
     (
-      answer: (
-        problem: Schemas["ProblemSummary"],
-        request: Request,
-      ) => Response | Promise<Response>,
+      answer: (problem: MockProblem, request: Request) => Response | Promise<Response>,
     ): MockHandler =>
     (request, { slug = "" }) => {
       const problem = data.problems.find((p) => p.slug === slug);
@@ -715,7 +1102,7 @@ export function createMockApi() {
    * A problem's `wiki`: the pages of its topics and those that name it, first those that belong to
    * its main topic, then those that explain it too.
    */
-  const pagesAbout = ({ slug, topics }: Schemas["ProblemSummary"]) => {
+  const pagesAbout = ({ slug, topics }: MockProblem) => {
     const [main = ""] = topics;
     const rank = (page: MockPage) =>
       page.topics[0] === main ? 0 : page.topics.includes(main) ? 1 : 2;
@@ -726,9 +1113,9 @@ export function createMockApi() {
       .sort((a, b) => rank(a) - rank(b))
       .map(pageSummary);
   };
-  const detail = (problem: Schemas["ProblemSummary"]): Schemas["ProblemDetail"] => {
+  const detail = (problem: MockProblem): Schemas["ProblemDetail"] => {
     const base = details(
-      problem,
+      answered(problem),
       problem.slug.replace(/-(\w)/g, (_, letter: string) => letter.toUpperCase()),
     );
     const wiki = pagesAbout(problem);
@@ -737,8 +1124,10 @@ export function createMockApi() {
     const link = `[${first.title}](wiki:${first.slug})`;
     return { ...base, wiki, statement: `${base.statement}\n\nNew to the pattern? Read ${link}.` };
   };
-  const draftOf = (problem: Schemas["ProblemSummary"]): Schemas["Draft"] =>
-    data.drafts.get(problem.slug) ?? { code: detail(problem).starter, saved_at: null };
+  const starterOf = (problem: MockProblem) => detail(problem).starter;
+  const draftOf = (problem: MockProblem): Schemas["Draft"] =>
+    data.drafts.get(problem.slug) ?? { code: starterOf(problem), saved_at: null };
+  const reviews = mockReviews(data, answered, starterOf, now);
   let saves = 0;
   const star =
     (starred: boolean): MockHandler =>
@@ -774,14 +1163,28 @@ export function createMockApi() {
               })),
             ];
       const { cases, syntax } = judge(code, wanted, mode);
+      const right = !syntax && cases.every(({ verdict }) => verdict === "accepted");
+      const cost = mode === "submit" && right ? compare(code) : null;
+      const last = cases.at(-1);
+      if (cost?.comparison.stopped && last) {
+        Object.assign(last, { verdict: "time_limit", output: null });
+      }
       const failed = cases.findIndex(({ verdict }) => verdict !== "accepted");
-      const verdict = syntax ? "syntax_error" : (cases[failed]?.verdict ?? "accepted");
+      const verdict = syntax
+        ? "syntax_error"
+        : (cases[failed]?.verdict ?? cost?.verdict ?? "accepted");
+      /** The last case is the big one. */
+      const time = (index: number) => (index === cases.length - 1 ? 9 : 1) * 1_000_000;
       const passed = cases.filter((one) => one.verdict === "accepted").length;
+      if (mode === "submit" && verdict === "accepted") problem.status = "solved";
+      else if (problem.status === "todo") problem.status = "attempted";
       const id = runs.size + 1;
       const submission = nextSubmission;
       nextSubmission += 1;
-      const runtime_ns = syntax ? null : 38_000_000;
-      const ref_ratio = mode === "submit" && verdict === "accepted" ? 1.25 : null;
+      const runtime_ns = syntax ? null : (cost?.runtime_ns ?? 38_000_000);
+      const memory_bytes = syntax ? null : (cost?.memory_bytes ?? 12.5 * MB);
+      const comparison = cost?.comparison ?? null;
+      const ref_ratio = comparison && !comparison.stopped ? comparison.ratio : null;
       data.submissions.unshift({
         id: submission,
         slug,
@@ -792,29 +1195,34 @@ export function createMockApi() {
         passed,
         total: wanted.length,
         runtime_ns,
-        memory_kb: syntax ? null : 12_800,
+        memory_kb: memory_bytes === null ? null : memory_bytes / 1024,
         ref_ratio,
         error: syntax ? `SyntaxError on line ${syntax.line}: ${syntax.message}` : null,
         solve_time_seconds:
           mode === "submit" && verdict === "accepted" ? (elapsed_seconds ?? null) : null,
-        created_at: Date.UTC(2026, 11, 1, 9, submission),
+        created_at: now(),
         cases: cases.map(({ stdout: _, ...one }, index) => ({
           ...one,
           index,
           stderr: null,
-          time_ns: 1_000_000,
+          time_ns: time(index),
         })),
       });
+      if (mode === "submit" && verdict === "accepted")
+        reviews.solved(slug, elapsed_seconds ?? null);
       runs.set(id, [
         { event: "queued", position: 0 },
         { event: "started", total: wanted.length },
+        ...(mode === "submit" ? (["reference", "solution"] as const) : []).map(
+          (step): Schemas["RunEvent"] => ({ event: "step", step }),
+        ),
         ...cases.map((one, index): Schemas["RunEvent"] => ({
           ...one,
           event: "case",
           index,
           output_truncated: false,
           stderr: "",
-          time_ns: 1_000_000,
+          time_ns: time(index),
         })),
         {
           event: "finished",
@@ -822,10 +1230,11 @@ export function createMockApi() {
           passed,
           total: wanted.length,
           runtime_ns,
-          memory_bytes: syntax ? null : 12_800 * 1024,
+          memory_bytes,
+          comparison,
           ref_ratio,
           cpu_time_ns: null,
-          wall_time_ns: null,
+          wall_time_ns: comparison?.stopped ? 10_200_000_000 : null,
           failed_case: failed < 0 ? null : failed,
           error: null,
           syntax_error: syntax,
@@ -837,20 +1246,40 @@ export function createMockApi() {
       ]);
       return json({ id, total: wanted.length, skipped: [] } satisfies Schemas["QueuedRun"], 202);
     };
+  /** The problems of the set `id` in its order, or every one; or the refusal of an unknown set. */
+  const problemsOf = (id: string | null) => {
+    if (id === null) return listed();
+    const set = data.sets.find((s) => s.id === id);
+    if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
+    const slugs = set.sections.flatMap((section) => section.problems);
+    return slugs.flatMap((slug) => listed().find((p) => p.slug === slug) ?? []);
+  };
   const routes = new Map<string, MockHandler>([
     [
       "GET /api/problems",
       (request) => {
         // Of the route's filters only `set`: the app does the others in the page.
-        const id = new URL(request.url).searchParams.get("set");
-        if (id === null) return json(data.problems);
-        const set = data.sets.find((s) => s.id === id);
-        if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
-        const slugs = set.sections.flatMap((section) => section.problems);
-        return json(slugs.flatMap((slug) => data.problems.find((p) => p.slug === slug) ?? []));
+        const within = problemsOf(new URL(request.url).searchParams.get("set"));
+        if (within instanceof Response) return within;
+        const ordered = inSet(within.map(index), null, data.settings.blind);
+        return json(ordered.map(({ problem }) => problem));
       },
     ],
-    ...setRoutes(data),
+    [
+      "GET /api/pick",
+      (request) => {
+        const filters = parseFilters(new URL(request.url).searchParams);
+        const within = problemsOf(filters.set || null);
+        if (within instanceof Response) return within;
+        const unsolved = search(within.map(index), filters).filter((p) => p.status !== "solved");
+        const picked = unsolved[data.choose(unsolved.length)];
+        return picked
+          ? json(picked)
+          : refuse(404, "nothing_to_pick", "every problem that passes these filters is solved");
+      },
+    ],
+    ...setRoutes(data, listed),
+    ...reviews.routes,
     ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
     [
       "GET /api/roadmaps/{id}",
@@ -864,7 +1293,8 @@ export function createMockApi() {
     [
       "PUT /api/drafts/{slug}",
       forProblem(async (problem, request) => {
-        const { code } = (await request.json()) as Schemas["Code"];
+        const { code, keep_current } = (await request.json()) as Schemas["NewDraft"];
+        if (keep_current && data.drafts.get(problem.slug)?.code !== code) reviews.keep(problem);
         saves += 1;
         data.drafts.set(problem.slug, { code, saved_at: saves });
         return json(draftOf(problem));
@@ -1018,7 +1448,7 @@ export function createMockApi() {
           images: page.images,
           visuals: page.visuals ?? {},
           problems: page.problems.flatMap(
-            (named) => data.problems.find((one) => one.slug === named) ?? [],
+            (named) => listed().find((one) => one.slug === named) ?? [],
           ),
           backlinks: data.wiki
             .filter((other) => other !== page && linksHere.test(other.markdown))
@@ -1028,10 +1458,10 @@ export function createMockApi() {
         } satisfies Schemas["WikiPage"]);
       },
     ],
+    ["GET /api/stats", () => json(stats(data.problems, data.submissions))],
     ["GET /api/settings", () => json(data.settings)],
     ["PATCH /api/settings", (request) => updateSettings(data, request)],
     ["GET /api/machine", () => json(data.machine)],
-    ["POST /api/machine/calibration", () => calibrate(data)],
   ]);
   const requests: string[] = [];
 

@@ -9,7 +9,7 @@ use morecode_core::progress;
 use serde::Serialize;
 use utoipa::ToSchema;
 
-use super::problems::{Difficulty, Status};
+use super::problems::{self, Difficulty, Status};
 use crate::error::{ApiError, ApiPath, Failures};
 use crate::state::AppState;
 
@@ -50,8 +50,13 @@ pub(crate) async fn overview(State(state): State<AppState>) -> Result<Json<Progr
         .blocking(|app| {
             let catalog = app.catalog();
             let (listed, recorded) = app.store(|store| {
+                // In the order of the problem list, which must not give topics away either.
+                let query = SearchQuery {
+                    sort: problems::default_sort(store.blind()?, false),
+                    ..SearchQuery::default()
+                };
                 Ok::<_, morecode_core::catalog::CatalogError>((
-                    catalog.search(store, &SearchQuery::default())?,
+                    catalog.search(store, &query)?,
                     store.all_progress()?,
                 ))
             })?;
@@ -85,6 +90,108 @@ pub(crate) async fn overview(State(state): State<AppState>) -> Result<Json<Progr
         })
         .await?;
     Ok(Json(progress))
+}
+
+/// How many problems there are and how many are solved.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct StatsTally {
+    solved: usize,
+    total: usize,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct StatsByDifficulty {
+    easy: StatsTally,
+    medium: StatsTally,
+    hard: StatsTally,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct StatsWeek {
+    /// The day the week begins (a Monday), local, as `YYYY-MM-DD`.
+    start: String,
+    /// Problems solved for the first time in this week.
+    new: usize,
+    /// Problems solved again on a later day in this week, at most one for each problem and day.
+    reviewed: usize,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct StatsTopic {
+    name: String,
+    total: usize,
+    solved: usize,
+    /// How many of the solved problems had their first Submit ever accepted (skipping
+    /// `internal_error`).
+    right_first_time: usize,
+    /// The median of the timed solves, in seconds; `null` when none was timed.
+    #[schema(required = true)]
+    usual_time_seconds: Option<f64>,
+    /// Three of its problems are solved. Ranked topics come first, the weakest first.
+    ranked: bool,
+}
+
+#[derive(Serialize, ToSchema)]
+pub(crate) struct Stats {
+    /// Loaded problems with an accepted Submit.
+    solved: usize,
+    /// All loaded problems.
+    total: usize,
+    by_difficulty: StatsByDifficulty,
+    /// The last 12 weeks, this one included, oldest first.
+    weeks: Vec<StatsWeek>,
+    /// Ranked topics first, weakest first, then the unranked by name. A problem counts under its
+    /// main topic only.
+    topics: Vec<StatsTopic>,
+}
+
+impl From<progress::Stats> for Stats {
+    fn from(of: progress::Stats) -> Self {
+        let tally = |tally: progress::Tally| StatsTally {
+            solved: tally.solved,
+            total: tally.total,
+        };
+        Self {
+            solved: of.solved,
+            total: of.total,
+            by_difficulty: StatsByDifficulty {
+                easy: tally(of.by_difficulty.easy),
+                medium: tally(of.by_difficulty.medium),
+                hard: tally(of.by_difficulty.hard),
+            },
+            weeks: of
+                .weeks
+                .into_iter()
+                .map(|week| StatsWeek {
+                    start: week.start.to_string(),
+                    new: week.new,
+                    reviewed: week.reviewed,
+                })
+                .collect(),
+            topics: of
+                .topics
+                .into_iter()
+                .map(|topic| StatsTopic {
+                    name: topic.name,
+                    total: topic.total,
+                    solved: topic.solved,
+                    right_first_time: topic.right_first_time,
+                    usual_time_seconds: topic.usual_time_seconds,
+                    ranked: topic.ranked,
+                })
+                .collect(),
+        }
+    }
+}
+
+#[utoipa::path(
+    get, path = "/api/stats", operation_id = "getStats", tag = "progress",
+    summary = "See solved problems, the last 12 weeks and the topics to work on",
+    responses((status = 200, description = "The stats", body = Stats), Failures),
+)]
+pub(crate) async fn stats(State(state): State<AppState>) -> Result<Json<Stats>, ApiError> {
+    let stats = state.blocking(|app| app.store(progress::stats)).await?;
+    Ok(Json(stats.into()))
 }
 
 #[derive(Serialize, ToSchema)]

@@ -8,8 +8,11 @@ function connect(mock = createMockApi()) {
 
 test("reads the typed routes", async () => {
   const { api, mock } = connect();
-  expect(unwrap(await api.client.GET("/api/problems"))).toEqual(mock.data.problems);
+  expect(unwrap(await api.client.GET("/api/problems"))).toMatchObject(mock.data.problems);
   expect(unwrap(await api.client.GET("/api/settings"))).toEqual(mock.data.settings);
+  const stats = unwrap(await api.client.GET("/api/stats"));
+  expect(stats.total).toBe(mock.data.problems.length);
+  expect(stats.weeks).toHaveLength(12);
 });
 
 test("turns a refusal into an ApiError with the server's code and message", async () => {
@@ -37,14 +40,6 @@ test("follows an event stream", async () => {
     ["case", { run: "a b" }],
     ["finished", {}],
   ]);
-});
-
-test("follows the stream of a route that is posted", async () => {
-  const { api, mock } = connect();
-  const seen: string[] = [];
-  await api.events("/api/machine/calibration", (e) => seen.push(e.event), undefined, "POST");
-  expect(seen.at(-1)).toBe("finished");
-  expect(mock.requests).toEqual(["POST /api/machine/calibration"]);
 });
 
 test("rejects a stream the server refuses, but not one the caller gave up on", async () => {

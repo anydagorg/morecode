@@ -34,6 +34,27 @@ last choice back and try the next one.
 2. **Explore**: call yourself for what comes next.
 3. **Undo**: take the item out again, so that the next choice starts from the same place.
 
+Here they find the subsets in the drawing:
+
+```python example
+def subsets(items: list[int]) -> list[list[int]]:
+    found, chosen = [], []
+
+    def explore(start: int) -> None:
+        found.append(chosen.copy())  # every partial answer is one
+        for i in range(start, len(items)):
+            chosen.append(items[i])  # 1. choose
+            explore(i + 1)  # 2. explore: only later items
+            chosen.pop()  # 3. undo
+
+    explore(0)
+    return found
+
+
+subsets([1, 2, 3])
+# [[], [1], [1, 2], [1, 2, 3], [1, 3], [2], [2, 3], [3]]
+```
+
 There is one partial answer, and all calls share it. That saves a copy at each step, and it is why
 the undo is needed. For the same reason, keep `chosen.copy()` when an answer is complete: the list
 itself is empty again at the end.

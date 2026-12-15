@@ -2,6 +2,35 @@
 
 Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.md`).
 
+## 0.4.0
+
+### Features
+
+- **catalog:** hide topics until a problem is solved, and pick one at random (#337)
+- **content:** every wiki page has its example as code, with its result (#308)
+- **core:** pick the run limits from the machine, and remove calibration (#303)
+- **judge:** compare a Submit with the reference solution (#302)
+- **progress:** count solves by week and topic (#334)
+- **progress:** bring solved problems back for review (#333)
+- **progress:** add the Progress screen (#340)
+- **ui:** zoom in the code editor, and a text size for the app (#298)
+- **ui:** open Settings over the app, and come back to the open problem (#339)
+- **workspace:** resize the problem, the editor, the console and the wiki (#312)
+- **workspace:** find, replace and go to line in the editor (#318)
+- **workspace:** autocomplete names, builtins and standard modules (#324)
+- **workspace:** put the code of an old submission back (#332)
+- **workspace:** go through a problem set with arrows (#338)
+
+### Fixes
+
+- **desktop:** link the release page when an update cannot get permission (#313)
+- **judge:** look for a stop as the run is released, and test one during start-up (#316)
+- **judge:** stop a run whenever the stop comes, with bubblewrap alone (#323)
+- **judge:** end a bubblewrap-alone run whose server dies as it starts (#342)
+- **ui:** keep the window from scrolling beside the wiki and the settings (#307)
+- **ui:** show the editor's selection, and give it VS Code's keys (#311)
+- **ui:** hold the Problems keystroke budget to the machine's load (#341)
+
 ## 0.3.0
 
 ### Features

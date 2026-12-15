@@ -50,6 +50,53 @@ fn listed(problems: &Value) -> Vec<&str> {
 }
 
 #[tokio::test]
+async fn a_set_says_whose_topics_are_hidden_and_is_listed_easiest_first() {
+    let Some(server) = server() else { return };
+    with_a_pack_set(&server).await;
+    server.finish("/api/submissions", "two-sum", TWO_SUM).await;
+    let hidden = async || {
+        let set = server.read("/api/sets/fixture").await;
+        assert_eq!(slugs(&set), ["mine", "two-sum", "3sum"], "the set as it is");
+        ["/0/problems/0", "/0/problems/1", "/1/problems/0"]
+            .map(|at| set["sections"].pointer(at).unwrap()["topics_hidden"] == true)
+    };
+    assert_eq!(hidden().await, [false, false, false]);
+    assert_eq!(
+        listed(&server.read("/api/problems?set=fixture").await),
+        ["mine", "two-sum", "3sum"]
+    );
+    server
+        .request(Method::PATCH, "/api/settings", Some(json!({"blind": true})))
+        .await;
+    assert_eq!(hidden().await, [true, false, true]);
+    // Two Sum is easy; Mine, from the template, and 3Sum go by title.
+    let all = server.read("/api/problems?set=fixture").await;
+    let wanted: Vec<(&str, &str)> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["difficulty"].as_str().unwrap(),
+                p["title"].as_str().unwrap(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        wanted,
+        [("easy", "Mine"), ("easy", "Two Sum"), ("medium", "3Sum")]
+    );
+    for _ in 0..20 {
+        let one = server.read("/api/pick?set=fixture").await;
+        assert!(
+            ["mine", "3sum"].contains(&one["slug"].as_str().unwrap()),
+            "{one}"
+        );
+        assert_eq!(one["topics_hidden"], true);
+    }
+}
+
+#[tokio::test]
 async fn a_packs_set_is_read_with_progress_and_cannot_be_changed() {
     let Some(server) = server() else { return };
     with_a_pack_set(&server).await;

@@ -3,8 +3,12 @@
 //! A job needing `memory_mb` takes `ceil(memory_mb / (memory_budget_mb / workers))` slots (at
 //! least 1, see [`Limits::slots_for`]) and starts only when that many slots, and the memory they
 //! bring, are free. Jobs start in the order they were submitted: only the head of the queue may
-//! start, so a big job is never starved by small ones behind it. A job needing more than the
-//! whole budget could never start and is refused at submit ([`SubmitError::TooBig`]).
+//! start, so a big job is never starved by small ones behind it.
+//!
+//! A job may ask to run alone ([`Scheduler::submit_alone`]): it starts once nothing else runs, and
+//! nothing starts beside it. So does one that needs more than the whole budget, so every problem
+//! the machine has the memory for can run. One needing more than [`Machine::max_memory_mb`] is
+//! refused at submit ([`SubmitError::TooBig`]).
 //!
 //! Each running job is assigned distinct CPU ids, one per slot ([`RunContext::cores`]); the
 //! scheduler pins nothing itself, the runner applies the assignment through the sandbox.
@@ -18,14 +22,6 @@
 //! and [`JobHandle::wait_timeout`] returns at once and may be called from async code. To learn
 //! of changes without blocking, pass a [`Listener`]: it gets every [`Event`], in order. A job
 //! delivers its own results (e.g. through a channel it captured).
-//!
-//! # Settings
-//!
-//! [`Scheduler::set_limits`] applies to jobs that start afterwards. Running jobs keep what they
-//! hold, even above the new limits; new jobs wait until the running ones fit under them. Waiting
-//! jobs that need more than the new budget are cancelled ([`CancelReason::TooBig`]).
-//! [`Scheduler::save_limits`] stores an update and applies it as one step, so two updates at once
-//! cannot leave the scheduler on the older one.
 
 mod cancel;
 mod queue;
@@ -42,8 +38,7 @@ use std::time::Duration;
 pub use cancel::CancelToken;
 use queue::{Queue, Reservation};
 
-use crate::resources::{self, Limits, LimitsError, LimitsUpdate, Machine, SaveLimitsError};
-use crate::store::Store;
+use crate::resources::{Limits, Machine};
 
 /// The number the scheduler gives a job, unique for the scheduler's life and growing from 1.
 /// It travels as a plain number (`/api/runs/{id}`): `JobId::from(7)`, `"7".parse()`,
@@ -89,12 +84,12 @@ impl fmt::Display for JobId {
 /// Why a job was not queued.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum SubmitError {
-    /// The job needs more memory than the whole budget, so it could never start.
+    /// The job needs more memory than runs may be given on this machine
+    /// ([`Machine::max_memory_mb`]), so it could never start.
     #[error(
-        "this run needs {memory_mb} MB, more than the whole memory budget of {budget_mb} MB; \
-         raise memory_budget_mb"
+        "this run needs {memory_mb} MB of memory, and this machine can only give it {max_mb} MB"
     )]
-    TooBig { memory_mb: u64, budget_mb: u64 },
+    TooBig { memory_mb: u64, max_mb: u64 },
 
     /// [`Scheduler::shutdown`] was called.
     #[error("the scheduler is shutting down")]
@@ -106,8 +101,6 @@ pub enum SubmitError {
 pub enum CancelReason {
     /// [`Scheduler::cancel`] or [`JobHandle::cancel`].
     Requested,
-    /// The limits changed while it waited, and it now needs more than the whole budget.
-    TooBig { memory_mb: u64, budget_mb: u64 },
     /// [`Scheduler::shutdown`].
     ShutDown,
 }
@@ -217,12 +210,12 @@ impl RunContext {
 /// How busy the scheduler is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Snapshot {
-    /// The limits jobs start under now.
+    /// The limits jobs start under.
     pub limits: Limits,
-    /// Worker slots held by running jobs; above `limits.workers` only after the limits were
-    /// lowered.
+    /// Worker slots held by running jobs.
     pub used_workers: u64,
-    /// Memory held by running jobs, in MB.
+    /// Memory held by running jobs, in MB; above `limits.memory_budget_mb` only while a job that
+    /// needs more runs alone.
     pub reserved_mb: u64,
     /// Waiting jobs, the next to start first.
     pub queued: Vec<JobId>,
@@ -236,8 +229,6 @@ pub struct RunningJob {
     pub id: JobId,
     pub cores: Vec<usize>,
     pub reserved_mb: u64,
-    /// The limits it started under.
-    pub limits: Limits,
 }
 
 type Work = Box<dyn FnOnce(&RunContext) + Send>;
@@ -252,15 +243,9 @@ struct Inner {
     machine: Machine,
     listener: Option<Listener>,
     state: Mutex<State>,
-    /// Held across [`Scheduler::save_limits`]'s store write and `set_limits`, never with `state`
-    /// held first.
-    limits_update: Mutex<()>,
     /// Tests: make every thread spawn fail.
     #[cfg(test)]
     fail_spawns: std::sync::atomic::AtomicBool,
-    /// Tests: called once by `save_limits` between the store write and `set_limits`.
-    #[cfg(test)]
-    after_save: Mutex<Option<Box<dyn FnOnce() + Send>>>,
 }
 
 struct State {
@@ -294,27 +279,20 @@ struct Effects {
 }
 
 impl Scheduler {
-    /// A scheduler for `machine`, starting jobs under `limits` (validated against `machine`).
-    pub fn new(machine: Machine, limits: Limits) -> Result<Self, LimitsError> {
+    /// A scheduler for `machine`, starting jobs under `limits`, brought within the machine
+    /// ([`Machine::clamp`]).
+    pub fn new(machine: Machine, limits: Limits) -> Self {
         Self::build(machine, limits, None)
     }
 
     /// [`Self::new`], telling `listener` of every [`Event`].
-    pub fn with_listener(
-        machine: Machine,
-        limits: Limits,
-        listener: Listener,
-    ) -> Result<Self, LimitsError> {
+    pub fn with_listener(machine: Machine, limits: Limits, listener: Listener) -> Self {
         Self::build(machine, limits, Some(listener))
     }
 
-    fn build(
-        machine: Machine,
-        limits: Limits,
-        listener: Option<Listener>,
-    ) -> Result<Self, LimitsError> {
-        let limits = machine.validate(limits, full_update(limits))?;
-        Ok(Self {
+    fn build(machine: Machine, limits: Limits, listener: Option<Listener>) -> Self {
+        let limits = machine.clamp(limits);
+        Self {
             inner: Arc::new(Inner {
                 state: Mutex::new(State {
                     queue: Queue::new(&machine, limits),
@@ -325,13 +303,10 @@ impl Scheduler {
                 }),
                 machine,
                 listener,
-                limits_update: Mutex::new(()),
                 #[cfg(test)]
                 fail_spawns: std::sync::atomic::AtomicBool::new(false),
-                #[cfg(test)]
-                after_save: Mutex::new(None),
             }),
-        })
+        }
     }
 
     /// The machine jobs run on.
@@ -339,7 +314,7 @@ impl Scheduler {
         &self.inner.machine
     }
 
-    /// The limits jobs start under now.
+    /// The limits jobs start under.
     pub fn limits(&self) -> Limits {
         self.inner.lock().queue.limits()
     }
@@ -351,6 +326,20 @@ impl Scheduler {
         memory_mb: u64,
         work: impl FnOnce(&RunContext) + Send + 'static,
     ) -> Result<JobHandle, SubmitError> {
+        self.queue(memory_mb, false, Box::new(work))
+    }
+
+    /// [`Self::submit`], for work that is to run alone: it starts once nothing else runs, and
+    /// nothing starts beside it.
+    pub fn submit_alone(
+        &self,
+        memory_mb: u64,
+        work: impl FnOnce(&RunContext) + Send + 'static,
+    ) -> Result<JobHandle, SubmitError> {
+        self.queue(memory_mb, true, Box::new(work))
+    }
+
+    fn queue(&self, memory_mb: u64, alone: bool, work: Work) -> Result<JobHandle, SubmitError> {
         let mut effects = Effects::default();
         let handle = {
             let mut state = self.inner.lock();
@@ -367,7 +356,7 @@ impl Scheduler {
                 ended: Condvar::new(),
             });
             state.cells.insert(id, cell.clone());
-            state.queue.push(id, memory_mb, Box::new(work));
+            state.queue.push(id, memory_mb, alone, work);
             let position = state.queue.waiting_len() - 1;
             self.inner.emit(&Event::Queued { id, position });
             self.inner.start_ready(&mut state, &mut effects);
@@ -403,57 +392,6 @@ impl Scheduler {
             cell: cell.clone(),
             inner: self.inner.clone(),
         })
-    }
-
-    /// Validate `update` against the machine and the stored limits, store it
-    /// ([`resources::save_limits`]) and apply the result ([`Self::set_limits`]), as one step:
-    /// concurrent calls are serialised, so the limits applied last are the limits stored last.
-    /// This is how the settings door changes the limits. It writes to the store, so it blocks
-    /// (up to the store's busy timeout): from async code, call it on a blocking thread.
-    pub fn save_limits(
-        &self,
-        store: &Store,
-        update: LimitsUpdate,
-    ) -> Result<Limits, SaveLimitsError> {
-        let _serial = self
-            .inner
-            .limits_update
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        let limits = resources::save_limits(store, &self.inner.machine, update)?;
-        #[cfg(test)]
-        {
-            let hook = self.inner.after_save.lock().unwrap().take();
-            if let Some(hook) = hook {
-                hook();
-            }
-        }
-        self.set_limits(limits)?;
-        Ok(limits)
-    }
-
-    /// Start jobs under `limits` from now on, after checking them against the machine. Running
-    /// jobs are left alone; waiting jobs that now need more than the budget are cancelled. To
-    /// change the stored settings too, use [`Self::save_limits`].
-    pub fn set_limits(&self, limits: Limits) -> Result<(), LimitsError> {
-        let limits = self.inner.machine.validate(limits, full_update(limits))?;
-        let mut effects = Effects::default();
-        {
-            let mut state = self.inner.lock();
-            let before = state.queue.waiting_ids();
-            for (id, memory_mb, work) in state.queue.set_limits(limits) {
-                let reason = CancelReason::TooBig {
-                    memory_mb,
-                    budget_mb: limits.memory_budget_mb,
-                };
-                self.inner.end(&mut state, id, Outcome::Cancelled(reason));
-                effects.drop.push(work);
-            }
-            self.inner.emit_moves(&state, &before);
-            self.inner.start_ready(&mut state, &mut effects);
-        }
-        self.inner.apply(effects);
-        Ok(())
     }
 
     /// Refuse new jobs, cancel every waiting one and ask every running one to stop. Does not
@@ -492,7 +430,6 @@ impl Scheduler {
                     id,
                     cores: r.cores.clone(),
                     reserved_mb: r.reserved_mb,
-                    limits: r.limits,
                 })
                 .collect(),
         }
@@ -505,13 +442,6 @@ impl fmt::Debug for Scheduler {
             .field("machine", &self.inner.machine)
             .field("snapshot", &self.snapshot())
             .finish()
-    }
-}
-
-fn full_update(limits: Limits) -> LimitsUpdate {
-    LimitsUpdate {
-        workers: Some(u64::from(limits.workers)),
-        memory_budget_mb: Some(limits.memory_budget_mb),
     }
 }
 
@@ -790,7 +720,7 @@ mod tests {
 
     #[test]
     fn a_job_without_a_thread_fails_and_frees_its_slots() {
-        let scheduler = Scheduler::new(Machine::new(0..2, 16 * 1024), limits(1, 1024)).unwrap();
+        let scheduler = Scheduler::new(Machine::new(0..2, 16 * 1024), limits(1, 1024));
         scheduler.inner.fail_spawns.store(true, Ordering::SeqCst);
         let ran = Arc::new(std::sync::atomic::AtomicBool::new(false));
         let r = ran.clone();
@@ -807,66 +737,29 @@ mod tests {
         assert_eq!(next.wait_timeout(LONG), Some(Outcome::Finished));
     }
 
-    /// Two updates at once: the first is stored, then stalls before applying; the second is
-    /// stored and applied meanwhile. Unserialised, the first would then apply its older limits
-    /// over the second's, and the scheduler would disagree with the store.
-    #[test]
-    fn concurrent_save_limits_apply_what_is_stored_last() {
-        use crate::resources::{LimitsUpdate, load_limits};
-        use crate::store::DataDir;
-
-        let tmp = tempfile::TempDir::new().unwrap();
-        let machine = Machine::new(0..8, 16 * 1024);
-        let scheduler = Scheduler::new(machine.clone(), limits(1, 1024)).unwrap();
-        let (saved_tx, saved_rx) = mpsc::channel::<()>();
-        *scheduler.inner.after_save.lock().unwrap() = Some(Box::new(move || {
-            saved_tx.send(()).unwrap();
-            thread::sleep(Duration::from_millis(300));
-        }));
-        let update = |workers| LimitsUpdate {
-            workers: Some(workers),
-            memory_budget_mb: None,
-        };
-
-        let first = {
-            let scheduler = scheduler.clone();
-            let dir = tmp.path().to_owned();
-            thread::spawn(move || {
-                let store = Store::open(DataDir::new(dir)).unwrap();
-                scheduler.save_limits(&store, update(2)).unwrap();
-            })
-        };
-        saved_rx.recv_timeout(LONG).unwrap();
-        let store = Store::open(DataDir::new(tmp.path())).unwrap();
-        scheduler.save_limits(&store, update(3)).unwrap();
-        first.join().unwrap();
-
-        assert_eq!(scheduler.limits().workers, 3);
-        assert_eq!(load_limits(&store, &machine).unwrap(), scheduler.limits());
-    }
-
     /// With no threads to be had, a long queue fails job after job in one call. That must be a
     /// loop: by recursion (`apply → finish → apply`) it would overflow this small stack.
     #[test]
     fn a_long_queue_without_threads_fails_without_recursing() {
         const JOBS: usize = 20_000;
-        let scheduler = Scheduler::new(Machine::new(0..2, 16 * 1024), limits(1, 1024)).unwrap();
+        let scheduler = Scheduler::new(Machine::new(0..2, 16 * 1024), limits(2, 2048));
         let (release, released) = mpsc::channel::<()>();
         let blocker = scheduler
             .submit(100, move |_| {
                 let _ = released.recv();
             })
             .unwrap();
+        // Waits for the blocker, and holds the queue back.
+        let head = scheduler.submit_alone(100, |_| {}).unwrap();
         let queued: Vec<JobHandle> = (0..JOBS)
             .map(|_| scheduler.submit(100, |_| {}).unwrap())
             .collect();
         scheduler.inner.fail_spawns.store(true, Ordering::SeqCst);
 
-        // Raising the workers starts the head, whose spawn fails, which starts the next, …
-        let raiser = scheduler.clone();
+        // Cancelling the head starts the next, whose spawn fails, which starts the next, …
         thread::Builder::new()
             .stack_size(128 * 1024)
-            .spawn(move || raiser.set_limits(limits(2, 2048)).unwrap())
+            .spawn(move || assert!(head.cancel()))
             .unwrap()
             .join()
             .expect("no stack overflow");

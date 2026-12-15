@@ -78,6 +78,8 @@ before bundled packs were read as an index:
 The 300 and 500 are the bundled problems and renamed copies of them.
 `tests/catalog_load_performance.rs` holds the load of 500 generated bundled problems under 250 ms in
 a release build (about 50 ms on that desktop; reading every case takes about 0.9 s), which CI runs.
+It writes its fixture out before the clock starts and keeps its store on a memory file system, so
+the budget covers the load, never the disk's writeback of the 10,000 files written just before it.
 
 ### The wiki
 
@@ -150,7 +152,8 @@ Nothing is locked: a topic is open whatever its prerequisites.
 ### Search
 
 `Catalog::search(&store, &SearchQuery)` returns `ProblemSummary`s: slug, pack, title, difficulty,
-topics (in the pack's order, the main one first), status, starred and the best submission's runtime.
+topics (in the pack's order, the main one first), status, starred, the best submission's runtime and
+[`topics_hidden`](#hidden-topics).
 A problem is listed when it passes every filter; an empty set or `None` filters nothing.
 
 | Filter | Passes when |
@@ -163,17 +166,34 @@ A problem is listed when it passes every filter; an empty set or `None` filters 
 | `set` | the problem is in the [set](#sets) of that id; a set with no problem lists nothing, and an unknown id is `CatalogError::UnknownSet` |
 
 The app's [Problems screen](ui.md#problems) filters in the page by these same rules
-(`ui/src/screens/problems/filters.ts`), so a change here is made there too (the `set` filter is not
-there yet: it comes with the sets screen, #162).
+(`ui/src/screens/problems/filters.ts`), so a change here is made there too, and so is one to the
+`Easiest` order.
 
 `sort` is `Pack` (the default: by pack name, then the pack's order), `Title` (ignoring case, by code
-point), `Difficulty` (Easy, Medium, Hard) or `Set` (the order of the `set` filter, else pack order);
-ties keep pack order. It is one SQL statement, sorted afterwards for `Set` (a pack's set is not in
+point), `Difficulty` (Easy, Medium, Hard), `Set` (the order of the `set` filter, else pack order) or
+`Easiest` (by difficulty, then title ignoring case, then slug); ties keep pack order, which `Easiest`
+never depends on. It is one SQL statement, sorted afterwards for `Set` (a pack's set is not in
 the database), and in pack order it reads an index and sorts nothing. A test holds
 the median search over 1,000 problems under 5 ms in a release build (0.2 to 1.1 ms on a laptop),
 which CI runs. In a debug build, decoding the rows is several times slower (listing all 1,000
 takes about 6 ms), so the same test only guards against a query that stops using its indexes, with
 a 25 ms budget; the workspace compiles SQLite optimised in the dev profile too.
+
+`Catalog::pick(&store, &query, choose)` is one problem of those a search finds that is not solved, or
+`None`. `choose` is given how many there are and answers which one, so the caller brings the
+randomness and the property test reaches every one of them.
+
+### Hidden topics
+
+With the setting `blind` on (off by default), a problem's topics are hidden until it is solved.
+**`HiddenTopics` in `store/blind.rs` is the one place that decides it**, from the setting and the
+problem's status; a new case is added there and nowhere else. It is sent as `topics_hidden` with every
+`ProblemSummary` and `ProblemDetail`.
+
+`topics` is sent all the same: what to draw is each door's job, and each can show them when asked. A
+door that hides them also has to hide what gives them away: a tooltip or an accessible name, a set's
+sections, its wiki pages, and **the order**, as a pack and a set group their problems by topic. So
+while the setting is on, every list is `Easiest` first unless another order is asked for.
 
 ### Sets
 

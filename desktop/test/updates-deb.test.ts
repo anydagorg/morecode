@@ -185,8 +185,8 @@ describe("installing a .deb", () => {
     stand.pkexec(127);
     expect(await installDeb(downloaded(), stand.options)).toEqual({
       outcome: "failed",
-      message:
-        "Could not get permission to install: download it from https://github.com/anydagorg/morecode/releases/tag/v0.2.1",
+      message: "Could not get permission to install",
+      releasePage: "https://github.com/anydagorg/morecode/releases/tag/v0.2.1",
     });
     expect(stand.pkexecCalls()).toHaveLength(1);
     expect(stand.aptGetCalls()).toEqual([]);
@@ -445,7 +445,8 @@ describe("a .deb update, through the updater", () => {
       kind: "error",
       version: "0.2.1",
       stage: "install",
-      message: `Could not get permission to install: download it from ${releasePage("v0.2.1")}`,
+      message: "Could not get permission to install",
+      releasePage: releasePage("v0.2.1"),
     });
 
     await updater.retry();

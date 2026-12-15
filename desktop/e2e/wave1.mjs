@@ -117,7 +117,7 @@ const FIXED = `class Solution:
         return best
 `;
 const TWO_SUM = readFileSync(join(PROBLEMS.get("two-sum"), "reference.py"), "utf8");
-// Holds the only worker until its time limit, or until it is cancelled.
+// Runs alone, as every Submit does, so it holds the machine until its time limit, or until it is cancelled.
 const ASLEEP = `import time
 
 
@@ -216,6 +216,62 @@ const editorCode = () =>
       .trim(),
   );
 
+/** The colour of the pixel at a point of the window, as it is painted. */
+async function pixel({ x, y }) {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (base64) => {
+    const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+    const image = await createImageBitmap(new Blob([bytes], { type: "image/png" }));
+    const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d");
+    canvas.drawImage(image, 0, 0);
+    return [...canvas.getImageData(0, 0, 1, 1).data].slice(0, 3);
+  }, png.toString("base64"));
+}
+
+const luminance = (colour) =>
+  colour
+    .map((value) => value / 255)
+    .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+    .reduce((sum, value, at) => sum + value * [0.2126, 0.7152, 0.0722][at], 0);
+const contrast = (a, b) => {
+  const [low, high] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+};
+
+/**
+ * The selection's first rectangle stands out from the same line where nothing is selected, above
+ * the letters of both, on the active line or off it.
+ */
+async function highlighted(how) {
+  // CodeMirror draws the selection on a frame after it is made.
+  await page.locator(".cm-selectionBackground").first().waitFor({ state: "attached" });
+  await page.evaluate(
+    () => new Promise((done) => requestAnimationFrame(() => setTimeout(done, 50))),
+  );
+  const spots = await page.evaluate(() => {
+    const [box] = document.querySelectorAll(".cm-selectionBackground");
+    if (!box) return null;
+    const selection = box.getBoundingClientRect();
+    // What can be seen of the editor: it may be scrolled sideways.
+    const view = document.querySelector(".cm-scroller").getBoundingClientRect();
+    return {
+      inside: { x: Math.min(selection.right, view.right) - 2, y: selection.top + 1 },
+      outside: { x: view.right - 20, y: selection.top + 1 },
+      // A selection that reaches the line's end is compared with the space under the code.
+      below: { x: view.right - 20, y: view.bottom - 30 },
+      wide: selection.right > view.right - 24,
+    };
+  });
+  assert(spots, `${how}: nothing is painted as selected`);
+  const found = contrast(
+    await pixel(spots.inside),
+    await pixel(spots.wide ? spots.below : spots.outside),
+  );
+  assert(found >= 1.4, `${how}: the selection has a contrast of ${found.toFixed(2)}`);
+}
+
+const selection = () => page.evaluate(() => getSelection().toString());
+
 const consoleRegion = () => page.getByRole("region", { name: "Console" });
 const caseTab = (name) => page.getByRole("tab", { name });
 /** The value under a heading (`Input`, `Your output`, `Expected`) of the case shown. */
@@ -235,14 +291,13 @@ async function showResult() {
 /** The summary of a finished run: kind, cases, runtime, memory and the rest. */
 async function finished(verdict) {
   const shown = consoleRegion().locator("strong", { hasText: new RegExp(`^${verdict}$`) });
-  // The first Run waits for the calibration of a first start.
-  await shown.waitFor({ timeout: 180_000 });
+  await shown.waitFor({ timeout: 60_000 });
   await until(
     "the run to end",
     async () => (await consoleRegion().getAttribute("aria-busy")) === "false",
   );
   const summary = await shown.locator("xpath=following-sibling::span[1]").textContent();
-  assert.match(summary, / of \d+ cases? passed/);
+  assert.match(summary, / of \d+ cases? correct/);
   return summary.split(" · ");
 }
 
@@ -386,6 +441,36 @@ try {
     await page.keyboard.press("Escape"); // closes the panel
   });
 
+  await step("The editor selects by word, and every selection can be seen", async () => {
+    for (const scheme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await editor().click();
+      await page.keyboard.press("Control+Home");
+      await page.keyboard.press("Control+ArrowRight");
+      await page.keyboard.press("Control+Shift+ArrowRight");
+      assert.equal(await selection(), " os");
+      await highlighted(`${scheme}, keys, on the active line`);
+      await editor().evaluate((content) => content.blur());
+      await highlighted(`${scheme}, without the focus`);
+
+      // On the first word, with the mouse: an element of the line would be scrolled to, which can
+      // leave it under the gutter.
+      const word = await page.locator(".cm-scroller").evaluate((scroller) => {
+        scroller.scrollTo(0, 0);
+        const line = scroller.querySelector(".cm-line").getBoundingClientRect();
+        return { x: line.left + 12, y: line.top + line.height / 2 };
+      });
+      await page.mouse.dblclick(word.x, word.y);
+      assert.equal(await selection(), "import");
+      await highlighted(`${scheme}, a double click`);
+
+      await page.keyboard.press("Control+A");
+      await highlighted(`${scheme}, everything, off the active line`);
+      await page.keyboard.press("Control+Home");
+    }
+    await page.emulateMedia({ colorScheme: null });
+  });
+
   await step("4. Run: a case fails, 3 against 2; keep a failing case as a test case", async () => {
     await page.getByRole("button", { name: "Run", exact: true }).click();
     // A Run is the examples, then the user's cases; there are none yet.
@@ -410,7 +495,7 @@ try {
     await editor().press("Control+Enter");
     await showResult();
     const summary = await finished("Wrong answer");
-    assert.equal(summary[1], `${examples + 1} of ${examples + 2} cases passed`);
+    assert.equal(summary[1], `${examples + 1} of ${examples + 2} cases correct`);
     // The kept case is in this Run, and passes.
     const kept = caseTab(`Case ${examples + 1} (yours): Accepted`);
     await kept.click();
@@ -428,16 +513,19 @@ try {
     await showResult();
     const summary = await finished("Accepted");
     console.log(`  ${summary.join(" · ")}`);
-    const [kind, cases, runtime, memory] = summary;
+    const [kind, cases] = summary;
     assert.equal(kind, "Submit");
-    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases passed`);
-    assert.match(runtime, /^\d+(\.\d+)? (µs|ms|s)$/);
-    assert.match(memory, /^(< 0\.1|\d+(\.\d+)?) MB$/);
+    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases correct`);
+    // The card under the verdict has both, next to the reference solution's.
+    const card = consoleRegion().getByRole("figure", {
+      name: "Your solution against the reference solution",
+    });
+    const compared = await card.textContent();
+    console.log(`  ${compared}`);
+    assert.match(compared, /^CPU time[\d.]+× the referenceYours\d+(\.\d+)? (µs|ms|s)Reference/);
+    assert.match(compared, /Memory.*Yours(< 0\.1|\d+(\.\d+)?) MBReference/);
     // The draft reaches the server before the app is closed.
-    await page
-      .getByRole("status")
-      .filter({ hasText: /^Saved$/ })
-      .waitFor();
+    await page.getByRole("status", { name: "Code saved" }).waitFor();
     await until("the server to have the draft", async () => {
       const draft = (await api(`/api/drafts/${SLUG}`)).body;
       return draft?.code?.trim() === FIXED.trim();
@@ -486,15 +574,6 @@ try {
   );
 
   await step("Budget: a Two Sum run", async () => {
-    // The first start calibrates the machine, and a run waits for it.
-    await until(
-      "the calibration",
-      async () => {
-        const { calibration, load } = (await api("/api/machine")).body;
-        return calibration?.current && load.queued === 0 && load.running === 0;
-      },
-      120_000,
-    );
     const times = await page.evaluate(async (code) => {
       const taken = [];
       for (let i = 0; i < 6; i++) {
@@ -576,18 +655,7 @@ try {
     },
   );
 
-  await step("9. With workers set to 1, a second submission waits in the queue", async () => {
-    await page.getByRole("link", { name: "Settings" }).first().click();
-    const workers = page.getByRole("slider", { name: "Workers" });
-    await workers.focus();
-    await page.keyboard.press("Home");
-    const save = page.getByRole("button", { name: "Save limits" });
-    if (await save.isEnabled()) {
-      await save.click();
-      await until("the limits to be saved", async () => !(await save.isEnabled()));
-    }
-    await until("one worker", async () => (await api("/api/settings")).body.workers === 1);
-
+  await step("9. A Submit runs alone: a second one waits in the queue", async () => {
     // The problem is opened first: the sleeper ends at its time limit, a few seconds after it
     // starts, so only the click on Submit comes between its start and the queued job.
     const row = await openProblem(TITLE);
@@ -627,7 +695,7 @@ try {
     // 409 if its time limit ended it first.
     assert([204, 409].includes(cancelled.status), JSON.stringify(cancelled));
     const [kind, cases] = await finished("Accepted");
-    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases passed`);
+    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases correct`);
   });
 
   await step("Nothing left the machine, and closing the app stops its server", async () => {

@@ -150,7 +150,7 @@ test("takes a refused star back and says why", async () => {
 test("a click on a row opens its problem", async () => {
   const { location } = await open();
   await click(screen.getByText("Sliding Window", { selector: ".mc-topic-tag span" }));
-  expect(location()).toBe("/problems/longest-substring");
+  expect(location()).toBe("/problems/longest-substring?set=");
 });
 
 // The dev server runs in strict mode, which runs each effect twice as a screen opens.
@@ -177,9 +177,11 @@ test.each([
 
     const first = document.querySelector<HTMLAnchorElement>(".mc-row .mc-title");
     if (!first) throw new Error("No row is in view");
-    const slug = decodeURIComponent(first.getAttribute("href")?.split("/").pop() ?? "");
+    const slug = decodeURIComponent(
+      first.getAttribute("href")?.split("/").pop()?.split("?")[0] ?? "",
+    );
     await click(first);
-    expect(location()).toBe(`/problems/${slug}`);
+    expect(location()).toBe(`/problems/${slug}?set=`);
 
     // The top bar's Problems goes back to the same list, at the same place.
     await click(screen.getByRole("link", { name: "Problems" }));
@@ -211,7 +213,7 @@ test("/ goes to the search, the arrows through the rows, Enter opens", async () 
   // A focused title is a link, so the browser's Enter opens it; from the search it is the first.
   await type("merge");
   await press("Enter");
-  expect(location()).toBe("/problems/merge-k-sorted-lists");
+  expect(location()).toBe("/problems/merge-k-sorted-lists?set=");
 });
 
 test("leaves the keys of a select to the select", async () => {
@@ -240,7 +242,7 @@ test("the arrows reach rows that are not drawn yet", async () => {
   await open("/problems", mock);
   searchBox().focus();
   for (let i = 0; i < 60; i += 1) await press("ArrowDown");
-  expect(document.activeElement?.getAttribute("href")).toBe("/problems/problem-59");
+  expect(document.activeElement?.getAttribute("href")).toBe("/problems/problem-59?set=");
 });
 
 test("an arrow pressed the moment the table is drawn already moves the focus", async () => {
@@ -257,5 +259,5 @@ test("an arrow pressed the moment the table is drawn already moves the focus", a
     });
     watch.observe(document.body, { childList: true, subtree: true });
   });
-  expect(focusedHref).toBe("/problems/two-sum");
+  expect(focusedHref).toBe("/problems/two-sum?set=");
 });

@@ -39,6 +39,22 @@ A nested `dict` is enough: each node is a dictionary from a letter to the next n
 which can't be a letter, says that a word ends there. A class with two attributes works too, and is
 only longer.
 
+Here is the trie of the drawing, and the way down to `ca`:
+
+```python example
+trie = {
+    "c": {"a": {"r": {"$": True, "d": {"$": True}}, "t": {"$": True}}},
+    "d": {"o": {"g": {"$": True}}},
+}
+node = trie
+for letter in "ca":
+    node = node[letter]  # one step down
+
+list(node)  # ["r", "t"]: what may come next
+"$" in node  # False: no word ends here
+"$" in node["r"]  # True: `car` is a word
+```
+
 Space is at most one node for each letter of all the words.
 
 ## When it does not help

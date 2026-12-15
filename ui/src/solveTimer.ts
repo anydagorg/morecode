@@ -8,8 +8,11 @@ import { listeners } from "./screens/workspace/perProblem";
 
 export type TimerMode = "stopwatch" | "countdown";
 export type TimerPhase = "idle" | "running" | "paused" | "zero" | "accepted";
-/** Where the page is, for what leaving the problem does to the timer. */
-export type TimerScreen = "problem" | "wiki" | "other";
+/**
+ * Where the page is, for what leaving the problem does to the timer: a problem, the list of them,
+ * or away, which is any other screen.
+ */
+export type TimerScreen = "problem" | "list" | "away";
 
 /** The shortest and longest countdown the popup takes, in minutes. */
 export const MIN_MINUTES = 1;
@@ -33,7 +36,7 @@ export interface TimerState {
   /** The problem this timer belongs to; `null` when there is none. */
   readonly slug: string | null;
   readonly title: string | null;
-  /** The problem whose timer the Wiki screen is holding, or `null`. */
+  /** The problem whose timer is held while another screen is open, or `null`. */
   readonly pausedFrom: string | null;
   readonly screen: TimerScreen;
 }
@@ -48,7 +51,7 @@ export function initial(): TimerState {
     slug: null,
     title: null,
     pausedFrom: null,
-    screen: "other",
+    screen: "list",
   };
 }
 
@@ -159,13 +162,13 @@ export function keepCounting(state: TimerState, now: number): TimerState {
 
 export type TimerScreenAddress =
   | { readonly kind: "problem"; readonly slug: string }
-  | { readonly kind: "wiki" }
-  | { readonly kind: "other" };
+  | { readonly kind: "list" }
+  | { readonly kind: "away" };
 
 /**
- * What a move between screens does: leaving a problem resets the timer, except the full Wiki
- * screen, which holds it, paused or at zero, until the reader is back on the same problem. The wiki
- * panel inside a problem is not a screen of its own and never comes here.
+ * What a move between screens does: the list and another problem reset the timer, and any other
+ * screen holds it, paused or at zero, until the reader is back on the same problem. Neither the
+ * settings dialog nor the wiki panel inside a problem is a screen, so neither comes here.
  */
 export function visit(state: TimerState, next: TimerScreenAddress, now: number): TimerState {
   if (next.kind === "problem") {
@@ -175,17 +178,18 @@ export function visit(state: TimerState, next: TimerScreenAddress, now: number):
     }
     return { ...reset(state), screen: "problem", slug: next.slug, title: null, pausedFrom: null };
   }
-  if (next.kind === "wiki") {
-    if (state.screen === "wiki") return state;
+  if (next.kind === "away") {
+    // From one of these screens to another, what is held stays held.
+    if (state.screen === "away") return state;
     // Up to now first: a countdown that has just ended is kept at its zero, as one paused is.
     const held = pause(tick(state, now), now);
     if (state.screen === "problem" && (held.phase === "paused" || held.phase === "zero")) {
-      return { ...held, screen: "wiki", pausedFrom: state.slug };
+      return { ...held, screen: "away", pausedFrom: state.slug };
     }
-    return { ...reset(state), screen: "wiki", slug: null, title: null, pausedFrom: null };
+    return { ...reset(state), screen: "away", slug: null, title: null, pausedFrom: null };
   }
-  if (state.screen === "other") return state;
-  return { ...reset(state), screen: "other", slug: null, title: null, pausedFrom: null };
+  if (state.screen === "list") return state;
+  return { ...reset(state), screen: "list", slug: null, title: null, pausedFrom: null };
 }
 
 /** The loaded problem's title, for the Wiki screen's paused bar. */
