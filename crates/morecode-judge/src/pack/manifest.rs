@@ -5,6 +5,10 @@ use serde::{Deserialize, Serialize};
 /// The pack format this build reads and writes.
 pub const FORMAT: u32 = 1;
 
+/// The subject of a pack whose `pack.toml` names none, as packs made before 0.5.0 do. `validate`
+/// still refuses such a pack; loading it reads it as this, so that a user's pack keeps working.
+pub const DEFAULT_SUBJECT: &str = "algorithms";
+
 /// The contents of `pack.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -17,6 +21,11 @@ pub struct Manifest {
     pub version: String,
     /// The licence of the pack's own content, as an SPDX expression (`MIT`).
     pub licence: String,
+    /// What the pack teaches, a slug (`algorithms`, `system-design`): packs with the same subject
+    /// are listed together. Required; [`Manifest::subject`] reads a missing one as
+    /// [`DEFAULT_SUBJECT`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
     /// The display order of the pack's problems, by slug. Problems not listed come after, sorted
     /// by slug. Every entry names a problem of the pack, once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -52,7 +61,13 @@ impl Manifest {
         toml::to_string(self).expect("a Manifest always serialises to TOML")
     }
 
-    /// Every rule this manifest breaks on its own, as reasons; empty when it is valid.
+    /// The subject the pack teaches: the one it names, or [`DEFAULT_SUBJECT`].
+    pub fn subject(&self) -> &str {
+        self.subject.as_deref().unwrap_or(DEFAULT_SUBJECT)
+    }
+
+    /// Every rule this manifest breaks on its own, as reasons; empty when it is valid. A missing
+    /// `subject` is not one of them: the loader reports it apart, as it leaves the pack usable.
     pub fn errors(&self) -> Vec<String> {
         let mut errors = Vec::new();
         if self.format != FORMAT {
@@ -80,6 +95,13 @@ impl Manifest {
         }
         if self.licence.trim().is_empty() {
             errors.push("licence is empty".to_owned());
+        }
+        if let Some(subject) = &self.subject
+            && !is_slug(subject)
+        {
+            errors.push(format!(
+                "subject `{subject}` is not a slug (lowercase letters, digits and single hyphens)"
+            ));
         }
         for (i, slug) in self.problems.iter().enumerate() {
             if self.problems[..i].contains(slug) {
@@ -134,6 +156,7 @@ format = 1
 name = "starter"
 version = "0.1.0"
 licence = "MIT"
+subject = "algorithms"
 problems = ["two-sum", "3sum"]
 
 [[sources]]
@@ -147,14 +170,24 @@ provides = "tests"
         assert_eq!(Manifest::parse(&manifest.to_toml()).unwrap(), manifest);
 
         assert_eq!(manifest.problems, ["two-sum", "3sum"]);
+        assert_eq!(manifest.subject(), "algorithms");
         let bad = Manifest {
             format: 2,
             version: "1.0".to_owned(),
+            subject: Some("System Design".to_owned()),
             problems: vec!["a".to_owned(), "b".to_owned(), "a".to_owned()],
-            ..manifest
+            ..manifest.clone()
         };
         let errors = bad.errors();
-        assert_eq!(errors.len(), 3, "{errors:?}");
+        assert_eq!(errors.len(), 4, "{errors:?}");
         assert!(errors.contains(&"problems lists `a` twice".to_owned()));
+
+        let older = Manifest {
+            subject: None,
+            ..manifest
+        };
+        assert!(older.errors().is_empty());
+        assert_eq!(older.subject(), DEFAULT_SUBJECT);
+        assert!(!older.to_toml().contains("subject"));
     }
 }

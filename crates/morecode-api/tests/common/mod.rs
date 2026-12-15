@@ -113,25 +113,34 @@ pub fn add_example_pack(data: &Path) {
     add_fixture_pack(data, "example");
 }
 
+/// Copies the development pack `system-design` (`testdata/dev-packs/`) into `data`'s user packs:
+/// a second subject, which a debug build loads by itself.
+#[allow(dead_code)]
+pub fn add_dev_pack(data: &Path) {
+    let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy(&dev, &DataDir::new(data).packs_dir().join("system-design"));
+}
+
 /// Copies a pack of the judge's fixtures into `data`'s user packs.
 pub fn add_fixture_pack(data: &Path, name: &str) {
-    fn copy(from: &Path, to: &Path) {
-        std::fs::create_dir_all(to).unwrap();
-        for entry in std::fs::read_dir(from).unwrap() {
-            let entry = entry.unwrap();
-            let target = to.join(entry.file_name());
-            if entry.file_type().unwrap().is_dir() {
-                copy(&entry.path(), &target);
-            } else {
-                std::fs::copy(entry.path(), target).unwrap();
-            }
-        }
-    }
     let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures");
     copy(
         &fixtures.join(name),
         &DataDir::new(data).packs_dir().join(name),
     );
+}
+
+fn copy(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap() {
+        let entry = entry.unwrap();
+        let target = to.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
 }
 
 /// A fresh server whose store goes by `clock`, or `None` (the test skipped) without the runtime.
@@ -181,6 +190,7 @@ fn open_from(
 ) -> Server {
     let dir = DataDir::new(data.path());
     let packs = PackDirs {
+        dev: None,
         bundled: Some(starter_only()),
         user: dir.packs_dir(),
     };

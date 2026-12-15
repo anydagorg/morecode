@@ -14,7 +14,7 @@ use super::error::Result;
 use super::search::fold;
 
 /// The layout of the index tables. Bump it to rebuild them on the next open.
-const INDEX_VERSION: i64 = 5;
+const INDEX_VERSION: i64 = 6;
 
 const OBJECTS: &[(&str, &str)] = &[
     ("table", "index_meta"),
@@ -71,7 +71,7 @@ CREATE TRIGGER problems_fts_update AFTER UPDATE ON problems BEGIN
 END;
 CREATE VIRTUAL TABLE wiki_pages USING fts5 (
     name, name_folded UNINDEXED,
-    slug UNINDEXED, pack UNINDEXED, title UNINDEXED, topic_list UNINDEXED, overview UNINDEXED,
+    slug UNINDEXED, pack UNINDEXED, subject UNINDEXED, title UNINDEXED, topic_list UNINDEXED, overview UNINDEXED,
     tokenize = 'unicode61 remove_diacritics 2'
 );
 CREATE TABLE index_meta (version INTEGER NOT NULL);

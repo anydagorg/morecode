@@ -293,14 +293,14 @@ async function pictures(context, origin) {
   }
 
   if (wanted("roadmap")) {
-    const page = await open("/roadmap/neetcode?topic=Sliding%20Window");
+    const page = await open("/learn?view=roadmap&roadmap=neetcode&topic=Sliding%20Window");
     await page.getByRole("link", { name: /^Sliding Window,/ }).waitFor();
     await shoot(page, "roadmap");
     await page.close();
   }
 
   if (wanted("wiki")) {
-    const page = await open("/wiki/variable-window");
+    const page = await open("/learn/variable-window");
     const player = page
       .locator("figure")
       .filter({ has: page.getByRole("slider") })

@@ -149,7 +149,7 @@ test("a due problem opens empty from each way in, and only once for each review"
   expect(code()).toBe(await starter(mock, "longest-substring"));
   // Typed in the review, then left and opened again: it is there, and nothing is emptied.
   await write(TYPED);
-  await go("/roadmap");
+  await go("/learn?view=roadmap");
   await go("/problems/longest-substring");
   await page(LONGEST);
   expect(code()).toBe(TYPED);

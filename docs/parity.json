@@ -144,7 +144,7 @@
     },
     {
       "id": "roadmap",
-      "what": "See a topic graph and the progress on each topic",
+      "what": "See a topic graph and the progress on each topic, and list those of one subject",
       "status": "done",
       "rest": ["GET /api/roadmaps", "GET /api/roadmaps/{id}"],
       "cli": ["roadmap"],
@@ -244,8 +244,16 @@
       "mcp": ["check_pack"]
     },
     {
+      "id": "subjects",
+      "what": "List the subjects the packs teach, such as Algorithms, with what each holds and the progress on it",
+      "status": "done",
+      "rest": ["GET /api/subjects"],
+      "cli": ["subjects"],
+      "mcp": ["list_subjects"]
+    },
+    {
       "id": "wiki",
-      "what": "List the wiki's pages topic by topic in order, and search them by topic and title",
+      "what": "List the wiki's pages topic by topic in order, search them by topic and title, and keep those of one subject",
       "status": "done",
       "rest": ["GET /api/wiki"],
       "cli": ["wiki"],

@@ -1,4 +1,4 @@
-import { BookOpen, ChartColumn, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
+import { BookOpen, ChartColumn, List, SlidersHorizontal } from "lucide-react";
 import { Suspense, useEffect } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
@@ -67,21 +67,17 @@ function TopBar() {
         MoreCode
       </span>
       <nav className="mc-nav" aria-label="Main">
+        <NavLink to="/learn">
+          <BookOpen aria-hidden="true" />
+          Learn
+        </NavLink>
         <NavLink to={problems.to} title={problems.title}>
           <List aria-hidden="true" />
           Problems
         </NavLink>
-        <NavLink to="/roadmap">
-          <RouteIcon aria-hidden="true" />
-          Roadmap
-        </NavLink>
         <NavLink to="/progress">
           <ChartColumn aria-hidden="true" />
           Progress
-        </NavLink>
-        <NavLink to="/wiki">
-          <BookOpen aria-hidden="true" />
-          Wiki
         </NavLink>
       </nav>
       <div className="mc-topbar-end">

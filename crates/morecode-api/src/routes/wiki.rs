@@ -18,6 +18,8 @@ use crate::state::AppState;
 pub(crate) struct WikiPageSummary {
     slug: String,
     pack: String,
+    /// What its pack teaches, as `GET /api/subjects` names it.
+    subject: String,
     title: String,
     /// The topics the page explains, the one it belongs to first. Empty for a page about none.
     topics: Vec<String>,
@@ -30,6 +32,7 @@ impl From<WikiSummary> for WikiPageSummary {
         Self {
             slug: of.slug,
             pack: of.pack,
+            subject: of.subject,
             title: of.title,
             topics: of.topics,
             overview: of.overview,
@@ -84,6 +87,8 @@ impl From<WikiDetail> for WikiPage {
 pub(crate) struct WikiSearch {
     /// Words of the topic and the title, or part of the slug.
     text: Option<String>,
+    /// Only the pages of this subject, as `GET /api/subjects` names it.
+    subject: Option<String>,
 }
 
 #[utoipa::path(
@@ -99,7 +104,9 @@ pub(crate) async fn list(
     let found = state
         .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.wiki(store, search.text.as_deref()))
+            let subject = search.subject.as_deref();
+            super::subjects::known(&catalog, subject)?;
+            app.store(|store| catalog.wiki(store, search.text.as_deref(), subject))
         })
         .await?;
     Ok(Json(found.into_iter().map(Into::into).collect()))

@@ -344,7 +344,7 @@ test("the recent submissions on Progress name no topic, and its topics are still
 });
 
 test("the roadmap offers no list of a topic's problems, and hides nothing else", async () => {
-  show("/roadmap?topic=Sliding+Window", hidden());
+  show("/learn?view=roadmap&topic=Sliding+Window", hidden());
   const panel = within(await screen.findByRole("complementary", { name: "Topic" }));
   expect(panel.getByRole("heading", { level: 2, name: "Sliding Window" })).toBeTruthy();
   expect(panel.getByRole("link", { name: new RegExp(LONGEST) })).toBeTruthy();
@@ -372,7 +372,7 @@ test("the switch saves at once, and the list opened right after follows it", asy
     mock.data.settings.blind = blind;
     return json(mock.data.settings);
   });
-  const { go } = show("/wiki", mock);
+  const { go } = show("/learn", mock);
   await openSettings();
   const control = await theSwitch();
   expect(control.checked).toBe(false);
@@ -469,7 +469,7 @@ test("the problem behind Settings follows the switch, and keeps the code and the
 test("the roadmap behind Settings follows the switch", async () => {
   const mock = hidden();
   mock.data.settings.blind = false;
-  show("/roadmap?topic=Sliding+Window", mock);
+  show("/learn?view=roadmap&topic=Sliding+Window", mock);
   const link = () => screen.queryByRole("link", { name: "Show in Problems" });
   await screen.findByRole("link", { name: "Show in Problems" });
   await openSettings();

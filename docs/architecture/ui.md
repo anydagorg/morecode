@@ -28,13 +28,14 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/problems`, `#/problems/<slug>`, `#/roadmap/<id>`,
-`#/progress`, `#/wiki/<slug>`), so one build works from `morecode serve` and from Electron's
+The routes are in the URL hash (`#/learn`, `#/learn/<slug>`, `#/problems`, `#/problems/<slug>`,
+`#/progress`), so one build works from `morecode serve` and from Electron's
 `morecode://` without the server knowing any of them, and asset paths are relative. A problem is
 opened under Problems, which stays current; the old `#/workspace/<slug>` redirects to it, and
-`#/workspace` to the list.
+`#/workspace` to the list. The old `#/wiki/<slug>` redirects to `#/learn/<slug>` (with its section),
+`#/wiki` to `#/learn`, and `#/roadmap/<id>?topic=<name>` to [Learn's roadmap view](#learn).
 
-The top bar has a tab for each screen (Problems, Roadmap, Progress, Wiki), and at its right end
+The top bar has a tab for each screen (Learn, Problems, Progress), and at its right end
 **Settings**, then the [update button](#the-update-button). Settings is not a screen: it is a
 [dialog](#settings) over the screen you are on. At 900 px and below its button is the sliders icon
 alone, with its name kept for a screen reader, and the gaps are smaller.
@@ -55,11 +56,11 @@ does not fit scrolls in a box under it, or in the [settings dialog](#settings) o
 | An empty or error state | `.mc-main`, the box around every screen |
 | The settings dialog | what is under its title (`.mc-settings`) |
 | Problems | the table (`.mc-table-view`) |
-| Roadmap | the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
+| Learn | the list of lessons (`.mc-learn-list`); in the roadmap view, the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
 | Progress | the screen (`.mc-progress`) |
-| Wiki | the list (`.mc-wiki-index`) and the page (`.mc-wiki-page`) |
+| A lesson | the list (`.mc-wiki-index`) and the page (`.mc-wiki-page`) |
 | A problem | its tab (`.mc-ws-panel`), the wiki's page (`.mc-ws-wiki-body`), the editor, the console (`.mc-console-body`) |
-| The Roadmap, the Wiki and a problem in one column (760 px) | `.mc-main`; the graph sideways, and the wiki beside a problem still by itself |
+| Learn, a lesson and a problem in one column (760 px) | `.mc-main`; the graph sideways, and the wiki beside a problem still by itself |
 
 Small parts scroll in place too: a wide block of code, a picture, a visual's code, a case's value and the completion list.
 
@@ -132,13 +133,13 @@ keystroke needs no request. `problems/filters.ts` repeats the
 
   | You are on | It leads to |
   |---|---|
-  | another screen (Roadmap, Wiki, any added later) | where you last were under Problems: the open problem, or the list with its set, filters and scroll position |
+  | another screen (Learn, a lesson, Progress, any added later) | where you last were under Problems: the open problem, or the list with its set, filters and scroll position |
   | a problem | the list, as it was left |
   | the list | the list without filters |
 
   `problems/lastOpened.ts` keeps the open problem's whole address (a `set` included) and its title,
   for as long as the page lives; from another screen the tab's tooltip says "Back to <title>". A new
-  start begins on the list. A problem opened from the Roadmap or the Wiki is then the one
+  start begins on the list. A problem opened from a roadmap or a lesson is then the one
   remembered. One that cannot be loaded shows its error and is forgotten: the tab then leads to the
   list. [A problem](#a-problem) comes back as it was left.
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
@@ -240,11 +241,43 @@ before it.
   anywhere on it. With other filters on, a move goes past the next problem shown. The move shows at
   once (`moved` repeats the server's rule), then the set is read again, so a refused one goes back.
 
+## Learn
+
+`#/learn?subject=<id>&view=roadmap&roadmap=<id>&topic=<name>`: `screens/Learn.tsx` with its parts in
+`screens/learn/`. Each part of the address is left out when it is the default: the first subject,
+the list, the subject's first roadmap (`learn/paths.ts`). It reads `GET /api/subjects` and
+`GET /api/roadmaps`, then the chosen subject's pages (`GET /api/wiki?subject=<id>`) and its roadmap,
+each time it is shown, as no event announces a change of progress.
+
+- **The heading.** With several [subjects](catalog.md#subjects), "Learn" and "Two subjects. Pick one
+  to see its lessons."; with one, as a release build has (Algorithms), there are no cards: the
+  heading is the subject's name, the line under it its figures ("18 topics · 150 problems · 45
+  solved"), and its topics show at once.
+- **Subject cards** (`SubjectCards.tsx`), a `fieldset` named Subjects: a button for each subject,
+  pressed for the chosen one, which has a ring in the accent. Each has its drawing on a tile (the
+  first in the accent's tones, the second in the warning's, then muted), its name, a line ("45 of 150
+  problems solved", or "2 lessons"), a bar of the share solved and, with problems, the solved count.
+  The drawings are lucide's, by the subject's id: Algorithms has `TextAlignStart`, System design
+  `Workflow`, and any other subject the open book.
+  Choosing another subject starts from its first roadmap, without a topic, and keeps the view.
+- **The list** (`LessonTable.tsx`, from `rows.ts`): a table of the subject's topics in the order to
+  read them, the subject's first roadmap's (`order`, [its reading order](catalog.md#roadmaps)), after
+  the pages about no topic ("Basics") and before the topics of pages no roadmap has. Its columns are
+  #, Lesson, Kind ("Topic" in a subject with problems, "Lesson" in one without) and, when a subject
+  has problems, Problems solved (a bar and "3/4"). A lesson is named by its overview's title. A row
+  opens its overview (or first page); a topic with no page opens it in the roadmap view. Up and Down
+  move from row to row. Its heading is "Topics, in roadmap order", or the roadmap's title for lessons.
+- **List | Roadmap** (`fieldset.mc-segmented`, two pressed buttons), shown when the subject has a
+  roadmap: the roadmap view is [the graph](#roadmap) of the subject's roadmap, in the box the list
+  has.
+
+`#/roadmap/<id>?topic=<name>` redirects to the roadmap view (`RoadmapRedirect`), and the old
+`#/wiki` to the list. A lesson, `#/learn/<slug>`, is [the wiki's page view](#wiki).
+
 ## Roadmap
 
-`#/roadmap/<id>`, or the first roadmap of `GET /api/roadmaps` without an id: `screens/Roadmap.tsx`
-with its parts in `screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time the screen is
-opened, as no event announces a change of progress.
+The roadmap view of [Learn](#learn): `RoadmapView` in `screens/Roadmap.tsx`, with its parts in
+`screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time it is shown.
 
 - **Graph** (`Graph.tsx`), SVG: a node for each topic with its [drawing](#topic-icons), its name and
   a bar of the share solved, a done topic in the success colour, a line from each prerequisite. The
@@ -256,7 +289,7 @@ opened, as no event announces a change of progress.
   a centred row. A node is 116 × 80 px; four fit beside the panel in the app's smallest window
   (800 px). A line bends only between rows, and one that skips a layer crosses it in a free space
   between boxes; a property test holds that no line runs through a box.
-- **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from a problem
+- **Selection** is in the hash (`topic=<name>`, beside Learn's own parameters), written with `replace`, so Back from a problem
   restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.
 - **Panel** (`TopicPanel.tsx`): the topic's drawing and name, "n of m solved", "after
@@ -267,7 +300,7 @@ opened, as no event announces a change of progress.
   nothing says the two are equal.
 - **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, its overview first,
   then the others that belong to it, then those that explain it too, and is left out where there are
-  none. `GET /api/wiki` is asked once for the screen, not for each topic; if it fails, the roadmap is
+  none. `GET /api/wiki?subject=<id>` is asked once for the view, not for each topic; if it fails, the roadmap is
   shown without it.
 
 Nothing is locked: every topic can be opened.
@@ -297,8 +330,8 @@ out (bars are shares of the numbers given).
   order (weakest first), with each topic's drawing and name, solved ("5 of 6"), right first time
   (an accent bar and "2 of 5") and usual time ("31:00", or "–"). Under it, "A topic is ranked once
   you have solved three of its problems."; with none ranked, that line alone. A topic is an
-  `<a>` to the first roadmap that has it (`#/roadmap?topic=<name>`, or `#/roadmap/<id>?topic=<name>`
-  when that is not the first of all), and a click anywhere on the row goes there too; a topic in no roadmap is plain text. It does not look at the hide-topics setting (#327): it
+  `<a>` to the first roadmap that has it, in [Learn's roadmap view](#learn)
+  (`#/learn?view=roadmap&roadmap=<id>&topic=<name>`), and a click anywhere on the row goes there too; a topic in no roadmap is plain text. It does not look at the hide-topics setting (#327): it
   is about topics, not about a problem. At narrow widths the table gives up the usual time column
   (container below 640 px) and then the right-first-time column (below 440 px) before anything
   scrolls sideways.
@@ -307,7 +340,7 @@ out (bars are shares of the numbers given).
   time when one was kept, and when ("2 hours ago", "Yesterday" for the calendar day before, or the date). If they fail to load,
   the section says so with Try again and the stats stay.
 - **Before the first solve**: "Nothing solved yet. Your progress will show here." and an **Open the
-  Roadmap** link; if anything was run or submitted, the recent ones are under it still. No streaks,
+  Roadmap** link to Learn's roadmap view; if anything was run or submitted, the recent ones are under it still. No streaks,
   goals or missed days are said.
 
 `npm run dev:mock` opens with a full history (`?progress=full`), and `?progress=empty`,
@@ -343,13 +376,13 @@ out (bars are shares of the numbers given).
   the console, with [a handle on each boundary](#the-panes). Below 760 px they stack and the screen
   scrolls.
 - **The wiki beside it** (`WikiPanel.tsx`): under the problem, in the problem's own column, a
-  **Wiki** panel with the page ([the Wiki screen's](#wiki) page view), its own **Open in Wiki** and
+  **Wiki** panel with the page ([a lesson's](#wiki) page view), its own **Open in Learn** and
   **Close**, and a page area that scrolls. **Related reading**, a [`wiki:` link](#wiki) in the
   statement, hints or solution, and Alt+W open it (Alt+W at the page last read beside this problem,
   or at its first); Alt+W and Escape close it, after an open popover, dialog, tooltip or lint panel
   has taken Escape. Opening moves the focus to its heading and closing gives it back; the page and
   its scroll position stay while the problem is open. A `wiki:` link inside it stays in it, at its
-  section when it names one; **Open in Wiki** opens `#/wiki/<slug>`, and a modified click on such a
+  section when it names one; **Open in Learn** opens `#/learn/<slug>`, and a modified click on such a
   link is the browser's, so the full page opens as it does anywhere. Below 760 px it stays under the
   problem and above the code, capped at 420 px, and scrolls rather than pushing the code away.
 - **Left** (`LeftPane.tsx`): the **set row** above the tabs, then Question, Hints (one fold each),
@@ -365,7 +398,7 @@ out (bars are shares of the numbers given).
   right. The name is cut with an ellipsis and holds the whole of it in its tooltip; the numbers are
   never cut. `?set=<id>` picks a set and `?set=` (present and empty) is All problems, whose row says
   "All problems" and follows the pack's whole list. Without `set` at all there is no row, and the
-  question keeps its space: a problem opened from the Roadmap, from the Wiki page or from a typed
+  question keeps its space: a problem opened from a roadmap, from a lesson or from a typed
   address is in no set. A set that does not exist or does not hold this problem shows no row either
   and no error. The arrows follow [the set's order](#problem-sets), whatever the filters and status
   say; a problem no pack has now is skipped and not counted. At the first problem previous is off,
@@ -375,7 +408,7 @@ out (bars are shares of the numbers given).
   before the editor as Alt+W is, and do nothing at an end or where there is no row. Each arrow adds a
   history entry. Moving flushes the draft through `drafts.ts` before the next problem opens, a Run or
   Submit under way carries on (`runs.ts`) and is shown when the problem is opened again, and the
-  [timer](#the-timer) resets as leaving a problem does. The full Wiki screen's **Back to <title>**
+  [timer](#the-timer) resets as leaving a problem does. A full lesson's **Back to <title>**
   keeps the set.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
@@ -680,28 +713,28 @@ time is sent, so an Accepted Submit says `Solved in 14:02, your first time.`,
 no timer time says the timer was not running, so no time was saved. Any other verdict leaves the
 timer as it was, still running.
 
-**The timer waits for you.** Leaving a problem for any other screen (the Wiki, the Roadmap, any
+**The timer waits for you.** Leaving a problem for any other screen (Learn, a lesson, any
 added later) pauses it, and back on the same problem the time is still paused and does not resume by
 itself. The list of problems and another problem reset it, from wherever they are reached. A
 countdown at zero is kept the same way, and still asks what to do when the reader is back. The
 [settings dialog](#settings) and the wiki panel that a problem may show are not screens: the timer
 goes on.
 
-The Wiki screen says that it holds a time: `wiki/WikiTimer.tsx` shows above the page, on the
+A lesson says that it holds a time: `wiki/WikiTimer.tsx` shows above the page, on the
 accent's soft background, `Timer paused at 12:34.` with **Back to <problem title>**, which leads to
 the problem's address as it was left, its set included, as [the Problems tab](#problems) does.
 
 ## Wiki
 
-`#/wiki/<slug>?`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The list of pages is on the
-left, and the open page or the home on the right; below 760 px the list and a page take turns (the
-list then stands for the home), and a page links back to **All pages**. The pages are read only. The
+A lesson, `#/learn/<slug>`: `screens/Wiki.tsx` with its parts in `screens/wiki/`. The pages of the
+open page's subject are listed on the left, and the page on the right; below 760 px the page alone
+shows, and links back to **All lessons**, its subject in [Learn](#learn). The pages are read only. The
 page itself (`WikiArticle.tsx`, with `useWikiPage` for the request) is [the panel's](#a-problem) too;
 only this screen's wrapper (`WikiPage.tsx`) draws **Back** and the page's topic.
 Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) of the problem that was left.
 
 - **By topic** (`topics.ts`). `GET /api/wiki`, asked once, gives the pages in [the order to read
-  them](catalog.md#the-wiki); the screen groups them by the topic each belongs to, the first of its
+  them](catalog.md#the-wiki); the screen keeps the open page's subject's and groups them by the topic each belongs to, the first of its
   `topics`, and sorts nothing. The pages about no topic are "Basics", with a book for a
   [drawing](#topic-icons) (`TopicMark.tsx`). An overview is called "Overview" among its topic's
   pages, and by its title anywhere else.
@@ -713,8 +746,6 @@ Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) of the proble
   keys are that screen's, through topics and pages alike, but Up and Down are taken only from the
   search and the list, as in a page they scroll it. The search text is kept while pages are read, not
   in the URL.
-- **The home** (`WikiHome.tsx`), `#/wiki`: every topic with the line its overview gives it, linked to
-  the overview, and links to its other pages.
 - **A page** (`WikiArticle.tsx`, with `WikiPage.tsx` around it here) is `GET /api/wiki/{slug}`: its
   [Markdown](#a-problem) with its `images`, the problems it walks through with their status (each
   opens a problem), the pages that link to it, and at the bottom the `previous` and `next` page of
@@ -741,7 +772,7 @@ Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) of the proble
   - The caption is announced as it changes, and every step's caption is in a list for a screen
     reader; the picture itself is hidden from it.
   - A visual that cannot be drawn says why in its place, with an error boundary of its own.
-- **Links** (`links.ts`, `WikiLink.tsx`). `wiki:<slug>` is `#/wiki/<slug>`; what is no slug is plain
+- **Links** (`links.ts`, `WikiLink.tsx`). `wiki:<slug>` is `#/learn/<slug>`; what is no slug is plain
   text. In a problem it opens [the panel](#a-problem); elsewhere it is a route. A modified click is
   the browser's, so the full page opens as it does anywhere. `wiki:<slug>#section` also scrolls to
   the heading and focuses it, in the page or in the panel, never the window. A section is the
@@ -900,7 +931,10 @@ counted from a fixed `TODAY` in tests and from today in the dev server, where th
 to review has a draft left half done, which starting it keeps under Not run; `sandbox(level)` builds the machine's sandbox for a test, or for
 `?sandbox=` in the URL). It has one bundled set, a Blind 75 of its three problems, and keeps your
 sets until the page is reloaded. It hides topics by the server's rule, and an accepted Submit solves
-its problem. A build leaves it out.
+its problem. Tests have one subject, Algorithms, as a release build does, and
+`createMockApi({ subjects: "two" })` adds the development pack's System design with its two lessons
+and roadmap; `dev:mock` has both, and Algorithms alone with `?subjects=one` before the `#`. A build
+leaves it out.
 
 ## Tests
 

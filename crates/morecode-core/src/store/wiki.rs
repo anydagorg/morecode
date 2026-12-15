@@ -13,6 +13,8 @@ use super::search::{fold, text_parameters};
 pub struct WikiSummary {
     pub slug: String,
     pub pack: String,
+    /// What its pack teaches (`pack.toml`'s `subject`).
+    pub subject: String,
     pub title: String,
     /// The one it belongs to first, then the others it explains. Empty for a page about no topic.
     pub topics: Vec<String>,
@@ -30,7 +32,7 @@ impl WikiSummary {
 /// The title rules of the problem search ([`super::SearchQuery::text`]), over a page's name: its
 /// topic, then its title. A row's `rowid` is its place in the index.
 const SEARCH: &str = "
-SELECT slug, pack, title, topic_list, overview
+SELECT slug, pack, subject, title, topic_list, overview
 FROM wiki_pages
 WHERE :text IS NULL
    OR instr(name_folded, :text) > 0
@@ -42,9 +44,10 @@ fn summary_from_row(row: &Row<'_>) -> rusqlite::Result<WikiSummary> {
     Ok(WikiSummary {
         slug: row.get(0)?,
         pack: row.get(1)?,
-        title: row.get(2)?,
-        topics: topics_from_column(row, 3)?,
-        overview: row.get(4)?,
+        subject: row.get(2)?,
+        title: row.get(3)?,
+        topics: topics_from_column(row, 4)?,
+        overview: row.get(5)?,
     })
 }
 
@@ -56,8 +59,8 @@ impl Store {
         {
             let mut insert = tx.prepare(
                 "INSERT INTO wiki_pages \
-                 (rowid, name, name_folded, slug, pack, title, topic_list, overview) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                 (rowid, name, name_folded, slug, pack, subject, title, topic_list, overview) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
             )?;
             for (place, page) in (1_i64..).zip(pages) {
                 let name = match page.topic() {
@@ -70,6 +73,7 @@ impl Store {
                     fold(&name),
                     page.slug,
                     page.pack,
+                    page.subject,
                     page.title,
                     serde_json::json!(page.topics).to_string(),
                     page.overview,

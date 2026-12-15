@@ -111,6 +111,7 @@ fn a_problem_has_the_pages_of_its_topics_and_those_that_name_it() {
         WikiSummary {
             slug: "window".into(),
             pack: "local".into(),
+            subject: "algorithms".into(),
             title: "Sliding window".into(),
             topics: vec!["Sliding Window".into()],
             overview: None,
@@ -176,7 +177,7 @@ fn a_topics_pages_are_its_overview_then_by_their_order_then_by_title() {
     let catalog = world.load();
     assert_eq!(catalog.diagnostics(), []);
 
-    let pages = catalog.wiki(&world.store, None).unwrap();
+    let pages = catalog.wiki(&world.store, None, None).unwrap();
     assert_eq!(
         slugs(&pages),
         [
@@ -188,7 +189,7 @@ fn a_topics_pages_are_its_overview_then_by_their_order_then_by_title() {
     // A problem's reading and a search keep that order.
     let leaf = catalog.get(&world.store, "leaf").unwrap().unwrap();
     assert_eq!(slugs(&leaf.wiki), slugs(&pages[2..]));
-    let found = catalog.wiki(&world.store, Some("e")).unwrap();
+    let found = catalog.wiki(&world.store, Some("e"), None).unwrap();
     assert_eq!(slugs(&found), slugs(&[&pages[..1], &pages[2..]].concat()));
 
     // The neighbours stop at the topic's ends.
@@ -231,7 +232,7 @@ fn the_topics_come_in_the_order_of_the_first_roadmap_that_has_them() {
 
     // A page of two topics is under the first it names.
     assert_eq!(
-        slugs(&catalog.wiki(&world.store, None).unwrap()),
+        slugs(&catalog.wiki(&world.store, None, None).unwrap()),
         [
             "stack", "trees", "both", "graphs", "zigzags", "arrays", "heaps"
         ]
@@ -257,7 +258,7 @@ fn the_packs_pages_of_one_topic_follow_each_other_under_the_first_overview() {
     write_placed(&b, "stacks", "Stacks", "Stack", "overview = \"Last on\"");
     let catalog = world.load();
 
-    let pages = catalog.wiki(&world.store, None).unwrap();
+    let pages = catalog.wiki(&world.store, None, None).unwrap();
     assert_eq!(
         slugs(&pages),
         ["stacks", "trees", "depth", "levels", "my-first", "my-trees"]
@@ -398,7 +399,7 @@ fn a_page_slug_belongs_to_the_first_pack_that_has_it() {
     write_page(&taken, "stolen", "Stolen", &["Math"], &[], "x");
     let catalog = world.load();
 
-    let pages = catalog.wiki(&world.store, None).unwrap();
+    let pages = catalog.wiki(&world.store, None, None).unwrap();
     assert_eq!(slugs(&pages), ["same", "mine"]);
     assert_eq!(pages[0].title, "Bundled");
     assert_eq!(pages[1].pack, "a");
@@ -427,7 +428,10 @@ fn an_invalid_page_is_left_out_with_its_reason() {
     write_page(&pack, "good", "Good", &[], &[], "[x](wiki:bad)");
     let catalog = world.load();
 
-    assert_eq!(slugs(&catalog.wiki(&world.store, None).unwrap()), ["good"]);
+    assert_eq!(
+        slugs(&catalog.wiki(&world.store, None, None).unwrap()),
+        ["good"]
+    );
     let found = reasons(catalog.diagnostics());
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(found[0].starts_with("local/wiki/bad.md: does not start"));
@@ -439,14 +443,17 @@ fn a_reload_sees_the_wiki_change() {
     let world = World::new();
     let pack = write_pack(&world.user(), "local", &[spec("double", "Double")]);
     let mut catalog = world.load();
-    assert!(catalog.wiki(&world.store, None).unwrap().is_empty());
+    assert!(catalog.wiki(&world.store, None, None).unwrap().is_empty());
     assert!(!catalog.reload(&world.store).unwrap().index_written);
 
     write_page(&pack, "new", "New", &["Math"], &[], "x");
     let reload = catalog.reload(&world.store).unwrap();
     assert_eq!(reload.read, std::slice::from_ref(&pack));
     assert!(reload.index_written);
-    assert_eq!(slugs(&catalog.wiki(&world.store, None).unwrap()), ["new"]);
+    assert_eq!(
+        slugs(&catalog.wiki(&world.store, None, None).unwrap()),
+        ["new"]
+    );
 
     // A page is read when it is asked for, so an edit shows before a reload.
     write_page(&pack, "new", "Renamed", &["Math"], &[], "y");
@@ -465,7 +472,7 @@ fn a_reload_sees_the_wiki_change() {
 
     fs::remove_dir_all(pack.join("wiki")).unwrap();
     assert!(catalog.reload(&world.store).unwrap().index_written);
-    assert!(catalog.wiki(&world.store, None).unwrap().is_empty());
+    assert!(catalog.wiki(&world.store, None, None).unwrap().is_empty());
 }
 
 #[test]
@@ -476,7 +483,10 @@ fn a_dropped_index_is_filled_again() {
     let mut catalog: Catalog = world.load();
     world.store.replace_wiki_index(&[]).unwrap();
     assert!(catalog.reload(&world.store).unwrap().index_written);
-    assert_eq!(slugs(&catalog.wiki(&world.store, None).unwrap()), ["page"]);
+    assert_eq!(
+        slugs(&catalog.wiki(&world.store, None, None).unwrap()),
+        ["page"]
+    );
 }
 
 fn name() -> impl Strategy<Value = String> {
@@ -522,7 +532,7 @@ proptest! {
             };
             let problems: BTreeSet<String> = world.slugs(&catalog, &query).into_iter().collect();
             let pages: BTreeSet<String> = catalog
-                .wiki(&world.store, Some(&text))
+                .wiki(&world.store, Some(&text), None)
                 .unwrap()
                 .into_iter()
                 .map(|page| page.slug)

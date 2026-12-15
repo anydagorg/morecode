@@ -107,13 +107,14 @@ Your code runs in a sandbox with no network, within the memory its problem allow
 
 ### Know what to learn next
 
-The roadmap puts the topics in order, from arrays to dynamic programming, and shows how far you are in
-each. Select one for its problems and its reading. Nothing is locked: start wherever you like.
+Learn puts the topics in order, from arrays to dynamic programming, and shows how far you are in
+each, as a list or as a roadmap. Select one for its problems and its reading. Nothing is locked:
+start wherever you like.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/roadmap-dark.png">
-    <img src="docs/assets/roadmap.png" alt="The roadmap: 18 topics joined by the order to learn them in, each with a progress bar. Arrays and Hashing, Two Pointers and Stack are done, and a panel lists the problems and the reading of Sliding Window">
+    <img src="docs/assets/roadmap.png" alt="Learn's roadmap: 18 topics joined by the order to learn them in, each with a progress bar. Arrays and Hashing, Two Pointers and Stack are done, and a panel lists the problems and the reading of Sliding Window">
   </picture>
 </p>
 

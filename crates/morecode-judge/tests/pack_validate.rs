@@ -246,7 +246,10 @@ fn pack_level_problems_are_reported() {
             .iter()
             .map(|d| d.to_string())
             .collect::<Vec<_>>(),
-        ["pack.toml: missing", "problems: missing"]
+        [
+            "pack.toml: missing",
+            "problems: has no problems, and the pack has no wiki pages"
+        ]
     );
 }
 
@@ -504,16 +507,40 @@ fn a_partial_load_of_a_valid_pack_is_the_whole_pack() {
 }
 
 #[test]
-fn a_bad_manifest_or_no_problems_directory_leaves_no_pack() {
+fn a_bad_manifest_leaves_no_pack() {
     let (_tmp, dir) = copy_of_example();
     edit(&dir.join("pack.toml"), "format = 1", "format = 2");
     let diagnostics = pack::load_partial(&dir).unwrap_err();
     assert_eq!(reasons_for(&diagnostics, "pack.toml").len(), 1);
+}
 
+#[test]
+fn a_pack_may_teach_from_its_wiki_alone() {
     let (_tmp, dir) = copy_of_example();
     fs::remove_dir_all(dir.join("problems")).unwrap();
-    let diagnostics = pack::load_partial(&dir).unwrap_err();
-    assert_eq!(reasons_for(&diagnostics, "problems"), ["missing"]);
+    edit(&dir.join("pack.toml"), "problems = [\"two-sum\"]\n", "");
+    let pack = pack::load(&dir).unwrap();
+    assert!(pack.problems.is_empty());
+    assert!(!pack.wiki.is_empty());
+
+    fs::remove_dir_all(dir.join("wiki")).unwrap();
+    let (_, diagnostics) = pack::load_partial(&dir).unwrap();
+    assert_eq!(
+        reasons_for(&diagnostics, "problems"),
+        ["has no problems, and the pack has no wiki pages"]
+    );
+}
+
+#[test]
+fn a_pack_without_a_subject_loads_but_is_not_valid() {
+    let (_tmp, dir) = copy_of_example();
+    edit(&dir.join("pack.toml"), "subject = \"algorithms\"\n", "");
+    let (pack, diagnostics) = pack::load_partial(&dir).unwrap();
+    assert_eq!(pack.manifest.subject(), pack::DEFAULT_SUBJECT);
+    assert!(!pack.problems.is_empty());
+    let reasons = reasons_for(&diagnostics, "pack.toml");
+    assert_eq!(reasons.len(), 1, "{reasons:?}");
+    assert!(reasons[0].starts_with("subject is missing"), "{reasons:?}");
 }
 
 #[test]

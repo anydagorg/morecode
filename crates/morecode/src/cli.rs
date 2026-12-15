@@ -133,11 +133,18 @@ pub enum Command {
     /// Read a set, or make and change your own.
     #[command(subcommand)]
     Set(SetCommand),
+    /// List the subjects the packs teach, such as Algorithms, with what each holds and your
+    /// progress.
+    Subjects,
     /// List the roadmaps, or see one's topics, layer by layer, and your progress on each. A problem
     /// counts under its main topic.
     Roadmap {
         /// The roadmap to see, such as `neetcode`.
         id: Option<String>,
+        /// Only the roadmaps of this subject, as `subjects` names it, such as `algorithms`; with an
+        /// id, refuse a roadmap of another.
+        #[arg(long)]
+        subject: Option<String>,
     },
     /// Star a problem.
     Star { slug: String },
@@ -192,6 +199,10 @@ pub enum Command {
         /// List only the pages with these words in the topic and title, or this part of the slug.
         #[arg(long, conflicts_with = "slug")]
         text: Option<String>,
+        /// Only the pages of this subject, as `subjects` names it, such as `algorithms`; with a
+        /// slug, refuse a page of another.
+        #[arg(long)]
+        subject: Option<String>,
     },
 }
 

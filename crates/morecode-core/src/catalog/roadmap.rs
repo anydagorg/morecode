@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use morecode_judge::pack::{ROADMAPS_DIR, Roadmap, RoadmapFile};
 
-use super::{Catalog, Difficulty, ProblemSummary, SearchQuery, Status};
+use super::{Catalog, Difficulty, ProblemSummary, ReadPack, SearchQuery, Status};
 use crate::store::{Store, StoreError};
 
 /// A roadmap the catalog lists.
@@ -12,6 +12,7 @@ use crate::store::{Store, StoreError};
 pub(super) struct Listed {
     id: String,
     pack: String,
+    subject: String,
     roadmap: Roadmap,
 }
 
@@ -20,16 +21,25 @@ impl Listed {
     pub(super) fn topics(&self) -> Vec<&str> {
         self.roadmap.reading_order()
     }
+
+    pub(super) fn id(&self) -> &str {
+        &self.id
+    }
+
+    /// What its pack teaches.
+    pub(super) fn subject(&self) -> &str {
+        &self.subject
+    }
 }
 
-/// Adds the roadmaps of the pack `pack` to `listed`. An id is unique across packs: one an earlier
-/// pack took is reported and left out.
+/// Adds the roadmaps of `pack` to `listed`. An id is unique across packs: one an earlier pack took
+/// is reported and left out.
 pub(super) fn list(
     listed: &mut Vec<Listed>,
-    pack: &str,
-    files: &[RoadmapFile],
+    pack: &ReadPack,
     report: &mut impl FnMut(PathBuf, String),
 ) {
+    let files: &[RoadmapFile] = &pack.roadmaps;
     for file in files {
         match listed.iter().find(|l| l.id == file.id) {
             Some(owner) => report(
@@ -41,7 +51,8 @@ pub(super) fn list(
             ),
             None => listed.push(Listed {
                 id: file.id.clone(),
-                pack: pack.to_owned(),
+                pack: pack.name.clone(),
+                subject: pack.subject.clone(),
                 roadmap: file.roadmap.clone(),
             }),
         }
@@ -53,6 +64,8 @@ pub(super) fn list(
 pub struct RoadmapSummary {
     pub id: String,
     pub pack: String,
+    /// What its pack teaches.
+    pub subject: String,
     pub title: String,
     pub description: String,
     /// How many topics it has.
@@ -64,6 +77,8 @@ pub struct RoadmapSummary {
 pub struct RoadmapView {
     pub id: String,
     pub pack: String,
+    /// What its pack teaches.
+    pub subject: String,
     pub title: String,
     pub description: String,
     /// By layer, then position.
@@ -95,6 +110,9 @@ pub struct TopicView {
     pub layer: u32,
     /// Its place in the layer, from 0, in the file's order.
     pub position: u32,
+    /// Its place in the order to read the topics, from 0: the file's order, each topic after
+    /// those it builds on (`Roadmap::reading_order`), as the wiki lists them.
+    pub order: u32,
     pub total: usize,
     pub solved: usize,
     /// Submitted and not solved yet.
@@ -108,7 +126,11 @@ pub struct TopicView {
 }
 
 impl TopicView {
-    fn new(name: &str, layer: u32, position: u32, problems: Vec<ProblemSummary>) -> Self {
+    fn new(
+        name: &str,
+        (layer, position, order): (u32, u32, u32),
+        problems: Vec<ProblemSummary>,
+    ) -> Self {
         let mut by_difficulty = ByDifficulty::default();
         for problem in &problems {
             let tally = match problem.difficulty {
@@ -126,6 +148,7 @@ impl TopicView {
             name: name.to_owned(),
             layer,
             position,
+            order,
             total,
             solved,
             attempted: count(Status::Attempted),
@@ -137,13 +160,16 @@ impl TopicView {
 }
 
 impl Catalog {
-    /// The roadmaps of the loaded packs, in the order the packs were loaded.
-    pub fn roadmaps(&self) -> Vec<RoadmapSummary> {
+    /// The roadmaps of the loaded packs, in the order the packs were loaded; only those of the
+    /// subject `subject` if one is given.
+    pub fn roadmaps(&self, subject: Option<&str>) -> Vec<RoadmapSummary> {
         self.roadmaps
             .iter()
+            .filter(|listed| subject.is_none_or(|subject| listed.subject == subject))
             .map(|listed| RoadmapSummary {
                 id: listed.id.clone(),
                 pack: listed.pack.clone(),
+                subject: listed.subject.clone(),
                 title: listed.roadmap.title.clone(),
                 description: listed.roadmap.description.clone(),
                 topics: listed.roadmap.topics.len(),
@@ -162,19 +188,24 @@ impl Catalog {
         let layers = roadmap
             .layers()
             .expect("the loader leaves out a roadmap with a cycle");
+        let reading = roadmap.reading_order();
         let mut topics: Vec<TopicView> = roadmap
             .topics
             .iter()
             .zip(&layers)
             .enumerate()
             .map(|(at, (topic, &layer))| {
-                let position = layers[..at].iter().filter(|&&l| l == layer).count();
+                let position = layers[..at].iter().filter(|&&l| l == layer).count() as u32;
+                let order = reading
+                    .iter()
+                    .position(|name| *name == topic.name)
+                    .expect("the reading order has every topic") as u32;
                 let of_topic = problems
                     .iter()
                     .filter(|p| p.topics.first() == Some(&topic.name))
                     .cloned()
                     .collect();
-                TopicView::new(&topic.name, layer, position as u32, of_topic)
+                TopicView::new(&topic.name, (layer, position, order), of_topic)
             })
             .collect();
         topics.sort_by_key(|t| (t.layer, t.position));
@@ -191,6 +222,7 @@ impl Catalog {
         Ok(Some(RoadmapView {
             id: listed.id.clone(),
             pack: listed.pack.clone(),
+            subject: listed.subject.clone(),
             title: listed.roadmap.title.clone(),
             description: listed.roadmap.description.clone(),
             topics,

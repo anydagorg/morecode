@@ -1,0 +1,7 @@
+{
+  "caption": "A hit: the cache has the value and answers. A miss: it asks the database, then keeps the answer for the next read.",
+  "columns": [
+    {"title": "A hit", "pictures": [{"kind": "graph", "nodes": [{"id": "app", "text": "app", "x": 0, "y": 0}, {"id": "cache", "text": "cache", "x": 2, "y": 0}, {"id": "db", "text": "db", "x": 4, "y": 0}], "edges": [{"from": "app", "to": "cache"}, {"from": "cache", "to": "db"}], "marks": {"app-cache": "done", "cache": "done"}, "labels": {"cache": "has it"}}]},
+    {"title": "A miss", "pictures": [{"kind": "graph", "nodes": [{"id": "app", "text": "app", "x": 0, "y": 0}, {"id": "cache", "text": "cache", "x": 2, "y": 0}, {"id": "db", "text": "db", "x": 4, "y": 0}], "edges": [{"from": "app", "to": "cache"}, {"from": "cache", "to": "db"}], "marks": {"cache": "open", "cache-db": "done", "db": "done"}, "labels": {"cache": "missing"}}]}
+  ]
+}

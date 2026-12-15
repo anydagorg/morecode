@@ -56,9 +56,8 @@ export async function step(name, body) {
   console.log(`  ok (${((performance.now() - started) / 1000).toFixed(1)} s)`);
 }
 
-/** A `morecode serve` of its own, and the address it printed. */
-export async function serve() {
-  const binary = process.env.MORECODE_BIN;
+/** A `morecode serve` of its own, of `binary` (`MORECODE_BIN`), and the address it printed. */
+export async function serve(binary = process.env.MORECODE_BIN) {
   assert(binary, "set MORECODE_E2E_URL, or MORECODE_BIN to start a server");
   const home = mkdtempSync(join(tmpdir(), "morecode-e2e-serve-"));
   const server = spawn(binary, ["serve"], {

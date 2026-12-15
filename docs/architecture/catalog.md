@@ -17,7 +17,7 @@ the [store](core.md#the-store) for the index and the user's progress. It has no 
 
 ### Where packs come from
 
-`PackDirs { bundled, user }` names the directories; `PackDirs::resolve(&data_dir)` fills it for a
+`PackDirs { bundled, dev, user }` names the directories; `PackDirs::resolve(&data_dir)` fills it for a
 real process and tests build their own.
 
 - **Bundled packs** are every directory under one packs directory, found like the bundled runtime:
@@ -25,6 +25,12 @@ real process and tests build their own.
   unset), else `packs/` next to the binary, else, in a debug build only, `packs/` of the checkout.
   A place counts only if it holds `starter/pack.toml`. The AppImage, the .deb and the Docker image
   ship all of the checkout's `packs/`.
+- **Development packs** are every directory under `testdata/dev-packs/` of the checkout
+  (`DEV_PACKS`), in a debug build only, and only when `$MORECODE_PACKS` is not set: a release
+  binary has no checkout, so it never loads them, and the tests that set `$MORECODE_PACKS` see the
+  packs they name alone. They are read in full, like a user's, and are what
+  [the development pack](content.md#the-development-pack) is for: a second subject to work on Learn
+  with.
 - **User packs** are every directory under `<data dir>/packs/` (`packs/local/`, …). The directory
   need not exist.
 
@@ -32,10 +38,10 @@ In both, hidden entries and plain files are ignored.
 
 ### What loads
 
-- Packs load in this order: `starter`, the other bundled packs by directory name, then user packs
-  by directory name.
+- Packs load in this order: `starter`, the other bundled packs by directory name, the development
+  packs, then user packs by directory name.
 - An invalid problem is left out; the rest of its pack loads. A pack with an unusable `pack.toml`
-  or no readable `problems/` is left out whole.
+  is left out whole. A pack without `problems/` teaches from its wiki alone.
 - Of a **bundled** pack's problems, only what the index needs is read and checked:
   `meta.toml`, `problem.md`, `hints.md` and `solution.md` (`pack::load_index`), so that
   [start-up](#start-up) does not grow with the cases. Their code, checker, images and cases are read
@@ -49,6 +55,19 @@ In both, hidden entries and plain files are ignored.
 - Everything left out is in `Catalog::diagnostics()`: the pack's directory, the path inside it and
   the reason; so is every [wiki reference](#the-wiki) to what no pack has. None of it is an error;
   only the store can make `load` or `reload` fail.
+
+### Subjects
+
+Each pack names what it teaches, its [`subject`](content.md#packtoml) (`algorithms` for the bundled
+packs, `system-design` for the development pack). `Catalog::subjects(&store)` lists them in the
+order their first pack loaded (`src/catalog/subjects.rs`), each with its id, a title made from it
+("System design"), its packs, its roadmaps' ids, and its counts: the topics of its roadmaps, its
+wiki pages, its problems and how many of those are solved. A pack made before the key, without
+it, is `algorithms`, with a diagnostic. A subject is the packs that name it, nothing more:
+nothing is kept of it in the store but a page's `subject` in the wiki's index.
+
+`Catalog::wiki` and `Catalog::roadmaps` take a subject, and list that subject's pages and roadmaps
+alone; `has_subject` says whether one is taught, so a route can refuse one that is not.
 
 ### Reload and the index
 
@@ -93,7 +112,8 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
   a `wiki:<slug>` link to no page (in a page, or in a problem's `problem.md`, `hints.md` or
   `solution.md`) stays in the Markdown as written. Both are diagnostics, and nothing else: the page
   and the problem are listed all the same.
-- **`Catalog::wiki(&store, text)`** is the index: each page's slug, pack, title, topics and, on an
+- **`Catalog::wiki(&store, text, subject)`** is the index: each page's slug, pack, its pack's
+  [subject](#subjects), title, topics and, on an
   [overview](content.md#wiki-pages), its topic in one line. `text` filters by the same rules as the
   problem search's `text` ([below](#search)), over the page's topic and title together, so a topic's
   name finds all its pages; a property test holds the two to the same answers.
@@ -130,12 +150,13 @@ are kept in memory; the index holds nothing of them. An id is unique across pack
 first pack to have it wins, and the other is a diagnostic. So is a roadmap that is broken (a cycle,
 an unknown prerequisite, a repeated name, …), which is left out while the rest of its pack loads.
 
-`Catalog::roadmaps()` lists them in the order the packs loaded: id, pack, title, description and
-the number of topics. `Catalog::roadmap(&store, id)` lays one out, so that every door draws and
+`Catalog::roadmaps(subject)` lists them in the order the packs loaded, all of them or a
+[subject's](#subjects): id, pack, subject, title, description and the number of topics. `Catalog::roadmap(&store, id)` lays one out, so that every door draws and
 prints the same shape:
 
 - Each topic has a `layer`, the length of the longest path to it from a topic with no
-  prerequisites, and a `position` in that layer, from 0, in the file's order. Topics come by layer,
+  prerequisites, a `position` in that layer, from 0, in the file's order, and an `order`, its place
+  in the order to read the topics (`Roadmap::reading_order`), from 0, which Learn's list follows. Topics come by layer,
   then position; `edges` are (prerequisite, topic) pairs.
 - A topic's problems are every loaded problem, of any pack, whose [main topic](content.md#topics) (the
   first of its `topics`) it is, named exactly, in `Sort::Pack` order, with the user's status on each.

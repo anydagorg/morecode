@@ -329,7 +329,7 @@ fn an_agent_reads_the_roadmap() {
     let pack = home.path().join("packs/learn");
     std::fs::create_dir_all(pack.join("problems")).unwrap();
     std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
-    let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+    let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\nsubject = \"algorithms\"\n";
     std::fs::write(pack.join("pack.toml"), manifest).unwrap();
     let shipped = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -885,6 +885,76 @@ fn code_is_linted_and_formatted() {
         mcp.refused("format_code", json!({"code": "def f(:"}))["code"],
         "syntax_error"
     );
+    mcp.close();
+}
+
+#[test]
+fn an_agent_lists_the_subjects_and_filters_by_one() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    copy_dir(
+        &root.join("crates/morecode-judge/tests/fixtures/example"),
+        &home.path().join("packs/example"),
+    );
+    copy_dir(
+        &root.join("testdata/dev-packs/system-design"),
+        &home.path().join("packs/system-design"),
+    );
+    let (mut mcp, _) = Mcp::start(&home);
+
+    // As `morecode subjects --json` gives them (tests/cli.rs).
+    assert_eq!(
+        mcp.ok("list_subjects", json!({})),
+        json!([
+            {
+                "id": "algorithms", "title": "Algorithms", "packs": ["starter", "example"],
+                "roadmaps": [], "topics": 0, "pages": 2, "problems": 20, "solved": 0,
+            },
+            {
+                "id": "system-design", "title": "System design", "packs": ["system-design"],
+                "roadmaps": ["foundations"], "topics": 2, "pages": 2, "problems": 0, "solved": 0,
+            },
+        ])
+    );
+    let lessons = mcp.ok("list_wiki_pages", json!({"subject": "system-design"}));
+    assert_eq!(slugs(&lessons), ["requirements", "caching"]);
+    let found = mcp.ok(
+        "list_wiki_pages",
+        json!({"subject": "algorithms", "text": "hash"}),
+    );
+    assert_eq!(slugs(&found), ["hash-map-lookup"]);
+    let page = mcp.ok(
+        "get_wiki_page",
+        json!({"slug": "caching", "subject": "system-design"}),
+    );
+    assert!(page["markdown"].as_str().unwrap().contains("(a drawing)"));
+    let refused = mcp.refused(
+        "get_wiki_page",
+        json!({"slug": "caching", "subject": "algorithms"}),
+    );
+    assert_eq!(refused["code"], "not_in_subject");
+
+    let roadmaps = mcp.ok("list_roadmaps", json!({"subject": "system-design"}));
+    assert_eq!(roadmaps[0]["id"], "foundations");
+    assert_eq!(
+        mcp.ok("list_roadmaps", json!({"subject": "algorithms"})),
+        json!([])
+    );
+    let roadmap = mcp.ok(
+        "get_roadmap",
+        json!({"id": "foundations", "subject": "system-design"}),
+    );
+    assert_eq!(roadmap["topics"][1]["name"], "Caching");
+    let refused = mcp.refused(
+        "get_roadmap",
+        json!({"id": "foundations", "subject": "algorithms"}),
+    );
+    assert_eq!(refused["code"], "not_in_subject");
+    let refused = mcp.refused("list_wiki_pages", json!({"subject": "nowhere"}));
+    assert_eq!(refused["code"], "unknown_subject");
     mcp.close();
 }
 
