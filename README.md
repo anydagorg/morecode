@@ -180,6 +180,8 @@ $ morecode solve-times longest-substring
 ```
 
 `morecode --help` lists the rest, and `--json` on any command gives the answer to a script.
+`morecode backup` saves all your progress to one file, and `morecode restore <file>` puts it back,
+on this machine or another; your data lives in `~/.local/share/morecode`.
 
 `morecode mcp` is an [MCP](https://modelcontextprotocol.io) server, so an agent can be your coach: it
 can pick your next problem, run your code and look at your history. It gets the hints and the solution
@@ -312,6 +314,8 @@ other shell.
 | Start it again | `docker start morecode`, then `docker logs morecode` for the new address |
 | Update it, keeping your data | `docker pull ghcr.io/anydagorg/morecode:latest`, then `docker rm -f morecode`, then the `docker run` line of step 2 again |
 | Use the CLI | `docker exec morecode morecode problems`, and any other `morecode` command |
+| Back up your data to `morecode-backup.db` here | `docker exec morecode morecode backup /data/backup.db --force`, then `docker cp morecode:/data/backup.db morecode-backup.db` |
+| Restore it | `docker cp morecode-backup.db morecode:/data/backup.db`, then `docker exec -u root morecode chown morecode: /data/backup.db`, then `docker exec morecode morecode restore /data/backup.db --yes` |
 | Remove it | `docker rm -f morecode`, then `docker volume rm morecode`, which **deletes your data** |
 
 The image does not update itself. `docker exec morecode morecode doctor` says how submitted code is

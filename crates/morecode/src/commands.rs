@@ -9,6 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use morecode::cli::{Case, Command, Config, Draft, Filters, Listing, Pack, Review, SetCommand};
 use morecode::client::{self, Client, Judged, Judging, path};
+use morecode::files;
 use morecode::topics;
 use serde_json::{Map, Value, json};
 
@@ -191,6 +192,11 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&star, |_| format!("unstarred {slug}"));
         }
         Command::Config(command) => config(&session, command)?,
+        Command::Backup { file, force } => backup(&session, file.as_deref(), force)?,
+        Command::Restore { file, .. } => {
+            let restored = client.restore(prepared.backup())?;
+            session.show(&restored, |it| render::restored(&file, it));
+        }
         Command::Machine => {
             let machine = client.get(&path(&["machine"]), &[])?;
             session.show(&machine, render::machine);
@@ -242,11 +248,12 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// What a command reads from this side: its code file, or the JSON of a case.
+/// What a command reads from this side: its code file, the JSON of a case, or a backup.
 #[derive(Default)]
 struct Prepared {
     code: Option<String>,
     case: Option<Value>,
+    backup: Option<Vec<u8>>,
 }
 
 impl Prepared {
@@ -274,6 +281,22 @@ impl Prepared {
                 }
                 prepared.case = Some(case.into());
             }
+            Command::Backup {
+                file: Some(file),
+                force: false,
+            } if file != Path::new("-") && file.exists() => {
+                return Err(Failure::Local(format!(
+                    "{} is there already; add --force to replace it",
+                    file.display()
+                )));
+            }
+            Command::Restore { file, yes } => {
+                let stdin = file == Path::new("-");
+                if !yes {
+                    confirm_restore(stdin)?;
+                }
+                prepared.backup = Some(bytes(file)?);
+            }
             _ => {}
         }
         Ok(prepared)
@@ -282,6 +305,81 @@ impl Prepared {
     fn code(self) -> String {
         self.code.expect("read for every command that takes code")
     }
+
+    fn backup(self) -> Vec<u8> {
+        self.backup.expect("read for restore")
+    }
+}
+
+/// The bytes of a file, or of stdin for `-`.
+fn bytes(file: &Path) -> Result<Vec<u8>, Failure> {
+    let read = if file == Path::new("-") {
+        let mut bytes = Vec::new();
+        io::stdin().read_to_end(&mut bytes).map(|_| bytes)
+    } else {
+        std::fs::read(file)
+    };
+    read.map_err(|error| Failure::Local(format!("cannot read {}: {error}", file.display())))
+}
+
+/// Asks on the terminal whether to replace all the data. Without one to ask on, or when stdin is
+/// the backup, the answer is no.
+fn confirm_restore(stdin_is_backup: bool) -> Result<(), Failure> {
+    let refused = |why: &str| {
+        Failure::Local(format!(
+            "a restore replaces all your data, and {why}; add --yes to go on"
+        ))
+    };
+    if stdin_is_backup {
+        return Err(refused(
+            "the backup comes on standard input, so there is no asking",
+        ));
+    }
+    if !io::stdin().is_terminal() {
+        return Err(refused("standard input is not a terminal to ask on"));
+    }
+    let _ = write!(
+        io::stderr(),
+        "This replaces all your progress, history, drafts, stars, cases, sets, review dates and \
+         settings with the backup's. Your data as it is now is copied first. Go on? [y/N] "
+    );
+    let mut answer = String::new();
+    io::stdin()
+        .read_line(&mut answer)
+        .map_err(|error| Failure::Local(format!("cannot read the answer: {error}")))?;
+    match answer.trim().to_lowercase().as_str() {
+        "y" | "yes" => Ok(()),
+        _ => Err(Failure::Local("nothing was restored".to_owned())),
+    }
+}
+
+/// Writes a backup to `file` (stdout for `-`), or to the name the server gives it here.
+fn backup(session: &Session, file: Option<&Path>, force: bool) -> Result<(), Failure> {
+    let backup = session.client.backup()?;
+    if file == Some(Path::new("-")) {
+        let mut stdout = io::stdout().lock();
+        return stdout
+            .write_all(&backup.bytes)
+            .and_then(|()| stdout.flush())
+            .map_err(|error| Failure::Local(format!("cannot write the backup: {error}")));
+    }
+    let file = file.map_or_else(|| Path::new(&backup.name).to_owned(), Path::to_owned);
+    files::write_new(&file, &backup.bytes, force).map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => Failure::Local(format!(
+            "{} is there already; add --force to replace it",
+            file.display()
+        )),
+        _ => Failure::Local(format!("cannot write {}: {error}", file.display())),
+    })?;
+    let written = json!({"path": file.display().to_string(), "bytes": backup.bytes.len()});
+    session.show(&written, |_| {
+        format!(
+            "backed up your data to {} ({})",
+            file.display(),
+            render::megabytes(backup.bytes.len() as u64)
+        )
+    });
+    Ok(())
 }
 
 /// The query of `filters`, whose topics the server calls `topics`.

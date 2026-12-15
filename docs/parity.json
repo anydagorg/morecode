@@ -204,6 +204,14 @@
       "mcp": ["get_settings", "update_settings"]
     },
     {
+      "id": "backup",
+      "what": "Back up all your data to a file, and replace it with a backup",
+      "status": "done",
+      "rest": ["GET /api/backup", "POST /api/restore"],
+      "cli": ["backup", "restore"],
+      "mcp": ["create_backup", "restore_backup"]
+    },
+    {
       "id": "machine",
       "what": "See the machine's resources, limits and sandbox layers",
       "status": "done",

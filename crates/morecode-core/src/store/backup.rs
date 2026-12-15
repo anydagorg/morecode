@@ -6,6 +6,9 @@
 //! - Before a migration: `backups/morecode-before-vN-YYYY-MM-DD-HHMMSS.db` (UTC), where `N` is
 //!   the version being left; `-2`, `-3`… is added if that name is taken. Always a fresh copy,
 //!   never deleted automatically.
+//! - Before a restore: `backups/morecode-before-restore-YYYY-MM-DD-HHMMSS.db`, the same way (see
+//!   [`super::restore`]).
+//! - On demand: [`Store::backup_bytes`], the same copy given as bytes, for a backup the user keeps.
 //!
 //! A copy is written to a `.partial` file of its own (named by process id and a counter, so
 //! simultaneous backups never share one), stripped of the index tables (the packs rebuild them),
@@ -172,10 +175,21 @@ pub(crate) fn before_migration(
     version: i64,
     now_ms: i64,
 ) -> Result<PathBuf> {
+    fresh_copy(conn, dir, &format!("before-v{version}"), now_ms)
+}
+
+/// Copy the database to `backups/morecode-<what>-YYYY-MM-DD-HHMMSS.db` (UTC, at `now_ms`), with
+/// `-2`, `-3`… added if that name is taken. Always a fresh copy, never deleted automatically.
+pub(super) fn fresh_copy(
+    conn: &Connection,
+    dir: &DataDir,
+    what: &str,
+    now_ms: i64,
+) -> Result<PathBuf> {
     let date = Date::from_unix_ms(now_ms);
     let seconds = now_ms.div_euclid(1000).rem_euclid(86_400);
     let stem = format!(
-        "{PREFIX}before-v{version}-{date}-{:02}{:02}{:02}",
+        "{PREFIX}{what}-{date}-{:02}{:02}{:02}",
         seconds / 3600,
         seconds / 60 % 60,
         seconds % 60
@@ -195,14 +209,45 @@ pub(crate) fn before_migration(
     })
 }
 
-/// Write a checked, synced copy of the user data to a new `.partial` file in `backups/`.
-fn write_partial(conn: &Connection, dir: &DataDir) -> Result<PathBuf> {
+/// A new, empty-named partial file in `backups/` for this process to write, which
+/// [`Store::remove_stale_partials`] deletes if a crash leaves it behind.
+pub(super) fn new_partial_path(dir: &DataDir) -> Result<PathBuf> {
     let backups = dir.backups_dir();
     paths::create_private_dir(&backups)?;
     let number = PARTIALS.fetch_add(1, Ordering::Relaxed);
     let partial = backups.join(partial_name(std::process::id(), number));
     // Left by a process that crashed and had the same id.
-    remove_if_present(&partial)?;
+    remove_partial(&partial)?;
+    Ok(partial)
+}
+
+/// Delete a partial file and the journal files SQLite may have left beside it.
+pub(super) fn remove_partial(partial: &Path) -> Result<()> {
+    remove_if_present(partial)?;
+    for side in ["-journal", "-wal", "-shm"] {
+        let mut name = partial.as_os_str().to_owned();
+        name.push(side);
+        remove_if_present(Path::new(&name))?;
+    }
+    Ok(())
+}
+
+impl Store {
+    /// A backup of the user data now, as the bytes of a database file: the same kind of copy as
+    /// the daily one (no index tables, vacuumed, checked). The server goes on working meanwhile.
+    pub fn backup_bytes(&self) -> Result<Vec<u8>> {
+        let partial = write_partial(&self.conn, &self.dir)?;
+        let read = fs::read(&partial).map_err(|e| StoreError::io("read", &partial, e));
+        let removed = remove_partial(&partial);
+        let bytes = read?;
+        removed?;
+        Ok(bytes)
+    }
+}
+
+/// Write a checked, synced copy of the user data to a new `.partial` file in `backups/`.
+fn write_partial(conn: &Connection, dir: &DataDir) -> Result<PathBuf> {
+    let partial = new_partial_path(dir)?;
     let result = copy_user_data(conn, &partial).and_then(|()| {
         File::open(&partial)
             .and_then(|file| file.sync_all())
@@ -211,7 +256,7 @@ fn write_partial(conn: &Connection, dir: &DataDir) -> Result<PathBuf> {
     match result {
         Ok(()) => Ok(partial),
         Err(e) => {
-            let _ = fs::remove_file(&partial);
+            let _ = remove_partial(&partial);
             Err(e)
         }
     }

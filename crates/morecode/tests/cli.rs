@@ -1319,3 +1319,88 @@ fn pick_names_an_unsolved_problem_that_passes_the_filters() {
         &["is solved, or none passes"],
     );
 }
+
+#[test]
+fn a_backup_is_written_and_restored_from_a_file_and_through_pipes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    home.ok(&["star", "two-sum"]);
+    let starred = || home.ok(&["problems", "--starred"]);
+    let at_backup = starred();
+
+    // The server's name for it, in the working directory.
+    let output = home
+        .command(&["backup"])
+        .current_dir(home.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let said = stdout(&output);
+    let name = said
+        .strip_prefix("backed up your data to ")
+        .and_then(|rest| rest.split(' ').next())
+        .unwrap_or_else(|| panic!("{said}"));
+    assert!(
+        name.starts_with("morecode-backup-") && name.ends_with(".db"),
+        "{said}"
+    );
+    let file = home.path().join(name);
+    assert!(
+        std::fs::read(&file)
+            .unwrap()
+            .starts_with(b"SQLite format 3\0")
+    );
+
+    // Never over a file, unless asked.
+    let named = file.to_str().unwrap();
+    contains(
+        &home.refused(&["backup", named]),
+        &["is there already; add --force"],
+    );
+    let written = home.json(&["backup", named, "--force"]);
+    assert_eq!(written["path"], named);
+    assert!(written["bytes"].as_u64().unwrap() > 0);
+
+    // To stdout, as `docker exec` would.
+    let piped = home.command(&["backup", "-"]).output().unwrap();
+    assert!(piped.status.success());
+    assert!(piped.stdout.starts_with(b"SQLite format 3\0"));
+
+    home.ok(&["unstar", "two-sum"]);
+    home.ok(&["star", "3sum"]);
+    assert_ne!(starred(), at_backup);
+
+    // Not on a terminal, a restore needs --yes; then nothing changed.
+    contains(&home.refused(&["restore", named]), &["add --yes"]);
+    let restored = home.ok(&["restore", named, "--yes"]);
+    contains(
+        &restored,
+        &[
+            &format!("restored your data from {named}: "),
+            "Your data as it was before is in ",
+            "/backups/morecode-before-restore-",
+        ],
+    );
+    assert_eq!(starred(), at_backup);
+
+    // From stdin.
+    home.ok(&["unstar", "two-sum"]);
+    contains(&home.refused(&["restore", "-"]), &["add --yes"]);
+    let from_stdin = home
+        .command(&["restore", "-", "--yes", "--json"])
+        .write_stdin(piped.stdout)
+        .output()
+        .unwrap();
+    assert!(from_stdin.status.success(), "{from_stdin:?}");
+    let answer: Value = serde_json::from_slice(&from_stdin.stdout).unwrap();
+    assert_eq!(answer["from_version"], answer["schema_version"]);
+    assert_eq!(starred(), at_backup);
+
+    let junk = home.file("junk.db", "not a backup");
+    let refused: Value =
+        serde_json::from_str(&home.refused(&["restore", &junk, "--yes", "--json"])).unwrap();
+    assert_eq!(refused["code"], "not_a_backup");
+    assert_eq!(starred(), at_backup);
+}

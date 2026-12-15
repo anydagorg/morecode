@@ -61,9 +61,9 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 403 | `cross_origin` |
 | 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `not_in_set`, `nothing_to_pick`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
-| 409 | `slug_taken`, `run_finished` |
-| 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse) |
+| 409 | `slug_taken`, `run_finished`, `runs_active` (a restore while a run is queued or running) |
+| 413, 415 | `too_large` (bodies over 2 MiB; a backup over 512 MiB), `not_json` |
+| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse), `not_a_backup`, `backup_too_new` |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -119,6 +119,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `PATCH /api/settings`: only the fields given; nothing is written if any is refused. `blind`
   (`true` or `false`) is whether to [hide topics until a problem is solved](catalog.md#hidden-topics).
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
+- `GET /api/backup`: all the user data as one SQLite file (`application/vnd.sqlite3`), named
+  `morecode-backup-<local date>.db` by its `Content-Disposition`. `POST /api/restore` takes such a
+  file as its body, raw, up to 512 MiB, and replaces all the user data with it
+  ([how](core.md#backing-up-and-restoring)); it answers `from_version`, `schema_version`, `rows` by
+  table and `before_restore`, the path of the copy taken before on the server's machine. A refusal
+  changes nothing.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
 - `GET /api/machine`: what the machine has, `workers` and `memory_budget_mb`

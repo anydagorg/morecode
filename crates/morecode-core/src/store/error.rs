@@ -54,6 +54,17 @@ pub enum StoreError {
     #[error("the backup {} failed its integrity check: {detail}", .path.display())]
     BadBackup { path: PathBuf, detail: String },
 
+    /// A file given to restore is not a MoreCode backup. Nothing was changed.
+    #[error("this is not a MoreCode backup: {detail}; nothing was changed")]
+    NotABackup { detail: String },
+
+    /// A file given to restore was written by a newer MoreCode. Nothing was changed.
+    #[error(
+        "this backup is at schema version {found}, newer than version {supported} that this \
+         MoreCode knows; update MoreCode to restore it. Nothing was changed"
+    )]
+    BackupTooNew { found: i64, supported: i64 },
+
     /// A value the caller passed cannot be stored as given.
     #[error("invalid {field}: {reason}")]
     Invalid {

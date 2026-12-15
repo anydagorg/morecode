@@ -3,6 +3,7 @@
 //! listed route is a served one.
 
 mod cases;
+mod data;
 mod history;
 mod machine;
 mod meta;
@@ -78,6 +79,8 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(roadmaps::get_one))
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
+        .routes(routes!(data::back_up))
+        .routes(routes!(data::restore))
         .routes(routes!(meta::health))
         .routes(routes!(meta::openapi))
 }
