@@ -112,7 +112,7 @@ export function AgentsSection({ agents }: { agents: Agents }) {
       </h2>
       <p className="mc-agents-lead">
         An AI agent can use MoreCode through its MCP server, <code>morecode mcp</code>: copy its
-        setup and run it in a terminal. What the agent solves shows here.
+        setup and run it in a terminal. What it solves shows in the app.
       </p>
 
       {agents.link && (
