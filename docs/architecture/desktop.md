@@ -453,8 +453,16 @@ holds none of them. They come from Docker's default set, so:
 container on a network that reaches nothing you mind, if that matters.
 
 `docker/smoke.sh <image>` starts an image on an empty volume and checks all of this, a Two Sum
-submission and a restart included; `docker/test-sandbox.sh <image>` runs the judge's tests and its
-hostile corpus inside it. Both also take `CONTAINER_ENGINE=podman`.
+submission included, and that the history outlives a restart and a new container on the same volume
+(the README's update); `docker/test-sandbox.sh <image>` runs the judge's tests and its hostile corpus
+inside it. Both also take `CONTAINER_ENGINE=podman`. CI runs both on amd64 and on a native arm64
+runner, the image a Mac's Docker Desktop runs; under QEMU's user-mode emulation of arm64 a run fails
+with `Function not implemented`, so emulation is no test of it.
+
+The README's Docker steps for macOS and Windows were followed on Windows 11 Enterprise, build 26300
+(an evaluation copy in a KVM virtual machine) with Docker Desktop 4.103.0, its WSL 2 back end and
+its defaults: Docker Desktop asks for `wsl --install` on a new Windows, and its sign-in can be
+skipped. They are not yet tried on a Mac (#346).
 
 ## The `package` workflow
 
