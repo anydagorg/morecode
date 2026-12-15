@@ -486,7 +486,13 @@ impl Sandbox {
             let space = job.limits.memory.saturating_mul(2);
             setup.rlimit(Resource::As, space, space);
         }
-        setup.new_session();
+        if init.is_some() {
+            // Bubblewrap without the cgroup: the guard outlives the server just long enough to
+            // end the run (#321).
+            setup.guard();
+        } else {
+            setup.new_session();
+        }
         if let Some(uid) = user {
             let tasks = u64::from(job.limits.tasks);
             setup.rlimit(Resource::Nproc, tasks, tasks);
@@ -963,7 +969,8 @@ fn reap(child: &mut Child, wait: Duration) -> io::Result<()> {
 
 /// Waits for a payload started without the keeper, killing it at its wall-clock limit. The CPU
 /// limit is the rlimit's; `wait4` gives the CPU time that tells it from another `SIGKILL`. `init` is
-/// bubblewrap's child, if the payload runs under bubblewrap.
+/// bubblewrap's child, if the payload runs under bubblewrap; `child` is then bubblewrap's guard,
+/// whose process group bubblewrap is in, and which exits as bubblewrap does.
 fn watch_direct(
     child: &Child,
     limits: &Limits,
