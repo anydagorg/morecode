@@ -39,11 +39,24 @@ const TEXT = [100, 90, 150];
 const article = (page) => page.locator(".mc-wiki-page h1").waitFor();
 const settingsButton = (page) => page.getByRole("button", { name: "Settings", exact: true });
 
-/** Opens the settings dialog. Its Updates section is the desktop app's, and the lowest in it. */
-async function settings(page) {
+/** Opens the settings dialog through the top bar's quick panel ("All settings"). */
+async function openSettings(page) {
   await settingsButton(page).click();
-  await page.getByRole("heading", { name: "Updates" }).waitFor();
+  await page.getByRole("button", { name: "All settings" }).click();
+  await page.getByRole("heading", { level: 2, name: "Theme" }).waitFor();
 }
+
+/** The dialog at a section of its menu, shown by the heading it has. */
+const settingsAt =
+  (section, heading = section) =>
+  async (page) => {
+    await openSettings(page);
+    await page
+      .getByRole("navigation", { name: "Settings sections" })
+      .getByRole("button", { name: new RegExp(`^${section}`) })
+      .click();
+    await page.getByRole("heading", { level: 2, name: heading }).waitFor();
+  };
 const SCREENS = [
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
   ["Learn", "/learn", (page) => page.locator(".mc-learn-table tbody tr").first().waitFor()],
@@ -75,8 +88,11 @@ const SCREENS = [
       await page.getByRole("button", { name: "Test cases" }).click();
     },
   ],
-  ["the settings over the problems", "/problems", settings],
-  ["the settings over a problem", "/problems/3sum", settings],
+  ["the settings over the problems", "/problems", settingsAt("Appearance", "Theme")],
+  ["the settings' Agents over a problem", "/problems/3sum", settingsAt("Agents")],
+  // The desktop app's: the browser gets it from the bridge below.
+  ["the settings' Updates over the problems", "/problems", settingsAt("Updates")],
+  ["the settings' machine over a problem", "/problems/3sum", settingsAt("This machine")],
 ];
 
 /** Learn with two subjects, as a debug build has them: the cards, a subject of lessons, a lesson. */
@@ -137,8 +153,10 @@ function faults() {
     if (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1) {
       found.push(`the dialog is out of the window: ${left}, ${top}, ${right}, ${bottom}`);
     }
-    const body = dialog.querySelector(".mc-settings");
+    const body = dialog.querySelector(".mc-settings-pane");
     expect("the width of what the dialog scrolls", body.scrollWidth, body.clientWidth);
+    const menu = dialog.querySelector(".mc-settings-menu");
+    expect("the width of the dialog's menu", menu.scrollWidth, menu.clientWidth);
     const close = dialog.querySelector(".mc-settings-close").getBoundingClientRect();
     if (close.top < 0 || close.bottom > innerHeight) found.push("its close button is out of sight");
     // At 760 px and below it is the window.
@@ -275,8 +293,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     const left = await place(page);
     assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
 
-    await settingsButton(page).click();
-    await page.getByRole("heading", { name: "This machine" }).waitFor();
+    await openSettings(page);
     // Behind it nothing can be pressed, and the keys do not leave it.
     const { x, y } = await page.locator(".mc-ws-submit").boundingBox();
     const hit = await page.evaluate(

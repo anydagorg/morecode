@@ -1,4 +1,3 @@
-import { ALargeSmall } from "lucide-react";
 import { flushSync } from "react-dom";
 import { useTextSize } from "../../shell/TextSize";
 import { ZoomControl } from "../../shell/ZoomControl";
@@ -9,7 +8,7 @@ import "./TextSize.css";
 function inPlace(element: Element, change: () => void): void {
   const before = element.getBoundingClientRect().top;
   flushSync(change);
-  const scroller = element.closest(".mc-settings");
+  const scroller = element.closest(".mc-settings-pane");
   if (scroller) scroller.scrollTop += element.getBoundingClientRect().top - before;
 }
 
@@ -20,7 +19,6 @@ export function TextSize() {
   return (
     <section className="mc-settings-section" aria-labelledby="settings-text">
       <h2 id="settings-text" tabIndex={-1}>
-        <ALargeSmall className="lucide" aria-hidden="true" />
         Text size
       </h2>
       <div className="mc-settings-form">
@@ -40,10 +38,7 @@ export function TextSize() {
               </button>
             ))}
           </span>
-          <p className="mc-settings-hint">
-            Menus, problems, the wiki and results. <kbd>Ctrl</kbd> <kbd>+</kbd> and <kbd>Ctrl</kbd>{" "}
-            <kbd>−</kbd> change it too, with the pointer anywhere but over the code editor.
-          </p>
+          <p className="mc-settings-hint">Menus, problems, the wiki and results.</p>
         </fieldset>
 
         <div className="mc-settings-field">
@@ -58,10 +53,7 @@ export function TextSize() {
             onChange={(event) => set("code", Number(event.currentTarget.value))}
           />
           <ZoomControl />
-          <p className="mc-settings-hint">
-            The code editor alone. With the pointer over it, <kbd>Ctrl</kbd> <kbd>+</kbd> and{" "}
-            <kbd>Ctrl</kbd> <kbd>−</kbd> change it too.
-          </p>
+          <p className="mc-settings-hint">The code editor alone.</p>
         </div>
 
         <div className="mc-settings-preview">
@@ -76,6 +68,10 @@ export function TextSize() {
         </div>
 
         <div className="mc-settings-actions">
+          <p className="mc-settings-hint">
+            <kbd>Ctrl</kbd> <kbd>+</kbd> and <kbd>Ctrl</kbd> <kbd>−</kbd> change the one under the
+            pointer: the code over the editor, the app's text anywhere else.
+          </p>
           <button
             type="button"
             className="mc-button"

@@ -1,37 +1,11 @@
-import { Target } from "lucide-react";
-import { useRef, useState } from "react";
-import { useApi } from "../../api/context";
-import { saveBlind } from "../../blind";
+import { useBlindSwitch } from "./hooks";
 
-/** Whether topics are hidden: changes at once, and back if the server did not save it. */
+/** The Practice section: whether topics are hidden until a problem is solved. */
 export function Practice({ blind }: { blind: boolean }) {
-  const api = useApi();
-  const [on, setOn] = useState(blind);
-  const [error, setError] = useState<string | null>(null);
-  /** What the server last said it has. */
-  const saved = useRef(blind);
-  /** Counts the changes: only the last one's refusal moves the switch back. */
-  const latest = useRef(0);
-
-  const change = async (next: boolean) => {
-    latest.current += 1;
-    const mine = latest.current;
-    setOn(next);
-    setError(null);
-    try {
-      await saveBlind(api, next);
-      saved.current = next;
-    } catch (failure) {
-      if (mine !== latest.current) return;
-      setOn(saved.current);
-      setError(failure instanceof Error ? failure.message : String(failure));
-    }
-  };
-
+  const { on, change, error } = useBlindSwitch(blind);
   return (
     <section className="mc-settings-section" aria-labelledby="settings-practice">
       <h2 id="settings-practice" tabIndex={-1}>
-        <Target className="lucide" aria-hidden="true" />
         Practice
       </h2>
       <label className="mc-settings-toggle">

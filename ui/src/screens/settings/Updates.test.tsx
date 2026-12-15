@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../App";
@@ -70,7 +70,7 @@ function openSettings() {
   const router = createMemoryRouter(routes, { initialEntries: ["/settings"] });
   const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
   render(<App api={api} router={router} />);
-  return screen.findByRole("heading", { level: 2, name: "This machine" });
+  return screen.findByRole("navigation", { name: "Settings sections" });
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -277,14 +277,16 @@ test("leaving the screen stops listening to the shell", async () => {
 
 test("the Settings screen shows the section when there is a bridge", async () => {
   vi.stubGlobal("morecodeDesktop", fakeBridge().bridge);
-  await openSettings();
+  const menu = await openSettings();
+  fireEvent.click(within(menu).getByRole("button", { name: /^Updates/ }));
   expect(await screen.findByRole("checkbox", { name: "Check for updates" })).toBeTruthy();
   expect(screen.getByRole("heading", { level: 2, name: "Updates" })).toBeTruthy();
 });
 
 test("with no bridge the Settings screen renders as before, with no Updates section", async () => {
-  await openSettings();
+  const menu = await openSettings();
+  expect(within(menu).queryByRole("button", { name: /^Updates/ })).toBeNull();
   expect(screen.queryByRole("heading", { level: 2, name: "Updates" })).toBeNull();
   expect(screen.queryByRole("checkbox", { name: "Check for updates" })).toBeNull();
-  expect(screen.getByRole("heading", { level: 2, name: "This machine" })).toBeTruthy();
+  expect(screen.getByRole("heading", { level: 2, name: "Theme" })).toBeTruthy();
 });

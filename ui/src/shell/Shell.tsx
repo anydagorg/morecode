@@ -1,5 +1,5 @@
 import { BookOpen, ChartColumn, List, SlidersHorizontal } from "lucide-react";
-import { Suspense, useEffect } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -9,6 +9,7 @@ import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { Mark } from "./Mark";
+import { QuickSettings } from "./QuickSettings";
 import { SandboxNoticeProvider } from "./SandboxNotice";
 import { SettingsProvider, useRememberPlace, useSettings } from "./SettingsDialog";
 import { SolveTimerProvider } from "./SolveTimer";
@@ -60,6 +61,9 @@ function useProblemsTab() {
 function TopBar() {
   const settings = useSettings();
   const problems = useProblemsTab();
+  const button = useRef<HTMLButtonElement>(null);
+  const [quick, setQuick] = useState(false);
+  const closeQuick = useCallback(() => setQuick(false), []);
   return (
     <header className="mc-topbar">
       <span className="mc-brand">
@@ -82,16 +86,29 @@ function TopBar() {
       </nav>
       <div className="mc-topbar-end">
         <button
+          ref={button}
           type="button"
           className="mc-topbar-settings"
           data-settings-button
           aria-haspopup="dialog"
+          aria-expanded={quick}
+          aria-controls={quick ? "mc-quick-settings" : undefined}
           title="Settings"
-          onClick={(event) => settings.open(undefined, event.currentTarget)}
+          onClick={() => setQuick((open) => !open)}
         >
           <SlidersHorizontal aria-hidden="true" />
           <span className="mc-topbar-settings-text">Settings</span>
         </button>
+        {quick && button.current && (
+          <QuickSettings
+            anchor={button.current}
+            onClose={closeQuick}
+            onAll={() => {
+              setQuick(false);
+              settings.open(undefined, button.current ?? undefined);
+            }}
+          />
+        )}
         <UpdateButton />
       </div>
     </header>

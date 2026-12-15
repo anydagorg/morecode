@@ -1,4 +1,4 @@
-import { Bot, Check, Copy, Link2 } from "lucide-react";
+import { Check, Copy, Link2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Schemas } from "../../api/client";
 import { whenSaid } from "../progress/RecentSubmissions";
@@ -107,7 +107,6 @@ export function AgentsSection({ agents }: { agents: Agents }) {
   return (
     <section className="mc-settings-section" aria-labelledby="settings-agents">
       <h2 id="settings-agents" tabIndex={-1}>
-        <Bot className="lucide" aria-hidden="true" />
         Agents
       </h2>
       <p className="mc-agents-lead">

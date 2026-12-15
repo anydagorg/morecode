@@ -1,9 +1,11 @@
 /* The settings dialog. Colours come from the theme only (scripts/check-colours.mjs). */
 
 .mc-settings-dialog {
-  width: min(760px, 100% - 2 * var(--mc-ui-space-5));
+  width: min(960px, 100% - 2 * var(--mc-ui-space-5));
   max-width: none;
-  max-height: calc(100% - 2 * var(--mc-ui-space-5));
+  /* One height for every section, so the menu does not move when another is picked. */
+  height: min(760px, 100% - 2 * var(--mc-ui-space-5));
+  max-height: none;
   padding: 0;
   overflow: hidden;
   border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
@@ -65,18 +67,74 @@
   height: calc(18px * var(--mc-text-scale));
 }
 
-/* Positioned: it holds text for screen readers only (docs/architecture/ui.md, "What may scroll"). */
+/* The menu on the left, and the section it shows beside it. */
 .mc-settings {
-  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: var(--mc-ui-space-5);
+  flex: 1;
   min-height: 0;
-  overflow: auto;
-  padding: var(--mc-ui-space-4);
+  overflow: hidden;
 }
 
-/* A narrow window: the dialog is the window. */
+.mc-settings-menu {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--mc-ui-space-1);
+  width: calc(220px * var(--mc-text-scale));
+  padding: var(--mc-ui-space-3);
+  overflow: auto;
+  border-right: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  background: var(--mc-color-paper100);
+}
+
+.mc-settings-menu button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: var(--mc-ui-control-md);
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.mc-settings-menu button:hover {
+  background: var(--mc-color-paper200);
+}
+
+.mc-settings-menu button[aria-current] {
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
+}
+
+.mc-settings-menu-name {
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-menu-note {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+}
+
+/* Positioned: it holds text for screen readers only (docs/architecture/ui.md, "What may scroll"). */
+.mc-settings-pane {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mc-ui-space-5);
+  min-width: 0;
+  margin: 0;
+  padding: var(--mc-ui-space-5);
+  overflow: auto;
+}
+
+/* A narrow window: the dialog is the window, and the menu goes above the section. */
 @media (max-width: 760px) {
   .mc-settings-dialog {
     width: 100%;
@@ -84,6 +142,26 @@
     max-height: none;
     border: 0;
     border-radius: 0;
+  }
+
+  .mc-settings {
+    flex-direction: column;
+  }
+
+  .mc-settings-menu {
+    flex-flow: row wrap;
+    width: auto;
+    max-height: 40%;
+    border-right: 0;
+    border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  }
+
+  .mc-settings-menu button {
+    flex: 1 1 calc(140px * var(--mc-text-scale));
+  }
+
+  .mc-settings-pane {
+    padding: var(--mc-ui-space-4);
   }
 }
 
@@ -126,11 +204,115 @@
 
 .mc-settings-themes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(calc(180px * var(--mc-text-scale)), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(calc(170px * var(--mc-text-scale)), 1fr));
   gap: var(--mc-ui-space-3);
   margin: 0;
   padding: 0;
   border: 0;
+}
+
+/* A theme: its picture, its name and a word on it. The radio is hidden; the card shows its state. */
+.mc-settings-theme {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-1);
+  padding: var(--mc-ui-space-2);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-card);
+  cursor: pointer;
+}
+
+.mc-settings-theme:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-settings-theme:has(input:checked) {
+  border-color: var(--mc-color-accent);
+  box-shadow: 0 0 0 1px var(--mc-color-accent);
+}
+
+.mc-settings-theme:has(input:focus-visible) {
+  outline: 2px solid var(--mc-color-accent);
+  outline-offset: 2px;
+}
+
+.mc-settings-theme input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* A theme drawn small, in its own colours (screens/settings/ThemeLook.tsx). */
+.mc-look {
+  display: flex;
+  height: calc(84px * var(--mc-text-scale));
+  margin-bottom: var(--mc-ui-space-1);
+  overflow: hidden;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+}
+
+.mc-look-half {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--look-ground);
+}
+
+.mc-look-half > span {
+  flex: none;
+  border-radius: var(--mc-ui-radius-pill);
+}
+
+.mc-look-half > .mc-look-bar {
+  height: 14px;
+  margin-bottom: 2px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--look-line);
+  border-radius: 0;
+  background: var(--look-bar);
+}
+
+.mc-look-title {
+  width: 55%;
+  height: 6px;
+  margin: 0 8px;
+  background: var(--look-ink);
+}
+
+.mc-look-text {
+  width: 80%;
+  height: 6px;
+  margin: 0 8px;
+  background: var(--look-quiet);
+}
+
+.mc-look-button {
+  width: 30px;
+  height: 12px;
+  margin: 2px 8px 0;
+  background: var(--look-accent);
+}
+
+.mc-look-half > .mc-look-button {
+  border-radius: var(--mc-metric-radius-small);
+}
+
+.mc-look-dot {
+  display: inline-flex;
+  flex: none;
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
+  overflow: hidden;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-externalBorder);
+  border-radius: var(--mc-ui-radius-pill);
+}
+
+.mc-look-dot > span {
+  flex: 1;
+  background: var(--look-ground);
 }
 
 .mc-settings-card {
@@ -220,7 +402,14 @@
 
 .mc-settings-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--mc-ui-space-3);
+}
+
+.mc-settings-actions .mc-settings-hint {
+  flex: 1 1 calc(260px * var(--mc-text-scale));
 }
 
 .mc-settings-refusal {
@@ -251,13 +440,86 @@
   color: var(--mc-color-slate);
 }
 
+.mc-settings-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(140px * var(--mc-text-scale)), 1fr));
+  gap: var(--mc-ui-space-3);
+  margin: 0;
+}
+
+.mc-settings-tiles > div {
+  padding: var(--mc-ui-space-3);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+}
+
+.mc-settings-tiles dt {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+}
+
+.mc-settings-tiles dd {
+  margin: 0;
+  font-size: var(--mc-ui-text-xl);
+  line-height: var(--mc-ui-leading-xl);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-settings-tiles .mc-settings-tile-note {
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+  font-weight: normal;
+}
+
+.mc-settings-level {
+  padding: 2px 10px;
+  border-radius: var(--mc-ui-radius-pill);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+}
+
+.mc-settings-level-full {
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+.mc-settings-level-container {
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
+}
+
+.mc-settings-level-degraded {
+  background: var(--mc-color-warningSoft);
+  color: var(--mc-color-warningText);
+}
+
+.mc-settings-subhead + .mc-settings-muted {
+  margin: 0 0 var(--mc-ui-space-3);
+}
+
 .mc-settings-layers {
   margin: 0;
   padding: 0;
   list-style: none;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+}
+
+.mc-settings-layers li {
   display: flex;
-  flex-direction: column;
-  gap: var(--mc-ui-space-1);
+  gap: var(--mc-ui-space-3);
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
+}
+
+.mc-settings-layers li + li {
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+}
+
+.mc-settings-layers li > span:first-child {
+  flex: none;
+  width: calc(28px * var(--mc-text-scale));
 }
 
 .mc-settings-on {

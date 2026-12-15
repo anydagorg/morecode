@@ -1,4 +1,3 @@
-import { Download } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { Channel, DesktopBridge, UpdateSettings, UpdateState } from "../../shell/desktop";
 
@@ -119,7 +118,6 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
 
   const heading = (
     <h2 id="settings-updates" tabIndex={-1}>
-      <Download className="lucide" aria-hidden="true" />
       Updates
     </h2>
   );

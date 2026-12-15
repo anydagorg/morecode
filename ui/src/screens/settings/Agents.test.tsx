@@ -89,6 +89,8 @@ describe("Settings › Agents", () => {
     const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
     render(<App api={api} router={router} />);
 
+    const menu = await screen.findByRole("navigation", { name: "Settings sections" });
+    fireEvent.click(within(menu).getByRole("button", { name: /^Agents/ }));
     const heading = await screen.findByRole("heading", { level: 2, name: "Agents" });
     const section = heading.closest("section");
     expect(section).not.toBeNull();
