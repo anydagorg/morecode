@@ -123,6 +123,8 @@
 
 /* Positioned: it holds text for screen readers only (docs/architecture/ui.md, "What may scroll"). */
 .mc-settings-pane {
+  /* What is in it fits the section's width, not the window's: the menu takes some of that. */
+  container: mc-settings-pane / inline-size;
   position: relative;
   display: flex;
   flex: 1;
@@ -627,7 +629,7 @@
   background: var(--mc-color-accent);
 }
 
-@media (max-width: 560px) {
+@container mc-settings-pane (max-width: 600px) {
   .mc-settings-field {
     grid-template-columns: 1fr auto;
   }
