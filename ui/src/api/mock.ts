@@ -1053,7 +1053,21 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     } as Schemas["Settings"],
     machine: machine(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
-    drafts: new Map<string, Schemas["Draft"]>(),
+    drafts: new Map<string, Schemas["Draft"]>(
+      // The first problem to review was left half done: starting it keeps that under Not run.
+      demo
+        ? demo.problems
+            .filter((problem) => problem.status === "solved")
+            .slice(0, 1)
+            .map((problem): [string, Schemas["Draft"]] => [
+              problem.slug,
+              {
+                code: "class Solution:\n    def twoSum(self, nums, target):\n        seen = {}\n        # half done, never run\n",
+                saved_at: Date.now() - 2 * 86_400_000,
+              },
+            ])
+        : [],
+    ),
     /** The user's test cases by slug, oldest first. */
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
@@ -1065,7 +1079,14 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       demo
         ? demo.problems
             .filter((problem) => problem.status === "solved")
-            .map((problem, at) => [problem.slug, mockReview(4 * at - 4)])
+            // One late, two today, then one a day and further apart.
+            .map((problem, at) => [
+              problem.slug,
+              mockReview(
+                [-1, 0, 0, 1, 3][at] ?? 5 * at,
+                at === 0 ? { solve_time_seconds: 1120 } : {},
+              ),
+            ])
         : [["two-sum", mockReview(3)]],
     ),
     /** Code that was kept and never run, newest first. */
@@ -1078,10 +1099,15 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     minutes += 1;
     return TODAY + (9 * 60 + minutes) * 60_000;
   };
-  /** A problem as the server answers it: its topics are hidden until it is solved. */
+  /**
+   * A problem as the server answers it: its topics are hidden until it is solved, and again from the
+   * day it comes back until it is solved again.
+   */
   const answered = (problem: MockProblem): Schemas["ProblemSummary"] => ({
     ...problem,
-    topics_hidden: data.settings.blind && problem.status !== "solved",
+    topics_hidden:
+      data.settings.blind &&
+      (problem.status !== "solved" || data.reviews.get(problem.slug)?.state === "due"),
   });
   const listed = () => data.problems.map(answered);
   /** The events of each run, by its id. */

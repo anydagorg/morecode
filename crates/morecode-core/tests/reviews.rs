@@ -9,13 +9,13 @@ use std::sync::{Arc, Barrier};
 use std::thread;
 
 use catalog_common::{Spec, write_pack};
-use morecode_core::catalog::{Catalog, Difficulty, PackDirs};
+use morecode_core::catalog::{Catalog, Difficulty, PackDirs, SearchQuery};
 use morecode_core::progress;
 use morecode_core::reviews::rule::{A_DAY, STEPS, queue, review};
 use morecode_core::reviews::{self, Opened, Review, ReviewError, Standing, Started, Struggle};
 use morecode_core::store::{
-    AttemptEvent, Clock, DataDir, Date, DateChoice, DateSet, Happened, ManualClock, Mode, Moment,
-    NewSubmission, ReviewHistory, Store, Submitted,
+    AttemptEvent, BLIND_SETTING, Clock, DataDir, Date, DateChoice, DateSet, Happened, ManualClock,
+    Mode, Moment, NewSubmission, ReviewHistory, Store, Submitted,
 };
 use proptest::prelude::*;
 use tempfile::TempDir;
@@ -1145,4 +1145,40 @@ proptest! {
         prop_assert_eq!(ids.len(), dated);
         prop_assert!(listed.is_sorted_by_key(|(_, it)| it.days));
     }
+}
+
+#[test]
+fn hidden_topics_hide_again_from_the_day_a_problem_comes_back_until_it_is_solved() {
+    let world = World::new();
+    world.store.set_setting(BLIND_SETTING, "true").unwrap();
+    let hidden = |slug: &str| {
+        let listed = world
+            .catalog
+            .search(&world.store, &SearchQuery::default())
+            .unwrap()
+            .into_iter()
+            .find(|problem| problem.slug == slug)
+            .unwrap();
+        let detail = world.catalog.get(&world.store, slug).unwrap().unwrap();
+        assert_eq!(detail.summary.topics_hidden, listed.topics_hidden, "{slug}");
+        listed.topics_hidden
+    };
+    assert!(hidden("easy"), "not solved");
+    world.solve("easy");
+    assert!(!hidden("easy"), "solved");
+    world.clock.advance_days(6);
+    assert!(!hidden("easy"), "the day before it comes back");
+    world.clock.advance_days(1);
+    assert_eq!(world.review("easy").standing, Standing::Due);
+    assert!(hidden("easy"), "its day has come");
+    world.clock.advance_days(30);
+    assert!(hidden("easy"), "late");
+    world.solve("easy");
+    assert!(!hidden("easy"), "solved again");
+    assert!(hidden("medium"), "the others as they were");
+
+    world.store.set_setting(BLIND_SETTING, "false").unwrap();
+    world.clock.advance_days(60);
+    assert_eq!(world.review("easy").standing, Standing::Due);
+    assert!(!hidden("easy"), "only while the user hides topics");
 }

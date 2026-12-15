@@ -22,6 +22,11 @@ const TIMEOUT = 15_000;
 /** What the server has to be told: the code, or `null` to go back to the starter code. */
 interface Change {
   readonly code: string | null;
+  /**
+   * The draft it replaces is kept first, as code that was never run, if it was (`keep_current`):
+   * other code was put in the editor in its place.
+   */
+  readonly keep?: boolean;
 }
 
 interface Backup {
@@ -34,9 +39,12 @@ interface Backup {
 
 export class DraftSaver {
   private change: Change | null = null;
+  /** A change that must reach the server before `change`, which would otherwise replace it. */
+  private before: Change | null = null;
   private base: number | null = null;
   private sent: string | null = null;
   private sending: Promise<void> | null = null;
+  private inFlight: Change | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private failures = 0;
   private state: SaveState = { status: "saved" };
@@ -83,19 +91,40 @@ export class DraftSaver {
     return this.show(draft.code);
   }
 
+  /** Whether the server lacks some of the user's code: it is waiting, or on its way. */
+  waiting(): boolean {
+    return this.change !== null || this.before !== null;
+  }
+
   /** The user's code is now this. */
   edit(code: string): void {
-    this.change = { code };
+    if (this.change?.code === code) return void this.show(code);
+    // Typed over code put back that the server does not have yet: the draft it replaces still goes.
+    this.change = { code, keep: this.change?.keep === true && this.change !== this.inFlight };
     this.writeBackup();
     if (this.state.status === "saved") this.set({ status: "saving" });
     this.schedule(SAVE_DELAY);
     this.show(code);
   }
 
+  /**
+   * Older code is put in the editor in place of the draft, which the server keeps first if it was
+   * never run. What the server does not have yet goes before it, so it is the one kept.
+   */
+  restore(code: string): void {
+    if (this.change && this.change !== this.inFlight) this.before ??= this.change;
+    this.change = { code, keep: true };
+    this.writeBackup();
+    if (this.state.status === "saved") this.set({ status: "saving" });
+    this.show(code);
+    void this.flush();
+  }
+
   /** Back to the starter code, `starter`. */
   reset(starter = ""): void {
     this.show(starter);
     this.change = { code: null };
+    this.before = null;
     this.removeBackup();
     if (this.state.status === "saved") this.set({ status: "saving" });
     void this.flush();
@@ -105,10 +134,25 @@ export class DraftSaver {
   flush(keepalive = false): Promise<void> {
     clearTimeout(this.timer);
     this.timer = undefined;
-    if (!this.sending && this.change) {
-      this.sending = this.send(this.change, keepalive);
+    const next = this.before ?? this.change;
+    if (!this.sending && next) {
+      this.inFlight = next;
+      this.sending = this.send(next, keepalive);
     }
     return this.settled();
+  }
+
+  /**
+   * Sends everything that is waiting, one request after another; `true` once the server has it all.
+   * A failure stops here, and is sent again later as any other.
+   */
+  async sendAll(): Promise<boolean> {
+    // Each round sends one change; a few are enough for what can be waiting.
+    for (let round = 0; round < 4 && this.waiting(); round += 1) {
+      await this.flush();
+      if (this.state.status === "failed") return false;
+    }
+    return !this.waiting();
   }
 
   /** Resolves when no request is in flight, whether or not it succeeded. */
@@ -136,12 +180,16 @@ export class DraftSaver {
           ? await this.api.client.DELETE("/api/drafts/{slug}", options)
           : await this.api.client.PUT("/api/drafts/{slug}", {
               ...options,
-              body: { code: change.code },
+              body: { code: change.code, ...(change.keep && { keep_current: true }) },
             }),
       );
       this.failures = 0;
       this.base = draft.saved_at;
-      if (this.change === change) {
+      if (this.before === change) {
+        // What was waiting is in; what replaces it goes at once.
+        this.before = null;
+        this.schedule(0);
+      } else if (this.change === change) {
         this.change = null;
         this.removeBackup();
         clearTimeout(this.timer);
@@ -153,9 +201,11 @@ export class DraftSaver {
         if (this.timer === undefined) this.schedule(SAVE_DELAY);
       }
     } catch (error) {
+      // Code put back in the meantime must not take the place of this, which the server lacks.
+      if (this.change !== change && this.change?.keep && this.before === null) this.before = change;
       this.set({ status: "failed", error: error instanceof Error ? error.message : String(error) });
       // A refusal of this code would be refused again; the next edit tries anew.
-      if (retriable(error) || this.change !== change) {
+      if (retriable(error) || this.change !== change || this.before !== null) {
         const delay = RETRY_DELAYS[Math.min(this.failures, RETRY_DELAYS.length - 1)] as number;
         this.failures += 1;
         this.schedule(delay);
@@ -163,6 +213,7 @@ export class DraftSaver {
     } finally {
       clearTimeout(timeout);
       this.sending = null;
+      this.inFlight = null;
     }
   }
 

@@ -21,6 +21,12 @@ export const STATUSES: Readonly<Record<Status, string>> = {
   todo: "Not started",
 };
 
+/** The status filter's choices: a problem's status, or `review`, every problem that has a date. */
+export type StatusFilter = Status | "review";
+
+/** Said in the status filter. */
+export const TO_REVIEW = "To review";
+
 export interface Filters {
   /** A set's id: only its problems. Empty is all problems. */
   readonly set: string;
@@ -29,7 +35,7 @@ export interface Filters {
   readonly difficulties: readonly Difficulty[];
   /** Finds a problem under any of its topics, the main one or not. Empty is every topic. */
   readonly topic: string;
-  readonly status: Status | "";
+  readonly status: StatusFilter | "";
   readonly starred: boolean;
 }
 
@@ -53,7 +59,7 @@ export function parseFilters(params: URLSearchParams): Filters {
     text: params.get("text") ?? "",
     difficulties: ALL_DIFFICULTIES.filter((d) => difficulties.includes(d)),
     topic: params.get("topic") ?? "",
-    status: Object.hasOwn(STATUSES, status) ? (status as Status) : "",
+    status: Object.hasOwn(STATUSES, status) || status === "review" ? (status as StatusFilter) : "",
     starred: params.get("starred") === "true",
   };
 }
@@ -141,9 +147,18 @@ export function inSet(
   return hidden ? own.sort(byEasiest) : own;
 }
 
-/** The problems that pass every filter but `set` (see `inSet`), in the list's order. */
-export function search(list: readonly Indexed[], filters: Filters): Problem[] {
+/**
+ * The problems that pass every filter but `set` (see `inSet`), in the list's order. Under the
+ * status `review` they are those in `dated`, every problem that has a date, in its order: the
+ * soonest first.
+ */
+export function search(
+  list: readonly Indexed[],
+  filters: Filters,
+  dated: readonly string[] = [],
+): Problem[] {
   const matches = nameMatcher(filters.text);
+  const order = new Map(dated.map((slug, at) => [slug, at]));
 
   const found: Problem[] = [];
   for (const entry of list) {
@@ -152,9 +167,14 @@ export function search(list: readonly Indexed[], filters: Filters): Problem[] {
       continue;
     }
     if (filters.topic && !problem.topics.includes(filters.topic)) continue;
-    if (filters.status && problem.status !== filters.status) continue;
+    if (filters.status === "review") {
+      if (!order.has(problem.slug)) continue;
+    } else if (filters.status && problem.status !== filters.status) continue;
     if (filters.starred && !problem.starred) continue;
     if (matches(problem.slug, entry)) found.push(problem);
+  }
+  if (filters.status === "review") {
+    found.sort((a, b) => (order.get(a.slug) ?? 0) - (order.get(b.slug) ?? 0));
   }
   return found;
 }

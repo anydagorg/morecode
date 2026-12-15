@@ -186,8 +186,9 @@ randomness and the property test reaches every one of them.
 ### Hidden topics
 
 With the setting `blind` on (off by default), a problem's topics are hidden until it is solved.
-**`HiddenTopics` in `store/blind.rs` is the one place that decides it**, from the setting and the
-problem's status; a new case is added there and nowhere else. It is sent as `topics_hidden` with every
+**`HiddenTopics` in `store/blind.rs` is the one place that decides it**, from the setting, the
+problem's status and whether it is due for [review](core.md#reviews): a due problem counts as not
+solved until it is accepted again. A new case is added there and nowhere else. It is sent as `topics_hidden` with every
 `ProblemSummary` and `ProblemDetail`.
 
 `topics` is sent all the same: what to draw is each door's job, and each can show them when asked. A

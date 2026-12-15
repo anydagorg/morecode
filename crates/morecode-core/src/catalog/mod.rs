@@ -596,6 +596,7 @@ impl Catalog {
                 .chain([&problem.solution]),
         );
         let wiki = self.wiki.about(&problem.slug, &problem.meta.topics);
+        let topics_hidden = HiddenTopics::read(store)?.hides(&problem.slug, status);
         Ok(Some(ProblemDetail {
             summary: ProblemSummary {
                 slug: problem.slug,
@@ -603,7 +604,7 @@ impl Catalog {
                 title: problem.meta.title,
                 difficulty: difficulty(problem.meta.difficulty),
                 topics: problem.meta.topics,
-                topics_hidden: HiddenTopics::read(store)?.hides(status),
+                topics_hidden,
                 status,
                 starred: progress.as_ref().is_some_and(|p| p.starred),
                 best_runtime_ns,

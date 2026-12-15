@@ -3,6 +3,7 @@ import { Check, CloudUpload, ListPlus, Play, RotateCcw, Star, WandSparkles } fro
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
+import { type Review, reviewing } from "../../reviews";
 import { SandboxNotice } from "../../shell/SandboxNotice";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { listenKeys } from "../../shell/shortcuts";
@@ -17,6 +18,7 @@ import { draftSaver } from "./drafts";
 import { placeOf } from "./place";
 import { ResizeHandle } from "./ResizeHandle";
 import { RestoreBar, type RestoreRequest } from "./RestoreBar";
+import { ReviewBar } from "./ReviewBar";
 import { busy, type RunKind, runSession, type Solve } from "./runs";
 import type { ProblemSetNav } from "./setNavigation";
 import { Timer, TimerNotice } from "./Timer";
@@ -80,6 +82,7 @@ export function CodePane({
   nav,
   onNavigate,
   onAccepted,
+  review,
 }: {
   problem: Problem;
   code: string;
@@ -88,7 +91,11 @@ export function CodePane({
   nav?: ProblemSetNav | null;
   onNavigate?: (slug: string) => void;
   onAccepted?: () => void;
+  /** Its review when it was opened. */
+  review?: Review | null;
 }) {
+  // As it was when the problem was opened: a review solved on the way is still this one.
+  const [inReview] = useState(() => reviewing(review));
   const api = useApi();
   const timer = useSolveTimer();
   const editor = useRef<EditorHandle>(null);
@@ -146,9 +153,11 @@ export function CodePane({
     const before = editor.current?.code();
     if (before === undefined) return;
     handledRestore.current = restore.at;
+    // The draft it replaces is kept by the server first, if it was never run.
+    saver.restore(restore.code);
     editor.current?.replace(restore.code);
     setRestored({ before, from: restore.createdAt, at: restore.at });
-  }, [restore]);
+  }, [restore, saver]);
 
   const undoRestore = () => {
     if (!restored) return;
@@ -323,6 +332,7 @@ export function CodePane({
       </div>
       <TimerNotice />
       <SandboxNotice />
+      {inReview && review && <ReviewBar review={review} />}
       {restored && (
         <RestoreBar
           key={restored.at}
@@ -364,6 +374,7 @@ export function CodePane({
         onHint={onHint}
         setProgress={nav?.progress ?? null}
         onNavigate={onNavigate}
+        inReview={inReview}
       />
     </section>
   );

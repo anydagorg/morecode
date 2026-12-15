@@ -1,4 +1,4 @@
-import { ArrowLeft, Undo2 } from "lucide-react";
+import { ArrowLeft, TriangleAlert, Undo2 } from "lucide-react";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
@@ -9,11 +9,39 @@ import { CaseView } from "./CaseView";
 import { DiffView } from "./DiffView";
 import { draftSaver } from "./drafts";
 import { formatMemory, formatRatio, formatWhen, VERDICTS, verdictClass } from "./format";
+import type { ReviewProps } from "./LeftPane";
 import { runSession } from "./runs";
 import { SolveTimes } from "./SolveTimes";
+import "./review.css";
 
 type Problem = Schemas["ProblemDetail"];
 type Submission = Schemas["Submission"];
+type NotRun = Schemas["NotRun"];
+
+/** A row of the list: a Run or a Submit, or code that was in the editor and never run. */
+type Row =
+  | { readonly notRun: false; readonly one: Submission }
+  | { readonly notRun: true; readonly one: NotRun };
+
+/** Which one is open. */
+interface Opened {
+  readonly id: number;
+  readonly notRun: boolean;
+}
+
+/** The two lists as one, newest first. */
+function rows(submissions: readonly Submission[], notRun: readonly NotRun[]): Row[] {
+  return [
+    ...submissions.map((one) => ({ notRun: false as const, one })),
+    ...notRun.map((one) => ({ notRun: true as const, one })),
+  ].sort((a, b) => b.one.created_at - a.one.created_at);
+}
+
+/** Code recorded before the review began, which opened now makes it a struggle. */
+const older = (row: Row, startedAt: number) => row.one.created_at <= startedAt;
+
+/** The editor has \n only; code sent by the command line or an agent may have \r\n. */
+const lines = (code: string) => code.replace(/\r\n?/g, "\n");
 
 const MODES = { run: "Run", submit: "Submit" } as const;
 /** Failing cases shown with a submission; a Run may have failed every one of many. */
@@ -64,29 +92,33 @@ function Bars({ of }: { of: Timed }) {
   );
 }
 
-/** One submission: what it said, and its code against the draft. */
+/** One submission, or code that was never run: what it said, and its code against the draft. */
 function Detail({
   problem,
-  id,
+  open,
   onBack,
   onRestore,
 }: {
   problem: Problem;
-  id: number;
+  open: Opened;
   onBack: () => void;
   onRestore: (code: string, createdAt: number) => void;
 }) {
   const api = useApi();
   const saver = draftSaver(api, problem.slug);
   const draft = useSyncExternalStore(saver.subscribe, saver.code);
+  const { id, notRun } = open;
   const load = useCallback(
     async (signal: AbortSignal) => {
       const options = { params: { path: { id } }, signal };
+      if (notRun) {
+        const kept = unwrap(await api.client.GET("/api/not-run/{id}", options));
+        return { ...kept, code: lines(kept.code), notRun: true as const };
+      }
       const one = unwrap(await api.client.GET("/api/submissions/{id}", options));
-      // The editor has \n only; code sent by the command line or an agent may have \r\n.
-      return { ...one, code: one.code.replace(/\r\n?/g, "\n") };
+      return { ...one, code: lines(one.code), notRun: false as const };
     },
-    [api, id],
+    [api, id, notRun],
   );
   const result = useLoad(load);
   const one = result.status === "ready" ? result.data : undefined;
@@ -114,13 +146,66 @@ function Detail({
         <Loading />
       ) : result.status === "error" ? (
         <ErrorState
-          title="Could not open the submission"
+          title={notRun ? "Could not open the code" : "Could not open the submission"}
           error={result.error}
           onRetry={result.reload}
         />
+      ) : result.data.notRun ? (
+        <NotRunBody one={result.data} draft={draft} same={same} />
       ) : (
         <SubmissionBody problem={problem} one={result.data} draft={draft} same={same} />
       )}
+    </>
+  );
+}
+
+/** Its code against the draft: what putting it back would do. */
+function AgainstDraft({
+  code,
+  draft,
+  same,
+  of,
+}: {
+  code: string;
+  draft: string;
+  same: boolean;
+  /** What the code is, for the comparison's name. */
+  of: string;
+}) {
+  return (
+    <>
+      <h2>Its code against your draft</h2>
+      <p className="mc-ws-empty">
+        {same
+          ? "It is the same as your draft."
+          : "− is in your editor now, + comes back with this code."}
+      </p>
+      <DiffView
+        label={`Your draft against ${of}`}
+        before={draft.split("\n")}
+        after={code.split("\n")}
+      />
+    </>
+  );
+}
+
+/** Code that was in the editor and never run: no verdict, no cases. */
+function NotRunBody({
+  one,
+  draft,
+  same,
+}: {
+  one: Schemas["NotRunDetail"];
+  draft: string;
+  same: boolean;
+}) {
+  return (
+    <>
+      <p className="mc-run-summary">
+        <strong className="mc-verdict-none">Not run</strong>
+        <span>Kept from the editor · {formatWhen(one.created_at)}</span>
+      </p>
+      <AgainstDraft code={one.code} draft={draft} same={same} of="this code that was not run" />
     </>
   );
 }
@@ -148,17 +233,7 @@ function SubmissionBody({
         </span>
       </p>
       {one.error && <pre className="mc-run-error">{one.error}</pre>}
-      <h2>Its code against your draft</h2>
-      <p className="mc-ws-empty">
-        {same
-          ? "It is the same as your draft."
-          : "− is in your editor now, + comes back with this code."}
-      </p>
-      <DiffView
-        label="Your draft against this submission's code"
-        before={draft.split("\n")}
-        after={one.code.split("\n")}
-      />
+      <AgainstDraft code={one.code} draft={draft} same={same} of="this submission's code" />
       {failures.length > 0 && <h2>Failing cases</h2>}
       {failures.slice(0, FAILURES).map((judged) => (
         <section key={judged.index} aria-label={`Case ${judged.index + 1}`}>
@@ -173,16 +248,22 @@ function SubmissionBody({
   );
 }
 
-/** The history of this problem's Runs and Submits. It is read when the tab is shown. */
+/**
+ * The history of this problem's Runs and Submits, with the code that was never run among them. It
+ * is read when the tab is shown.
+ */
 export function Submissions({
   problem,
   active,
   onRestore,
+  review,
+  reviewOpen = false,
+  onOpened,
 }: {
   problem: Problem;
   active: boolean;
   onRestore: (code: string, createdAt: number) => void;
-}) {
+} & ReviewProps) {
   const api = useApi();
   const session = runSession(api, problem.slug);
   // A run that ends while the tab is open is added to it.
@@ -190,22 +271,24 @@ export function Submissions({
     session.subscribe,
     () => session.snapshot()?.finished?.submission ?? null,
   );
-  const [list, setList] = useState<readonly Submission[]>();
+  const [list, setList] = useState<readonly Row[]>();
   const [solves, setSolves] = useState<Schemas["SolveTimes"] | "error">();
   const [error, setError] = useState<Error>();
   const [attempt, setAttempt] = useState(0);
-  const [open, setOpen] = useState<number>();
+  const [open, setOpen] = useState<Opened>();
+  /** Older code was opened in this review: the warning has been heeded. */
+  const [openedOlder, setOpenedOlder] = useState(false);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `recorded` and `attempt` read again.
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
-    api.client
-      .GET("/api/submissions", {
-        params: { query: { slug: problem.slug } },
-        signal: controller.signal,
-      })
-      .then(unwrap)
+    const options = { params: { query: { slug: problem.slug } }, signal: controller.signal };
+    Promise.all([
+      api.client.GET("/api/submissions", options).then(unwrap),
+      api.client.GET("/api/not-run", options).then(unwrap),
+    ])
+      .then(([submissions, notRun]) => rows(submissions, notRun))
       .then(
         (found) => {
           setList(found);
@@ -235,10 +318,14 @@ export function Submissions({
     return (
       <div className="mc-submissions">
         <Detail
-          key={open}
+          key={`${open.notRun}-${open.id}`}
           problem={problem}
-          id={open}
-          onBack={() => setOpen(undefined)}
+          open={open}
+          onBack={() => {
+            setOpen(undefined);
+            // Put back may have kept the draft it replaced: read the list again.
+            setAttempt((n) => n + 1);
+          }}
           onRestore={onRestore}
         />
       </div>
@@ -257,11 +344,30 @@ export function Submissions({
     );
   }
   if (!list) return <Loading />;
-  const fastest = best(list);
+  const submissions = list.flatMap((row) => (row.notRun ? [] : [row.one]));
+  const fastest = best(submissions);
+  const startedAt = review?.started_at ?? null;
+  const warn =
+    reviewOpen && !openedOlder && startedAt !== null && list.some((row) => older(row, startedAt));
+  const openRow = (row: Row) => {
+    setOpen({ id: row.one.id, notRun: row.notRun });
+    onOpened?.(
+      row.notRun
+        ? { what: "submission", not_run: row.one.id }
+        : { what: "submission", submission: row.one.id },
+    );
+    if (startedAt !== null && older(row, startedAt)) setOpenedOlder(true);
+  };
   return (
     <div className="mc-submissions">
       <SolveTimes found={solves} />
       <h2>Submissions</h2>
+      {warn && (
+        <p className="mc-review-warning" role="note">
+          <TriangleAlert className="lucide mc-review-warning-icon" aria-hidden="true" />
+          Opening older code now brings this problem back in 3 days.
+        </p>
+      )}
       {list.length === 0 ? (
         <p className="mc-ws-empty">Nothing run or submitted yet.</p>
       ) : (
@@ -276,31 +382,57 @@ export function Submissions({
             </tr>
           </thead>
           <tbody>
-            {list.map((one) => (
-              // The button is the control; a click anywhere on the row does the same.
-              <tr key={one.id} onClick={() => setOpen(one.id)}>
-                <td>
-                  <button
-                    type="button"
-                    className={verdictClass(one.verdict)}
-                    aria-label={`Open ${MODES[one.mode]} ${one.id}: ${VERDICTS[one.verdict]}`}
-                  >
-                    {VERDICTS[one.verdict]}
-                  </button>{" "}
-                  <span className="mc-pill">{MODES[one.mode]}</span>
-                </td>
-                <td>
-                  {one.passed}/{one.total}
-                </td>
-                <td>{formatRuntime(one.runtime_ns)}</td>
-                <td>{memory(one)}</td>
+            {list.map((row) => {
+              const { one } = row;
+              const when = (
                 <td>
                   <time dateTime={new Date(one.created_at).toISOString()}>
                     {formatWhen(one.created_at)}
                   </time>
                 </td>
-              </tr>
-            ))}
+              );
+              // The button is the control; a click anywhere on the row does the same.
+              if (row.notRun) {
+                return (
+                  <tr key={`not-run-${one.id}`} onClick={() => openRow(row)}>
+                    <td>
+                      <button
+                        type="button"
+                        className="mc-verdict-none"
+                        aria-label={`Open code that was not run, kept ${formatWhen(one.created_at)}`}
+                      >
+                        Not run
+                      </button>
+                    </td>
+                    <td />
+                    <td />
+                    <td />
+                    {when}
+                  </tr>
+                );
+              }
+              const submission = row.one;
+              return (
+                <tr key={submission.id} onClick={() => openRow(row)}>
+                  <td>
+                    <button
+                      type="button"
+                      className={verdictClass(submission.verdict)}
+                      aria-label={`Open ${MODES[submission.mode]} ${submission.id}: ${VERDICTS[submission.verdict]}`}
+                    >
+                      {VERDICTS[submission.verdict]}
+                    </button>{" "}
+                    <span className="mc-pill">{MODES[submission.mode]}</span>
+                  </td>
+                  <td>
+                    {submission.passed}/{submission.total}
+                  </td>
+                  <td>{formatRuntime(submission.runtime_ns)}</td>
+                  <td>{memory(submission)}</td>
+                  {when}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}

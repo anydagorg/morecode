@@ -4,6 +4,7 @@ import { useLocation } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
+import { dayLabel, type Reviews, readReviews } from "../reviews";
 import { SandboxNotice } from "../shell/SandboxNotice";
 import { SettingsLink } from "../shell/SettingsDialog";
 import { listenKeys } from "../shell/shortcuts";
@@ -17,13 +18,15 @@ import {
   inSet,
   NO_FILTERS,
   STATUSES,
-  type Status,
+  type StatusFilter,
   search,
+  TO_REVIEW,
   toggleDifficulty,
 } from "./problems/filters";
 import { ListsPopover } from "./problems/ListsPopover";
 import { listScroll, rememberList } from "./problems/listView";
-import { ProblemTable, type TableHandle } from "./problems/ProblemTable";
+import { type ComingBack, ProblemTable, type TableHandle } from "./problems/ProblemTable";
+import { ReviewCard } from "./problems/ReviewCard";
 import { SetHeader } from "./problems/SetHeader";
 import { SetMenu } from "./problems/SetMenu";
 import {
@@ -48,11 +51,13 @@ export function Problems() {
     async (signal: AbortSignal) => {
       // A switch still being saved would otherwise be missed by the read of the problems.
       await blindSettled(api);
-      const [problems, sets] = await Promise.all([
+      const [problems, sets, reviews] = await Promise.all([
         api.client.GET("/api/problems", { signal }).then(unwrap),
         fetchSets(api, signal),
+        // Without it there is no card, and the list works as ever.
+        readReviews(api, signal).catch(() => null),
       ]);
-      return { problems, sets, blind: await orderHidden(api, problems, signal) };
+      return { problems, sets, reviews, blind: await orderHidden(api, problems, signal) };
     },
     [api],
   );
@@ -84,8 +89,16 @@ export function Problems() {
       </EmptyState>
     );
   }
-  const { problems, sets, blind } = result.data;
-  return <ProblemList loaded={problems} listed={sets} blind={blind} onStale={refresh} />;
+  const { problems, sets, reviews, blind } = result.data;
+  return (
+    <ProblemList
+      loaded={problems}
+      listed={sets}
+      reviews={reviews}
+      blind={blind}
+      onStale={refresh}
+    />
+  );
 }
 
 /** Said of a list whose order is not its own, because that would give topics away. */
@@ -101,11 +114,14 @@ interface Picking {
 function ProblemList({
   loaded,
   listed,
+  reviews,
   blind,
   onStale,
 }: {
   loaded: readonly Problem[];
   listed: readonly SetSummary[];
+  /** What is due today and every coming date; `null` when it could not be read. */
+  reviews: Reviews | null;
   /** Topics are hidden until a problem is solved: nothing here may give one away. */
   blind: boolean;
   /** The problems are not what they were: they are read again, behind the ones shown. */
@@ -159,27 +175,40 @@ function ProblemList({
     () => inSet(current, filters.set ? (entries ?? []).map((entry) => entry.slug) : null, blind),
     [current, filters.set, entries, blind],
   );
-  const found = useMemo(() => search(shown, filters), [shown, filters]);
+  // Every problem that has a date, the soonest first, and the words for it.
+  const { dated, comingBack } = useMemo(() => {
+    const all = [...(reviews?.today ?? []), ...(reviews?.coming ?? [])];
+    const comingBack: ComingBack = new Map();
+    for (const { problem, days, day } of all) {
+      if (days !== null && day !== null) {
+        comingBack.set(problem.slug, { label: dayLabel(days, day), soon: days <= 0 });
+      }
+    }
+    return { dated: [...comingBack.keys()], comingBack };
+  }, [reviews]);
+  const reviewing = filters.status === "review";
+  const found = useMemo(() => search(shown, filters, dated), [shown, filters, dated]);
   const sections = useMemo(
     () =>
       set &&
       !blind &&
+      !reviewing &&
       new Map(
         set.sections.flatMap((section) =>
           section.problems.map((problem) => [problem.slug, section] as const),
         ),
       ),
-    [set, blind],
+    [set, blind, reviewing],
   );
   const onMove = useMemo(
     () =>
-      set?.pack === null && !blind
+      set?.pack === null && !blind && !reviewing
         ? (slug: string, to: string) => {
             const target = entries?.find((entry) => entry.slug === to);
             if (target) move(slug, target.position);
           }
         : undefined,
-    [set, entries, move, blind],
+    [set, entries, move, blind, reviewing],
   );
   const topics = useMemo(() => {
     const names = new Set(loaded.flatMap((problem) => problem.topics));
@@ -224,6 +253,7 @@ function ProblemList({
     <div className="mc-problems">
       <h1 className="mc-sr-only">Problems</h1>
       <SandboxNotice />
+      {reviews && <ReviewCard today={reviews.today} />}
       <div className="mc-filters">
         <SetMenu
           sets={sets}
@@ -287,7 +317,7 @@ function ProblemList({
           aria-label="Status"
           value={filters.status}
           onChange={(event) =>
-            setFilters({ ...filters, status: event.target.value as Status | "" })
+            setFilters({ ...filters, status: event.target.value as StatusFilter | "" })
           }
         >
           <option value="">Any status</option>
@@ -296,6 +326,7 @@ function ProblemList({
               {label}
             </option>
           ))}
+          <option value="review">{TO_REVIEW}</option>
         </select>
         <button
           type="button"
@@ -381,6 +412,7 @@ function ProblemList({
             onLists={openLists}
             sections={sections || undefined}
             onMove={onMove}
+            comingBack={reviewing ? comingBack : undefined}
           />
           {shown.length === 0 ? (
             <div className="mc-no-match">
@@ -398,7 +430,16 @@ function ProblemList({
               </button>
             </div>
           ) : (
-            found.length === 0 && (
+            found.length === 0 &&
+            (reviewing && dated.length === 0 ? (
+              <div className="mc-no-match">
+                <p>
+                  {reviews
+                    ? "Nothing to review yet. Solved problems come back here after a few days."
+                    : "Could not read when problems come back."}
+                </p>
+              </div>
+            ) : (
               <div className="mc-no-match">
                 <p>No problem matches these filters.</p>
                 <button
@@ -409,7 +450,7 @@ function ProblemList({
                   Clear filters
                 </button>
               </div>
-            )
+            ))
           )}
           <div className="mc-count-line">
             <p className="mc-count" role="status">
@@ -440,7 +481,8 @@ function usePick(filters: Filters, open: (slug: string) => void) {
       ...(set && { set }),
       ...(text && { text }),
       ...(topic && { topic: [topic] }),
-      ...(status && { status: [status] }),
+      // Every problem to review is solved: nothing is picked from them.
+      ...(status && status !== "review" && { status: [status] }),
       ...(starred && { starred }),
       difficulty: [...difficulties],
     };

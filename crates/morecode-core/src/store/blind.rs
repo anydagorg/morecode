@@ -1,6 +1,8 @@
 //! Blind practice: whether a problem's topics are hidden. This is the one place that decides it;
 //! every door follows what it says ([`ProblemSummary::topics_hidden`](super::ProblemSummary)).
 
+use std::collections::HashSet;
+
 use super::Store;
 use super::error::Result;
 use super::progress::Status;
@@ -9,21 +11,29 @@ use super::progress::Status;
 pub const BLIND_SETTING: &str = "blind";
 
 /// The rule, with what it needs from the store read once for a whole list.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(crate) struct HiddenTopics {
     blind: bool,
+    /// The problems whose day of [review](crate::reviews) has come: they count as not solved. Read
+    /// only while topics are hidden.
+    due: HashSet<String>,
 }
 
 impl HiddenTopics {
     pub(crate) fn read(store: &Store) -> Result<Self> {
-        Ok(Self {
-            blind: store.blind()?,
-        })
+        let blind = store.blind()?;
+        let due = if blind {
+            crate::reviews::due(store)?
+        } else {
+            HashSet::new()
+        };
+        Ok(Self { blind, due })
     }
 
-    /// Hidden until the problem is solved.
-    pub(crate) fn hides(self, status: Status) -> bool {
-        self.blind && status != Status::Solved
+    /// Hidden until the problem is solved, and again from the day it comes back for review until
+    /// it is solved again.
+    pub(crate) fn hides(&self, slug: &str, status: Status) -> bool {
+        self.blind && (status != Status::Solved || self.due.contains(slug))
     }
 }
 
