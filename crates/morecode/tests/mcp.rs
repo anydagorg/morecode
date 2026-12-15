@@ -604,6 +604,51 @@ fn submit_solution_takes_a_solve_time_and_get_solve_times_reads_it() {
 }
 
 #[test]
+fn a_tool_call_is_the_last_use_by_an_agent_and_a_command_is_not() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let last_use = || {
+        morecode::client::Client::find(home.path())
+            .unwrap()
+            .get("/api/agents", &[])
+            .unwrap()["last_use"]
+            .clone()
+    };
+
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    mcp.ok("list_problems", json!({}));
+    let used = last_use();
+    // The name the client gave in its `initialize`.
+    assert_eq!(used["client"], "test", "{used}");
+    assert_eq!(used["tool"], "list_problems");
+    assert!(used["at"].as_i64().unwrap() >= before, "{used}");
+
+    // A run waits for its verdict in a task of its own, which still says who it is for.
+    let judged = mcp.ok("run_code", json!({"slug": "two-sum", "code": TWO_SUM}));
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    assert_eq!(last_use()["tool"], "run_code");
+
+    // A refused call is a use too; a command is not.
+    mcp.refused("get_problem", json!({"slug": "no-such-problem"}));
+    let output = Command::new(env!("CARGO_BIN_EXE_morecode"))
+        .env("MORECODE_HOME", home.path())
+        .args(["problems", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let used = last_use();
+    assert_eq!(used["tool"], "get_problem", "{used}");
+    assert_eq!(used["client"], "test");
+    mcp.close();
+}
+
+#[test]
 fn stats_are_the_same_numbers_from_the_route_the_command_and_the_tool() {
     if !has_runtime() {
         return;

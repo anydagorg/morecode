@@ -37,8 +37,12 @@ pub enum Command {
     },
     /// Check this machine: which sandbox layers work, and why the others do not.
     Doctor,
-    /// Give an agent every feature: an MCP server on standard input and output.
-    Mcp,
+    /// Give an agent every feature: an MCP server on standard input and output. `mcp setup` says
+    /// how to add it to an agent.
+    Mcp {
+        #[command(subcommand)]
+        command: Option<Mcp>,
+    },
     /// List, search and filter problems.
     Problems(Listing),
     /// Pick a problem you have not solved, at random, from the ones that pass the filters.
@@ -377,6 +381,35 @@ pub enum Pack {
 }
 
 /// Every visible command path, such as `show` or `case add`, read from the clap tree.
+#[derive(Subcommand)]
+pub enum Mcp {
+    /// Print how to add MoreCode to an agent, and when one last used it.
+    Setup {
+        /// Only this agent's setup.
+        #[arg(long, value_enum)]
+        agent: Option<Agent>,
+    },
+}
+
+/// The agents `mcp setup` has a setup for; `other` is any other MCP client.
+#[derive(ValueEnum, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Agent {
+    ClaudeCode,
+    Opencode,
+    Other,
+}
+
+impl Agent {
+    /// As the route names it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude-code",
+            Self::Opencode => "opencode",
+            Self::Other => "other",
+        }
+    }
+}
+
 pub fn commands() -> Vec<String> {
     paths(&Cli::command())
 }

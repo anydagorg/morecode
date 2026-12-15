@@ -19,7 +19,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
-use crate::client::{self, Client, Judging, path};
+use crate::client::{self, Caller, Client, Judging, path};
 use crate::topics;
 use crate::visuals::page_markdown;
 
@@ -48,12 +48,27 @@ pub fn serve() -> Result<(), Box<dyn Error>> {
     served
 }
 
+tokio::task_local! {
+    /// The MCP client and the tool of the call being answered, sent with each route it calls.
+    static CALLER: Caller;
+}
+
+/// The name of a client that gave none in its `initialize`.
+const UNNAMED: &str = "unknown";
+
+/// The caller of the tool call being answered, if any: a task spawned from it has none unless it
+/// is given it with [`CALLER`]'s `scope`.
+fn caller() -> Option<Caller> {
+    CALLER.try_with(Caller::clone).ok()
+}
+
 /// Runs `work` with the server, off the async runtime: the client blocks. Each call finds the
 /// server again, so one that was restarted (or stopped, and is started again) is no matter.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce(&Client) -> Result<T, client::Error> + Send + 'static,
 ) -> Result<T, client::Error> {
-    tokio::task::spawn_blocking(move || work(&Client::connect()?))
+    let caller = caller();
+    tokio::task::spawn_blocking(move || work(&Client::connect()?.with_caller(caller)))
         .await
         .unwrap_or_else(|panic| Err(client::Error::Unexpected(panic.to_string())))
 }
@@ -104,12 +119,17 @@ async fn judge(
     context: RequestContext<RoleServer>,
 ) -> CallToolResult {
     let (queued, id) = oneshot::channel();
-    let mut judged = tokio::spawn(blocking(move |client| {
+    let work = blocking(move |client| {
         let started = |answer: &Value| {
             let _ = queued.send(answer["id"].as_u64());
         };
         client.judge(judging, &slug, &code, elapsed_seconds, started, |_| {})
-    }));
+    });
+    // A task of its own, so it goes on while the cancellation is watched: it keeps the caller.
+    let mut judged = match caller() {
+        Some(caller) => tokio::spawn(CALLER.scope(caller, work)),
+        None => tokio::spawn(work),
+    };
     let judged = tokio::select! {
         judged = &mut judged => judged,
         () = context.ct.cancelled() => {
@@ -1159,4 +1179,24 @@ impl Server {
                     `pick_problem` picks an unsolved one at random. Never name the topics of a \
                     problem whose `topics_hidden` is true, unless the user asks."
 )]
-impl rmcp::ServerHandler for Server {}
+impl rmcp::ServerHandler for Server {
+    /// The router's own call, with the client's name and the tool kept for every route it calls.
+    async fn call_tool(
+        &self,
+        request: rmcp::model::CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
+        let client = context
+            .peer
+            .peer_info()
+            .map(|info| info.client_info.name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| UNNAMED.to_owned());
+        let caller = Caller {
+            client,
+            tool: request.name.clone().into_owned(),
+        };
+        let call = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
+        CALLER.scope(caller, Self::tool_router().call(call)).await
+    }
+}

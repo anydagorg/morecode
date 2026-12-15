@@ -37,7 +37,7 @@ fn main() -> ExitCode {
             allow_remote,
         }) => serve(port, host, allow_remote),
         Some(Command::Doctor) => doctor(json),
-        Some(Command::Mcp) => mcp(),
+        Some(Command::Mcp { command: None }) => mcp(),
         Some(command) => commands::execute(command, json).unwrap_or_else(|failure| {
             if json {
                 eprintln!("{}", failure.to_json());

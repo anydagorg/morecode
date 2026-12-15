@@ -767,6 +767,58 @@ pub fn wiki_page(page: &Value) -> String {
     shown
 }
 
+/// How to add MoreCode to each agent, or to `only` that one (`claude-code`, `opencode` or
+/// `other`). With every agent, the AppImage's link comes first, when there is one, and the last
+/// use at the end.
+pub fn agents(agents: &Value, only: Option<&str>, now: i64) -> String {
+    let mut shown = Vec::new();
+    if let Some(link) = agents["link"].as_array()
+        && only.is_none()
+    {
+        let commands: Vec<&str> = link.iter().map(text).collect();
+        shown.push(format!(
+            "First, link this AppImage as the `morecode` command:\n{}",
+            under_step(&commands.join("\n"))
+        ));
+    }
+    for agent in items(&agents["setup"]).filter(|agent| only.is_none_or(|id| agent["agent"] == id))
+    {
+        let mut block = text(&agent["name"]).to_owned();
+        for step in items(&agent["steps"]) {
+            let _ = write!(
+                block,
+                "\n  {}\n{}",
+                text(&step["what"]),
+                under_step(text(&step["text"]))
+            );
+        }
+        shown.push(block);
+    }
+    if only.is_some() {
+        return shown.join("\n\n");
+    }
+    let used = &agents["last_use"];
+    shown.push(if used.is_object() {
+        format!(
+            "Last used by an agent {}: {}, calling {}",
+            ago(used["at"].as_i64().unwrap_or(0), now),
+            text(&used["client"]),
+            text(&used["tool"]),
+        )
+    } else {
+        "No agent has used MoreCode yet.".to_owned()
+    });
+    shown.join("\n\n")
+}
+
+/// Each line of `text` indented to go under a step, none left out.
+fn under_step(text: &str) -> String {
+    text.lines()
+        .map(|line| format!("    {line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
 /// How long ago `then` was, both in milliseconds since the Unix epoch.
 fn ago(then: i64, now: i64) -> String {
     let seconds = now.saturating_sub(then).max(0) / 1000;
@@ -1566,6 +1618,50 @@ mod tests {
              Sliding Window   5 of 6   2 of 5            31:00\n  \
              Graphs           4 of 13  2 of 4            27:30\n\
              Not ranked yet (under three solved): Arrays"
+        );
+    }
+
+    fn agents_answer(link: bool, last_use: Value) -> Value {
+        let mut answer = json!({
+            "setup": [
+                {"agent": "claude-code", "name": "Claude Code", "steps": [
+                    {"what": "For every project:", "kind": "command", "text": "claude mcp add x"}]},
+                {"agent": "other", "name": "Other", "steps": [
+                    {"what": "In its JSON:", "kind": "json", "text": "{\n  \"a\": 1\n}"}]},
+            ],
+            "last_use": last_use,
+        });
+        if link {
+            answer["link"] = json!(["mkdir -p ~/.local/bin", "ln -sf '/a.AppImage' ~/x"]);
+        }
+        answer
+    }
+
+    #[test]
+    fn the_setup_of_each_agent_then_the_last_use() {
+        let used = json!({"client": "claude-code", "tool": "list_problems", "at": 0});
+        assert_eq!(
+            agents(&agents_answer(false, used), None, 3 * 60_000),
+            "Claude Code\n  For every project:\n    claude mcp add x\n\n\
+             Other\n  In its JSON:\n    {\n      \"a\": 1\n    }\n\n\
+             Last used by an agent 3 min ago: claude-code, calling list_problems"
+        );
+    }
+
+    #[test]
+    fn the_appimage_link_comes_first_and_one_agent_is_alone() {
+        let answer = agents_answer(true, Value::Null);
+        assert_eq!(
+            agents(&answer, None, 0),
+            "First, link this AppImage as the `morecode` command:\n    \
+             mkdir -p ~/.local/bin\n    ln -sf '/a.AppImage' ~/x\n\n\
+             Claude Code\n  For every project:\n    claude mcp add x\n\n\
+             Other\n  In its JSON:\n    {\n      \"a\": 1\n    }\n\n\
+             No agent has used MoreCode yet."
+        );
+        assert_eq!(
+            agents(&answer, Some("claude-code"), 0),
+            "Claude Code\n  For every project:\n    claude mcp add x"
         );
     }
 

@@ -153,13 +153,40 @@ fn open_on(machine: Machine, data: TempDir, judge: Arc<Judge>) -> Server {
     open_by(machine, data, judge, Arc::new(SystemClock))
 }
 
+/// A fresh server that runs from the AppImage at `appimage`, as `$APPIMAGE` names it, or `None`
+/// (the test skipped) without the runtime.
+pub fn server_in_appimage(appimage: &Path) -> Option<Server> {
+    let machine = Machine::new([0, 1], 8192);
+    let clock = Arc::new(SystemClock);
+    let data = TempDir::new().unwrap();
+    Some(open_from(
+        machine,
+        data,
+        judge()?,
+        clock,
+        Some(appimage.to_owned()),
+    ))
+}
+
 fn open_by(machine: Machine, data: TempDir, judge: Arc<Judge>, clock: Arc<dyn Clock>) -> Server {
+    open_from(machine, data, judge, clock, None)
+}
+
+fn open_from(
+    machine: Machine,
+    data: TempDir,
+    judge: Arc<Judge>,
+    clock: Arc<dyn Clock>,
+    appimage: Option<PathBuf>,
+) -> Server {
     let dir = DataDir::new(data.path());
     let packs = PackDirs {
         bundled: Some(starter_only()),
         user: dir.packs_dir(),
     };
-    let state = AppState::with_clock(dir, packs, machine, judge, clock).unwrap();
+    let state = AppState::with_clock(dir, packs, machine, judge, clock)
+        .unwrap()
+        .with_appimage(appimage);
     let router = router(state.clone(), Token::fixed(TOKEN));
     Server {
         data,
