@@ -980,6 +980,54 @@ export function sandbox(level: Schemas["Sandbox"]["level"]): Schemas["Sandbox"] 
   };
 }
 
+/** The server's setup of each agent (`docs/architecture/cli-mcp.md`), outside an AppImage, and an
+ * agent that listed the problems a few minutes ago. */
+function agents(): Schemas["Agents"] {
+  return {
+    setup: [
+      {
+        agent: "claude-code",
+        name: "Claude Code",
+        steps: [
+          {
+            what: "For every project of yours (leave out `--scope user` for this one only):",
+            kind: "command",
+            text: "claude mcp add --scope user morecode -- morecode mcp",
+          },
+        ],
+      },
+      {
+        agent: "opencode",
+        name: "OpenCode",
+        steps: [
+          {
+            what: "OpenCode 2.x, for every project (leave out `--global` for this one only):",
+            kind: "command",
+            text: "opencode mcp add --global morecode -- morecode mcp",
+          },
+          {
+            what: "Or by hand, in its `opencode.json`:",
+            kind: "json",
+            text: '{\n  "mcp": {\n    "servers": {\n      "morecode": { "type": "local", "command": ["morecode", "mcp"] }\n    }\n  }\n}',
+          },
+        ],
+      },
+      {
+        agent: "other",
+        name: "Other",
+        steps: [
+          {
+            what: "Any other MCP client, in the `mcpServers` of its configuration:",
+            kind: "json",
+            text: '{\n  "mcpServers": {\n    "morecode": { "command": "morecode", "args": ["mcp"] }\n  }\n}',
+          },
+        ],
+      },
+    ],
+    last_use: { client: "claude-code", tool: "list_problems", at: Date.now() - 5 * 60_000 },
+  };
+}
+
 /** A machine with 8 cores and 16 GB, the limits the server would report for it. */
 function machine(): Schemas["Machine"] {
   return {
@@ -1052,6 +1100,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       blind: false,
     } as Schemas["Settings"],
     machine: machine(),
+    agents: agents(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
     drafts: new Map<string, Schemas["Draft"]>(
       // The first problem to review was left half done: starting it keeps that under Not run.
@@ -1488,6 +1537,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     ["GET /api/settings", () => json(data.settings)],
     ["PATCH /api/settings", (request) => updateSettings(data, request)],
     ["GET /api/machine", () => json(data.machine)],
+    ["GET /api/agents", () => json(data.agents)],
   ]);
   const requests: string[] = [];
 
