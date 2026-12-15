@@ -223,6 +223,14 @@ impl Default for Timing {
     }
 }
 
+/// The AppImage this server runs from: `$APPIMAGE`, which the AppImage's runtime sets, when it is
+/// not empty.
+fn appimage() -> Option<PathBuf> {
+    std::env::var_os("APPIMAGE")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+}
+
 /// Serves until `SIGINT` or `SIGTERM`. `ready` is called once, when requests can be made.
 ///
 /// Blocks, running its own async runtime.
@@ -253,7 +261,8 @@ pub fn serve_with(
     // Taken before the store is opened: a second server touches nothing.
     let _lock = claim(&config.data, CLAIM_WAIT)?;
     let packs = PackDirs::resolve(&data)?;
-    let state = AppState::with_clock(data, packs, Machine::detect(), judge, timing.clock)?;
+    let state = AppState::with_clock(data, packs, Machine::detect(), judge, timing.clock)?
+        .with_appimage(appimage());
     backups::log_opened(state.open_report());
     for left_out in state.diagnostics() {
         eprintln!("morecode: left out of the catalog: {left_out}");

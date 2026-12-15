@@ -12,6 +12,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use morecode_api::server::{self, ServerInfo};
+use morecode_api::{CLIENT_HEADER, TOOL_HEADER};
 use serde_json::{Value, json};
 use ureq::http::{Method, Request, Response, header};
 use ureq::{Agent, Body};
@@ -88,6 +89,15 @@ pub struct Judged {
     pub finished: Value,
 }
 
+/// Who a call of `morecode mcp` is for: the MCP client's name and the tool it called. The server
+/// keeps the latest as the last use by an agent.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Caller {
+    /// The `clientInfo.name` of the MCP client's `initialize`.
+    pub client: String,
+    pub tool: String,
+}
+
 /// The media type of a backup.
 const BACKUP_TYPE: &str = "application/vnd.sqlite3";
 
@@ -119,6 +129,8 @@ fn file_name(disposition: &str) -> Option<String> {
 pub struct Client {
     info: ServerInfo,
     agent: Agent,
+    /// Sent with every call, by `morecode mcp` only.
+    caller: Option<Caller>,
 }
 
 fn agent() -> Agent {
@@ -170,6 +182,7 @@ impl Client {
         let client = Self {
             info,
             agent: agent(),
+            caller: None,
         };
         client.is_healthy().then_some(client)
     }
@@ -233,16 +246,31 @@ impl Client {
         Ok(client)
     }
 
+    /// The same connection, with `caller` sent with every call. Only `morecode mcp` does this: a
+    /// call from the CLI is not an agent's.
+    #[must_use]
+    pub fn with_caller(mut self, caller: Option<Caller>) -> Self {
+        self.caller = caller;
+        self
+    }
+
     /// What `server.json` says of this server.
     pub fn info(&self) -> &ServerInfo {
         &self.info
     }
 
     fn request(&self, method: Method, path: &str) -> ureq::http::request::Builder {
-        Request::builder()
+        let request = Request::builder()
             .method(method)
             .uri(format!("{}{path}", self.info.url()))
-            .header(header::AUTHORIZATION, format!("Bearer {}", self.info.token))
+            .header(header::AUTHORIZATION, format!("Bearer {}", self.info.token));
+        match &self.caller {
+            // Encoded: a header is visible ASCII, and a client may give any name.
+            Some(caller) => request
+                .header(CLIENT_HEADER, encode(&caller.client))
+                .header(TOOL_HEADER, encode(&caller.tool)),
+            None => request,
+        }
     }
 
     fn send(

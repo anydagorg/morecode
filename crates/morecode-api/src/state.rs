@@ -6,6 +6,7 @@
 //! read while one writes; writes wait for each other up to the store's busy timeout.
 
 use std::ops::Deref;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError, RwLock, RwLockReadGuard};
 
 use morecode_core::catalog::{Catalog, PackDirs};
@@ -68,6 +69,8 @@ pub struct App {
     pub(crate) scheduler: Scheduler,
     pub(crate) judge: Arc<Judge>,
     pub(crate) runs: Arc<Runs>,
+    /// The AppImage the server runs from, as `APPIMAGE` names it.
+    appimage: Option<PathBuf>,
 }
 
 impl App {
@@ -137,7 +140,26 @@ impl AppState {
             scheduler,
             judge,
             runs,
+            appimage: None,
         })))
+    }
+
+    /// The same state, running from the AppImage at `appimage` (`$APPIMAGE`), or from none.
+    ///
+    /// # Panics
+    ///
+    /// When the state was cloned already: set it before it is shared.
+    #[must_use]
+    pub fn with_appimage(mut self, appimage: Option<PathBuf>) -> Self {
+        Arc::get_mut(&mut self.0)
+            .expect("the AppImage is set before the state is shared")
+            .appimage = appimage;
+        self
+    }
+
+    /// The AppImage the server runs from, if it does.
+    pub(crate) fn appimage(&self) -> Option<&Path> {
+        self.appimage.as_deref()
     }
 
     /// What opening the store did, for the server's log.

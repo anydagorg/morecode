@@ -7,7 +7,9 @@ use std::path::{self, Path};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use morecode::cli::{Case, Command, Config, Draft, Filters, Listing, Pack, Review, SetCommand};
+use morecode::cli::{
+    Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, Review, SetCommand,
+};
 use morecode::client::{self, Client, Judged, Judging, path};
 use morecode::files;
 use morecode::topics;
@@ -106,7 +108,7 @@ fn argument(name: &str, text: &str) -> Result<Value, Failure> {
         .map_err(|error| Failure::Local(format!("{name} is not valid JSON: {error}")))
 }
 
-/// Does what a command other than `serve`, `doctor` and `mcp` asks.
+/// Does what a command other than `serve`, `doctor` and `mcp` (with no subcommand) asks.
 pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
     // Read before connecting, so a wrong argument starts nothing.
     let prepared = Prepared::of(&command)?;
@@ -116,8 +118,16 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
     };
     let client = &session.client;
     match command {
-        Command::Serve { .. } | Command::Doctor | Command::Mcp => {
+        Command::Serve { .. } | Command::Doctor | Command::Mcp { command: None } => {
             unreachable!("main handles these")
+        }
+        Command::Mcp {
+            command: Some(Mcp::Setup { agent }),
+        } => {
+            let agents = client.get(&path(&["agents"]), &[])?;
+            session.show(&agents, |it| {
+                render::agents(it, agent.map(|agent| agent.id()), now_ms())
+            });
         }
         Command::Problems(listing) => problems(&session, listing)?,
         Command::Pick(filters) => {

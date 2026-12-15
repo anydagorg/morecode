@@ -1,5 +1,5 @@
 //! Every feature in `docs/parity.json` has its route, command and tool, unless it is one that only
-//! the desktop app has.
+//! the desktop app has, or one listed in `no_mcp` as having no tool.
 
 use std::collections::HashSet;
 
@@ -10,7 +10,18 @@ use serde::Deserialize;
 struct Parity {
     features: Vec<Feature>,
     #[serde(default)]
+    no_mcp: Vec<NoMcp>,
+    #[serde(default)]
     desktop_only: Vec<DesktopOnly>,
+}
+
+/// A feature that has a route and a command but no MCP tool, and why.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoMcp {
+    id: String,
+    what: String,
+    why: String,
 }
 
 /// What only the desktop app does, so it has no route, command or tool.
@@ -105,6 +116,7 @@ fn registries() -> Registries {
 fn malformed(parity: &Parity) -> Vec<String> {
     let mut problems = Vec::new();
     let mut ids = HashSet::new();
+    let without_tool: HashSet<&str> = parity.no_mcp.iter().map(|it| it.id.as_str()).collect();
     for feature in &parity.features {
         let id = &feature.id;
         if id.is_empty() || feature.what.is_empty() {
@@ -113,10 +125,24 @@ fn malformed(parity: &Parity) -> Vec<String> {
         if !ids.insert(id) {
             problems.push(format!("feature `{id}` is listed twice"));
         }
+        let no_tool = without_tool.contains(id.as_str());
         for door in DOORS {
             if feature.wanted(door).is_empty() {
-                problems.push(format!("feature `{id}` lists no {}", name(door)));
+                if door == Door::Mcp && no_tool {
+                    continue;
+                }
+                let hint = if door == Door::Mcp {
+                    ": give it a tool, or list it in `no_mcp` with why"
+                } else {
+                    ""
+                };
+                problems.push(format!("feature `{id}` lists no {}{hint}", name(door)));
             }
+        }
+        if no_tool && !feature.mcp.is_empty() {
+            problems.push(format!(
+                "feature `{id}` is in `no_mcp` but lists an mcp tool"
+            ));
         }
         for route in &feature.rest {
             let well_formed = route.split_once(' ').is_some_and(|(method, path)| {
@@ -134,10 +160,28 @@ fn malformed(parity: &Parity) -> Vec<String> {
         if feature.status == Status::Done && !landed.is_empty() {
             problems.push(format!("feature `{id}` is done: remove its `landed`"));
         }
-        if feature.status == Status::Planned && landed.len() == DOORS.len() {
+        let doors = DOORS
+            .iter()
+            .filter(|door| !feature.wanted(**door).is_empty())
+            .count();
+        if feature.status == Status::Planned && landed.len() == doors {
             problems.push(format!(
                 "feature `{id}` has every door: set `status` to `done` and remove `landed`"
             ));
+        }
+    }
+    let features: HashSet<&str> = parity.features.iter().map(|it| it.id.as_str()).collect();
+    let mut listed = HashSet::new();
+    for entry in &parity.no_mcp {
+        let id = &entry.id;
+        if id.is_empty() || entry.what.is_empty() || entry.why.is_empty() {
+            problems.push(format!("no_mcp `{id}` needs an `id`, a `what` and a `why`"));
+        }
+        if !listed.insert(id) {
+            problems.push(format!("no_mcp `{id}` is listed twice"));
+        }
+        if !id.is_empty() && !features.contains(id.as_str()) {
+            problems.push(format!("no_mcp `{id}` is not the id of a feature"));
         }
     }
     for entry in &parity.desktop_only {
@@ -407,4 +451,101 @@ fn a_desktop_only_entry_has_exactly_its_three_fields() {
     ] {
         assert!(with_desktop_only(entry).is_err(), "{entry}");
     }
+}
+
+fn with_no_mcp(mcp: &str, entries: &str) -> Result<Parity, serde_json::Error> {
+    serde_json::from_str(&format!(
+        r#"{{"features": [{{"id": "agents", "what": "Set up an agent", "status": "done",
+            "rest": ["GET /api/agents"], "cli": ["mcp setup"], "mcp": [{mcp}]}}],
+            "no_mcp": [{entries}]}}"#
+    ))
+}
+
+const AGENTS_NO_MCP: &str = r#"{"id": "agents", "what": "Set up an agent", "why": "It is set up"}"#;
+
+#[test]
+fn a_feature_in_no_mcp_needs_no_tool() {
+    let parity = with_no_mcp("", AGENTS_NO_MCP).unwrap();
+
+    assert!(malformed(&parity).is_empty(), "{:?}", malformed(&parity));
+    assert!(
+        missing(
+            &parity,
+            &Registries {
+                rest: vec!["GET /api/agents".into()],
+                cli: vec!["mcp setup".into()],
+                mcp: Vec::new(),
+            }
+        )
+        .is_empty()
+    );
+}
+
+#[test]
+fn a_feature_with_no_tool_that_is_not_in_no_mcp_is_named() {
+    assert_eq!(
+        malformed(&with_no_mcp("", "").unwrap()),
+        ["feature `agents` lists no mcp: give it a tool, or list it in `no_mcp` with why"]
+    );
+}
+
+#[test]
+fn a_feature_in_no_mcp_that_lists_a_tool_is_named() {
+    assert_eq!(
+        malformed(&with_no_mcp(r#""get_agents""#, AGENTS_NO_MCP).unwrap()),
+        ["feature `agents` is in `no_mcp` but lists an mcp tool"]
+    );
+}
+
+#[test]
+fn a_no_mcp_entry_with_an_empty_field_is_named() {
+    for entry in [
+        r#"{"id": "agents", "what": "", "why": "It is set up"}"#,
+        r#"{"id": "agents", "what": "Set up an agent", "why": ""}"#,
+    ] {
+        assert_eq!(
+            malformed(&with_no_mcp("", entry).unwrap()),
+            ["no_mcp `agents` needs an `id`, a `what` and a `why`"],
+            "{entry}"
+        );
+    }
+}
+
+#[test]
+fn a_no_mcp_entry_listed_twice_or_of_no_feature_is_named() {
+    assert_eq!(
+        malformed(&with_no_mcp("", &format!("{AGENTS_NO_MCP}, {AGENTS_NO_MCP}")).unwrap()),
+        ["no_mcp `agents` is listed twice"]
+    );
+    let stray = r#"{"id": "nothing", "what": "Nothing", "why": "None"}"#;
+    assert_eq!(
+        malformed(&with_no_mcp("", &format!("{AGENTS_NO_MCP}, {stray}")).unwrap()),
+        ["no_mcp `nothing` is not the id of a feature"]
+    );
+}
+
+#[test]
+fn a_no_mcp_entry_has_exactly_its_three_fields() {
+    for entry in [
+        r#"{"id": "agents", "what": "Set up an agent"}"#,
+        r#"{"id": "agents", "what": "Set up an agent", "why": "It is set up", "cli": []}"#,
+    ] {
+        assert!(with_no_mcp("", entry).is_err(), "{entry}");
+    }
+}
+
+#[test]
+fn a_planned_feature_in_no_mcp_is_done_once_its_route_and_command_have_landed() {
+    let parity: Parity = serde_json::from_str(&format!(
+        r#"{{"features": [{{"id": "agents", "what": "Set up an agent", "status": "planned",
+            "landed": ["rest", "cli"],
+            "rest": ["GET /api/agents"], "cli": ["mcp setup"], "mcp": []}}],
+            "no_mcp": [{AGENTS_NO_MCP}]}}"#
+    ))
+    .unwrap();
+
+    assert_eq!(
+        malformed(&parity),
+        ["feature `agents` has every door: set `status` to `done` and remove `landed`"]
+    );
 }

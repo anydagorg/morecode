@@ -820,6 +820,82 @@ fn settings_and_the_machine() {
 }
 
 #[test]
+fn mcp_setup_prints_each_agent_or_one_and_its_json_is_the_route() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The first command starts the server, with this environment.
+    let output = home
+        .command(&["mcp", "setup"])
+        .env_remove("APPIMAGE")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let all = stdout(&output);
+    contains(
+        &all,
+        &[
+            "Claude Code\n",
+            "    claude mcp add --scope user morecode -- morecode mcp\n",
+            "OpenCode\n",
+            "    opencode mcp add --global morecode -- morecode mcp\n",
+            "in its `opencode.json`",
+            "Other\n",
+            "\"mcpServers\"",
+            "No agent has used MoreCode yet.",
+        ],
+    );
+    assert!(!all.contains("AppImage"), "{all}");
+
+    let one = home.ok(&["mcp", "setup", "--agent", "opencode"]);
+    assert!(one.starts_with("OpenCode\n"), "{one}");
+    for absent in ["Claude Code", "Other", "No agent"] {
+        assert!(!one.contains(absent), "{one}");
+    }
+
+    let route = morecode::client::Client::find(home.path())
+        .unwrap()
+        .get("/api/agents", &[])
+        .unwrap();
+    assert_eq!(home.json(&["mcp", "setup"]), route);
+    assert_eq!(home.json(&["mcp", "setup", "--agent", "other"]), route);
+    // No command is an agent's use.
+    assert_eq!(route["last_use"], Value::Null);
+    assert!(route.get("link").is_none(), "{route}");
+
+    contains(
+        &home.refused(&["mcp", "setup", "--agent", "codex"]),
+        &["claude-code, opencode, other"],
+    );
+}
+
+#[test]
+fn mcp_setup_from_an_appimage_starts_with_its_link() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let output = home
+        .command(&["mcp", "setup"])
+        .env("APPIMAGE", "/home/me/Apps/MoreCode-0.4.0.AppImage")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+
+    assert!(
+        stdout(&output).starts_with(
+            "First, link this AppImage as the `morecode` command:\n    \
+             mkdir -p ~/.local/bin\n    \
+             ln -sf '/home/me/Apps/MoreCode-0.4.0.AppImage' ~/.local/bin/morecode\n\n\
+             Claude Code\n"
+        ),
+        "{}",
+        stdout(&output)
+    );
+}
+
+#[test]
 fn a_new_problem_and_checking_a_pack() {
     if !has_runtime() {
         return;

@@ -220,6 +220,14 @@
       "mcp": ["get_machine"]
     },
     {
+      "id": "agents",
+      "what": "See how to set up an agent with MoreCode's MCP server, and when one last used it",
+      "status": "done",
+      "rest": ["GET /api/agents"],
+      "cli": ["mcp setup"],
+      "mcp": []
+    },
+    {
       "id": "new-problem",
       "what": "Create a problem from a template",
       "status": "done",
@@ -250,6 +258,13 @@
       "rest": ["GET /api/wiki/{slug}"],
       "cli": ["wiki"],
       "mcp": ["get_wiki_page"]
+    }
+  ],
+  "no_mcp": [
+    {
+      "id": "agents",
+      "what": "See how to set up an agent, and when one last used MoreCode",
+      "why": "An agent that could call such a tool is already set up. The last use is recorded from the calls of the other tools."
     }
   ],
   "desktop_only": [

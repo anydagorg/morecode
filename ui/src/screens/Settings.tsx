@@ -8,12 +8,14 @@ import { ErrorState } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { useTheme } from "../theme/ThemeProvider";
 import { SYSTEM, themes } from "../theme/themes";
+import { AgentsSection } from "./settings/Agents";
 import { Practice } from "./settings/Practice";
 import { TextSize } from "./settings/TextSize";
 import { Updates } from "./settings/Updates";
 import "./Settings.css";
 
 type Machine = Schemas["Machine"];
+type Agents = Schemas["Agents"];
 
 /** `1024` → `1.0 GB`, `512` → `512 MB`. */
 export function formatMb(mb: number): string {
@@ -33,17 +35,18 @@ function themeLabel(name: string): string {
 }
 
 /** A section's heading is `settings-<name>`. */
-export type SettingsSection = "theme" | "text" | "practice" | "machine" | "updates";
+export type SettingsSection = "theme" | "text" | "practice" | "agents" | "machine" | "updates";
 
 /** What the [settings dialog](../shell/SettingsDialog.tsx) holds, under its title. */
 export function Settings({ section }: { section?: SettingsSection | undefined }) {
   const api = useApi();
   const load = useCallback(async () => {
-    const [machine, blind] = await Promise.all([
+    const [machine, blind, agents] = await Promise.all([
       api.client.GET("/api/machine").then(unwrap),
       readBlind(api),
+      api.client.GET("/api/agents").then(unwrap),
     ]);
-    return { machine, blind };
+    return { machine, blind, agents };
   }, [api]);
   const state = useLoad(load);
   const body = useRef<HTMLDivElement>(null);
@@ -73,7 +76,7 @@ export function Settings({ section }: { section?: SettingsSection | undefined })
   );
 }
 
-function Loaded({ machine, blind }: { machine: Machine; blind: boolean }) {
+function Loaded({ machine, blind, agents }: { machine: Machine; blind: boolean; agents: Agents }) {
   const api = useApi();
   const theme = useTheme();
   // Only the desktop shell has updates: in a browser, Docker or the mock API there is no section.
@@ -136,6 +139,8 @@ function Loaded({ machine, blind }: { machine: Machine; blind: boolean }) {
       <TextSize />
 
       <Practice blind={blind} />
+
+      <AgentsSection agents={agents} />
 
       <ThisMachine machine={machine} />
 
