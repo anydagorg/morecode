@@ -164,7 +164,7 @@ test("opens related reading, follows a wiki link at its section, and leaves modi
   });
 
   const link = within(panel()).getByRole("link", { name: "two pointers" });
-  expect(link.getAttribute("href")).toBe("#/learn/two-pointers#traps");
+  expect(link.getAttribute("href")).toBe("#/wiki/two-pointers#traps");
   // A modified click is the browser's: it opens the full page, and the panel stays as it was.
   await act(async () =>
     fireEvent.click(link, { ctrlKey: true, button: 0, metaKey: false, shiftKey: false }),

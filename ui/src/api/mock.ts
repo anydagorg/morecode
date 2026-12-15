@@ -559,50 +559,18 @@ const NEETCODE: readonly (readonly [string, ...string[]])[] = [
 const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
   id: "neetcode",
   pack: "neetcode-150",
-  subject: "algorithms",
   title: "NeetCode Roadmap",
   description: "The topics of the NeetCode roadmap, each after the ones it builds on.",
 };
 
-/** `testdata/dev-packs/system-design/roadmaps/foundations.toml`, the second subject's. */
-const FOUNDATIONS: readonly (readonly [string, ...string[]])[] = [
-  ["Requirements"],
-  ["Caching", "Requirements"],
-];
-
-const FOUNDATIONS_ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
-  id: "foundations",
-  pack: "system-design",
-  subject: "system-design",
-  title: "Foundations",
-  description: "What to know before designing a system in an interview.",
-};
-
-/** The topics in the order to read them: the file's order, each after the ones it builds on. */
-function readingOrder(graph: readonly (readonly [string, ...string[]])[]): string[] {
-  const left = [...graph];
-  const read: string[] = [];
-  while (left.length > 0) {
-    const ready = left.findIndex(([, ...before]) => before.every((name) => read.includes(name)));
-    const [[name]] = left.splice(Math.max(ready, 0), 1) as [readonly [string, ...string[]]];
-    read.push(name);
-  }
-  return read;
-}
-
 /** The roadmap laid out with the progress on `problems`, as the server does it. */
-function roadmap(
-  problems: readonly MockProblem[],
-  graph: readonly (readonly [string, ...string[]])[] = NEETCODE,
-  summary: Omit<Schemas["RoadmapSummary"], "topics"> = ROADMAP,
-): Schemas["Roadmap"] {
-  const reading = readingOrder(graph);
-  const after = new Map(graph.map(([name, ...before]) => [name, before]));
+function roadmap(problems: readonly MockProblem[]): Schemas["Roadmap"] {
+  const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
   /** The longest path to a topic from one with no prerequisites. */
   const layerOf = (name: string): number =>
     Math.max(0, ...(after.get(name) ?? []).map((before) => layerOf(before) + 1));
-  const layers = graph.map(([name]) => layerOf(name));
-  const topics = graph.map(([name], at): Schemas["RoadmapTopic"] => {
+  const layers = NEETCODE.map(([name]) => layerOf(name));
+  const topics = NEETCODE.map(([name], at): Schemas["RoadmapTopic"] => {
     const of = problems.filter((problem) => problem.topics[0] === name);
     const tally = (list: typeof of) => ({
       total: list.length,
@@ -614,7 +582,6 @@ function roadmap(
       name,
       layer,
       position: layers.slice(0, at).filter((other) => other === layer).length,
-      order: reading.indexOf(name),
       total,
       solved,
       attempted: of.filter(({ status }) => status === "attempted").length,
@@ -633,9 +600,9 @@ function roadmap(
     };
   });
   return {
-    ...summary,
+    ...ROADMAP,
     topics: topics.sort((a, b) => a.layer - b.layer || a.position - b.position),
-    edges: graph.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
+    edges: NEETCODE.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
   };
 }
 
@@ -780,7 +747,6 @@ function wikiPages(): MockPage[] {
     {
       slug: "big-o",
       pack: "starter",
-      subject: "algorithms",
       title: "Big-O at a glance",
       topics: [],
       overview: null,
@@ -791,7 +757,6 @@ function wikiPages(): MockPage[] {
     {
       slug: "hash-map-lookup",
       pack: "starter",
-      subject: "algorithms",
       title: "Hash map lookup",
       topics: ["Arrays & Hashing"],
       overview: null,
@@ -804,7 +769,6 @@ function wikiPages(): MockPage[] {
     {
       slug: "two-pointers",
       pack: "starter",
-      subject: "algorithms",
       title: "Two pointers",
       topics: ["Two Pointers"],
       overview: "Both ends close in",
@@ -816,7 +780,6 @@ function wikiPages(): MockPage[] {
     {
       slug: "sliding-window",
       pack: "starter",
-      subject: "algorithms",
       title: "Sliding window",
       topics: ["Sliding Window"],
       overview: "A frame moves over a row",
@@ -829,7 +792,6 @@ function wikiPages(): MockPage[] {
     {
       slug: "variable-window",
       pack: "starter",
-      subject: "algorithms",
       title: "Variable window",
       topics: ["Sliding Window"],
       overview: null,
@@ -842,7 +804,6 @@ function wikiPages(): MockPage[] {
     {
       slug: "fixed-window",
       pack: "starter",
-      subject: "algorithms",
       title: "Fixed window",
       topics: ["Sliding Window"],
       overview: null,
@@ -853,45 +814,13 @@ function wikiPages(): MockPage[] {
   ];
 }
 
-/** The second subject's lessons: `testdata/dev-packs/system-design/wiki/`, in its roadmap's order. */
-function lessonPages(): MockPage[] {
-  return [
-    {
-      slug: "requirements",
-      pack: "system-design",
-      subject: "system-design",
-      title: "Requirements",
-      topics: ["Requirements"],
-      overview: "Ask what it must do before how",
-      problems: [],
-      markdown:
-        "Start an interview by agreeing on what the system must do.\n\n## How much it takes\n\nThese numbers decide where the [cache](wiki:caching) goes.",
-      images: {},
-    },
-    {
-      slug: "caching",
-      pack: "system-design",
-      subject: "system-design",
-      title: "Caching",
-      topics: ["Caching"],
-      overview: "Keep what is read often close",
-      problems: [],
-      markdown:
-        "A cache keeps a copy of what is read often.\n\n![A read that the cache answers, and one that goes on to the database](visuals/cache-read.json)\n\n## When it helps\n\nCheck [the requirements](wiki:requirements) first.",
-      images: {},
-      visuals,
-    },
-  ];
-}
-
 const pageSummary = ({
   slug,
   pack,
-  subject,
   title,
   topics,
   overview,
-}: MockPage): Schemas["WikiPageSummary"] => ({ slug, pack, subject, title, topics, overview });
+}: MockPage): Schemas["WikiPageSummary"] => ({ slug, pack, title, topics, overview });
 
 /** A pack case that is no example, so only a Submit tries it. */
 const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
@@ -1155,20 +1084,13 @@ function match(pattern: string, path: string): Record<string, string> | null {
   return params;
 }
 
-/** The subjects a mock server has: Algorithms alone, as a release build, or with System design. */
-export type MockSubjects = "one" | "two";
-
-export function createMockApi(options: { progress?: DemoProgress; subjects?: MockSubjects } = {}) {
+export function createMockApi(options: { progress?: DemoProgress } = {}) {
   /* Fresh on every call, and mutable: handlers that write change it. */
   const preset = options.progress ?? (SEED_HISTORY ? "full" : undefined);
   const demo = preset ? demoData(preset, Date.now()) : null;
   const data = {
     problems: demo ? demo.problems : problems(),
-    wiki: options.subjects === "two" ? [...wikiPages(), ...lessonPages()] : wikiPages(),
-    /** The subjects the packs teach, by id. */
-    subjects: options.subjects === "two" ? ["algorithms", "system-design"] : ["algorithms"],
-    /** The roadmaps, as the packs list them. */
-    roadmaps: options.subjects === "two" ? [ROADMAP, FOUNDATIONS_ROADMAP] : [ROADMAP],
+    wiki: wikiPages(),
     /** The packs' sets, then the user's, oldest first. */
     sets: sets(),
     settings: {
@@ -1433,65 +1355,13 @@ export function createMockApi(options: { progress?: DemoProgress; subjects?: Moc
     ],
     ...setRoutes(data, listed),
     ...reviews.routes,
-    [
-      "GET /api/subjects",
-      () => {
-        const of = (id: string) => ({
-          roadmaps: data.roadmaps.filter((one) => one.subject === id).map(({ id }) => id),
-          pages: data.wiki.filter((page) => page.subject === id).length,
-        });
-        const subjects: Schemas["Subject"][] = data.subjects.map((id) =>
-          id === "algorithms"
-            ? {
-                id,
-                title: "Algorithms",
-                packs: ["starter", "neetcode-150"],
-                ...of(id),
-                topics: data.roadmaps.includes(ROADMAP) ? NEETCODE.length : 0,
-                problems: data.problems.length,
-                solved: data.problems.filter(({ status }) => status === "solved").length,
-              }
-            : {
-                id,
-                title: "System design",
-                packs: ["system-design"],
-                ...of(id),
-                topics: data.roadmaps.includes(FOUNDATIONS_ROADMAP) ? FOUNDATIONS.length : 0,
-                problems: 0,
-                solved: 0,
-              },
-        );
-        return json(subjects);
-      },
-    ],
-    [
-      "GET /api/roadmaps",
-      (request) => {
-        const subject = new URL(request.url).searchParams.get("subject");
-        if (subject !== null && !data.subjects.includes(subject)) {
-          return refuse(404, "unknown_subject", `there is no subject \`${subject}\``);
-        }
-        return json(
-          data.roadmaps
-            .filter((one) => subject === null || one.subject === subject)
-            .map((one) => ({
-              ...one,
-              topics: (one === ROADMAP ? NEETCODE : FOUNDATIONS).length,
-            })),
-        );
-      },
-    ],
+    ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
     [
       "GET /api/roadmaps/{id}",
-      (_request, { id = "" }) => {
-        const found = data.roadmaps.find((one) => one.id === id);
-        if (!found) return refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``);
-        return json(
-          found === ROADMAP
-            ? roadmap(data.problems)
-            : roadmap(data.problems, FOUNDATIONS, FOUNDATIONS_ROADMAP),
-        );
-      },
+      (_request, { id = "" }) =>
+        id === ROADMAP.id
+          ? json(roadmap(data.problems))
+          : refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``),
     ],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
@@ -1627,19 +1497,13 @@ export function createMockApi(options: { progress?: DemoProgress; subjects?: Moc
     [
       "GET /api/wiki",
       (request) => {
-        const params = new URL(request.url).searchParams;
-        const text = (params.get("text") ?? "").trim().toLowerCase();
-        const subject = params.get("subject");
-        if (subject !== null && !data.subjects.includes(subject)) {
-          return refuse(404, "unknown_subject", `there is no subject \`${subject}\``);
-        }
+        const text = (new URL(request.url).searchParams.get("text") ?? "").trim().toLowerCase();
         return json(
           data.wiki
             .filter(
               ({ slug, title, topics: [topic = ""] }) =>
                 slug.includes(text) || `${topic} ${title}`.trim().toLowerCase().includes(text),
             )
-            .filter((page) => subject === null || page.subject === subject)
             .map(pageSummary),
         );
       },

@@ -1,16 +1,15 @@
 import { ArrowLeft } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { learnPath } from "../learn/paths";
 import { TopicMark } from "./TopicMark";
 import { topicName, topicOf } from "./topics";
 import { useWikiPage, WikiArticle } from "./WikiArticle";
 
 /**
- * The page's topic (a `Topic`'s `id`), once it is known; the way back to its subject's lessons in
- * Learn; and Back, which the desktop app has no other button for: it returns to the problem a link
- * was followed from.
+ * The page's topic (a `Topic`'s `id`), once it is known; the way back to the list, which a narrow
+ * window does not show beside the page; and Back, which the desktop app has no other button for: it
+ * returns to the problem a link was followed from.
  */
-function PageNav({ topic, subject }: { topic: string | undefined; subject: string | undefined }) {
+function PageNav({ topic }: { topic: string | undefined }) {
   const navigate = useNavigate();
   const first = useLocation().key === "default";
   return (
@@ -27,8 +26,8 @@ function PageNav({ topic, subject }: { topic: string | undefined; subject: strin
           <span>{topicName(topic)}</span>
         </>
       )}
-      <Link className="mc-wiki-all" to={learnPath({ subject })}>
-        All lessons
+      <Link className="mc-wiki-all" to="/wiki">
+        All pages
       </Link>
     </p>
   );
@@ -40,10 +39,7 @@ export function WikiPage({ slug }: { slug: string }) {
   const load = useWikiPage(slug);
   return (
     <article className="mc-wiki-page">
-      <PageNav
-        topic={load.status === "ready" ? topicOf(load.data) : undefined}
-        subject={load.status === "ready" ? load.data.subject : undefined}
-      />
+      <PageNav topic={load.status === "ready" ? topicOf(load.data) : undefined} />
       <WikiArticle load={load} hash={hash} nonce={key} />
     </article>
   );

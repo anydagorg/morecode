@@ -3,15 +3,12 @@
  * (`docs/architecture/content.md`, "Wiki pages"), and the app's routes to them.
  */
 
-import { lessonPath } from "../learn/paths";
-
 export const WIKI_SCHEME = "wiki:";
 
 /** The server's rule for a slug: lowercase letters, digits and single hyphens. */
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
-/** A page's address: a lesson of Learn. */
-export const wikiPath = lessonPath;
+export const wikiPath = (slug: string) => `/wiki/${encodeURIComponent(slug)}`;
 
 /** Where a `wiki:` URL leads in the app; null for any other URL, or one that names no page. */
 export function wikiTarget(url: string): { slug: string; pathname: string; hash: string } | null {

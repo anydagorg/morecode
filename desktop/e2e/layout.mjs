@@ -7,8 +7,7 @@
  *
  * It runs in Chrome, or the browser that `MORECODE_E2E_BROWSER` names, on a `morecode serve` of its
  * own, then in the Electron shell. `MORECODE_BIN` is the binary, with `packs/` beside it or a debug
- * one; `MORECODE_E2E_DISPLAY` is as in wave1.mjs. With `MORECODE_DEV_BIN`, a debug binary, Learn is
- * walked again with the development pack's second subject. `scripts/e2e.sh` runs it on every change.
+ * one; `MORECODE_E2E_DISPLAY` is as in wave1.mjs. `scripts/e2e.sh` runs it on every change.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -59,24 +58,23 @@ const settingsAt =
   };
 const SCREENS = [
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
-  ["Learn", "/learn", (page) => page.locator(".mc-learn-table tbody tr").first().waitFor()],
-  ["Learn's roadmap", "/learn?view=roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
+  ["the roadmap", "/roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
   [
     "the progress",
     "/progress",
     (page) => page.getByText("Nothing solved yet. Your progress will show here.").waitFor(),
   ],
   [
-    "a lesson, with every topic open",
-    "/learn/trees",
+    "the wiki, with every topic open",
+    "/wiki",
     async (page) => {
       await page.getByRole("searchbox", { name: "Search the wiki" }).fill("a");
       await page.locator(".mc-wiki-index li").nth(40).waitFor();
     },
   ],
-  ["a wiki page", "/learn/trees", article],
-  ["a wiki page with visuals", "/learn/from-both-ends", article],
-  ["a section of a wiki page", "/learn/topological-order#when-the-order-is-hidden", article],
+  ["a wiki page", "/wiki/trees", article],
+  ["a wiki page with visuals", "/wiki/from-both-ends", article],
+  ["a section of a wiki page", "/wiki/topological-order#when-the-order-is-hidden", article],
   ["a problem", "/problems/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
   [
     "a problem with the wiki and the console open",
@@ -93,22 +91,6 @@ const SCREENS = [
   // The desktop app's: the browser gets it from the bridge below.
   ["the settings' Updates over the problems", "/problems", settingsAt("Updates")],
   ["the settings' machine over a problem", "/problems/3sum", settingsAt("This machine")],
-];
-
-/** Learn with two subjects, as a debug build has them: the cards, a subject of lessons, a lesson. */
-const LEARN = [
-  ["Learn with two subjects", "/learn", (page) => page.locator(".mc-subject").nth(1).waitFor()],
-  [
-    "a subject of lessons",
-    "/learn?subject=system-design",
-    (page) => page.locator(".mc-learn-table tbody tr").nth(1).waitFor(),
-  ],
-  [
-    "its roadmap",
-    "/learn?subject=system-design&view=roadmap",
-    (page) => page.locator(".mc-topic h2").waitFor(),
-  ],
-  ["a lesson with a drawing", "/learn/caching", article],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
@@ -166,8 +148,8 @@ function faults() {
   return found;
 }
 
-/** Walks the screens of `page` through the sizes. `resize` gives the window's inside a size. */
-async function walk(page, origin, resize, screens = SCREENS) {
+/** Walks every screen of `page` through the sizes. `resize` gives the window's inside a size. */
+async function walk(page, origin, resize) {
   const wrong = [];
   for (const text of TEXT) {
     await page.evaluate(async (app_text_percent) => {
@@ -178,7 +160,7 @@ async function walk(page, origin, resize, screens = SCREENS) {
       });
       if (!saved.ok) throw new Error(await saved.text());
     }, text);
-    for (const [name, path, opened] of screens) {
+    for (const [name, path, opened] of SCREENS) {
       await resize(...FIRST);
       await page.goto(`${origin}/#${path}`);
       // The same document otherwise, with the last screen's state.
@@ -216,33 +198,6 @@ await step("The window never scrolls, in a browser", async () => {
     await page.locator(".mc-row").first().waitFor();
     await walk(page, new URL(address).origin, (width, height) =>
       page.setViewportSize({ width, height }),
-    );
-  } finally {
-    await browser?.close();
-    await stop();
-  }
-});
-
-await step("Learn with two subjects never scrolls either, on a debug build", async () => {
-  const binary = process.env.MORECODE_DEV_BIN;
-  if (!binary) {
-    console.log("  skipped: MORECODE_DEV_BIN names no debug build");
-    return;
-  }
-  const { address, stop } = await serve(binary);
-  let browser = null;
-  try {
-    browser = await chromium.launch({
-      ...(executablePath ? { executablePath } : { channel: "chrome" }),
-    });
-    const page = await browser.newPage();
-    await page.goto(address);
-    await page.locator(".mc-row").first().waitFor();
-    await walk(
-      page,
-      new URL(address).origin,
-      (width, height) => page.setViewportSize({ width, height }),
-      LEARN,
     );
   } finally {
     await browser?.close();
@@ -319,16 +274,16 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     await scrolledTo(page, left.code);
     assert.deepEqual(await place(page), left, "behind the dialog");
 
-    await page.getByRole("link", { name: "Learn" }).click();
-    await page.locator(".mc-learn-table").waitFor();
+    await page.getByRole("link", { name: "Roadmap" }).click();
+    await page.locator(".mc-graph-view").waitFor();
     await page.getByRole("link", { name: "Problems" }).click();
     await page.locator(".cm-editor").waitFor();
     await scrolledTo(page, left.code);
-    assert.deepEqual(await place(page), left, "back from Learn");
+    assert.deepEqual(await place(page), left, "back from the Roadmap");
 
     // A draft that got shorter, as the command line can make it.
-    await page.getByRole("link", { name: "Learn" }).click();
-    await page.locator(".mc-learn-table").waitFor();
+    await page.getByRole("link", { name: "Roadmap" }).click();
+    await page.locator(".mc-graph-view").waitFor();
     await page.evaluate(async () => {
       const saved = await fetch("/api/drafts/3sum", {
         method: "PUT",

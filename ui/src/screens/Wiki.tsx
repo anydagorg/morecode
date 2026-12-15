@@ -1,9 +1,11 @@
+import { BookOpen } from "lucide-react";
 import { useCallback } from "react";
 import { useParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { ErrorState, Loading } from "../shell/states";
+import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
+import { WikiHome } from "./wiki/WikiHome";
 import { WikiIndex } from "./wiki/WikiIndex";
 import { WikiPage } from "./wiki/WikiPage";
 import { WikiTimerBar } from "./wiki/WikiTimer";
@@ -11,12 +13,9 @@ import "./problems/problems.css";
 import "./workspace/workspace.css";
 import "./wiki/wiki.css";
 
-/**
- * `/learn/:slug`: a lesson, which is a wiki page, with the pages of its subject by topic on the
- * left. Learn's list is the way in; this is where the pages are read.
- */
+/** `/wiki/:slug?`: the pages by topic on the left; the open one, or the wiki's home, on the right. */
 export function Wiki() {
-  const { slug = "" } = useParams();
+  const { slug } = useParams();
   const api = useApi();
   const load = useCallback(
     async (signal: AbortSignal) => unwrap(await api.client.GET("/api/wiki", { signal })),
@@ -26,26 +25,30 @@ export function Wiki() {
 
   if (result.status === "error") {
     return (
-      <ErrorState title="Could not load the lessons" error={result.error} onRetry={result.reload} />
+      <ErrorState title="Could not load the wiki" error={result.error} onRetry={result.reload} />
     );
   }
   if (result.status === "loading") {
     return (
       <>
-        <h1 className="mc-sr-only">Learn</h1>
+        <h1 className="mc-sr-only">Wiki</h1>
         <Loading />
       </>
     );
   }
-  // The open page's subject; a slug no pack has keeps every page beside the page's error.
-  const subject = result.data.find((page) => page.slug === slug)?.subject;
-  const pages = subject ? result.data.filter((page) => page.subject === subject) : result.data;
+  if (result.data.length === 0 && !slug) {
+    return (
+      <EmptyState icon={BookOpen} title="Wiki">
+        <p>No problem pack has a wiki page to show.</p>
+      </EmptyState>
+    );
+  }
   return (
-    <div className="mc-wiki mc-wiki-open">
-      <WikiIndex pages={pages} slug={slug} />
+    <div className={slug ? "mc-wiki mc-wiki-open" : "mc-wiki"}>
+      <WikiIndex pages={result.data} slug={slug} />
       <div className="mc-wiki-main">
         <WikiTimerBar />
-        <WikiPage key={slug} slug={slug} />
+        {slug ? <WikiPage key={slug} slug={slug} /> : <WikiHome pages={result.data} />}
       </div>
     </div>
   );

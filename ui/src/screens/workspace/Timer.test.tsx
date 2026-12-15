@@ -214,7 +214,7 @@ test("the full Wiki screen pauses the timer and the way back resumes from there"
   await pass(754_250);
   expect(timer()).toBe("12:34");
 
-  await act(async () => void router.navigate("/learn/two-pointers"));
+  await act(async () => void router.navigate("/wiki/two-pointers"));
   await until(() => expect(screen.getByText("Timer paused at 12:34.")).toBeTruthy());
   expect(button(`Back to ${LONGEST}`)).toBeTruthy();
 
@@ -243,7 +243,7 @@ test("a result seen again after the Wiki does not stop a timer started since", a
 
   await click(button("Start again"));
   await pass(5_250);
-  await act(async () => void router.navigate("/learn/two-pointers"));
+  await act(async () => void router.navigate("/wiki/two-pointers"));
   await until(() => expect(screen.getByText("Timer paused at 00:05.")).toBeTruthy());
   await click(button(`Back to ${LONGEST}`));
   await until(() => expect(document.querySelector(".cm-editor")).not.toBeNull());

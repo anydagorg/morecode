@@ -2,4 +2,3 @@ format = 1
 name = "wiki-topics"
 version = "0.1.0"
 licence = "MIT"
-subject = "algorithms"

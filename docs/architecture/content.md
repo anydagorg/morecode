@@ -312,8 +312,8 @@ and a test keeps it valid.
 
 ```
 <pack>/
-  pack.toml                    format, name, version, licence, subject, problem order, sources
-  problems/<slug>/             optional, if the wiki has pages: one directory per problem
+  pack.toml                    format, name, version, licence, problem order, sources
+  problems/<slug>/
     meta.toml                  title, difficulty, topics, signature, checker, limits, video
     problem.md                 the statement
     hints.md                   ## Hint 1, ## Hint 2, …
@@ -341,7 +341,6 @@ format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
 licence = "MIT"                # SPDX, for the pack's own content
-subject = "algorithms"         # a slug: what the pack teaches, its subject in Learn
 problems = ["two-sum"]         # optional: the display order, by slug
 
 [[sources]]                    # optional, one per upstream source; feeds NOTICE
@@ -350,14 +349,6 @@ url = "https://example.org/tests"
 licence = "MIT"
 provides = "tests"             # optional: what the pack took from it
 ```
-
-`subject` names what the pack teaches: packs with the same subject are one card in Learn, with their
-pages, roadmaps and problems together ([Subjects](catalog.md#subjects)). The bundled packs are
-`algorithms`. `pack check` and the validation require it; a pack made before it, without it, still
-loads, as `algorithms`, with a diagnostic that says to add it.
-
-A pack has problems, wiki pages or both: one without `problems/` teaches from its wiki alone, and
-one with neither is a finding (`problems: has no problems, and the pack has no wiki pages`).
 
 `problems` gives the order the pack's problems are shown in. Each entry is a problem of the pack
 (a directory under `problems/`), listed once. Problems it does not list come after the listed ones,
@@ -1043,32 +1034,14 @@ list of diagnostics.
 
 `pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
 the diagnostics of what it left out (a page whose visual is wrong stays, and says so where the visual
-would be); it fails only when `pack.toml` is wrong or `problems/` is there and cannot be
-read, which leaves no pack. A missing `subject` is in the diagnostics and leaves the pack whole.
+would be); it fails only when `pack.toml` is wrong or `problems/` cannot be
+read, which leaves no pack.
 `pack::load_index(dir)` is the same, reading of each problem only `meta.toml`, `problem.md`,
 `hints.md` and `solution.md` (`INDEX_FILES`) and checking only those, not their images, so its time
 does not grow with the cases; its problems are `ProblemIndex`es.
 `pack::load_problem(dir, slug)` reads one problem and no other file. The
 [catalog](catalog.md#what-loads) loads bundled packs with `load_index` and user packs with
 `load_partial`, and reads a problem it uses with `load_problem`.
-
-### The development pack
-
-[`testdata/dev-packs/system-design/`](../../testdata/dev-packs/system-design/) is a second
-subject, System design, to work on Learn with: two lessons (`requirements`, and `caching` with a
-drawing, recorded from `content/system-design/wiki/cache-read.py` by `build_visuals.py
-system-design`) and a roadmap of the two, `foundations`, with no problem. Its content does not
-matter, only its shape.
-
-- **Only development loads it**: a debug build (`cargo run`, `npm run desktop:dev`) finds it in the
-  checkout, unless `$MORECODE_PACKS` names the packs; a release build has no checkout, so the app a
-  package ships teaches Algorithms alone ([Where packs come from](catalog.md#where-packs-come-from)).
-- It is outside `packs/`, so no package, image or AppImage has it. `morecode-judge`'s `dev_packs`
-  test keeps it valid and fails if a pack in `packs/` has its name or subject;
-  `desktop/e2e/wave1.mjs` checks that the release binary lists one subject, and
-  `desktop/e2e/learn.mjs` that a debug build's Learn has the two.
-- The UI's [mock server](ui.md#api-client) has its pages and roadmap, and draws its visual from
-  this directory.
 
 ### Public API (`morecode_judge::pack`)
 

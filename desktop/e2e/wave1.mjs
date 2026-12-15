@@ -620,29 +620,6 @@ try {
     assert.equal(serverInfo()?.pid, server.pid);
   });
 
-  await step("A release build teaches Algorithms alone: no subject cards", async () => {
-    const done = spawnSync(command, ["--json", "subjects"], {
-      env: commandEnv,
-      encoding: "utf8",
-      timeout: 60_000,
-    });
-    assert.ifError(done.error);
-    assert.equal(done.status, 0, `morecode subjects: ${done.stderr}`);
-    assert.deepEqual(
-      JSON.parse(done.stdout).map(({ id }) => id),
-      ["algorithms"],
-      "the development pack is in a release build",
-    );
-    const was = await page.evaluate(() => location.hash);
-    await page.getByRole("link", { name: "Learn" }).click();
-    await page.getByRole("heading", { level: 1, name: "Algorithms" }).waitFor();
-    await page.locator(".mc-learn-table tbody tr").first().waitFor();
-    assert.equal(await page.getByRole("group", { name: "Subjects" }).count(), 0);
-    // Back where the app was, as the Problems tab leads: the next step starts from there.
-    await page.getByRole("link", { name: "Problems" }).first().click();
-    await page.waitForFunction((hash) => location.hash === hash, was);
-  });
-
   await step(
     "8. An agent, through MCP, lists the unsolved Medium problems and submits one",
     async () => {

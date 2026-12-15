@@ -98,18 +98,14 @@ at `/api/openapi.json`. What is worth saying beyond it:
   and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
   `morecode://` alike, behind the token, with nothing more to fetch.
-- `GET /api/subjects`: what the packs teach, [their subjects](catalog.md#subjects), each with its
-  packs, roadmaps and counts. `GET /api/roadmaps` and `GET /api/wiki` take `subject`, and keep to
-  it; a subject no pack teaches is 404 `unknown_subject`.
-- `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps), each
-  with its `subject`. One roadmap has its `topics` by `layer`, then `position`, each with its
-  `order` to read it in and its counts, `done` and `problems`
+- `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
+  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and `problems`
   (those whose main topic it is), and `edges` as `{from, to}` topic names, `from` the prerequisite.
   An id no pack has is 404 `unknown_roadmap`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it, the main topic's first.
-- `GET /api/wiki` (with `text`, a filter on the topic and the title, and `subject`) and `GET /api/wiki/{slug}`: the
+- `GET /api/wiki` (with `text`, a filter on the topic and the title) and `GET /api/wiki/{slug}`: the
   index, [in the order to read it](catalog.md#the-wiki), and one page with its `markdown`, `problems`
   (each as the list gives it, status included), `backlinks`, `images` (as a problem's), `visuals` and
   the

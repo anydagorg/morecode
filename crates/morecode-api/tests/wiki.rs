@@ -14,11 +14,11 @@ async fn the_index_lists_and_searches_the_pages() {
         return;
     };
     let lookup = json!({
-        "slug": "hash-map-lookup", "pack": "example", "subject": "algorithms", "title": "Hash map lookup",
+        "slug": "hash-map-lookup", "pack": "example", "title": "Hash map lookup",
         "topics": ["Arrays & Hashing"], "overview": null,
     });
     let pointers = json!({
-        "slug": "two-pointers", "pack": "example", "subject": "algorithms", "title": "Two pointers",
+        "slug": "two-pointers", "pack": "example", "title": "Two pointers",
         "topics": ["Two Pointers"], "overview": null,
     });
     assert_eq!(server.read("/api/wiki").await, json!([lookup, pointers]));

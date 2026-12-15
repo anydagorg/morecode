@@ -2,7 +2,6 @@ import { Link, useNavigate } from "react-router";
 import type { Schemas } from "../../api/client";
 import { formatTime } from "../../solveTimer";
 import { TopicIcon } from "../../topics/TopicIcon";
-import { learnPath } from "../learn/paths";
 
 type Topic = Schemas["StatsTopic"];
 
@@ -22,7 +21,7 @@ export function TopicsTable({
   roadmapTopics,
 }: {
   topics: readonly Topic[];
-  /** The roadmap each topic a roadmap has is shown on, by its id. */
+  /** The Roadmap's path for each topic a roadmap has. */
   roadmapTopics: ReadonlyMap<string, string>;
 }) {
   const navigate = useNavigate();
@@ -49,8 +48,11 @@ export function TopicsTable({
             </thead>
             <tbody>
               {ranked.map((topic) => {
-                const roadmap = roadmapTopics.get(topic.name);
-                const to = roadmap && learnPath({ view: "roadmap", roadmap, topic: topic.name });
+                const pathname = roadmapTopics.get(topic.name);
+                const to = pathname && {
+                  pathname,
+                  search: `?${new URLSearchParams({ topic: topic.name })}`,
+                };
                 const share = topic.solved > 0 ? (topic.right_first_time / topic.solved) * 100 : 0;
                 const name = (
                   <>

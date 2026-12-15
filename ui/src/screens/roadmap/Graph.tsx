@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Link, useLocation } from "react-router";
+import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { layout, NODE, nodeParts, pathData, wrapName } from "./layout";
@@ -67,12 +67,9 @@ function Node({
 }) {
   const name = wrapName(topic.name);
   const parts = nodeParts({ x, y }, name.length);
-  // The rest of the address stays: Learn's subject and view.
-  const search = new URLSearchParams(useLocation().search);
-  search.set("topic", topic.name);
   return (
     <Link
-      to={{ search: `?${search}` }}
+      to={{ search: `?${new URLSearchParams({ topic: topic.name })}` }}
       replace
       className={topic.done ? "mc-node mc-node-done" : "mc-node"}
       aria-label={topicLabel(topic)}

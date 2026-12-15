@@ -207,17 +207,16 @@ fn meta() -> impl Strategy<Value = Meta> {
 fn manifest() -> impl Strategy<Value = Manifest> {
     (
         any::<u32>(),
-        (text(), text(), text(), option::of(text())),
+        (text(), text(), text()),
         vec(text(), 0..4),
         vec((text(), text(), text(), option::of(text())), 0..3),
     )
         .prop_map(
-            |(format, (name, version, licence, subject), problems, sources)| Manifest {
+            |(format, (name, version, licence), problems, sources)| Manifest {
                 format,
                 name,
                 version,
                 licence,
-                subject,
                 problems,
                 sources: sources
                     .into_iter()
