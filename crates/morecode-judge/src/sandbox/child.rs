@@ -1,7 +1,8 @@
 //! What the child does between `fork` and `exec`: place its inherited descriptors, set its
 //! rlimits, leave the server's keyrings, and, in a container, drop to the run's uid and give up
-//! every capability. Also the other raw system calls of the sandbox: reaping with resource usage
-//! and killing a run's uid. The only unsafe code of the sandbox.
+//! every capability; under bubblewrap without the cgroup, stay behind as bubblewrap's guard. Also
+//! the other raw system calls of the sandbox: reaping with resource usage and killing a run's uid.
+//! The only unsafe code of the sandbox.
 
 #![allow(unsafe_code)]
 
@@ -28,6 +29,8 @@ pub(super) struct Setup {
     rlimits: Vec<(Resource, Rlimit)>,
     /// A new session, so the payload has no controlling terminal and its process group is its pid.
     new_session: bool,
+    /// Stay behind as the guard of what is executed ([`guard`]); implies the new session.
+    guard: bool,
     /// `(uid, gid)` to switch to, with no supplementary groups. Only when running as root.
     user: Option<(u32, u32)>,
     /// The system call filter to load last, when bubblewrap does not load it.
@@ -53,6 +56,7 @@ impl Setup {
             inherit,
             rlimits: Vec::new(),
             new_session: false,
+            guard: false,
             user: None,
             filter: None,
             affinity: None,
@@ -75,6 +79,13 @@ impl Setup {
         self.new_session = true;
     }
 
+    /// Makes the child fork what it executes off and stay behind as its guard, in the new session:
+    /// see [`guard`]. Only for bubblewrap without the cgroup.
+    pub(super) fn guard(&mut self) {
+        self.new_session = true;
+        self.guard = true;
+    }
+
     pub(super) fn user(&mut self, uid: u32, gid: u32) {
         self.user = Some((uid, gid));
     }
@@ -89,9 +100,19 @@ impl Setup {
 
     /// Runs in the child after the fork. Only raw system calls, no allocation, no locks.
     fn apply(&self) -> io::Result<()> {
-        self.die_with_the_server()?;
-        if self.new_session {
+        // Who must not die before the child: the server, or the guard the child is forked from.
+        let parent = if self.guard {
             rustix::process::setsid()?;
+            guard(self.parent, self.open_files)?
+        } else {
+            die_with(self.parent)?;
+            if self.new_session {
+                rustix::process::setsid()?;
+            }
+            self.parent
+        };
+        if self.guard {
+            die_with(parent)?;
         }
         let mut target: RawFd = 3;
         for fd in &self.inherit {
@@ -138,19 +159,10 @@ impl Setup {
             )?;
             drop_capabilities()?;
             // Changing credentials clears the death signal: set it again.
-            self.die_with_the_server()?;
+            die_with(parent)?;
         }
         if let Some(filter) = &self.filter {
             load_filter(filter)?;
-        }
-        Ok(())
-    }
-
-    /// Asks for `SIGKILL` when the server dies, and checks it has not died already.
-    fn die_with_the_server(&self) -> io::Result<()> {
-        rustix::process::set_parent_process_death_signal(Some(Signal::KILL))?;
-        if rustix::process::getppid() != Some(self.parent) {
-            return Err(io::Error::from_raw_os_error(libc::ESRCH));
         }
         Ok(())
     }
@@ -179,6 +191,176 @@ impl Setup {
         }
         Ok(())
     }
+}
+
+/// Asks for `SIGKILL` when `parent` dies, and checks it has not died already.
+fn die_with(parent: Pid) -> io::Result<()> {
+    rustix::process::set_parent_process_death_signal(Some(Signal::KILL))?;
+    if rustix::process::getppid() != Some(parent) {
+        return Err(io::Error::from_raw_os_error(libc::ESRCH));
+    }
+    Ok(())
+}
+
+/// Forks what the child executes (bubblewrap) off, and returns in that new process with the
+/// guard's pid; the child itself stays behind as the guard and never returns (#321).
+///
+/// The server's death signal must end the payload, but bubblewrap's child, the first process of
+/// the payload's PID namespace, asks to die with bubblewrap only once it has started the payload.
+/// Bubblewrap killed before that, its child and the payload would run on. So the death signal
+/// reaches the guard instead (`SIGUSR1`, which it waits for), and the guard kills bubblewrap, its
+/// own child. As a subreaper, the guard is then the parent of whatever bubblewrap left, its child
+/// above all, and kills that too before it ends. Bubblewrap dies with the guard, so a stop that
+/// kills the guard's process group still ends it. The payload cannot reach the guard: it is
+/// outside the payload's PID namespace.
+///
+/// The guard holds none of the server's descriptors, so a pipe ends when the payload's ends do,
+/// and exits with bubblewrap's exit code, or 128 + n for a signal n, as bubblewrap reports the
+/// payload's.
+fn guard(server: Pid, open_files: RawFd) -> io::Result<Pid> {
+    // SAFETY: an all-zero `sigset_t` is valid, and `sigemptyset` sets it anyway.
+    let mut waited: libc::sigset_t = unsafe { std::mem::zeroed() };
+    // SAFETY: as above; `sigprocmask` fills it.
+    let mut before: libc::sigset_t = unsafe { std::mem::zeroed() };
+    // SAFETY: the signal sets are locals that outlive every call that takes them; the calls are
+    // async-signal-safe and the child is single-threaded, so `sigprocmask` sets its mask.
+    unsafe {
+        libc::sigemptyset(&mut waited);
+        libc::sigaddset(&mut waited, libc::SIGCHLD);
+        libc::sigaddset(&mut waited, libc::SIGUSR1);
+        if libc::sigprocmask(libc::SIG_BLOCK, &waited, &mut before) != 0 {
+            return Err(io::Error::last_os_error());
+        }
+    }
+    rustix::process::set_parent_process_death_signal(Some(Signal::USR1))?;
+    if rustix::process::getppid() != Some(server) {
+        return Err(io::Error::from_raw_os_error(libc::ESRCH));
+    }
+    // SAFETY: `prctl(PR_SET_CHILD_SUBREAPER)` takes no pointers.
+    if unsafe { libc::prctl(libc::PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    // A name of its own, rather than the server's, in `ps`.
+    // SAFETY: the name is a NUL-terminated constant.
+    unsafe { libc::prctl(libc::PR_SET_NAME, c"morecode-guard".as_ptr(), 0, 0, 0) };
+    let guard = rustix::process::getpid();
+    // A bare `clone`, as `fork` with nothing shared: libc's `fork` would run the `pthread_atfork`
+    // handlers, which may wait for a lock some thread of the server held when it forked.
+    // SAFETY: no stack, no thread pointers; the child is single-threaded, and both sides go on
+    // with raw system calls only until bubblewrap's `exec`.
+    let bwrap = unsafe {
+        libc::syscall(
+            libc::SYS_clone,
+            libc::c_ulong::from(libc::SIGCHLD.unsigned_abs()),
+            0,
+            0,
+            0,
+            0,
+        )
+    };
+    let Ok(bwrap) = libc::pid_t::try_from(bwrap) else {
+        return Err(io::Error::other("clone returned no pid"));
+    };
+    if bwrap < 0 {
+        return Err(io::Error::last_os_error());
+    }
+    if bwrap == 0 {
+        // SAFETY: `before` is the mask this process had, a live local.
+        if unsafe { libc::sigprocmask(libc::SIG_SETMASK, &before, std::ptr::null_mut()) } != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        return Ok(guard);
+    }
+    stand_guard(bwrap, &waited, open_files)
+}
+
+/// The guard's life: waits for bubblewrap to end, killing it if the server dies first, then kills
+/// what bubblewrap left and exits as bubblewrap did.
+fn stand_guard(bwrap: libc::pid_t, waited: &libc::sigset_t, open_files: RawFd) -> ! {
+    // SAFETY: `close_range` takes no pointers.
+    let closed = unsafe { libc::syscall(libc::SYS_close_range, 0, libc::c_uint::MAX, 0) };
+    if closed != 0 {
+        for fd in 0..open_files {
+            // SAFETY: `close` on a number that may not be open fails with EBADF, harmlessly.
+            unsafe { libc::close(fd) };
+        }
+    }
+    let status = loop {
+        // SAFETY: `waited` outlives the call; no siginfo is asked for.
+        let signal = unsafe { libc::sigwaitinfo(waited, std::ptr::null_mut()) };
+        if signal == libc::SIGUSR1 {
+            // The server died. Bubblewrap is not reaped yet, so its pid is still its own.
+            // SAFETY: `kill` takes no pointers.
+            unsafe { libc::kill(bwrap, libc::SIGKILL) };
+        }
+        if let Some(status) = reap_until(bwrap) {
+            break status;
+        }
+    };
+    kill_children();
+    let code = if libc::WIFEXITED(status) {
+        libc::WEXITSTATUS(status)
+    } else {
+        128 + libc::WTERMSIG(status)
+    };
+    // SAFETY: `_exit` ends the guard without running the server's destructors.
+    unsafe { libc::_exit(code) }
+}
+
+/// Reaps every child that has ended; `bwrap`'s status if it was one of them.
+fn reap_until(bwrap: libc::pid_t) -> Option<libc::c_int> {
+    let mut ended = None;
+    loop {
+        let mut status = 0;
+        // SAFETY: `status` is a live local.
+        let reaped = unsafe { libc::waitpid(-1, &mut status, libc::WNOHANG) };
+        if reaped <= 0 {
+            return ended;
+        }
+        if reaped == bwrap {
+            ended = Some(status);
+        }
+    }
+}
+
+/// Kills every child of the calling thread, as `/proc/thread-self/children` lists them. Its
+/// children are not reaped, so none of the pids can be another process's.
+fn kill_children() {
+    let path = c"/proc/thread-self/children";
+    // SAFETY: the path is a NUL-terminated constant.
+    let fd = unsafe { libc::open(path.as_ptr(), libc::O_RDONLY | libc::O_CLOEXEC) };
+    if fd < 0 {
+        return;
+    }
+    let mut chunk = [0u8; 512];
+    let mut pid: libc::pid_t = 0;
+    loop {
+        // SAFETY: `chunk` is a live local of the length given.
+        let read = unsafe { libc::read(fd, chunk.as_mut_ptr().cast(), chunk.len()) };
+        let Ok(read) = usize::try_from(read) else {
+            break;
+        };
+        if read == 0 {
+            break;
+        }
+        for &byte in &chunk[..read] {
+            if byte.is_ascii_digit() {
+                pid = pid
+                    .saturating_mul(10)
+                    .saturating_add(libc::pid_t::from(byte - b'0'));
+            } else if pid > 0 {
+                // SAFETY: `kill` takes no pointers.
+                unsafe { libc::kill(pid, libc::SIGKILL) };
+                pid = 0;
+            }
+        }
+    }
+    if pid > 0 {
+        // SAFETY: as above.
+        unsafe { libc::kill(pid, libc::SIGKILL) };
+    }
+    // SAFETY: `fd` is open and the guard's own.
+    unsafe { libc::close(fd) };
 }
 
 /// Gives up every capability. Switching away from root clears them by itself, but switching away
@@ -226,7 +408,8 @@ pub(super) fn spawn(mut command: Command, setup: Setup) -> io::Result<std::proce
     // `Setup::apply` allocates nothing and takes no lock: everything it reads was prepared before
     // the fork, and it only makes raw system calls (prctl, getppid, setsid, dup2, close_range,
     // fcntl, keyctl, prlimit, sched_setaffinity, setgroups, setresgid, setresuid, capset,
-    // seccomp). Its errors are built from an errno, without allocating.
+    // seccomp; for the guard also sigprocmask, clone, sigwaitinfo, waitpid, open, read, kill,
+    // close and _exit). Its errors are built from an errno, without allocating.
     unsafe {
         command.pre_exec(move || setup.apply());
     }
