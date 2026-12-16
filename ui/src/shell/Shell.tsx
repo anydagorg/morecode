@@ -8,6 +8,7 @@ import { listView } from "../screens/problems/listView";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
+import { useHistoryNavigation } from "./historyNavigation";
 import { Mark } from "./Mark";
 import { QuickSettings } from "./QuickSettings";
 import { SandboxNoticeProvider } from "./SandboxNotice";
@@ -122,6 +123,7 @@ function TopBar() {
 export function Shell() {
   useSavedTheme();
   useRememberPlace();
+  useHistoryNavigation();
   const { pathname } = useLocation();
   return (
     <SolveTimerProvider>
