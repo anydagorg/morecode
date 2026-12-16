@@ -133,7 +133,7 @@ let app = null;
 let page = null;
 let data = home;
 
-/** Starts the app and says how long it took to show the problem list. */
+/** Starts the app and says how long it took to show Home, which it opens on. */
 async function launch(on = { args, env }) {
   const started = performance.now();
   data = on.env.MORECODE_HOME;
@@ -143,8 +143,14 @@ async function launch(on = { args, env }) {
   page.on("request", (request) => {
     if (!/^(morecode|data|blob):/.test(request.url())) offsite.push(request.url());
   });
-  await problemsShown(page);
+  await homeShown(page);
   return performance.now() - started;
+}
+
+/** Home has its card, and nothing is loading. */
+async function homeShown(on) {
+  await on.getByRole("heading", { name: "Algorithms" }).waitFor();
+  await on.locator(".mc-spin").first().waitFor({ state: "detached" });
 }
 
 /** The Problems screen has its rows, and nothing is loading. */
@@ -304,6 +310,12 @@ async function finished(verdict) {
 async function openProblem(title) {
   const tab = page.getByRole("link", { name: "Problems" }).first();
   await tab.click();
+  // From Home, or any other screen, the tab leads to where you were, also after a restart (#364):
+  // the problem you had open, and from there the list as it was left.
+  await until("a problem or the list", async () =>
+    (await page.evaluate(() => location.hash)).startsWith("#/problems"),
+  );
+  if ((await page.evaluate(() => location.hash)).startsWith("#/problems/")) await tab.click();
   await problemsShown(page);
   // The list may come back with the filters it was left with, even after a restart (#364): the
   // tab, pressed on the list, clears them, and with none it stays.
@@ -330,7 +342,11 @@ try {
      */
     await launch({ args: argsFor(spare.profile), env: { ...env, MORECODE_HOME: spare.home } });
     await quit();
-    budget("cold start to the problem list", await launch(), 1500);
+    budget("cold start to Home", await launch(), 1500);
+    // A first start: the strip has no numbers yet, and the one step is the roadmap's first topic.
+    await page.getByText("No streak yet").waitFor();
+    assert.equal(await page.getByRole("listitem").count(), 1);
+    await page.getByText(/^Start the roadmap: /).waitFor();
     if (packaged) {
       const server = readlinkSync(`/proc/${serverInfo().pid}/exe`);
       assert.equal(server, realpathSync(binary), "the server is not the package's own");
@@ -349,6 +365,9 @@ try {
   });
 
   await step("2. Filter Medium and Sliding Window, open Longest Substring, star it", async () => {
+    // The app opens on Home: the list is one tab away.
+    await page.getByRole("link", { name: "Problems" }).first().click();
+    await problemsShown(page);
     // A keystroke in the search, over the whole list: typing and erasing.
     const search = page.getByRole("searchbox", { name: "Search problems" });
     const times = await search.evaluate(async (box) => {
@@ -544,7 +563,10 @@ try {
     async () => {
       await quit();
       const took = await launch();
-      console.log(`  warm start to the problem list: ${took.toFixed(0)} ms`);
+      console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
+      // Home is where the app opens; the Problems tab still leads to the problem left open.
+      assert.equal(await page.evaluate(() => location.hash), "#/home");
+      await page.getByRole("link", { name: /^Home$/ }).waitFor();
 
       const row = await openProblem(TITLE);
       assert.equal(await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).count(), 1);

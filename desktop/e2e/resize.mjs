@@ -165,6 +165,8 @@ try {
   const page = await browser.newPage();
   const { origin } = new URL(address);
   await page.goto(address);
+  await page.getByRole("heading", { name: "Home" }).waitFor();
+  await page.goto(`${origin}/#/problems`);
   await page.locator(".mc-row").first().waitFor();
 
   await step("No pane can be dragged to a size that loses a control", async () => {
