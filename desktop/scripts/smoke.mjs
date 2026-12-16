@@ -136,7 +136,7 @@ async function quit(app) {
   await closed;
 }
 
-/** A package as it is installed: its window opens on the problems, and its own server judges. */
+/** A package as it is installed: its window opens on Home, and its own server judges. */
 async function installed() {
   const own = { ...process.env, MORECODE_HOME: home };
   delete own.MORECODE_BIN;
@@ -144,7 +144,9 @@ async function installed() {
   await until("the window", () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
   );
-  // The list is virtual and holds every bundled problem, so Two Sum is found by searching.
+  // It opens on Home; the list is one tab away. The list is virtual and holds every bundled
+  // problem, so Two Sum is found by searching.
+  await page.getByRole("link", { name: "Problems", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search problems" }).fill("Two Sum");
   await page.getByRole("link", { name: "Two Sum", exact: true }).waitFor();
   const server = serverInfo();

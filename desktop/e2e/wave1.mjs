@@ -309,18 +309,19 @@ async function finished(verdict) {
 
 async function openProblem(title) {
   const tab = page.getByRole("link", { name: "Problems" }).first();
-  await tab.click();
-  // From Home, or any other screen, the tab leads to where you were, also after a restart (#364):
-  // the problem you had open, and from there the list as it was left.
-  await until("a problem or the list", async () =>
-    (await page.evaluate(() => location.hash)).startsWith("#/problems"),
-  );
-  if ((await page.evaluate(() => location.hash)).startsWith("#/problems/")) await tab.click();
-  await problemsShown(page);
-  // The list may come back with the filters it was left with, even after a restart (#364): the
-  // tab, pressed on the list, clears them, and with none it stays.
-  await tab.click();
-  await until("the list without filters", async () => new URL(page.url()).hash === "#/problems");
+  const hash = () => page.evaluate(() => location.hash);
+  /*
+   * The tab leads a step at a time, also after a restart (#364): from Home or another screen to
+   * where you were, perhaps the problem you had open; from a problem to the list as it was left;
+   * on a list with filters, to the list without them; and with none it stays. Each press waits for
+   * the address to change, so that the next one is not pressed on the screen being left.
+   */
+  for (let press = 0; (await hash()) !== "#/problems"; press += 1) {
+    assert(press < 3, `the Problems tab did not lead to the list: ${await hash()}`);
+    const before = await hash();
+    await tab.click();
+    await until("the tab to lead on", async () => (await hash()) !== before);
+  }
   await problemsShown(page);
   await page.getByRole("searchbox", { name: "Search problems" }).fill(title);
   const row = page.locator(".mc-row", {
