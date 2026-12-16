@@ -211,6 +211,20 @@ test("Alt+W opens the problem's first page, then the last one read beside it, an
   await pageTitle("Two pointers");
 });
 
+test("a page in the panel ends with Mark as read, and the mark is the page's own", async () => {
+  const { mock } = await open();
+  await altW();
+  await pageTitle("Sliding window");
+  await click(within(panel()).getByRole("button", { name: "Mark as read" }));
+  await within(panel()).findByRole("button", { name: /^Read on \d{1,2} \w+$/ });
+  expect(mock.requests).toContain("PUT /api/wiki/sliding-window/read");
+
+  // Another page of the panel is not read.
+  await click(within(panel()).getByRole("link", { name: "Variable window" }));
+  await pageTitle("Variable window");
+  expect(within(panel()).getByRole("button", { name: "Mark as read" })).toBeTruthy();
+});
+
 test("the topic's previous and next pages stay in the panel", async () => {
   const { at } = await open();
   await altW();

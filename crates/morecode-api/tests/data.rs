@@ -4,7 +4,7 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
-use common::{ASLEEP, Answer, Server, TOKEN, server};
+use common::{ASLEEP, Answer, Server, TOKEN, add_example_pack, server, server_with};
 use serde_json::{Value, json};
 
 async fn restore(server: &Server, bytes: Vec<u8>) -> Answer {
@@ -115,6 +115,41 @@ async fn a_backup_restores_over_changes_and_search_still_works() {
         .find(|p| p["slug"] == "group-anagrams")
         .expect("search still finds it");
     assert_eq!(anagram["starred"], false);
+}
+
+#[tokio::test]
+async fn a_backup_keeps_the_read_marks_and_a_restore_puts_them_back() {
+    let Some(server) = server_with(add_example_pack) else {
+        return;
+    };
+    let mark = async |method: Method, slug: &str| {
+        server
+            .request(method, &format!("/api/wiki/{slug}/read"), None)
+            .await
+    };
+    let marked = mark(Method::PUT, "two-pointers").await.json()["read_at"].clone();
+    let bytes = backup(&server).await;
+
+    mark(Method::DELETE, "two-pointers").await;
+    mark(Method::PUT, "hash-map-lookup").await;
+    let answer = restore(&server, bytes.clone()).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    assert_eq!(answer.json()["rows"]["lesson_reads"], 1);
+    let pages = server.read("/api/wiki").await;
+    assert_eq!(pages[0]["slug"], "hash-map-lookup");
+    assert_eq!(pages[0]["read"], false);
+    assert_eq!(pages[1]["slug"], "two-pointers");
+    assert_eq!(pages[1]["read_at"], marked);
+
+    // The same backup on a new data directory.
+    let Some(fresh) = server_with(add_example_pack) else {
+        return;
+    };
+    assert_eq!(fresh.read("/api/wiki").await[1]["read"], false);
+    assert_eq!(restore(&fresh, bytes).await.status, StatusCode::OK);
+    let pages = fresh.read("/api/wiki").await;
+    assert_eq!(pages[0]["read"], false);
+    assert_eq!(pages[1]["read_at"], marked);
 }
 
 #[tokio::test]

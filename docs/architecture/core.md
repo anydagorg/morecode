@@ -59,6 +59,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `review_dates` | user | `id`, `slug`, `choice` (`day`/`never`/`auto`), `day` (`YYYY-MM-DD` where the user is; only with `day`), `set_at`: each choice [made by hand](#a-date-set-by-hand), one row each |
 | `attempt_events` | user | `id`, `slug`, `what` (`review_started`/`hint`/`solution`/`submission`: what was started or opened), `made_at` (only with `submission`: when the code that was opened was recorded), `at` |
 | `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
+| `lesson_reads` | user | `id` (only grows), `slug`, `read_at`: one row each time a wiki page is [marked read](#lesson-read-marks); no foreign key, and no index table is read to write it |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
@@ -117,7 +118,8 @@ user tables; version 2 adds `submission_cases.message`, which stays empty for ca
 it; version 3 adds `sets` and `set_items`; version 4 adds `submissions.solve_time_seconds`, which
 stays `NULL` for a submission recorded before it and for every submission that is not an accepted
 Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the index
-`submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit.
+`submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit; version 6 adds
+`lesson_reads`, empty for a store that had none.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -313,6 +315,25 @@ has no usual time, and nothing is made up. Days are the user's local days, as ev
 transaction** (`Store::record_submission`). A star is a single upsert that names only its own
 column. So two connections cannot undo each other's changes; `Store::save_progress`, which replaces
 the whole row, is for tests and no feature calls it.
+
+### Lesson read marks
+
+`lesson_reads` (module `store::lesson_reads`) is the read mark of a wiki lesson: a row for each time
+a page is marked, with its `slug` and `read_at` (milliseconds, from the store's clock).
+
+- `mark_lesson_read(slug)` marks a page and gives when. A page that is marked already changes
+  nothing, so it keeps the day it was first marked; a second request does not make a second day of
+  practice. `unmark_lesson_read(slug)` deletes all the page's rows and says whether there were any.
+  So a page has one mark, and marking it again after unmarking it takes the new day.
+- `lesson_reads()` gives each marked slug with when it was last marked, and `lesson_read_at(slug)`
+  one: the routes put them on the pages they list.
+- **The slug refers to no table.** The wiki is an index of the packs, which rebuilds. A page that
+  leaves every pack keeps its mark, and reads as marked again if it comes back. The routes refuse a
+  slug that no pack has ([the API](api.md)); the store does not look.
+- It is a user table, so a backup and a restore carry the marks with no change to either: a restore
+  also gives the table's `rows` count (`lesson_reads`).
+
+#357's case studies build on this table, and so does the activity of Home.
 
 ### Test cases
 

@@ -43,6 +43,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         version: 5,
         sql: include_str!("migrations/0005_reviews.sql"),
     },
+    Migration {
+        version: 6,
+        sql: include_str!("migrations/0006_lesson_reads.sql"),
+    },
 ];
 
 /// The schema version this build writes.
@@ -533,6 +537,35 @@ mod tests {
         assert_eq!(of("c"), (Standing::Unsolved, None));
         assert_eq!(store.draft("a", "python").unwrap().unwrap().code, "x");
         assert_eq!(store.submissions(None, None).unwrap().len(), 6);
+    }
+
+    /// A 0.4.0 store is at version 5. It opens with no lesson marked read, keeps what it had, and a
+    /// mark made after that is kept across a reopen.
+    #[test]
+    fn a_database_from_0_4_0_opens_and_a_lesson_can_be_marked_read() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..5]).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), 5);
+        conn.execute_batch(
+            "INSERT INTO drafts (slug, language, code, updated_at) VALUES ('a', 'python', 'x', 43);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, 5);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert!(store.open_report().pre_migration_backup.is_some());
+        assert_eq!(store.draft("a", "python").unwrap().unwrap().code, "x");
+        assert!(store.lesson_reads().unwrap().is_empty());
+        let at = store.mark_lesson_read("big-o").unwrap();
+        drop(store);
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, LATEST_VERSION);
+        assert_eq!(store.lesson_read_at("big-o").unwrap(), Some(at));
     }
 
     #[test]

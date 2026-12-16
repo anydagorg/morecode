@@ -1900,6 +1900,72 @@
           }
         }
       }
+    },
+    "/api/wiki/{slug}/read": {
+      "put": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Mark a wiki page read; one already marked keeps the day it was marked",
+        "operationId": "markWikiPageRead",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marked read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonRead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Delete the read mark of a wiki page",
+        "operationId": "unmarkWikiPageRead",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Not marked read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonRead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2702,6 +2768,31 @@
           "tool": {
             "type": "string",
             "description": "The tool it called, such as `list_problems`."
+          }
+        }
+      },
+      "LessonRead": {
+        "type": "object",
+        "description": "Whether a wiki page is marked read, and since when.",
+        "required": [
+          "slug",
+          "read"
+        ],
+        "properties": {
+          "read": {
+            "type": "boolean",
+            "description": "Whether the page is marked read."
+          },
+          "read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was marked read, in milliseconds since the Unix epoch; null when it is not."
+          },
+          "slug": {
+            "type": "string"
           }
         }
       },
@@ -5555,7 +5646,8 @@
           "slug",
           "pack",
           "title",
-          "topics"
+          "topics",
+          "read"
         ],
         "properties": {
           "overview": {
@@ -5567,6 +5659,18 @@
           },
           "pack": {
             "type": "string"
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Whether the user marked the page read."
+          },
+          "read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was marked read, in milliseconds since the Unix epoch; null when it is not."
           },
           "slug": {
             "type": "string"

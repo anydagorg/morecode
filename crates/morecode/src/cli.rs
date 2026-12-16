@@ -188,13 +188,27 @@ pub enum Command {
     /// Work with problem packs.
     #[command(subcommand)]
     Pack(Pack),
-    /// List the wiki's pages, or read one.
+    /// List the wiki's pages, or read one, or mark one read.
+    #[command(args_conflicts_with_subcommands = true)]
     Wiki {
         /// The page to read; left out, every page is listed.
         slug: Option<String>,
         /// List only the pages with these words in the topic and title, or this part of the slug.
         #[arg(long, conflicts_with = "slug")]
         text: Option<String>,
+        #[command(subcommand)]
+        command: Option<WikiCommand>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum WikiCommand {
+    /// Mark a page read, today. A page that is marked keeps the day it was marked.
+    Read {
+        slug: String,
+        /// Take the mark away.
+        #[arg(long)]
+        undo: bool,
     },
 }
 

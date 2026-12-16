@@ -8,7 +8,7 @@ use utoipa::ToSchema;
 
 use super::problems::ProblemSummary;
 use super::reviews::Review;
-use super::wiki::WikiPageSummary;
+use super::wiki::{Reads, WikiPageSummary};
 use crate::error::{ApiError, Failures};
 use crate::state::AppState;
 
@@ -85,8 +85,8 @@ pub(crate) struct NextTopicStep {
     lesson: Option<WikiPageSummary>,
 }
 
-impl From<CoreStep> for Step {
-    fn from(of: CoreStep) -> Self {
+impl Step {
+    fn new(of: CoreStep, reads: &Reads) -> Self {
         match of {
             CoreStep::Review(step) => Self::Review(ReviewStep {
                 problems: step.problems.into_iter().map(Into::into).collect(),
@@ -103,29 +103,37 @@ impl From<CoreStep> for Step {
                 topic: step.topic,
                 solved: step.solved,
                 total: step.total,
-                lesson: step.lesson.map(Into::into),
+                lesson: step.lesson.map(|page| WikiPageSummary::new(page, reads)),
             }),
         }
     }
 }
 
-impl From<CoreArea> for Area {
-    fn from(of: CoreArea) -> Self {
+impl Area {
+    fn new(of: CoreArea, reads: &Reads) -> Self {
         Self {
             id: of.id,
             name: of.name,
             solved: of.solved,
             total: of.total,
             solved_this_week: of.solved_this_week,
-            steps: of.steps.into_iter().map(Into::into).collect(),
+            steps: of
+                .steps
+                .into_iter()
+                .map(|step| Step::new(step, reads))
+                .collect(),
         }
     }
 }
 
-impl From<CoreToday> for Today {
-    fn from(of: CoreToday) -> Self {
+impl Today {
+    fn new(of: CoreToday, reads: &Reads) -> Self {
         Self {
-            areas: of.areas.into_iter().map(Into::into).collect(),
+            areas: of
+                .areas
+                .into_iter()
+                .map(|area| Area::new(area, reads))
+                .collect(),
         }
     }
 }
@@ -141,8 +149,11 @@ pub(crate) async fn get_today(State(state): State<AppState>) -> Result<Json<Toda
     let found = state
         .blocking(|app| {
             let catalog = app.catalog();
-            app.store(|store| today::today(store, &catalog))
+            app.store(|store| {
+                Ok::<_, ApiError>((today::today(store, &catalog)?, store.lesson_reads()?))
+            })
         })
         .await?;
-    Ok(Json(found.into()))
+    let (found, reads) = found;
+    Ok(Json(Today::new(found, &reads)))
 }

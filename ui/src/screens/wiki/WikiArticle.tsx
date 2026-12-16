@@ -10,6 +10,7 @@ import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { Markdown } from "../workspace/Markdown";
 import { Beside } from "./Beside";
 import { findSection } from "./links";
+import { ReadMark } from "./ReadMark";
 import { WikiLink } from "./WikiLink";
 
 type Page = Schemas["WikiPage"];
@@ -128,7 +129,10 @@ export function WikiArticle({
       </div>
       <Problems page={page.slug} problems={page.problems} />
       <Backlinks pages={page.backlinks} />
-      <Beside page={page} />
+      <footer className="mc-wiki-end">
+        <ReadMark key={page.slug} page={page} />
+        <Beside page={page} />
+      </footer>
     </>
   );
 }

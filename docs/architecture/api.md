@@ -113,7 +113,15 @@ at `/api/openapi.json`. What is worth saying beyond it:
   line on the topic's overview page, and null on any other; a page belongs to the first of its
   `topics`. `visuals` has, by the path as written, each [visual](content.md#visuals) as `{visual}`,
   its data with what the pack left out filled in, or as `{error}`, why it cannot be shown. A
-  link to another page is `wiki:<slug>` in the Markdown, which the client resolves.
+  link to another page is `wiki:<slug>` in the Markdown, which the client resolves. Every page in
+  an answer (the list, the page, its `backlinks`, `previous` and `next`, a problem's `wiki`) has
+  `read`, and `read_at` (milliseconds since the Unix epoch) when it is [marked
+  read](core.md#lesson-read-marks), null when it is not.
+- `PUT /api/wiki/{slug}/read` marks a page read and `DELETE /api/wiki/{slug}/read` takes the mark
+  away; both answer `{slug, read, read_at}`. A page that is marked keeps the day it was first marked
+  when it is marked again, and unmarking a page that is not marked is no error. A slug that no pack
+  has as a wiki page, a problem's included, is 404 `unknown_page`; the mark of a page that has left
+  every pack stays, but cannot be reached until it is back.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.
 - `PATCH /api/settings`: only the fields given; nothing is written if any is refused. `blind`

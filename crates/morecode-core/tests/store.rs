@@ -130,6 +130,7 @@ fn fill(store: &Store) -> i64 {
         })
         .unwrap();
     store.set_setting("theme", "\"paper-dark\"").unwrap();
+    store.mark_lesson_read("big-o").unwrap();
     let set = store.create_set("Redo on Friday", "the hard ones").unwrap();
     for slug in ["two-sum", "3sum"] {
         store.add_set_item(set, slug).unwrap();
@@ -155,6 +156,7 @@ struct UserData {
     custom: Vec<morecode_core::store::CustomCase>,
     settings: Vec<(String, String)>,
     sets: Vec<(StoredSet, Vec<String>)>,
+    lesson_reads: std::collections::BTreeMap<String, i64>,
 }
 
 fn user_data(store: &Store) -> UserData {
@@ -179,6 +181,7 @@ fn user_data(store: &Store) -> UserData {
                 (set, items)
             })
             .collect(),
+        lesson_reads: store.lesson_reads().unwrap(),
     }
 }
 

@@ -64,6 +64,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 | `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `wiki read <slug> [--undo]` | `PUT /api/wiki/{slug}/read`, `DELETE /api/wiki/{slug}/read` |
 | `mcp setup [--agent claude-code\|opencode\|other]` | `GET /api/agents` |
 
 `serve`, `doctor` and `mcp` (which serves MCP) are not features, nor are the parents `draft`, `case`, `set`,
@@ -73,7 +74,10 @@ their answers into text. `--help` on any command lists its arguments.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
   prints the page's Markdown, then its problems, the pages that link to it, and the previous and
   next page of its topic. `wiki` lists the pages [in the order to read them](catalog.md#the-wiki),
-  an overview with its topic in one line. The captions of a [visual](content.md#visuals) take its
+  an overview with its topic in one line, and `read` after a page that is [marked
+  read](core.md#lesson-read-marks); `wiki <slug>` says `Read 2 days ago` under the topics. `wiki read
+  <slug>` marks a page (`marked <slug> read`) and with `--undo` takes the mark away. Since `wiki
+  read` is a subcommand, no page can be read with `wiki <slug>` when its slug is `read`. The captions of a [visual](content.md#visuals) take its
   place, numbered by step; `--json` has its data.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
   `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
@@ -270,6 +274,7 @@ another.
 | `check_pack` | `path` | `POST /api/packs/check` |
 | `create_backup`, `restore_backup` | `path` | `GET /api/backup`, `POST /api/restore` |
 | `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `mark_read` | `slug`, [`read`] | `PUT /api/wiki/{slug}/read`, or `DELETE` when `read` is false |
 
 ### The last use by an agent
 

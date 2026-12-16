@@ -1222,6 +1222,53 @@ fn the_wiki_is_listed_searched_and_read() {
     assert_eq!(refused["code"], "unknown_page");
 }
 
+#[test]
+fn a_wiki_page_is_marked_read_and_unmarked() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+
+    assert_eq!(
+        home.ok(&["wiki", "read", "two-pointers"]),
+        "marked two-pointers read\n"
+    );
+    assert_eq!(
+        home.ok(&["wiki"]),
+        "  hash-map-lookup  Hash map lookup  Arrays & Hashing\n  \
+         two-pointers     Two pointers     Two Pointers        read\n"
+    );
+    contains(
+        &home.ok(&["wiki", "two-pointers"]),
+        &["Two pointers (two-pointers)\nTwo Pointers\nRead just now\n\nWalk a sorted list"],
+    );
+    let page = home.json(&["wiki", "two-pointers"]);
+    assert_eq!(page["read"], true);
+    let at = page["read_at"].as_i64().expect("it says when");
+    // Marking it again keeps its day.
+    let again = home.json(&["wiki", "read", "two-pointers"]);
+    assert_eq!(again["read_at"], at);
+
+    assert_eq!(
+        home.ok(&["wiki", "read", "two-pointers", "--undo"]),
+        "unmarked two-pointers\n"
+    );
+    let page = home.json(&["wiki", "two-pointers"]);
+    assert_eq!(
+        (&page["read"], &page["read_at"]),
+        (&json!(false), &json!(null))
+    );
+    assert_eq!(home.ok(&["wiki"]).matches("read").count(), 0);
+
+    contains(
+        &home.refused(&["wiki", "read", "nope"]),
+        &["morecode: there is no wiki page `nope`"],
+    );
+}
+
 /// The order the API, MCP and app tests ask for too.
 #[test]
 fn the_wiki_lists_a_topics_pages_in_order_starting_with_its_overview() {

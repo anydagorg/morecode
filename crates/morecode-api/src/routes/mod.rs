@@ -50,6 +50,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(problems::check_pack))
         .routes(routes!(wiki::list))
         .routes(routes!(wiki::get_one))
+        .routes(routes!(wiki::mark_read, wiki::unmark_read))
         .routes(routes!(
             solving::get_draft,
             solving::save_draft,

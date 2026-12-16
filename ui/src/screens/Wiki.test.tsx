@@ -5,6 +5,7 @@ import { App } from "../App";
 import { createApi } from "../api/client";
 import { createMockApi, refuse } from "../api/mock";
 import { routes } from "../routes";
+import { formatReadOn } from "./wiki/ReadMark";
 import { byTopic } from "./wiki/topics";
 
 const LONGEST = "Longest Substring Without Repeating Characters";
@@ -112,7 +113,7 @@ test("the list has one topic open at a time, and opening one goes to its overvie
 
 test("a page is under the first topic it names, and the order is the server's", () => {
   const page = (slug: string, topics: string[], overview: string | null = null) => ({
-    ...{ slug, pack: "p", title: slug, topics, overview },
+    ...{ slug, pack: "p", title: slug, topics, overview, read: false },
   });
   const groups = byTopic([
     page("a", []),
@@ -366,3 +367,59 @@ test.each(["Question", "Hints", "Solution"])(
     expect(await heading("Sliding window")).toBeTruthy();
   },
 );
+
+const readButton = () => article().getByRole("button", { name: /^(Mark as read|Read on )/ });
+
+test("a page ends with Mark as read, and a second press takes the mark away", async () => {
+  const { mock, router } = open("/wiki/two-pointers");
+  await heading("Two pointers");
+  expect(readButton().textContent).toBe("Mark as read");
+  expect(article().getByRole("contentinfo", { hidden: true })).toBeTruthy();
+
+  await click(readButton());
+  await waitFor(() => expect(readButton().textContent).toMatch(/^Read on \d{1,2} \w+$/));
+  expect(mock.requests).toContain("PUT /api/wiki/two-pointers/read");
+
+  // The mark is the server's: the page and the list say so when they are opened again.
+  await act(() => router.navigate("/wiki/fixed-window"));
+  await heading("Fixed window");
+  expect(readButton().textContent).toBe("Mark as read");
+  await act(() => router.navigate("/wiki/two-pointers"));
+  await heading("Two pointers");
+  await waitFor(() => expect(readButton().textContent).toMatch(/^Read on /));
+
+  await click(readButton());
+  await waitFor(() => expect(readButton().textContent).toBe("Mark as read"));
+  expect(mock.requests).toContain("DELETE /api/wiki/two-pointers/read");
+  await act(() => router.navigate("/wiki/fixed-window"));
+  await act(() => router.navigate("/wiki/two-pointers"));
+  await heading("Two pointers");
+  expect(readButton().textContent).toBe("Mark as read");
+});
+
+test("a page that was read before says the day it was read", async () => {
+  const mock = createMockApi();
+  const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
+  await api.client.PUT("/api/wiki/{slug}/read", { params: { path: { slug: "big-o" } } });
+  open("/wiki/big-o", mock);
+  await heading("Big-O at a glance");
+  expect(readButton().textContent).toMatch(/^Read on \d{1,2} \w+$/);
+});
+
+test("a refused mark says so and leaves the button as it was", async () => {
+  const mock = createMockApi();
+  mock.on("PUT /api/wiki/{slug}/read", () => refuse(500, "internal", "the disk is full"));
+  open("/wiki/two-pointers", mock);
+  await heading("Two pointers");
+  await click(readButton());
+  expect((await screen.findByRole("alert")).textContent).toContain("the disk is full");
+  expect(readButton().textContent).toBe("Mark as read");
+  expect(readButton().hasAttribute("disabled")).toBe(false);
+});
+
+test("the day a page was read has the year only when it is not this one", () => {
+  const now = new Date(2026, 11, 16, 20, 0);
+  expect(formatReadOn(new Date(2026, 11, 16, 9, 5).getTime(), now)).toBe("16 December");
+  expect(formatReadOn(new Date(2026, 0, 3, 23, 59).getTime(), now)).toBe("3 January");
+  expect(formatReadOn(new Date(2025, 11, 31, 12, 0).getTime(), now)).toBe("31 December 2025");
+});

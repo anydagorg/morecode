@@ -5,7 +5,10 @@ mod common;
 use std::fs;
 
 use axum::http::{Method, StatusCode};
-use common::{add_example_pack, add_fixture_pack, server, server_with};
+use std::sync::Arc;
+
+use common::{add_example_pack, add_fixture_pack, server, server_by_with, server_with};
+use morecode_core::store::{Clock, Date, ManualClock};
 use serde_json::json;
 
 #[tokio::test]
@@ -15,11 +18,11 @@ async fn the_index_lists_and_searches_the_pages() {
     };
     let lookup = json!({
         "slug": "hash-map-lookup", "pack": "example", "title": "Hash map lookup",
-        "topics": ["Arrays & Hashing"], "overview": null,
+        "topics": ["Arrays & Hashing"], "overview": null, "read": false, "read_at": null,
     });
     let pointers = json!({
         "slug": "two-pointers", "pack": "example", "title": "Two pointers",
-        "topics": ["Two Pointers"], "overview": null,
+        "topics": ["Two Pointers"], "overview": null, "read": false, "read_at": null,
     });
     assert_eq!(server.read("/api/wiki").await, json!([lookup, pointers]));
     assert_eq!(server.read("/api/wiki?text=poi").await, json!([pointers]));
@@ -191,5 +194,134 @@ async fn without_pages_the_wiki_is_empty() {
     assert_eq!(
         server.read("/api/problems/two-sum").await["wiki"],
         json!([])
+    );
+}
+
+const HOUR_MS: i64 = 3_600_000;
+
+#[tokio::test]
+async fn a_page_is_marked_read_and_unmarked_and_every_view_says_so() {
+    let clock = Arc::new(ManualClock::at(Date::new(2026, 12, 16).unwrap()));
+    clock.advance(9 * HOUR_MS);
+    let Some(server) = server_by_with(clock.clone(), add_example_pack) else {
+        return;
+    };
+    let marked_at = clock.now_ms();
+    let read = |slug: &str| format!("/api/wiki/{slug}/read");
+
+    let answer = server
+        .request(Method::PUT, &read("two-pointers"), None)
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    assert_eq!(
+        answer.json(),
+        json!({"slug": "two-pointers", "read": true, "read_at": marked_at})
+    );
+
+    // The list, the page, and the pages beside it say so.
+    let list = server.read("/api/wiki").await;
+    assert_eq!(list[0]["read"], false);
+    assert_eq!(list[0]["read_at"], json!(null));
+    assert_eq!(list[1]["read"], true);
+    assert_eq!(list[1]["read_at"], marked_at);
+    let page = server.read("/api/wiki/two-pointers").await;
+    assert_eq!(
+        (&page["read"], &page["read_at"]),
+        (&json!(true), &json!(marked_at))
+    );
+    let other = server.read("/api/wiki/hash-map-lookup").await;
+    assert_eq!(other["read"], false);
+    assert_eq!(other["backlinks"][0]["slug"], "two-pointers");
+    assert_eq!(other["backlinks"][0]["read"], true);
+    let problem = server.read("/api/problems/two-sum").await;
+    let reads: Vec<_> = problem["wiki"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|page| (page["slug"].clone(), page["read"].clone()))
+        .collect();
+    assert_eq!(
+        reads,
+        [
+            (json!("hash-map-lookup"), json!(false)),
+            (json!("two-pointers"), json!(true))
+        ]
+    );
+
+    // Marking it again keeps the day it was first marked.
+    clock.advance(24 * HOUR_MS);
+    let again = server
+        .request(Method::PUT, &read("two-pointers"), None)
+        .await;
+    assert_eq!(again.json()["read_at"], marked_at);
+
+    let answer = server
+        .request(Method::DELETE, &read("two-pointers"), None)
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    assert_eq!(
+        answer.json(),
+        json!({"slug": "two-pointers", "read": false, "read_at": null})
+    );
+    let page = server.read("/api/wiki/two-pointers").await;
+    assert_eq!(
+        (&page["read"], &page["read_at"]),
+        (&json!(false), &json!(null))
+    );
+    // Unmarking one that is not marked is no error.
+    let answer = server
+        .request(Method::DELETE, &read("two-pointers"), None)
+        .await;
+    assert_eq!(answer.status, StatusCode::OK);
+}
+
+#[tokio::test]
+async fn only_a_page_of_a_pack_can_be_marked() {
+    let Some(server) = server_with(add_example_pack) else {
+        return;
+    };
+    for method in [Method::PUT, Method::DELETE] {
+        // A problem's slug is not a page's.
+        for slug in ["nothing", "two-sum"] {
+            let answer = server
+                .request(method.clone(), &format!("/api/wiki/{slug}/read"), None)
+                .await;
+            assert_eq!(answer.status, StatusCode::NOT_FOUND, "{method} {slug}");
+            assert_eq!(answer.code(), "unknown_page");
+        }
+    }
+    assert_eq!(server.read("/api/wiki/two-pointers").await["read"], false);
+}
+
+#[tokio::test]
+async fn a_mark_stays_when_its_page_leaves_every_pack_and_comes_back_with_it() {
+    let Some(server) = server_with(add_example_pack) else {
+        return;
+    };
+    let answer = server
+        .request(Method::PUT, "/api/wiki/two-pointers/read", None)
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let marked_at = answer.json()["read_at"].clone();
+
+    // The pack goes away: the page is gone, and so is its mark from every view.
+    let packs = server.data.path().join("packs");
+    let pack = packs.join("example");
+    let aside = server.data.path().join("example-aside");
+    fs::rename(&pack, &aside).unwrap();
+    let server = server.restart();
+    assert_eq!(server.read("/api/wiki").await, json!([]));
+    assert_eq!(
+        server.get("/api/wiki/two-pointers").await.status,
+        StatusCode::NOT_FOUND
+    );
+
+    // It comes back, and reads as marked.
+    fs::rename(&aside, &pack).unwrap();
+    let server = server.restart();
+    let page = server.read("/api/wiki/two-pointers").await;
+    assert_eq!(
+        (&page["read"], &page["read_at"]),
+        (&json!(true), &marked_at)
     );
 }
