@@ -37,9 +37,6 @@ case "${1:-}" in
     ;;
   --install)
     export DEBIAN_FRONTEND=noninteractive
-    # The main archive has the security updates too: security.ubuntu.com has answered 404 for
-    # updates its own index lists (#380).
-    sed -i 's|http://security.ubuntu.com/|http://archive.ubuntu.com/|g' /etc/apt/sources.list.d/ubuntu.sources
     apt-get update -qq
     # A virtual display, and libatomic1 for the Node that drives the test: nothing for the app,
     # whose libraries must come from what the .deb declares.
