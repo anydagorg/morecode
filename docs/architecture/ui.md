@@ -155,15 +155,19 @@ keystroke needs no request. `problems/filters.ts` repeats the
 
   | You are on | It leads to |
   |---|---|
-  | another screen (Roadmap, Wiki, any added later) | where you last were under Problems: the open problem, or the list with its set, filters and scroll position |
+  | another screen (Roadmap, Wiki, any added later) | where you last were under Problems: the open problem, or, with none, the list with its set, filters and scroll position |
   | a problem | the list, as it was left |
-  | the list | the list without filters |
+  | the list with filters | the list without filters |
+  | the list without filters | stays on the list |
 
   `problems/lastOpened.ts` keeps the open problem's whole address (a `set` included) and its title,
-  for as long as the page lives; from another screen the tab's tooltip says "Back to <title>". A new
-  start begins on the list. A problem opened from the Roadmap or the Wiki is then the one
-  remembered. One that cannot be loaded shows its error and is forgotten: the tab then leads to the
-  list. [A problem](#a-problem) comes back as it was left.
+  for as long as the page lives; the tab's tooltip says "Back to <title>" wherever it leads to the
+  problem. Going to the list does not forget it: it is replaced by the next problem opened, and
+  forgotten only when it cannot be loaded. A new start begins on the list. A problem opened from the
+  Roadmap or the Wiki is then the one remembered. One that cannot be loaded shows its error and is
+  forgotten: the tab then leads to the list. [A problem](#a-problem) comes back as it was left.
+  `lastOpened`, `rememberOpened` and `forgetOpened` read, write and clear it, and what it holds is
+  plain data, so that #364 can keep it in storage.
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
   Question tab. The topic filter finds a problem under any of them. Each topic in the table's column
   is [its drawing and its name](#topic-icons) in one element; the column cuts what does not fit, and
@@ -279,6 +283,13 @@ opened, as no event announces a change of progress.
   a centred row. A node is 116 × 80 px; four fit beside the panel in the app's smallest window
   (800 px). A line bends only between rows, and one that skips a layer crosses it in a free space
   between boxes; a property test holds that no line runs through a box.
+- **The Roadmap tab** in the top bar leads back to where you were, as [the Problems tab](#problems)
+  does: from another screen, to the roadmap, topic and graph scroll position you left
+  (`roadmap/lastView.ts`: the roadmap's id as the address has it, the selected topic, and the
+  graph's `scrollTop` and `scrollLeft`); on the roadmap, to the same roadmap with no topic. The
+  screen writes the memory as it is shown and as the graph scrolls, for as long as the page lives.
+  `roadmapPlace`, `rememberRoadmap` and `forgetRoadmap` read, write and clear it, and a place is
+  plain data, so that #364 can keep it in storage.
 - **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from a problem
   restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.

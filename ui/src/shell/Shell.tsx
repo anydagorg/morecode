@@ -5,6 +5,7 @@ import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { lastOpened, visitedProblems } from "../screens/problems/lastOpened";
 import { listView } from "../screens/problems/listView";
+import { roadmapAddress, roadmapPlace } from "../screens/roadmap/lastView";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -40,7 +41,8 @@ function useSavedTheme() {
 
 /**
  * Where the Problems tab leads: from a problem to the list as it was left, from the list to the
- * list without filters, and from any other screen to where you last were under it.
+ * list without filters (with none, it stays), and from any other screen to where you last were
+ * under it: the open problem, kept until another is opened.
  */
 function useProblemsTab() {
   const api = useApi();
@@ -59,9 +61,22 @@ function useProblemsTab() {
   return { to: { pathname: list.pathname, search: list.search } };
 }
 
+/**
+ * Where the Roadmap tab leads: from the roadmap to the same roadmap with no topic, and from any
+ * other screen to where you left it, its topic included.
+ */
+function useRoadmapTab() {
+  const api = useApi();
+  const { pathname } = useLocation();
+  const here = /^\/roadmap(?:\/([^/]+))?\/?$/.exec(pathname);
+  if (here) return roadmapAddress({ id: here[1] && decodeURIComponent(here[1]), topic: undefined });
+  return roadmapAddress(roadmapPlace(api));
+}
+
 function TopBar() {
   const settings = useSettings();
   const problems = useProblemsTab();
+  const roadmap = useRoadmapTab();
   const button = useRef<HTMLButtonElement>(null);
   const [quick, setQuick] = useState(false);
   const closeQuick = useCallback(() => setQuick(false), []);
@@ -76,7 +91,7 @@ function TopBar() {
           <List aria-hidden="true" />
           Problems
         </NavLink>
-        <NavLink to="/roadmap">
+        <NavLink to={roadmap}>
           <RouteIcon aria-hidden="true" />
           Roadmap
         </NavLink>

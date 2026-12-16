@@ -215,13 +215,36 @@ test("from a problem, Problems leads to the list as it was left, and from the li
   await toProblems();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
-  // Having gone to the list, that is where Problems leads from elsewhere.
+  // The problem is still the one opened, so that is where Problems leads from elsewhere.
   await go("/roadmap");
+  expect(problemsTab().getAttribute("title")).toBe(`Back to ${LONGEST}`);
+  await toProblems();
+  await onProblem();
+  // Its address as it was opened from the list.
+  const opened = at(router);
+  expect(opened).toContain(PROBLEM);
+  // And from the problem to the list as it was left; the list with filters is cleared first.
   await toProblems();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
   await toProblems();
   expect(at(router)).toBe("/problems");
+  await screen.findByRole("table");
+  // With none to clear, the tab stays on the list; from elsewhere it leads back to the problem.
+  await toProblems();
+  expect(at(router)).toBe("/problems");
+  await go("/roadmap");
+  await toProblems();
+  await onProblem();
+  expect(at(router)).toBe(opened);
+  // Another problem replaces it.
+  await go("/problems/two-sum");
+  await onProblem("Two Sum");
+  await go("/roadmap");
+  expect(problemsTab().getAttribute("title")).toBe("Back to Two Sum");
+  // Leave the list as the next test finds it.
+  await go("/problems");
+  await screen.findByRole("table");
 });
 
 test("a problem that cannot be opened any more shows its error, then Problems leads to the list", async () => {
