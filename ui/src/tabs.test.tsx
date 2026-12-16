@@ -41,7 +41,7 @@ const scroll = (element: Element, top: number, left: number) =>
     fireEvent.scroll(element);
   });
 
-test("Roadmap, a topic, a problem, Problems, then Problems again: the problem comes back", async () => {
+test("Roadmap, a topic, a problem, Problems, Problems again, then Roadmap and Problems: the problem comes back", async () => {
   const { at } = start("/roadmap");
   await onRoadmap();
   await click(node("Sliding Window"));
@@ -53,6 +53,10 @@ test("Roadmap, a topic, a problem, Problems, then Problems again: the problem co
   await press("Problems");
   await onList();
   expect(at()).toBe("/problems");
+  await press("Problems");
+  expect(at()).toBe("/problems");
+  await press("Roadmap");
+  await onRoadmap();
   await press("Problems");
   await onProblem();
   expect(at()).toBe(opened);
@@ -101,7 +105,7 @@ test("a roadmap other than the first is kept by its id, and its topic is cleared
   expect(at()).toBe("/roadmap/neetcode");
 });
 
-test("Problems, pressed on the list with filters, clears them; with none, it leads to the open problem", async () => {
+test("Problems, pressed on the list with filters, clears them; with none, it stays on the list", async () => {
   const { at } = start("/problems?difficulty=medium");
   await onList();
   await click(
@@ -115,6 +119,9 @@ test("Problems, pressed on the list with filters, clears them; with none, it lea
   await press("Problems");
   expect(at()).toBe("/problems");
   await onList();
+  await press("Problems");
+  expect(at()).toBe("/problems");
+  await press("Roadmap");
   await press("Problems");
   expect(at()).toBe(opened);
 });
@@ -168,8 +175,8 @@ const TOPICS = ["Sliding Window", "Arrays & Hashing", "Linked List", "Stack"];
 function expected(model: Model, step: Step, address: string, topic: string): Model {
   switch (step) {
     case "press Problems":
-      // From a problem, the list; from anywhere else, the open problem, else the list.
-      if (model.where === "problem") return { ...model, where: "list" };
+      // From a problem or the list, the list; from anywhere else, the open problem, else the list.
+      if (model.where === "problem" || model.where === "list") return { ...model, where: "list" };
       return model.open ? { ...model, where: "problem" } : { ...model, where: "list" };
     case "press Roadmap":
       // On the roadmap, the topic is cleared; elsewhere it is where it was left.

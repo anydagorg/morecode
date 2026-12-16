@@ -39,16 +39,16 @@ function useSavedTheme() {
 }
 
 /**
- * Where the Problems tab leads: from a problem to the list as it was left, from the list with
- * filters to the list without, and from the list without filters or any other screen to where you
- * last were under it: the open problem, kept until another is opened.
+ * Where the Problems tab leads: from a problem to the list as it was left, from the list to the
+ * list without filters (with none, it stays), and from any other screen to where you last were
+ * under it: the open problem, kept until another is opened.
  */
 function useProblemsTab() {
   const api = useApi();
   const { pathname, search } = useLocation();
   // Told of every move, for the next screen's tab.
   useEffect(() => visitedProblems(api, pathname, search), [api, pathname, search]);
-  if (pathname === "/problems" && search !== "") return { to: "/problems" };
+  if (pathname === "/problems") return { to: "/problems" };
   const open = pathname.startsWith("/problems/") ? undefined : lastOpened(api);
   if (open) {
     return {
@@ -56,7 +56,6 @@ function useProblemsTab() {
       title: `Back to ${open.title ?? open.slug}`,
     };
   }
-  if (pathname === "/problems") return { to: "/problems" };
   const list = listView();
   return { to: { pathname: list.pathname, search: list.search } };
 }

@@ -230,7 +230,10 @@ test("from a problem, Problems leads to the list as it was left, and from the li
   await toProblems();
   expect(at(router)).toBe("/problems");
   await screen.findByRole("table");
-  // With none to clear, the tab leads back to the problem again.
+  // With none to clear, the tab stays on the list; from elsewhere it leads back to the problem.
+  await toProblems();
+  expect(at(router)).toBe("/problems");
+  await go("/roadmap");
   await toProblems();
   await onProblem();
   expect(at(router)).toBe(opened);

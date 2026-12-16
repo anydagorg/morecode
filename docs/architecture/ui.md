@@ -136,7 +136,7 @@ keystroke needs no request. `problems/filters.ts` repeats the
   | another screen (Roadmap, Wiki, any added later) | where you last were under Problems: the open problem, or, with none, the list with its set, filters and scroll position |
   | a problem | the list, as it was left |
   | the list with filters | the list without filters |
-  | the list without filters | the open problem, or stays on the list with none |
+  | the list without filters | stays on the list |
 
   `problems/lastOpened.ts` keeps the open problem's whole address (a `set` included) and its title,
   for as long as the page lives; the tab's tooltip says "Back to <title>" wherever it leads to the
