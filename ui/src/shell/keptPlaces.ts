@@ -205,7 +205,8 @@ async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void>
   const roadmapIds = new Set(roadmaps.map((one) => one.id));
 
   // A set that is gone: the list it filtered is the whole list.
-  const listSet = new URLSearchParams(kept.list.search).get("set");
+  // An empty set is the whole list, as a problem opened from it has (`?set=`).
+  const listSet = new URLSearchParams(kept.list.search).get("set") || null;
   const list = listSet === null || setIds.has(listSet) ? kept.list : undefined;
   // No id is the first roadmap, which is there while any pack has one.
   const there =
@@ -215,7 +216,7 @@ async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void>
   let opened: OpenedProblem | undefined;
   if (kept.opened) {
     const query = new URLSearchParams(kept.opened.search);
-    const set = query.get("set");
+    const set = query.get("set") || null;
     const from = query.get("from") === "roadmap" ? query.get("roadmap") : null;
     const found = await api.client.GET("/api/problems/{slug}", {
       params: { path: { slug: kept.opened.slug } },
