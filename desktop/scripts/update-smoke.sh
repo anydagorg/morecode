@@ -5,6 +5,7 @@
 # docs/architecture/desktop.md, "Trying the updates").
 #
 #   desktop/scripts/update-smoke.sh       CONTAINER_ENGINE=podman to use podman
+#                                         MORECODE_SMOKE_IMAGE=<image> for another Ubuntu 24.04 image
 #
 # Builds the packages first when desktop/out has none (`npm run package`), and always the 99.0.0
 # ones, from the same binary, into desktop/out/99.0.0/. Needs desktop/node_modules, runtime/ and
@@ -20,6 +21,9 @@ case "${1:-}" in
     repo="$(dirname "$desktop")"
     node="$(node -p 'process.execPath')"
     engine="${CONTAINER_ENGINE:-docker}"
+    # Docker's official image, from its public mirror: GitHub's runners have been refused it by
+    # Docker Hub (#380).
+    image="${MORECODE_SMOKE_IMAGE:-public.ecr.aws/docker/library/ubuntu:24.04}"
     [ -e /dev/fuse ] || { echo 'update-smoke: no /dev/fuse to mount the AppImage with' >&2; exit 1; }
     compgen -G "$desktop/out/*.AppImage" >/dev/null || npm run package --prefix "$desktop"
     MORECODE_PACKAGE_BIN="$(echo "$desktop"/out/linux*unpacked/resources/morecode)" \
@@ -28,7 +32,7 @@ case "${1:-}" in
     trap '"$engine" rm -f "$name" >/dev/null 2>&1; "$engine" rmi -f "$name" >/dev/null 2>&1' EXIT
     mounts=(-v "$repo:/repo:ro" -v "$node:/usr/local/bin/node:ro")
     # Installing needs the network; the updates are then tried in a second container without one.
-    "$engine" run --name "$name" "${mounts[@]}" ubuntu:24.04 \
+    "$engine" run --name "$name" "${mounts[@]}" "$image" \
       /repo/desktop/scripts/update-smoke.sh --install
     "$engine" commit "$name" "$name" >/dev/null
     "$engine" run --rm --init --shm-size=1g --network none \

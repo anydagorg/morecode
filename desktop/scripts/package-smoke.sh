@@ -5,6 +5,7 @@
 # MCP server (scripts/cli-smoke.mjs), and removing the .deb must leave none of its files.
 #
 #   desktop/scripts/package-smoke.sh      CONTAINER_ENGINE=podman to use podman
+#                                         MORECODE_SMOKE_IMAGE=<image> for another Ubuntu 24.04 image
 #
 # Needs the packages (`npm run package`), desktop/node_modules and this machine's Node, which is
 # mounted into the container to drive the app. Nothing else of the machine goes in.
@@ -15,11 +16,14 @@ case "${1:-}" in
     desktop="$(cd "$(dirname "$0")/.." && pwd)"
     node="$(node -p 'process.execPath')"
     engine="${CONTAINER_ENGINE:-docker}"
+    # Docker's official image, from its public mirror: GitHub's runners have been refused it by
+    # Docker Hub (#380).
+    image="${MORECODE_SMOKE_IMAGE:-public.ecr.aws/docker/library/ubuntu:24.04}"
     name="morecode-package-smoke-$$"
     trap '"$engine" rm -f "$name" >/dev/null 2>&1; "$engine" rmi -f "$name" >/dev/null 2>&1' EXIT
     mounts=(-v "$desktop:/desktop:ro" -v "$node:/usr/local/bin/node:ro")
     # Installing needs the network; the apps are then tried in a second container without one.
-    "$engine" run --name "$name" "${mounts[@]}" ubuntu:24.04 /desktop/scripts/package-smoke.sh --install
+    "$engine" run --name "$name" "${mounts[@]}" "$image" /desktop/scripts/package-smoke.sh --install
     "$engine" commit "$name" "$name" >/dev/null
     "$engine" run --rm --init --shm-size=1g --network none "${mounts[@]}" \
       "$name" /desktop/scripts/package-smoke.sh --try
