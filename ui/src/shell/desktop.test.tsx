@@ -12,7 +12,7 @@ afterEach(() => vi.unstubAllGlobals());
 test("there is no bridge in a browser or with the mock API, and the app renders", () => {
   const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
   render(<App api={api} router={createMemoryRouter(routes)} />);
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Problems");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Home");
   expect(window.morecodeDesktop).toBeUndefined();
   expect(useDesktop()).toBeNull();
 });

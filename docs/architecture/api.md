@@ -126,8 +126,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
   failing one from a recorded run.
 - `PATCH /api/settings`: only the fields given; nothing is written if any is refused. `blind`
   (`true` or `false`) is whether to [hide topics until a problem is solved](catalog.md#hidden-topics);
-  `remember_place` (`true` or `false`, `true` until set) is whether the app opens where you left
-  off. The places themselves are the app's, kept in the browser
+  `remember_place` (`true` or `false`, `true` until set) is whether each tab opens where you left
+  it after a restart. The places themselves are the app's, kept in the browser
   ([ui.md](ui.md#where-you-left-off)); the server keeps the switch only.
 - `GET /api/agents`: `setup`, how to add MoreCode to Claude Code, OpenCode and any other MCP client
   (each `{agent, name, steps}`, a step `{what, kind, text}` with `kind` `command` or `json`);

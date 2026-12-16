@@ -94,8 +94,8 @@ their answers into text. `--help` on any command lists its arguments.
   `docker exec <c> morecode backup - > morecode.db` and goes back with
   `docker exec -i <c> morecode restore - --yes < morecode.db`.
 - `config set blind on` (`off`, `true` and `false` too) [hides topics until a problem is
-  solved](#hidden-topics). `config set remember_place off` (`on`, `true` and `false` too) stops the
-  app opening where you left off ([ui.md](ui.md#where-you-left-off)); it is on until set.
+  solved](#hidden-topics). `config set remember_place off` (`on`, `true` and `false` too) stops
+  each tab opening where you left it ([ui.md](ui.md#where-you-left-off)); it is on until set.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
 - A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from

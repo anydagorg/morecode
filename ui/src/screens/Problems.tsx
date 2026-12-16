@@ -26,7 +26,6 @@ import {
 import { ListsPopover } from "./problems/ListsPopover";
 import { listScroll, rememberList } from "./problems/listView";
 import { type ComingBack, ProblemTable, type TableHandle } from "./problems/ProblemTable";
-import { ReviewCard } from "./problems/ReviewCard";
 import { SetHeader } from "./problems/SetHeader";
 import { SetMenu } from "./problems/SetMenu";
 import {
@@ -54,7 +53,7 @@ export function Problems() {
       const [problems, sets, reviews] = await Promise.all([
         api.client.GET("/api/problems", { signal }).then(unwrap),
         fetchSets(api, signal),
-        // Without it there is no card, and the list works as ever.
+        // Without it there is no "To review" set, and the list works as ever.
         readReviews(api, signal).catch(() => null),
       ]);
       return { problems, sets, reviews, blind: await orderHidden(api, problems, signal) };
@@ -120,7 +119,7 @@ function ProblemList({
 }: {
   loaded: readonly Problem[];
   listed: readonly SetSummary[];
-  /** What is due today and every coming date; `null` when it could not be read. */
+  /** What is due today and every coming date, for the "To review" set; `null` when it could not be read. */
   reviews: Reviews | null;
   /** Topics are hidden until a problem is solved: nothing here may give one away. */
   blind: boolean;
@@ -253,7 +252,6 @@ function ProblemList({
     <div className="mc-problems">
       <h1 className="mc-sr-only">Problems</h1>
       <SandboxNotice />
-      {reviews && <ReviewCard today={reviews.today} />}
       <div className="mc-filters">
         <SetMenu
           sets={sets}

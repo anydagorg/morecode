@@ -28,13 +28,13 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/problems`, `#/problems/<slug>`, `#/roadmap/<id>`,
+The routes are in the URL hash (`#/home`, `#/problems`, `#/problems/<slug>`, `#/roadmap/<id>`,
 `#/progress`, `#/wiki/<slug>`), so one build works from `morecode serve` and from Electron's
 `morecode://` without the server knowing any of them, and asset paths are relative. A problem is
 opened under Problems, which stays current; the old `#/workspace/<slug>` redirects to it, and
 `#/workspace` to the list.
 
-The top bar has a tab for each screen (Problems, Roadmap, Progress, Wiki), and at its right end
+The top bar has a tab for each screen (Home, Problems, Roadmap, Progress, Wiki), and at its right end
 **Settings**, then the [update button](#the-update-button). Settings is not a screen: its button
 opens the [quick panel](#the-quick-panel), whose **All settings** opens a [dialog](#settings) over
 the screen you are on. At 900 px and below the button is the sliders icon alone, with its name kept
@@ -55,6 +55,7 @@ does not fit scrolls in a box under it, or in the [settings dialog](#settings) o
 |---|---|
 | An empty or error state | `.mc-main`, the box around every screen |
 | The settings dialog | its menu (`.mc-settings-menu`) and the section beside it (`.mc-settings-pane`) |
+| Home | the screen (`.mc-home`) |
 | Problems | the table (`.mc-table-view`) |
 | Roadmap | the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
 | Progress | the screen (`.mc-progress`) |
@@ -139,6 +140,56 @@ variables.
 - `npm run dev:mock` shows it with `?sandbox=degraded` before the `#`
   (`http://localhost:5173/?sandbox=degraded#/problems`); `?sandbox=container` shows the other level.
 
+## Home
+
+`#/home`, which is where the app opens: `screens/Home.tsx` with its parts in `screens/home/`. `#/` is
+[`StartPlace`](#where-you-left-off), which goes there. It reads `GET /api/activity?weeks=16` and
+`GET /api/today`, each on its own: if the activity fails, the card still shows, and the other way
+round. Both are read each time the screen is opened, as no event announces a change. The server
+sends every number; the screen only lays them out.
+
+- **The heading** is today's date as the app writes dates elsewhere ("Tuesday 15 December", in
+  `en-GB`), with "Good morning", "Good afternoon" or "Good evening" by the hour. It is a paragraph:
+  the screen's heading is "Home", for a screen reader only, as the other screens have theirs.
+- **The strip** (`HeatMap.tsx`, `Streak.tsx`): "Your last 16 weeks, every area" as a heat map, with a
+  Less to More key, then the streak, then "A day counts when you solve a problem, do a review or read
+  a lesson, in any area." There is no daily goal. The map has a column for each week, Monday at the
+  top; `calendar.ts` lines the 112 `days` up from each `date` (the same layout as the CLI's
+  `render.rs`, `activity`), so the first column starts with what its first day left of the week and
+  the last ends where today does (17 columns unless today is a Sunday). A day is as dark as its total
+  (solved, reviewed and read): none, 1, 2, 3 to 4, and 5 or more, which is the CLI's key too. It is
+  one picture for a screen reader (`role="img"`, with the three sums); each square says its day to a
+  pointer. The streak reads "9 days", "streak, your longest yet. One more today keeps it." (or "Done
+  for today."); with none it says "No streak yet" on a first start, with nothing in any day, and "No
+  streak now" after one that ended, with the longest.
+- **The card** (`AreaCard.tsx`), one for each area of `GET /api/today` (one, Algorithms, until
+  subjects ship): its name, "64 of 152 solved" with a bar, "7 this week", then **Today, in order**
+  with its steps numbered, then the links Practice, Learn and See progress. Practice and Learn lead
+  to Problems and the Wiki until their own screens exist. With no step it says so. A step is a row
+  with a button, and the button's name says what it opens:
+
+  | Step | Says | Button |
+  |---|---|---|
+  | Review | "Review 2 problems", their titles in the server's order (cut, with the whole list in the tooltip) and "~10 min" when the server has an estimate | **Start**, which opens the first, `#/problems/<slug>?from=review`, as the list's review card did |
+  | Continue | "Continue <title>", its difficulty, main topic and "your draft from Sunday is kept" (a draft's day, "today" or "yesterday"; left out when it has none), "~40 min" | **Open**, the problem |
+  | Next topic | "Next on the roadmap: Stack" ("Start the roadmap: …" before the first solve), "0 of 7 · read Monotonic stack first, in Learn" | **Read**, the topic's first lesson in the Wiki; with no lesson **Open**, the topic on the roadmap |
+
+  The topic is left out of Continue while the problem's topics are [hidden](#hidden-topics).
+- **This week** (`ThisWeek.tsx`), beside the card, from the last days of the same `days`: what was
+  solved since Monday, the practice days (days with anything done), and a bar for each day, Monday to
+  Sunday, as high as its total against the week's best. Then a dashed **More areas** note.
+- **The review card has left the problem list.** Its place is the Review step. The list keeps the To
+  review set in its set menu ([Reviews](#reviews)). A problem opened from the step has "Home · review"
+  as its way back, which leads to Home.
+- **States.** Loading says so in the strip and in the card's place; an error says so in its place
+  with **Try again**. A first start has the strip empty (every square the lightest, "No streak yet")
+  and the roadmap's first topic as the one step.
+- **Small windows.** The card and This week stack below 760 px. `.mc-home` scrolls by itself.
+
+`screens/Home.test.tsx` and `screens/home/calendar.test.ts` hold each step, the first start, the
+strip and the states. `npm run dev:mock` shows it with the mock's `GET /api/today` and
+`GET /api/activity` (`api/mockHome.ts`), counted from its own problems, drafts, reviews and lessons.
+
 ## Problems
 
 `screens/Problems.tsx` with its parts in `screens/problems/`. It asks `GET /api/problems` once, with
@@ -164,7 +215,7 @@ keystroke needs no request. `problems/filters.ts` repeats the
   for as long as the page lives; the tab's tooltip says "Back to <title>" wherever it leads to the
   problem. Going to the list does not forget it: it is replaced by the next problem opened, and
   forgotten only when it cannot be loaded. With [Open where you left off](#where-you-left-off) off, a
-new start begins on the list. A problem opened from the
+new start leads to the list. A problem opened from the
   Roadmap or the Wiki is then the one remembered. One that cannot be loaded shows its error and is
   forgotten: the tab then leads to the list. [A problem](#a-problem) comes back as it was left.
   `lastOpened`, `rememberOpened` and `forgetOpened` read, write and clear it, and what it holds is
@@ -189,12 +240,9 @@ new start begins on the list. A problem opened from the
 A solved problem comes back after a few days, by [the server's rule](core.md#reviews); the screens
 only show what `GET /api/reviews` says, through `reviews.ts`, and work out no date.
 
-- **The card** (`problems/ReviewCard.tsx`) is over the filters when something is due today: "3 to
-  review today", the titles in the server's order on one line, cut with an ellipsis (the whole line
-  in its tooltip), and **Start**, which opens the first. Its region is named by that count, and
-  Start's name says which problem it opens. With nothing due, or if the route fails, there is no card
-  and no space kept for it. Filters and sets do not change it: it is today's queue. It is read with
-  the list, so it follows each visit to the list.
+- **The step** is on [Home](#home), not on the list: "Review 3 problems", the titles in the server's
+  order, and **Start**, which opens the first (the longest overdue). Its name says which problem it
+  opens. With nothing due there is no step.
 - **To review** is a value of the status filter (`status=review` in the address): every problem with
   a date, soonest first, the order the server sends. The "Your best" column becomes "Comes back",
   each with its day from `dayLabel`: "1 day late", "Today", "Tomorrow", the weekday within a week,
@@ -236,41 +284,44 @@ about a whole list. The app never says "blind mode".
 
 ## Where you left off
 
-With the setting `remember_place` on, which is the default, the places the
-[Problems](#problems) and [Roadmap](#roadmap) tabs remember are also kept across a restart, and the
-app opens on them. The setting is the server's, like the others (`GET`/`PATCH /api/settings`,
-`morecode config set remember_place off`, the MCP tool `update_settings`), and the switch is
-**Open where you left off** in [Settings](#settings), Practice. The places themselves are the
-browser's: they are in `localStorage` under one key, `morecode.places`, as the split sizes and the
-theme are, so the server never sees them and the CLI and MCP have nothing to keep. All of it is in
-`shell/keptPlaces.ts`.
+The app opens on [Home](#home). With the setting `remember_place` on, which is the default, the
+places the [Problems](#problems) and [Roadmap](#roadmap) tabs remember are also kept across a
+restart, and each tab leads to its place again. The setting is the server's, like the others
+(`GET`/`PATCH /api/settings`, `morecode config set remember_place off`, the MCP tool
+`update_settings`), and the switch is **Open where you left off** in [Settings](#settings), Practice;
+its words are about each tab. The places themselves are the browser's: they are in `localStorage`
+under one key, `morecode.places`, as the split sizes and the theme are, so the server never sees them
+and the CLI and MCP have nothing to keep. All of it is in `shell/keptPlaces.ts`.
 
-- **What is kept.** One JSON object: `v` (the version, 1), `tab` (`problems` or `roadmap`, the last
-  of the two you were in), `opened` (the open problem as `lastOpened` holds it: its address with
-  the whole query, so a `?set=` or an origin such as `?from=roadmap&roadmap=…&topic=…` comes back
-  with it, and its title), `list` (the list's address, so its set and filters, and its scroll) and
-  `roadmap` (the roadmap's id, topic and graph scroll). Each remembering screen says that a place
-  changed (`screens/placeChange.ts`); a change is written when it has settled for a quarter of a
-  second, and at once when the page is hidden or closed, so scrolling does not write for each pixel.
+- **What is kept.** One JSON object: `v` (the version, 1), `opened` (the open problem as
+  `lastOpened` holds it: its address with the whole query, so a `?set=` or an origin such as
+  `?from=roadmap&roadmap=…&topic=…` comes back with it, and its title), `list` (the list's address,
+  so its set and filters, and its scroll) and `roadmap` (the roadmap's id, topic and graph scroll).
+  An older `tab` is ignored: which tab was last no longer decides where the app opens. Each
+  remembering screen says that a place changed (`screens/placeChange.ts`); a change is written when
+  it has settled for a quarter of a second, and at once when the page is hidden or closed, so
+  scrolling does not write for each pixel.
 - **Switch on.** The page learns the setting from `GET /api/settings` at start (the shell reads it,
   as it does the theme) and from the switch. Nothing is written before the start has read what was
-  kept (`startedPlaces`): an app opened at `#/` restores first; one opened at any other address has
-  nothing to restore and writes from then on.
+  kept (`startedPlaces`): an app opened at `#/` or `#/home` restores first; one opened at any other
+  address has nothing to restore and writes from then on.
 - **Switch off.** Nothing is written, and the key is removed at once, when the switch is turned off
   and at each start that finds it off, also when the CLI or an agent turned it off. The tabs still
   remember in memory for as long as the page lives, as they did.
-- **The start** is `#/`, which is `StartPlace`. With nothing in storage it goes to the list at once.
-  Otherwise it reads the setting (off: the list), then checks the place against the packs, fills the
-  tabs' memories and goes to where you were: the roadmap if that was the last tab (its topic
-  selected), otherwise the open problem, otherwise the list with its set, filters and scroll. The
-  tab that was not the last still leads to its own place. The check is `GET /api/sets`,
-  `GET /api/roadmaps` and, for the open problem, `GET /api/problems/<slug>`.
-- **A place that is gone** opens the list, with no error and no message: a problem that is no longer
-  in the packs, or one whose `?set=` or origin roadmap is gone, is dropped; a list of a set that was
-  removed opens as the whole list; a roadmap that is gone is dropped, and the Roadmap tab then leads
-  to the first roadmap. Storage that holds anything else than a place of this version, or cannot be
-  read, or a check that fails, is the same as no place at all. The next change writes over it.
-- **Not kept**, out of scope: places per area, Progress, Wiki and the Practice tab of a later
+- **The start** is `#/`, which is `StartPlace`. It always goes to `#/home`. With nothing kept it goes at
+  once. Otherwise it reads the setting (off: nothing is restored), checks the places against the packs
+  and fills the tabs' memories (`restorePlaces`), and then goes: the Problems tab leads to the open
+  problem, or the list with its set, filters and scroll; the Roadmap tab to its topic. The check is
+  `GET /api/sets`, `GET /api/roadmaps` and, for the open problem, `GET /api/problems/<slug>`. A
+  browser that is reloaded at `#/home` has no `#/` to go through: the shell restores the same way
+  behind Home and the tabs are asked again when it is done.
+- **A place that is gone** is dropped, with no error and no message: a problem that is no longer in
+  the packs, or one whose `?set=` or origin roadmap is gone, is not remembered; a list of a set that
+  was removed leads to the whole list; a roadmap that is gone is dropped, and the Roadmap tab then
+  leads to the first roadmap. Storage that holds anything else than a place of this version, or
+  cannot be read, or a check that fails, is the same as no place at all. The next change writes over
+  it.
+- **Not kept**, out of scope: places per area, Home, Progress, Wiki and the Practice tab of a later
   release; the quick panel has no switch for it.
 
 ## Problem sets

@@ -1,8 +1,8 @@
 /*
  * Open where you left off (#364). With the setting `remember_place` on, the places the Problems and
  * Roadmap tabs remember are also written to `localStorage`, as the split sizes and the theme are,
- * and the app opens on them after a restart. With it off nothing is written and what was kept is
- * cleared. The setting is the server's (the CLI and MCP change it too); the places are the
+ * and after a restart each tab leads to its place again (the app itself opens on Home, #372). With
+ * it off nothing is written and what was kept is cleared. The setting is the server's (the CLI and MCP change it too); the places are the
  * browser's. See docs/architecture/ui.md#where-you-left-off.
  */
 import type { Api } from "../api/client";
@@ -10,12 +10,7 @@ import { unwrap } from "../api/client";
 import { onPlaceChange, placeChanged } from "../screens/placeChange";
 import { lastOpened, type OpenedProblem, rememberOpened } from "../screens/problems/lastOpened";
 import { forgetList, type ListView, listView, rememberList } from "../screens/problems/listView";
-import {
-  type RoadmapPlace,
-  rememberRoadmap,
-  roadmapAddress,
-  roadmapPlace,
-} from "../screens/roadmap/lastView";
+import { type RoadmapPlace, rememberRoadmap, roadmapPlace } from "../screens/roadmap/lastView";
 
 /** The one key; the version is for a later shape to tell an older one apart. */
 export const KEPT_KEY = "morecode.places";
@@ -23,12 +18,8 @@ const VERSION = 1;
 /** Scrolling reports often; a place is written once it has settled, and when the page goes. */
 const SETTLE_MS = 250;
 
-type Tab = "problems" | "roadmap";
-
 interface Kept {
   readonly v: typeof VERSION;
-  /** Which of the two tabs was the last one in. */
-  readonly tab: Tab;
   readonly opened?: OpenedProblem;
   readonly list: ListView;
   readonly roadmap: RoadmapPlace;
@@ -36,7 +27,6 @@ interface Kept {
 
 /* What the page knows of the setting: nothing until the server has said. */
 const switches = new WeakMap<Api, boolean>();
-const tabs = new WeakMap<Api, Tab>();
 /** Places are written only once the start has read what was kept: before, they are empty. */
 const started = new WeakSet<Api>();
 const switchListeners = new Set<() => void>();
@@ -51,19 +41,7 @@ export function setRememberPlace(api: Api, on: boolean): void {
   for (const listener of switchListeners) listener();
 }
 
-/** The Problems or Roadmap tab is the one you are in: the app opens there. Other screens are not. */
-export function enteredTab(api: Api, pathname: string): void {
-  const tab = /^\/problems(?:\/|$)/.test(pathname)
-    ? "problems"
-    : /^\/roadmap(?:\/|$)/.test(pathname)
-      ? "roadmap"
-      : undefined;
-  if (tab === undefined || tabs.get(api) === tab) return;
-  tabs.set(api, tab);
-  placeChanged();
-}
-
-/** The app is where it starts, with the kept place restored or none to restore: writing may begin. */
+/** The app is where it starts, with the kept places restored or none to restore: writing may begin. */
 export function startedPlaces(api: Api): void {
   if (started.has(api)) return;
   started.add(api);
@@ -74,7 +52,6 @@ function snapshot(api: Api): Kept {
   const opened = lastOpened(api);
   return {
     v: VERSION,
-    tab: tabs.get(api) ?? "problems",
     ...(opened && { opened }),
     list: listView(),
     roadmap: roadmapPlace(api),
@@ -172,7 +149,6 @@ export function readKept(): Kept | null {
       : undefined;
   return {
     v: VERSION,
-    tab: kept.tab === "roadmap" ? "roadmap" : "problems",
     ...(opened && { opened }),
     list: { pathname: "/problems", search: list.search, scrollTop: list.scrollTop },
     roadmap: {
@@ -203,23 +179,24 @@ export function saveRememberPlace(api: Api, on: boolean): Promise<void> {
   return save;
 }
 
-/** The address the app opens on: where you left off, or the list when there is nothing to open. */
-export async function placeToOpen(api: Api, signal: AbortSignal): Promise<string> {
-  let address = "/problems";
+/**
+ * Fills the tabs' memories with what was kept and is still there, for the Problems and Roadmap
+ * tabs to lead to. Nothing may be said of a place that cannot be read or checked: that tab then
+ * leads to where it did before.
+ */
+export async function restorePlaces(api: Api, signal: AbortSignal): Promise<void> {
   try {
     const on = await readRememberPlace(api, signal);
     setRememberPlace(api, on);
     const kept = on ? readKept() : null;
-    if (kept) address = await restore(api, kept, signal);
+    if (kept) await restore(api, kept, signal);
   } catch {
-    // Nothing may be said of a place that cannot be read or checked: the list opens.
+    // The tabs lead to the list and the first roadmap.
   }
   if (!signal.aborted) startedPlaces(api);
-  return address;
 }
 
-/** Fills the memories with what is kept and still there, and says where to open. */
-async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<string> {
+async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void> {
   const [sets, roadmaps] = await Promise.all([
     api.client.GET("/api/sets", { signal }).then(unwrap),
     api.client.GET("/api/roadmaps", { signal }).then(unwrap),
@@ -227,7 +204,7 @@ async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<strin
   const setIds = new Set(sets.map((one) => one.id));
   const roadmapIds = new Set(roadmaps.map((one) => one.id));
 
-  // A set that is gone: the list it filtered opens as the whole list.
+  // A set that is gone: the list it filtered is the whole list.
   const listSet = new URLSearchParams(kept.list.search).get("set");
   const list = listSet === null || setIds.has(listSet) ? kept.list : undefined;
   // No id is the first roadmap, which is there while any pack has one.
@@ -258,12 +235,4 @@ async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<strin
   else forgetList();
   if (roadmap) rememberRoadmap(api, roadmap);
   if (opened) rememberOpened(api, opened);
-
-  if (kept.tab === "roadmap" && roadmap) {
-    const address = roadmapAddress(roadmap);
-    return address.pathname + address.search;
-  }
-  if (opened) return opened.pathname + opened.search;
-  const at = listView();
-  return at.pathname + at.search;
 }

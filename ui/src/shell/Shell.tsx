@@ -1,5 +1,12 @@
-import { BookOpen, ChartColumn, List, Route as RouteIcon, SlidersHorizontal } from "lucide-react";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import {
+  BookOpen,
+  ChartColumn,
+  House,
+  List,
+  Route as RouteIcon,
+  SlidersHorizontal,
+} from "lucide-react";
+import { Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -10,12 +17,13 @@ import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useHistoryNavigation } from "./historyNavigation";
-import { enteredTab, keepPlaces, setRememberPlace, startedPlaces } from "./keptPlaces";
+import { keepPlaces, restorePlaces, setRememberPlace, startedPlaces } from "./keptPlaces";
 import { Mark } from "./Mark";
 import { QuickSettings } from "./QuickSettings";
 import { SandboxNoticeProvider } from "./SandboxNotice";
 import { SettingsProvider, useRememberPlace, useSettings } from "./SettingsDialog";
 import { SolveTimerProvider } from "./SolveTimer";
+import { START } from "./StartPlace";
 import { Loading } from "./states";
 import { TextSizeProvider } from "./TextSize";
 import { UpdateButton } from "./UpdateButton";
@@ -77,17 +85,30 @@ function useRoadmapTab() {
 
 /**
  * Keeps the places the two tabs remember while the setting asks for it. At `#/` the start
- * (`StartPlace`) first restores the kept place; anywhere else there is none to restore.
+ * (`StartPlace`) first restores the kept places; at `#/home`, which a reload of the browser leaves
+ * the address at, they are restored here, behind the screen, and the tabs asked again when they are
+ * back. Anywhere else there is none to restore.
  */
 function useKeptPlaces() {
   const api = useApi();
   const { pathname } = useLocation();
   const opened = useRef(pathname);
+  const [, restored] = useReducer((times: number) => times + 1, 0);
   useEffect(() => {
-    if (opened.current !== "/") startedPlaces(api);
-    return keepPlaces(api);
+    const controller = new AbortController();
+    if (opened.current === START) {
+      void restorePlaces(api, controller.signal).then(() => {
+        if (!controller.signal.aborted) restored();
+      });
+    } else if (opened.current !== "/") {
+      startedPlaces(api);
+    }
+    const stop = keepPlaces(api);
+    return () => {
+      controller.abort();
+      stop();
+    };
   }, [api]);
-  useEffect(() => enteredTab(api, pathname), [api, pathname]);
 }
 
 function TopBar() {
@@ -104,6 +125,10 @@ function TopBar() {
         MoreCode
       </span>
       <nav className="mc-nav" aria-label="Main">
+        <NavLink to={START}>
+          <House aria-hidden="true" />
+          Home
+        </NavLink>
         <NavLink to={problems.to} title={problems.title}>
           <List aria-hidden="true" />
           Problems

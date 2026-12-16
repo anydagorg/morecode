@@ -1,0 +1,170 @@
+/*
+ * What Home reads, from the mock's own problems, drafts, submissions and lessons: the activity of
+ * each day with the streak (`GET /api/activity`) and the steps of the one area (`GET /api/today`).
+ * The rules are the server's (`docs/architecture/core.md`) as far as a screen can tell them apart;
+ * a test that needs exact numbers sets its own with `on`.
+ */
+import type { Schemas } from "./client";
+import { json, type MockHandler, type MockProblem, refuse } from "./mock";
+import { TODAY } from "./mockReviews";
+
+const DAY = 86_400_000;
+const isoOf = (day: number) => new Date(day * DAY).toISOString().slice(0, 10);
+/** The dev server (`npm run dev:mock`) lives in the user's days; a test in the mock's own, which are UTC's. */
+const DEV = import.meta.env.MODE === "mock";
+/** A moment's day, as a number of days since the epoch. */
+const dayOf = (ms: number) => {
+  if (!DEV) return Math.floor(ms / DAY);
+  const date = new Date(ms);
+  return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY);
+};
+/** Time-stamps are moments; a draft's `saved_at` in a test is only a counter. */
+const isMoment = (at: number) => at > 1e11;
+
+export interface HomeData {
+  problems: readonly MockProblem[];
+  submissions: readonly Schemas["SubmissionDetail"][];
+  drafts: ReadonlyMap<string, Schemas["Draft"]>;
+  /** The lessons, each with the moment it was marked read, if it was. */
+  wiki: readonly { read_at?: number | null }[];
+}
+
+export interface HomeSources {
+  /** What is due for review today, as `GET /api/reviews` lists it. */
+  reviews: () => readonly Schemas["Review"][];
+  /** The roadmap's topics in their reading order. */
+  topics: () => readonly Schemas["RoadmapTopic"][];
+  /** The roadmap's id. */
+  roadmap: string;
+  /** The first lesson of a topic. */
+  lesson: (topic: string) => Schemas["WikiPageSummary"] | null;
+}
+
+type Counts = { solved: number; reviewed: number; read: number };
+
+/** What was done on each day, by day number: a first accepted Submit solves, a later day reviews. */
+function perDay({ submissions, wiki }: HomeData): Map<number, Counts> {
+  const days = new Map<number, Counts>();
+  const on = (day: number) => {
+    const found = days.get(day) ?? { solved: 0, reviewed: 0, read: 0 };
+    days.set(day, found);
+    return found;
+  };
+  const accepted = new Map<string, Set<number>>();
+  for (const one of [...submissions].sort((a, b) => a.id - b.id)) {
+    if (one.mode !== "submit" || one.verdict !== "accepted") continue;
+    const seen = accepted.get(one.slug) ?? new Set<number>();
+    const day = dayOf(one.created_at);
+    if (seen.size === 0) on(day).solved += 1;
+    else if (!seen.has(day)) on(day).reviewed += 1;
+    seen.add(day);
+    accepted.set(one.slug, seen);
+  }
+  for (const { read_at } of wiki) if (read_at) on(dayOf(read_at)).read += 1;
+  return days;
+}
+
+const done = (counts: Counts | undefined) =>
+  counts ? counts.solved + counts.reviewed + counts.read : 0;
+
+export function mockHome(data: HomeData, sources: HomeSources): [string, MockHandler][] {
+  /** Today, as a number of days since the epoch. */
+  const today = () => dayOf(DEV ? Date.now() : TODAY);
+  const activity = (weeks: number): Schemas["Activity"] => {
+    const found = perDay(data);
+    const days = Array.from({ length: weeks * 7 }, (_, at): Schemas["Day"] => {
+      const day = today() - weeks * 7 + 1 + at;
+      return { date: isoOf(day), solved: 0, reviewed: 0, read: 0, ...found.get(day) };
+    });
+    let current = 0;
+    let at = days.length - 1;
+    // Nothing yet today does not break a run that reached yesterday.
+    if (done(days[at]) === 0) at -= 1;
+    while (at >= 0 && done(days[at]) > 0) {
+      current += 1;
+      at -= 1;
+    }
+    let longest = 0;
+    let run = 0;
+    for (const day of days) {
+      run = done(day) > 0 ? run + 1 : 0;
+      longest = Math.max(longest, run);
+    }
+    return {
+      days,
+      streak: { current, longest, today_done: done(days.at(-1)) > 0 },
+    };
+  };
+
+  const area = (): Schemas["Area"] => {
+    const found = perDay(data);
+    const monday = today() - ((today() + 3) % 7);
+    let thisWeek = 0;
+    for (let day = monday; day <= today(); day += 1) thisWeek += found.get(day)?.solved ?? 0;
+
+    const steps: Schemas["Step"][] = [];
+    const due = sources.reviews();
+    if (due.length > 0) {
+      steps.push({
+        kind: "review",
+        problems: [...due],
+        ...(DEV && { estimate_seconds: due.length * 300 }),
+      });
+    }
+    const worked = data.problems
+      .filter((problem) => problem.status !== "solved")
+      .flatMap((problem) => {
+        const draft = data.drafts.get(problem.slug);
+        const submits = data.submissions.filter((one) => one.slug === problem.slug);
+        const draftAt = draft && isMoment(draft.saved_at ?? 0) ? draft.saved_at : null;
+        if (!draft && submits.length === 0) return [];
+        const last = Math.max(draftAt ?? 0, ...submits.map((one) => one.created_at));
+        return [{ problem, draftAt, last }];
+      })
+      .sort((a, b) => b.last - a.last)[0];
+    if (worked) {
+      const { problem, draftAt, last } = worked;
+      steps.push({
+        kind: "continue",
+        problem: { ...problem, topics_hidden: false },
+        last_worked_at: last,
+        ...(draftAt !== null && { draft_saved_at: draftAt }),
+        ...(DEV && { usual_seconds: 2400 }),
+      });
+    }
+    const next = sources.topics().find((topic) => topic.total > 0 && topic.solved < topic.total);
+    if (next) {
+      steps.push({
+        kind: "next_topic",
+        topic: next.name,
+        roadmap: sources.roadmap,
+        solved: next.solved,
+        total: next.total,
+        lesson: sources.lesson(next.name),
+      });
+    }
+    return {
+      id: "algorithms",
+      name: "Algorithms",
+      solved: data.problems.filter((problem) => problem.status === "solved").length,
+      total: data.problems.length,
+      solved_this_week: thisWeek,
+      steps,
+    };
+  };
+
+  return [
+    [
+      "GET /api/activity",
+      (request) => {
+        const wanted = new URL(request.url).searchParams.get("weeks");
+        const weeks = wanted === null ? 16 : Number(wanted);
+        if (!Number.isInteger(weeks) || weeks < 1 || weeks > 53) {
+          return refuse(422, "invalid_weeks", "weeks must be from 1 to 53");
+        }
+        return json(activity(weeks));
+      },
+    ],
+    ["GET /api/today", () => json({ areas: [area()] } satisfies Schemas["Today"])],
+  ];
+}

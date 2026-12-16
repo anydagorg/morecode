@@ -20,12 +20,13 @@ function open(path = "/", mock = createMockApi(), table: RouteObject[] = routes)
 const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 const theme = () => document.documentElement.dataset.theme;
 
-test("opens on Problems, under the top bar", () => {
-  open();
+test("opens on Home, under the top bar", () => {
+  const { router } = open();
   expect(screen.getByText("MoreCode")).toBeTruthy();
-  expect(heading()).toBe("Problems");
+  expect(heading()).toBe("Home");
+  expect(router.state.location.pathname).toBe("/home");
   const current = screen.getByRole("link", { current: "page" });
-  expect(current.textContent).toBe("Problems");
+  expect(current.textContent).toBe("Home");
 });
 
 test("navigates between the screens, and has no Workspace tab", () => {
@@ -35,9 +36,9 @@ test("navigates between the screens, and has no Workspace tab", () => {
     within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Problems", "Roadmap", "Progress", "Wiki"]);
+  ).toEqual(["Home", "Problems", "Roadmap", "Progress", "Wiki"]);
   expect(screen.queryByRole("link", { name: "Workspace" })).toBeNull();
-  for (const name of ["Roadmap", "Progress", "Wiki", "Problems"]) {
+  for (const name of ["Roadmap", "Progress", "Wiki", "Problems", "Home"]) {
     fireEvent.click(screen.getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
     expect(heading()).toBe(name);
@@ -82,7 +83,7 @@ test("keeps working when the server refuses", async () => {
   open("/", mock);
   await waitFor(() => expect(answer).toHaveBeenCalled());
   expect(theme()).toBe("paper");
-  expect(heading()).toBe("Problems");
+  expect(heading()).toBe("Home");
 });
 
 test("a screen that throws leaves the top bar, and navigating away recovers", () => {

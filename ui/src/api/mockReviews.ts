@@ -107,27 +107,24 @@ export function mockReviews(
       return answer(problem, request);
     };
 
+  /** What is due today and every other date, as `GET /api/reviews` answers. */
+  const queue = (): Schemas["Reviews"] => {
+    const dated = data.problems
+      .map(view)
+      .filter((one) => one.days !== null)
+      .sort(
+        (a, b) =>
+          (a.days ?? 0) - (b.days ?? 0) ||
+          ORDER[a.problem.difficulty] - ORDER[b.problem.difficulty] ||
+          a.problem.title.localeCompare(b.problem.title),
+      );
+    const due = dated.filter((one) => one.state === "due").length;
+    const today = Math.max(0, Math.min(due, 5 - doneToday));
+    return { today: dated.slice(0, today), coming: dated.slice(today) };
+  };
+
   const routes: [string, MockHandler][] = [
-    [
-      "GET /api/reviews",
-      () => {
-        const dated = data.problems
-          .map(view)
-          .filter((one) => one.days !== null)
-          .sort(
-            (a, b) =>
-              (a.days ?? 0) - (b.days ?? 0) ||
-              ORDER[a.problem.difficulty] - ORDER[b.problem.difficulty] ||
-              a.problem.title.localeCompare(b.problem.title),
-          );
-        const due = dated.filter((one) => one.state === "due").length;
-        const today = Math.max(0, Math.min(due, 5 - doneToday));
-        return json({
-          today: dated.slice(0, today),
-          coming: dated.slice(today),
-        } satisfies Schemas["Reviews"]);
-      },
-    ],
+    ["GET /api/reviews", () => json(queue())],
     ["GET /api/reviews/{slug}", forProblem((problem) => json(view(problem)))],
     [
       "PUT /api/reviews/{slug}",
@@ -216,7 +213,7 @@ export function mockReviews(
       },
     ],
   ];
-  return { routes, keep, solved };
+  return { routes, keep, solved, queue };
 }
 
 function backIn(days: number): Pick<MockReview, "state" | "day" | "days"> {

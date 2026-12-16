@@ -1,7 +1,8 @@
 /*
  * Open where you left off (#364, docs/architecture/ui.md, "Where you left off"): the places the
- * Problems and Roadmap tabs remember are kept in `localStorage` while the setting is on, the app
- * opens on them, and a place that is gone opens the list.
+ * Problems and Roadmap tabs remember are kept in `localStorage` while the setting is on, each tab
+ * leads to its place after a restart while the app itself opens on Home (#372), and a place that
+ * is gone leads to the list.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import fc from "fast-check";
@@ -14,7 +15,7 @@ import { routes } from "./routes";
 import { lastOpened } from "./screens/problems/lastOpened";
 import { forgetList, listView } from "./screens/problems/listView";
 import { roadmapPlace } from "./screens/roadmap/lastView";
-import { KEPT_KEY, placeToOpen, readKept } from "./shell/keptPlaces";
+import { KEPT_KEY, readKept, restorePlaces } from "./shell/keptPlaces";
 
 type Mock = ReturnType<typeof createMockApi>;
 
@@ -30,12 +31,14 @@ function start(path: string, mock: Mock = createMockApi()) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
-const press = (name: "Problems" | "Roadmap" | "Wiki") => click(nav().getByRole("link", { name }));
+const press = (name: "Home" | "Problems" | "Roadmap" | "Wiki") =>
+  click(nav().getByRole("link", { name }));
 const node = (name: string) =>
   screen.getByRole("link", { name: new RegExp(`^${name}, \\d+ of \\d+ solved$`) });
 const panel = () => screen.getByRole("complementary", { name: "Topic" });
 const problemLinks = () => within(panel()).queryAllByRole("link", { name: /(Easy|Medium|Hard)$/ });
 const onRoadmap = () => screen.findByRole("heading", { level: 2 });
+const onHome = () => screen.findByRole("heading", { level: 1, name: "Home" });
 const onProblem = () => screen.findByRole("heading", { level: 1, hidden: true, name: /./ });
 const kept = () => localStorage.getItem(KEPT_KEY);
 const PRACTICE = /^Practice/;
@@ -44,7 +47,6 @@ const PLACE = "Open where you left off";
 /** What the app writes, as a place that is there in the mock's packs. */
 const place = (over: Record<string, unknown> = {}) => ({
   v: 1,
-  tab: "problems",
   list: { pathname: "/problems", search: "", scrollTop: 0 },
   roadmap: { scrollTop: 0, scrollLeft: 0 },
   ...over,
@@ -60,7 +62,7 @@ async function openFromTheRoadmap(mock?: Mock) {
   return app;
 }
 
-test("with the setting on, the app opens on the problem opened from the roadmap, and Roadmap leads to its topic", async () => {
+test("with the setting on, the app opens on Home, Problems leads to the problem opened from the roadmap, and Roadmap to its topic", async () => {
   const before = await openFromTheRoadmap();
   const opened = before.at();
   expect(opened).toMatch(/^\/problems\/[^/?]+\?.*from=roadmap/);
@@ -74,8 +76,10 @@ test("with the setting on, the app opens on the problem opened from the roadmap,
   });
   const after = start("/");
   expect(lastOpened(after.api)).toBeUndefined();
-  await waitFor(() => expect(after.at()).toBe(opened));
-  await onProblem();
+  // The app opens on Home, with the places read back for the tabs.
+  await onHome();
+  expect(after.at()).toBe("/home");
+  expect(lastOpened(after.api)).toBeDefined();
 
   await press("Roadmap");
   await onRoadmap();
@@ -85,7 +89,7 @@ test("with the setting on, the app opens on the problem opened from the roadmap,
   expect(after.at()).toBe(opened);
 });
 
-test("the app opens on the tab it was left in, and the other tab still leads to its place", async () => {
+test("whichever tab was left last, the app opens on Home and both tabs still lead to their places", async () => {
   const before = await openFromTheRoadmap();
   const opened = before.at();
   await press("Roadmap");
@@ -93,22 +97,40 @@ test("the app opens on the tab it was left in, and the other tab still leads to 
   cleanup();
 
   const after = start("/");
-  await waitFor(() => expect(after.at()).toBe("/roadmap?topic=Sliding+Window"));
+  await onHome();
+  expect(after.at()).toBe("/home");
+  await press("Roadmap");
   await onRoadmap();
+  expect(after.at()).toBe("/roadmap?topic=Sliding+Window");
   await press("Problems");
   await onProblem();
   expect(after.at()).toBe(opened);
 });
 
-test("the list's set and filters are kept, and the Problems tab opens on them", async () => {
+test("a reload of the browser at #/home restores the places behind Home", async () => {
+  const before = await openFromTheRoadmap();
+  const opened = before.at();
+  cleanup();
+
+  const after = start("/home");
+  await onHome();
+  await waitFor(() => expect(lastOpened(after.api)).toBeDefined());
+  await press("Problems");
+  await onProblem();
+  expect(after.at()).toBe(opened);
+});
+
+test("the list's set and filters are kept, and the Problems tab leads to them", async () => {
   const before = start("/problems?set=blind-75&difficulty=medium");
   await screen.findByRole("table");
   cleanup();
   expect(JSON.parse(kept() ?? "null").list.search).toBe("?set=blind-75&difficulty=medium");
 
   const after = start("/");
-  await waitFor(() => expect(after.at()).toBe("/problems?set=blind-75&difficulty=medium"));
+  await onHome();
+  await press("Problems");
   await screen.findByRole("table");
+  expect(after.at()).toBe("/problems?set=blind-75&difficulty=medium");
   expect(before.at()).toBe("/problems?set=blind-75&difficulty=medium");
 });
 
@@ -118,9 +140,10 @@ test("with the setting off, nothing is written, and what was kept is cleared", a
   keep(place({ opened: { slug: "two-sum", pathname: "/problems/two-sum", search: "" } }));
 
   const app = start("/", mock);
-  await screen.findByRole("table");
-  expect(app.at()).toBe("/problems");
+  await onHome();
+  expect(app.at()).toBe("/home");
   await waitFor(() => expect(kept()).toBeNull());
+  expect(lastOpened(app.api)).toBeUndefined();
 
   await press("Roadmap");
   await onRoadmap();
@@ -132,6 +155,8 @@ test("with the setting off, nothing is written, and what was kept is cleared", a
   expect(Object.keys(localStorage).filter((key) => key.includes("place"))).toEqual([]);
 
   const again = start("/", mock);
+  await onHome();
+  await press("Problems");
   await screen.findByRole("table");
   expect(again.at()).toBe("/problems");
 });
@@ -183,13 +208,22 @@ test("the Settings pane says what it holds", async () => {
   );
 });
 
-/** Where the app opens with `value` kept, in a mock whose packs hold `two-sum` and the roadmap `neetcode`. */
-async function opensAt(value: unknown, mock = createMockApi()) {
+/**
+ * What each tab leads to when `value` was kept, in a mock whose packs hold `two-sum` and the
+ * roadmap `neetcode`: the open problem, the list's address and the roadmap's place.
+ */
+async function leadsTo(value: unknown, mock = createMockApi()) {
   forgetList();
   keep(value);
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
-  const address = await placeToOpen(api, new AbortController().signal);
-  return { api, address };
+  await restorePlaces(api, new AbortController().signal);
+  const open = lastOpened(api);
+  return {
+    api,
+    problem: open && open.pathname + open.search,
+    list: listView().search,
+    roadmap: roadmapPlace(api),
+  };
 }
 
 const THERE = { slug: "two-sum", pathname: "/problems/two-sum" };
@@ -208,59 +242,62 @@ test.each([
   [
     "a problem that is gone",
     { opened: { slug: "gone", pathname: "/problems/gone", search: "" } },
-    "/problems",
+    undefined,
   ],
-  [
-    "a problem in a set that was removed",
-    { opened: { ...THERE, search: "?set=my-9" } },
-    "/problems",
-  ],
+  ["a problem in a set that was removed", { opened: { ...THERE, search: "?set=my-9" } }, undefined],
   [
     "a problem from a roadmap that is gone",
     { opened: { ...THERE, search: "?from=roadmap&roadmap=old&topic=Stack" } },
-    "/problems",
+    undefined,
   ],
-  [
-    "a list of a set that was removed",
-    { list: { pathname: "/problems", search: "?set=my-9&difficulty=easy", scrollTop: 4 } },
-    "/problems",
-  ],
-  [
-    "a roadmap that is gone",
-    { tab: "roadmap", roadmap: { id: "old", topic: "Stack", scrollTop: 0, scrollLeft: 0 } },
-    "/problems",
-  ],
-  [
-    "a roadmap that is there",
-    { tab: "roadmap", roadmap: { id: "neetcode", topic: "Stack", scrollTop: 0, scrollLeft: 0 } },
-    "/roadmap/neetcode?topic=Stack",
-  ],
-  ["a kept place that is not one", { v: 2 }, "/problems"],
-])("%s", async (_, over, address) => {
-  const found = await opensAt(place(over));
-  expect(found.address).toBe(address);
-  if (address === "/problems") {
-    expect(lastOpened(found.api)).toBeUndefined();
-    if ("list" in over) expect(listView().search).toBe("");
-  }
+])("%s", async (_, over, problem) => {
+  const found = await leadsTo(place(over));
+  expect(found.problem).toBe(problem);
+});
+
+test("a list of a set that was removed leads to the whole list", async () => {
+  const found = await leadsTo(
+    place({ list: { pathname: "/problems", search: "?set=my-9&difficulty=easy", scrollTop: 4 } }),
+  );
+  expect(found.list).toBe("");
+});
+
+test("a roadmap that is gone is dropped, and one that is there is kept", async () => {
+  const gone = await leadsTo(
+    place({ roadmap: { id: "old", topic: "Stack", scrollTop: 0, scrollLeft: 0 } }),
+  );
+  expect(gone.roadmap.topic).toBeUndefined();
+  const there = await leadsTo(
+    place({ roadmap: { id: "neetcode", topic: "Stack", scrollTop: 0, scrollLeft: 0 } }),
+  );
+  expect(there.roadmap).toMatchObject({ id: "neetcode", topic: "Stack" });
+});
+
+test("a kept place that is not one leads nowhere", async () => {
+  const found = await leadsTo({ v: 2 });
+  expect(found.problem).toBeUndefined();
+  expect(found.list).toBe("");
 });
 
 test.each([
   ["nothing but text", "not json {"],
   ["null", "null"],
   ["a list", "[1,2]"],
-])("storage holding %s opens the list, without an error", async (_, text) => {
+])("storage holding %s opens Home, without an error", async (_, text) => {
   localStorage.setItem(KEPT_KEY, text);
   expect(readKept()).toBeNull();
   const app = start("/");
-  await screen.findByRole("table");
-  expect(app.at()).toBe("/problems");
+  await onHome();
+  expect(app.at()).toBe("/home");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("an app that opens on a place that is gone shows the list, not an error", async () => {
+test("an app with a kept place that is gone opens Home, and Problems leads to the list, not an error", async () => {
   keep(place({ opened: { slug: "gone", pathname: "/problems/gone", search: "?set=blind-75" } }));
   const app = start("/");
+  await onHome();
+  expect(app.at()).toBe("/home");
+  await press("Problems");
   await screen.findByRole("table");
   expect(app.at()).toBe("/problems");
   expect(screen.queryByRole("alert")).toBeNull();
@@ -290,7 +327,6 @@ test("what the app writes, it reads back as it was", () => {
     fc.property(
       fc.record({
         v: fc.constant(1),
-        tab: fc.constantFrom("problems", "roadmap"),
         opened: fc.option(
           word.map((slug) => ({
             slug,
@@ -321,7 +357,7 @@ test("what the app writes, it reads back as it was", () => {
   );
 });
 
-test("whatever is kept, the app opens on a screen that is there", async () => {
+test("whatever is kept, each tab leads to a screen that is there", async () => {
   const word = fc.constantFrom("two-sum", "gone", "longest-substring");
   const sets = fc.constantFrom(
     "",
@@ -331,14 +367,12 @@ test("whatever is kept, the app opens on a screen that is there", async () => {
   );
   await fc.assert(
     fc.asyncProperty(
-      fc.constantFrom("problems", "roadmap"),
       fc.option(word, { nil: undefined }),
       sets,
       fc.option(fc.constantFrom("neetcode", "old"), { nil: undefined }),
-      async (tab, slug, search, id) => {
-        const found = await opensAt(
+      async (slug, search, id) => {
+        const found = await leadsTo(
           place({
-            tab,
             ...(slug && { opened: { slug, pathname: `/problems/${slug}`, search } }),
             list: {
               pathname: "/problems",
@@ -348,11 +382,15 @@ test("whatever is kept, the app opens on a screen that is there", async () => {
             roadmap: { id, scrollTop: 0, scrollLeft: 0 },
           }),
         );
-        expect(found.address).toMatch(/^\/(problems|roadmap)/);
-        const problem = /^\/problems\/([^/?]+)/.exec(found.address)?.[1];
-        if (problem !== undefined) expect(["two-sum", "longest-substring"]).toContain(problem);
-        const set = new URLSearchParams(found.address.split("?")[1] ?? "").get("set");
-        if (set !== null) expect(set).toBe("blind-75");
+        if (found.problem !== undefined) {
+          const problem = /^\/problems\/([^/?]+)/.exec(found.problem)?.[1];
+          expect(["two-sum", "longest-substring"]).toContain(problem);
+          const set = new URLSearchParams(found.problem.split("?")[1] ?? "").get("set");
+          if (set !== null) expect(set).toBe("blind-75");
+        }
+        const list = new URLSearchParams(found.list).get("set");
+        if (list !== null) expect(list).toBe("blind-75");
+        if (found.roadmap.id !== undefined) expect(found.roadmap.id).toBe("neetcode");
       },
     ),
     { numRuns: 40 },

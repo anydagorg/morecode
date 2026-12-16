@@ -4,6 +4,7 @@
  */
 import { index, inSet, parseFilters, search } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
+import { mockHome } from "./mockHome";
 import { type MockReview, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
 
@@ -1116,18 +1117,30 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     agents: agents(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
     drafts: new Map<string, Schemas["Draft"]>(
-      // The first problem to review was left half done: starting it keeps that under Not run.
+      // The first problem to review was left half done: starting it keeps that under Not run. One
+      // that is not solved has a draft too, for Home's Continue step.
       demo
-        ? demo.problems
-            .filter((problem) => problem.status === "solved")
-            .slice(0, 1)
-            .map((problem): [string, Schemas["Draft"]] => [
-              problem.slug,
-              {
-                code: "class Solution:\n    def twoSum(self, nums, target):\n        seen = {}\n        # half done, never run\n",
-                saved_at: Date.now() - 2 * 86_400_000,
-              },
-            ])
+        ? [
+            ...demo.problems
+              .filter((problem) => problem.status === "solved")
+              .slice(0, 1)
+              .map((problem): [string, Schemas["Draft"]] => [
+                problem.slug,
+                {
+                  code: "class Solution:\n    def twoSum(self, nums, target):\n        seen = {}\n        # half done, never run\n",
+                  saved_at: Date.now() - 2 * 86_400_000,
+                },
+              ]),
+            ...demo.problems
+              .filter((problem) => problem.slug === "sliding-window-maximum")
+              .map((problem): [string, Schemas["Draft"]] => [
+                problem.slug,
+                {
+                  code: "class Solution:\n    def slidingWindowMaximum(self, s):\n        window = []\n",
+                  saved_at: Date.now() - 3 * 86_400_000,
+                },
+              ]),
+          ]
         : [],
     ),
     /** The user's test cases by slug, oldest first. */
@@ -1377,6 +1390,15 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     ],
     ...setRoutes(data, listed),
     ...reviews.routes,
+    ...mockHome(data, {
+      reviews: () => reviews.queue().today,
+      topics: () => roadmap(data.problems).topics,
+      roadmap: ROADMAP.id,
+      lesson: (topic) => {
+        const first = data.wiki.find((page) => page.topics[0] === topic);
+        return first ? pageSummary(first) : null;
+      },
+    }),
     ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
     [
       "GET /api/roadmaps/{id}",

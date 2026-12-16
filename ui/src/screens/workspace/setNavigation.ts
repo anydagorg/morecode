@@ -116,19 +116,15 @@ function wayBack(origin: Origin, wikiTitle: string | undefined): ProblemSetNav {
         backTitle: "Back to Progress",
         back: { pathname: "/progress", search: "" },
       };
-    case "review": {
-      const last = listView();
+    // Started from a step on Home, which is where it leads back to.
+    case "review":
       return {
         ...none,
-        title: "Problems",
+        title: "Home",
         kind: "review",
-        backTitle: "Back to Problems",
-        back:
-          last.pathname === "/problems"
-            ? { pathname: last.pathname, search: last.search }
-            : { pathname: "/problems", search: "" },
+        backTitle: "Back to Home",
+        back: { pathname: "/home", search: "" },
       };
-    }
     case "wiki": {
       const title = wikiTitle ?? origin.page;
       return {
