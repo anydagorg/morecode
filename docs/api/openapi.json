@@ -1569,7 +1569,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, the text sizes or whether topics are hidden",
+        "summary": "Change the theme, the text sizes, whether topics are hidden or whether places are kept",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -4346,7 +4346,8 @@
           "theme",
           "code_size_px",
           "app_text_percent",
-          "blind"
+          "blind",
+          "remember_place"
         ],
         "properties": {
           "app_text_percent": {
@@ -4364,6 +4365,10 @@
             "format": "int32",
             "description": "The size of the text in the code editor, and of nothing else.",
             "minimum": 0
+          },
+          "remember_place": {
+            "type": "boolean",
+            "description": "After a restart, each tab opens where it was left: the list's set and filters, the\nroadmap's topic, the open problem. The places are kept by the app, in the browser; with this\noff it keeps none."
           },
           "theme": {
             "type": "string",
@@ -4398,6 +4403,12 @@
             "format": "int64",
             "description": "From 10 to 28.",
             "minimum": 0
+          },
+          "remember_place": {
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "theme": {
             "type": [
