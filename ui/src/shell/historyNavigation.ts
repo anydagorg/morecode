@@ -34,22 +34,22 @@ export function mouseStep(event: MouseEvent): -1 | 0 | 1 {
 
 /**
  * Alt+Left and Alt+Right, anywhere but in the editor, and the mouse's back and forward buttons,
- * in the desktop app only: a browser moves by those buttons itself, and handling them here too
- * would go back twice. The keys are caught in a browser as well, with the browser's own step
- * cancelled, so each press is one step wherever it runs.
+ * in the desktop app only. A browser already goes back and forward by both itself, and handling
+ * them here too could go back twice.
  */
 export function useHistoryNavigation(): void {
   const navigate = useNavigate();
   const desktop = useDesktop() !== null;
 
   useEffect(() => {
+    if (!desktop) return;
     return listenKeys((event) => {
       const step = keyStep(event);
       if (step === 0) return;
       event.preventDefault();
       void navigate(step);
     });
-  }, [navigate]);
+  }, [desktop, navigate]);
 
   useEffect(() => {
     if (!desktop) return;

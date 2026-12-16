@@ -58,6 +58,7 @@ const release = (button: number) =>
   act(async () => void fireEvent.mouseUp(document.body, { button, cancelable: true }));
 
 test("Alt+Left goes back to the roadmap and Alt+Right forward again", async () => {
+  desktop();
   const { router } = await openedFromRoadmap();
   await press(document.body, { key: "ArrowLeft", altKey: true });
   await waitFor(() => expect(path(router)).toBe("/roadmap"));
@@ -66,6 +67,7 @@ test("Alt+Left goes back to the roadmap and Alt+Right forward again", async () =
 });
 
 test("Alt+Left and Alt+Right are the editor's own while it has the focus", async () => {
+  desktop();
   const { router, editor } = await openedFromRoadmap();
   const content = editor.querySelector<HTMLElement>(".cm-content");
   const view = EditorView.findFromDOM(editor);
@@ -95,6 +97,7 @@ test("Alt+Left and Alt+Right are the editor's own while it has the focus", async
 });
 
 test("a key goes one step in the history and takes the browser's own step away", async () => {
+  desktop();
   const { router } = await openedFromRoadmap();
   const event = new KeyboardEvent("keydown", {
     key: "ArrowLeft",
@@ -112,18 +115,34 @@ test.each([
   ["Shift+Alt+Left", { shiftKey: true }],
   ["Cmd+Alt+Left", { metaKey: true }],
 ])("%s does not go back", async (_name, modifiers) => {
+  desktop();
   const { router } = await openedFromRoadmap();
   await press(document.body, { key: "ArrowLeft", altKey: true, ...modifiers });
   expect(path(router)).toBe(PROBLEM);
 });
 
 test("with a modal dialog open the keys do nothing, as every shortcut", async () => {
+  desktop();
   const { router } = await openedFromRoadmap();
   const dialog = document.createElement("dialog");
   dialog.setAttribute("open", "");
   document.body.append(dialog);
   await press(document.body, { key: "ArrowLeft", altKey: true });
   dialog.remove();
+  expect(path(router)).toBe(PROBLEM);
+});
+
+test("without the desktop bridge the keys are left to the browser", async () => {
+  const { router } = await openedFromRoadmap();
+  const event = new KeyboardEvent("keydown", {
+    key: "ArrowLeft",
+    altKey: true,
+    bubbles: true,
+    cancelable: true,
+  });
+  await act(async () => void document.body.dispatchEvent(event));
+  // A browser goes back by itself: the app neither cancels its step nor takes one of its own.
+  expect(event.defaultPrevented).toBe(false);
   expect(path(router)).toBe(PROBLEM);
 });
 

@@ -84,15 +84,17 @@ in `Shell`) moves through the history itself:
 | Input | What it does |
 |---|---|
 | Alt+Left, Alt+Right | Back, Forward, anywhere but in the editor |
-| The mouse's back and forward buttons (buttons 3 and 4) | Back, Forward, on release; **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop()`) |
+| The mouse's back and forward buttons (buttons 3 and 4) | Back, Forward, on release |
+
+Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop()`).
 
 - **The editor keeps its keys.** With the focus in CodeMirror (`.cm-editor`), Alt+Left and Alt+Right
   are its own and move the cursor; Back from the editor is the mouse button, or Escape out of the
   editor and then the key.
-- **One step each.** A browser moves by the mouse buttons itself, so they are left alone there, and
-  handled in the desktop app only. The keys go through `listenKeys`, so they are quiet while a modal
-  dialog is open, and they cancel the browser's own Back so that a press is one step in a browser too.
-  Shift, Ctrl or Cmd with them, and a key held down, do nothing.
+- **One step each.** A browser already goes back and forward by these keys and buttons itself, so
+  there they are left alone: handling them as well could go back twice. In the desktop app the keys
+  go through `listenKeys`, so they are quiet while a modal dialog is open. Shift, Ctrl or Cmd with
+  them, and a key held down, do nothing.
 - It adds nothing to the screen: there is no Back button. What the tabs remember is [the Problems
   tab's](#problems).
 
