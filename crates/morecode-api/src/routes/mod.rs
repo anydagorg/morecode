@@ -16,6 +16,7 @@ mod runs;
 mod sets;
 mod settings;
 mod solving;
+mod today;
 mod visuals;
 mod wiki;
 
@@ -72,6 +73,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(cases::delete))
         .routes(routes!(progress::overview))
         .routes(routes!(progress::stats))
+        .routes(routes!(today::get_today))
         .routes(routes!(progress::star, progress::unstar))
         .routes(routes!(sets::list, sets::create))
         .routes(routes!(sets::get_one, sets::update, sets::delete))
