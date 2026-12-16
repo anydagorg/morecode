@@ -321,7 +321,12 @@ async function openProblem(title) {
     const before = await hash();
     await tab.click();
     await until("the tab to lead on", async () => (await hash()) !== before);
+    console.log(`  DEBUG press ${press}: ${before} -> ${await hash()}`);
   }
+  console.log(`  DEBUG list shown at ${await hash()}`);
+  console.log(
+    `  DEBUG filters: ${await page.locator(".mc-chip[aria-pressed=true], select").evaluateAll((all) => all.map((one) => one.value ?? one.textContent).join("|"))}`,
+  );
   await problemsShown(page);
   await page.getByRole("searchbox", { name: "Search problems" }).fill(title);
   const row = page.locator(".mc-row", {
@@ -565,6 +570,9 @@ try {
       await quit();
       const took = await launch();
       console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
+      console.log(
+        `  DEBUG kept: ${await page.evaluate(() => localStorage.getItem("morecode.places"))}`,
+      );
       // Home is where the app opens; the Problems tab still leads to the problem left open.
       assert.equal(await page.evaluate(() => location.hash), "#/home");
       await page.getByRole("link", { name: /^Home$/ }).waitFor();
