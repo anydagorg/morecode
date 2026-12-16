@@ -258,6 +258,14 @@
       "rest": ["GET /api/wiki/{slug}"],
       "cli": ["wiki"],
       "mcp": ["get_wiki_page"]
+    },
+    {
+      "id": "wiki-read",
+      "what": "Mark a wiki page read, or take the mark away; the page lists and the page itself say whether they are read, and when",
+      "status": "done",
+      "rest": ["PUT /api/wiki/{slug}/read", "DELETE /api/wiki/{slug}/read"],
+      "cli": ["wiki read"],
+      "mcp": ["mark_read"]
     }
   ],
   "no_mcp": [

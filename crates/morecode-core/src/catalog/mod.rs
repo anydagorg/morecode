@@ -428,6 +428,11 @@ impl Catalog {
         self.slugs.contains_key(slug)
     }
 
+    /// Whether a pack has the wiki page `slug`, as of the last load; no file is read.
+    pub fn has_wiki_page(&self, slug: &str) -> bool {
+        self.wiki.page(slug).is_some()
+    }
+
     /// Every slug the last load listed, in order.
     pub fn slugs(&self) -> impl Iterator<Item = &str> {
         self.slugs.keys().map(String::as_str)

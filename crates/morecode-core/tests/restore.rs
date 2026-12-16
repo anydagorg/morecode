@@ -17,6 +17,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../src/store/migrations/0003_sets.sql"),
     include_str!("../src/store/migrations/0004_solve_times.sql"),
     include_str!("../src/store/migrations/0005_reviews.sql"),
+    include_str!("../src/store/migrations/0006_lesson_reads.sql"),
 ];
 
 fn fresh() -> (TempDir, Store) {
@@ -60,10 +61,11 @@ fn data(store: &Store) -> String {
         .map(|set| (set.title.clone(), store.set_items(set.id).unwrap()))
         .collect();
     format!(
-        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}",
+        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}",
         store.starred().unwrap(),
         store.settings().unwrap(),
         store.review_history("two-sum").unwrap().dates,
+        store.lesson_reads().unwrap(),
     )
 }
 
@@ -81,6 +83,9 @@ fn fill(store: &Store) {
     store
         .set_review_date("two-sum", DateChoice::Day(Date::new(2027, 1, 1).unwrap()))
         .unwrap();
+    store.mark_lesson_read("big-o").unwrap();
+    // A page that is in no pack keeps its mark too.
+    store.mark_lesson_read("a-page-that-left").unwrap();
 }
 
 fn change(store: &Store) {
@@ -97,6 +102,8 @@ fn change(store: &Store) {
     store.create_set("Another", "").unwrap();
     store.set_setting("theme", "\"paper-dark\"").unwrap();
     store.set_review_date("two-sum", DateChoice::Never).unwrap();
+    store.unmark_lesson_read("big-o").unwrap();
+    store.mark_lesson_read("hashing").unwrap();
 }
 
 fn no_partials(root: &Path) {
@@ -123,6 +130,7 @@ fn a_restore_puts_everything_back_and_keeps_what_was_there() {
     assert_eq!(restored.from_version, LATEST_VERSION);
     assert_eq!(restored.rows["submissions"], 1);
     assert_eq!(restored.rows["drafts"], 1);
+    assert_eq!(restored.rows["lesson_reads"], 2);
     assert!(
         restored
             .before_restore

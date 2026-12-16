@@ -928,6 +928,51 @@ fn an_agent_reads_the_wiki() {
     mcp.close();
 }
 
+#[test]
+fn an_agent_marks_a_page_read_and_takes_the_mark_away() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let marked = mcp.ok("mark_read", json!({"slug": "two-pointers"}));
+    assert_eq!(
+        (&marked["slug"], &marked["read"]),
+        (&json!("two-pointers"), &json!(true))
+    );
+    let at = marked["read_at"].as_i64().expect("it says when");
+    let page = mcp.ok("get_wiki_page", json!({"slug": "two-pointers"}));
+    assert_eq!(
+        (&page["read"], &page["read_at"]),
+        (&json!(true), &json!(at))
+    );
+    let all = mcp.ok("list_wiki_pages", json!({}));
+    assert_eq!(all[0]["read"], false);
+    assert_eq!(all[1]["read"], true);
+    // Marked again, it keeps its day.
+    let again = mcp.ok("mark_read", json!({"slug": "two-pointers", "read": true}));
+    assert_eq!(again["read_at"], at);
+
+    let unmarked = mcp.ok("mark_read", json!({"slug": "two-pointers", "read": false}));
+    assert_eq!(
+        unmarked,
+        json!({"slug": "two-pointers", "read": false, "read_at": null})
+    );
+    assert_eq!(
+        mcp.ok("get_wiki_page", json!({"slug": "two-pointers"}))["read"],
+        false
+    );
+    assert_eq!(
+        mcp.refused("mark_read", json!({"slug": "nope"}))["code"],
+        "unknown_page"
+    );
+    mcp.close();
+}
+
 /// The order the API, CLI and app tests ask for too.
 #[test]
 fn an_agent_gets_a_topics_pages_in_order_starting_with_its_overview() {

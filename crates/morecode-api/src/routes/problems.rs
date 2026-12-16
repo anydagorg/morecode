@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 
-use super::wiki::WikiPageSummary;
+use super::wiki::{Reads, WikiPageSummary};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
 
@@ -367,8 +367,8 @@ pub(super) fn data_urls(images: BTreeMap<String, pack::Image>) -> BTreeMap<Strin
         .collect()
 }
 
-impl From<Detail> for ProblemDetail {
-    fn from(of: Detail) -> Self {
+impl ProblemDetail {
+    fn new(of: Detail, reads: &Reads) -> Self {
         Self {
             summary: of.summary.into(),
             signature: Signature {
@@ -416,7 +416,11 @@ impl From<Detail> for ProblemDetail {
                 })
                 .collect(),
             images: data_urls(of.images),
-            wiki: of.wiki.into_iter().map(Into::into).collect(),
+            wiki: of
+                .wiki
+                .into_iter()
+                .map(|page| WikiPageSummary::new(page, reads))
+                .collect(),
         }
     }
 }
@@ -479,14 +483,18 @@ pub(crate) async fn get_one(
     State(state): State<AppState>,
     ApiPath(slug): ApiPath<String>,
 ) -> Result<Json<ProblemDetail>, ApiError> {
-    let detail = state
+    let (detail, reads) = state
         .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.get(store, &slug))?
-                .ok_or_else(|| ApiError::unknown_problem(&slug))
+            app.store(|store| {
+                let detail = catalog
+                    .get(store, &slug)?
+                    .ok_or_else(|| ApiError::unknown_problem(&slug))?;
+                Ok::<_, ApiError>((detail, store.lesson_reads()?))
+            })
         })
         .await?;
-    Ok(Json(detail.into()))
+    Ok(Json(ProblemDetail::new(detail, &reads)))
 }
 
 #[derive(Deserialize, ToSchema)]

@@ -728,6 +728,7 @@ fn pages(found: &Value) -> String {
                 text(&page["title"]).to_owned(),
                 topics.join(", "),
                 text(&page["overview"]).to_owned(),
+                if page["read"] == true { "read" } else { "" }.to_owned(),
             ]
         })
         .collect();
@@ -742,11 +743,24 @@ pub fn wiki(found: &Value) -> String {
     }
 }
 
-pub fn wiki_page(page: &Value) -> String {
+/// What marking a page read, or taking the mark away, did.
+pub fn lesson_read(answer: &Value) -> String {
+    let slug = text(&answer["slug"]);
+    if answer["read"] == true {
+        format!("marked {slug} read")
+    } else {
+        format!("unmarked {slug}")
+    }
+}
+
+pub fn wiki_page(page: &Value, now: i64) -> String {
     let mut shown = format!("{} ({})", text(&page["title"]), text(&page["slug"]));
     let topics: Vec<&str> = items(&page["topics"]).map(text).collect();
     if !topics.is_empty() {
         let _ = write!(shown, "\n{}", topics.join(", "));
+    }
+    if let Some(at) = page["read_at"].as_i64() {
+        let _ = write!(shown, "\nRead {}", ago(at, now));
     }
     let _ = write!(shown, "\n\n{}", page_markdown(page).trim_end());
     if items(&page["problems"]).next().is_some() {

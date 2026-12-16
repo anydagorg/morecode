@@ -86,6 +86,7 @@ mod custom_cases;
 mod drafts;
 mod error;
 mod index;
+mod lesson_reads;
 pub mod migrations;
 mod not_run;
 mod paths;

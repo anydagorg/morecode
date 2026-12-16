@@ -281,6 +281,15 @@ struct Page {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct MarkRead {
+    /// The wiki page, such as `sliding-window`.
+    slug: String,
+    /// `false` takes the page's read mark away; `true` when left out.
+    read: Option<bool>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Slug {
     /// The problem, such as `two-sum`.
     slug: String,
@@ -640,6 +649,32 @@ impl Server {
                 fields.insert("markdown".to_owned(), markdown.into());
             }
             Ok(page)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Mark a wiki page read, as the Mark as read button at the end of a lesson \
+                       does. A page that is marked keeps the day it was marked. With `read: false`, take the mark away. The answer \
+                       says whether the page is read and, if it is, `read_at`. The pages say \
+                       whether they are read in `list_wiki_pages` and `get_wiki_page`.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn mark_read(
+        &self,
+        Parameters(MarkRead { slug, read }): Parameters<MarkRead>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let route = path(&["wiki", &slug, "read"]);
+            if read.unwrap_or(true) {
+                client.put(&route, None)
+            } else {
+                client.delete(&route)
+            }
         })
         .await
     }

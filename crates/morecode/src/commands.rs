@@ -8,7 +8,7 @@ use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use morecode::cli::{
-    Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, Review, SetCommand,
+    Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, Review, SetCommand, WikiCommand,
 };
 use morecode::client::{self, Client, Judged, Judging, path};
 use morecode::files;
@@ -211,7 +211,21 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let machine = client.get(&path(&["machine"]), &[])?;
             session.show(&machine, render::machine);
         }
-        Command::Wiki { slug: None, text } => {
+        Command::Wiki {
+            command: Some(WikiCommand::Read { slug, undo }),
+            ..
+        } => {
+            let route = path(&["wiki", &slug, "read"]);
+            let answer = if undo {
+                client.delete(&route)?
+            } else {
+                client.put(&route, None)?
+            };
+            session.show(&answer, |it| render::lesson_read(it));
+        }
+        Command::Wiki {
+            slug: None, text, ..
+        } => {
             let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
             let pages = client.get(&path(&["wiki"]), &query)?;
             session.show(&pages, render::wiki);
@@ -220,7 +234,7 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             slug: Some(slug), ..
         } => {
             let page = client.get(&path(&["wiki", &slug]), &[])?;
-            session.show(&page, render::wiki_page);
+            session.show(&page, |it| render::wiki_page(it, now_ms()));
         }
         Command::New {
             slug,
