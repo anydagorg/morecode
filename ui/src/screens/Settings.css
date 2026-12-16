@@ -593,6 +593,11 @@
   cursor: pointer;
 }
 
+/* Two switches in one section stand apart, as cards do. */
+.mc-settings-toggle + .mc-settings-toggle {
+  margin-top: var(--mc-ui-space-2);
+}
+
 .mc-settings-toggle:hover {
   background: var(--mc-color-paper100);
 }
