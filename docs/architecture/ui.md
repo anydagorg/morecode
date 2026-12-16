@@ -814,6 +814,14 @@ Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) of the proble
   the topic (`Beside.tsx`), which in [the panel](#a-problem) stay in the panel. All of it comes with
   the page, so it needs no list beside it. **Back** is there for the desktop app, which has no other
   button for it.
+- **Mark as read** (`ReadMark.tsx`). The end of a page (`.mc-wiki-end`) has a **Mark as read**
+  button, then the `previous` and `next` page; so does the page in [the panel](#a-problem). Pressing
+  it is `PUT /api/wiki/{slug}/read` and the button then says "Read on 16 December" (the year too when
+  it is not this one), in the success colours; a second press is `DELETE` and it goes back. The
+  button shows what the server answered, so it is never marked when the request failed: a refusal
+  is said beside it, and it stays as it was. The mark is the page's own, not the problem's. It is
+  [`read` and `read_at`](api.md) of every page, so the page needs no other request; the list does
+  not show it yet.
 - **Visuals** (`visual/`). `Markdown` draws an image that is one of the page's
   [`visuals`](content.md#visuals) where it stands. `Visual.tsx` is the player (the picture, its
   caption, Play, Back, Next and a slider, and the code with the step's lines marked) or a still

@@ -221,7 +221,7 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             } else {
                 client.put(&route, None)?
             };
-            session.show(&answer, |it| render::lesson_read(it));
+            session.show(&answer, render::lesson_read);
         }
         Command::Wiki {
             slug: None, text, ..
