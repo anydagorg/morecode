@@ -309,6 +309,32 @@ The **usual time** of a difficulty is the median of the timed accepted Submits o
 (`progress::usual_times`, pure like `count_stats`, over the stats' rows); a difficulty with none
 has no usual time, and nothing is made up. Days are the user's local days, as everywhere.
 
+### Activity
+
+Module `morecode_core::activity`: `activity(store, weeks)` is what `GET /api/activity` answers,
+`weeks` being 1 to 53 (`ActivityError::Weeks` otherwise). Nothing is stored: every number is counted
+again from rows that are, so a lesson unmarked or a date that moves is never out of step.
+
+- **Days** are the user's local days, as the reviews' (`review_dates.day`): every row's day is worked
+  out by SQLite's `localtime` at the moment of the row, so the day a clock change is in has 23 or 25
+  hours and none is missed or counted twice. Today is `Store::local_today()`, the store's clock's;
+  there is no second clock. The answer has `weeks` times seven days, oldest first, the last one
+  today.
+- **Solved** is the first accepted Submit of a problem; **reviewed** is an accepted Submit of a problem
+  that was due, which is `Solve::reviewed` of `reviews::rule::solves`, the same walk
+  `reviews::rule::review` makes (so "only the first accepted Submit of a day counts" and a date set by
+  hand or `never` count as they do for the queue). An accepted Submit of a problem that was not
+  due, or a second one the same day, counts nothing. A Run never counts. A problem that left its pack
+  keeps what it did, with Medium's time as its limit for a struggle, as its difficulty is unknown.
+- **Read** is a lesson marked read (`Store::lesson_read_days`: one for each marked lesson, on the day
+  of its mark). A lesson unmarked leaves the days it was on.
+- **The streak** is `{current, longest, today_done}`, counted over every day there is, not only
+  those listed. A day counts when it has at least one thing in it. `current` is the run that
+  reaches today, or yesterday when nothing is done yet today, so one more thing today keeps it
+  until midnight; a day with nothing before that makes it 0. `longest` is never less than `current`.
+- `count` is the pure part, from the things done (a day and which of the three) to the answer;
+  proptests check that the counts add up to the events and that `longest >= current`.
+
 ### One change, one statement
 
 `progress::record_submission` writes the submission, its cases and the progress in **one write
@@ -384,6 +410,7 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stats` | `stats` (`count_stats` over `Store::stats_input`) |
 | `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::reading_order`, `progress::usual_times`) |
+| `activity` | `activity::activity` (`reviews::rule::solves`, `Store::lesson_read_days`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 
 and those in [`reviews`](#reviews): `queue`, `of`, `set_date`, `start` and `note_opened` for the

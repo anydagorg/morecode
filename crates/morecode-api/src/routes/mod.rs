@@ -2,6 +2,7 @@
 //! server's router and the OpenAPI document from it, and `routes()` reads that document, so a
 //! listed route is a served one.
 
+mod activity;
 pub(crate) mod agents;
 mod cases;
 mod data;
@@ -75,6 +76,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(progress::overview))
         .routes(routes!(progress::stats))
         .routes(routes!(today::get_today))
+        .routes(routes!(activity::get_activity))
         .routes(routes!(progress::star, progress::unstar))
         .routes(routes!(sets::list, sets::create))
         .routes(routes!(sets::get_one, sets::update, sets::delete))

@@ -357,6 +357,13 @@ struct Run {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct ActivityWeeks {
+    /// How many weeks back, 1 to 53; 16 when left out.
+    weeks: Option<u32>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct History {
     /// Only this problem's.
     slug: Option<String>,
@@ -1001,6 +1008,32 @@ impl Server {
     )]
     async fn get_today(&self) -> CallToolResult {
         call(|client| client.get(&path(&["today"]), &[])).await
+    }
+
+    #[tool(
+        description = "See what was done on each day of the last `weeks` weeks (1 to 53; 16 when \
+                       left out), and the streak. `days` has one entry for each day, oldest \
+                       first and ending today, with `solved` (problems solved for the first \
+                       time), `reviewed` (reviews done: a problem that was due, solved again) \
+                       and `read` (lessons marked read), in every area, on the user's local \
+                       days. `streak` has `current` (days in a row with something done; it \
+                       still counts today if it reached yesterday, so one more today keeps \
+                       it), `longest` (over all the days there are) and `today_done`.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_activity(
+        &self,
+        Parameters(ActivityWeeks { weeks }): Parameters<ActivityWeeks>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let weeks = weeks.map(|weeks| weeks.to_string());
+            let query: Vec<(&str, &str)> = weeks
+                .iter()
+                .map(|weeks| ("weeks", weeks.as_str()))
+                .collect();
+            client.get(&path(&["activity"]), &query)
+        })
+        .await
     }
 
     #[tool(

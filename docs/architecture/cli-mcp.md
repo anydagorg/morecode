@@ -55,6 +55,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
 | `stats` | `GET /api/stats` |
 | `today` | `GET /api/today` |
+| `activity [--weeks N]` | `GET /api/activity` |
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
 | `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
@@ -132,6 +133,10 @@ their answers into text. `--help` on any command lists its arguments.
   was saved and its usual time) and the next topic with the lesson to read first
   (`morecode wiki <slug>`). With no step it says `nothing to do today`. `--json` prints the
   route's answer.
+- `activity` draws the last weeks (16, or `--weeks` 1 to 53) as a heat map: a column for each week,
+  Monday at the top, a shade for each day by what was done (`·` nothing, then `░ ▒ ▓ █` for 1, 2, 3 to 4
+  and 5 or more), then the counts of the weeks and the streak (`Streak: 3 days, longest 5 days;
+  nothing yet today: one more keeps it`). `--json` prints the route's answer.
 - `mcp setup` prints [how to add MoreCode to an agent](#adding-it-to-an-agent): Claude Code,
   OpenCode and Other, each command or JSON under what it is for, then the two commands that link the
   AppImage when the server runs from one, then the [last use by an agent](#the-last-use-by-an-agent).
@@ -263,6 +268,7 @@ another.
 | `get_progress` | | `GET /api/progress` |
 | `get_stats` | | `GET /api/stats` |
 | `get_today` | | `GET /api/today` |
+| `get_activity` | [`weeks`] | `GET /api/activity` |
 | `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
@@ -325,6 +331,8 @@ The setup has no tool: an agent that could call one is already set up. So the fe
   answers the route's JSON, the same numbers the command prints.
 - `get_today` says in its description that it tells an agent what to work on next. It answers the
   route's JSON, the same steps the command prints.
+- `get_activity` takes `weeks` (1 to 53; 16 when left out) and answers the route's JSON, the same
+  days and streak the command draws.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
 - `check_pack` takes a relative `path` from the MCP server's working directory.

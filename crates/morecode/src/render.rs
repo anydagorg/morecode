@@ -1032,6 +1032,82 @@ fn about(seconds: u64) -> String {
     format!("about {} min", seconds.div_ceil(60).max(1))
 }
 
+/// The weekday of the day `YYYY-MM-DD`, Monday being 0; `None` for text that is no date.
+fn weekday(iso: &str) -> Option<usize> {
+    let mut parts = iso.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    // Howard Hinnant's `days_from_civil`; the Unix epoch was a Thursday.
+    let year = year - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let yoe = year.rem_euclid(400);
+    let doy = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    usize::try_from((days + 3).rem_euclid(7)).ok()
+}
+
+/// What was done on each of the last weeks as a heat map, a column for each week, Monday at the
+/// top, and the streak.
+pub fn activity(found: &Value) -> String {
+    const NAMES: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let count = |day: &Value, key: &str| day[key].as_u64().unwrap_or(0);
+    let days: Vec<&Value> = items(&found["days"]).collect();
+    let total = |day: &Value| count(day, "solved") + count(day, "reviewed") + count(day, "read");
+    let first = days
+        .first()
+        .and_then(|day| weekday(text(&day["date"])))
+        .unwrap_or(0);
+    let mut rows = vec![String::new(); 7];
+    for (at, day) in days.iter().enumerate() {
+        let row = (first + at) % 7;
+        // A column begins on Monday; the first one is whatever the first day left of its week.
+        if at == 0 {
+            for blank in &mut rows[..first] {
+                blank.push_str("  ");
+            }
+        }
+        rows[row].push_str(match total(day) {
+            0 => "· ",
+            1 => "░ ",
+            2 => "▒ ",
+            3..=4 => "▓ ",
+            _ => "█ ",
+        });
+    }
+    let weeks = days.len() / 7;
+    let mut shown = format!(
+        "Last {weeks} {} (oldest first, this one last)",
+        if weeks == 1 { "week" } else { "weeks" }
+    );
+    for (name, row) in NAMES.iter().zip(&rows) {
+        let _ = write!(shown, "\n  {name}  {}", row.trim_end());
+    }
+    let sum = |key: &str| days.iter().map(|day| count(day, key)).sum::<u64>();
+    let _ = write!(
+        shown,
+        "\n\n  {} solved, {} reviewed, {} read\n  less · ░ ▒ ▓ █ more (1, 2, 3 to 4, 5 or more a day)",
+        sum("solved"),
+        sum("reviewed"),
+        sum("read")
+    );
+    let streak = &found["streak"];
+    let current = streak["current"].as_u64().unwrap_or(0);
+    let longest = streak["longest"].as_u64().unwrap_or(0);
+    let plural = |days: u64| if days == 1 { "day" } else { "days" };
+    let done = streak["today_done"].as_bool().unwrap_or(false);
+    let _ = write!(
+        shown,
+        "\n\nStreak: {current} {}, longest {longest} {}",
+        plural(current),
+        plural(longest)
+    );
+    shown.push_str(match (done, current) {
+        (true, _) => "; done today",
+        (false, 0) => "; nothing done today",
+        (false, _) => "; nothing yet today: one more keeps it",
+    });
+    shown
+}
+
 /// What to do today in each area: a line for each step, in order.
 pub fn today(found: &Value, now: i64) -> String {
     let areas: Vec<String> = items(&found["areas"])

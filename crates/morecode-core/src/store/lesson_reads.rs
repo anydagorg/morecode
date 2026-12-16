@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use rusqlite::{OptionalExtension, params};
 
 use super::Store;
+use super::clock::{Date, local_date_sql};
 use super::error::Result;
 
 impl Store {
@@ -66,5 +67,18 @@ impl Store {
             .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
             .collect::<rusqlite::Result<_>>()?;
         Ok(rows)
+    }
+
+    /// The calendar day, where the user is, of each marked lesson's mark: one date for each lesson
+    /// that is marked, in no order.
+    pub fn lesson_read_days(&self) -> Result<Vec<Date>> {
+        let mut stmt = self.conn.prepare_cached(&format!(
+            "SELECT {} FROM lesson_reads GROUP BY slug",
+            local_date_sql("max(read_at)")
+        ))?;
+        let days = stmt
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(days)
     }
 }

@@ -129,6 +129,8 @@ struct Walk {
     begin: Begin,
     failed: usize,
     opened: Vec<Struggle>,
+    /// Every solve that counted, when asked for ([`solves`]).
+    all: Option<Vec<Solve>>,
 }
 
 impl Walk {
@@ -210,12 +212,16 @@ impl Walk {
             // Before its date: the same gap again, from today.
             (Some(_), true) => self.step,
         };
-        self.last = Some(Solve {
+        let solve = Solve {
             when: submit.when,
             seconds: submit.seconds,
             struggles,
             reviewed: on_time && self.chosen != DateChoice::Never,
-        });
+        };
+        if let Some(all) = &mut self.all {
+            all.push(solve.clone());
+        }
+        self.last = Some(solve);
         if let DateChoice::Day(_) = self.chosen {
             self.chosen = DateChoice::Auto;
         }
@@ -236,8 +242,8 @@ enum Step<'a> {
     Date(&'a DateSet),
 }
 
-/// Where a problem of this `difficulty` stands `today`, worked out from all that happened to it.
-pub fn review(history: &ReviewHistory, difficulty: Difficulty, today: Date) -> Review {
+/// Walks through all that happened to a problem of this `difficulty`, in order.
+fn walk(history: &ReviewHistory, difficulty: Difficulty, all: bool) -> Walk {
     let mut steps: Vec<(i64, Step<'_>)> = Vec::new();
     steps.extend(
         history
@@ -263,6 +269,7 @@ pub fn review(history: &ReviewHistory, difficulty: Difficulty, today: Date) -> R
         begin: Begin::First,
         failed: 0,
         opened: Vec::new(),
+        all: all.then(Vec::new),
     };
     for (_, step) in steps {
         match step {
@@ -271,7 +278,19 @@ pub fn review(history: &ReviewHistory, difficulty: Difficulty, today: Date) -> R
             Step::Date(set) => walk.chose(set),
         }
     }
+    walk
+}
 
+/// Every solve of a problem of this `difficulty` that counted, oldest first: the first accepted
+/// Submit of each day, as [`review`] reads them. The first is the first solve; later ones with
+/// [`Solve::reviewed`] are the reviews done.
+pub fn solves(history: &ReviewHistory, difficulty: Difficulty) -> Vec<Solve> {
+    walk(history, difficulty, true).all.unwrap_or_default()
+}
+
+/// Where a problem of this `difficulty` stands `today`, worked out from all that happened to it.
+pub fn review(history: &ReviewHistory, difficulty: Difficulty, today: Date) -> Review {
+    let walk = walk(history, difficulty, false);
     let day = walk.date().filter(|_| walk.chosen != DateChoice::Never);
     let standing = match day {
         _ if walk.last.is_none() => Standing::Unsolved,

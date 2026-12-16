@@ -9,6 +9,7 @@ use axum::extract::{FromRequest, FromRequestParts, OptionalFromRequest, Request}
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use morecode_core::activity::ActivityError;
 use morecode_core::catalog::CatalogError;
 use morecode_core::progress::CaseError;
 use morecode_core::reviews::ReviewError;
@@ -163,6 +164,15 @@ impl From<ReviewError> for ApiError {
             ReviewError::InvalidDate(_) => Self::refused("invalid_review_date", message),
             ReviewError::UnknownSubmission { .. } => Self::not_found("unknown_submission", message),
             ReviewError::UnknownNotRun { .. } => Self::not_found("unknown_not_run", message),
+        }
+    }
+}
+
+impl From<ActivityError> for ApiError {
+    fn from(error: ActivityError) -> Self {
+        match error {
+            ActivityError::Store(error) => error.into(),
+            weeks @ ActivityError::Weeks(_) => Self::refused("invalid_weeks", weeks.to_string()),
         }
     }
 }

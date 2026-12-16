@@ -151,6 +151,14 @@
       "mcp": ["get_today"]
     },
     {
+      "id": "activity",
+      "what": "See what was done on each day of the last weeks (problems solved, reviews done, lessons read) and the streak",
+      "status": "done",
+      "rest": ["GET /api/activity"],
+      "cli": ["activity"],
+      "mcp": ["get_activity"]
+    },
+    {
       "id": "roadmap",
       "what": "See a topic graph and the progress on each topic",
       "status": "done",

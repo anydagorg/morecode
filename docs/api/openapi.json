@@ -6,6 +6,45 @@
     "version": "0.4.0"
   },
   "paths": {
+    "/api/activity": {
+      "get": {
+        "tags": [
+          "progress"
+        ],
+        "summary": "See what was done on each day, and the streak: problems solved, reviews done and lessons read",
+        "description": "One entry for each of the last `weeks` weeks' days, oldest first, with the three counts, then the streak. A day counts what was done in any area. Days are the user's local days, as the review dates are.",
+        "operationId": "getActivity",
+        "parameters": [
+          {
+            "name": "weeks",
+            "in": "query",
+            "description": "How many weeks, 1 to 53; 16 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 53,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/agents": {
       "get": {
         "tags": [
@@ -1970,6 +2009,26 @@
   },
   "components": {
     "schemas": {
+      "Activity": {
+        "type": "object",
+        "description": "The last weeks, a day at a time, and the streak.",
+        "required": [
+          "days",
+          "streak"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "description": "One for each day of the weeks asked for (7 a week), oldest first; the last one is today."
+          },
+          "streak": {
+            "$ref": "#/components/schemas/Streak"
+          }
+        }
+      },
       "AgentId": {
         "type": "string",
         "description": "The agents that have their own tab; Other covers every other MCP client.",
@@ -2375,6 +2434,37 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "Day": {
+        "type": "object",
+        "description": "What was done on one day.",
+        "required": [
+          "date",
+          "solved",
+          "reviewed",
+          "read"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The user's local day, as `YYYY-MM-DD`."
+          },
+          "read": {
+            "type": "integer",
+            "description": "Lessons read: the lessons marked read that day.",
+            "minimum": 0
+          },
+          "reviewed": {
+            "type": "integer",
+            "description": "Reviews done: an accepted Submit of a problem that was due, as `GET /api/reviews` counts it.",
+            "minimum": 0
+          },
+          "solved": {
+            "type": "integer",
+            "description": "Problems solved: an accepted Submit of a problem not solved before.",
+            "minimum": 0
           }
         }
       },
@@ -5084,6 +5174,33 @@
           "command",
           "json"
         ]
+      },
+      "Streak": {
+        "type": "object",
+        "description": "The run of days with at least one thing done.",
+        "required": [
+          "current",
+          "longest",
+          "today_done"
+        ],
+        "properties": {
+          "current": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The days of the run that reaches today, or yesterday while today has nothing yet: one more\ntoday keeps it until midnight. 0 when it reached neither.",
+            "minimum": 0
+          },
+          "longest": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest run there ever was, counted over every day, not only those listed. Never less\nthan `current`.",
+            "minimum": 0
+          },
+          "today_done": {
+            "type": "boolean",
+            "description": "Something was done today."
+          }
+        }
       },
       "Struggle": {
         "type": "string",
