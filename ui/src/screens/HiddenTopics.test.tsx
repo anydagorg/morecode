@@ -112,7 +112,7 @@ test.each([
   expect(screen.getByText("Easiest first")).toBeTruthy();
   expect(document.body.textContent).not.toMatch(/blind(?! 75)/i);
   await click(screen.getByRole("link", { name: "Change in Settings" }));
-  expect(await screen.findByRole("switch")).toBeTruthy();
+  expect(await screen.findByRole("switch", { name: HIDE })).toBeTruthy();
 });
 
 test("with the setting off, a list says nothing of it and keeps its own order", async () => {
@@ -352,7 +352,8 @@ test("the roadmap offers no list of a topic's problems, and hides nothing else",
   expect(panel.queryByRole("link", { name: "Show in Problems" })).toBeNull();
 });
 
-const theSwitch = () => screen.findByRole<HTMLInputElement>("switch");
+const HIDE = "Hide topics until a problem is solved";
+const theSwitch = () => screen.findByRole<HTMLInputElement>("switch", { name: HIDE });
 /** The top bar's Settings, then "All settings" in its quick panel, then Practice in the menu. */
 const openSettings = async () => {
   const button = screen.getByRole("button", { name: "Settings" });

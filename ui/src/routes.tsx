@@ -8,6 +8,7 @@ import { Wiki } from "./screens/Wiki";
 import { Workspace } from "./screens/Workspace";
 import { SettingsAddress } from "./shell/SettingsDialog";
 import { Shell } from "./shell/Shell";
+import { StartPlace } from "./shell/StartPlace";
 import { EmptyState, ErrorState } from "./shell/states";
 
 /** For an error in the shell itself; a screen's error is caught inside it, under the top bar. */
@@ -28,7 +29,7 @@ export const routes: RouteObject[] = [
     element: <Shell />,
     errorElement: <ShellError />,
     children: [
-      { index: true, element: <Navigate to="/problems" replace /> },
+      { index: true, element: <StartPlace /> },
       { path: "problems", element: <Problems /> },
       { path: "problems/:slug", element: <Workspace /> },
       { path: "roadmap/:id?", element: <Roadmap /> },

@@ -10,6 +10,7 @@ import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useHistoryNavigation } from "./historyNavigation";
+import { enteredTab, keepPlaces, setRememberPlace, startedPlaces } from "./keptPlaces";
 import { Mark } from "./Mark";
 import { QuickSettings } from "./QuickSettings";
 import { SandboxNoticeProvider } from "./SandboxNotice";
@@ -33,6 +34,7 @@ function useSavedTheme() {
         const settings = unwrap(result);
         adopt(settings.theme);
         adoptSizes(sizesOf(settings));
+        setRememberPlace(api, settings.remember_place);
       })
       .catch(() => {});
     return () => controller.abort();
@@ -71,6 +73,21 @@ function useRoadmapTab() {
   const here = /^\/roadmap(?:\/([^/]+))?\/?$/.exec(pathname);
   if (here) return roadmapAddress({ id: here[1] && decodeURIComponent(here[1]), topic: undefined });
   return roadmapAddress(roadmapPlace(api));
+}
+
+/**
+ * Keeps the places the two tabs remember while the setting asks for it. At `#/` the start
+ * (`StartPlace`) first restores the kept place; anywhere else there is none to restore.
+ */
+function useKeptPlaces() {
+  const api = useApi();
+  const { pathname } = useLocation();
+  const opened = useRef(pathname);
+  useEffect(() => {
+    if (opened.current !== "/") startedPlaces(api);
+    return keepPlaces(api);
+  }, [api]);
+  useEffect(() => enteredTab(api, pathname), [api, pathname]);
 }
 
 function TopBar() {
@@ -138,6 +155,7 @@ function TopBar() {
 export function Shell() {
   useSavedTheme();
   useRememberPlace();
+  useKeptPlaces();
   useHistoryNavigation();
   const { pathname } = useLocation();
   return (

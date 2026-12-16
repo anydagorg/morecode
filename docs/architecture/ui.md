@@ -163,11 +163,12 @@ keystroke needs no request. `problems/filters.ts` repeats the
   `problems/lastOpened.ts` keeps the open problem's whole address (a `set` included) and its title,
   for as long as the page lives; the tab's tooltip says "Back to <title>" wherever it leads to the
   problem. Going to the list does not forget it: it is replaced by the next problem opened, and
-  forgotten only when it cannot be loaded. A new start begins on the list. A problem opened from the
+  forgotten only when it cannot be loaded. With [Open where you left off](#where-you-left-off) off, a
+new start begins on the list. A problem opened from the
   Roadmap or the Wiki is then the one remembered. One that cannot be loaded shows its error and is
   forgotten: the tab then leads to the list. [A problem](#a-problem) comes back as it was left.
   `lastOpened`, `rememberOpened` and `forgetOpened` read, write and clear it, and what it holds is
-  plain data, so that #364 can keep it in storage.
+  plain data, so that it can be [kept after a restart](#where-you-left-off).
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
   Question tab. The topic filter finds a problem under any of them. Each topic in the table's column
   is [its drawing and its name](#topic-icons) in one element; the column cuts what does not fit, and
@@ -233,6 +234,45 @@ about a whole list. The app never says "blind mode".
 
 `screens/HiddenTopics.test.tsx` goes over every place an unsolved problem is drawn.
 
+## Where you left off
+
+With the setting `remember_place` on, which is the default, the places the
+[Problems](#problems) and [Roadmap](#roadmap) tabs remember are also kept across a restart, and the
+app opens on them. The setting is the server's, like the others (`GET`/`PATCH /api/settings`,
+`morecode config set remember_place off`, the MCP tool `update_settings`), and the switch is
+**Open where you left off** in [Settings](#settings), Practice. The places themselves are the
+browser's: they are in `localStorage` under one key, `morecode.places`, as the split sizes and the
+theme are, so the server never sees them and the CLI and MCP have nothing to keep. All of it is in
+`shell/keptPlaces.ts`.
+
+- **What is kept.** One JSON object: `v` (the version, 1), `tab` (`problems` or `roadmap`, the last
+  of the two you were in), `opened` (the open problem as `lastOpened` holds it: its address with
+  the whole query, so a `?set=` or an origin such as `?from=roadmap&roadmap=…&topic=…` comes back
+  with it, and its title), `list` (the list's address, so its set and filters, and its scroll) and
+  `roadmap` (the roadmap's id, topic and graph scroll). Each remembering screen says that a place
+  changed (`screens/placeChange.ts`); a change is written when it has settled for a quarter of a
+  second, and at once when the page is hidden or closed, so scrolling does not write for each pixel.
+- **Switch on.** The page learns the setting from `GET /api/settings` at start (the shell reads it,
+  as it does the theme) and from the switch. Nothing is written before the start has read what was
+  kept (`startedPlaces`): an app opened at `#/` restores first; one opened at any other address has
+  nothing to restore and writes from then on.
+- **Switch off.** Nothing is written, and the key is removed at once, when the switch is turned off
+  and at each start that finds it off, also when the CLI or an agent turned it off. The tabs still
+  remember in memory for as long as the page lives, as they did.
+- **The start** is `#/`, which is `StartPlace`. With nothing in storage it goes to the list at once.
+  Otherwise it reads the setting (off: the list), then checks the place against the packs, fills the
+  tabs' memories and goes to where you were: the roadmap if that was the last tab (its topic
+  selected), otherwise the open problem, otherwise the list with its set, filters and scroll. The
+  tab that was not the last still leads to its own place. The check is `GET /api/sets`,
+  `GET /api/roadmaps` and, for the open problem, `GET /api/problems/<slug>`.
+- **A place that is gone** opens the list, with no error and no message: a problem that is no longer
+  in the packs, or one whose `?set=` or origin roadmap is gone, is dropped; a list of a set that was
+  removed opens as the whole list; a roadmap that is gone is dropped, and the Roadmap tab then leads
+  to the first roadmap. Storage that holds anything else than a place of this version, or cannot be
+  read, or a check that fails, is the same as no place at all. The next change writes over it.
+- **Not kept**, out of scope: places per area, Progress, Wiki and the Practice tab of a later
+  release; the quick panel has no switch for it.
+
 ## Problem sets
 
 The packs' sets, which are read-only (`pack` names the pack), and your problem sets (`pack` is null).
@@ -289,7 +329,7 @@ opened, as no event announces a change of progress.
   graph's `scrollTop` and `scrollLeft`); on the roadmap, to the same roadmap with no topic. The
   screen writes the memory as it is shown and as the graph scrolls, for as long as the page lives.
   `roadmapPlace`, `rememberRoadmap` and `forgetRoadmap` read, write and clear it, and a place is
-  plain data, so that #364 can keep it in storage.
+  plain data, so that it can be [kept after a restart](#where-you-left-off).
 - **Selection** is in the hash (`?topic=<name>`), written with `replace`, so Back from a problem
   restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.
@@ -873,9 +913,13 @@ saved at once, so there is no Save or Cancel.
   as a slider and the status line's − and +, a preview of both, one line on the keys, and **Back to
   the default sizes**. A change applies at once and is saved ([Text sizes](#text-sizes)). The button
   pressed stays under the pointer while the section around it grows.
-- **Practice** (`settings/Practice.tsx`). One switch, **Hide topics until a problem is solved**
-  ([what it does](#hidden-topics)). Like the theme, it changes at once and goes back, with the reason,
-  if the server does not save it (`useBlindSwitch`, which the quick panel uses too).
+- **Practice** (`settings/Practice.tsx`). Two switches. **Hide topics until a problem is solved**
+  ([what it does](#hidden-topics)), and under it **Open where you left off** ([what it does](#where-you-left-off)),
+  with the note "After a restart, each tab opens where you left it: the list's set and filters, the
+  roadmap's topic, the problem you had open." Like the theme, each changes at once and goes back,
+  with the reason, if the server does not save it (`useBlindSwitch` and `useRememberPlaceSwitch`,
+  `settings/hooks.ts`; the quick panel uses the first only). The menu's note for the section is
+  "Hidden topics, where you left off".
 - **Agents** (`settings/Agents.tsx`). How to add MoreCode's MCP server to an agent, from
   `GET /api/agents` ([cli-mcp.md](cli-mcp.md#adding-it-to-an-agent)): a tab each for Claude Code,
   OpenCode and Other (the arrow keys move between them), each step under what it is for, with
