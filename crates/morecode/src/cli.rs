@@ -128,6 +128,9 @@ pub enum Command {
     /// See your progress by week and by topic: solved, new, reviewed, right first time and usual
     /// time.
     Stats,
+    /// See what to do today, in order: the reviews due, the problem to continue and the next topic
+    /// with the lesson to read first.
+    Today,
     /// List the problem sets, the packs' and yours, with your progress.
     Sets,
     /// Read a set, or make and change your own.

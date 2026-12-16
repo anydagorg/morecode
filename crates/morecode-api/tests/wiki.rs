@@ -7,7 +7,7 @@ use std::fs;
 use axum::http::{Method, StatusCode};
 use std::sync::Arc;
 
-use common::{add_example_pack, add_fixture_pack, server, server_with, server_with_clock};
+use common::{add_example_pack, add_fixture_pack, server, server_by_with, server_with};
 use morecode_core::store::{Clock, Date, ManualClock};
 use serde_json::json;
 
@@ -203,7 +203,7 @@ const HOUR_MS: i64 = 3_600_000;
 async fn a_page_is_marked_read_and_unmarked_and_every_view_says_so() {
     let clock = Arc::new(ManualClock::at(Date::new(2026, 12, 16).unwrap()));
     clock.advance(9 * HOUR_MS);
-    let Some(server) = server_with_clock(clock.clone(), add_example_pack) else {
+    let Some(server) = server_by_with(clock.clone(), add_example_pack) else {
         return;
     };
     let marked_at = clock.now_ms();

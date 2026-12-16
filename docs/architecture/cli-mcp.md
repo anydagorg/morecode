@@ -54,6 +54,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
 | `stats` | `GET /api/stats` |
+| `today` | `GET /api/today` |
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
 | `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
@@ -126,6 +127,11 @@ their answers into text. `--help` on any command lists its arguments.
   `Not ranked yet (under three solved):`. Before the first solve it prints `Nothing solved yet.`
   (`docs/architecture/core.md`, "Stats" has what each number means). `--json` prints the route's
   answer.
+- `today` prints each area's counts, then its steps numbered in the order to do them: the reviews
+  due (with the time they take and a row for each), the problem to continue (with when its draft
+  was saved and its usual time) and the next topic with the lesson to read first
+  (`morecode wiki <slug>`). With no step it says `nothing to do today`. `--json` prints the
+  route's answer.
 - `mcp setup` prints [how to add MoreCode to an agent](#adding-it-to-an-agent): Claude Code,
   OpenCode and Other, each command or JSON under what it is for, then the two commands that link the
   AppImage when the server runs from one, then the [last use by an agent](#the-last-use-by-an-agent).
@@ -256,6 +262,7 @@ another.
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
 | `get_progress` | | `GET /api/progress` |
 | `get_stats` | | `GET /api/stats` |
+| `get_today` | | `GET /api/today` |
 | `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
@@ -316,6 +323,8 @@ The setup has no tool: an agent that could call one is already set up. So the fe
   destructive.
 - `get_stats` says in its description what it is good for: choosing what to practise next. It
   answers the route's JSON, the same numbers the command prints.
+- `get_today` says in its description that it tells an agent what to work on next. It answers the
+  route's JSON, the same steps the command prints.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
 - `check_pack` takes a relative `path` from the MCP server's working directory.

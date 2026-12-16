@@ -151,6 +151,14 @@ impl Catalog {
             .collect()
     }
 
+    /// The topics of the roadmap `id` in the order to read them one after the other: the file's,
+    /// but with a topic waiting until every one it comes after has been read. `None` when no pack
+    /// has it.
+    pub fn reading_order(&self, id: &str) -> Option<Vec<String>> {
+        let listed = self.roadmaps.iter().find(|l| l.id == id)?;
+        Some(listed.topics().into_iter().map(str::to_owned).collect())
+    }
+
     /// The roadmap `id` with the user's progress on each of its topics; `None` when no pack has
     /// it.
     pub fn roadmap(&self, store: &Store, id: &str) -> Result<Option<RoadmapView>, StoreError> {

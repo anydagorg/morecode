@@ -106,7 +106,7 @@ pub use blind::BLIND_SETTING;
 pub(crate) use blind::HiddenTopics;
 pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
-pub use drafts::Draft;
+pub use drafts::{Draft, Worked};
 pub use error::{Result, StoreError};
 pub use index::{Difficulty, IndexProblem};
 pub use migrations::LATEST_VERSION;

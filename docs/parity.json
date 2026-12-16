@@ -143,6 +143,14 @@
       "mcp": ["get_stats"]
     },
     {
+      "id": "today",
+      "what": "See what to do today in each area: the reviews due, the problem to continue and the next topic with its first lesson",
+      "status": "done",
+      "rest": ["GET /api/today"],
+      "cli": ["today"],
+      "mcp": ["get_today"]
+    },
+    {
       "id": "roadmap",
       "what": "See a topic graph and the progress on each topic",
       "status": "done",

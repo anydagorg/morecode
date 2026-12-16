@@ -140,9 +140,9 @@ pub fn server_by(clock: Arc<dyn Clock>) -> Option<Server> {
     Some(open_by(machine, TempDir::new().unwrap(), judge()?, clock))
 }
 
-/// A fresh server whose store goes by `clock`, and whose data directory `prepare` filled before
-/// the packs were read; `None` (the test skipped) without the runtime.
-pub fn server_with_clock(clock: Arc<dyn Clock>, prepare: impl FnOnce(&Path)) -> Option<Server> {
+/// A fresh server whose store goes by `clock` and whose data directory `prepare` filled before the
+/// packs were read, or `None` (the test skipped) without the runtime.
+pub fn server_by_with(clock: Arc<dyn Clock>, prepare: impl FnOnce(&Path)) -> Option<Server> {
     let judge = judge()?;
     let data = TempDir::new().unwrap();
     prepare(data.path());
