@@ -24,6 +24,13 @@ case "${1:-}" in
     # Docker's official image, from its public mirror: GitHub's runners have been refused it by
     # Docker Hub (#380).
     image="${MORECODE_SMOKE_IMAGE:-public.ecr.aws/docker/library/ubuntu:24.04}"
+    # Anonymous pulls from shared runners are sometimes refused for a while ("Rate exceeded").
+    for wait in 15 45 90 180 -; do
+      "$engine" pull -q "$image" >/dev/null && break
+      [ "$wait" = - ] && { echo "could not pull $image" >&2; exit 1; }
+      echo "pulling $image failed; again in $wait s" >&2
+      sleep "$wait"
+    done
     [ -e /dev/fuse ] || { echo 'update-smoke: no /dev/fuse to mount the AppImage with' >&2; exit 1; }
     compgen -G "$desktop/out/*.AppImage" >/dev/null || npm run package --prefix "$desktop"
     MORECODE_PACKAGE_BIN="$(echo "$desktop"/out/linux*unpacked/resources/morecode)" \
