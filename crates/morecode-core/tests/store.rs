@@ -628,6 +628,25 @@ fn settings_hold_one_value_per_key() {
 }
 
 #[test]
+fn the_app_opens_where_you_left_off_unless_told_not_to() {
+    let (_tmp, _clock, store) = fresh();
+    assert!(store.remember_place().unwrap(), "on by default");
+    for (value, on) in [
+        ("false", false),
+        ("true", true),
+        ("false", false),
+        // Not a switch: back to the default, not an error.
+        ("\"off\"", true),
+        ("0", true),
+    ] {
+        store
+            .set_setting(morecode_core::store::REMEMBER_PLACE_SETTING, value)
+            .unwrap();
+        assert_eq!(store.remember_place().unwrap(), on, "{value}");
+    }
+}
+
+#[test]
 fn a_setting_that_is_not_json_is_refused() {
     let (_tmp, _clock, store) = fresh();
     store.set_setting("theme", "\"paper\"").unwrap();

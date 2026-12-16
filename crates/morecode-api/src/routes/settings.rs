@@ -1,10 +1,10 @@
-//! The theme, the text sizes and whether topics are hidden.
+//! The theme, the text sizes, whether topics are hidden and whether the app opens where you left off.
 
 use std::ops::RangeInclusive;
 
 use axum::Json;
 use axum::extract::State;
-use morecode_core::store::{BLIND_SETTING, Store};
+use morecode_core::store::{BLIND_SETTING, REMEMBER_PLACE_SETTING, Store};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -35,6 +35,10 @@ pub(crate) struct Settings {
     /// Hide a problem's topics until it is solved. A problem's `topics_hidden` says whether its
     /// topics are.
     blind: bool,
+    /// After a restart, each tab opens where it was left: the list's set and filters, the
+    /// roadmap's topic, the open problem. The places are kept by the app, in the browser; with this
+    /// off it keeps none.
+    remember_place: bool,
 }
 
 /// Only the settings given are changed.
@@ -47,6 +51,7 @@ pub(crate) struct SettingsUpdate {
     /// 90, 100, 110, 125 or 150.
     app_text_percent: Option<u64>,
     blind: Option<bool>,
+    remember_place: Option<bool>,
 }
 
 fn theme(store: &Store) -> Result<String, morecode_core::store::StoreError> {
@@ -103,6 +108,7 @@ fn current(app: &App) -> Result<Settings, ApiError> {
         app_text_percent: app
             .store(|store| size(store, APP_TEXT_KEY, is_app_text, DEFAULT_APP_TEXT))?,
         blind: app.store(Store::blind)?,
+        remember_place: app.store(Store::remember_place)?,
     })
 }
 
@@ -129,7 +135,7 @@ fn is_theme_name(name: &str) -> bool {
 
 #[utoipa::path(
     patch, path = "/api/settings", operation_id = "updateSettings", tag = "settings",
-    summary = "Change the theme, the text sizes or whether topics are hidden",
+    summary = "Change the theme, the text sizes, whether topics are hidden or whether places are kept",
     request_body = SettingsUpdate,
     responses((status = 200, description = "The settings now", body = Settings), Failures),
 )]
@@ -168,6 +174,10 @@ pub(crate) async fn patch(
                 (CODE_SIZE_KEY, code_size.map(serde_json::Value::from)),
                 (APP_TEXT_KEY, app_text.map(serde_json::Value::from)),
                 (BLIND_SETTING, update.blind.map(serde_json::Value::from)),
+                (
+                    REMEMBER_PLACE_SETTING,
+                    update.remember_place.map(serde_json::Value::from),
+                ),
             ]
             .into_iter()
             .filter_map(|(key, value)| Some((key, value?.to_string())))

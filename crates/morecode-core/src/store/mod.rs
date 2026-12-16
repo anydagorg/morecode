@@ -12,7 +12,7 @@
 //! | `not_run` | [`Store::not_run`], [`Store::not_run_of`], [`Store::save_draft_keeping`] |
 //! | `review_dates`, `attempt_events` | [`Store::review_history`], [`Store::review_histories`], [`Store::set_review_date`], [`Store::start_review`], [`Store::note_opened`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
-//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
+//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::remember_place`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
 //! | `wiki_pages` (index) | [`Store::replace_wiki_index`], [`Store::search_wiki`] |
 //! | `sets`, `set_items` | [`Store::create_set`], [`Store::user_sets`], [`Store::user_set`], [`Store::update_set`], [`Store::delete_set`], [`Store::set_items`], [`Store::add_set_item`], [`Store::remove_set_item`], [`Store::move_set_item`] |
@@ -89,6 +89,7 @@ mod index;
 pub mod migrations;
 mod not_run;
 mod paths;
+mod place;
 mod progress;
 mod restore;
 mod reviews;
@@ -110,6 +111,7 @@ pub use index::{Difficulty, IndexProblem};
 pub use migrations::LATEST_VERSION;
 pub use not_run::NotRun;
 pub use paths::DataDir;
+pub use place::REMEMBER_PLACE_SETTING;
 pub use progress::{Progress, Status};
 pub use restore::Restored;
 pub use reviews::{

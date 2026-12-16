@@ -743,6 +743,11 @@ fn drafts_stars_settings_the_machine_and_packs() {
 
     let settings = mcp.ok("get_settings", json!({}));
     assert_eq!(settings["theme"], "system");
+    assert_eq!(settings["remember_place"], true);
+    let off = mcp.ok("update_settings", json!({"remember_place": false}));
+    assert_eq!(off["remember_place"], false);
+    assert_eq!(off["theme"], "system");
+    assert_eq!(mcp.ok("get_settings", json!({}))["remember_place"], false);
     let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
     let changed = mcp.ok("update_settings", sizes);
     assert_eq!(changed["code_size_px"], 18);

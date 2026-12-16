@@ -423,6 +423,10 @@ struct SettingsUpdate {
     /// line and these tools.
     #[serde(skip_serializing_if = "Option::is_none")]
     blind: Option<bool>,
+    /// Open the app where the user left off after a restart: the list's set and filters, the
+    /// roadmap's topic and the open problem. Off, it keeps none and opens on the list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remember_place: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -1112,8 +1116,9 @@ impl Server {
     }
 
     #[tool(
-        description = "Read the settings: the theme, the text sizes and `blind`, whether a problem's \
-                       topics are hidden until it is solved.",
+        description = "Read the settings: the theme, the text sizes, `blind`, whether a problem's \
+                       topics are hidden until it is solved, and `remember_place`, whether the app \
+                       opens where the user left off.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {

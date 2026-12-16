@@ -783,9 +783,29 @@ fn settings_and_the_machine() {
 
     contains(
         &home.ok(&["config", "get"]),
-        &["theme", "system", "code_size_px", "app_text_percent"],
+        &[
+            "theme",
+            "system",
+            "code_size_px",
+            "app_text_percent",
+            "remember_place",
+        ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
+    // Where you left off is kept unless it is turned off.
+    assert_eq!(home.ok(&["config", "get", "remember_place"]), "true\n");
+    for (word, told) in [("off", "false"), ("on", "true"), ("false", "false")] {
+        assert_eq!(
+            home.ok(&["config", "set", "remember_place", word]),
+            format!("remember_place = {told}\n")
+        );
+        assert_eq!(
+            home.ok(&["config", "get", "remember_place"]),
+            format!("{told}\n")
+        );
+    }
+    home.refused(&["config", "set", "remember_place", "maybe"]);
+    assert_eq!(home.ok(&["config", "get", "remember_place"]), "false\n");
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"

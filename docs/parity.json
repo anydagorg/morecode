@@ -197,7 +197,7 @@
     },
     {
       "id": "settings",
-      "what": "Read and change the theme, the text sizes and whether topics are hidden until a problem is solved",
+      "what": "Read and change the theme, the text sizes, whether topics are hidden until a problem is solved and whether the app opens where you left off",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],

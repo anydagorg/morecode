@@ -2,9 +2,11 @@
  * Where you last were under Problems, for as long as the page lives: the open problem, with its
  * whole address (its set included), or the list, which `listView.ts` remembers. The Problems tab
  * leads back there from any other screen. Read, write and clear are `lastOpened`, `rememberOpened`
- * and `forgetOpened`; an opened problem is plain data, so that it can be kept in storage (#364). See docs/architecture/ui.md#problems.
+ * and `forgetOpened`; an opened problem is plain data, so that `shell/keptPlaces.ts` can keep it
+ * in storage (#364). See docs/architecture/ui.md#problems.
  */
 import type { Api } from "../../api/client";
+import { placeChanged } from "../placeChange";
 
 export interface OpenedProblem {
   readonly slug: string;
@@ -21,10 +23,12 @@ export const lastOpened = (api: Api) => last.get(api);
 
 export const rememberOpened = (api: Api, problem: OpenedProblem): void => {
   last.set(api, problem);
+  placeChanged();
 };
 
 export const forgetOpened = (api: Api): void => {
   last.delete(api);
+  placeChanged();
 };
 
 /**

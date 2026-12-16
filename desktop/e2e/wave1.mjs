@@ -302,7 +302,13 @@ async function finished(verdict) {
 }
 
 async function openProblem(title) {
-  await page.getByRole("link", { name: "Problems" }).first().click();
+  const tab = page.getByRole("link", { name: "Problems" }).first();
+  await tab.click();
+  await problemsShown(page);
+  // The list may come back with the filters it was left with, even after a restart (#364): the
+  // tab, pressed on the list, clears them, and with none it stays.
+  await tab.click();
+  await until("the list without filters", async () => new URL(page.url()).hash === "#/problems");
   await problemsShown(page);
   await page.getByRole("searchbox", { name: "Search problems" }).fill(title);
   const row = page.locator(".mc-row", {

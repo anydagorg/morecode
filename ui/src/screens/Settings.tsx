@@ -4,6 +4,7 @@ import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { readBlind } from "../blind";
 import { useDesktop } from "../shell/desktop";
+import { readRememberPlace } from "../shell/keptPlaces";
 import { ErrorState } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { SYSTEM, themes } from "../theme/themes";
@@ -52,7 +53,7 @@ const PANE_OF: Record<SettingsSection, Pane> = {
 
 const PANES: readonly { id: Pane; label: string; note: string }[] = [
   { id: "appearance", label: "Appearance", note: "Theme and text size" },
-  { id: "practice", label: "Practice", note: "Hidden topics" },
+  { id: "practice", label: "Practice", note: "Hidden topics, where you left off" },
   { id: "agents", label: "Agents", note: "MoreCode in an AI agent" },
   { id: "updates", label: "Updates", note: "New versions" },
   { id: "machine", label: "This machine", note: "Sandbox, cores, memory" },
@@ -62,12 +63,13 @@ const PANES: readonly { id: Pane; label: string; note: string }[] = [
 export function Settings({ section }: { section?: SettingsSection | undefined }) {
   const api = useApi();
   const load = useCallback(async () => {
-    const [machine, blind, agents] = await Promise.all([
+    const [machine, blind, rememberPlace, agents] = await Promise.all([
       api.client.GET("/api/machine").then(unwrap),
       readBlind(api),
+      readRememberPlace(api),
       api.client.GET("/api/agents").then(unwrap),
     ]);
-    return { machine, blind, agents };
+    return { machine, blind, rememberPlace, agents };
   }, [api]);
   const state = useLoad(load);
 
@@ -95,11 +97,13 @@ export function Settings({ section }: { section?: SettingsSection | undefined })
 function Loaded({
   machine,
   blind,
+  rememberPlace,
   agents,
   section,
 }: {
   machine: Machine;
   blind: boolean;
+  rememberPlace: boolean;
   agents: Agents;
   section: SettingsSection | undefined;
 }) {
@@ -146,7 +150,7 @@ function Loaded({
             <TextSize />
           </>
         )}
-        {pane === "practice" && <Practice blind={blind} />}
+        {pane === "practice" && <Practice blind={blind} rememberPlace={rememberPlace} />}
         {pane === "agents" && <AgentsSection agents={agents} />}
         {pane === "updates" && desktop && <Updates bridge={desktop} />}
         {pane === "machine" && <ThisMachine machine={machine} />}

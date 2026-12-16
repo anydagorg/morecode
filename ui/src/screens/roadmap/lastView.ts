@@ -3,10 +3,11 @@
  * topic and the graph's scroll. The Roadmap tab leads back there from any other screen, and
  * pressed on the roadmap itself it clears the topic. See docs/architecture/ui.md#roadmap.
  *
- * Read, write and clear are all there is, and a place is plain data, so that it can be kept in
- * storage (#364) with no change here.
+ * Read, write and clear are all there is, and a place is plain data, so that `shell/keptPlaces.ts`
+ * can keep it in storage (#364).
  */
 import type { Api } from "../../api/client";
+import { placeChanged } from "../placeChange";
 
 export interface RoadmapPlace {
   /** The roadmap's id as the address has it; none for the first roadmap. */
@@ -26,10 +27,12 @@ export const roadmapPlace = (api: Api): RoadmapPlace => last.get(api) ?? START;
 
 export const rememberRoadmap = (api: Api, place: RoadmapPlace): void => {
   last.set(api, place);
+  placeChanged();
 };
 
 export const forgetRoadmap = (api: Api): void => {
   last.delete(api);
+  placeChanged();
 };
 
 /** The roadmap's address: `/roadmap/<id>?topic=<name>`, each part only when there is one. */
