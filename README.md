@@ -77,6 +77,20 @@ the top, and each topic leads to the next.
 
 ## What it does
 
+### Start from today
+
+The app opens on Home: your last 16 weeks as a heat map with your streak, and a card for each area
+with today's steps in order: the problems to review, the one to pick up again, and the next topic of
+the roadmap with its first lesson. No daily goal: a day counts when you solve a problem, do a review
+or read a lesson.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
+    <img src="docs/assets/home.png" alt="Home: the last 16 weeks as a heat map, a streak of eight days, and the Algorithms card with its progress and three numbered steps for today: review five problems, continue one, and read the next lesson on the roadmap, with a week summary beside it">
+  </picture>
+</p>
+
 ### Choose what to practise
 
 The NeetCode 150 and a few more, each with its statement, hints, test cases and a written solution.

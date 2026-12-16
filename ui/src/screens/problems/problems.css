@@ -335,55 +335,7 @@
   color: var(--mc-color-dangerText);
 }
 
-/* The review card over the filters, and when each problem comes back under "To review". */
-
-.mc-review-card {
-  display: flex;
-  flex: none;
-  align-items: center;
-  gap: var(--mc-ui-space-3);
-  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
-  border-radius: var(--mc-ui-radius-surface);
-  background: var(--mc-color-accentSoft);
-  color: var(--mc-color-ink);
-}
-
-.mc-review-card-icon {
-  flex: none;
-  width: calc(18px * var(--mc-text-scale));
-  height: calc(18px * var(--mc-text-scale));
-  color: var(--mc-color-accent);
-}
-
-.mc-review-card-text {
-  flex: 1;
-  min-width: 0;
-}
-
-.mc-review-card h2 {
-  margin: 0;
-  font-size: var(--mc-ui-text-md);
-  font-weight: 600;
-}
-
-.mc-review-card-titles {
-  margin: 0;
-  overflow: hidden;
-  color: var(--mc-color-slate);
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.mc-review-start {
-  flex: none;
-  border-color: var(--mc-color-successText);
-  background: var(--mc-color-successText);
-  color: var(--mc-color-card);
-}
-
-.mc-review-start:hover {
-  background: color-mix(in srgb, var(--mc-color-successText) 85%, var(--mc-color-ink));
-}
+/* When each problem comes back under "To review". */
 
 .mc-col-when {
   width: calc(124px * var(--mc-text-scale));

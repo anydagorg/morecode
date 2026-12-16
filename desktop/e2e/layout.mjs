@@ -57,6 +57,7 @@ const settingsAt =
     await page.getByRole("heading", { level: 2, name: heading }).waitFor();
   };
 const SCREENS = [
+  ["home", "/home", (page) => page.getByRole("heading", { name: "Algorithms" }).waitFor()],
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
   ["the roadmap", "/roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
   [
@@ -195,7 +196,7 @@ await step("The window never scrolls, in a browser", async () => {
     const page = await browser.newPage();
     await page.addInitScript(bridge);
     await page.goto(address);
-    await page.locator(".mc-row").first().waitFor();
+    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
     await walk(page, new URL(address).origin, (width, height) =>
       page.setViewportSize({ width, height }),
     );
@@ -232,7 +233,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
     const { origin } = new URL(address);
     await page.goto(address);
-    await page.locator(".mc-row").first().waitFor();
+    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
     await page.goto(`${origin}/#/problems/3sum`);
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+a");
@@ -319,7 +320,7 @@ await step("The window never scrolls, in the desktop app", async () => {
       env: { ...process.env, MORECODE_HOME: join(home, "data"), MORECODE_UPDATES: "off" },
     });
     const page = await app.firstWindow();
-    await page.locator(".mc-row").first().waitFor();
+    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
     // A tiling window manager does not ask for the window's minimum size.
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setMinimumSize(1, 1),

@@ -67,7 +67,9 @@ const list = () => screen.findByRole("table");
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
-const card = () => screen.queryByRole("region", { name: /to review today$/ });
+const start = (title: string) => screen.queryByRole("button", { name: `Start: ${title}` });
+const step = (title: string) => start(title)?.closest("li") ?? null;
+const home = () => screen.findByRole("heading", { level: 2, name: "Algorithms" });
 const bar = () => document.querySelector(".mc-review-bar")?.textContent ?? null;
 const console = () => screen.getByRole("region", { name: "Console" });
 const said = (text: string) => waitFor(() => expect(console().textContent).toContain(text));
@@ -86,17 +88,17 @@ async function openSubmissions() {
   await waitFor(() => within(submissions()).getByRole("table"));
 }
 
-test("three due: the card names them in order, Start opens the first, and Accepted leads on", async () => {
+test("three due: Home's first step names them in order, Start opens the first, and Accepted leads on", async () => {
   const mock = withReviews({ "merge-k-sorted-lists": 0, "longest-substring": 0, "two-sum": -1 });
-  const { go } = show("/problems", mock);
-  await list();
-  const found = await waitFor(() => card() ?? Promise.reject(new Error("no card")));
-  expect(within(found).getByRole("heading").textContent).toBe("3 to review today");
+  const { go } = show("/home", mock);
+  await home();
+  const found = await waitFor(() => step(TWO) ?? Promise.reject(new Error("no review step")));
+  expect(found.textContent).toContain("Review 3 problems");
   expect(found.textContent).toContain(`${TWO}, ${LONGEST}, ${MERGE}`);
 
   await click(within(found).getByRole("button", { name: `Start: ${TWO}` }));
   await page(TWO);
-  // Opened from the card: the way back to the list, and no arrows of its own.
+  // Opened from Home: the way back to it, and no arrows of its own.
   expect(document.querySelector(".mc-ws-set")?.textContent).toContain("· review");
   expect(document.querySelector(".mc-ws-set-steps")).toBeNull();
   expect(code()).toBe(await starter(mock, "two-sum"));
@@ -117,26 +119,28 @@ test("three due: the card names them in order, Start opens the first, and Accept
   await said("No more reviews today.");
   expect(within(console()).queryByRole("button", { name: /^Next: / })).toBeNull();
 
+  await go("/home");
+  await home();
+  expect(start(TWO)).toBeNull();
+  expect(screen.queryByText(/^Review \d+ problems?$/)).toBeNull();
+  // Nor does the list show a card for them, as it did before Home.
   await go("/problems");
   await list();
-  await waitFor(() => expect(mock.requests.filter((r) => r === "GET /api/reviews").length).toBe(5));
-  expect(card()).toBeNull();
+  expect(document.querySelector(".mc-review-card")).toBeNull();
 });
 
-test("with nothing due there is no card, nor space for one, and a failed read shows none", async () => {
-  show("/problems", withReviews({ "two-sum": 4 }));
-  await list();
-  expect(card()).toBeNull();
-  expect(document.querySelector(".mc-review-card")).toBeNull();
-  const filters = document.querySelector(".mc-filters");
-  expect(filters?.previousElementSibling?.className ?? "").not.toContain("review");
+test("with nothing due Home has no review step, and a failed read of the reviews leaves the list as it is", async () => {
+  show("/home", withReviews({ "two-sum": 4 }));
+  await home();
+  expect(start(TWO)).toBeNull();
+  expect(screen.queryByText(/^Review \d+ problems?$/)).toBeNull();
 
   document.body.innerHTML = "";
   const mock = withReviews({ "two-sum": 0 });
   mock.on("GET /api/reviews", () => refuse(500, "internal_error", "no"));
   show("/problems", mock);
   await list();
-  expect(card()).toBeNull();
+  expect(document.querySelector(".mc-review-card")).toBeNull();
   expect(screen.getAllByRole("link", { name: TWO })).toHaveLength(1);
 });
 
@@ -401,16 +405,15 @@ test("with topics hidden, a due problem hides its topics again, and shows them o
   await waitFor(() => expect(topics(TWO)).toBe("Arrays & Hashing"));
 });
 
-test("the card, the notice and Change work with the keyboard and are named", async () => {
+test("the review step, the notice and Change work with the keyboard and are named", async () => {
   const mock = withReviews({ "two-sum": 0 });
   mock.data.submissions.unshift(submission(1, "two-sum", 0));
-  show("/problems", mock);
-  await list();
-  const start = await screen.findByRole("button", { name: `Start: ${TWO}` });
-  expect(start.getAttribute("aria-describedby")).toBeTruthy();
-  start.focus();
-  await act(async () => void fireEvent.keyDown(start, { key: "Enter" }));
-  await click(start);
+  show("/home", mock);
+  const begin = await screen.findByRole("button", { name: `Start: ${TWO}` });
+  expect(begin.getAttribute("aria-describedby")).toBeTruthy();
+  begin.focus();
+  await act(async () => void fireEvent.keyDown(begin, { key: "Enter" }));
+  await click(begin);
   await page(TWO);
   await openSubmissions();
   expect(within(submissions()).getByRole("note").textContent).toContain("3 days");

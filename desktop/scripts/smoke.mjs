@@ -84,7 +84,7 @@ async function launch(environment = env) {
   const started = performance.now();
   const app = await _electron.launch({ executablePath: electron, args, env: environment });
   const page = await app.firstWindow();
-  await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await page.getByRole("heading", { name: "Home" }).first().waitFor();
   // Not just its heading: whatever it was loading has arrived.
   await page.locator(".mc-spin").first().waitFor({ state: "detached" });
   return { app, page, took: Math.round(performance.now() - started) };
@@ -136,7 +136,7 @@ async function quit(app) {
   await closed;
 }
 
-/** A package as it is installed: its window opens on the problems, and its own server judges. */
+/** A package as it is installed: its window opens on Home, and its own server judges. */
 async function installed() {
   const own = { ...process.env, MORECODE_HOME: home };
   delete own.MORECODE_BIN;
@@ -144,7 +144,9 @@ async function installed() {
   await until("the window", () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
   );
-  // The list is virtual and holds every bundled problem, so Two Sum is found by searching.
+  // It opens on Home; the list is one tab away. The list is virtual and holds every bundled
+  // problem, so Two Sum is found by searching.
+  await page.getByRole("link", { name: "Problems", exact: true }).click();
   await page.getByRole("searchbox", { name: "Search problems" }).fill("Two Sum");
   await page.getByRole("link", { name: "Two Sum", exact: true }).waitFor();
   const server = serverInfo();
@@ -183,7 +185,7 @@ async function lifecycle() {
   // Warm the caches, then measure.
   await quit((await launch()).app);
   const { app, page, took } = await launch();
-  console.log(`warm start to the problems screen: ${took} ms`);
+  console.log(`warm start to Home: ${took} ms`);
   // A package's test runs in a container on a virtual display: its time says nothing.
   assert(packaged || took < 1500, `the warm start took ${took} ms`);
   const first = serverInfo();
@@ -194,7 +196,7 @@ async function lifecycle() {
 
   await bridged(page);
   await page.reload();
-  await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await page.getByRole("heading", { name: "Home" }).first().waitFor();
   await bridged(page);
   console.log("the page has the bridge, before and after a reload, and no Node");
 
@@ -212,7 +214,7 @@ async function lifecycle() {
     }, set);
   assert.equal(await zoomFactor(1.5), 1.5);
   await page.reload();
-  await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await page.getByRole("heading", { name: "Home" }).first().waitFor();
   assert.equal(await zoomFactor(), 1);
   await page.getByRole("link", { name: "Problems", exact: true }).hover();
   await page.keyboard.press("Control+=");

@@ -145,7 +145,7 @@ async function attach() {
     },
     60_000,
   );
-  await found.page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await found.page.getByRole("heading", { name: "Home" }).first().waitFor();
   return found;
 }
 

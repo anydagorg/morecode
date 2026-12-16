@@ -60,9 +60,10 @@ const SOLVED = [
   ["Sliding Window", 4, 23, 12],
   ["Binary Search", 5, 20, 15],
   ["Linked List", 7, 14, 9],
-  ["Trees", 6, 8, 3],
-  ["Tries", 1, 2, 2],
-  ["Heap / Priority Queue", 1, 2, 2],
+  // The last days are one solve each, to today: Home shows a streak.
+  ["Trees", 6, 7, 2],
+  ["Tries", 1, 1, 1],
+  ["Heap / Priority Queue", 1, 0.05, 0.05],
 ];
 
 const STARRED = ["longest-substring", "lru-cache", "3sum", "trapping-rain-water", "car-fleet"];
@@ -280,6 +281,14 @@ async function pictures(context, origin) {
     await page.evaluate(() => document.fonts.ready);
     return page;
   };
+
+  if (wanted("home")) {
+    const page = await open("/home");
+    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.locator(".mc-spin").first().waitFor({ state: "detached" });
+    await shoot(page, "home");
+    await page.close();
+  }
 
   if (wanted("problems")) {
     const page = await open("/problems?set=blind-75");

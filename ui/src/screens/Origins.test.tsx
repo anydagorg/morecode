@@ -174,14 +174,14 @@ test("a problem opened from Progress leads back to Progress", async () => {
   expect(at()).toBe("/progress");
 });
 
-test("a problem opened from the review card leads back to the Problems list", async () => {
+test("a problem opened from Home's review step leads back to Home", async () => {
   const { at } = start("/problems/two-sum?from=review");
   await arrived(TWO);
-  expect(rowText()).toContain("Problems");
+  expect(rowText()).toContain("Home");
   expect(rowText()).toContain("· review");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
   await click(back());
-  expect(at()).toBe("/problems");
+  expect(at()).toBe("/home");
 });
 
 test("a set wins over an origin, and an origin that is not one gives no row", async () => {
