@@ -18,6 +18,11 @@ export const rememberList = (next: ListView) => {
   view = next;
 };
 
+/** Back to the list's start: no filters, at the top. */
+export const forgetList = () => {
+  view = { pathname: "/problems", search: "", scrollTop: 0 };
+};
+
 /** Where to scroll the list to: where it was left, if this is the same list. */
 export const listScroll = (pathname: string, search: string) => {
   const last = listView();

@@ -1,5 +1,5 @@
 import { Route as RouteIcon } from "lucide-react";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useLayoutEffect } from "react";
 import { useParams, useSearchParams } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -7,6 +7,8 @@ import { onBlindChange, readBlind } from "../blind";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { Graph } from "./roadmap/Graph";
+import { GraphView } from "./roadmap/GraphView";
+import { rememberRoadmap, roadmapScroll } from "./roadmap/lastView";
 import { TopicPanel } from "./roadmap/TopicPanel";
 import "./problems/problems.css";
 import "./roadmap/roadmap.css";
@@ -45,6 +47,17 @@ export function Roadmap() {
   );
   const wiki = useLoad(loadPages);
 
+  // Where the roadmap is left, so the Roadmap tab leads back to it. The topic is written once the
+  // roadmap is read, as only then is a name in the address known to be a topic.
+  const loaded = result.status === "ready" ? result.data : undefined;
+  const topicName = loaded?.roadmap.topics.find((one) => one.name === params.get("topic"))?.name;
+  const known = loaded !== undefined && loaded !== null;
+  useLayoutEffect(() => {
+    if (!known) return;
+    const { scrollTop, scrollLeft } = roadmapScroll(api, id);
+    rememberRoadmap(api, { id, topic: topicName, scrollTop, scrollLeft });
+  }, [api, known, id, topicName]);
+
   if (result.status === "error") {
     return (
       <ErrorState title="Could not load the roadmap" error={result.error} onRetry={result.reload} />
@@ -70,9 +83,9 @@ export function Roadmap() {
   return (
     <div className="mc-roadmap">
       <h1 className="mc-sr-only">Roadmap</h1>
-      <div className="mc-graph-view">
+      <GraphView id={id}>
         <Graph key={roadmap.id} roadmap={roadmap} selected={topic?.name} />
-      </div>
+      </GraphView>
       {/* A new topic starts at the top of its list. */}
       <TopicPanel
         key={topic?.name}
