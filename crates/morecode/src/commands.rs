@@ -184,6 +184,15 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let today = client.get(&path(&["today"]), &[])?;
             session.show(&today, |it| render::today(it, now_ms()));
         }
+        Command::Activity { weeks } => {
+            let weeks = weeks.map(|weeks| weeks.to_string());
+            let query: Vec<(&str, &str)> = weeks
+                .iter()
+                .map(|weeks| ("weeks", weeks.as_str()))
+                .collect();
+            let found = client.get(&path(&["activity"]), &query)?;
+            session.show(&found, render::activity);
+        }
         Command::Sets => {
             let found = client.get(&path(&["sets"]), &[])?;
             session.show(&found, render::sets);

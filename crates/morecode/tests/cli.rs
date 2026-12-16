@@ -778,6 +778,78 @@ fn today_shows_the_steps_in_order_and_the_json_is_the_routes() {
 }
 
 #[test]
+fn activity_draws_the_weeks_and_the_streak_and_the_json_is_the_routes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+
+    let empty = home.json(&["activity"]);
+    assert_eq!(empty["days"].as_array().unwrap().len(), 112, "{empty}");
+    assert_eq!(
+        empty["streak"],
+        json!({"current": 0, "longest": 0, "today_done": false})
+    );
+    let shown = home.ok(&["activity"]);
+    contains(
+        &shown,
+        &[
+            "Last 16 weeks",
+            "Mon  ",
+            "Sun  ",
+            "0 solved, 0 reviewed, 0 read",
+            "Streak: 0 days, longest 0 days; nothing done today",
+        ],
+    );
+    // Nothing is shaded in the grid; the key shows the shades.
+    let grid: String = shown.lines().skip(1).take(7).collect();
+    assert!(!grid.contains(['░', '▒', '▓', '█']), "{shown}");
+
+    let right = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &right]);
+    home.ok(&["wiki", "read", "two-pointers"]);
+    let json = home.json(&["activity", "--weeks", "2"]);
+    let days = json["days"].as_array().unwrap();
+    assert_eq!(days.len(), 14);
+    let today = days.last().unwrap();
+    assert_eq!(
+        (&today["solved"], &today["reviewed"], &today["read"]),
+        (&json!(1), &json!(0), &json!(1))
+    );
+    assert_eq!(
+        json["streak"],
+        json!({"current": 1, "longest": 1, "today_done": true})
+    );
+    let shown = home.ok(&["activity", "--weeks", "2"]);
+    contains(
+        &shown,
+        &[
+            "Last 2 weeks",
+            "▒",
+            "1 solved, 0 reviewed, 1 read",
+            "Streak: 1 day, longest 1 day; done today",
+        ],
+    );
+    assert_eq!(
+        shown.matches('▒').count(),
+        2,
+        "the heat map and its key:\n{shown}"
+    );
+    assert_eq!(
+        home.json(&["activity"])["days"].as_array().unwrap().len(),
+        112
+    );
+    for weeks in ["0", "54"] {
+        let failed = home.output(&["activity", "--weeks", weeks]);
+        assert_eq!(failed.status.code(), Some(1), "{failed:?}");
+        contains(&stderr(&failed), &["--weeks"]);
+    }
+}
+
+#[test]
 fn a_run_is_cancelled_from_another_terminal() {
     if !has_runtime() {
         return;

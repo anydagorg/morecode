@@ -131,6 +131,13 @@ pub enum Command {
     /// See what to do today, in order: the reviews due, the problem to continue and the next topic
     /// with the lesson to read first.
     Today,
+    /// See what you did on each of the last weeks as a heat map, and your streak: problems
+    /// solved, reviews done and lessons read.
+    Activity {
+        /// How many weeks, 1 to 53; 16 when left out.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=53))]
+        weeks: Option<u32>,
+    },
     /// List the problem sets, the packs' and yours, with your progress.
     Sets,
     /// Read a set, or make and change your own.

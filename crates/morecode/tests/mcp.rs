@@ -776,6 +776,69 @@ fn today_is_the_same_from_the_route_the_command_and_the_tool() {
 }
 
 #[test]
+fn activity_is_the_same_from_the_route_the_command_and_the_tool() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let command = |extra: &[&str]| -> Value {
+        let output = Command::new(env!("CARGO_BIN_EXE_morecode"))
+            .env("MORECODE_HOME", home.path())
+            .env(
+                "MORECODE_PACKS",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+            )
+            .args(["activity", "--json"])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let route = |query: &[(&str, &str)]| {
+        morecode::client::Client::find(home.path())
+            .unwrap()
+            .get("/api/activity", query)
+            .unwrap()
+    };
+
+    let empty = mcp.ok("get_activity", json!({}));
+    assert_eq!(empty["days"].as_array().unwrap().len(), 112);
+    assert_eq!(
+        empty["streak"],
+        json!({"current": 0, "longest": 0, "today_done": false})
+    );
+    assert_eq!(empty, route(&[]));
+    assert_eq!(empty, command(&[]));
+
+    let judged = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 90}),
+    );
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    let tool = mcp.ok("get_activity", json!({"weeks": 3}));
+    let days = tool["days"].as_array().unwrap();
+    assert_eq!(days.len(), 21);
+    assert_eq!(days.last().unwrap()["solved"], 1, "{tool}");
+    assert_eq!(
+        tool["streak"],
+        json!({"current": 1, "longest": 1, "today_done": true})
+    );
+    assert_eq!(tool, route(&[("weeks", "3")]));
+    assert_eq!(tool, command(&["--weeks", "3"]));
+
+    let refused = mcp.refused("get_activity", json!({"weeks": 54}));
+    assert_eq!(refused["code"], "invalid_weeks", "{refused}");
+    mcp.close();
+}
+
+#[test]
 fn drafts_stars_settings_the_machine_and_packs() {
     if !has_runtime() {
         return;

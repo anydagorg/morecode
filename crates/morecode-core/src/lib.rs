@@ -2,6 +2,7 @@
 //!
 //! Knows nothing about HTTP, Python or the sandbox.
 
+pub mod activity;
 pub mod catalog;
 pub mod progress;
 pub mod resources;
