@@ -1804,6 +1804,31 @@
         }
       }
     },
+    "/api/today": {
+      "get": {
+        "tags": [
+          "progress"
+        ],
+        "summary": "See what to do today in each area: reviews, the problem to continue, the next topic",
+        "description": "The steps of an area come in the order to do them, each left out when there is none. Days are the user's local days.",
+        "operationId": "getToday",
+        "responses": {
+          "200": {
+            "description": "Today's steps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Today"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/wiki": {
       "get": {
         "tags": [
@@ -1947,6 +1972,47 @@
               "$ref": "#/components/schemas/AgentSetup"
             },
             "description": "Claude Code, OpenCode and Other, in that order."
+          }
+        }
+      },
+      "Area": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "solved",
+          "total",
+          "solved_this_week",
+          "steps"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "solved": {
+            "type": "integer",
+            "description": "Its problems with an accepted Submit.",
+            "minimum": 0
+          },
+          "solved_this_week": {
+            "type": "integer",
+            "description": "Problems solved for the first time since Monday, where the user is. A review is not one.",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "description": "In this order, each left out when there is none: `review`, `continue`, `next_topic`."
+          },
+          "total": {
+            "type": "integer",
+            "description": "All its problems.",
+            "minimum": 0
           }
         }
       },
@@ -2188,6 +2254,41 @@
           },
           "too_slow": {
             "type": "boolean"
+          }
+        }
+      },
+      "ContinueStep": {
+        "type": "object",
+        "description": "The problem last worked on and not solved: it has a draft or a Run or Submit.",
+        "required": [
+          "problem",
+          "last_worked_at"
+        ],
+        "properties": {
+          "draft_saved_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its draft was saved, in milliseconds since the Unix epoch. Left out when it has none\nand was only submitted."
+          },
+          "last_worked_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was last worked on, in milliseconds since the Unix epoch: the later of its draft\nand its last Run or Submit."
+          },
+          "problem": {
+            "$ref": "#/components/schemas/ProblemSummary"
+          },
+          "usual_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The usual (median) time of a solve at its difficulty, in seconds. Left out until one is\ntimed.",
+            "minimum": 0
           }
         }
       },
@@ -2882,6 +2983,45 @@
           }
         },
         "additionalProperties": false
+      },
+      "NextTopicStep": {
+        "type": "object",
+        "description": "The first topic of the first roadmap, in its reading order, that has problems left.",
+        "required": [
+          "roadmap",
+          "topic",
+          "solved",
+          "total"
+        ],
+        "properties": {
+          "lesson": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WikiPageSummary",
+                "description": "The first lesson to read: the topic's overview, else its page with the lowest `order`. Left\nout when the topic has no page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "roadmap": {
+            "type": "string",
+            "description": "The roadmap's id, for `GET /api/roadmaps/{id}`."
+          },
+          "solved": {
+            "type": "integer",
+            "description": "Problems solved, counted under their main topic.",
+            "minimum": 0
+          },
+          "topic": {
+            "type": "string"
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
       },
       "NotRun": {
         "type": "object",
@@ -3720,6 +3860,31 @@
           "finished",
           "never"
         ]
+      },
+      "ReviewStep": {
+        "type": "object",
+        "description": "The problems to review today, as `GET /api/reviews` lists them in `today`.",
+        "required": [
+          "problems"
+        ],
+        "properties": {
+          "estimate_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long they take, in seconds: for each, the usual time of a solve at its difficulty.\nLeft out until every difficulty among them has a timed solve.",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "description": "In the review queue's order. Never empty."
+          }
+        }
       },
       "Reviews": {
         "type": "object",
@@ -4754,6 +4919,74 @@
           "solved"
         ]
       },
+      "Step": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReviewStep"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "review"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContinueStep"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "continue"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NextTopicStep"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "next_topic"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One thing to do, tagged by its `kind`."
+      },
       "StepKind": {
         "type": "string",
         "enum": [
@@ -5078,6 +5311,22 @@
               "null"
             ],
             "format": "int64"
+          }
+        }
+      },
+      "Today": {
+        "type": "object",
+        "description": "What to do today in every area.",
+        "required": [
+          "areas"
+        ],
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Area"
+            },
+            "description": "Until subjects ship there is one: Algorithms, made of every installed problem."
           }
         }
       },

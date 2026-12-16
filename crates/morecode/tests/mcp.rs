@@ -708,6 +708,74 @@ fn stats_are_the_same_numbers_from_the_route_the_command_and_the_tool() {
 }
 
 #[test]
+fn today_is_the_same_from_the_route_the_command_and_the_tool() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let command = || -> Value {
+        let output = Command::new(env!("CARGO_BIN_EXE_morecode"))
+            .env("MORECODE_HOME", home.path())
+            .env(
+                "MORECODE_PACKS",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+            )
+            .args(["today", "--json"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let route = || {
+        morecode::client::Client::find(home.path())
+            .unwrap()
+            .get("/api/today", &[])
+            .unwrap()
+    };
+
+    let empty = mcp.ok("get_today", json!({}));
+    assert_eq!(empty["areas"][0]["id"], "algorithms");
+    assert_eq!(empty["areas"][0]["total"], 18);
+    assert_eq!(
+        empty["areas"][0]["steps"],
+        json!([]),
+        "no roadmap, nothing yet"
+    );
+    assert_eq!(empty, route());
+    assert_eq!(empty, command());
+
+    mcp.ok("save_draft", json!({"slug": "two-sum", "code": "x = 1"}));
+    let tool = mcp.ok("get_today", json!({}));
+    let step = &tool["areas"][0]["steps"][0];
+    assert_eq!(step["kind"], "continue");
+    assert_eq!(step["problem"]["slug"], "two-sum");
+    assert!(step["draft_saved_at"].is_i64());
+    assert_eq!(tool, route());
+    assert_eq!(tool, command());
+
+    let judged = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 90}),
+    );
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    let tool = mcp.ok("get_today", json!({}));
+    assert_eq!(
+        tool["areas"][0]["steps"],
+        json!([]),
+        "solved: the step goes"
+    );
+    assert_eq!(tool["areas"][0]["solved_this_week"], 1);
+    assert_eq!(tool, route());
+    mcp.close();
+}
+
+#[test]
 fn drafts_stars_settings_the_machine_and_packs() {
     if !has_runtime() {
         return;

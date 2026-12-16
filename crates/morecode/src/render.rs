@@ -1013,6 +1013,92 @@ pub fn reviews(found: &Value) -> String {
     shown
 }
 
+/// How long, in minutes: at least one.
+fn about(seconds: u64) -> String {
+    format!("about {} min", seconds.div_ceil(60).max(1))
+}
+
+/// What to do today in each area: a line for each step, in order.
+pub fn today(found: &Value, now: i64) -> String {
+    let areas: Vec<String> = items(&found["areas"])
+        .map(|area| {
+            let mut shown = format!(
+                "{}: {} of {} solved, {} this week",
+                text(&area["name"]),
+                area["solved"].as_u64().unwrap_or(0),
+                area["total"].as_u64().unwrap_or(0),
+                area["solved_this_week"].as_u64().unwrap_or(0),
+            );
+            let steps: Vec<&Value> = items(&area["steps"]).collect();
+            if steps.is_empty() {
+                shown.push_str("\n  nothing to do today");
+            }
+            for (at, step) in steps.into_iter().enumerate() {
+                let _ = write!(shown, "\n  {}. {}", at + 1, today_step(step, now));
+            }
+            shown
+        })
+        .collect();
+    areas.join("\n\n")
+}
+
+fn today_step(step: &Value, now: i64) -> String {
+    match text(&step["kind"]) {
+        "review" => {
+            let due: Vec<_> = items(&step["problems"]).map(review_row).collect();
+            let mut shown = format!("Review: {} due", due.len());
+            if let Some(seconds) = step["estimate_seconds"].as_u64() {
+                let _ = write!(shown, ", {}", about(seconds));
+            }
+            for line in table(&due).lines() {
+                // `table` indents its rows by two.
+                let _ = write!(shown, "\n     {line}");
+            }
+            shown
+        }
+        "continue" => {
+            let problem = &step["problem"];
+            let mut shown = format!(
+                "Continue: {} ({})",
+                text(&problem["slug"]),
+                capitalised(text(&problem["difficulty"])),
+            );
+            let at = step["last_worked_at"].as_i64().unwrap_or(0);
+            match step["draft_saved_at"].as_i64() {
+                Some(saved) => {
+                    let _ = write!(shown, ", draft saved {}", ago(saved, now));
+                }
+                None => {
+                    let _ = write!(shown, ", last worked on {}", ago(at, now));
+                }
+            }
+            if let Some(seconds) = step["usual_seconds"].as_u64() {
+                let _ = write!(shown, ", usually {}", clock(seconds));
+            }
+            shown
+        }
+        "next_topic" => {
+            let mut shown = format!(
+                "Next topic: {}, {} of {} solved",
+                text(&step["topic"]),
+                step["solved"].as_u64().unwrap_or(0),
+                step["total"].as_u64().unwrap_or(0),
+            );
+            if step["lesson"].is_object() {
+                let lesson = &step["lesson"];
+                let _ = write!(
+                    shown,
+                    "\n       read first: {}  (morecode wiki {})",
+                    text(&lesson["title"]),
+                    text(&lesson["slug"]),
+                );
+            }
+            shown
+        }
+        other => other.to_owned(),
+    }
+}
+
 fn struggle(why: &str) -> &str {
     match why {
         "solution" => "the solution was opened",
@@ -1627,6 +1713,50 @@ mod tests {
             history(&found, 90_000),
             "  #2  two-sum  submit  Accepted  3/3  41 ms  14.2 MB  1.2× ref  1 min ago\n  \
              #1  two-sum  run     Accepted  3/3  41 ms  14.2 MB            1 min ago"
+        );
+    }
+
+    #[test]
+    fn today_shows_the_steps_of_each_area_in_order() {
+        let problem =
+            |slug: &str, difficulty: &str| json!({"slug": slug, "difficulty": difficulty});
+        let shown = today(
+            &json!({"areas": [{
+                "id": "algorithms", "name": "Algorithms",
+                "solved": 12, "total": 150, "solved_this_week": 3,
+                "steps": [
+                    {"kind": "review", "estimate_seconds": 1500, "problems": [
+                        {"problem": problem("two-sum", "easy"), "day": "2026-12-16", "days": 0},
+                        {"problem": problem("3sum", "medium"), "day": "2026-12-15", "days": -1},
+                    ]},
+                    {"kind": "continue", "problem": problem("coin-change", "medium"),
+                     "draft_saved_at": 1_000_000, "last_worked_at": 1_000_000,
+                     "usual_seconds": 1860},
+                    {"kind": "next_topic", "roadmap": "neetcode", "topic": "Two Pointers",
+                     "solved": 1, "total": 5,
+                     "lesson": {"slug": "two-pointers", "title": "Two pointers"}},
+                ],
+            }]}),
+            1_000_000 + 3 * 3_600_000,
+        );
+        assert_eq!(
+            shown,
+            "Algorithms: 12 of 150 solved, 3 this week\n  \
+             1. Review: 2 due, about 25 min\n       \
+             two-sum  Easy    today\n       \
+             3sum     Medium  1 day late\n  \
+             2. Continue: coin-change (Medium), draft saved 3 h ago, usually 31:00\n  \
+             3. Next topic: Two Pointers, 1 of 5 solved\n       \
+             read first: Two pointers  (morecode wiki two-pointers)"
+        );
+        let nothing = today(
+            &json!({"areas": [{"name": "Algorithms", "solved": 0, "total": 0,
+                               "solved_this_week": 0, "steps": []}]}),
+            0,
+        );
+        assert_eq!(
+            nothing,
+            "Algorithms: 0 of 0 solved, 0 this week\n  nothing to do today"
         );
     }
 

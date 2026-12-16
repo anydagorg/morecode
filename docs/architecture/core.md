@@ -282,6 +282,31 @@ problems with 10,000 submissions.
   have a topic.
 - An empty history answers zeros and no topic is ranked.
 
+### Today
+
+Module `morecode_core::today`: `today(store, catalog)` is what `GET /api/today` answers, a list of
+areas. Until subjects ship (#355) there is one, **Algorithms** (`algorithms`), made of every
+installed problem; a second needs no new route. An area has its `solved` and `total`, the problems
+`solved_this_week` (first solves since Monday, as the [stats](#stats)' last week counts `new`; a
+review is not one) and its `steps`, in this order, each **left out when there is none**:
+
+1. **Review**: the problems of `reviews::queue`'s `today` list, in its order, so exactly those
+   `GET /api/reviews` says are due. `estimate_seconds` adds, for each, the usual time of its
+   difficulty, and is left out unless every difficulty among them has one.
+2. **Continue**: of the problems not solved, the one with the latest draft (`drafts.updated_at`) or
+   Run or Submit (`Store::worked_on`; a tie goes to the first slug). It gives the problem, when
+   its draft was saved (left out when it has none), `last_worked_at` and `usual_seconds`. Solved, it
+   goes, and the one before it comes back.
+3. **Next topic**: the first topic, in the **reading order** of the first roadmap
+   (`Catalog::reading_order`), that has problems left (`solved < total`, so a topic with no problem
+   is passed over), with its counts and its **first lesson**: the first page of the topic in the
+   wiki's order, its overview and then its pages by `order`. Finishing a topic moves on to the next
+   one. With no roadmap there is no step.
+
+The **usual time** of a difficulty is the median of the timed accepted Submits of its problems
+(`progress::usual_times`, pure like `count_stats`, over the stats' rows); a difficulty with none
+has no usual time, and nothing is made up. Days are the user's local days, as everywhere.
+
 ### One change, one statement
 
 `progress::record_submission` writes the submission, its cases and the progress in **one write
@@ -337,6 +362,7 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stats` | `stats` (`count_stats` over `Store::stats_input`) |
+| `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::reading_order`, `progress::usual_times`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 
 and those in [`reviews`](#reviews): `queue`, `of`, `set_date`, `start` and `note_opened` for the

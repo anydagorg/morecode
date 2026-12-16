@@ -180,6 +180,10 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let stats = client.get(&path(&["stats"]), &[])?;
             session.show(&stats, render::stats);
         }
+        Command::Today => {
+            let today = client.get(&path(&["today"]), &[])?;
+            session.show(&today, |it| render::today(it, now_ms()));
+        }
         Command::Sets => {
             let found = client.get(&path(&["sets"]), &[])?;
             session.show(&found, render::sets);

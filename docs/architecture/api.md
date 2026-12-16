@@ -147,6 +147,13 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `YYYY-MM-DD`) and `topics` (ranked first, weakest first, then the unranked by name: `name`,
   `total`, `solved`, `right_first_time`, `usual_time_seconds` as the median or `null`, `ranked`).
   A problem that left its pack counts only in the weeks, and an empty history answers zeros.
+- `GET /api/today`: what to do today, [as the core says](core.md#today): `{areas: [{id, name,
+  solved, total, solved_this_week, steps}]}`, with one area, `algorithms`. Each step is tagged by
+  its `kind`, in this order and each left out when there is none: `review` (`problems`, the
+  `today` list of `GET /api/reviews`, and `estimate_seconds`), `continue` (`problem`,
+  `draft_saved_at`, `last_worked_at` in milliseconds, `usual_seconds`) and `next_topic` (`roadmap`,
+  `topic`, `solved`, `total` and `lesson`, a wiki page summary). A field with no value
+  (`estimate_seconds`, `draft_saved_at`, `usual_seconds`, `lesson`) is left out, not `null`.
 - `GET /api/problems/{slug}/solve-times`: how long each accepted Submit of the problem took,
   oldest first: `times` is a list of `{submission, seconds, created_at}` and `best` is the smallest
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
