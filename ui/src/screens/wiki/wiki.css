@@ -242,14 +242,23 @@
   color: var(--mc-color-ink);
 }
 
-.mc-wiki-beside {
+/* The end of a page: the read mark, then the pages before and after it in its topic. */
+.mc-wiki-end {
   display: flex;
   flex-wrap: wrap;
-  justify-content: space-between;
+  align-items: center;
   gap: 10px;
   margin-top: 26px;
   padding-top: 14px;
   border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-wiki-beside {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .mc-wiki-beside .mc-button {
@@ -260,6 +269,51 @@
 
 .mc-wiki-beside [rel="next"] {
   margin-left: auto;
+}
+
+.mc-wiki-read {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+}
+
+.mc-wiki-read-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: calc(32px * var(--mc-text-scale));
+  color: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-md);
+}
+
+.mc-wiki-read-button .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  color: var(--mc-color-slate);
+}
+
+.mc-wiki-read-done {
+  border-color: var(--mc-color-successBorder);
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+.mc-wiki-read-done:hover {
+  background: var(--mc-color-successSoft);
+}
+
+.mc-wiki-read-done .lucide {
+  color: var(--mc-color-success);
+}
+
+.mc-wiki-read-button:disabled {
+  cursor: progress;
+}
+
+.mc-wiki-read-error {
+  color: var(--mc-color-dangerText);
+  font-size: var(--mc-ui-text-md);
 }
 
 .mc-wiki-nav .lucide {

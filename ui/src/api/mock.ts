@@ -730,7 +730,9 @@ function stats(
 }
 
 /** A wiki page as the mock keeps it; its problems and backlinks are worked out on request. */
-type MockPage = Schemas["WikiPageSummary"] & {
+type MockPage = Omit<Schemas["WikiPageSummary"], "read" | "read_at"> & {
+  /** When the page was marked read, if it was. */
+  read_at?: number | null;
   /** The slugs of the problems it walks through. */
   problems: string[];
   markdown: string;
@@ -820,7 +822,16 @@ const pageSummary = ({
   title,
   topics,
   overview,
-}: MockPage): Schemas["WikiPageSummary"] => ({ slug, pack, title, topics, overview });
+  read_at = null,
+}: MockPage): Schemas["WikiPageSummary"] => ({
+  slug,
+  pack,
+  title,
+  topics,
+  overview,
+  read: read_at !== null,
+  read_at,
+});
 
 /** A pack case that is no example, so only a Submit tries it. */
 const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
@@ -1215,6 +1226,15 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       return json({ slug, starred } satisfies Schemas["Star"]);
     };
   const casesOf = (slug: string) => data.cases.get(slug) ?? [];
+  /** Marks a wiki page read, or takes the mark away; a page already marked keeps its day. */
+  const markRead =
+    (read: boolean): MockHandler =>
+    (_request, { slug = "" }) => {
+      const page = data.wiki.find((one) => one.slug === slug);
+      if (!page) return refuse(404, "unknown_page", `there is no wiki page \`${slug}\``);
+      page.read_at = read ? (page.read_at ?? now()) : null;
+      return json({ slug, read, read_at: page.read_at } satisfies Schemas["LessonRead"]);
+    };
   /** Judges a Run or a Submit at once; its stream is ready when it is read. */
   const queue =
     (mode: Schemas["Mode"]): MockHandler =>
@@ -1423,6 +1443,8 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
         return json({ code: `${code.replace(/[ \t]+$/gm, "").trimEnd()}\n` });
       },
     ],
+    ["PUT /api/wiki/{slug}/read", markRead(true)],
+    ["DELETE /api/wiki/{slug}/read", markRead(false)],
     ["PUT /api/stars/{slug}", star(true)],
     ["DELETE /api/stars/{slug}", star(false)],
     ["GET /api/problems/{slug}/cases", forProblem(({ slug }) => json(casesOf(slug)))],
