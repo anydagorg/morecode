@@ -244,6 +244,11 @@ test.each([
     { opened: { slug: "gone", pathname: "/problems/gone", search: "" } },
     undefined,
   ],
+  [
+    "a problem opened from the whole list",
+    { opened: { ...THERE, search: "?set=" } },
+    "/problems/two-sum?set=",
+  ],
   ["a problem in a set that was removed", { opened: { ...THERE, search: "?set=my-9" } }, undefined],
   [
     "a problem from a roadmap that is gone",
@@ -260,6 +265,13 @@ test("a list of a set that was removed leads to the whole list", async () => {
     place({ list: { pathname: "/problems", search: "?set=my-9&difficulty=easy", scrollTop: 4 } }),
   );
   expect(found.list).toBe("");
+});
+
+test("a list with an empty set is kept", async () => {
+  const found = await leadsTo(
+    place({ list: { pathname: "/problems", search: "?set=&difficulty=easy", scrollTop: 4 } }),
+  );
+  expect(found.list).toBe("?set=&difficulty=easy");
 });
 
 test("a roadmap that is gone is dropped, and one that is there is kept", async () => {
