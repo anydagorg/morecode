@@ -110,6 +110,33 @@
   text-decoration: underline;
 }
 
+/* An origin other than a set: "← Sliding Window · roadmap". The kind is not cut; the name is. */
+.mc-ws-set-origin {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--mc-ui-space-1);
+}
+
+.mc-ws-set-origin .lucide {
+  flex: none;
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+}
+
+.mc-ws-set-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mc-ws-set-kind {
+  flex: 1 0 auto;
+  margin-left: calc(-1 * var(--mc-ui-space-1));
+  color: var(--mc-color-slate);
+  white-space: nowrap;
+}
+
 .mc-ws-set-steps {
   display: inline-flex;
   flex: none;

@@ -79,8 +79,11 @@ test("selects a topic and lists its problems, and a problem opens it", async () 
   // Selecting does not read the roadmap again.
   expect(mock.requests.filter((one) => one === "GET /api/roadmaps/neetcode")).toHaveLength(1);
 
+  // The problem knows where it came from: the roadmap, and the topic.
   await click(problem as Element);
-  expect(location()).toBe("/problems/longest-substring");
+  expect(location()).toBe(
+    "/problems/longest-substring?from=roadmap&roadmap=neetcode&topic=Sliding+Window",
+  );
 });
 
 test("a node is a focusable link, which is what Tab and Enter work with", async () => {

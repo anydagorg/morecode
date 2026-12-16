@@ -186,7 +186,7 @@ test("shows the numbers of the hand-written history: solved, the 12 weeks, the r
 
   // Recent submissions: the verdict, the problem, the time it took and when; a row opens the problem.
   const recent = screen.getByRole("link", { name: /Accepted, Two Sum, 02:00/ });
-  expect(recent.getAttribute("href")).toBe("/problems/two-sum");
+  expect(recent.getAttribute("href")).toBe("/problems/two-sum?from=progress");
   expect(recent.textContent).toContain("2 hours ago");
   expect(
     screen.getByRole("link", { name: /Wrong answer, Longest Substring/ }).textContent,

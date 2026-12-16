@@ -25,6 +25,7 @@ import type { Schemas } from "../../api/client";
 import { useTheme } from "../../theme/ThemeProvider";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES, STATUSES, type Status } from "./filters";
+import { type Origin, originQuery } from "./origin";
 
 type Problem = Schemas["ProblemSummary"];
 type Section = Schemas["SetSection"];
@@ -45,10 +46,16 @@ export const STATUS_ICONS = {
   todo: Circle,
 } satisfies Record<Status, unknown>;
 
-/** A problem's address; `set` adds the picked set, empty included as `?set=`. */
-export const problemPath = (slug: string, set?: string) => {
+/**
+ * A problem's address. A string adds the picked set, empty included as `?set=`; an `Origin` adds
+ * where it was opened from.
+ */
+export const problemPath = (slug: string, where?: string | Origin) => {
   const path = `/problems/${encodeURIComponent(slug)}`;
-  return set === undefined ? path : `${path}?set=${encodeURIComponent(set)}`;
+  if (where === undefined) return path;
+  return typeof where === "string"
+    ? `${path}?set=${encodeURIComponent(where)}`
+    : `${path}?${originQuery(where)}`;
 };
 
 export function formatRuntime(ns: number | null): string {

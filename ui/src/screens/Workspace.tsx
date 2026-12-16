@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { type Api, type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
@@ -8,6 +8,7 @@ import { useSolveTimer } from "../shell/SolveTimer";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { forgetProblem, namedProblem, visitedProblems } from "./problems/lastOpened";
+import { readOrigin } from "./problems/origin";
 import { problemPath } from "./problems/ProblemTable";
 import { CodePane } from "./workspace/CodePane";
 import { type DraftSaver, draftSaver } from "./workspace/drafts";
@@ -38,14 +39,19 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const { pathname, search } = useLocation();
   const query = new URLSearchParams(search);
   const setParam = query.has("set") ? (query.get("set") ?? "") : null;
-  const { nav, refresh: refreshSet } = useProblemSetNav(api, slug, setParam);
+  // A set takes the place of an origin; the same address gives the same origin, not a new object.
+  const origin = useMemo(
+    () => (setParam === null ? readOrigin(new URLSearchParams(search)) : null),
+    [search, setParam],
+  );
+  const { nav, refresh: refreshSet } = useProblemSetNav(api, slug, setParam, origin);
   const go = useCallback(
     (nextSlug: string) => {
       // The draft goes out before the next problem opens; the saver keeps it in memory too.
       void draftSaver(api, slug).flush();
-      void navigate(problemPath(nextSlug, setParam ?? ""));
+      void navigate(problemPath(nextSlug, setParam ?? origin ?? undefined));
     },
-    [api, slug, setParam, navigate],
+    [api, slug, setParam, origin, navigate],
   );
   /** How often a result asked for a hint, which the problem's side then shows. */
   const [hintAsked, setHintAsked] = useState(0);

@@ -387,10 +387,9 @@ out (bars are shares of the numbers given).
   included, when it was this set; `listView.ts`) on the left, and previous, "n of m" and next on the
   right. The name is cut with an ellipsis and holds the whole of it in its tooltip; the numbers are
   never cut. `?set=<id>` picks a set and `?set=` (present and empty) is All problems, whose row says
-  "All problems" and follows the pack's whole list. Without `set` at all there is no row, and the
-  question keeps its space: a problem opened from the Roadmap, from the Wiki page or from a typed
-  address is in no set. A set that does not exist or does not hold this problem shows no row either
-  and no error. The arrows follow [the set's order](#problem-sets), whatever the filters and status
+  "All problems" and follows the pack's whole list. Without `set` or an origin (below) there is no
+  row, and the question keeps its space: a problem opened from a typed address is in no set. A set
+  that does not exist or does not hold this problem shows no row either and no error. The arrows follow [the set's order](#problem-sets), whatever the filters and status
   say; a problem no pack has now is skipped and not counted. At the first problem previous is off,
   at the last next is off; an off arrow can still be reached with the keyboard and its name and
   tooltip say why. An arrow's name and tooltip are "Next: <title> (Alt+N)" and "Previous: <title>
@@ -399,7 +398,25 @@ out (bars are shares of the numbers given).
   history entry. Moving flushes the draft through `drafts.ts` before the next problem opens, a Run or
   Submit under way carries on (`runs.ts`) and is shown when the problem is opened again, and the
   [timer](#the-timer) resets as leaving a problem does. The full Wiki screen's **Back to <title>**
-  keeps the set.
+  keeps the set or the origin.
+- **Origins** (`problems/origin.ts`, read in one place, `readOrigin`, and written by `problemPath`):
+  a problem opened from somewhere other than a set says so in its address, as a plain query string:
+  `?from=roadmap&roadmap=<id>&topic=<name>` (the Roadmap's topic panel), `?from=wiki&page=<slug>`
+  (a wiki page's Problems), `?from=progress` (Recent submissions) and `?from=review` (the review
+  card's Start). With a `set` in the address the set wins; an unknown `from`, or one without what it
+  needs, is no origin. The same set row (`useProblemSetNav` takes the origin as well) then says
+  where it came from, with a "←" before the name and the kind after it, and the "←" leads back there:
+  - a **roadmap topic**: "← Sliding Window · roadmap", the position and the arrows (Alt+P, Alt+N)
+    over the topic's problems in the order the panel shows, and after Accepted "Sliding Window · 2
+    of 5 solved" with the topic's next unsolved problem. Back is `#/roadmap/<id>?topic=<name>`. A
+    problem the topic no longer lists keeps the way back and has no arrows; a roadmap or topic that
+    does not exist gives no row;
+  - the **wiki** ("← <page title> · wiki", back to the page), **Progress** ("← Progress") and a
+    **review** ("← Problems · review", back to the list where it was left) have no order of their
+    own: the row is the way back only, there are no arrows or Alt+N and Alt+P, and Accepted says
+    nothing more (a review has its own).
+  The arrows and the Accepted button keep the origin in the address. The tab that is lit does not
+  depend on the origin: it stays Problems.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
   problem's `images`. An image online is a link, any other shows its alternative text. A

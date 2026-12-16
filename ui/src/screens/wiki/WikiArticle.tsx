@@ -27,7 +27,7 @@ export function useWikiPage(slug: string) {
 
 export type WikiPageLoad = ReturnType<typeof useWikiPage>;
 
-function Problems({ problems }: { problems: Page["problems"] }) {
+function Problems({ page, problems }: { page: string; problems: Page["problems"] }) {
   if (problems.length === 0) return null;
   return (
     <section aria-labelledby="mc-wiki-problems">
@@ -41,7 +41,7 @@ function Problems({ problems }: { problems: Page["problems"] }) {
                 <Status aria-hidden="true" />
                 <span className="mc-sr-only">{STATUSES[problem.status]}</span>
               </span>
-              <Link to={problemPath(problem.slug)}>{problem.title}</Link>
+              <Link to={problemPath(problem.slug, { from: "wiki", page })}>{problem.title}</Link>
               <span className={`mc-difficulty-${problem.difficulty}`}>
                 {DIFFICULTIES[problem.difficulty]}
               </span>
@@ -126,7 +126,7 @@ export function WikiArticle({
       <div ref={body}>
         <Markdown text={page.markdown} images={page.images} visuals={page.visuals} />
       </div>
-      <Problems problems={page.problems} />
+      <Problems page={page.slug} problems={page.problems} />
       <Backlinks pages={page.backlinks} />
       <Beside page={page} />
     </>

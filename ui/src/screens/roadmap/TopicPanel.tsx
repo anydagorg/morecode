@@ -71,7 +71,13 @@ export function TopicPanel({
             const Status = STATUS_ICONS[problem.status];
             return (
               <li key={problem.slug}>
-                <Link to={problemPath(problem.slug)}>
+                <Link
+                  to={problemPath(problem.slug, {
+                    from: "roadmap",
+                    roadmap: roadmap.id,
+                    topic: topic.name,
+                  })}
+                >
                   <span className={`mc-status-${problem.status}`} title={STATUSES[problem.status]}>
                     <Status aria-hidden="true" />
                     <span className="mc-sr-only">{STATUSES[problem.status]}</span>

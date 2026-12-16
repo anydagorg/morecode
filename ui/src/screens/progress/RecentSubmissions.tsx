@@ -73,7 +73,7 @@ export function RecentSubmissions({
               <Link
                 key={submission.id}
                 className="mc-recent-row"
-                to={problemPath(submission.slug)}
+                to={problemPath(submission.slug, { from: "progress" })}
                 aria-label={[
                   VERDICTS[submission.verdict],
                   title,
