@@ -732,6 +732,52 @@ fn stats_say_nothing_solved_yet_and_then_show_the_numbers() {
 }
 
 #[test]
+fn today_shows_the_steps_in_order_and_the_json_is_the_routes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_roadmap();
+    let empty = home.json(&["today"]);
+    let area = &empty["areas"][0];
+    assert_eq!(
+        (&area["id"], &area["total"]),
+        (&json!("algorithms"), &json!(18))
+    );
+    let steps = area["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 1, "{empty}");
+    assert_eq!(steps[0]["kind"], "next_topic");
+    assert_eq!(steps[0]["topic"], "Arrays & Hashing");
+    let shown = home.ok(&["today"]);
+    contains(
+        &shown,
+        &[
+            "Algorithms: 0 of 18 solved, 0 this week",
+            "1. Next topic: Arrays & Hashing, 0 of 3 solved",
+        ],
+    );
+
+    let file = home.file("draft.py", "x = 1");
+    home.ok(&["draft", "set", "two-sum", &file]);
+    let shown = home.ok(&["today"]);
+    contains(
+        &shown,
+        &[
+            "1. Continue: two-sum (Easy), draft saved just now",
+            "2. Next topic: Arrays & Hashing",
+        ],
+    );
+    let json = home.json(&["today"]);
+    assert_eq!(json["areas"][0]["steps"][0]["kind"], "continue");
+    assert_eq!(json["areas"][0]["steps"][0]["problem"]["slug"], "two-sum");
+
+    let right = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &right, "--elapsed", "90"]);
+    let shown = home.ok(&["today"]);
+    contains(&shown, &["1 of 18 solved, 1 this week", "1. Next topic"]);
+    assert!(!shown.contains("Continue"), "{shown}");
+}
+
+#[test]
 fn a_run_is_cancelled_from_another_terminal() {
     if !has_runtime() {
         return;

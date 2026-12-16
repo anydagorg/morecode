@@ -954,6 +954,21 @@ impl Server {
     }
 
     #[tool(
+        description = "See what to work on today, for each area (until subjects ship there is one, \
+                       Algorithms), as a list of steps in the order to do them, each left out when \
+                       there is none: `review`, the problems due today with the time they take; \
+                       `continue`, the unsolved problem last worked on, with its draft and usual \
+                       time; `next_topic`, the first topic of the roadmap with problems left, with \
+                       its first lesson (a wiki page to read first). Also solved of the total and \
+                       solved this week. A field with no value, such as a time before any solve \
+                       was timed, is left out.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_today(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["today"]), &[])).await
+    }
+
+    #[tool(
         description = "List the roadmaps: graphs of topics, each after the ones it builds on.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
