@@ -321,11 +321,16 @@ async function openProblem(title) {
     const before = await hash();
     await tab.click();
     await until("the tab to lead on", async () => (await hash()) !== before);
-    console.log(`  DEBUG press ${press}: ${before} -> ${await hash()}`);
   }
-  console.log(`  DEBUG list shown at ${await hash()}`);
-  console.log(
-    `  DEBUG filters: ${await page.locator(".mc-chip[aria-pressed=true], select").evaluateAll((all) => all.map((one) => one.value ?? one.textContent).join("|"))}`,
+  // The address changes a moment before the screen does: a search typed in between would be
+  // written with the filters it is leaving.
+  const filters = page.locator(".mc-filters");
+  await until("the list to show no filters", async () =>
+    filters.evaluate(
+      (bar) =>
+        !bar.querySelector("[aria-pressed=true]") &&
+        [...bar.querySelectorAll("select")].every((one) => one.value === ""),
+    ),
   );
   await problemsShown(page);
   await page.getByRole("searchbox", { name: "Search problems" }).fill(title);
@@ -570,9 +575,6 @@ try {
       await quit();
       const took = await launch();
       console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
-      console.log(
-        `  DEBUG kept: ${await page.evaluate(() => localStorage.getItem("morecode.places"))}`,
-      );
       // Home is where the app opens; the Problems tab still leads to the problem left open.
       assert.equal(await page.evaluate(() => location.hash), "#/home");
       await page.getByRole("link", { name: /^Home$/ }).waitFor();
