@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   BookOpen,
   ChevronLeft,
   ChevronRight,
@@ -227,50 +228,62 @@ function Panel({
   );
 }
 
-/** The row above the tabs: the set's name, and the arrows around "n of m". */
+/**
+ * The row above the tabs: where the problem was opened from (a set, a roadmap topic, the wiki, ...),
+ * and, where that has an order, the arrows around "n of m".
+ */
 function SetRow({ nav, onNavigate }: { nav: ProblemSetNav; onNavigate: (slug: string) => void }) {
-  const previous = nav.previous
-    ? `Previous: ${nav.previous.title} (Alt+P)`
+  const { steps } = nav;
+  const previous = steps?.previous
+    ? `Previous: ${steps.previous.title} (Alt+P)`
     : "Previous: this is the first problem (Alt+P)";
-  const next = nav.next
-    ? `Next: ${nav.next.title} (Alt+N)`
+  const next = steps?.next
+    ? `Next: ${steps.next.title} (Alt+N)`
     : "Next: this is the last problem (Alt+N)";
   return (
     <div className="mc-ws-set">
-      <Link className="mc-ws-set-link" to={nav.listTo} title={nav.title}>
-        {nav.title}
+      <Link
+        className={nav.origin ? "mc-ws-set-link mc-ws-set-origin" : "mc-ws-set-link"}
+        to={nav.back}
+        title={nav.backTitle}
+      >
+        {nav.origin && <ArrowLeft aria-hidden="true" />}
+        <span className="mc-ws-set-name">{nav.title}</span>
       </Link>
-      <span className="mc-ws-set-steps">
-        <button
-          type="button"
-          className="mc-ws-set-arrow"
-          aria-label={previous}
-          title={previous}
-          aria-keyshortcuts="Alt+P"
-          aria-disabled={!nav.previous}
-          onClick={() => {
-            if (nav.previous) onNavigate(nav.previous.slug);
-          }}
-        >
-          <ChevronLeft aria-hidden="true" />
-        </button>
-        <span className="mc-ws-set-count">
-          {nav.position} of {nav.total}
+      {nav.kind !== undefined && <span className="mc-ws-set-kind">· {nav.kind}</span>}
+      {steps && (
+        <span className="mc-ws-set-steps">
+          <button
+            type="button"
+            className="mc-ws-set-arrow"
+            aria-label={previous}
+            title={previous}
+            aria-keyshortcuts="Alt+P"
+            aria-disabled={!steps.previous}
+            onClick={() => {
+              if (steps.previous) onNavigate(steps.previous.slug);
+            }}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </button>
+          <span className="mc-ws-set-count">
+            {steps.position} of {steps.total}
+          </span>
+          <button
+            type="button"
+            className="mc-ws-set-arrow"
+            aria-label={next}
+            title={next}
+            aria-keyshortcuts="Alt+N"
+            aria-disabled={!steps.next}
+            onClick={() => {
+              if (steps.next) onNavigate(steps.next.slug);
+            }}
+          >
+            <ChevronRight aria-hidden="true" />
+          </button>
         </span>
-        <button
-          type="button"
-          className="mc-ws-set-arrow"
-          aria-label={next}
-          title={next}
-          aria-keyshortcuts="Alt+N"
-          aria-disabled={!nav.next}
-          onClick={() => {
-            if (nav.next) onNavigate(nav.next.slug);
-          }}
-        >
-          <ChevronRight aria-hidden="true" />
-        </button>
-      </span>
+      )}
     </div>
   );
 }
@@ -319,7 +332,8 @@ export function LeftPane({
 
   // Alt+N and Alt+P walk the set wherever the focus is, the editor included.
   useEffect(() => {
-    if (!nav || !onNavigate) return;
+    if (!nav?.steps || !onNavigate) return;
+    const { steps } = nav;
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
@@ -328,7 +342,7 @@ export function LeftPane({
       if (!forward && !backward) return;
       event.preventDefault();
       event.stopPropagation();
-      const target = forward ? nav.next : nav.previous;
+      const target = forward ? steps.next : steps.previous;
       if (target) onNavigate(target.slug);
     };
     return listenKeys(onKey, { capture: true });

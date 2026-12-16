@@ -29,7 +29,7 @@ export function ReviewCard({ today }: { today: readonly Review[] }) {
         className="mc-button mc-review-start"
         aria-label={`Start: ${first.title}`}
         aria-describedby={titles}
-        onClick={() => void navigate(problemPath(first.slug))}
+        onClick={() => void navigate(problemPath(first.slug, { from: "review" }))}
       >
         Start
       </button>

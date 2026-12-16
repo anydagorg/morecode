@@ -311,30 +311,12 @@ test("the set's link returns to its list as it was left, filters and scroll incl
   void router;
 }, 30_000);
 
-test("a problem from a bare address, the Roadmap or the Wiki has no row", async () => {
+test("a problem from a bare address has no row", async () => {
   const bare = await openProblem("/problems/two-sum", createMockApi(), false);
   expect(document.querySelector(".mc-ws-set")).toBeNull();
   expect(screen.queryByRole("button", { name: /^(Next|Previous): / })).toBeNull();
   await altKey("n");
   expect(bare.at()).toBe("/problems/two-sum");
-
-  cleanup();
-  const roadmap = start("/roadmap?topic=Sliding+Window");
-  await screen.findByRole("heading", { level: 2 });
-  const panel = screen.getByRole("complementary", { name: "Topic" });
-  await click(within(panel).getByRole("link", { name: new RegExp(LONGEST) }));
-  await arrived(LONGEST, false);
-  expect(roadmap.at()).toBe("/problems/longest-substring");
-  expect(document.querySelector(".mc-ws-set")).toBeNull();
-
-  cleanup();
-  const wiki = start("/wiki/two-pointers");
-  await screen.findByRole("heading", { level: 1, name: "Two pointers" });
-  const problems = screen.getByRole("region", { name: "Problems" });
-  await click(within(problems).getByRole("link", { name: new RegExp(TWO) }));
-  await arrived(TWO, false);
-  expect(wiki.at()).toBe("/problems/two-sum");
-  expect(document.querySelector(".mc-ws-set")).toBeNull();
 });
 
 test("the full Wiki's way back keeps the set", async () => {

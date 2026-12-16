@@ -96,6 +96,9 @@ test("three due: the card names them in order, Start opens the first, and Accept
 
   await click(within(found).getByRole("button", { name: `Start: ${TWO}` }));
   await page(TWO);
+  // Opened from the card: the way back to the list, and no arrows of its own.
+  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("· review");
+  expect(document.querySelector(".mc-ws-set-steps")).toBeNull();
   expect(code()).toBe(await starter(mock, "two-sum"));
   expect(bar()).toMatch(/^Review\. Solved (\d+ days ago|yesterday)\.$/);
   await submit();
