@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use catalog_common::{Spec, TOPICS, World, spec, write, write_pack};
 use morecode_core::catalog::{
-    Catalog, Difficulty, PackDirs, RoadmapView, SearchQuery, Status, Tally,
+    Catalog, Difficulty, PackDirs, RoadmapView, SearchQuery, SetView, Status, Tally, Within,
 };
 use morecode_judge::pack;
 use proptest::prelude::*;
@@ -179,6 +179,80 @@ fn a_topic_counts_every_loaded_problem_whose_main_topic_it_is() {
     // `tree-one` has it, but not as its main topic.
     let stack = &map.topics[1];
     assert_eq!((stack.total, stack.done), (0, false));
+}
+
+#[test]
+fn within_a_set_a_topic_counts_only_its_problems_and_the_rest_are_unplaced() {
+    let world = World::new();
+    let starter = write_pack(
+        &world.bundled(),
+        "starter",
+        &[
+            of("a", Difficulty::Easy, &["Math"]),
+            of("b", Difficulty::Medium, &["Math"]),
+            of("c", Difficulty::Easy, &["Trees", "Math"]),
+            of("d", Difficulty::Hard, &["Elsewhere"]),
+            of("e", Difficulty::Easy, &[]),
+        ],
+    );
+    roadmap(
+        &starter,
+        "map",
+        &[("Math", &[]), ("Trees", &["Math"]), ("Stack", &["Trees"])],
+    );
+    world.record("a", Status::Solved, false, Some(1));
+    world.record("b", Status::Solved, false, Some(1));
+    let catalog = world.load();
+    let within = |slugs: &[&str]| Within {
+        id: "mine".into(),
+        title: "Mine".into(),
+        slugs: slugs.iter().map(|&s| s.to_owned()).collect(),
+    };
+    fn count(map: &RoadmapView) -> Vec<(&str, usize, usize)> {
+        map.topics
+            .iter()
+            .map(|t| (t.name.as_str(), t.solved, t.total))
+            .collect()
+    }
+
+    let all = catalog
+        .roadmap_within(&world.store, "map", None)
+        .unwrap()
+        .unwrap();
+    assert_eq!(all, view(&world, &catalog, "map"));
+    assert_eq!(all.set, None);
+    assert_eq!(
+        count(&all),
+        [("Math", 2, 2), ("Trees", 0, 1), ("Stack", 0, 0)]
+    );
+
+    let set = within(&["b", "c", "d", "e", "gone"]);
+    let map = catalog
+        .roadmap_within(&world.store, "map", Some(&set))
+        .unwrap()
+        .unwrap();
+    // The layout is the roadmap's; the counts are the set's; a problem no pack has is no problem.
+    assert_eq!(
+        count(&map),
+        [("Math", 1, 1), ("Trees", 0, 1), ("Stack", 0, 0)]
+    );
+    assert_eq!(map.topics[0].problems[0].slug, "b");
+    assert_eq!(map.edges, all.edges);
+    assert_eq!(
+        map.set,
+        Some(SetView {
+            id: "mine".into(),
+            title: "Mine".into(),
+            unplaced: 2
+        })
+    );
+
+    let none = catalog
+        .roadmap_within(&world.store, "map", Some(&within(&[])))
+        .unwrap()
+        .unwrap();
+    assert!(none.topics.iter().all(|t| t.total == 0 && !t.done));
+    assert_eq!(none.set.unwrap().unplaced, 0);
 }
 
 #[test]

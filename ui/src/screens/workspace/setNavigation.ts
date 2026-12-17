@@ -151,11 +151,12 @@ function fromRoadmap(
   const topic = roadmap.topics.find((one) => one.name === origin.topic);
   if (!topic) return null;
   const at = topic.problems.findIndex((problem) => problem.slug === slug);
-  const back = roadmapAddress(origin.roadmap, topic.name);
+  const back = roadmapAddress(origin.roadmap, topic.name, origin.set);
   const shared = {
     origin: true,
     title: topic.name,
-    kind: "roadmap",
+    // Counted within a set, the row says which: "Sliding Window · Blind 75 roadmap".
+    kind: roadmap.set ? `${roadmap.set.title} roadmap` : "roadmap",
     backTitle: `Back to the roadmap, at ${topic.name}`,
     back,
   };
@@ -216,7 +217,10 @@ export function useProblemSetNav(
       if (setParam === null) {
         if (from?.from === "roadmap") {
           await blindSettled(api);
-          const params = { path: { id: from.roadmap } };
+          const params = {
+            path: { id: from.roadmap },
+            query: from.set ? { set: from.set } : {},
+          };
           return { roadmap: unwrap(await api.client.GET("/api/roadmaps/{id}", { params })) };
         }
         if (from?.from === "wiki") {

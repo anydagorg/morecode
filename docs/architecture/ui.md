@@ -228,9 +228,11 @@ and the List filters in the page, so a keystroke needs no request. `problems/fil
   topic, and the panel has no such link.
 - **The first view** is the List: a new data directory has no place, and `#/practice` is the List with
   no filters. After that the tab returns to the place, the view included.
-- **The Roadmap view** shares the filter row but does not count within it yet (a later issue,
-  [#383](https://github.com/anydagorg/morecode/issues/383)); a search or a filter changed there is kept
-  for the List.
+- **The Roadmap view** shares the filter row and counts within it: the chosen set goes to the route
+  (`GET /api/roadmaps/{id}?set=`, empty is All problems), so the graph's counts and bars and the
+  panel are the set's ([Roadmap](#roadmap)). The search and the filters (difficulty, starred, status;
+  the topic is the selected node) are the List's and kept for it. A topic that the set has nothing of,
+  or that they leave empty, is dimmed.
 - **The Practice tab** in the top bar leads back to where you were. It is lit on `#/practice` and on
   any problem, whatever opened it (the List, the Roadmap, a wiki page, Progress, Home, a review):
 
@@ -432,6 +434,15 @@ announces a change of progress.
 - **Selection** is in the hash (`topic=<name>`, with the rest of the query kept), written with
   `replace`, so Back from a problem restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.
+- **Within a set.** The view asks with the set of the address (`set=`), so a node's bar and label and
+  the panel say "3 of 4" of that set's problems, and the panel lists only those, in the topic's own
+  order: "3 of 4 in Blind 75 · after Two Pointers" (under All problems, "3 of 6 solved", as before).
+  `screens/roadmap/dim.ts` dims a node, still a link and with its reason in its label, when the set has
+  no problem under it (only with a set: under All problems an empty topic is drawn as it always was),
+  or when the filters leave none of its problems; `Practice` tells the view which slugs they let
+  through. The panel's list is narrowed by the same filters (the counts stay the set's), and says so
+  when none is left. With no topic selected the panel adds, when `set.unplaced` is more than 0, "2
+  problems of Blind 75 are on no topic here."
 - **Panel** (`TopicPanel.tsx`): the topic's drawing and name, "n of m solved", "after
   <prerequisites>", its problems with status and difficulty (each opens a problem; Up and Down move
   between them), **Related reading** and **Show in the list**, which is the List | Roadmap switch with the topic
@@ -551,14 +562,20 @@ out (bars are shares of the numbers given).
   keeps the set or the origin.
 - **Origins** (`problems/origin.ts`, read in one place, `readOrigin`, and written by `problemPath`):
   a problem opened from somewhere other than a set says so in its address, as a plain query string:
-  `?from=roadmap&roadmap=<id>&topic=<name>` (the Roadmap's topic panel), `?from=wiki&page=<slug>`
+  `?from=roadmap&roadmap=<id>&topic=<name>` (the Roadmap's topic panel; counted within a set it adds
+  `&in=<set id>`, as `set` would be the older origin, and an address without `in` is All problems),
+  `?from=wiki&page=<slug>`
   (a wiki page's Problems), `?from=progress` (Recent submissions) and `?from=review` (the review
   card's Start). With a `set` in the address the set wins; an unknown `from`, or one without what it
   needs, is no origin. The same set row (`useProblemSetNav` takes the origin as well) then says
   where it came from, with a "←" before the name and the kind after it, and the "←" leads back there:
   - a **roadmap topic**: "← Sliding Window · roadmap", the position and the arrows (Alt+P, Alt+N)
     over the topic's problems in the order the panel shows, and after Accepted "Sliding Window · 2
-    of 5 solved" with the topic's next unsolved problem. Back is `#/practice?view=roadmap&roadmap=<id>&topic=<name>`. A
+    of 5 solved" with the topic's next unsolved problem. Opened from a topic counted within a set,
+    the row says "← Sliding Window · Blind 75 roadmap" and the position, the arrows and the progress
+    are of the topic's problems in the set (read with `?set=`), so Next stops at the last of them.
+    Back is `#/practice?view=roadmap&roadmap=<id>&topic=<name>`, with `set=<id>` first when there is
+    one. A
     problem the topic no longer lists keeps the way back and has no arrows; a roadmap or topic that
     does not exist gives no row;
   - the **wiki** ("← <page title> · wiki", back to the page), **Progress** ("← Progress") and a

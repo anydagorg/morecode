@@ -596,6 +596,9 @@ pub fn roadmap(roadmap: &Value) -> String {
         })
         .collect();
     let mut shown = format!("  {}", text(&roadmap["title"]));
+    if let Some(set) = roadmap["set"].as_object() {
+        let _ = write!(shown, ", within {}", set["title"].as_str().unwrap_or(""));
+    }
     let mut layer = None;
     for (topic, line) in items(&roadmap["topics"]).zip(table(&rows).lines()) {
         if layer != topic["layer"].as_u64() {
@@ -603,6 +606,16 @@ pub fn roadmap(roadmap: &Value) -> String {
             let _ = write!(shown, "\n\n  layer {}", topic["layer"]);
         }
         let _ = write!(shown, "\n{line}");
+    }
+    match roadmap["set"]["unplaced"].as_u64() {
+        Some(0) | None => {}
+        Some(1) => shown.push_str("\n\n  1 problem of the set is on no topic of this roadmap"),
+        Some(many) => {
+            let _ = write!(
+                shown,
+                "\n\n  {many} problems of the set are on no topic of this roadmap"
+            );
+        }
     }
     shown
 }
@@ -1625,6 +1638,22 @@ mod tests {
              ·  Two Pointers      1/4\n  \
              ·  Stack             0/0"
         );
+    }
+
+    #[test]
+    fn a_roadmap_within_a_set_says_which_and_how_many_have_no_topic() {
+        let found = json!({"title": "NeetCode Roadmap",
+            "set": {"id": "blind-75", "title": "Blind 75", "unplaced": 2},
+            "topics": [{"name": "Stack", "layer": 0, "solved": 0, "total": 0, "done": false}]});
+        assert_eq!(
+            roadmap(&found),
+            "  NeetCode Roadmap, within Blind 75\n\n  \
+             layer 0\n  \
+             ·  Stack  0/0\n\n  \
+             2 problems of the set are on no topic of this roadmap"
+        );
+        let one = json!({"title": "R", "set": {"title": "S", "unplaced": 1}, "topics": []});
+        assert!(roadmap(&one).ends_with("1 problem of the set is on no topic of this roadmap"));
     }
 
     /// The plan's `morecode run longest-substring sol.py`.

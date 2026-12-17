@@ -94,6 +94,34 @@ test("a problem opened from a roadmap topic says so, with its place among the to
   expect(count()).toBe("1 of 3");
 });
 
+test("opened from a topic within a set, the row names the set and the order is the set's", async () => {
+  const mock = stacked();
+  const set = mock.data.sets[0];
+  if (set) set.sections = [{ title: null, problems: ["two-sum", "merge-k-sorted-lists"] }];
+  const IN = `${FROM_STACK}&in=blind-75`;
+  const { at } = start("/practice?set=blind-75&view=roadmap&topic=Stack", mock);
+  await screen.findByRole("heading", { level: 2, name: "Stack" });
+  const panel = screen.getByRole("complementary", { name: "Topic" });
+  const shown = within(within(panel).getByRole("list", { name: "Problems" })).getAllByRole("link");
+  expect(shown).toHaveLength(2);
+  await click(shown[0] as Element);
+
+  await arrived(TWO);
+  expect(at()).toBe(`/practice/two-sum?${IN}`);
+  expect(rowText()).toContain("Stack");
+  expect(rowText()).toContain("· Blind 75 roadmap");
+  expect(count()).toBe("1 of 2");
+  expect(back().getAttribute("href")).toBe(
+    "/practice?set=blind-75&view=roadmap&roadmap=neetcode&topic=Stack",
+  );
+  // Next goes through the topic's problems of the set and stops at the last: Longest is not in it.
+  await click(arrow("Next"));
+  await arrived(MERGE);
+  expect(at()).toBe(`/practice/merge-k-sorted-lists?${IN}`);
+  expect(count()).toBe("2 of 2");
+  expect(arrow("Next").getAttribute("aria-disabled")).toBe("true");
+});
+
 test("the row's way back returns to the roadmap with the topic selected", async () => {
   const { at } = start(`/practice/longest-substring?${FROM_STACK}`, stacked());
   await arrived(LONGEST);

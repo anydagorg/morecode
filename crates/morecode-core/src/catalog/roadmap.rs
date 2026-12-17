@@ -1,5 +1,6 @@
 //! Roadmaps: the packs' topic graphs, laid out in layers, with the user's progress per topic.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use morecode_judge::pack::{ROADMAPS_DIR, Roadmap, RoadmapFile};
@@ -70,6 +71,26 @@ pub struct RoadmapView {
     pub topics: Vec<TopicView>,
     /// Each prerequisite with the topic that comes after it, as the file lists them.
     pub edges: Vec<(String, String)>,
+    /// The set the counts are within; `None` when they are of every problem.
+    pub set: Option<SetView>,
+}
+
+/// The problems a roadmap is counted within: a set's, by slug.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Within {
+    pub id: String,
+    pub title: String,
+    pub slugs: HashSet<String>,
+}
+
+/// The set a [`RoadmapView`] is counted within.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SetView {
+    pub id: String,
+    pub title: String,
+    /// How many of the set's problems have a main topic that this roadmap has no topic for. They
+    /// are on no topic, so on no count.
+    pub unplaced: usize,
 }
 
 /// How many problems there are of something, and how many of them are solved.
@@ -162,11 +183,37 @@ impl Catalog {
     /// The roadmap `id` with the user's progress on each of its topics; `None` when no pack has
     /// it.
     pub fn roadmap(&self, store: &Store, id: &str) -> Result<Option<RoadmapView>, StoreError> {
+        self.roadmap_within(store, id, None)
+    }
+
+    /// The same, counting only the problems of `within` when it is given: each topic keeps its
+    /// problems of the set, in its own order, and a topic the set has none of stays with none.
+    pub fn roadmap_within(
+        &self,
+        store: &Store,
+        id: &str,
+        within: Option<&Within>,
+    ) -> Result<Option<RoadmapView>, StoreError> {
         let Some(listed) = self.roadmaps.iter().find(|l| l.id == id) else {
             return Ok(None);
         };
-        let problems = store.search_problems(&SearchQuery::default(), None)?;
+        let mut problems = store.search_problems(&SearchQuery::default(), None)?;
+        if let Some(within) = within {
+            problems.retain(|p| within.slugs.contains(&p.slug));
+        }
         let roadmap = &listed.roadmap;
+        let set = within.map(|within| SetView {
+            id: within.id.clone(),
+            title: within.title.clone(),
+            unplaced: problems
+                .iter()
+                .filter(|p| {
+                    !p.topics
+                        .first()
+                        .is_some_and(|main| roadmap.topics.iter().any(|t| &t.name == main))
+                })
+                .count(),
+        });
         let layers = roadmap
             .layers()
             .expect("the loader leaves out a roadmap with a cycle");
@@ -203,6 +250,7 @@ impl Catalog {
             description: listed.roadmap.description.clone(),
             topics,
             edges,
+            set,
         }))
     }
 }

@@ -101,7 +101,14 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
   roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and `problems`
   (those whose main topic it is), and `edges` as `{from, to}` topic names, `from` the prerequisite.
-  An id no pack has is 404 `unknown_roadmap`.
+  An id no pack has is 404 `unknown_roadmap`. `?set=<set id>` (any id `GET /api/sets` lists, so a
+  pack's set or one of yours; left out or empty is every problem) counts the roadmap within that set:
+  each topic's `problems`, `total`, `solved`, `attempted` and `by_difficulty` are of the set's
+  problems only, in the topic's own order and not the set's. A topic the set has none of stays, with
+  `total: 0`, and the layers, positions and `edges` are the roadmap's. The answer then has
+  `set: {id, title, unplaced}`, `unplaced` being how many of the set's problems have a main topic
+  that the roadmap has no topic for, so they are on no count; without `set` it is `null` and the
+  answer is what it always was. An unknown set is 404 `unknown_set`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it, the main topic's first.

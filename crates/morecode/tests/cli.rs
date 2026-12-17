@@ -321,6 +321,53 @@ fn the_roadmap_is_listed_and_printed_layer_by_layer() {
 }
 
 #[test]
+fn the_roadmap_counts_within_a_set_when_asked() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_roadmap();
+    home.ok(&["set", "new", "Two of them"]);
+    for slug in ["two-sum", "3sum"] {
+        home.ok(&["set", "add", "my-1", slug]);
+    }
+    let all = home.json(&["roadmap", "neetcode"]);
+    assert_eq!(all["set"], Value::Null);
+
+    let within = home.json(&["roadmap", "neetcode", "--set", "my-1"]);
+    assert_eq!(
+        within["set"],
+        json!({"id": "my-1", "title": "Two of them", "unplaced": 0})
+    );
+    let total = |roadmap: &Value, name: &str| {
+        let topic = roadmap["topics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == name)
+            .unwrap();
+        topic["total"].as_u64().unwrap()
+    };
+    assert_eq!(total(&all, "Arrays & Hashing"), 3);
+    assert_eq!(total(&within, "Arrays & Hashing"), 1);
+    assert_eq!(total(&within, "Two Pointers"), 1);
+    assert_eq!(total(&within, "Stack"), 0);
+
+    let shown = home.ok(&["roadmap", "neetcode", "--set", "my-1"]);
+    contains(&shown, &["NeetCode Roadmap, within Two of them"]);
+    let arrays = shown
+        .lines()
+        .find(|l| l.contains("Arrays & Hashing"))
+        .unwrap();
+    assert!(arrays.ends_with("0/1"), "{arrays:?}");
+    contains(
+        &home.refused(&["roadmap", "neetcode", "--set", "nope"]),
+        &["nope"],
+    );
+    // A set is a way to read one roadmap, not the list of them.
+    home.refused(&["roadmap", "--set", "my-1"]);
+}
+
+#[test]
 fn a_problem_of_two_topics_keeps_their_order_and_counts_under_the_first() {
     if !has_runtime() {
         return;

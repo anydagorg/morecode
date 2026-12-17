@@ -31,7 +31,7 @@ use hash::Depth;
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status, WikiSummary};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
 pub use morecode_judge::pack::SetSection;
-pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, Tally, TopicView};
+pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, SetView, Tally, TopicView, Within};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 pub use sets::PackSet;
 

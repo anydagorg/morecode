@@ -5,7 +5,12 @@ import { problemPath } from "./ProblemTable";
 
 const text = fc.string({ minLength: 1, maxLength: 24 });
 const origins = fc.oneof(
-  fc.record({ from: fc.constant("roadmap" as const), roadmap: text, topic: text }),
+  fc.record({
+    from: fc.constant("roadmap" as const),
+    roadmap: text,
+    topic: text,
+    set: fc.option(text, { nil: undefined }),
+  }),
   fc.record({ from: fc.constant("wiki" as const), page: text }),
   fc.constant<Origin>({ from: "progress" }),
   fc.constant<Origin>({ from: "review" }),
@@ -27,6 +32,15 @@ test("a problem's address carries its origin, and a set's stays as it was", () =
   expect(
     problemPath("a b", { from: "roadmap", roadmap: "neetcode", topic: "Sliding Window" }),
   ).toBe("/practice/a%20b?from=roadmap&roadmap=neetcode&topic=Sliding+Window");
+  // A roadmap counted within a set says which in `in`: `set` would be the older origin.
+  expect(
+    problemPath("two-sum", {
+      from: "roadmap",
+      roadmap: "neetcode",
+      topic: "Stack",
+      set: "blind-75",
+    }),
+  ).toBe("/practice/two-sum?from=roadmap&roadmap=neetcode&topic=Stack&in=blind-75");
   expect(problemPath("two-sum", { from: "wiki", page: "two-pointers" })).toBe(
     "/practice/two-sum?from=wiki&page=two-pointers",
   );
@@ -46,4 +60,12 @@ test("a query without a known origin, or without what it needs, has none", () =>
   ]) {
     expect(readOrigin(new URLSearchParams(query))).toBeNull();
   }
+});
+
+test("an older roadmap address, with no set, is all problems", () => {
+  expect(readOrigin(new URLSearchParams("from=roadmap&roadmap=neetcode&topic=Stack"))).toEqual({
+    from: "roadmap",
+    roadmap: "neetcode",
+    topic: "Stack",
+  });
 });
