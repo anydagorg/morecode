@@ -9,6 +9,7 @@ import { Graph } from "../roadmap/Graph";
 import { GraphView } from "../roadmap/GraphView";
 import { TopicPanel } from "../roadmap/TopicPanel";
 import "../roadmap/roadmap.css";
+import type { OpenProblem } from "./OpenProblem";
 
 /**
  * The Roadmap view of Practice: the graph of the roadmap `id` (none is the first) with the topic
@@ -19,9 +20,12 @@ import "../roadmap/roadmap.css";
 export function RoadmapView({
   id,
   topic: selected,
+  open,
 }: {
   id: string | undefined;
   topic: string | undefined;
+  /** Practice's open problem, for the panel to mark and offer. */
+  open?: OpenProblem | undefined;
 }) {
   const api = useApi();
 
@@ -77,6 +81,7 @@ export function RoadmapView({
         topic={topic}
         pages={wiki.status === "ready" ? wiki.data : []}
         topicsHidden={blind}
+        open={open}
       />
     </div>
   );

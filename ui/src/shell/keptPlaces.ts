@@ -138,13 +138,15 @@ function readOpened(found: unknown, was: string): OpenedProblem | undefined {
     text(open.pathname) &&
     new RegExp(`^/${was}/[^/]+/?$`).test(open.pathname) &&
     text(open.search) &&
-    (open.title === undefined || text(open.title))
+    (open.title === undefined || text(open.title)) &&
+    (open.up === undefined || typeof open.up === "boolean")
   ) {
     return {
       slug: open.slug,
       pathname: open.pathname.replace(`/${was}/`, "/practice/"),
       search: open.search,
       ...(open.title !== undefined && { title: open.title }),
+      ...(open.up === true && { up: true as const }),
     };
   }
   return undefined;

@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { practiceAddress, withView } from "../practice/address";
+import { OpenMark, type OpenProblem, OpenProblemCard } from "../practice/OpenProblem";
 import { DIFFICULTIES, STATUSES } from "../problems/filters";
 import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { wikiPath } from "../wiki/links";
@@ -33,12 +34,15 @@ export function TopicPanel({
   topic,
   pages,
   topicsHidden,
+  open,
 }: {
   roadmap: Roadmap;
   topic: Topic | undefined;
   /** Every wiki page; the topic's are the ones that name it. */
   pages: readonly Schemas["WikiPageSummary"][];
   topicsHidden: boolean;
+  /** Practice's open problem: marked Open in the list, and offered with no topic selected. */
+  open?: OpenProblem | undefined;
 }) {
   const [params] = useSearchParams();
   if (!topic) {
@@ -47,6 +51,7 @@ export function TopicPanel({
         <h2>{roadmap.title}</h2>
         <p>{roadmap.description}</p>
         <p>Select a topic to see its problems.</p>
+        {open && <OpenProblemCard open={open} />}
       </aside>
     );
   }
@@ -84,7 +89,10 @@ export function TopicPanel({
                     <Status aria-hidden="true" />
                     <span className="mc-sr-only">{STATUSES[problem.status]}</span>
                   </span>
-                  <span className="mc-topic-title">{problem.title}</span>
+                  <span className="mc-topic-title">
+                    {problem.title}
+                    {problem.slug === open?.problem.slug && <OpenMark />}
+                  </span>
                   <span className={`mc-difficulty-${problem.difficulty}`}>
                     {DIFFICULTIES[problem.difficulty]}
                   </span>

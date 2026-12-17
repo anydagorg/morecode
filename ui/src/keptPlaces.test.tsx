@@ -104,6 +104,24 @@ test("with the setting on, the app opens on Home, and Practice leads to the prob
   expect(node("Sliding Window").getAttribute("aria-current")).toBe("true");
 });
 
+test("a problem the reader went up from is kept as the open one, and Practice leads to the place after a restart", async () => {
+  await openFromTheRoadmap();
+  await press("Practice");
+  await onRoadmap();
+  cleanup();
+  expect(JSON.parse(kept() ?? "null").opened.up).toBe(true);
+  const after = start("/");
+  await onHome();
+  expect(lastOpened(after.api)?.up).toBe(true);
+  await press("Practice");
+  await onRoadmap();
+  expect(after.at()).toBe("/practice?view=roadmap&topic=Sliding+Window");
+  // Still the open problem: the roadmap marks it.
+  expect(
+    within(screen.getByRole("complementary", { name: "Topic" })).getAllByText("Open"),
+  ).toHaveLength(1);
+});
+
 test("a reload of the browser at #/home restores the place behind Home", async () => {
   const before = await openFromTheRoadmap();
   const opened = before.at();
@@ -436,6 +454,7 @@ test("what the app writes, it reads back as it was", () => {
             pathname: `/practice/${slug}`,
             search: "?set=x&from=wiki",
             title: "A title",
+            up: true as const,
           })),
           { nil: undefined },
         ),

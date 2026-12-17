@@ -1,9 +1,11 @@
 /*
  * Practice's open problem, for as long as the page lives: with its whole address (its set or its
  * origin included), whatever it was opened from. The Practice tab leads back to it from any other
- * screen, and to the place (`practice/place.ts`) when there is none. Read, write and clear are
- * `lastOpened`, `rememberOpened` and `forgetOpened`; an opened problem is plain data, so that
- * `shell/keptPlaces.ts` can keep it in storage (#364). See docs/architecture/ui.md#practice.
+ * screen, and to the place (`practice/place.ts`) when there is none or when the reader went up from
+ * it (`up`); it is also what the List and the topic panel mark Open, and what Continue opens. Read,
+ * write and clear are `lastOpened`, `rememberOpened` and `forgetOpened`; an opened problem is plain
+ * data, so that `shell/keptPlaces.ts` can keep it in storage (#364). See
+ * docs/architecture/ui.md#practice.
  */
 import type { Api } from "../../api/client";
 import { placeChanged } from "../placeChange";
@@ -15,6 +17,12 @@ export interface OpenedProblem {
   readonly search: string;
   /** Once the problem has loaded. */
   readonly title?: string;
+  /**
+   * The reader pressed the Practice tab on it and went up a level: it stays the open problem
+   * (marked Open, offered by Continue), but the tab leads to the place, not back to it. Opening a
+   * problem again, this one included, clears it.
+   */
+  readonly up?: true;
 }
 
 const last = new WeakMap<Api, OpenedProblem>();
@@ -24,6 +32,18 @@ export const lastOpened = (api: Api) => last.get(api);
 export const rememberOpened = (api: Api, problem: OpenedProblem): void => {
   last.set(api, problem);
   placeChanged();
+};
+
+/** Pressed Practice on the open problem: the tab leads to the place from now on (#384). */
+export function leaveOpen(api: Api): void {
+  const open = last.get(api);
+  if (open && !open.up) rememberOpened(api, { ...open, up: true });
+}
+
+/** The open problem the Practice tab leads back to from another screen: none once gone up. */
+export const resumed = (api: Api): OpenedProblem | undefined => {
+  const open = last.get(api);
+  return open && !open.up ? open : undefined;
 };
 
 export const forgetOpened = (api: Api): void => {

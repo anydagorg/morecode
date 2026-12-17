@@ -13,6 +13,7 @@ import { createMockApi } from "./api/mock";
 import { routes } from "./routes";
 import { forgetPractice, practicePlace, rememberPractice } from "./screens/practice/place";
 import { forgetOpened, lastOpened, rememberOpened } from "./screens/problems/lastOpened";
+import { createList } from "./screens/problems/sets";
 
 function start(path: string) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
@@ -43,28 +44,142 @@ const scroll = (element: Element, top: number, left: number) =>
     fireEvent.scroll(element);
   });
 
-test("Roadmap, a topic, a problem, Practice, Practice again, then Wiki and Practice: the problem comes back", async () => {
-  const { at } = start(ROADMAP);
+const tab = () => nav().getByRole("link", { name: "Practice" });
+const tooltip = () => tab().getAttribute("title");
+const card = () => screen.queryByRole("region", { name: "Open problem" });
+const mark = () => within(panel()).queryAllByText("Open");
+
+test("Roadmap, a topic, a problem: Practice goes up a level at a time, and the problem stays in reach", async () => {
+  const { at } = start("/practice?set=blind-75&view=roadmap");
   await onRoadmap();
   await click(node("Sliding Window"));
   await click(problemLinks()[0] as Element);
   await onProblem();
   const opened = at();
   expect(opened).toMatch(/^\/practice\/[^/?]+/);
-  // Practice is lit on the problem, whatever it was opened from.
-  expect(nav().getByRole("link", { name: "Practice" }).getAttribute("aria-current")).toBe("page");
+  // Practice is lit on the problem, whatever it was opened from, and says where it goes.
+  expect(tab().getAttribute("aria-current")).toBe("page");
+  expect(tooltip()).toBe("Up to Sliding Window");
 
-  // From the problem, the place as it was left: the roadmap, at its topic.
+  // The place it was opened from, at its topic, with the problem marked Open.
   await press("Practice");
   await onRoadmap();
-  expect(at()).toBe(`${ROADMAP}&topic=Sliding+Window`);
-  // On the roadmap, the topic is cleared.
+  expect(at()).toBe("/practice?set=blind-75&view=roadmap&topic=Sliding+Window");
+  expect(mark()).toHaveLength(1);
+  expect(card()).toBeNull();
+  await waitFor(() => expect(tooltip()).toBe("Up to Blind 75"));
+
+  // The topic goes: the whole set, and the panel offers Continue on the open problem.
   await press("Practice");
-  expect(at()).toBe(ROADMAP);
+  expect(at()).toBe("/practice?set=blind-75&view=roadmap");
+  expect(tooltip()).toBeNull();
+  await waitFor(() => expect(card()).not.toBeNull());
+  expect(within(card() as HTMLElement).getByText("Medium")).toBeTruthy();
+
+  // The bare set: nothing to go up from.
+  await press("Practice");
+  expect(at()).toBe("/practice?set=blind-75&view=roadmap");
+
+  // Continue opens the problem with its origin.
+  await click(within(card() as HTMLElement).getByRole("link", { name: /^Continue/ }));
+  await onProblem();
+  expect(at()).toBe(opened);
+});
+
+test("from the problem, Wiki then Practice leads back to the problem; after going up it leads to the place", async () => {
+  const { at } = start(`${ROADMAP}`);
+  await onRoadmap();
+  await click(node("Sliding Window"));
+  await click(problemLinks()[0] as Element);
+  await onProblem();
+  const opened = at();
   await press("Wiki");
   await press("Practice");
   await onProblem();
   expect(at()).toBe(opened);
+
+  // Gone up to the topic, the place is the topic: the problem is reached through its Open mark.
+  await press("Practice");
+  await onRoadmap();
+  expect(at()).toBe(`${ROADMAP}&topic=Sliding+Window`);
+  await press("Wiki");
+  await press("Practice");
+  await onRoadmap();
+  expect(at()).toBe(`${ROADMAP}&topic=Sliding+Window`);
+  expect(mark()).toHaveLength(1);
+});
+
+test("the Open problem card says the time left on the problem's clock", async () => {
+  const { at } = start("/practice?set=blind-75&view=roadmap");
+  await onRoadmap();
+  await click(node("Sliding Window"));
+  await click(problemLinks()[0] as Element);
+  await onProblem();
+  await click(screen.getByRole("button", { name: "Start the timer" }));
+  await press("Practice");
+  await onRoadmap();
+  await press("Practice");
+  expect(at()).toBe("/practice?set=blind-75&view=roadmap");
+  const open = await waitFor(() => card() as HTMLElement);
+  // The roadmap holds the clock, as it held it for the roadmap tab.
+  expect(open.textContent).toMatch(/\d\d:\d\d paused/);
+});
+
+test("the List marks the open problem on its row, and opening another moves the mark", async () => {
+  start("/practice?set=blind-75");
+  await onList();
+  await click(
+    await screen.findByRole("link", { name: "Longest Substring Without Repeating Characters" }),
+  );
+  await onProblem();
+  await press("Practice");
+  await onList();
+  const rows = () => screen.getAllByRole("row").filter((row) => within(row).queryByText("Open"));
+  expect(rows()).toHaveLength(1);
+  expect(within(rows()[0] as HTMLElement).getByRole("link").textContent).toBe(
+    "Longest Substring Without Repeating Characters",
+  );
+  await click(await screen.findByRole("link", { name: "Two Sum" }));
+  await onProblem();
+  await press("Practice");
+  await onList();
+  expect(rows()).toHaveLength(1);
+  expect(within(rows()[0] as HTMLElement).getByRole("link", { name: "Two Sum" })).toBeTruthy();
+});
+
+test("a problem opened from a wiki page goes up to Practice's place at its topic, marked Open", async () => {
+  const { at, router, api } = start("/practice?set=blind-75&view=roadmap");
+  await onRoadmap();
+  await act(() => router.navigate("/practice/longest-substring?from=wiki&page=sliding-window"));
+  await onProblem();
+  await waitFor(() => expect(tooltip()).toBe("Up to Sliding Window"));
+  await press("Practice");
+  await onRoadmap();
+  // The set holds it, so the set stays.
+  expect(at()).toBe("/practice?set=blind-75&view=roadmap&topic=Sliding+Window");
+  expect(mark()).toHaveLength(1);
+
+  // A set that does not hold it: its topic among all problems.
+  const mine = await createList(api, "Mine");
+  await act(() => router.navigate(`/practice?set=${mine.id}&view=roadmap`));
+  await onRoadmap();
+  await act(() => router.navigate("/practice/merge-k-sorted-lists?from=wiki&page=sliding-window"));
+  await onProblem();
+  await waitFor(() => expect(tooltip()).toBe("Up to Linked List"));
+  await press("Practice");
+  await onRoadmap();
+  expect(at()).toBe("/practice?view=roadmap&topic=Linked+List");
+});
+
+test("on the List with a search, Practice clears it, and on the bare set it does nothing", async () => {
+  const { at } = start("/practice?set=blind-75&text=long");
+  await onList();
+  await waitFor(() => expect(tooltip()).toBe("Up to Blind 75"));
+  await press("Practice");
+  expect(at()).toBe("/practice?set=blind-75");
+  expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("");
+  await press("Practice");
+  expect(at()).toBe("/practice?set=blind-75");
 });
 
 test("Roadmap, a topic, a problem, Practice: the topic is selected and the graph scrolled as it was", async () => {
@@ -117,7 +232,6 @@ test("Practice, pressed on the list with filters, clears them; with none, it sta
     await screen.findByRole("link", { name: "Longest Substring Without Repeating Characters" }),
   );
   await onProblem();
-  const opened = at();
   await press("Practice");
   expect(at()).toBe("/practice?difficulty=medium");
   await onList();
@@ -126,9 +240,12 @@ test("Practice, pressed on the list with filters, clears them; with none, it sta
   await onList();
   await press("Practice");
   expect(at()).toBe("/practice");
+  // Gone up from the problem, the tab leads to the place; the problem is marked Open there.
   await press("Wiki");
   await press("Practice");
-  expect(at()).toBe(opened);
+  await onList();
+  expect(at()).toBe("/practice");
+  expect(screen.getAllByText("Open")).toHaveLength(1);
 });
 
 test("one place for both views: the switch keeps the topic, and the tab returns to the view it was left in", async () => {
@@ -193,6 +310,8 @@ interface Model {
   topic: string | undefined;
   /** The open problem's address, once one is. */
   open: string | undefined;
+  /** Another screen's Practice leads to the open problem; not once the reader went up from it. */
+  resume: boolean;
 }
 type Step =
   | "press Practice"
@@ -212,8 +331,10 @@ function expected(model: Model, step: Step, address: string, topic: string): Mod
       // anywhere else, the open problem, else the place.
       if (model.where === "list" || model.where === "roadmap")
         return { ...model, topic: undefined };
-      if (model.where === "problem") return { ...model, where: model.view };
-      return model.open ? { ...model, where: "problem" } : { ...model, where: model.view };
+      if (model.where === "problem") return { ...model, where: model.view, resume: false };
+      return model.open && model.resume
+        ? { ...model, where: "problem" }
+        : { ...model, where: model.view };
     case "press Wiki":
       return { ...model, where: "wiki" };
     case "switch the view": {
@@ -224,7 +345,7 @@ function expected(model: Model, step: Step, address: string, topic: string): Mod
       return { ...model, topic };
     case "open a problem from the roadmap":
     case "open a problem from the list":
-      return { ...model, where: "problem", open: address };
+      return { ...model, where: "problem", open: address, resume: true };
   }
 }
 
@@ -257,7 +378,13 @@ test("state machine: tab presses, the switch and problem opens leave the app whe
       fc.array(fc.tuple(fc.nat(), fc.constantFrom(...TOPICS)), { minLength: 1, maxLength: 8 }),
       async (choices) => {
         const { at } = start(ROADMAP);
-        let model: Model = { where: "roadmap", view: "roadmap", topic: undefined, open: undefined };
+        let model: Model = {
+          where: "roadmap",
+          view: "roadmap",
+          topic: undefined,
+          open: undefined,
+          resume: false,
+        };
         await settled("roadmap");
         const log: string[] = [];
         try {

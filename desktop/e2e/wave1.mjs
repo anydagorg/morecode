@@ -314,12 +314,13 @@ async function openProblem(title) {
   const hash = () => page.evaluate(() => location.hash);
   /*
    * The tab leads a step at a time, also after a restart (#364): from Home or another screen to
-   * where you were, perhaps the problem you had open; from a problem to the place as it was left;
-   * on a list with filters, to the list without them; and with none it stays. Each press waits for
-   * the address to change, so that the next one is not pressed on the screen being left.
+   * where you were, perhaps the problem you had open; from a problem one level up, to the place
+   * as it was left; on a list, to the whole set (the topic goes first, then the search and the
+   * filters); and with none it stays (#384). Each press waits for the address to change, so that
+   * the next one is not pressed on the screen being left.
    */
   for (let press = 0; (await hash()) !== "#/practice"; press += 1) {
-    assert(press < 3, `the Practice tab did not lead to the list: ${await hash()}`);
+    assert(press < 5, `the Practice tab did not lead to the list: ${await hash()}`);
     const before = await hash();
     await tab.click();
     await until("the tab to lead on", async () => (await hash()) !== before);
