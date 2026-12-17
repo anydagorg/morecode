@@ -11,6 +11,7 @@ import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { listKey, readRoadmap, readView } from "./practice/address";
+import type { OpenProblem } from "./practice/OpenProblem";
 import { listScroll, rememberPractice } from "./practice/place";
 import { RoadmapView } from "./practice/RoadmapView";
 import { ViewSwitch } from "./practice/ViewSwitch";
@@ -28,6 +29,7 @@ import {
   toggleDifficulty,
 } from "./problems/filters";
 import { ListsPopover } from "./problems/ListsPopover";
+import { lastOpened } from "./problems/lastOpened";
 import {
   type ComingBack,
   ProblemTable,
@@ -174,6 +176,15 @@ function PracticeScreen({
       ...(listing && { list: { key, scrollTop: at.current } }),
     });
   }, [api, query, key, listing]);
+  // The problem last opened, marked Open and offered by Continue: the screen is shown anew each
+  // time one is left for it, so it needs no subscription.
+  const openProblem = useMemo((): OpenProblem | undefined => {
+    const opened = lastOpened(api);
+    const problem = opened && loaded.find((one) => one.slug === opened.slug);
+    return opened && problem
+      ? { problem, to: { pathname: opened.pathname, search: opened.search } }
+      : undefined;
+  }, [api, loaded]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [removeError, setRemoveError] = useState<string>();
@@ -437,6 +448,7 @@ function PracticeScreen({
           topic={params.get("topic") || undefined}
           set={filters.set}
           passing={passing}
+          open={openProblem}
         />
       ) : filters.set && !set ? (
         picked.failure ? (
@@ -471,6 +483,7 @@ function PracticeScreen({
             marked={jump || undefined}
             onMove={onMove}
             comingBack={reviewing ? comingBack : undefined}
+            openSlug={openProblem?.problem.slug}
           />
           {shown.length === 0 ? (
             <div className="mc-no-match">

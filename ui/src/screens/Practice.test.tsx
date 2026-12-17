@@ -112,6 +112,10 @@ test("opens with the URL's filters, and follows it when it changes", async () =>
   expect(searchBox().value).toBe("long");
   expect(chip("Medium").getAttribute("aria-pressed")).toBe("true");
 
+  // One level up at a time: the topic first, then the search and the filters.
+  await click(screen.getByRole("link", { name: "Practice" }));
+  expect(router.state.location.search).toBe("?text=long&difficulty=medium");
+  expect(searchBox().value).toBe("long");
   await click(screen.getByRole("link", { name: "Practice" }));
   expect(titles()).toHaveLength(3);
   expect(searchBox().value).toBe("");

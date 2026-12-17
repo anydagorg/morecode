@@ -75,8 +75,8 @@ test.each(["/progress", "/wiki", "/home"])(
     expect((document.querySelector(".mc-main") as Element).scrollTop).toBe(40);
     expect(view().state.selection.main.head).toBe(10);
     expect(screen.getByText("Line 1, column 11")).toBeTruthy();
-    // On the problem itself the tab goes to the list, and says nothing.
-    expect(practiceTab().getAttribute("title")).toBeNull();
+    // On the problem itself the tab goes up, to its topic, and says so.
+    expect(practiceTab().getAttribute("title")).toBe("Up to Sliding Window");
   },
 );
 
@@ -215,14 +215,24 @@ test("from a problem, Practice leads to the list as it was left, and from the li
   await toPractice();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
-  // The problem is still the one opened, so that is where Practice leads from elsewhere.
+  // Gone up from the problem, the place is where Practice leads from elsewhere, not the problem.
+  await go("/progress");
+  expect(practiceTab().getAttribute("title")).toBeNull();
+  await toPractice();
+  expect(at(router)).toBe(list);
+  await screen.findByRole("table");
+  // The problem is still the open one, though: the list marks it.
+  expect(screen.getByText("Open")).toBeTruthy();
+  // Opened again, it is where the tab leads back to from elsewhere.
+  await click(screen.getByRole("link", { name: LONGEST }));
+  await onProblem();
+  const opened = at(router);
+  expect(opened).toContain(PROBLEM);
   await go("/progress");
   expect(practiceTab().getAttribute("title")).toBe(`Back to ${LONGEST}`);
   await toPractice();
   await onProblem();
-  // Its address as it was opened from the list.
-  const opened = at(router);
-  expect(opened).toContain(PROBLEM);
+  expect(at(router)).toBe(opened);
   // And from the problem to the list as it was left; the list with filters is cleared first.
   await toPractice();
   expect(at(router)).toBe(list);
@@ -230,13 +240,9 @@ test("from a problem, Practice leads to the list as it was left, and from the li
   await toPractice();
   expect(at(router)).toBe("/practice");
   await screen.findByRole("table");
-  // With none to clear, the tab stays on the list; from elsewhere it leads back to the problem.
+  // With none to clear, the tab stays on the list.
   await toPractice();
   expect(at(router)).toBe("/practice");
-  await go("/progress");
-  await toPractice();
-  await onProblem();
-  expect(at(router)).toBe(opened);
   // Another problem replaces it.
   await go("/practice/two-sum");
   await onProblem("Two Sum");

@@ -3,17 +3,7 @@ import { Suspense, useCallback, useEffect, useReducer, useRef, useState } from "
 import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import {
-  PRACTICE,
-  PROBLEM_PATH,
-  practiceAddress,
-  practiceParams,
-  readRoadmap,
-  readView,
-} from "../screens/practice/address";
-import { practicePlace } from "../screens/practice/place";
-import { NO_FILTERS } from "../screens/problems/filters";
-import { lastOpened, visitedProblems } from "../screens/problems/lastOpened";
+import { PROBLEM_PATH } from "../screens/practice/address";
 import { readOrigin } from "../screens/problems/origin";
 import { wikiPath } from "../screens/wiki/links";
 import { sizesOf } from "../theme/sizes";
@@ -22,6 +12,7 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { useHistoryNavigation } from "./historyNavigation";
 import { keepPlaces, restorePlaces, setRememberPlace, startedPlaces } from "./keptPlaces";
 import { Mark } from "./Mark";
+import { usePracticeTab } from "./practiceTab";
 import { QuickSettings } from "./QuickSettings";
 import { SandboxNoticeProvider } from "./SandboxNotice";
 import { SettingsProvider, useRememberPlace, useSettings } from "./SettingsDialog";
@@ -50,35 +41,6 @@ function useSavedTheme() {
       .catch(() => {});
     return () => controller.abort();
   }, [api, adopt, adoptSizes]);
-}
-
-/**
- * Where the Practice tab leads. From the screen itself it goes to the same view with no set,
- * filters or topic (the roadmap stays the one it is), and from a problem to the place as it was
- * left, whichever view that is. From any other screen it leads to where you last were under it:
- * the open problem, kept until another is opened, or the place. Going up one level is #384.
- */
-function usePracticeTab() {
-  const api = useApi();
-  const { pathname, search } = useLocation();
-  // Told of every move, for the next screen's tab.
-  useEffect(() => visitedProblems(api, pathname, search), [api, pathname, search]);
-  const params = new URLSearchParams(search);
-  // Lit on any problem, whatever it was opened from.
-  const onProblem = PROBLEM_PATH.test(pathname);
-  if (pathname === PRACTICE) {
-    const to = practiceAddress(practiceParams(NO_FILTERS, readView(params), readRoadmap(params)));
-    return { to, active: true };
-  }
-  const open = onProblem ? undefined : lastOpened(api);
-  if (open) {
-    return {
-      to: { pathname: open.pathname, search: open.search },
-      title: `Back to ${open.title ?? open.slug}`,
-      active: false,
-    };
-  }
-  return { to: practiceAddress(practicePlace(api).search), active: onProblem };
 }
 
 /**
@@ -142,6 +104,7 @@ function TopBar() {
           to={practice.to}
           title={practice.title}
           aria-current={practice.active ? "page" : undefined}
+          onClick={practice.onPress}
         >
           <List aria-hidden="true" />
           Practice

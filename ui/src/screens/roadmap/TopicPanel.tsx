@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { practiceAddress, withView } from "../practice/address";
+import { OpenMark, type OpenProblem, OpenProblemCard } from "../practice/OpenProblem";
 import { DIFFICULTIES, STATUSES } from "../problems/filters";
 import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { wikiPath } from "../wiki/links";
@@ -34,6 +35,7 @@ export function TopicPanel({
   pages,
   topicsHidden,
   passing = null,
+  open,
 }: {
   roadmap: Roadmap;
   topic: Topic | undefined;
@@ -42,6 +44,8 @@ export function TopicPanel({
   topicsHidden: boolean;
   /** The slugs the filters let through; the list shows only those. Null: all of them. */
   passing?: ReadonlySet<string> | null;
+  /** Practice's open problem: marked Open in the list, and offered with no topic selected. */
+  open?: OpenProblem | undefined;
 }) {
   const [params] = useSearchParams();
   if (!topic) {
@@ -56,6 +60,7 @@ export function TopicPanel({
             {roadmap.set.title} {roadmap.set.unplaced === 1 ? "is" : "are"} on no topic here.
           </p>
         )}
+        {open && <OpenProblemCard open={open} />}
       </aside>
     );
   }
@@ -104,7 +109,10 @@ export function TopicPanel({
                     <Status aria-hidden="true" />
                     <span className="mc-sr-only">{STATUSES[problem.status]}</span>
                   </span>
-                  <span className="mc-topic-title">{problem.title}</span>
+                  <span className="mc-topic-title">
+                    {problem.title}
+                    {problem.slug === open?.problem.slug && <OpenMark />}
+                  </span>
                   <span className={`mc-difficulty-${problem.difficulty}`}>
                     {DIFFICULTIES[problem.difficulty]}
                   </span>

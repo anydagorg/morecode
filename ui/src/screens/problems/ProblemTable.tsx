@@ -24,6 +24,7 @@ import { Link, useNavigate } from "react-router";
 import type { Schemas } from "../../api/client";
 import { useTheme } from "../../theme/ThemeProvider";
 import { TopicIcon } from "../../topics/TopicIcon";
+import { OpenMark } from "../practice/OpenProblem";
 import { DIFFICULTIES, STATUSES, type Status } from "./filters";
 import { type Origin, originQuery } from "./origin";
 
@@ -90,6 +91,8 @@ interface RowProps {
   readonly onDrag: (event: "start" | "over" | "end", slug: string) => void;
   /** When it comes back, shown in the place of its best runtime. */
   readonly comingBack: { readonly label: string; readonly soon: boolean } | undefined;
+  /** Practice's open problem: its row has the Open mark. */
+  readonly open: boolean;
 }
 
 const Row = memo(function Row({
@@ -106,6 +109,7 @@ const Row = memo(function Row({
   drop,
   onDrag,
   comingBack,
+  open,
 }: RowProps) {
   const { slug, title } = problem;
   const move = (to: string | undefined) => {
@@ -199,6 +203,7 @@ const Row = memo(function Row({
         <Link className="mc-title" to={problemPath(slug, setId)} draggable={onMove === undefined}>
           {problem.title}
         </Link>
+        {open && <OpenMark />}
       </td>
       <td className={`mc-difficulty-${problem.difficulty}`}>{DIFFICULTIES[problem.difficulty]}</td>
       <td className="mc-topics" title={topics} aria-label={topics}>
@@ -284,6 +289,7 @@ export function ProblemTable({
   marked,
   onMove,
   comingBack,
+  openSlug,
   ref,
 }: {
   problems: readonly Problem[];
@@ -305,6 +311,8 @@ export function ProblemTable({
   onMove?: ((slug: string, to: string) => void) | undefined;
   /** Given under "To review": when each problem comes back, in the place of the runtime. */
   comingBack?: ComingBack | undefined;
+  /** Practice's open problem, which has the Open mark. */
+  openSlug?: string | undefined;
   ref: Ref<TableHandle>;
 }) {
   const navigate = useNavigate();
@@ -493,6 +501,7 @@ export function ProblemTable({
                 }
                 onDrag={onDrag}
                 comingBack={comingBack?.get(problem.slug)}
+                open={problem.slug === openSlug}
               />
             );
           })}

@@ -233,18 +233,55 @@ and the List filters in the page, so a keystroke needs no request. `problems/fil
   panel are the set's ([Roadmap](#roadmap)). The search and the filters (difficulty, starred, status;
   the topic is the selected node) are the List's and kept for it. A topic that the set has nothing of,
   or that they leave empty, is dimmed.
-- **The Practice tab** in the top bar leads back to where you were. It is lit on `#/practice` and on
-  any problem, whatever opened it (the List, the Roadmap, a wiki page, Progress, Home, a review):
+- **The Practice tab** in the top bar is lit on `#/practice` and on any problem, whatever opened it
+  (the List, the Roadmap, a wiki page, Progress, Home, a review). Pressed on Practice it goes **one
+  level up**, as a phone's tab bar does, and never forgets the problem on the way
+  (`shell/practiceTab.ts`, with the rule in `practice/up.ts` as plain functions):
 
   | You are on | It leads to |
   |---|---|
-  | another screen (Wiki, Progress, Home) | where you last were under Practice: the open problem, or, with none, the place |
-  | a problem | the place, as it was left: the view, its set, filters, topic, and the scroll |
-  | the List or the Roadmap | the same view with no set, filters or topic (the roadmap stays the one it is); with none, it stays |
+  | a problem | the place it was opened from (the view, the set and the topic), with the problem marked **Open**. A problem opened from elsewhere (a wiki page, Progress, Home, a review) goes to Practice's place, at the problem's topic when the set holds it, else at its topic in All problems |
+  | the List or the Roadmap, with a topic selected | the whole set, with no topic |
+  | the List or the Roadmap, with no topic but a search or filters | the search and filters cleared; the set, the view and the roadmap stay |
+  | the bare set | nothing: it stays |
+  | another screen (Wiki, Progress, Home) | where you last were under Practice, exactly: the open problem, or, once you have gone up from it, the place |
 
-  Going up one level is [#384](https://github.com/anydagorg/morecode/issues/384). The **Wiki tab**
+  A problem opened from the List (`?set=…`) or from a roadmap topic (`?from=roadmap&…`) goes up to
+  the place as it was left when that is its own (the same set, or the same roadmap at that topic),
+  so the set, the filters and the scroll are as they were; one opened from elsewhere is read from the
+  server (its topic, and whether the place's set holds it). While that is read the tab leads to
+  the place, and a problem whose topics are [hidden](#hidden-topics) goes to the place. **`topic` in
+  an address** is a jump to a section in a set that has one, and the Topic filter in any other.
+
+  **The tab's tooltip names where it goes**: "Up to Sliding Window" from a problem (the topic
+  of where it goes, or the set's name when that has no topic), "Up to Blind 75" with a topic or
+  filters on the screen (the set's name, "All problems" for none), and none at the bare set.
+  From another screen it says "Back to <title>" when it leads to the problem. There is no chip in
+  the top bar, and nothing here is a route, a CLI command or an MCP tool.
+
+  **Back is unchanged**: Alt+Left, the mouse button and the set row's ← go to the screen before,
+  whatever tab it was on. The **Wiki tab**
   leads from a problem that a wiki page opened (`?from=wiki&page=<slug>`) back to that page, and
   from any other screen to the wiki; the problem's set row leads there too.
+- **The complaint, step by step** (acceptance of [#384](https://github.com/anydagorg/morecode/issues/384),
+  each row a test in `tabs.test.tsx`): Blind 75's roadmap, a topic, a problem, and the way back.
+
+  | You do | You get |
+  |---|---|
+  | Roadmap view, Blind 75, Sliding Window; open Minimum Window Substring | the problem, with its code, and the tab says "Up to Sliding Window" |
+  | press Practice | the roadmap at Sliding Window, with that problem marked **Open** in the panel |
+  | press Practice again | Blind 75's roadmap with no topic; the panel's **Open problem** card offers **Continue** on it |
+  | press **Continue** | the problem, with its origin and the code as it was left, the time on its clock still held |
+  | press Wiki, then Practice | the problem, as it was (the place after going up: the roadmap, not the problem) |
+  | open a problem from a wiki page, press Practice | Practice at the problem's topic, with it marked Open |
+  | on the List with a search, press Practice | the search cleared; pressed again on the bare set, nothing changes |
+
+- **The Open mark** is on the open problem's row in the List, beside its title (`OpenMark`), and on
+  its line in the topic panel, in Roadmap and List alike. Opening another problem moves it. At the
+  set with no topic selected the Roadmap's panel shows the **Open problem** card
+  (`practice/OpenProblem.tsx`): its title, topic (none while hidden), difficulty, the time on its
+  clock (the solve timer's, held paused while another screen is open, so "12:31 paused"; nothing when
+  it has not run), and **Continue**, a link to its whole address.
 - **One place** (`practice/place.ts`), for as long as the page lives: the address's query, the List's
   scroll (with the key of the list it belongs to, so a new set or filter starts at the top) and the
   graph's `scrollTop` and `scrollLeft` (with the roadmap's id). `practicePlace`, `rememberPractice`,
@@ -254,7 +291,10 @@ and the List filters in the page, so a keystroke needs no request. `problems/fil
 - **The open problem** (`problems/lastOpened.ts`) keeps the open problem's whole address (a `set`
   or an origin included) and its title, for as long as the page lives; the tab's tooltip says "Back
   to <title>" wherever it leads to the problem. Going to the List or the Roadmap does not forget it:
-  it is replaced by the next problem opened, and forgotten only when it cannot be loaded. With [Open
+  it is replaced by the next problem opened, and forgotten only when it cannot be loaded. It is what
+  the Open mark and Continue use. Pressing the tab on it sets `up` (`leaveOpen`): it stays the open
+  problem, but from another screen the tab then leads to the place (`resumed`) until a problem is
+  opened again. With [Open
   where you left off](#where-you-left-off) off, a new start leads to the List. One that cannot be
   loaded shows its error and is forgotten: the tab then leads to the place. [A problem](#a-problem)
   comes back as it was left. `lastOpened`, `rememberOpened` and `forgetOpened` read, write and clear
@@ -336,7 +376,8 @@ and the CLI and MCP have nothing to keep. All of it is in `shell/keptPlaces.ts`.
 
 - **What is kept.** One JSON object: `v` (the version, 2), `opened` (the open problem as
   `lastOpened` holds it: its address with the whole query, so a `?set=` or an origin such as
-  `?from=roadmap&roadmap=…&topic=…` comes back with it, and its title) and `practice` (the
+  `?from=roadmap&roadmap=…&topic=…` comes back with it, its title, and `up` once the reader went up
+  from it) and `practice` (the
   [place](#practice): `search`, the address's query, so the view, set, filters, topic and roadmap;
   `list`, the List's scroll with the key of its list; and `graph`, the roadmap's id and graph scroll).
   An older `tab` is ignored: which tab was last no longer decides where the app opens. Each
@@ -362,7 +403,8 @@ and the CLI and MCP have nothing to keep. All of it is in `shell/keptPlaces.ts`.
 - **The start** is `#/`, which is `StartPlace`. It always goes to `#/home`. With nothing kept it goes at
   once. Otherwise it reads the setting (off: nothing is restored), checks the places against the packs
   and fills the tab's memory (`restorePlaces`), and then goes: the Practice tab leads to the open
-  problem, or the place with its view, set, filters, topic and scroll. The check is
+  problem, or, when the reader had gone up from it (`up`, kept with it), the place with its view,
+  set, filters, topic and scroll. The check is
   `GET /api/sets`, `GET /api/roadmaps` and, for the open problem, `GET /api/problems/<slug>`. A
   browser that is reloaded at `#/home` has no `#/` to go through: the shell restores the same way
   behind Home and the tabs are asked again when it is done.
@@ -430,7 +472,8 @@ announces a change of progress.
 - **Where it is left** is Practice's [one place](#practice), not one of its own: the roadmap, the
   selected topic and the filters are in the address, and the graph's `scrollTop` and `scrollLeft` in
   `practice/place.ts`, written as the graph scrolls (`GraphView`). The Practice tab leads back to it
-  from another screen, and pressed on the Roadmap it clears the topic.
+  from another screen, and pressed on the Roadmap it goes [one level up](#practice) (the topic
+  first).
 - **Selection** is in the hash (`topic=<name>`, with the rest of the query kept), written with
   `replace`, so Back from a problem restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
   position, and Enter selects.
