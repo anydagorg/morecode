@@ -88,7 +88,7 @@ fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px
    each with its Lucide icon.
 4. "Learning path" in the label style, then eight topics: the two done ones before the current
    topic, the current one and those after it (M3). Each is a status dot and "4. Hash maps". The
-   current topic is weight 600, Heading, on Chrome hover. Then "See all 19 topics" (13px, Muted),
+   current topic is weight 600, Heading, on Chrome hover. Then "See all 20 topics" (13px, Muted),
    to `/learn`.
 5. At the bottom, **Settings**.
 
@@ -113,7 +113,7 @@ From the top:
   ago"), and a small **Review** button. Empty: "Nothing to review today. Solve a new problem and it
   comes back tomorrow." with a **Find a problem** button to `/problems`.
 - **Pick up where you left off**: a Callout row with a 36px white `{ }` tile, the current topic
-  (600), "Topic 4 of 19 · lesson read · 2 of 5 problems solved", a 4px Action bar of that topic's
+  (600), "Topic 4 of 20 · lesson read · 2 of 5 problems solved", a 4px Action bar of that topic's
   share solved, and **Open lesson** and **Solve <next unsolved problem>** (primary).
 - Two columns: **Progress by topic**, with "All topics" (to `/learn`): two columns of rows, the
   name, a 4px Progress bar and "8/15"; six topics, the ones started, most recent first. **This
@@ -159,8 +159,8 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 ## Learn (`/learn`; M9, M10)
 
-- Title **Learning path**, "19 topics, in order. For each one, read the lesson, then solve its
-  problems.", and a 240px Action bar with "3 of 19 topics done".
+- Title **Learning path**, "20 topics, in order. For each one, read the lesson, then solve its
+  problems.", and a 240px Action bar with "3 of 20 topics done".
 - The seven groups, each a label-style heading and a list: Foundations, Core patterns, Data
   structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. A row (40px, to the
   lesson): the numbered 22px status dot, the name (500; 600 for the current topic, whose row has
@@ -172,7 +172,7 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 At most 760px wide.
 - Breadcrumb "Learning path / Hash maps" (13px, Muted; the first part a link).
 - A 44px `{ }` tile (Chrome fill and line, radius 8), the title (32px, 700), and a facts table (rows
-  30px, labels 140px Muted): **Topic** "4 of 19 · Core patterns", **Read time**, **Builds on** (links
+  30px, labels 140px Muted): **Topic** "4 of 20 · Core patterns", **Read time**, **Builds on** (links
   to the topics it comes after), **Problems** "2 of 5 solved" (the count in Easy text).
 - **Parts** (M8): when the topic has pattern pages, a row of tabs: Overview (the topic page), then
   each pattern page in its `order`. The current part is the current tab; each part has its own
