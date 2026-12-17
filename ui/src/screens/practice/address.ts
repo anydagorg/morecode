@@ -73,17 +73,22 @@ export function listKey(search: string): string {
   return params.toString();
 }
 
-/** The roadmap view's address for a roadmap and a topic: where a problem's way back goes. */
-export function roadmapAddress(roadmap: string | undefined, topic?: string) {
-  const params = new URLSearchParams({ view: "roadmap" });
+/**
+ * The roadmap view's address for a roadmap, a topic and the set it was counted within (none is All
+ * problems): where a problem's way back goes.
+ */
+export function roadmapAddress(roadmap: string | undefined, topic?: string, set?: string) {
+  const params = new URLSearchParams();
+  if (set) params.set("set", set);
+  params.set("view", "roadmap");
   if (roadmap) params.set("roadmap", roadmap);
   if (topic) params.set("topic", topic);
   return practiceAddress(params);
 }
 
 /** The same, as the one string a link takes. */
-export function roadmapPath(roadmap: string | undefined, topic?: string): string {
-  const { pathname, search } = roadmapAddress(roadmap, topic);
+export function roadmapPath(roadmap: string | undefined, topic?: string, set?: string): string {
+  const { pathname, search } = roadmapAddress(roadmap, topic, set);
   return `${pathname}${search}`;
 }
 

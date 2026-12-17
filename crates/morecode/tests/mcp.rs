@@ -347,6 +347,22 @@ fn an_agent_reads_the_roadmap() {
     assert_eq!(roadmap["topics"][0]["total"], 3);
     let refused = mcp.refused("get_roadmap", json!({"id": "nowhere"}));
     assert_eq!(refused["code"], "unknown_roadmap");
+
+    // Within a set: the same counts as the route, and a set that is not there is refused.
+    mcp.ok("create_set", json!({"title": "Two"}));
+    for slug in ["two-sum", "3sum"] {
+        mcp.ok("add_to_set", json!({"id": "my-1", "slug": slug}));
+    }
+    let within = mcp.ok("get_roadmap", json!({"id": "neetcode", "set": "my-1"}));
+    assert_eq!(
+        within["set"],
+        json!({"id": "my-1", "title": "Two", "unplaced": 0})
+    );
+    assert_eq!(within["topics"][0]["name"], "Arrays & Hashing");
+    assert_eq!(within["topics"][0]["total"], 1);
+    assert_eq!(roadmap["set"], Value::Null);
+    let refused = mcp.refused("get_roadmap", json!({"id": "neetcode", "set": "nope"}));
+    assert_eq!(refused["code"], "unknown_set");
     mcp.close();
 }
 

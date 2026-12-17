@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "../App";
@@ -25,7 +25,7 @@ async function open(path = ROADMAP, mock = createMockApi()) {
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nodes = () => Array.from(document.querySelectorAll<SVGAElement>(".mc-node"));
 const node = (name: string) =>
-  screen.getByRole("link", { name: new RegExp(`^${name}, \\d+ of \\d+ solved$`) });
+  screen.getByRole("link", { name: new RegExp(`^${name}, \\d+ of \\d+ solved(, none .*)?$`) });
 const panel = () => screen.getByRole("complementary", { name: "Topic" });
 const heading = () => within(panel()).getByRole("heading", { level: 2 }).textContent;
 const problemLinks = () =>
@@ -227,4 +227,76 @@ test("shows a refusal, and tries again", async () => {
   mock.on("GET /api/roadmaps/{id}", () => refuse(500, "broken", "still no"));
   await click(screen.getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("still no"));
+});
+
+/** Every problem is under Stack, and Blind 75 holds two of them and one that no topic has. */
+function within_blind_75() {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) problem.topics = ["Stack"];
+  const [two, longest, merge] = mock.data.problems;
+  if (!two || !longest || !merge) throw new Error("The mock has three problems");
+  merge.topics = ["Not on the roadmap"];
+  const set = mock.data.sets[0];
+  if (!set) throw new Error("The mock has Blind 75");
+  set.sections = [{ title: null, problems: [two.slug, longest.slug, merge.slug] }];
+  return mock;
+}
+
+test("within a set, the graph and the panel count and list only the set's problems", async () => {
+  const { location } = await open(`${ROADMAP}&set=blind-75&topic=Stack`, within_blind_75());
+  expect(node("Stack").getAttribute("aria-label")).toBe("Stack, 1 of 2 solved");
+  expect(panel().textContent).toContain("1 of 2 in Blind 75 · after Arrays & Hashing");
+  const links = problemLinks();
+  expect(links).toHaveLength(2);
+  // The problem knows the set it was counted within.
+  expect(links[0]?.getAttribute("href")).toBe(
+    "/practice/two-sum?from=roadmap&roadmap=neetcode&topic=Stack&in=blind-75",
+  );
+  expect(location()).toBe(`${ROADMAP}&set=blind-75&topic=Stack`);
+});
+
+test("a topic the set has nothing of is dimmed, and one the filters leave empty too", async () => {
+  await open(`${ROADMAP}&set=blind-75&topic=Stack`, within_blind_75());
+  expect(node("Stack").classList).not.toContain("mc-node-dim");
+  expect(node("Tries").classList).toContain("mc-node-dim");
+  expect(node("Tries").getAttribute("aria-label")).toBe("Tries, 0 of 0 solved, none in Blind 75");
+  // Still a link: it can be selected, and says why it is empty.
+  await click(node("Tries"));
+  expect(panel().textContent).toContain("Blind 75 has no problem with this as its main topic.");
+
+  // Under All problems a topic no pack has anything for is drawn as it always was.
+  cleanup();
+  await open(`${ROADMAP}&topic=Stack`, within_blind_75());
+  expect(node("Tries").classList).not.toContain("mc-node-dim");
+  expect(node("Stack").classList).not.toContain("mc-node-dim");
+});
+
+test("the filters dim the topics they leave empty and narrow the panel's list", async () => {
+  await open(`${ROADMAP}&set=blind-75&topic=Stack&text=longest`, within_blind_75());
+  expect(node("Stack").classList).not.toContain("mc-node-dim");
+  // The counts stay the set's; the list is what the filters let through.
+  expect(panel().textContent).toContain("1 of 2 in Blind 75");
+  expect(problemLinks()).toHaveLength(1);
+
+  cleanup();
+  await open(`${ROADMAP}&set=blind-75&topic=Stack&text=nothing-is-called-this`, within_blind_75());
+  expect(node("Stack").classList).toContain("mc-node-dim");
+  expect(node("Stack").getAttribute("aria-label")).toBe(
+    "Stack, 1 of 2 solved, none match the filters",
+  );
+  expect(panel().textContent).toContain("No problem here matches the filters.");
+});
+
+test("with no topic selected the panel says how many of the set are on no topic", async () => {
+  await open(`${ROADMAP}&set=blind-75`, within_blind_75());
+  expect(panel().textContent).toContain("1 problem of Blind 75 is on no topic here.");
+
+  cleanup();
+  await open(ROADMAP, within_blind_75());
+  expect(panel().textContent).not.toContain("on no topic");
+});
+
+test("a set that does not exist is an error with a way to try again", async () => {
+  start(`${ROADMAP}&set=nope`);
+  expect(await screen.findByText("Could not load the roadmap")).toBeTruthy();
 });

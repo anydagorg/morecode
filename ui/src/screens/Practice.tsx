@@ -244,6 +244,15 @@ function PracticeScreen({
         : undefined,
     [set, entries, move, blind, reviewing],
   );
+  // What the filters but the topic let through, for the Roadmap to dim a topic they leave empty;
+  // null while the picked set is still being read.
+  const passing = useMemo(
+    () =>
+      view === "roadmap" && !(filters.set && !set)
+        ? new Set(search(shown, { ...filters, topic: "" }, dated).map((problem) => problem.slug))
+        : null,
+    [view, shown, filters, dated, set],
+  );
   const topics = useMemo(() => {
     const names = new Set(loaded.flatMap((problem) => problem.topics));
     // A topic from the URL that no problem has still shows as what is selected.
@@ -423,7 +432,12 @@ function PracticeScreen({
           ),
       )}
       {view === "roadmap" ? (
-        <RoadmapView id={roadmapId} topic={params.get("topic") || undefined} />
+        <RoadmapView
+          id={roadmapId}
+          topic={params.get("topic") || undefined}
+          set={filters.set}
+          passing={passing}
+        />
       ) : filters.set && !set ? (
         picked.failure ? (
           <div className="mc-no-match">

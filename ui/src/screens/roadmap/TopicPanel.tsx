@@ -33,12 +33,15 @@ export function TopicPanel({
   topic,
   pages,
   topicsHidden,
+  passing = null,
 }: {
   roadmap: Roadmap;
   topic: Topic | undefined;
   /** Every wiki page; the topic's are the ones that name it. */
   pages: readonly Schemas["WikiPageSummary"][];
   topicsHidden: boolean;
+  /** The slugs the filters let through; the list shows only those. Null: all of them. */
+  passing?: ReadonlySet<string> | null;
 }) {
   const [params] = useSearchParams();
   if (!topic) {
@@ -47,9 +50,18 @@ export function TopicPanel({
         <h2>{roadmap.title}</h2>
         <p>{roadmap.description}</p>
         <p>Select a topic to see its problems.</p>
+        {roadmap.set && roadmap.set.unplaced > 0 && (
+          <p>
+            {roadmap.set.unplaced} {roadmap.set.unplaced === 1 ? "problem" : "problems"} of{" "}
+            {roadmap.set.title} {roadmap.set.unplaced === 1 ? "is" : "are"} on no topic here.
+          </p>
+        )}
       </aside>
     );
   }
+  const shown = passing
+    ? topic.problems.filter((problem) => passing.has(problem.slug))
+    : topic.problems;
   const after = roadmap.edges.filter((edge) => edge.to === topic.name).map((edge) => edge.from);
   // In the wiki's order, those that belong to the topic before those that explain it too.
   const reading = pages
@@ -62,14 +74,21 @@ export function TopicPanel({
         {topic.name}
       </h2>
       <p>
-        {topic.solved} of {topic.total} solved
+        {topic.solved} of {topic.total}
+        {roadmap.set ? ` in ${roadmap.set.title}` : " solved"}
         {after.length > 0 && ` · after ${after.join(", ")}`}
       </p>
       {topic.problems.length === 0 ? (
-        <p>No problem has this as its main topic yet.</p>
+        <p>
+          {roadmap.set
+            ? `${roadmap.set.title} has no problem with this as its main topic.`
+            : "No problem has this as its main topic yet."}
+        </p>
+      ) : shown.length === 0 ? (
+        <p>No problem here matches the filters.</p>
       ) : (
         <ul aria-label="Problems" onKeyDown={moveFocus}>
-          {topic.problems.map((problem) => {
+          {shown.map((problem) => {
             const Status = STATUS_ICONS[problem.status];
             return (
               <li key={problem.slug}>
@@ -78,6 +97,7 @@ export function TopicPanel({
                     from: "roadmap",
                     roadmap: roadmap.id,
                     topic: topic.name,
+                    ...(roadmap.set && { set: roadmap.set.id }),
                   })}
                 >
                   <span className={`mc-status-${problem.status}`} title={STATUSES[problem.status]}>

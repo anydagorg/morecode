@@ -564,8 +564,15 @@ const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
   description: "The topics of the NeetCode roadmap, each after the ones it builds on.",
 };
 
-/** The roadmap laid out with the progress on `problems`, as the server does it. */
-function roadmap(problems: readonly MockProblem[]): Schemas["Roadmap"] {
+/**
+ * The roadmap laid out with the progress on `problems`, as the server does it: within `within`, a
+ * set's slugs, when it is asked for.
+ */
+function roadmap(
+  all: readonly MockProblem[],
+  within?: { id: string; title: string; slugs: ReadonlySet<string> },
+): Schemas["Roadmap"] {
+  const problems = within ? all.filter(({ slug }) => within.slugs.has(slug)) : all;
   const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
   /** The longest path to a topic from one with no prerequisites. */
   const layerOf = (name: string): number =>
@@ -604,6 +611,14 @@ function roadmap(problems: readonly MockProblem[]): Schemas["Roadmap"] {
     ...ROADMAP,
     topics: topics.sort((a, b) => a.layer - b.layer || a.position - b.position),
     edges: NEETCODE.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
+    set: within
+      ? {
+          id: within.id,
+          title: within.title,
+          unplaced: problems.filter(({ topics }) => !NEETCODE.some(([name]) => name === topics[0]))
+            .length,
+        }
+      : null,
   };
 }
 
@@ -1402,10 +1417,17 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
     [
       "GET /api/roadmaps/{id}",
-      (_request, { id = "" }) =>
-        id === ROADMAP.id
-          ? json(roadmap(data.problems))
-          : refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``),
+      (request, { id = "" }) => {
+        if (id !== ROADMAP.id) {
+          return refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``);
+        }
+        const asked = new URL(request.url).searchParams.get("set");
+        if (!asked) return json(roadmap(data.problems));
+        const set = data.sets.find((one) => one.id === asked);
+        if (!set) return refuse(404, "unknown_set", `there is no set \`${asked}\``);
+        const slugs = new Set(set.sections.flatMap((section) => section.problems));
+        return json(roadmap(data.problems, { id: set.id, title: set.title, slugs }));
+      },
     ],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],

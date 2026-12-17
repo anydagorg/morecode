@@ -59,7 +59,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
 | `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
-| `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
+| `roadmap [id] [--set <set id>]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
 | `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
@@ -82,7 +82,9 @@ their answers into text. `--help` on any command lists its arguments.
   place, numbered by step; `--json` has its data.
 - `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
   `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
-  `show` prints; `problems --topic` finds it under any.
+  `show` prints; `problems --topic` finds it under any. `roadmap <id> --set <set id>` counts within
+  that set (the route's `?set=`): the title says "within <set>", a topic the set has none of reads
+  `0/0`, and a last line says how many of the set's problems are on no topic of the roadmap.
 - `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
   left it says so and exits 1.
 - `backup` writes `morecode-backup-YYYY-MM-DD.db` in the working directory, the name the server
@@ -269,7 +271,7 @@ another.
 | `get_stats` | | `GET /api/stats` |
 | `get_today` | | `GET /api/today` |
 | `get_activity` | [`weeks`] | `GET /api/activity` |
-| `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
+| `list_roadmaps`, `get_roadmap` | `id` to get [`set`] | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
 | `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
