@@ -1,0 +1,236 @@
+# The MVP redesign: the screens
+
+The design that 0.5.0 builds, screen by screen, with the decisions M1 to M17 of
+[`../plan.md`](../plan.md). It is written out from the high-fidelity boards of a friend's design
+("MoreCode MVP low-fi wireframes"). That design is private, so everything an issue needs is here.
+To see every screen as designed and as built, open [`mvp-mock.html`](mvp-mock.html) in a browser:
+the tabs choose a screen, **As designed / As I propose** switches between the design and what we
+build (our changes have a dashed blue outline), and **Nothing due** shows the empty states. The
+mock's sample data (12 topics, Hash maps, Group Anagrams) is the design's. The app uses the pack's
+real topics and problems.
+
+Where this file and the mock disagree, this file wins. Colours below are the design's light values.
+In `ui/src` they are theme values (`--mc-*`); no colour literal goes outside the theme files.
+
+## The look (M1)
+
+| Role | Light | Where |
+|---|---|---|
+| Page | `#FFFFFF` | the main column |
+| Chrome | `#F3EEE7` | the sidebar, the workspace's top bar |
+| Chrome line | `#E6DFD3` | the sidebar's edge; the current sidebar item |
+| Chrome hover | `#EAE4DA` | a sidebar item under the pointer; the current topic in the path |
+| Rule | `#EDEAE4` | between rows and sections |
+| Button border | `#E3DED6` | buttons and inputs; hover fill `#F7F5F1` |
+| Ink | `#37352F` | body text |
+| Heading | `#2F2E2A` | titles, problem names |
+| Secondary | `#5F5E5B` | secondary text, sidebar items |
+| Muted | `#6B6A66` | labels, dates, counts |
+| Action | `#17694A`, hover `#125A3F`, text `#FFFFFF` | the one main button per screen, done dots, streak days |
+| Current step | `#8CCBA8` | the review step under way |
+| Future step | `#E6E2DB` | the steps still to come |
+| Progress | `#2563EB` | progress bars |
+| Topic pill | `#E8EFFD` on `#1D4ED8` | |
+| Easy | `#E3F3EA` on `#166534` | also Done, Accepted, mastered |
+| Medium | `#F7ECDC` on `#92400E` | |
+| In progress | `#FFF4E0` on `#92400E` | also Starred only when on |
+| Not started | `#F1EFEA` on `#5F5E5B` | also the timer pill, a segmented control's track |
+| Hard | `#FDE8E8` on `#B42318` | also Reset progress (border `#F3C9C5`) |
+| Streak and star | `#F59E0B` | the flame, a starred problem; an unstarred star is `#A8A29A` |
+| Callout | `#F7F4EF`, border `#EDE6DB` | Key idea, Stuck?, Pick up, How it works |
+| Code block | `#F7F5F1`, border `#EDEAE4` | keyword `#1D4ED8`, function `#166534`, string `#B42318`, comment `#6B6A66` italic, line numbers `#767069` |
+| Row hover | `#FAF8F5` | |
+
+These become the Paper theme's values (`themes/paper/theme.json`), with two new keys: `action` (the
+green, with its hover and text) and `callout` (fill and border). Paper dark gets values drawn to
+match: same roles, same contrast (4.5:1 for text, 3:1 for the action button's edge and the dots).
+
+**Type.** Inter 400 to 700. Body 14px. Labels 12px, weight 600, `letter-spacing: .02em`, Muted.
+Page titles 30px, 700, `letter-spacing: -0.015em`, Heading. Section titles 16px, 600. Lesson
+headings 20px, 600, and lesson body 15px with line height 1.7. Code stays in Fira Code (D10); the
+design's JetBrains Mono is not used. The text-size settings keep scaling all of it.
+
+**Components.**
+- Sidebar item: 30px high, padding 0 8px, radius 6, 14px, weight 500, Secondary. Hover Chrome
+  hover; current Chrome line, weight 600, Ink.
+- Button: 32px high (28px in a table row), padding 0 12px, radius 6, 1px Button border, white,
+  14px weight 500. The primary button is Action with white text; one per screen.
+- Tab (`.tb`): 32px high, padding 0 10px, radius 6, no border, Muted; hover `#F7F5F1`; current
+  `#F1EDE6`, Heading, weight 600.
+- Pill: padding 1px 7px, radius 4, 12.5px, weight 500.
+- Table: no box, a 1px Rule above and between rows, rows 36 to 40px, headers in the label style,
+  Row hover.
+- Callout: Callout fill and border, radius 8, padding 12px 14px.
+- Main column: padding 44px 48px, content at most 880px wide (760px for a lesson), centred.
+
+**Two indicators.**
+- *Review step:* four segments, each 12 by 4, radius 2, 2px apart. Steps done are Action, the
+  current one Current step, later ones Future step. Then the step's name in 13px Secondary: Day 1,
+  Day 3, Day 7 or Day 30. Its accessible name is "Day 3 review, step 2 of 4".
+- *Status dot:* 16px circle. Done: filled Action with a white tick (stroke 4). In progress: a 2px
+  Action ring. Not started: a 1.5px `#A8A29A` ring. On the learning path it is 22px with the
+  topic's number in it (11px, 700): white on Action when done, Ink otherwise. Its accessible name
+  is the state ("Done", "In progress", "Not started").
+
+**Copy rules.** One word for the action everywhere: **Review** (never Re-solve). Home's title is
+**Today**, with its numbers in one line under it, and its main button is **Start review**.
+
+## The sidebar (M2, M3, M11)
+
+Replaces the top bar on every screen but the workspace, which keeps its own bar (see Solve). Chrome
+fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px apart.
+
+1. The brand: a 22px Ink tile with white code chevrons, then "MoreCode" (14px, 700).
+2. **Search problems**, a button styled as an item, with `Ctrl K` in mono at its right. It opens the
+   jump box (M11).
+3. **Home** (`/today`), **Review** (`/review`) with the number due on an Action badge (12px, 600,
+   white, radius 4, padding 0 6px; no badge at 0), **Problems** (`/problems`), **Learn** (`/learn`),
+   each with its Lucide icon.
+4. "Learning path" in the label style, then eight topics: the two done ones before the current
+   topic, the current one and those after it (M3). Each is a status dot and "4. Hash maps". The
+   current topic is weight 600, Heading, on Chrome hover. Then "See all 19 topics" (13px, Muted),
+   to `/learn`.
+5. At the bottom, **Settings**.
+
+Under 900px of window width it folds to a 56px rail of icons with their names as tooltips; the
+path hides. The window never scrolls (the e2e resizes every screen).
+
+**The jump box (M11).** Ctrl K from anywhere, or Search problems: a dialog with one input, problem
+names matching what is typed (start of a word first), arrows to move, Enter to open, Escape to close.
+Names only; Problems keeps its own search.
+
+## Today (`/today`; M6, M7)
+
+From the top:
+- The date (13px, Muted: "Thursday 17 December"), the title **Today**, and **Start review** at the
+  right (primary, a play icon), which goes through the due problems in order. No button when nothing
+  is due.
+- One line (14px, Secondary), with a Rule under it: the flame and "**6-day streak**. Review 1
+  problem today to keep it." (or "Solve a problem today to keep it." when nothing is due, or "Start
+  a streak today." at 0), "**23** of 150 solved", "**13** in review", "**6** mastered" (in Easy text).
+- **Due for review** · 4 · about 25 min, with "View queue" (13px, Muted, to `/review`). A table:
+  Problem, Topic (pill), Difficulty (pill), Step (the indicator), Last solved ("Yesterday", "3 days
+  ago"), and a small **Review** button. Empty: "Nothing to review today. Solve a new problem and it
+  comes back tomorrow." with a **Find a problem** button to `/problems`.
+- **Pick up where you left off**: a Callout row with a 36px white `{ }` tile, the current topic
+  (600), "Topic 4 of 19 · lesson read · 2 of 5 problems solved", a 4px Action bar of that topic's
+  share solved, and **Open lesson** and **Solve <next unsolved problem>** (primary).
+- Two columns: **Progress by topic**, with "All topics" (to `/learn`): two columns of rows, the
+  name, a 4px Progress bar and "8/15"; six topics, the ones started, most recent first. **This
+  week**, with "Best: 11 days": seven 24px squares, radius 5, Monday to today, labelled with the
+  day's letter; a done day is Action, today is white with a 1.5px dashed Action border and "Today" in
+  600.
+
+The 16-week heat map and the area cards go.
+
+## Review (`/review`; M4)
+
+- Title **Review**, and **Start review · 4** (primary) at the right; none when nothing is due.
+- "Solve each problem again without looking at your old code. Pass and it moves to the next step.
+  Miss and it starts again from day 1. Your old code stays hidden until you submit." (14px,
+  Secondary, at most 640px).
+- **How it works**, a Callout row: "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered", each a
+  white pill with a Chrome line border, Mastered in Easy colours.
+- Tabs **Due today 4**, **Upcoming 9**, **Mastered 6** (the count in Muted). Due today: Problem,
+  Topic, Difficulty, Step, Last solved, **If you pass** ("Back in 3 days", "Back in 7 days", "Back in
+  30 days", "Mastered"), and a **Review** button. Upcoming: Problem, Topic, Difficulty, Step, Comes
+  back ("Tomorrow", "Saturday", "2 January"). Mastered: Problem, Topic, Difficulty, Mastered on.
+  The empty Due today is Today's empty state.
+- **Coming up** (at most 420px): Tomorrow, then the next days with reviews, each with "3 problems".
+
+The Progress tab goes; its review queue was the old place for this.
+
+## Problems (`/problems`; M5, M12, stars)
+
+- Title **Problems**, "150 problems · 23 solved" under it.
+- One row of filters, a Rule under it: a search input (icon inside, "Search by name", at most
+  320px), then small labelled selects (13px label in Muted, the select 30px): **Set** (All, Blind 75,
+  NeetCode 150), **Topic**, **Difficulty** (Any, Easy, Medium, Hard), **Status** (All, Solved, Not
+  solved), and a **Starred only** toggle button with an amber star (pressed: In progress fill).
+  The filters stay in the address, as now.
+- The table: a solved dot, Problem (a link to the workspace), Topic, Difficulty, and a 32px star
+  button that stars and unstars (amber when starred). In learning-path order, in one list that
+  scrolls inside its pane; no pages.
+- Empty with Starred only: "No starred problems yet. Star a problem to find it here later." Empty
+  otherwise: "No problems match these filters." with a **Clear filters** button.
+- Under the list, the count shown ("150 problems, in learning-path order", "12 starred").
+
+The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
+
+## Learn (`/learn`; M9, M10)
+
+- Title **Learning path**, "19 topics, in order. For each one, read the lesson, then solve its
+  problems.", and a 240px Action bar with "3 of 19 topics done".
+- The seven groups, each a label-style heading and a list: Foundations, Core patterns, Data
+  structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. A row (40px, to the
+  lesson): the numbered 22px status dot, the name (500; 600 for the current topic, whose row has
+  Row hover fill), "8 min read" (96px, Muted), a 60px Progress bar with "2 of 5 solved" (170px), and
+  a status chip 86px wide: Done (Easy colours), In progress (In progress colours) or Not started.
+
+## A lesson (`/learn/:topic`; M8)
+
+At most 760px wide.
+- Breadcrumb "Learning path / Hash maps" (13px, Muted; the first part a link).
+- A 44px `{ }` tile (Chrome fill and line, radius 8), the title (32px, 700), and a facts table (rows
+  30px, labels 140px Muted): **Topic** "4 of 19 · Core patterns", **Read time**, **Builds on** (links
+  to the topics it comes after), **Problems** "2 of 5 solved" (the count in Easy text).
+- **Parts** (M8): when the topic has pattern pages, a row of tabs: Overview (the topic page), then
+  each pattern page in its `order`. The current part is the current tab; each part has its own
+  address (`/learn/:topic/:part`).
+- The page's Markdown, with the wiki's visuals where they are now. A paragraph that starts
+  "**Key idea.**" is shown as a Callout with an amber lightbulb.
+- **Practice this topic**, with "2 of 5 solved": rows of a solved dot, the name and its Difficulty,
+  each to the workspace.
+- At the end: **← <previous topic>** at the left; at the right **Read** (marks the lesson read, and
+  shows a tick once read; #375's mark) and **Solve <next unsolved problem>** (primary).
+
+`/wiki/:slug` redirects to the lesson or part that shows that page. Big-O and Python for interviews
+are lessons in Foundations.
+
+## Solve (`/problems/:slug`)
+
+The workspace keeps everything it does today (ruff, find and replace, resizable panes, the diff,
+the timer). What changes:
+- The top bar: Chrome fill, 48px, a Chrome line under it. At the left "‹ Problems" (back to the
+  list with its filters), "/", the name (600), its Difficulty and Topic pills, and the star (amber
+  when starred). At the right the timer in a mono pill (Not started colours; after an accepted
+  Submit, Easy colours with a tick and the time it took), **Reset**, **Run** (an outlined play icon)
+  and **Submit** (primary).
+- The left pane's tabs: **Question**, **Hints**, **Lesson** (the topic's lesson), **Submissions**.
+- Under the statement, a Callout link: "Stuck? Reread **Hash maps: When to reach for it**", to the
+  lesson's part or heading that fits.
+- Under the editor, a status line (12.5px, Muted): "Python 3 · Line 7, column 41 · Spaces: 4" and
+  "Saved" at the right.
+- The bottom pane's tabs **Test cases** and **Result**. Test cases: Case 1, Case 2… as tabs, a dashed
+  **+ Add case**, the inputs, and "Run checks these 3 cases. Submit checks all 42."
+
+## After a submit (M13)
+
+The Result tab opens:
+- **Accepted** (17px, 700, Easy text) and "42 of 42 cases passed · solved in 18:04". Not accepted:
+  the verdict in Hard text and the failing case, as now.
+- The comparison with the reference (D7), as now: CPU time as a multiple of the reference's and the
+  memory beside it.
+- A row with a Chrome line border and a blue review icon: "Comes back for review **tomorrow**,
+  Friday 18 December. Then on day 3, 7 and 30." and a select: Tomorrow, In 3 days, Don't review.
+- "**Hash maps** 3 of 5 solved" and "**Streak** 7 days, up from 6".
+- **Next: <next unsolved problem of the topic>** (primary) and **Back to Today**.
+
+No Copy streak card.
+
+## Settings (`/settings`; M14, M15)
+
+A page, no longer a dialog. Sections, each a label-style heading over rows (52px, a Rule between):
+title and a 13px Muted line at the left, the control at the right.
+- **Appearance**: **Theme**, a segmented Light | Dark (a Not started track, the selected part white
+  with a small shadow); **Editor font size**, a select of 12, 13, 14 and 16 px.
+- **Your progress**: **Export progress** ("Save everything to a file: solutions, drafts, stars,
+  reviews and settings. Use it to move to another computer.", **Export…**); **Import progress**
+  ("Load a file you exported. This replaces your current progress.", **Import…**); **Reset all
+  progress** ("Clears every solution, streak and review. A backup is taken first.", a **Reset
+  progress** button in Hard text with its border, and a confirmation where the word RESET is typed).
+- **Updates** (D13): **Look for updates**, a switch, "Asks GitHub for a newer version. Off,
+  MoreCode never goes online." The channel goes under it when on.
+- **Advanced**, folded: the agents (MCP) set-up, this machine, hide topics until solved, open where
+  you left off, the other text sizes.
+- **About**: "MoreCode 0.5.0" and "Progress is saved on this computer only. Nothing is sent anywhere."
