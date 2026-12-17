@@ -1,9 +1,10 @@
 import { BookOpen, List } from "lucide-react";
 import type { KeyboardEvent } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
-import { DIFFICULTIES, filterParams, NO_FILTERS, STATUSES } from "../problems/filters";
+import { practiceAddress, withView } from "../practice/address";
+import { DIFFICULTIES, STATUSES } from "../problems/filters";
 import { problemPath, STATUS_ICONS } from "../problems/ProblemTable";
 import { wikiPath } from "../wiki/links";
 import { topicOf } from "../wiki/topics";
@@ -23,8 +24,9 @@ function moveFocus(event: KeyboardEvent<HTMLElement>) {
 
 /**
  * The problems whose main topic is the selected one, and its wiki pages; before one is selected, what
- * the roadmap is. "Show in Problems" may list more: its filter finds a problem under any of its
- * topics. It goes away while topics are hidden, as Problems has no such filter then.
+ * the roadmap is. "Show in the list" is the List | Roadmap switch with the topic kept: the List may
+ * show more than this panel, as a topic filter finds a problem under any of its topics. It goes
+ * away while topics are hidden, as the List has no topic then.
  */
 export function TopicPanel({
   roadmap,
@@ -38,6 +40,7 @@ export function TopicPanel({
   pages: readonly Schemas["WikiPageSummary"][];
   topicsHidden: boolean;
 }) {
+  const [params] = useSearchParams();
   if (!topic) {
     return (
       <aside className="mc-topic" aria-label="Topic">
@@ -48,7 +51,6 @@ export function TopicPanel({
     );
   }
   const after = roadmap.edges.filter((edge) => edge.to === topic.name).map((edge) => edge.from);
-  const search = filterParams({ ...NO_FILTERS, topic: topic.name });
   // In the wiki's order, those that belong to the topic before those that explain it too.
   const reading = pages
     .filter((page) => page.topics.includes(topic.name))
@@ -108,12 +110,9 @@ export function TopicPanel({
         </>
       )}
       {!topicsHidden && (
-        <Link
-          className="mc-button mc-topic-show"
-          to={{ pathname: "/problems", search: `?${search}` }}
-        >
+        <Link className="mc-button mc-topic-show" to={practiceAddress(withView(params, "list"))}>
           <List aria-hidden="true" />
-          Show in Problems
+          Show in the list
         </Link>
       )}
     </aside>

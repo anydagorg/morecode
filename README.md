@@ -72,8 +72,8 @@ solution in the editor, then:
 
 Stuck? Open a hint, one at a time, or the solution.
 
-**3. Follow the roadmap.** Once Two Sum says **Accepted**, open **Roadmap**: Arrays & Hashing is at
-the top, and each topic leads to the next.
+**3. Follow the roadmap.** Once Two Sum says **Accepted**, open **Practice** and switch to **Roadmap**:
+Arrays & Hashing is at the top, and each topic leads to the next.
 
 ## What it does
 
@@ -95,7 +95,7 @@ or read a lesson.
 
 The NeetCode 150 and a few more, each with its statement, hints, test cases and a written solution.
 Search by name, or filter by difficulty, topic, status and stars. Work through Blind 75 or
-NeetCode 150, or make lists of your own.
+NeetCode 150, or make lists of your own. The same problems are one switch away on the roadmap.
 
 <p align="center">
   <picture>
@@ -122,7 +122,7 @@ Your code runs in a sandbox with no network, within the memory its problem allow
 ### Know what to learn next
 
 The roadmap puts the topics in order, from arrays to dynamic programming, and shows how far you are in
-each. Select one for its problems and its reading. Nothing is locked: start wherever you like.
+each, in Practice's Roadmap view. Select one for its problems and its reading, or **Show in the list**. Nothing is locked: start wherever you like.
 
 <p align="center">
   <picture>

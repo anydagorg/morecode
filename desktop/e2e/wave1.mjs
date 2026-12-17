@@ -153,9 +153,9 @@ async function homeShown(on) {
   await on.locator(".mc-spin").first().waitFor({ state: "detached" });
 }
 
-/** The Problems screen has its rows, and nothing is loading. */
+/** Practice, on its List, has its rows, and nothing is loading. */
 async function problemsShown(on) {
-  await on.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await on.getByRole("heading", { name: "Practice" }).first().waitFor();
   await on.locator(".mc-row").first().waitFor();
   await on.locator(".mc-spin").first().waitFor({ state: "detached" });
 }
@@ -308,16 +308,18 @@ async function finished(verdict) {
 }
 
 async function openProblem(title) {
-  const tab = page.getByRole("link", { name: "Problems" }).first();
+  const tab = page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Practice" });
   const hash = () => page.evaluate(() => location.hash);
   /*
    * The tab leads a step at a time, also after a restart (#364): from Home or another screen to
-   * where you were, perhaps the problem you had open; from a problem to the list as it was left;
+   * where you were, perhaps the problem you had open; from a problem to the place as it was left;
    * on a list with filters, to the list without them; and with none it stays. Each press waits for
    * the address to change, so that the next one is not pressed on the screen being left.
    */
-  for (let press = 0; (await hash()) !== "#/problems"; press += 1) {
-    assert(press < 3, `the Problems tab did not lead to the list: ${await hash()}`);
+  for (let press = 0; (await hash()) !== "#/practice"; press += 1) {
+    assert(press < 3, `the Practice tab did not lead to the list: ${await hash()}`);
     const before = await hash();
     await tab.click();
     await until("the tab to lead on", async () => (await hash()) !== before);
@@ -377,7 +379,10 @@ try {
 
   await step("2. Filter Medium and Sliding Window, open Longest Substring, star it", async () => {
     // The app opens on Home: the list is one tab away.
-    await page.getByRole("link", { name: "Problems" }).first().click();
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("link", { name: "Practice" })
+      .click();
     await problemsShown(page);
     // A keystroke in the search, over the whole list: typing and erasing.
     const search = page.getByRole("searchbox", { name: "Search problems" });
@@ -453,7 +458,7 @@ try {
     );
     await page.getByRole("link", { name: TITLE, exact: true }).click();
     await until("the problem", async () =>
-      (await page.evaluate(() => location.hash)).startsWith(`#/problems/${SLUG}`),
+      (await page.evaluate(() => location.hash)).startsWith(`#/practice/${SLUG}`),
     );
 
     const star = page.getByRole("button", { name: `Star ${TITLE}` });
@@ -575,7 +580,7 @@ try {
       await quit();
       const took = await launch();
       console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
-      // Home is where the app opens; the Problems tab still leads to the problem left open.
+      // Home is where the app opens; the Practice tab still leads to the problem left open.
       assert.equal(await page.evaluate(() => location.hash), "#/home");
       await page.getByRole("link", { name: /^Home$/ }).waitFor();
 

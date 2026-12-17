@@ -31,8 +31,8 @@ export function Practice({ blind, rememberPlace }: { blind: boolean; rememberPla
           Open where you left off
         </span>
         <span className="mc-settings-card-note" id="settings-place-note">
-          After a restart, each tab opens where you left it: the list's set and filters, the
-          roadmap's topic, the problem you had open.
+          After a restart, Practice opens where you left it: the list or the roadmap, its set,
+          filters and topic, and the problem you had open.
         </span>
         <input
           type="checkbox"

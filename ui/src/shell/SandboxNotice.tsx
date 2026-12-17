@@ -18,7 +18,7 @@ const NoticeContext = createContext<Notice>({ show: false, dismiss: () => {} });
 
 /**
  * Reads the sandbox level once, from `GET /api/machine`, and remembers a dismissal for as long as the
- * page lives: one dismissal covers the Problems screen and the workspace, and a reload asks again.
+ * page lives: one dismissal covers the Practice screen and the workspace, and a reload asks again.
  * Without an answer there is no notice, as the level is not known.
  */
 export function SandboxNoticeProvider({ children }: { children: ReactNode }) {

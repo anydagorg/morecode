@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router";
 import type { Schemas } from "../../api/client";
 import { formatTime } from "../../solveTimer";
 import { TopicIcon } from "../../topics/TopicIcon";
+import { roadmapAddress } from "../practice/address";
 
 type Topic = Schemas["StatsTopic"];
 
@@ -21,7 +22,7 @@ export function TopicsTable({
   roadmapTopics,
 }: {
   topics: readonly Topic[];
-  /** The Roadmap's path for each topic a roadmap has. */
+  /** The roadmap's id for each topic a roadmap has; empty for the first, which has none in its address. */
   roadmapTopics: ReadonlyMap<string, string>;
 }) {
   const navigate = useNavigate();
@@ -48,11 +49,12 @@ export function TopicsTable({
             </thead>
             <tbody>
               {ranked.map((topic) => {
-                const pathname = roadmapTopics.get(topic.name);
-                const to = pathname && {
-                  pathname,
-                  search: `?${new URLSearchParams({ topic: topic.name })}`,
-                };
+                const roadmap = roadmapTopics.get(topic.name);
+                // The first roadmap is the one with no id in the address.
+                const to =
+                  roadmap === undefined
+                    ? undefined
+                    : roadmapAddress(roadmap || undefined, topic.name);
                 const share = topic.solved > 0 ? (topic.right_first_time / topic.solved) * 100 : 0;
                 const name = (
                   <>

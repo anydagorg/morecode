@@ -61,7 +61,7 @@ function seedTimes(
 }
 
 async function open(mock = createMockApi()) {
-  const router = createMemoryRouter(routes, { initialEntries: [`/problems/${LONGEST}`] });
+  const router = createMemoryRouter(routes, { initialEntries: [`/practice/${LONGEST}`] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   await screen.findByRole("tablist");
   await waitFor(() => document.querySelector(".cm-editor"));
@@ -207,7 +207,7 @@ test("a new accepted submission with a time appears without a reload", async () 
   await waitFor(() => expect(said()).toEqual([`${long(at(10, 2))}, 12 minutes 34 seconds, best`]));
   expect(region().textContent).toContain("Solved once with the timer, in 12:34.");
   // It was read again when the run ended, not because the tab was opened again.
-  expect(router.state.location.pathname).toBe(`/problems/${LONGEST}`);
+  expect(router.state.location.pathname).toBe(`/practice/${LONGEST}`);
   expect(mock.requests.filter((one) => one.endsWith("/solve-times"))).toHaveLength(2);
   expect(within(panel()).getByRole("button", { name: "Open Submit 7: Accepted" })).toBeTruthy();
 });

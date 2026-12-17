@@ -103,7 +103,7 @@ test("Review: the problems' titles and the time, and Start opens the first, as t
   const start = within(found).getByRole("button", { name: "Start: Two Sum" });
   expect(start.getAttribute("aria-describedby")).toBeTruthy();
   await click(start);
-  expect(at()).toBe("/problems/two-sum?from=review");
+  expect(at()).toBe("/practice/two-sum?from=review");
 });
 
 test("Review: one problem is said in the singular, and without a time it says none", async () => {
@@ -132,7 +132,7 @@ test("Continue: the problem, its difficulty, topic and saved draft, and Open ope
     `Hard · Sliding Window · your draft from ${day} is kept · ~40 min`,
   );
   await click(within(found).getByRole("button", { name: "Open: Minimum Window Substring" }));
-  expect(at()).toBe("/problems/minimum-window-substring");
+  expect(at()).toBe("/practice/minimum-window-substring");
 });
 
 test("Continue: a draft saved today, none, and hidden topics each read right", async () => {
@@ -187,7 +187,7 @@ test("Next topic without a lesson opens the topic on the roadmap", async () => {
   await ready();
   expect(stepOf("Next on the roadmap: Binary Search").textContent).toContain("2 of 7");
   await click(screen.getByRole("button", { name: "Open: Binary Search" }));
-  expect(at()).toBe("/roadmap/neetcode?topic=Binary%20Search");
+  expect(at()).toBe("/practice?view=roadmap&roadmap=neetcode&topic=Binary+Search");
 });
 
 test("the steps are numbered in the server's order, and the card has its numbers and links", async () => {
@@ -210,8 +210,10 @@ test("the steps are numbered in the server's order, and the card has its numbers
   const meter = screen.getByRole("progressbar", { name: "Algorithms: solved" });
   expect(meter.getAttribute("aria-valuenow")).toBe("64");
   expect(meter.getAttribute("aria-valuemax")).toBe("152");
-  await click(screen.getByRole("link", { name: "Practice" }));
-  expect(at()).toBe("/problems");
+  // The card's own link, not the tab of the same name.
+  const link = screen.getAllByRole("link", { name: "Practice" }).find((one) => !one.closest("nav"));
+  await click(link as Element);
+  expect(at()).toBe("/practice");
 });
 
 test("Learn and See progress lead to the Wiki and Progress", async () => {

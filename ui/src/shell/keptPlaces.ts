@@ -1,28 +1,41 @@
 /*
- * Open where you left off (#364). With the setting `remember_place` on, the places the Problems and
- * Roadmap tabs remember are also written to `localStorage`, as the split sizes and the theme are,
- * and after a restart each tab leads to its place again (the app itself opens on Home, #372). With
- * it off nothing is written and what was kept is cleared. The setting is the server's (the CLI and MCP change it too); the places are the
- * browser's. See docs/architecture/ui.md#where-you-left-off.
+ * Open where you left off (#364). With the setting `remember_place` on, the place the Practice tab
+ * remembers (both its views, and the open problem) is also written to `localStorage`, as the split
+ * sizes and the theme are, and after a restart the tab leads to it again (the app itself opens on
+ * Home, #372). With it off nothing is written and what was kept is cleared. The setting is the
+ * server's (the CLI and MCP change it too); the place is the browser's. Version 1 kept one place
+ * for the Problems tab and one for the Roadmap tab; it is converted when it is read (#382). See
+ * docs/architecture/ui.md#where-you-left-off.
  */
 import type { Api } from "../api/client";
 import { unwrap } from "../api/client";
 import { onPlaceChange, placeChanged } from "../screens/placeChange";
+import {
+  listKey,
+  practiceAddress,
+  practiceParams,
+  readRoadmap,
+  readView,
+} from "../screens/practice/address";
+import {
+  START as FIRST_PLACE,
+  type PracticePlace,
+  practicePlace,
+  setPracticePlace,
+} from "../screens/practice/place";
+import { NO_FILTERS, parseFilters } from "../screens/problems/filters";
 import { lastOpened, type OpenedProblem, rememberOpened } from "../screens/problems/lastOpened";
-import { forgetList, type ListView, listView, rememberList } from "../screens/problems/listView";
-import { type RoadmapPlace, rememberRoadmap, roadmapPlace } from "../screens/roadmap/lastView";
 
 /** The one key; the version is for a later shape to tell an older one apart. */
 export const KEPT_KEY = "morecode.places";
-const VERSION = 1;
+const VERSION = 2;
 /** Scrolling reports often; a place is written once it has settled, and when the page goes. */
 const SETTLE_MS = 250;
 
 interface Kept {
   readonly v: typeof VERSION;
   readonly opened?: OpenedProblem;
-  readonly list: ListView;
-  readonly roadmap: RoadmapPlace;
+  readonly practice: PracticePlace;
 }
 
 /* What the page knows of the setting: nothing until the server has said. */
@@ -53,8 +66,7 @@ function snapshot(api: Api): Kept {
   return {
     v: VERSION,
     ...(opened && { opened }),
-    list: listView(),
-    roadmap: roadmapPlace(api),
+    practice: practicePlace(api),
   };
 }
 
@@ -115,19 +127,40 @@ const text = (value: unknown): value is string => typeof value === "string";
 const scroll = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value) && value >= 0;
 
-/** What storage holds, or null for nothing or anything that is not a place this version wrote. */
-export function readKept(): Kept | null {
-  let found: unknown;
-  try {
-    found = JSON.parse(localStorage.getItem(KEPT_KEY) ?? "null");
-  } catch {
-    return null;
+type Fields = Partial<Record<string, unknown>>;
+
+/** A problem as `lastOpened` holds it, or none when what is there is not one. */
+function readOpened(found: unknown, was: string): OpenedProblem | undefined {
+  const open = found as Fields | undefined;
+  if (
+    open &&
+    text(open.slug) &&
+    text(open.pathname) &&
+    new RegExp(`^/${was}/[^/]+/?$`).test(open.pathname) &&
+    text(open.search) &&
+    (open.title === undefined || text(open.title))
+  ) {
+    return {
+      slug: open.slug,
+      pathname: open.pathname.replace(`/${was}/`, "/practice/"),
+      search: open.search,
+      ...(open.title !== undefined && { title: open.title }),
+    };
   }
-  const kept = found as Partial<Record<keyof Kept, unknown>> | null;
-  if (!kept || typeof kept !== "object" || kept.v !== VERSION) return null;
-  const list = kept.list as Partial<ListView> | undefined;
+  return undefined;
+}
+
+/**
+ * A version 1 place as Practice's: the list's address and scroll, and the roadmap's id and graph
+ * scroll. Which view it opens on follows what was left in use: the List, unless it was never
+ * touched (no set, no filter, at the top) and the roadmap was (a topic, a scroll or another
+ * roadmap), as then the roadmap was the last place you were at. The roadmap's topic is only kept
+ * on the roadmap view, where it is a selection and not a filter.
+ */
+function convertV1(kept: Fields): Kept | null {
+  const list = kept.list as Fields | undefined;
   if (list?.pathname !== "/problems" || !text(list.search) || !scroll(list.scrollTop)) return null;
-  const roadmap = kept.roadmap as Partial<Record<keyof RoadmapPlace, unknown>> | undefined;
+  const roadmap = kept.roadmap as Fields | undefined;
   if (
     !roadmap ||
     !scroll(roadmap.scrollTop) ||
@@ -137,27 +170,78 @@ export function readKept(): Kept | null {
   ) {
     return null;
   }
-  const open = kept.opened as Partial<Record<keyof OpenedProblem, unknown>> | undefined;
-  const opened =
-    open &&
-    text(open.slug) &&
-    text(open.pathname) &&
-    /^\/problems\/[^/]+\/?$/.test(open.pathname) &&
-    text(open.search) &&
-    (open.title === undefined || text(open.title))
-      ? (open as unknown as OpenedProblem)
-      : undefined;
+  const id = roadmap.id as string | undefined;
+  const topic = roadmap.topic as string | undefined;
+  const listUntouched = list.search === "" && list.scrollTop === 0;
+  const roadmapUsed =
+    topic !== undefined || id !== undefined || roadmap.scrollTop > 0 || roadmap.scrollLeft > 0;
+  const onRoadmap = listUntouched && roadmapUsed;
+  const filters = parseFilters(new URLSearchParams(list.search));
+  const params = onRoadmap
+    ? practiceParams({ ...NO_FILTERS, ...(topic !== undefined && { topic }) }, "roadmap", id)
+    : practiceParams(filters, "list", id);
+  const search = practiceAddress(params).search;
+  const opened = readOpened(kept.opened, "problems");
   return {
     v: VERSION,
     ...(opened && { opened }),
-    list: { pathname: "/problems", search: list.search, scrollTop: list.scrollTop },
-    roadmap: {
-      id: roadmap.id as string | undefined,
-      topic: roadmap.topic as string | undefined,
-      scrollTop: roadmap.scrollTop,
-      scrollLeft: roadmap.scrollLeft,
+    practice: {
+      search,
+      list: { key: listKey(search), scrollTop: onRoadmap ? 0 : list.scrollTop },
+      graph: { id, scrollTop: roadmap.scrollTop, scrollLeft: roadmap.scrollLeft },
     },
   };
+}
+
+function readPractice(kept: Fields): Kept | null {
+  const practice = kept.practice as Fields | undefined;
+  const list = practice?.list as Fields | undefined;
+  const graph = practice?.graph as Fields | undefined;
+  if (
+    !practice ||
+    !text(practice.search) ||
+    !list ||
+    !text(list.key) ||
+    !scroll(list.scrollTop) ||
+    !graph ||
+    !scroll(graph.scrollTop) ||
+    !scroll(graph.scrollLeft) ||
+    (graph.id !== undefined && !text(graph.id))
+  ) {
+    return null;
+  }
+  const opened = readOpened(kept.opened, "practice");
+  return {
+    v: VERSION,
+    ...(opened && { opened }),
+    practice: {
+      search: practice.search,
+      list: { key: list.key, scrollTop: list.scrollTop },
+      graph: {
+        id: graph.id as string | undefined,
+        scrollTop: graph.scrollTop,
+        scrollLeft: graph.scrollLeft,
+      },
+    },
+  };
+}
+
+/**
+ * What storage holds as Practice's place, or null for nothing or anything that is not a place of
+ * this or the previous version (which is converted, `convertV1`).
+ */
+export function readKept(): Kept | null {
+  let found: unknown;
+  try {
+    found = JSON.parse(localStorage.getItem(KEPT_KEY) ?? "null");
+  } catch {
+    return null;
+  }
+  const kept = found as Fields | null;
+  if (!kept || typeof kept !== "object") return null;
+  if (kept.v === VERSION) return readPractice(kept);
+  if (kept.v === 1) return convertV1(kept);
+  return null;
 }
 
 export async function readRememberPlace(api: Api, signal?: AbortSignal): Promise<boolean> {
@@ -180,9 +264,8 @@ export function saveRememberPlace(api: Api, on: boolean): Promise<void> {
 }
 
 /**
- * Fills the tabs' memories with what was kept and is still there, for the Problems and Roadmap
- * tabs to lead to. Nothing may be said of a place that cannot be read or checked: that tab then
- * leads to where it did before.
+ * Fills the Practice tab's memory with what was kept and is still there, for the tab to lead to.
+ * Nothing may be said of a place that cannot be read or checked: the tab then leads to the List.
  */
 export async function restorePlaces(api: Api, signal: AbortSignal): Promise<void> {
   try {
@@ -191,7 +274,7 @@ export async function restorePlaces(api: Api, signal: AbortSignal): Promise<void
     const kept = on ? readKept() : null;
     if (kept) await restore(api, kept, signal);
   } catch {
-    // The tabs lead to the list and the first roadmap.
+    // The tab leads to the list and the first roadmap.
   }
   if (!signal.aborted) startedPlaces(api);
 }
@@ -204,19 +287,37 @@ async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void>
   const setIds = new Set(sets.map((one) => one.id));
   const roadmapIds = new Set(roadmaps.map((one) => one.id));
 
-  // A set that is gone: the list it filtered is the whole list.
-  // An empty set is the whole list, as a problem opened from it has (`?set=`).
-  const listSet = new URLSearchParams(kept.list.search).get("set") || null;
-  const list = listSet === null || setIds.has(listSet) ? kept.list : undefined;
+  const params = new URLSearchParams(kept.practice.search);
+  const roadmap = readRoadmap(params);
   // No id is the first roadmap, which is there while any pack has one.
-  const there =
-    kept.roadmap.id === undefined ? roadmaps.length > 0 : roadmapIds.has(kept.roadmap.id);
-  const roadmap = there ? kept.roadmap : undefined;
+  const roadmapThere = roadmap === undefined ? roadmaps.length > 0 : roadmapIds.has(roadmap);
+  // An empty set is the whole list, as a problem opened from it has (`?set=`).
+  const set = params.get("set") || null;
+  const setThere = set === null || setIds.has(set);
+
+  let practice: PracticePlace = kept.practice;
+  if (!setThere || !roadmapThere) {
+    // A set that is gone: the list it filtered is the whole list, at the top. A roadmap that is
+    // gone is dropped with its topic and its graph, and the first one is shown; with no roadmap at
+    // all the view is the List.
+    const asRoadmap = readView(params) === "roadmap";
+    const view = roadmaps.length === 0 ? "list" : readView(params);
+    const filters = setThere ? parseFilters(params) : NO_FILTERS;
+    const topic = !roadmapThere && asRoadmap ? "" : filters.topic;
+    const search = practiceAddress(
+      practiceParams({ ...filters, topic }, view, roadmapThere ? roadmap : undefined),
+    ).search;
+    practice = {
+      search,
+      list: setThere ? kept.practice.list : { key: listKey(search), scrollTop: 0 },
+      graph: roadmapThere ? kept.practice.graph : FIRST_PLACE.graph,
+    };
+  }
 
   let opened: OpenedProblem | undefined;
   if (kept.opened) {
     const query = new URLSearchParams(kept.opened.search);
-    const set = query.get("set") || null;
+    const openedSet = query.get("set") || null;
     const from = query.get("from") === "roadmap" ? query.get("roadmap") : null;
     const found = await api.client.GET("/api/problems/{slug}", {
       params: { path: { slug: kept.opened.slug } },
@@ -224,7 +325,7 @@ async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void>
     });
     if (
       found.response.ok &&
-      (set === null || setIds.has(set)) &&
+      (openedSet === null || setIds.has(openedSet)) &&
       (from === null || roadmapIds.has(from))
     ) {
       opened = kept.opened;
@@ -232,8 +333,6 @@ async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void>
   }
   if (signal.aborted) throw new DOMException("Aborted", "AbortError");
 
-  if (list) rememberList(list);
-  else forgetList();
-  if (roadmap) rememberRoadmap(api, roadmap);
+  setPracticePlace(api, practice);
   if (opened) rememberOpened(api, opened);
 }

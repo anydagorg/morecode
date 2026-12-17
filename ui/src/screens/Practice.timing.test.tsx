@@ -19,7 +19,7 @@ async function keystrokes(blind: boolean) {
   const mock = createMockApi();
   mock.data.settings.blind = blind;
   mock.data.problems = thousand();
-  const router = createMemoryRouter(routes, { initialEntries: ["/problems"] });
+  const router = createMemoryRouter(routes, { initialEntries: ["/practice"] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   await screen.findByRole("table");
   const rows = () => document.querySelectorAll(".mc-row").length;

@@ -58,8 +58,8 @@ const settingsAt =
   };
 const SCREENS = [
   ["home", "/home", (page) => page.getByRole("heading", { name: "Algorithms" }).waitFor()],
-  ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
-  ["the roadmap", "/roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
+  ["the problems", "/practice", (page) => page.locator(".mc-row").first().waitFor()],
+  ["the roadmap", "/practice?view=roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
   [
     "the progress",
     "/progress",
@@ -76,10 +76,10 @@ const SCREENS = [
   ["a wiki page", "/wiki/trees", article],
   ["a wiki page with visuals", "/wiki/from-both-ends", article],
   ["a section of a wiki page", "/wiki/topological-order#when-the-order-is-hidden", article],
-  ["a problem", "/problems/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
+  ["a problem", "/practice/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
   [
     "a problem with the wiki and the console open",
-    "/problems/3sum",
+    "/practice/3sum",
     async (page) => {
       await page.locator(".mc-ws-title").waitFor();
       await page.keyboard.press("Alt+w");
@@ -87,11 +87,11 @@ const SCREENS = [
       await page.getByRole("button", { name: "Test cases" }).click();
     },
   ],
-  ["the settings over the problems", "/problems", settingsAt("Appearance", "Theme")],
-  ["the settings' Agents over a problem", "/problems/3sum", settingsAt("Agents")],
+  ["the settings over the problems", "/practice", settingsAt("Appearance", "Theme")],
+  ["the settings' Agents over a problem", "/practice/3sum", settingsAt("Agents")],
   // The desktop app's: the browser gets it from the bridge below.
-  ["the settings' Updates over the problems", "/problems", settingsAt("Updates")],
-  ["the settings' machine over a problem", "/problems/3sum", settingsAt("This machine")],
+  ["the settings' Updates over the problems", "/practice", settingsAt("Updates")],
+  ["the settings' machine over a problem", "/practice/3sum", settingsAt("This machine")],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
@@ -234,7 +234,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     const { origin } = new URL(address);
     await page.goto(address);
     await page.getByRole("heading", { name: "Algorithms" }).waitFor();
-    await page.goto(`${origin}/#/problems/3sum`);
+    await page.goto(`${origin}/#/practice/3sum`);
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+a");
     const code = Array.from({ length: 120 }, (_, i) => `line_${i + 1} = ${i + 1}`).join("\n");
@@ -275,16 +275,19 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     await scrolledTo(page, left.code);
     assert.deepEqual(await place(page), left, "behind the dialog");
 
-    await page.getByRole("link", { name: "Roadmap" }).click();
-    await page.locator(".mc-graph-view").waitFor();
-    await page.getByRole("link", { name: "Problems" }).click();
+    // Another screen, and back by the Practice tab, which leads to the problem that was open.
+    const tab = (name) =>
+      page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
+    await tab("Wiki").click();
+    await page.locator(".mc-wiki").waitFor();
+    await tab("Practice").click();
     await page.locator(".cm-editor").waitFor();
     await scrolledTo(page, left.code);
-    assert.deepEqual(await place(page), left, "back from the Roadmap");
+    assert.deepEqual(await place(page), left, "back from the Wiki");
 
     // A draft that got shorter, as the command line can make it.
-    await page.getByRole("link", { name: "Roadmap" }).click();
-    await page.locator(".mc-graph-view").waitFor();
+    await tab("Wiki").click();
+    await page.locator(".mc-wiki").waitFor();
     await page.evaluate(async () => {
       const saved = await fetch("/api/drafts/3sum", {
         method: "PUT",
@@ -295,7 +298,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     });
     const broken = [];
     page.on("pageerror", (error) => broken.push(error.message));
-    await page.getByRole("link", { name: "Problems" }).click();
+    await tab("Practice").click();
     await page.getByText("Line 2, column 1", { exact: true }).waitFor();
     await page.locator(".cm-line", { hasText: /^x = 1$/ }).waitFor();
     assert.deepEqual(broken, []);

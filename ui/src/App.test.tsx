@@ -36,20 +36,20 @@ test("navigates between the screens, and has no Workspace tab", () => {
     within(nav)
       .getAllByRole("link")
       .map((link) => link.textContent),
-  ).toEqual(["Home", "Problems", "Roadmap", "Progress", "Wiki"]);
+  ).toEqual(["Home", "Practice", "Wiki", "Progress"]);
   expect(screen.queryByRole("link", { name: "Workspace" })).toBeNull();
-  for (const name of ["Roadmap", "Progress", "Wiki", "Problems", "Home"]) {
+  for (const name of ["Progress", "Wiki", "Practice", "Home"]) {
     fireEvent.click(screen.getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
     expect(heading()).toBe(name);
   }
 });
 
-test("a problem opens under Problems, and says so for an unknown screen", async () => {
-  const { router } = open("/problems/two-sum");
+test("a problem opens under Practice, and says so for an unknown screen", async () => {
+  const { router } = open("/practice/two-sum");
   expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
   const current = screen.getByRole("link", { current: "page" });
-  expect(current.textContent).toBe("Problems");
+  expect(current.textContent).toBe("Practice");
   await act(() => router.navigate("/nowhere"));
   expect(heading()).toBe("No such screen");
 });
@@ -57,14 +57,14 @@ test("a problem opens under Problems, and says so for an unknown screen", async 
 test("an old workspace address opens the problem", async () => {
   const { router } = open("/workspace/two-sum");
   expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
-  expect(router.state.location.pathname).toBe("/problems/two-sum");
+  expect(router.state.location.pathname).toBe("/practice/two-sum");
   expect(router.state.historyAction).toBe("REPLACE");
 });
 
 test("the old workspace address without a problem opens the list", async () => {
   const { router } = open("/workspace");
   await screen.findByRole("table");
-  expect(router.state.location.pathname).toBe("/problems");
+  expect(router.state.location.pathname).toBe("/practice");
   expect(router.state.historyAction).toBe("REPLACE");
 });
 
@@ -96,8 +96,8 @@ test("a screen that throws leaves the top bar, and navigating away recovers", ()
   ] as RouteObject[];
   open("/broken", createMockApi(), table);
   expect(screen.getByRole("alert").textContent).toContain("the screen broke");
-  fireEvent.click(screen.getByRole("link", { name: "Roadmap" }));
+  fireEvent.click(screen.getByRole("link", { name: "Progress" }));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(heading()).toBe("Roadmap");
+  expect(heading()).toBe("Progress");
   quiet.mockRestore();
 });

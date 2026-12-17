@@ -1,6 +1,6 @@
 /*
- * The places the Problems and Roadmap tabs remember (`problems/lastOpened.ts`, `problems/listView.ts`,
- * `roadmap/lastView.ts`) say here that one changed, so that `shell/keptPlaces.ts` can keep them
+ * The places the Practice tab remembers (`problems/lastOpened.ts` and `practice/place.ts`) say
+ * here that one changed, so that `shell/keptPlaces.ts` can keep them
  * across a restart (#364). Nothing else listens, and a memory does not know whether it is kept.
  */
 const listeners = new Set<() => void>();
