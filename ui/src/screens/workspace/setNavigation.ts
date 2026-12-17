@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { type Api, type Schemas, unwrap } from "../../api/client";
 import { blindSettled, onBlindChange, orderHidden } from "../../blind";
+import { PRACTICE, practiceAddress, readView, roadmapAddress } from "../practice/address";
+import { practicePlace } from "../practice/place";
 import { index, inSet } from "../problems/filters";
-import { listView } from "../problems/listView";
 import { type Origin, originQuery } from "../problems/origin";
 import { fetchSet, type ProblemSet } from "../problems/sets";
 import { wikiPath } from "../wiki/links";
@@ -67,14 +68,15 @@ interface Read {
 const NO_SET = "\0none";
 const ALL = "\0all";
 
-function listPath(setId: string): { pathname: string; search: string } {
-  const last = listView();
-  const lastSet = new URLSearchParams(last.search).get("set") ?? "";
-  if (last.pathname === "/problems" && lastSet === setId) {
-    return { pathname: last.pathname, search: last.search };
+/** The List of a set: as it was left, when that was this set, else the set with no filters. */
+function listPath(api: Api, setId: string): { pathname: string; search: string } {
+  const { search } = practicePlace(api);
+  const params = new URLSearchParams(search);
+  if (readView(params) === "list" && (params.get("set") ?? "") === setId) {
+    return practiceAddress(params);
   }
   return {
-    pathname: "/problems",
+    pathname: PRACTICE,
     search: setId === "" ? "" : `?set=${encodeURIComponent(setId)}`,
   };
 }
@@ -149,10 +151,7 @@ function fromRoadmap(
   const topic = roadmap.topics.find((one) => one.name === origin.topic);
   if (!topic) return null;
   const at = topic.problems.findIndex((problem) => problem.slug === slug);
-  const back = {
-    pathname: `/roadmap/${encodeURIComponent(origin.roadmap)}`,
-    search: `?${new URLSearchParams({ topic: topic.name })}`,
-  };
+  const back = roadmapAddress(origin.roadmap, topic.name);
   const shared = {
     origin: true,
     title: topic.name,
@@ -273,7 +272,7 @@ export function useProblemSetNav(
       title,
       origin: false,
       backTitle: title,
-      back: listPath(setParam),
+      back: listPath(api, setParam),
       steps: stepsAt(ordered, at),
       progress: {
         title,
@@ -282,7 +281,7 @@ export function useProblemSetNav(
         next: nextUnsolved(ordered, at),
       },
     };
-  }, [ready, setParam, from, slug, key]);
+  }, [api, ready, setParam, from, slug, key]);
 
   return { nav, refresh };
 }

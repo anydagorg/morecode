@@ -165,7 +165,7 @@ A problem is listed when it passes every filter; an empty set or `None` filters 
 | `starred` | `Some(true)`: starred; `Some(false)`: not starred |
 | `set` | the problem is in the [set](#sets) of that id; a set with no problem lists nothing, and an unknown id is `CatalogError::UnknownSet` |
 
-The app's [Problems screen](ui.md#problems) filters in the page by these same rules
+The app's [Practice screen](ui.md#practice) filters in the page by these same rules
 (`ui/src/screens/problems/filters.ts`), so a change here is made there too, and so is one to the
 `Easiest` order.
 

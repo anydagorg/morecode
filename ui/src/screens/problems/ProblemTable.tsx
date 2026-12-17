@@ -51,7 +51,7 @@ export const STATUS_ICONS = {
  * where it was opened from.
  */
 export const problemPath = (slug: string, where?: string | Origin) => {
-  const path = `/problems/${encodeURIComponent(slug)}`;
+  const path = `/practice/${encodeURIComponent(slug)}`;
   if (where === undefined) return path;
   return typeof where === "string"
     ? `${path}?set=${encodeURIComponent(where)}`
@@ -281,6 +281,7 @@ export function ProblemTable({
   onStar,
   onLists,
   sections,
+  marked,
   onMove,
   comingBack,
   ref,
@@ -290,7 +291,7 @@ export function ProblemTable({
   setId: string;
   /** A new value scrolls back to the top. */
   scrollKey: unknown;
-  /** Where the list was left, when it is opened again by the Problems tab or by Back. */
+  /** Where the list was left, when it is opened again by the Practice tab or by Back. */
   restoreScroll?: number;
   /** Each position, so that the list can be found again where it was left. */
   onScrollTop?: (scrollTop: number) => void;
@@ -298,6 +299,8 @@ export function ProblemTable({
   onLists: (problem: Problem, anchor: HTMLElement) => void;
   /** The section of each problem, by slug, in a set that has them. */
   sections?: ReadonlyMap<string, Section> | undefined;
+  /** The title of a section to go to and mark: Practice's topic, when the set has a section for it. */
+  marked?: string | undefined;
   /** Given for a list of yours, whose rows can be moved. */
   onMove?: ((slug: string, to: string) => void) | undefined;
   /** Given under "To review": when each problem comes back, in the place of the runtime. */
@@ -338,6 +341,23 @@ export function ProblemTable({
     Math.min(Math.floor(scrollTop / rowHeight) - OVERSCAN, all.length - visible),
   );
   const end = Math.min(all.length, start + visible);
+
+  // The marked section is brought to the top, when it is marked and when the list changes under it;
+  // a position that was restored on opening is where it stays.
+  const markedLine =
+    marked === undefined ? -1 : all.findIndex((line) => !line.problem && line.title === marked);
+  const placed = useRef(restoreScroll > 0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `scrollKey` and the mark ask for it.
+  useLayoutEffect(() => {
+    if (markedLine < 0) return;
+    if (placed.current) {
+      placed.current = false;
+      return;
+    }
+    const top = markedLine * rowHeight;
+    if (box.current) box.current.scrollTop = top;
+    setScrollTop(top);
+  }, [scrollKey, marked, markedLine >= 0]);
 
   /** Scrolls so that the problem at `position` is in view; returns where that is. */
   const reveal = useCallback(
@@ -438,7 +458,12 @@ export function ProblemTable({
             const index = start + i + 2;
             if (!line.problem) {
               return (
-                <tr key={`section at ${index}`} className="mc-section" aria-rowindex={index}>
+                <tr
+                  key={`section at ${index}`}
+                  className="mc-section"
+                  aria-rowindex={index}
+                  aria-current={marked !== undefined && line.title === marked ? "true" : undefined}
+                >
                   <th colSpan={columns} scope="colgroup">
                     {line.title}
                   </th>

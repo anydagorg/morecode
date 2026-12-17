@@ -136,7 +136,7 @@ async function resize(page, [width, height]) {
 
 /** A problem with the wiki and the console open, and `text` percent of the text's size. */
 async function open(page, origin, text) {
-  await page.goto(`${origin}/#/problems/3sum`);
+  await page.goto(`${origin}/#/practice/3sum`);
   await page.evaluate(async (app_text_percent) => {
     const saved = await fetch("/api/settings", {
       method: "PATCH",
@@ -166,7 +166,7 @@ try {
   const { origin } = new URL(address);
   await page.goto(address);
   await page.getByRole("heading", { name: "Home" }).waitFor();
-  await page.goto(`${origin}/#/problems`);
+  await page.goto(`${origin}/#/practice`);
   await page.locator(".mc-row").first().waitFor();
 
   await step("No pane can be dragged to a size that loses a control", async () => {

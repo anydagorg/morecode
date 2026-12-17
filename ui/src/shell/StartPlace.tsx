@@ -8,8 +8,8 @@ import { Loading } from "./states";
 export const START = "/home";
 
 /**
- * `#/`, which opens Home. Before it does, the places kept for the Problems and Roadmap tabs are
- * read back, so that each tab leads to where you left it (the setting `remember_place` asks for
+ * `#/`, which opens Home. Before it does, the place kept for the Practice tab is read back, so
+ * that the tab leads to where you left it (the setting `remember_place` asks for
  * it, and a place that is gone is dropped). With nothing kept it goes at once, and does not wait for
  * the settings. See docs/architecture/ui.md#where-you-left-off.
  */

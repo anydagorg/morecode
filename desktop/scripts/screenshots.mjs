@@ -291,7 +291,7 @@ async function pictures(context, origin) {
   }
 
   if (wanted("problems")) {
-    const page = await open("/problems?set=blind-75");
+    const page = await open("/practice?set=blind-75");
     await page.locator(".mc-row").first().waitFor();
     // Down to where solved, attempted and not started problems meet.
     await page.getByRole("link", { name: "Contains Duplicate" }).hover();
@@ -302,7 +302,7 @@ async function pictures(context, origin) {
   }
 
   if (wanted("roadmap")) {
-    const page = await open("/roadmap/neetcode?topic=Sliding%20Window");
+    const page = await open("/practice?view=roadmap&roadmap=neetcode&topic=Sliding%20Window");
     await page.getByRole("link", { name: /^Sliding Window,/ }).waitFor();
     await shoot(page, "roadmap");
     await page.close();
@@ -340,7 +340,7 @@ async function solve(open) {
   const stuck = 8 * MINUTE + 47;
   const found = 11 * MINUTE + 20;
   // The page's clock starts that long ago and is moved on, so that the timer has something to say.
-  const page = await open(`/problems/${PROBLEM}`, (p) =>
+  const page = await open(`/practice/${PROBLEM}`, (p) =>
     p.clock.install({ time: Date.now() - sitting * 1000 }),
   );
   const editor = page.getByRole("textbox", { name: "Code" });

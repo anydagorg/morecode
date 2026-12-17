@@ -197,10 +197,10 @@ export function useRememberPlace(): void {
   }, [api, pathname, search]);
 }
 
-/** `#/settings`: where you last were, or the list, with the dialog over it. */
+/** `#/settings`: where you last were, or Practice, with the dialog over it. */
 export function SettingsAddress() {
   const api = useApi();
   const { open } = useSettings();
   useEffect(() => open(), [open]);
-  return <Navigate to={places.get(api) ?? "/problems"} replace />;
+  return <Navigate to={places.get(api) ?? "/practice"} replace />;
 }

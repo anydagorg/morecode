@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { layout, NODE, nodeParts, pathData, wrapName } from "./layout";
@@ -66,10 +66,14 @@ function Node({
   selected: string | undefined;
 }) {
   const name = wrapName(topic.name);
+  // The view, the set and the filters stay as they are: only the topic changes.
+  const [params] = useSearchParams();
+  const search = new URLSearchParams(params);
+  search.set("topic", topic.name);
   const parts = nodeParts({ x, y }, name.length);
   return (
     <Link
-      to={{ search: `?${new URLSearchParams({ topic: topic.name })}` }}
+      to={{ search: `?${search}` }}
       replace
       className={topic.done ? "mc-node mc-node-done" : "mc-node"}
       aria-label={topicLabel(topic)}

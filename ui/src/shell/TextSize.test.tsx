@@ -9,7 +9,7 @@ import { routes } from "../routes";
 beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
-async function open(mock = createMockApi(), path = "/problems/two-sum") {
+async function open(mock = createMockApi(), path = "/practice/two-sum") {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   const view = render(<App api={api} router={router} />);

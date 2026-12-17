@@ -1,9 +1,9 @@
 /*
- * Where you last were under Problems, for as long as the page lives: the open problem, with its
- * whole address (its set included), or the list, which `listView.ts` remembers. The Problems tab
- * leads back there from any other screen. Read, write and clear are `lastOpened`, `rememberOpened`
- * and `forgetOpened`; an opened problem is plain data, so that `shell/keptPlaces.ts` can keep it
- * in storage (#364). See docs/architecture/ui.md#problems.
+ * Practice's open problem, for as long as the page lives: with its whole address (its set or its
+ * origin included), whatever it was opened from. The Practice tab leads back to it from any other
+ * screen, and to the place (`practice/place.ts`) when there is none. Read, write and clear are
+ * `lastOpened`, `rememberOpened` and `forgetOpened`; an opened problem is plain data, so that
+ * `shell/keptPlaces.ts` can keep it in storage (#364). See docs/architecture/ui.md#practice.
  */
 import type { Api } from "../../api/client";
 import { placeChanged } from "../placeChange";
@@ -32,11 +32,11 @@ export const forgetOpened = (api: Api): void => {
 };
 
 /**
- * A problem's address: what every move under Problems tells. The list's address tells nothing:
- * going to the list leaves the problem remembered.
+ * A problem's address: what every move to a problem tells. Practice's own address tells nothing:
+ * going back to the list or the roadmap leaves the problem remembered.
  */
 export function visitedProblems(api: Api, pathname: string, search: string): void {
-  const slug = /^\/problems\/([^/]+)\/?$/.exec(pathname)?.[1];
+  const slug = /^\/practice\/([^/]+)\/?$/.exec(pathname)?.[1];
   if (slug === undefined) return;
   const before = last.get(api);
   const decoded = decodeURIComponent(slug);
@@ -49,7 +49,7 @@ export function namedProblem(api: Api, slug: string, title: string): void {
   if (open?.slug === slug) rememberOpened(api, { ...open, title });
 }
 
-/** It could not be opened: the Problems tab then leads to the list. */
+/** It could not be opened: the Practice tab then leads to its place. */
 export function forgetProblem(api: Api, slug: string): void {
   if (last.get(api)?.slug === slug) forgetOpened(api);
 }

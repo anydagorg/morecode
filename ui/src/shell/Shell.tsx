@@ -1,18 +1,21 @@
-import {
-  BookOpen,
-  ChartColumn,
-  House,
-  List,
-  Route as RouteIcon,
-  SlidersHorizontal,
-} from "lucide-react";
+import { BookOpen, ChartColumn, House, List, SlidersHorizontal } from "lucide-react";
 import { Suspense, useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import {
+  PRACTICE,
+  PROBLEM_PATH,
+  practiceAddress,
+  practiceParams,
+  readRoadmap,
+  readView,
+} from "../screens/practice/address";
+import { practicePlace } from "../screens/practice/place";
+import { NO_FILTERS } from "../screens/problems/filters";
 import { lastOpened, visitedProblems } from "../screens/problems/lastOpened";
-import { listView } from "../screens/problems/listView";
-import { roadmapAddress, roadmapPlace } from "../screens/roadmap/lastView";
+import { readOrigin } from "../screens/problems/origin";
+import { wikiPath } from "../screens/wiki/links";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
@@ -50,41 +53,47 @@ function useSavedTheme() {
 }
 
 /**
- * Where the Problems tab leads: from a problem to the list as it was left, from the list to the
- * list without filters (with none, it stays), and from any other screen to where you last were
- * under it: the open problem, kept until another is opened.
+ * Where the Practice tab leads. From the screen itself it goes to the same view with no set,
+ * filters or topic (the roadmap stays the one it is), and from a problem to the place as it was
+ * left, whichever view that is. From any other screen it leads to where you last were under it:
+ * the open problem, kept until another is opened, or the place. Going up one level is #384.
  */
-function useProblemsTab() {
+function usePracticeTab() {
   const api = useApi();
   const { pathname, search } = useLocation();
   // Told of every move, for the next screen's tab.
   useEffect(() => visitedProblems(api, pathname, search), [api, pathname, search]);
-  if (pathname === "/problems") return { to: "/problems" };
-  const open = pathname.startsWith("/problems/") ? undefined : lastOpened(api);
+  const params = new URLSearchParams(search);
+  // Lit on any problem, whatever it was opened from.
+  const onProblem = PROBLEM_PATH.test(pathname);
+  if (pathname === PRACTICE) {
+    const to = practiceAddress(practiceParams(NO_FILTERS, readView(params), readRoadmap(params)));
+    return { to, active: true };
+  }
+  const open = onProblem ? undefined : lastOpened(api);
   if (open) {
     return {
       to: { pathname: open.pathname, search: open.search },
       title: `Back to ${open.title ?? open.slug}`,
+      active: false,
     };
   }
-  const list = listView();
-  return { to: { pathname: list.pathname, search: list.search } };
+  return { to: practiceAddress(practicePlace(api).search), active: onProblem };
 }
 
 /**
- * Where the Roadmap tab leads: from the roadmap to the same roadmap with no topic, and from any
- * other screen to where you left it, its topic included.
+ * Where the Wiki tab leads: from a problem that was opened from a wiki page, back to that page;
+ * anywhere else to the wiki.
  */
-function useRoadmapTab() {
-  const api = useApi();
-  const { pathname } = useLocation();
-  const here = /^\/roadmap(?:\/([^/]+))?\/?$/.exec(pathname);
-  if (here) return roadmapAddress({ id: here[1] && decodeURIComponent(here[1]), topic: undefined });
-  return roadmapAddress(roadmapPlace(api));
+function useWikiTab(): string {
+  const { pathname, search } = useLocation();
+  if (!PROBLEM_PATH.test(pathname)) return "/wiki";
+  const origin = readOrigin(new URLSearchParams(search));
+  return origin?.from === "wiki" ? wikiPath(origin.page) : "/wiki";
 }
 
 /**
- * Keeps the places the two tabs remember while the setting asks for it. At `#/` the start
+ * Keeps the place Practice remembers while the setting asks for it. At `#/` the start
  * (`StartPlace`) first restores the kept places; at `#/home`, which a reload of the browser leaves
  * the address at, they are restored here, behind the screen, and the tabs asked again when they are
  * back. Anywhere else there is none to restore.
@@ -113,8 +122,8 @@ function useKeptPlaces() {
 
 function TopBar() {
   const settings = useSettings();
-  const problems = useProblemsTab();
-  const roadmap = useRoadmapTab();
+  const practice = usePracticeTab();
+  const wiki = useWikiTab();
   const button = useRef<HTMLButtonElement>(null);
   const [quick, setQuick] = useState(false);
   const closeQuick = useCallback(() => setQuick(false), []);
@@ -129,21 +138,21 @@ function TopBar() {
           <House aria-hidden="true" />
           Home
         </NavLink>
-        <NavLink to={problems.to} title={problems.title}>
+        <Link
+          to={practice.to}
+          title={practice.title}
+          aria-current={practice.active ? "page" : undefined}
+        >
           <List aria-hidden="true" />
-          Problems
-        </NavLink>
-        <NavLink to={roadmap}>
-          <RouteIcon aria-hidden="true" />
-          Roadmap
+          Practice
+        </Link>
+        <NavLink to={wiki}>
+          <BookOpen aria-hidden="true" />
+          Wiki
         </NavLink>
         <NavLink to="/progress">
           <ChartColumn aria-hidden="true" />
           Progress
-        </NavLink>
-        <NavLink to="/wiki">
-          <BookOpen aria-hidden="true" />
-          Wiki
         </NavLink>
       </nav>
       <div className="mc-topbar-end">

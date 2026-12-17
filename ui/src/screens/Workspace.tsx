@@ -27,7 +27,7 @@ import "./workspace/console.css";
 export function Workspace() {
   const { slug } = useParams();
   // The route always has one; the old address without one is sent to the list.
-  if (!slug) return <Navigate to="/problems" replace />;
+  if (!slug) return <Navigate to="/practice" replace />;
   // Another problem starts afresh: its editor, its tabs and its timer.
   return <ProblemWorkspace key={slug} slug={slug} />;
 }
@@ -100,7 +100,7 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const result = useLoad(load);
   const title = result.status === "ready" ? result.data.problem.title : undefined;
 
-  // The Wiki screen's paused bar and the Problems tab name the problem they lead back to.
+  // The Wiki screen's paused bar and the Practice tab name the problem they lead back to.
   useEffect(() => {
     if (title === undefined) return;
     timer.setTitle(slug, title);

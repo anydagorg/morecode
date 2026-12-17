@@ -146,7 +146,10 @@ async function installed() {
   );
   // It opens on Home; the list is one tab away. The list is virtual and holds every bundled
   // problem, so Two Sum is found by searching.
-  await page.getByRole("link", { name: "Problems", exact: true }).click();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Practice" })
+    .click();
   await page.getByRole("searchbox", { name: "Search problems" }).fill("Two Sum");
   await page.getByRole("link", { name: "Two Sum", exact: true }).waitFor();
   const server = serverInfo();
@@ -216,7 +219,10 @@ async function lifecycle() {
   await page.reload();
   await page.getByRole("heading", { name: "Home" }).first().waitFor();
   assert.equal(await zoomFactor(), 1);
-  await page.getByRole("link", { name: "Problems", exact: true }).hover();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Practice" })
+    .hover();
   await page.keyboard.press("Control+=");
   const sized = () =>
     page.evaluate(async () => [

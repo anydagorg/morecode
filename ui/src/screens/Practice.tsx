@@ -1,6 +1,6 @@
 import { EyeOff, List, Search, Shuffle, Star } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
@@ -10,6 +10,10 @@ import { SettingsLink } from "../shell/SettingsDialog";
 import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
+import { listKey, readRoadmap, readView } from "./practice/address";
+import { listScroll, rememberPractice } from "./practice/place";
+import { RoadmapView } from "./practice/RoadmapView";
+import { ViewSwitch } from "./practice/ViewSwitch";
 import {
   DIFFICULTIES,
   type Difficulty,
@@ -24,8 +28,12 @@ import {
   toggleDifficulty,
 } from "./problems/filters";
 import { ListsPopover } from "./problems/ListsPopover";
-import { listScroll, rememberList } from "./problems/listView";
-import { type ComingBack, ProblemTable, type TableHandle } from "./problems/ProblemTable";
+import {
+  type ComingBack,
+  ProblemTable,
+  problemPath,
+  type TableHandle,
+} from "./problems/ProblemTable";
 import { SetHeader } from "./problems/SetHeader";
 import { SetMenu } from "./problems/SetMenu";
 import {
@@ -41,10 +49,15 @@ import { useStars } from "./problems/useStars";
 import { useUrlFilters } from "./problems/useUrlFilters";
 import { onSolved } from "./workspace/runs";
 import "./problems/problems.css";
+import "./practice/practice.css";
 
 type Problem = Schemas["ProblemSummary"];
 
-export function Problems() {
+/**
+ * `#/practice`: the problems in one of two views, the List or the Roadmap, which share the set, the
+ * search, the filters, the topic and the open problem (docs/architecture/ui.md, "Practice").
+ */
+export function Practice() {
   const api = useApi();
   const load = useCallback(
     async (signal: AbortSignal) => {
@@ -76,21 +89,21 @@ export function Problems() {
   if (result.status === "loading") {
     return (
       <>
-        <h1 className="mc-sr-only">Problems</h1>
+        <h1 className="mc-sr-only">Practice</h1>
         <Loading />
       </>
     );
   }
   if (result.data.problems.length === 0) {
     return (
-      <EmptyState icon={List} title="Problems">
+      <EmptyState icon={List} title="Practice">
         <p>No problem pack has a problem to show.</p>
       </EmptyState>
     );
   }
   const { problems, sets, reviews, blind } = result.data;
   return (
-    <ProblemList
+    <PracticeScreen
       loaded={problems}
       listed={sets}
       reviews={reviews}
@@ -110,7 +123,7 @@ interface Picking {
   readonly anchor: HTMLElement;
 }
 
-function ProblemList({
+function PracticeScreen({
   loaded,
   listed,
   reviews,
@@ -127,7 +140,11 @@ function ProblemList({
   onStale: () => void;
 }) {
   const api = useApi();
+  const navigate = useNavigate();
   const [asked, setFilters] = useUrlFilters();
+  const [params] = useSearchParams();
+  const view = readView(params);
+  const roadmapId = readRoadmap(params);
   // Nor is a topic a filter then, also when the address has one.
   const filters = useMemo(() => (blind ? { ...asked, topic: "" } : asked), [asked, blind]);
   const { stars, toggle, error } = useStars(api);
@@ -137,20 +154,26 @@ function ProblemList({
   const picked = useSet(api, filters.set);
   const { set, move, reload } = picked;
 
-  // The list as it was left, so the Problems tab and Back return to it.
-  const { pathname, search: params } = useLocation();
-  const [restoreScroll] = useState(() => listScroll(pathname, params));
+  // The place as it was left, so the Practice tab and Back return to it: the address, whichever
+  // view it is, and the List's scroll while it is the List that is open.
+  const { search: query } = useLocation();
+  const key = listKey(query);
+  const restoreScroll = listScroll(api, key);
   const at = useRef(restoreScroll);
+  const listing = view === "list";
   const remember = useCallback(
     (scrollTop: number) => {
       at.current = scrollTop;
-      rememberList({ pathname, search: params, scrollTop });
+      rememberPractice(api, { list: { key, scrollTop } });
     },
-    [pathname, params],
+    [api, key],
   );
   useLayoutEffect(() => {
-    rememberList({ pathname, search: params, scrollTop: at.current });
-  }, [pathname, params]);
+    rememberPractice(api, {
+      search: query,
+      ...(listing && { list: { key, scrollTop: at.current } }),
+    });
+  }, [api, query, key, listing]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
   const [removeError, setRemoveError] = useState<string>();
@@ -186,7 +209,6 @@ function ProblemList({
     return { dated: [...comingBack.keys()], comingBack };
   }, [reviews]);
   const reviewing = filters.status === "review";
-  const found = useMemo(() => search(shown, filters, dated), [shown, filters, dated]);
   const sections = useMemo(
     () =>
       set &&
@@ -198,6 +220,19 @@ function ProblemList({
         ),
       ),
     [set, blind, reviewing],
+  );
+  // A set that is divided by topic, with a section for the topic: the list goes to that section
+  // and marks it, so the other topics are still there. Anywhere else the topic is a filter.
+  const jump = useMemo(
+    () =>
+      sections && filters.topic && set?.sections.some((section) => section.title === filters.topic)
+        ? filters.topic
+        : "",
+    [sections, set, filters.topic],
+  );
+  const found = useMemo(
+    () => search(shown, jump ? { ...filters, topic: "" } : filters, dated),
+    [shown, filters, dated, jump],
   );
   const onMove = useMemo(
     () =>
@@ -216,7 +251,11 @@ function ProblemList({
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [loaded, filters.topic]);
 
-  useListKeys(searchBox, table, found, !menuOpen);
+  const openFound = useCallback(
+    (slug: string) => void navigate(problemPath(slug, filters.set)),
+    [navigate, filters.set],
+  );
+  useListKeys(searchBox, table, found, !menuOpen, openFound);
 
   // A Submit the user left behind was accepted: its topics are no longer hidden.
   useEffect(() => {
@@ -227,7 +266,10 @@ function ProblemList({
     });
   }, [api, blind, onStale, reload]);
 
-  const picker = usePick(filters, (slug) => table.current?.openRow(slug));
+  const picker = usePick(
+    jump ? { ...filters, topic: "" } : filters,
+    (slug) => void navigate(problemPath(slug, filters.set)),
+  );
   const nothingToPick = !found.some((problem) => problem.status !== "solved");
 
   // A list was made or changed: the picker's names and the picked set may be out of date.
@@ -250,7 +292,7 @@ function ProblemList({
 
   return (
     <div className="mc-problems">
-      <h1 className="mc-sr-only">Problems</h1>
+      <h1 className="mc-sr-only">Practice</h1>
       <SandboxNotice />
       <div className="mc-filters">
         <SetMenu
@@ -341,6 +383,7 @@ function ProblemList({
           <Shuffle aria-hidden="true" />
           Pick one
         </button>
+        <ViewSwitch view={view} />
       </div>
       {blind && (
         <p className="mc-topics-hidden">
@@ -349,7 +392,7 @@ function ProblemList({
           <SettingsLink section="practice">Change in Settings</SettingsLink>
         </p>
       )}
-      {set && (
+      {listing && set && (
         <SetHeader
           key={set.id}
           set={set}
@@ -379,7 +422,9 @@ function ProblemList({
             </p>
           ),
       )}
-      {filters.set && !set ? (
+      {view === "roadmap" ? (
+        <RoadmapView id={roadmapId} topic={params.get("topic") || undefined} />
+      ) : filters.set && !set ? (
         picked.failure ? (
           <div className="mc-no-match">
             <p role="alert">Could not open this set: {picked.failure.message}</p>
@@ -409,6 +454,7 @@ function ProblemList({
             onStar={toggle}
             onLists={openLists}
             sections={sections || undefined}
+            marked={jump || undefined}
             onMove={onMove}
             comingBack={reviewing ? comingBack : undefined}
           />
@@ -507,6 +553,7 @@ function useListKeys(
   table: React.RefObject<TableHandle | null>,
   found: readonly Problem[],
   enabled: boolean,
+  open: (slug: string) => void,
 ) {
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -528,8 +575,9 @@ function useListKeys(
         searchBox.current?.select();
       } else if (event.key === "Enter" && inSearch) {
         const first = found[0];
-        if (first) table.current?.openRow(first.slug);
-      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (first) open(first.slug);
+      } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && table.current) {
+        // Only while the List is shown: on the Roadmap the keys scroll the graph.
         const focused = target.closest<HTMLElement>("[data-position]")?.dataset.position;
         const from = focused === undefined ? -1 : Number(focused);
         const to = event.key === "ArrowDown" ? from + 1 : from - 1;
@@ -539,5 +587,5 @@ function useListKeys(
       }
     };
     return listenKeys(onKey);
-  }, [searchBox, table, found, enabled]);
+  }, [searchBox, table, found, enabled, open]);
 }

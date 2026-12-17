@@ -1,10 +1,9 @@
 import { FileQuestion } from "lucide-react";
-import { Navigate, type RouteObject, useParams, useRouteError } from "react-router";
+import { type RouteObject, useRouteError } from "react-router";
 import { Home } from "./screens/Home";
-import { Problems } from "./screens/Problems";
+import { Practice } from "./screens/Practice";
 import { Progress } from "./screens/Progress";
-import { problemPath } from "./screens/problems/ProblemTable";
-import { Roadmap } from "./screens/Roadmap";
+import { ProblemsRedirect, RoadmapRedirect } from "./screens/practice/redirects";
 import { Wiki } from "./screens/Wiki";
 import { Workspace } from "./screens/Workspace";
 import { SettingsAddress } from "./shell/SettingsDialog";
@@ -18,12 +17,6 @@ function ShellError() {
   return <ErrorState error={error instanceof Error ? error : new Error(String(error))} />;
 }
 
-/** The old address of a problem, and of the empty screen: both go where they are now. */
-function WorkspaceRedirect() {
-  const { slug } = useParams();
-  return <Navigate to={slug ? problemPath(slug) : "/problems"} replace />;
-}
-
 export const routes: RouteObject[] = [
   {
     path: "/",
@@ -32,11 +25,13 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <StartPlace /> },
       { path: "home", element: <Home /> },
-      { path: "problems", element: <Problems /> },
-      { path: "problems/:slug", element: <Workspace /> },
-      { path: "roadmap/:id?", element: <Roadmap /> },
+      { path: "practice", element: <Practice /> },
+      { path: "practice/:slug", element: <Workspace /> },
       { path: "progress", element: <Progress /> },
-      { path: "workspace/:slug?", element: <WorkspaceRedirect /> },
+      // The addresses of earlier versions: each goes to its place under Practice.
+      { path: "problems/:slug?", element: <ProblemsRedirect /> },
+      { path: "roadmap/:id?", element: <RoadmapRedirect /> },
+      { path: "workspace/:slug?", element: <ProblemsRedirect /> },
       { path: "wiki/:slug?", element: <Wiki /> },
       { path: "settings", element: <SettingsAddress /> },
       { path: "*", element: <EmptyState icon={FileQuestion} title="No such screen" /> },

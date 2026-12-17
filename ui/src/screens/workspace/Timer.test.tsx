@@ -51,7 +51,7 @@ async function until(check: () => void) {
   check();
 }
 
-async function open(path = "/problems/longest-substring", mock = createMockApi()) {
+async function open(path = "/practice/longest-substring", mock = createMockApi()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
@@ -228,7 +228,7 @@ test("the full Wiki screen pauses the timer and the way back resumes from there"
   expect(timer()).toBe("12:36");
 
   // Leaving for another problem resets it.
-  await act(async () => void router.navigate("/problems/two-sum"));
+  await act(async () => void router.navigate("/practice/two-sum"));
   await until(() => expect(timer()).toBe("00:00"));
 });
 

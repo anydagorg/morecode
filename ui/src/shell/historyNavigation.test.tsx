@@ -15,7 +15,7 @@ import { keyStep, MOUSE_BACK, MOUSE_FORWARD, mouseStep } from "./historyNavigati
 
 afterEach(() => vi.unstubAllGlobals());
 
-const PROBLEM = "/problems/longest-substring";
+const PROBLEM = "/practice/longest-substring";
 
 function desktop() {
   const bridge: DesktopBridge = {
@@ -37,7 +37,7 @@ function desktop() {
 /** The app on the roadmap, with a problem opened from it: two entries, the problem current. */
 async function openedFromRoadmap() {
   const router = createMemoryRouter(routes, {
-    initialEntries: ["/roadmap", PROBLEM],
+    initialEntries: ["/progress", PROBLEM],
     initialIndex: 1,
   });
   const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
@@ -61,7 +61,7 @@ test("Alt+Left goes back to the roadmap and Alt+Right forward again", async () =
   desktop();
   const { router } = await openedFromRoadmap();
   await press(document.body, { key: "ArrowLeft", altKey: true });
-  await waitFor(() => expect(path(router)).toBe("/roadmap"));
+  await waitFor(() => expect(path(router)).toBe("/progress"));
   await press(document.body, { key: "ArrowRight", altKey: true });
   await waitFor(() => expect(path(router)).toBe(PROBLEM));
 });
@@ -93,7 +93,7 @@ test("Alt+Left and Alt+Right are the editor's own while it has the focus", async
   expect(router.state.historyAction).toBe("POP");
   // Nothing moved in the history: Forward would have found no entry, and Back one too many.
   await press(document.body, { key: "ArrowLeft", altKey: true });
-  await waitFor(() => expect(path(router)).toBe("/roadmap"));
+  await waitFor(() => expect(path(router)).toBe("/progress"));
 });
 
 test("a key goes one step in the history and takes the browser's own step away", async () => {
@@ -107,7 +107,7 @@ test("a key goes one step in the history and takes the browser's own step away",
   });
   await act(async () => void document.body.dispatchEvent(event));
   expect(event.defaultPrevented).toBe(true);
-  await waitFor(() => expect(path(router)).toBe("/roadmap"));
+  await waitFor(() => expect(path(router)).toBe("/progress"));
 });
 
 test.each([
@@ -156,7 +156,7 @@ test("in the desktop app the mouse's buttons go back and forward, one step each"
   desktop();
   const { router } = await openedFromRoadmap();
   await release(MOUSE_BACK);
-  await waitFor(() => expect(path(router)).toBe("/roadmap"));
+  await waitFor(() => expect(path(router)).toBe("/progress"));
   // A press alone, and a click, are not a step.
   await act(async () => void fireEvent.mouseDown(document.body, { button: MOUSE_FORWARD }));
   await act(
@@ -166,7 +166,7 @@ test("in the desktop app the mouse's buttons go back and forward, one step each"
         new MouseEvent("auxclick", { button: MOUSE_FORWARD, bubbles: true }),
       ),
   );
-  expect(path(router)).toBe("/roadmap");
+  expect(path(router)).toBe("/progress");
   await release(MOUSE_FORWARD);
   await waitFor(() => expect(path(router)).toBe(PROBLEM));
   // Not the left, middle or right button.
@@ -179,7 +179,7 @@ test("the mouse's buttons work with the focus in the editor", async () => {
   const { router, editor } = await openedFromRoadmap();
   editor.querySelector<HTMLElement>(".cm-content")?.focus();
   await release(MOUSE_BACK);
-  await waitFor(() => expect(path(router)).toBe("/roadmap"));
+  await waitFor(() => expect(path(router)).toBe("/progress"));
 });
 
 test("keyStep and mouseStep", () => {

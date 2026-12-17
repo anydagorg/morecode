@@ -6,6 +6,7 @@ import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
+import { roadmapAddress } from "./practice/address";
 import { DIFFICULTIES, type Difficulty } from "./problems/filters";
 import "./problems/problems.css";
 import { type Recent, RecentSubmissions } from "./progress/RecentSubmissions";
@@ -59,7 +60,7 @@ function EmptyProgress() {
     <section className="mc-progress-empty" aria-labelledby="mc-progress-empty-heading">
       <h2 id="mc-progress-empty-heading">Progress</h2>
       <p>Nothing solved yet. Your progress will show here.</p>
-      <Link className="mc-button mc-progress-empty-link" to="/roadmap">
+      <Link className="mc-button mc-progress-empty-link" to={roadmapAddress(undefined)}>
         <RouteIcon aria-hidden="true" />
         Open the Roadmap
       </Link>
@@ -110,10 +111,10 @@ export function Progress() {
             ),
           ),
         );
-        // The first roadmap that has a topic is the one it leads to; `#/roadmap` is the first of all.
+        // The first roadmap that has a topic is the one it leads to; the first of all has no id.
         for (const [at, roadmap] of roadmaps.entries()) {
-          const path = at === 0 ? "/roadmap" : `/roadmap/${encodeURIComponent(roadmap.id)}`;
-          for (const { name } of roadmap.topics) if (!paths.has(name)) paths.set(name, path);
+          const id = at === 0 ? "" : roadmap.id;
+          for (const { name } of roadmap.topics) if (!paths.has(name)) paths.set(name, id);
         }
       } catch {
         // Without the roadmaps the topics are plain text, and their numbers are still right.

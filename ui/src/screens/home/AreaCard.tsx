@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Schemas } from "../../api/client";
+import { PRACTICE, roadmapPath } from "../practice/address";
 import { DIFFICULTIES } from "../problems/filters";
 import { problemPath } from "../problems/ProblemTable";
 import { wikiPath } from "../wiki/links";
@@ -113,11 +114,7 @@ function Step({ step, number, first }: { step: Step; number: number; first: bool
       }}
       button={lesson ? "Read" : "Open"}
       label={lesson ? `Read: ${lesson.title}` : `Open: ${topic}`}
-      to={
-        lesson
-          ? wikiPath(lesson.slug)
-          : `/roadmap/${encodeURIComponent(roadmap)}?topic=${encodeURIComponent(topic)}`
-      }
+      to={lesson ? wikiPath(lesson.slug) : roadmapPath(roadmap, topic)}
     />
   );
 }
@@ -159,7 +156,7 @@ export function AreaCard({ area }: { area: Area }) {
         </p>
       )}
       <div className="mc-home-links">
-        <Link to="/problems">Practice</Link>
+        <Link to={PRACTICE}>Practice</Link>
         <Link to="/wiki">Learn</Link>
         <Link to="/progress">See progress</Link>
       </div>
