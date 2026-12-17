@@ -34,6 +34,17 @@
   cursor: pointer;
 }
 
+/* Nothing to show under it: the set has none, or the filters leave none. Still a link. */
+.mc-node-dim {
+  opacity: 0.4;
+}
+
+.mc-node-dim:hover,
+.mc-node-dim:focus-visible,
+.mc-node-dim[aria-current] {
+  opacity: 0.8;
+}
+
 .mc-node-box {
   fill: var(--mc-color-card);
   stroke: var(--mc-color-outline);

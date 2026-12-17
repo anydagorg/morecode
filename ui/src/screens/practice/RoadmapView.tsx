@@ -13,17 +13,23 @@ import type { OpenProblem } from "./OpenProblem";
 
 /**
  * The Roadmap view of Practice: the graph of the roadmap `id` (none is the first) with the topic
- * `topic` selected, and its panel. The set, the search and the filters that Practice shares with the
- * List are in the address and the row above; the roadmap does not count within them yet. It is read
- * each time the view is opened, as nothing announces a change of progress.
+ * `topic` selected, and its panel. The roadmap counts within the chosen `set` (empty is All
+ * problems), which the server does; the filters the View shares with the List (difficulty, starred,
+ * status, search) only dim a topic they leave empty and narrow its panel, so they are told by
+ * `passing`, the slugs they let through, or null while those are not known. It is read each time the
+ * view is opened, as nothing announces a change of progress.
  */
 export function RoadmapView({
   id,
   topic: selected,
+  set,
+  passing,
   open,
 }: {
   id: string | undefined;
   topic: string | undefined;
+  set: string;
+  passing: ReadonlySet<string> | null;
   /** Practice's open problem, for the panel to mark and offer. */
   open?: OpenProblem | undefined;
 }) {
@@ -35,14 +41,17 @@ export function RoadmapView({
       if (wanted === undefined) return null;
       const [roadmap, blind] = await Promise.all([
         api.client
-          .GET("/api/roadmaps/{id}", { params: { path: { id: wanted } }, signal })
+          .GET("/api/roadmaps/{id}", {
+            params: { path: { id: wanted }, query: set ? { set } : {} },
+            signal,
+          })
           .then(unwrap),
         // Only for a link: the roadmap opens without an answer.
         readBlind(api, signal).catch(() => false),
       ]);
       return { roadmap, blind };
     },
-    [api, id],
+    [api, id, set],
   );
   const result = useLoad(load);
   const { refresh } = result;
@@ -72,7 +81,7 @@ export function RoadmapView({
   return (
     <div className="mc-roadmap">
       <GraphView id={id}>
-        <Graph key={roadmap.id} roadmap={roadmap} selected={topic?.name} />
+        <Graph key={roadmap.id} roadmap={roadmap} selected={topic?.name} passing={passing} />
       </GraphView>
       {/* A new topic starts at the top of its list. */}
       <TopicPanel
@@ -81,6 +90,7 @@ export function RoadmapView({
         topic={topic}
         pages={wiki.status === "ready" ? wiki.data : []}
         topicsHidden={blind}
+        passing={passing}
         open={open}
       />
     </div>

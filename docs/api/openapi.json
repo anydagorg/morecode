@@ -1148,13 +1148,22 @@
         "tags": [
           "roadmaps"
         ],
-        "summary": "See a roadmap's topics and the progress on each",
+        "summary": "See a roadmap's topics and the progress on each, within a set if asked",
         "operationId": "getRoadmap",
         "parameters": [
           {
             "name": "id",
             "in": "path",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "set",
+            "in": "query",
+            "description": "Count only the problems of this set (an id `GET /api/sets` lists): each topic's `problems`,\n`solved` and `total` are within it. Left out or empty, they are of every problem.",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -4099,7 +4108,8 @@
           "title",
           "description",
           "topics",
-          "edges"
+          "edges",
+          "set"
         ],
         "properties": {
           "description": {
@@ -4116,6 +4126,17 @@
           },
           "pack": {
             "type": "string"
+          },
+          "set": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RoadmapSet",
+                "description": "The set the counts and the problems are within; null when `set` was not asked for."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "title": {
             "type": "string"
@@ -4184,6 +4205,28 @@
           },
           "title": {
             "type": "string"
+          }
+        }
+      },
+      "RoadmapSet": {
+        "type": "object",
+        "description": "The set a roadmap is counted within.",
+        "required": [
+          "id",
+          "title",
+          "unplaced"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "unplaced": {
+            "type": "integer",
+            "description": "How many of the set's problems are on no topic of this roadmap: their main topic is not one\nof its topics, so the graph does not count them.",
+            "minimum": 0
           }
         }
       },
@@ -4279,7 +4322,7 @@
             "items": {
               "$ref": "#/components/schemas/RoadmapProblem"
             },
-            "description": "Every problem whose main topic (the first of its `topics`) this is, by pack and then the\npack's order. The counts are of these; the `topic` filter of `GET /api/problems` also finds\nthe problems that have it as another topic."
+            "description": "Every problem whose main topic (the first of its `topics`) this is, by pack and then the\npack's order; within the set when one was asked for. The counts are of these; the `topic` filter of `GET /api/problems` also finds\nthe problems that have it as another topic."
           },
           "solved": {
             "type": "integer",

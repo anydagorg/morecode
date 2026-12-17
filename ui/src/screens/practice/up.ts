@@ -72,8 +72,8 @@ export function placeAt(place: string, topic: string, holdsProblem: boolean): st
  * - From the List, `?set=…`: the place, when it is that set's. It has the view, the search, the
  *   filters and the topic as they were.
  * - From a roadmap topic, `?from=roadmap&roadmap=…&topic=…`: the place when it is that roadmap's
- *   view at that topic, so the set and the roadmap's other parts stay; otherwise the roadmap at
- *   its topic.
+ *   view at that topic within the same set, so the filters and the roadmap's other parts stay;
+ *   otherwise the roadmap at its topic, within the set it was counted in (`in=`).
  */
 export function problemUp(problem: string, place: string): string | null {
   const query = new URLSearchParams(problem);
@@ -86,6 +86,9 @@ export function problemUp(problem: string, place: string): string | null {
   const same =
     readView(params) === "roadmap" &&
     params.get("topic") === origin.topic &&
+    setOf(place) === (origin.set ?? "") &&
     (roadmap === undefined || roadmap === origin.roadmap);
-  return same ? place : roadmapAddress(origin.roadmap, origin.topic).search.replace(/^\?/, "");
+  return same
+    ? place
+    : roadmapAddress(origin.roadmap, origin.topic, origin.set).search.replace(/^\?/, "");
 }

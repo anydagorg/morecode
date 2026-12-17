@@ -148,6 +148,9 @@ pub enum Command {
     Roadmap {
         /// The roadmap to see, such as `neetcode`.
         id: Option<String>,
+        /// Count only the problems of this set, such as `blind-75` (`morecode sets` lists them).
+        #[arg(long, requires = "id", value_name = "SET")]
+        set: Option<String>,
     },
     /// Star a problem.
     Star { slug: String },

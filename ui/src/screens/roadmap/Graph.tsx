@@ -2,19 +2,33 @@ import { useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router";
 import type { Schemas } from "../../api/client";
 import { TopicIcon } from "../../topics/TopicIcon";
+import { type Dim, dimOf } from "./dim";
 import { layout, NODE, nodeParts, pathData, wrapName } from "./layout";
 
 type Roadmap = Schemas["Roadmap"];
 type Topic = Schemas["RoadmapTopic"];
 
-/** What a node is called, for a screen reader. */
-const topicLabel = ({ name, solved, total }: Topic) => `${name}, ${solved} of ${total} solved`;
+/** What a node is called, for a screen reader; a dimmed one says why. */
+function topicLabel({ name, solved, total }: Topic, dim: Dim, set: string | undefined) {
+  const counts = `${name}, ${solved} of ${total} solved`;
+  if (dim === "empty") return `${counts}, none in ${set}`;
+  return dim === "filters" ? `${counts}, none match the filters` : counts;
+}
 
 /**
  * The topics, drawn from the server's layers and positions. Each node is a link that selects its
  * topic, so Tab and Enter work as everywhere, and Back from the workspace keeps the selection.
  */
-export function Graph({ roadmap, selected }: { roadmap: Roadmap; selected: string | undefined }) {
+export function Graph({
+  roadmap,
+  selected,
+  passing = null,
+}: {
+  roadmap: Roadmap;
+  selected: string | undefined;
+  /** The slugs the filters let through; a topic with none of them is dimmed, as is an empty one. */
+  passing?: ReadonlySet<string> | null;
+}) {
   const { width, height, boxes, lines } = useMemo(
     () => layout(roadmap.topics, roadmap.edges),
     [roadmap],
@@ -48,7 +62,18 @@ export function Graph({ roadmap, selected }: { roadmap: Roadmap; selected: strin
       ))}
       {roadmap.topics.map((topic) => {
         const box = boxes.get(topic.name);
-        return box && <Node key={topic.name} topic={topic} {...box} selected={selected} />;
+        return (
+          box && (
+            <Node
+              key={topic.name}
+              topic={topic}
+              {...box}
+              selected={selected}
+              dim={dimOf(topic, passing, roadmap.set !== null)}
+              set={roadmap.set?.title}
+            />
+          )
+        );
       })}
     </svg>
   );
@@ -59,11 +84,15 @@ function Node({
   x,
   y,
   selected,
+  dim,
+  set,
 }: {
   topic: Topic;
   x: number;
   y: number;
   selected: string | undefined;
+  dim: Dim;
+  set: string | undefined;
 }) {
   const name = wrapName(topic.name);
   // The view, the set and the filters stay as they are: only the topic changes.
@@ -75,8 +104,10 @@ function Node({
     <Link
       to={{ search: `?${search}` }}
       replace
-      className={topic.done ? "mc-node mc-node-done" : "mc-node"}
-      aria-label={topicLabel(topic)}
+      className={["mc-node", topic.done && "mc-node-done", dim && "mc-node-dim"]
+        .filter(Boolean)
+        .join(" ")}
+      aria-label={topicLabel(topic, dim, set)}
       aria-current={topic.name === selected ? "true" : undefined}
     >
       <title>{topic.name}</title>

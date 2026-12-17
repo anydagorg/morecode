@@ -2,12 +2,15 @@
 
 use axum::Json;
 use axum::extract::State;
-use morecode_core::catalog::{RoadmapSummary as Summary, RoadmapView, Tally, TopicView};
-use serde::Serialize;
-use utoipa::ToSchema;
+use morecode_core::catalog::{
+    RoadmapSummary as Summary, RoadmapView, SetView, Tally, TopicView, Within,
+};
+use morecode_core::sets;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 use super::problems::{Difficulty, Status};
-use crate::error::{ApiError, ApiPath, Failures};
+use crate::error::{ApiError, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
 
 #[derive(Serialize, ToSchema)]
@@ -41,6 +44,29 @@ pub(crate) struct Roadmap {
     /// By layer, then position.
     topics: Vec<RoadmapTopic>,
     edges: Vec<RoadmapEdge>,
+    /// The set the counts and the problems are within; null when `set` was not asked for.
+    #[schema(required = true)]
+    set: Option<RoadmapSet>,
+}
+
+/// The set a roadmap is counted within.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct RoadmapSet {
+    id: String,
+    title: String,
+    /// How many of the set's problems are on no topic of this roadmap: their main topic is not one
+    /// of its topics, so the graph does not count them.
+    unplaced: usize,
+}
+
+impl From<SetView> for RoadmapSet {
+    fn from(of: SetView) -> Self {
+        Self {
+            id: of.id,
+            title: of.title,
+            unplaced: of.unplaced,
+        }
+    }
 }
 
 /// A prerequisite and a topic that comes after it, by name.
@@ -66,7 +92,7 @@ pub(crate) struct RoadmapTopic {
     /// open all the same.
     done: bool,
     /// Every problem whose main topic (the first of its `topics`) this is, by pack and then the
-    /// pack's order. The counts are of these; the `topic` filter of `GET /api/problems` also finds
+    /// pack's order; within the set when one was asked for. The counts are of these; the `topic` filter of `GET /api/problems` also finds
     /// the problems that have it as another topic.
     problems: Vec<RoadmapProblem>,
 }
@@ -143,6 +169,7 @@ impl From<RoadmapView> for Roadmap {
                 .into_iter()
                 .map(|(from, to)| RoadmapEdge { from, to })
                 .collect(),
+            set: of.set.map(Into::into),
         }
     }
 }
@@ -159,23 +186,52 @@ pub(crate) async fn list(
     Ok(Json(roadmaps.into_iter().map(Into::into).collect()))
 }
 
+/// What `GET /api/roadmaps/{id}` takes.
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RoadmapQuery {
+    /// Count only the problems of this set (an id `GET /api/sets` lists): each topic's `problems`,
+    /// `solved` and `total` are within it. Left out or empty, they are of every problem.
+    set: Option<String>,
+}
+
 #[utoipa::path(
     get, path = "/api/roadmaps/{id}", operation_id = "getRoadmap", tag = "roadmaps",
-    summary = "See a roadmap's topics and the progress on each",
-    params(("id" = String, Path)),
+    summary = "See a roadmap's topics and the progress on each, within a set if asked",
+    params(("id" = String, Path), RoadmapQuery),
     responses((status = 200, description = "The topic graph", body = Roadmap), Failures),
 )]
 pub(crate) async fn get_one(
     State(state): State<AppState>,
     ApiPath(id): ApiPath<String>,
+    ApiQuery(RoadmapQuery { set }): ApiQuery<RoadmapQuery>,
 ) -> Result<Json<Roadmap>, ApiError> {
     let roadmap = state
         .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.roadmap(store, &id))?
-                .ok_or_else(|| {
-                    ApiError::not_found("unknown_roadmap", format!("there is no roadmap `{id}`"))
-                })
+            app.store(|store| -> Result<_, sets::SetError> {
+                let within = match set.as_deref().filter(|set| !set.is_empty()) {
+                    Some(set) => {
+                        let view = sets::view(&catalog, store, set)?;
+                        Some(Within {
+                            id: view.summary.id,
+                            title: view.summary.title,
+                            slugs: view
+                                .sections
+                                .iter()
+                                .flat_map(|section| &section.problems)
+                                .map(|entry| entry.problem.slug.clone())
+                                .collect(),
+                        })
+                    }
+                    None => None,
+                };
+                Ok(catalog.roadmap_within(store, &id, within.as_ref())?)
+            })?
+            .ok_or_else(|| {
+                ApiError::not_found("unknown_roadmap", format!("there is no roadmap `{id}`"))
+            })
         })
         .await?;
     Ok(Json(roadmap.into()))

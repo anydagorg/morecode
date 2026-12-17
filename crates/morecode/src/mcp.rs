@@ -300,6 +300,9 @@ struct Slug {
 struct RoadmapId {
     /// The roadmap, as `list_roadmaps` names it, such as `neetcode`.
     id: String,
+    /// Count only the problems of this set, as `list_sets` names it, such as `blind-75`: each
+    /// topic's problems, `solved` and `total` are within it. Left out, they are of every problem.
+    set: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -1048,14 +1051,21 @@ impl Server {
         description = "See a roadmap: its topics by layer, the edges from each prerequisite, and \
                        for each topic the user's solved and attempted counts, whether it is done \
                        and its problems with their status. A problem is under its main topic \
-                       only. Every topic is open, whatever its prerequisites.",
+                       only. Every topic is open, whatever its prerequisites. With `set`, the \
+                       counts and problems are within that set, a topic it has none of stays \
+                       with a total of 0, and `set.unplaced` says how many of its problems are \
+                       on no topic of the roadmap.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_roadmap(
         &self,
-        Parameters(RoadmapId { id }): Parameters<RoadmapId>,
+        Parameters(RoadmapId { id, set }): Parameters<RoadmapId>,
     ) -> CallToolResult {
-        call(move |client| client.get(&path(&["roadmaps", &id]), &[])).await
+        call(move |client| {
+            let query: Vec<(&str, &str)> = set.iter().map(|set| ("set", set.as_str())).collect();
+            client.get(&path(&["roadmaps", &id]), &query)
+        })
+        .await
     }
 
     #[tool(

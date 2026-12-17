@@ -74,19 +74,29 @@ test("a problem opened from the List goes up to the place, when that is its set'
 });
 
 test("a problem opened from a roadmap topic goes up to the place at that topic, or to the roadmap", () => {
-  const origin = "?from=roadmap&roadmap=neetcode&topic=Sliding+Window";
+  const origin = "?from=roadmap&roadmap=neetcode&topic=Sliding+Window&in=blind-75";
   const place = "set=blind-75&view=roadmap&topic=Sliding+Window";
   expect(problemUp(origin, place)).toBe(place);
   expect(problemUp(origin, "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window")).toBe(
     "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
   );
-  // The place has moved on since: the roadmap at the topic it was opened from.
+  // The place has moved on since: the roadmap at the topic it was opened from, in its set.
   expect(problemUp(origin, "view=roadmap&topic=Stack")).toBe(
-    "view=roadmap&roadmap=neetcode&topic=Sliding+Window",
+    "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
   );
   expect(problemUp(origin, "difficulty=hard")).toBe(
-    "view=roadmap&roadmap=neetcode&topic=Sliding+Window",
+    "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
   );
+  // The same topic in another set is not the place it came from.
+  expect(problemUp(origin, "view=roadmap&topic=Sliding+Window")).toBe(
+    "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
+  );
+  // Opened within All problems, it goes back there.
+  const all = "?from=roadmap&roadmap=neetcode&topic=Sliding+Window";
+  expect(problemUp(all, "view=roadmap&topic=Sliding+Window")).toBe(
+    "view=roadmap&topic=Sliding+Window",
+  );
+  expect(problemUp(all, place)).toBe("view=roadmap&roadmap=neetcode&topic=Sliding+Window");
 });
 
 test("a problem opened from elsewhere has no place of its own to go up to", () => {
