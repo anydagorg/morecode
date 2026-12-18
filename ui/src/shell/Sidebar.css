@@ -32,22 +32,6 @@
   text-decoration: none;
 }
 
-.mc-brand-tile {
-  display: inline-grid;
-  flex: none;
-  place-items: center;
-  width: calc(22px * var(--mc-text-scale));
-  height: calc(22px * var(--mc-text-scale));
-  border-radius: 6px;
-  background: var(--mc-color-ink);
-  color: var(--mc-color-card);
-}
-
-.mc-brand-tile .mc-mark {
-  width: 80%;
-  height: 80%;
-}
-
 /* An item: 30 px, 14 px, weight 500, Secondary; Chrome hover under the pointer, Chrome line current. */
 .mc-side-item {
   display: flex;
@@ -163,8 +147,8 @@
   background: var(--mc-color-paper200);
 }
 
+/* The path's current topic: bold, with the ring of its dot. Only the open one has the fill (B11). */
 .mc-side-topic[data-current] {
-  background: var(--mc-color-paper200);
   color: var(--mc-color-ink);
   font-weight: var(--mc-ui-weight-strong);
 }

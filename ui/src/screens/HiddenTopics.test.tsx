@@ -319,13 +319,23 @@ test("the sidebar's learning path is about topics, not about a problem, and hide
   expectNoSecret(main());
 });
 
-const HIDE = "Hide topics until a problem is solved";
-const theSwitch = () => screen.findByRole<HTMLInputElement>("switch", { name: HIDE });
-/** Settings in the sidebar or a problem's bar, then "All settings" in its quick panel, then Advanced. */
+const HIDE = "Hide topics until solved";
+/** The switch once the setting is read: until then it is there, and cannot be pressed. */
+const theSwitch = () =>
+  waitFor(() => {
+    const found = screen.getByRole<HTMLInputElement>("switch", { name: HIDE });
+    expect(found.disabled).toBe(false);
+    return found;
+  });
+/**
+ * The Settings page, where the switch is under Appearance: the sidebar's Settings is a link to it,
+ * and on a problem the bar's button opens the quick panel, whose "All settings" goes there.
+ */
 const openSettings = async () => {
-  await click(screen.getByRole("button", { name: "Settings" }));
+  const bar = screen.queryByRole("button", { name: "Settings" });
+  if (!bar) return click(screen.getByRole("link", { name: "Settings" }));
+  await click(bar);
   await click(screen.getByRole("button", { name: "All settings" }));
-  await click(await screen.findByText("Show advanced settings"));
 };
 
 test("the switch saves at once, and the list opened right after follows it", async () => {
@@ -344,9 +354,8 @@ test("the switch saves at once, and the list opened right after follows it", asy
   await openSettings();
   const control = await theSwitch();
   expect(control.checked).toBe(false);
-  expect(
-    screen.getByRole("heading", { level: 3, name: "Topics and where you start" }),
-  ).toBeTruthy();
+  // Under Appearance, with no Advanced to open.
+  expect(control.closest("section")?.getAttribute("aria-labelledby")).toBe("settings-appearance");
   fireEvent.click(control);
   expect(control.checked).toBe(true);
 
@@ -379,14 +388,10 @@ test("the list follows the switch, both ways", async () => {
   expect(document.querySelector(".mc-section")).toBeNull();
   expectNoSecret(main());
 
-  // The notice leads to the switch, with the focus on its part of the page.
+  // The notice leads to the switch, which takes the focus.
   await click(screen.getByRole("link", { name: "Change in Settings" }));
   const control = await theSwitch();
-  await waitFor(() =>
-    expect(document.activeElement).toBe(
-      screen.getByRole("heading", { level: 3, name: "Topics and where you start" }),
-    ),
-  );
+  await waitFor(() => expect(document.activeElement).toBe(control));
   await click(control);
   await go("/problems?set=blind-75");
   await screen.findByRole("table");
@@ -449,7 +454,7 @@ test("the problem follows the switch, and its code and tab come back", async () 
 test("the switch goes back and says why when the server does not save it", async () => {
   const mock = createMockApi();
   mock.on("PATCH /api/settings", () => refuse(500, "broken", "The disk is full."));
-  show("/settings?section=practice", mock);
+  show("/settings", mock);
   const control = await theSwitch();
   fireEvent.click(control);
   expect(control.checked).toBe(true);

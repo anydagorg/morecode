@@ -9,7 +9,8 @@ import { routes } from "../routes";
 beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
-async function open(mock = createMockApi(), path = "/problems") {
+/** The panel is the problem's bar's: the sidebar's Settings goes to the page. */
+async function open(mock = createMockApi(), path = "/problems/two-sum") {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
@@ -80,15 +81,16 @@ test("a theme the server refuses goes back, and the panel says why", async () =>
   await waitFor(() => expect(document.documentElement.dataset.theme).toBe(before));
 });
 
-test("the two sizes step in it, apply at once and are saved", async () => {
+test("the app text steps in it, applies at once and is saved; it has no Code row", async () => {
   const { mock } = await open();
   const quick = await openPanel();
+  // The code's size is the editor's status line's and the page's.
+  expect(quick.queryByText("Code")).toBeNull();
+  expect(quick.queryByRole("button", { name: /code/i })).toBeNull();
   await click(quick.getByRole("button", { name: "Larger app text" }));
   expect(document.documentElement.style.getPropertyValue("--mc-text-scale")).toBe("1.1");
   expect(quick.getByText("110%")).toBeTruthy();
-  await click(quick.getByRole("button", { name: "Larger code" }));
   await waitFor(() => expect(mock.data.settings.app_text_percent).toBe(110));
-  await waitFor(() => expect(mock.data.settings.code_size_px).toBe(14));
 
   await click(quick.getByRole("button", { name: "Smaller app text" }));
   await click(quick.getByRole("button", { name: "Smaller app text" }));
@@ -115,15 +117,29 @@ test("Hide topics is read, and a change in it saves it", async () => {
   await waitFor(() => expect(mock.data.settings.blind).toBe(false));
 });
 
-test("All settings closes it and opens the Settings page", async () => {
+test("All settings closes it and opens the Settings page, lit in the sidebar", async () => {
   await open();
   const quick = await openPanel();
   await click(quick.getByRole("button", { name: "All settings" }));
   expect(panel()).toBeNull();
   expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
   expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
-  // The button says where it leads: it is lit on the page.
-  expect(settingsButton().getAttribute("aria-current")).toBe("page");
+  // On the page the sidebar's Settings is lit, and it is a link, not the panel's button.
+  const link = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+    name: "Settings",
+  });
+  expect(link.getAttribute("aria-current")).toBe("page");
+});
+
+test("the sidebar's Settings opens the page, never the panel", async () => {
+  await open(createMockApi(), "/problems");
+  await click(
+    within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
+      name: "Settings",
+    }),
+  );
+  expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+  expect(panel()).toBeNull();
 });
 
 test("Escape, the button again, and a press elsewhere close it", async () => {
@@ -141,7 +157,9 @@ test("Escape, the button again, and a press elsewhere close it", async () => {
   expect(panel()).toBeNull();
 
   await openPanel();
-  await act(async () => void fireEvent.pointerDown(screen.getByRole("table")));
+  await act(
+    async () => void fireEvent.pointerDown(screen.getByRole("tablist", { name: "Problem" })),
+  );
   expect(panel()).toBeNull();
 });
 
@@ -169,7 +187,7 @@ test("Escape closes it after the focused button is disabled and focus falls to t
 });
 
 test("Escape with it open over a problem leaves the problem's panes be", async () => {
-  await open(createMockApi(), "/problems/two-sum");
+  await open();
   await act(
     async () => void fireEvent.keyDown(document.body, { key: "w", code: "KeyW", altKey: true }),
   );

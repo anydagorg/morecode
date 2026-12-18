@@ -1,32 +1,29 @@
 /*
  * The sidebar (M2, M3; docs/design/mvp.md, "The sidebar"; docs/architecture/ui.md, "The sidebar"):
  * on every screen but a problem, which has its own bar (`WorkspaceBar`). The brand, Search,
- * the four places, the learning path, and at the foot the update button and Settings. Under 900 px
- * of window it is a rail of icons, each with its name as its tooltip and its accessible name. Each
- * place always opens its own screen (B1): Problems opens the list as it was left, and does nothing
- * on the list itself.
+ * the four places, the learning path, and at the foot the update button and Settings (the page, not
+ * the quick panel, which is the problem bar's). Under 900 px of window it is a rail of icons, each
+ * with its name as its tooltip and its accessible name. Each place always opens its own screen (B1):
+ * Problems opens the list as it was left, and does nothing on the list itself.
  */
-import { BookOpen, House, List, RotateCcw, Search } from "lucide-react";
+import { BookOpen, House, List, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import { Link, NavLink, type To, useLocation } from "react-router";
-import { LEARN, PROBLEMS, REVIEW, TODAY } from "../addresses";
+import { LEARN, PROBLEMS, REVIEW, SETTINGS, TODAY } from "../addresses";
 import { useApi } from "../api/context";
 import { StatusDot } from "../components/StatusDot";
 import { useListAddress } from "../screens/practice/place";
 import { useJumpBox } from "./JumpBox";
-import { useDueCount, useLearningPath } from "./learningPath";
+import { atLesson, useDueCount, useLearningPath } from "./learningPath";
 import { Mark } from "./Mark";
-import { SettingsButton } from "./SettingsButton";
 import { UpdateButton } from "./UpdateButton";
 import "./Sidebar.css";
 
-/** The brand: the mark on its tile, then the name. A link to Today. */
+/** The brand: the mark alone, as the app icon draws it without its tile, then the name; a link to Today. */
 export function Brand() {
   return (
     <Link className="mc-brand" to={TODAY} title="MoreCode: Today">
-      <span className="mc-brand-tile" aria-hidden="true">
-        <Mark />
-      </span>
+      <Mark />
       <span className="mc-side-text">MoreCode</span>
     </Link>
   );
@@ -80,9 +77,6 @@ const onLearn = (pathname: string) =>
   pathname === "/wiki" ||
   pathname.startsWith("/wiki/");
 
-/** The topic's lesson is open, at any of its parts. */
-const atLesson = (pathname: string, to: string) => pathname === to || pathname.startsWith(`${to}/`);
-
 export function Sidebar() {
   const api = useApi();
   const jump = useJumpBox();
@@ -108,7 +102,7 @@ export function Sidebar() {
         </span>
       </button>
       <div className="mc-side-places">
-        <Item to={TODAY} icon={<House aria-hidden="true" />} name="Home" />
+        <Item to={TODAY} icon={<House aria-hidden="true" />} name="Today" />
         <Item
           to={REVIEW}
           icon={<RotateCcw aria-hidden="true" />}
@@ -166,7 +160,7 @@ export function Sidebar() {
       )}
       <div className="mc-side-foot">
         <UpdateButton />
-        <SettingsButton className="mc-side-item" placement="beside" />
+        <Item to={SETTINGS} icon={<SlidersHorizontal aria-hidden="true" />} name="Settings" />
       </div>
     </nav>
   );

@@ -252,7 +252,7 @@ test("a row's Review button opens that problem as a review", async () => {
   expect(where()).toBe("/problems/two-sum?from=review");
 });
 
-test("hiding the topics from the quick settings, over Today, takes the Topic pills away", async () => {
+test("hiding the topics on the Settings page takes Today's Topic pills away when it is back", async () => {
   const mock = createMockApi();
   mock.data.settings.blind = false;
   // As the server says it: a problem not solved since has its topics hidden while the setting is on.
@@ -264,15 +264,18 @@ test("hiding the topics from the quick settings, over Today, takes the Topic pil
   const table = () => within(main().getByRole("table"));
   expect(table().getByText("Hash maps")).toBeTruthy();
 
-  const button = screen.getByRole("button", { name: "Settings" });
-  await click(button);
-  const quick = within(screen.getByRole("dialog", { name: "Quick settings" }));
+  const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
+  await click(nav().getByRole("link", { name: "Settings" }));
   const control = await waitFor(() => {
-    const found = quick.getByRole<HTMLInputElement>("switch", { name: "Hide topics until solved" });
+    const found = screen.getByRole<HTMLInputElement>("switch", {
+      name: "Hide topics until solved",
+    });
     expect(found.disabled).toBe(false);
     return found;
   });
   await click(control);
+  await click(nav().getByRole("link", { name: "Today" }));
+  await ready();
   await waitFor(() => expect(table().queryByText("Hash maps")).toBeNull());
   expect(table().getByRole("link", { name: "Group Anagrams" })).toBeTruthy();
 });

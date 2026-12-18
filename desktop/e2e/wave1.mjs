@@ -321,7 +321,7 @@ async function finished(verdict) {
   return summary.includes(" passed") ? ["Submit", ...summary.split(" · ")] : summary.split(" · ");
 }
 
-/** A link of the sidebar: Home, Review, Problems, Learn. */
+/** A link of the sidebar: Today, Review, Problems, Learn. */
 const sidebar = (name) =>
   page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
 
@@ -452,7 +452,7 @@ try {
     assert.equal(after.state, "in_progress");
 
     // Today picks up where the path is: the topic whose lesson was read.
-    await sidebar("Home").click();
+    await sidebar("Today").click();
     await homeShown(page);
     await page
       .getByRole("main")
@@ -669,9 +669,9 @@ try {
       await quit();
       const took = await launch();
       console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
-      // Home is where the app opens; the Problems link leads to the list as it was left.
+      // Today is where the app opens; the Problems link leads to the list as it was left.
       assert.equal(await page.evaluate(() => location.hash), "#/today");
-      await page.getByRole("link", { name: /^Home$/ }).waitFor();
+      await page.getByRole("link", { name: /^Today$/ }).waitFor();
 
       const row = await openProblem(TITLE);
       assert.equal(await row.getByRole("img", { name: "Done" }).count(), 1);
@@ -730,8 +730,8 @@ try {
     await until("every row again", async () => (await rows.count()) === all);
     // The list reads the problems when it opens: left open, it would not see what the CLI and
     // MCP steps change on the server.
-    await sidebar("Home").click();
-    await until("Home", async () => (await page.evaluate(() => location.hash)) === "#/today");
+    await sidebar("Today").click();
+    await until("Today", async () => (await page.evaluate(() => location.hash)) === "#/today");
   });
 
   await step("Budget: a Two Sum run", async () => {
@@ -914,7 +914,7 @@ try {
       await page.getByRole("link", { name: "Review", exact: true }).click();
       await main.getByRole("heading", { level: 1, name: "Review" }).waitFor();
       await main.getByText(/^Nothing to review today\./).waitFor();
-      await sidebar("Home").click();
+      await sidebar("Today").click();
       await homeShown(page);
       await main.getByText("Nothing to review today.").waitFor();
     },

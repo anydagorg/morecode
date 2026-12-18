@@ -47,9 +47,7 @@ test("it is a page of sections: Appearance, Your progress, Advanced, folded, and
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.queryByRole("heading", { name: "Updates" })).toBeNull();
   // Advanced is folded: nothing of it is read or drawn until it is opened.
-  expect(
-    screen.queryByRole("switch", { name: "Hide topics until a problem is solved" }),
-  ).toBeNull();
+  expect(screen.queryByRole("switch", { name: "Open where you left off" })).toBeNull();
   expect(
     screen.getByText("Progress is saved on this computer only. Nothing is sent anywhere."),
   ).toBeTruthy();
@@ -60,7 +58,7 @@ test("it says where the data lives", async () => {
   expect((await screen.findByText("/home/you/.local/share/morecode")).tagName).toBe("CODE");
 });
 
-test("the theme is a Light, Dark or System switch that applies at once and is saved", async () => {
+test("the theme is a System, Paper or Paper dark switch, as the quick panel names it, applied at once and saved", async () => {
   const mock = open().mock;
   await loaded();
   const group = screen.getByRole("radiogroup", { name: "Theme" });
@@ -68,8 +66,13 @@ test("the theme is a Light, Dark or System switch that applies at once and is sa
     within(group)
       .getAllByRole("radio")
       .map((radio) => radio.getAttribute("value")),
-  ).toEqual(["paper", "paper-dark", "system"]);
-  fireEvent.click(within(group).getByRole("radio", { name: "Dark" }));
+  ).toEqual(["system", "paper", "paper-dark"]);
+  expect(
+    within(group)
+      .getAllByRole("radio")
+      .map((radio) => radio.parentElement?.textContent),
+  ).toEqual(["System", "Paper", "Paper dark"]);
+  fireEvent.click(within(group).getByRole("radio", { name: "Paper dark" }));
   await waitFor(() => expect(mock.data.settings.theme).toBe("paper-dark"));
   expect(theme()).toBe("paper-dark");
 });
@@ -79,7 +82,7 @@ test("a theme the server refuses goes back to the one before", async () => {
   mock.on("PATCH /api/settings", () => refuse(422, "invalid_theme", "No such theme."));
   await loaded();
   const before = theme();
-  fireEvent.click(screen.getByRole("radio", { name: "Dark" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Paper dark" }));
   expect((await screen.findByRole("alert")).textContent).toContain("No such theme.");
   await waitFor(() => expect(theme()).toBe(before));
   expect(mock.data.settings.theme).toBe("system");
@@ -127,8 +130,45 @@ test("Advanced holds the agents, this machine, the switches and the other text s
 
   fireEvent.click(place);
   await waitFor(() => expect(mock.data.settings.remember_place).toBe(false));
-  fireEvent.click(screen.getByRole("switch", { name: "Hide topics until a problem is solved" }));
+  // Hide topics is not here: it is under Appearance.
+  expect(
+    within(screen.getByRole("region", { name: "Advanced" })).queryByRole("switch", {
+      name: /Hide topics/,
+    }),
+  ).toBeNull();
+});
+
+test("Hide topics until solved is under Appearance, after the editor's size, and saves at once", async () => {
+  const { mock } = open();
+  await loaded();
+  const appearance = within(screen.getByRole("region", { name: "Appearance" }));
+  const rows = [...document.querySelectorAll("#settings-appearance ~ .mc-settings-row")].map(
+    (row) => row.querySelector(".mc-settings-row-title")?.textContent,
+  );
+  expect(rows).toEqual(["Theme", "Editor font size", "Hide topics until solved"]);
+  const control = await waitFor(() => {
+    const found = appearance.getByRole<HTMLInputElement>("switch", {
+      name: "Hide topics until solved",
+    });
+    expect(found.disabled).toBe(false);
+    return found;
+  });
+  expect(control.checked).toBe(false);
+  expect(
+    appearance.getByText("A problem you have not solved says nothing of its topic."),
+  ).toBeTruthy();
+  fireEvent.click(control);
   await waitFor(() => expect(mock.data.settings.blind).toBe(true));
+});
+
+test("a link to the switch takes the focus to it, with Advanced still folded", async () => {
+  open(createMockApi(), "/settings?section=blind");
+  // Read first (the switch is drawn again when it is), then it has the focus.
+  const control = () =>
+    screen.getByRole<HTMLInputElement>("switch", { name: "Hide topics until solved" });
+  await waitFor(() => expect(control().disabled).toBe(false));
+  await waitFor(() => expect(document.activeElement).toBe(control()));
+  expect(screen.queryByRole("heading", { level: 3, name: "This machine" })).toBeNull();
 });
 
 test("the timer's switch is on until turned off, and says what it does", async () => {

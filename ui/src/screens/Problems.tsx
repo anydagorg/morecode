@@ -309,7 +309,7 @@ function ProblemsScreen({
           <p className="mc-topics-hidden">
             <EyeOff aria-hidden="true" />
             Topics are hidden.
-            <SettingsLink section="practice">Change in Settings</SettingsLink>
+            <SettingsLink section="blind">Change in Settings</SettingsLink>
           </p>
         )}
         {error && (

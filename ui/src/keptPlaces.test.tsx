@@ -30,7 +30,7 @@ function start(path: string, mock: Mock = createMockApi()) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
-const press = (name: "Home" | "Problems" | "Learn") => click(nav().getByRole("link", { name }));
+const press = (name: "Today" | "Problems" | "Learn") => click(nav().getByRole("link", { name }));
 const onToday = () => screen.findByRole("heading", { level: 1, name: "Today" });
 const onList = () => screen.findByRole("table");
 const onProblem = () => screen.findByRole("heading", { level: 1, hidden: true, name: /./ });
@@ -83,7 +83,7 @@ test("with the setting on, the app opens on Today, Continue leads to the open pr
   await onList();
   expect(after.at()).toBe(LIST);
   expect(screen.getByText("Open")).toBeTruthy();
-  await press("Home");
+  await press("Today");
   await continueIt();
   await onProblem();
   expect(after.at()).toBe(opened);
@@ -205,10 +205,15 @@ test("the switch in Settings clears what was kept when it goes off, and keeps th
   const opened = app.at();
   await press("Problems");
   await onList();
-  /** Settings is a page now, with its switches under Advanced. */
+  /** Settings is a page, with this switch under Advanced: the sidebar's Settings goes to it. */
   const settings = async () => {
-    await click(screen.getByRole("button", { name: "Settings" }));
-    await click(screen.getByRole("button", { name: "All settings" }));
+    const bar = screen.queryByRole("button", { name: "Settings" });
+    if (bar) {
+      await click(bar);
+      await click(screen.getByRole("button", { name: "All settings" }));
+    } else {
+      await click(screen.getByRole("link", { name: "Settings" }));
+    }
     if (!screen.queryByRole("switch", { name: PLACE })) {
       await click(await screen.findByText("Show advanced settings"));
     }

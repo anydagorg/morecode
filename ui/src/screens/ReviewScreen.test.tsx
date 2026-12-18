@@ -273,7 +273,7 @@ test("topics hidden until solved show no topic pill", async () => {
   expect(cells(rowOf(TWO))[1]).toBe("");
 });
 
-test("Hide topics in the quick settings hides them in every tab, and showing them brings them back", async () => {
+test("Hide topics on the Settings page hides them in every tab, and showing them brings them back", async () => {
   const mock = queue();
   // The server says which topics are hidden: have every row's chip follow the switch.
   const initial = (await (
@@ -301,33 +301,33 @@ test("Hide topics in the quick settings hides them in every tab, and showing the
   await click(tab(/^Mastered/));
   expect(topic(MERGE)).toBe("Linked List");
 
-  const settings = () => screen.getByRole("button", { name: "Settings" });
+  // The switch is on the Settings page; Review is opened again after it, on its first tab.
+  const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
   const flip = async () => {
-    await click(settings());
-    const quick = within(await screen.findByRole("dialog", { name: "Quick settings" }));
+    await click(nav().getByRole("link", { name: "Settings" }));
     const control = await waitFor(() => {
-      const found = quick.getByRole<HTMLInputElement>("switch", {
+      const found = screen.getByRole<HTMLInputElement>("switch", {
         name: "Hide topics until solved",
       });
       expect(found.disabled).toBe(false);
       return found;
     });
     await click(control);
-    // Close the quick panel as a press on the screen behind does.
-    await click(settings());
+    await click(nav().getByRole("link", { name: /^Review/ }));
+    await ready();
   };
 
   await flip();
-  await waitFor(() => expect(topic(MERGE)).toBe(""));
-  await click(tab(/^Due today/));
   await waitFor(() => expect(topic(TWO)).toBe(""));
   await click(tab(/^Upcoming/));
   await waitFor(() => expect(topic(LONGEST)).toBe(""));
+  await click(tab(/^Mastered/));
+  await waitFor(() => expect(topic(MERGE)).toBe(""));
 
   await flip();
-  await waitFor(() => expect(topic(LONGEST)).toBe("Sliding Window"));
-  await click(tab(/^Due today/));
   await waitFor(() => expect(topic(TWO)).toBe("Arrays & Hashing"));
+  await click(tab(/^Upcoming/));
+  await waitFor(() => expect(topic(LONGEST)).toBe("Sliding Window"));
   await click(tab(/^Mastered/));
   await waitFor(() => expect(topic(MERGE)).toBe("Linked List"));
 });

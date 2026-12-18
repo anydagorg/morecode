@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { expect, test } from "vitest";
 import type { Schemas } from "../api/client";
-import { BEFORE, learningPath, SHOWN, STATUS_OF, windowStart } from "./learningPath";
+import { atLesson, BEFORE, learningPath, SHOWN, STATUS_OF, windowStart } from "./learningPath";
 
 type State = Schemas["TopicState"];
 
@@ -89,6 +89,26 @@ test("the window holds the current topic, at most two before it, and as many as 
           if (at >= BEFORE && states.length - at >= SHOWN - BEFORE) expect(shown).toBe(BEFORE);
         } else {
           expect(path.topics.every((one) => !one.current)).toBe(true);
+        }
+      },
+    ),
+  );
+});
+
+test("at most one topic has its lesson open, at any of its parts, and none at another screen", () => {
+  const slug = fc.stringMatching(/^[a-z][a-z0-9-]{0,12}$/);
+  fc.assert(
+    fc.property(
+      fc.uniqueArray(slug, { minLength: 1, maxLength: 12 }),
+      fc.nat(),
+      fc.option(slug, { nil: undefined }),
+      (slugs, pick, part) => {
+        const opened = slugs[pick % slugs.length] ?? "";
+        const pathname = part ? `/learn/${opened}/${part}` : `/learn/${opened}`;
+        const lit = slugs.filter((one) => atLesson(pathname, `/learn/${one}`));
+        expect(lit).toEqual([opened]);
+        for (const place of ["/today", "/review", "/problems", "/learn", "/settings"]) {
+          expect(slugs.filter((one) => atLesson(place, `/learn/${one}`))).toEqual([]);
         }
       },
     ),

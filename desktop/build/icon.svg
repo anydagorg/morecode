@@ -1,7 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>MoreCode</title>
   <!-- The MoreCode application icon, drawn from the mark in ui/src/shell/Mark.tsx. Colours are the
-       paper theme's (themes/paper/theme.json): the tile is brandTile, the frame ink, the dot accent.
+       paper theme's (themes/paper/theme.json): the tile is its page chrome, the frame ink, the dot accent.
+       The app draws the mark alone, with no tile (ui/src/shell/Mark.tsx); the icon keeps its tile.
        scripts/icon.sh makes the PNG sizes from this file; edit one, run the other. -->
   <rect width="64" height="64" rx="14" fill="#F4F0E9"/>
   <g transform="translate(7,-1)">
