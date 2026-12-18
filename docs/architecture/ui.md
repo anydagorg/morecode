@@ -41,7 +41,7 @@ uses the constant, never the string.
 | Address | Screen | Lit in the sidebar |
 |---|---|---|
 | `#/today` | [Home](#home), where the app opens | Home |
-| `#/review` | [Review](#reviews), the problems due and coming up | Review |
+| `#/review` | [Review](#reviews), the problems due, coming up and mastered | Review |
 | `#/problems?set=…&text=…&difficulty=…&topic=…&status=…&starred=true` | [Problems](#problems), the list | Problems |
 | `#/problems/<slug>?set=…` or `?from=…` | [a problem](#a-problem) | none: a problem has [its own bar](#the-sidebar) |
 | `#/learn` | the [Wiki](#wiki), until the Learn screen exists ([#399](https://github.com/anydagorg/morecode/issues/399)) | Learn |
@@ -196,16 +196,17 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
   counted from 0 (0 is Day 1, 3 is Day 30), so a screen passes it straight through;
   `reviewStepOf(review.step)` gives `null` for no step (before the first solve, once mastered) and
   for a number out of range, and a screen then draws none. Four bars, done ones in the action
-  colour, the current one on `--mc-color-successBorder`, later ones on `--mc-color-paper200`, then
+  colour, the current one on `--mc-color-step-current`, later ones on `--mc-color-step-future`, then
   "Day 3"; its accessible name counts from 1, as people do: step 1 is "Day 3 review, step 2 of 4"
   (`stepLabel`). `segments(step)` is the rule.
-- **The look** (M1). Paper takes the design's colours and Paper dark matching ones. Two keys are new in
+- **The look** (M1). Paper takes the design's colours and Paper dark matching ones. Three keys are new in
   [the themes](#themes): `color.action` (`fill`, `hover`, `text`), the green of the one main action on
-  a screen and of a done mark, and `color.callout` (`fill`, `border`), the quiet box of a note. Inter
+  a screen and of a done mark, `color.callout` (`fill`, `border`), the quiet box of a note, and
+  `color.step` (`current`, `future`), the review step's bars. Inter
   stays for the text and Fira Code for code; controls have a 6 px radius.
 - **Page classes** (`styles/shell.css`): `.mc-page` and `.mc-page-inner` (a screen that scrolls as one
   page, 880 px of text at most), `.mc-page-title` (a screen's 30 px heading), `.mc-button-primary`
-  (the action colours; `a.mc-button` makes a link look like a button) and `.mc-sr-only`.
+  (the action colours, on a `.mc-button` only; `a.mc-button` makes a link look like a button) and `.mc-sr-only`.
 
 ## The update button
 
@@ -292,8 +293,9 @@ sends every number; the screen only lays them out.
   solved since Monday, the practice days (days with anything done), and a bar for each day, Monday to
   Sunday, as high as its total against the week's best. Then a dashed **More areas** note.
 - **The review card has left the problem list.** Its place is the Review step. The list keeps the To
-  review status ([Reviews](#reviews)). A problem opened from the step has "Today · review" as its way
-  back, which leads to Today.
+  review status ([Reviews](#reviews)). A problem opened from the step is a review as the
+  [Review screen](#reviews) opens it: "← Review", the due problems to go along, and the way back leads
+  to Review.
 - **States.** Loading says so in the strip and in the card's place; an error says so in its place
   with **Try again**. A first start has the strip empty (every square the lightest, "No streak yet")
   and the roadmap's first topic as the one step.
@@ -393,12 +395,40 @@ search](catalog.md#search) rules, text included: change them together.
 A solved problem comes back after a few days, by [the server's rule](core.md#reviews); the screens
 only show what `GET /api/reviews` says, through `reviews.ts`, and work out no date.
 
-- **The Review screen** (`screens/Review.tsx`), `#/review`, for now a page of two tables: **Due
-  today** and **Coming up**, each problem a link to `#/problems/<slug>?from=review` with its
-  difficulty and the day it comes back. With nothing due it says "Nothing to review today. Solve a
-  new problem and it comes back tomorrow." with **Find a problem**. Its design, with the
-  [review step](#shared-parts), is [#397](https://github.com/anydagorg/morecode/issues/397); the
-  sidebar's badge counts the due ones.
+- **The Review screen** (`screens/Review.tsx`, its parts in `screens/review/`), `#/review`
+  (docs/design/mvp.md, "Review"), reads `GET /api/reviews` once and draws, from the top: the title
+  with **Start review · 4** (primary, a link; none when nothing is due), the explanation, **How it
+  works** (a callout: Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered, the last in the Easy
+  colours), the tabs, and **Coming up**. The page scrolls (`.mc-page`).
+  - **The tabs** are a `tablist` of **Due today**, **Upcoming** and **Mastered**, each with its
+    count in the muted colour, over one `tabpanel` named by the current tab. The arrow keys, Home and
+    End move between them (the tab in focus is the one with `tabindex=0`).
+    **Due today** is `today` (at most five, the server's order): Problem, Topic, Difficulty, Step,
+    Last solved ("Today", "Yesterday", "3 days ago"), **If you pass** and a **Review** button.
+    **Upcoming** is `coming`: Problem, Topic, Difficulty, Step and Comes back (`dayLabel`: "Tomorrow",
+    the weekday within a week, then the date; late ones say "2 days late"). **Mastered** is
+    `mastered`: Problem, Topic, Difficulty and Mastered on (`mastered_on`). The Topic pill is the
+    main topic and is left out while topics are [hidden](#hidden-topics).
+  - **Step and If you pass** are the API's `step` and `if_passed`, not worked out: the step goes
+    through `reviewStepOf` to the [review step](#shared-parts) (none is drawn for `null`), and
+    `ifPassedLabel` says "Back in 3 days", "Back in 7 days" or "Back in 30 days" for `next_step`,
+    and **Mastered** for `mastered` and for `null`: a mastered problem that was given a date by hand
+    has neither `step` nor `if_passed`. A mastered problem set to Never is in no tab.
+  - **Coming up** (`comingUp` in `screens/review/queue.ts`) is the next five days from tomorrow that
+    have reviews, each with "3 problems"; what is late or due and waiting for another day is on
+    Upcoming only. It is left out when there are none.
+  - **Empty.** Due today says "Nothing to review today. Solve a new problem and it comes back
+    tomorrow." with **Find a problem** (to Problems); the other two tabs say what they will hold.
+  - **Start review and each row's Review** open the problem with `?from=review`, where the
+    workspace [starts the review](#a-problem) (an empty editor, as for any due problem). Start opens
+    the first due problem; the problem's title is a link too, also in the other tabs. **The arrows
+    go along the due ones**: with that origin the workspace's set row reads `GET /api/reviews` and
+    walks `today` (Previous and Next, Alt+P and Alt+N, "2 of 4"), and its "←" leads back to
+    Review. The list is read when the problem opens and again after an Accepted, which takes the
+    problem off it: it then keeps its place among those still due (`keepPlace`), so its arrows lead
+    to the problems on either side that are still due, and the next problem's list no longer has it.
+  - Changing a date is not here: the [result panel](#after-a-submit) and the CLI do it.
+  The sidebar's badge counts the due ones.
 - **The step** is on [Home](#home), not on the list: "Review 3 problems", the titles in the server's
   order, and **Start**, which opens the first (the longest overdue). Its name says which problem it
   opens. With nothing due there is no step.
@@ -615,10 +645,13 @@ MCP's `stats`.
     (`#/problems?topic=<name>`), with `set=<id>` first when there is one. A
     problem the topic no longer lists keeps the way back and has no arrows; a roadmap or topic that
     does not exist gives no row;
-  - the **wiki** ("← <page title> · wiki", back to the page), **Progress** ("← Today", back to
-    Today) and a **review** ("← Today · review", back to Today) have no order of their
-    own: the row is the way back only, there are no arrows or Alt+N and Alt+P, and Accepted says
-    nothing more (a review has its own).
+  - a **review** ("← Review", back to the [Review screen](#reviews)): the position and the arrows
+    (Alt+P, Alt+N) go along the problems due today, in the order that screen has them, read with
+    `GET /api/reviews`; a problem that is not among them, or a queue that cannot be read, keeps the
+    way back and has no arrows; Accepted says nothing more of the order (a review has its own);
+  - the **wiki** ("← <page title> · wiki", back to the page) and **Progress** ("← Today", back to
+    Today) have no order of their own: the row is the way back only, there are no arrows or Alt+N
+    and Alt+P, and Accepted says nothing more.
   The arrows and the Accepted button keep the origin in the address. What the sidebar lights does
   not depend on the origin: a problem has the workspace bar, whose ‹ Problems goes up.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
@@ -1162,8 +1195,11 @@ included (90, 100, 110, 125 or 150). `theme/sizes.ts` has the values; the server
 The folders in the repository's `themes/` are bundled at build time. `paper` and `paper-dark` are in
 AnyDag's format; since #390 they hold the redesign's colours (M1), with two keys AnyDag's own do not
 have: `color.action` (`fill`, `hover`, `text`) and `color.callout` (`fill`, `border`), so
-`--mc-color-action-fill` and `--mc-color-callout-border`. Every theme defines both (a test holds
-it), and `ui/scripts/themes.test.mjs` holds their contrast: the action's text on its fill and hover,
+`--mc-color-action-fill` and `--mc-color-callout-border`; and `color.step` (`current`, `future`)
+for the [review step](#shared-parts)'s bars, which Paper keeps at the design's pale pair and Paper
+dark draws apart (the current bar and the future one were 2.08:1; now 5.6:1, with the done bar 3.3:1
+from the future one and the current bar over 8:1 on every surface). Every theme defines the three
+(a test holds it), and `ui/scripts/themes.test.mjs` holds their contrast: the action's text on its fill and hover,
 the fill against the card, the chrome and the callout, and the text colours on each. `theme/vars.ts` flattens one onto `<html>` the way AnyDag does, as
 `--mc-*`: `color.successSoft` is `--mc-color-successSoft`, `ui.space.2` is `--mc-ui-space-2`, and
 the theme's own `var(--dag-…)` references are renamed. Components use only these variables.

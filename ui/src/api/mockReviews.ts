@@ -53,6 +53,16 @@ export function mockReview(days: number, more: Partial<MockReview> = {}): MockRe
   };
 }
 
+/** A problem mastered `daysAgo` days ago: no step and no date. */
+export function mockMastered(daysAgo: number): MockReview {
+  return {
+    ...UNSOLVED,
+    state: "finished",
+    mastered_on: onDay(-daysAgo),
+    solved_at: TODAY - daysAgo * DAY,
+  };
+}
+
 /** What the review routes read and write. */
 export interface ReviewData {
   problems: MockProblem[];

@@ -1,57 +1,271 @@
-/* The review queue, until its own screen (#396). Theme variables only. */
+/* The Review screen (docs/design/mvp.md, "Review"). Theme variables only. */
 
-.mc-review-section {
-  margin-top: var(--mc-ui-space-5);
+.mc-rv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-ui-space-3);
 }
 
-.mc-review-section h2 {
-  margin: 0 0 var(--mc-ui-space-2);
-  font-size: var(--mc-ui-text-xl);
+.mc-rv-start {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-rv-start .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+  fill: currentColor;
+}
+
+.mc-rv-intro {
+  max-width: 640px;
+  margin: var(--mc-ui-space-3) 0 var(--mc-ui-space-4);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-lg);
+  line-height: 1.5;
+}
+
+.mc-rv-muted,
+.mc-rv-count {
+  color: var(--mc-color-muted);
+}
+
+/* How it works: a Callout row of pills. */
+.mc-rv-how {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  padding: 10px 14px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
+  border-radius: 8px;
+  background: var(--mc-color-callout-fill);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-md);
+}
+
+.mc-rv-how h2 {
+  margin: 0;
+  color: var(--mc-color-ink);
+  font-size: inherit;
   font-weight: var(--mc-ui-weight-strong);
 }
 
-.mc-review-count {
-  color: var(--mc-color-muted);
+.mc-rv-stages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-rv-stages li {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+}
+
+.mc-rv-stage {
+  padding: 1px 7px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-mutedBorder);
+  border-radius: 4px;
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
   font-weight: 500;
 }
 
-.mc-review-table {
-  width: 100%;
-  border-collapse: collapse;
+.mc-rv-stage-done {
+  border-color: transparent;
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
 }
 
-.mc-review-table th {
+/* The tabs. */
+.mc-rv-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mc-ui-space-1);
+  margin-top: var(--mc-ui-space-5);
+}
+
+.mc-rv-tabs button {
+  height: calc(32px * var(--mc-text-scale));
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-lg);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mc-rv-tabs button:hover {
+  background: var(--mc-color-paper);
+}
+
+.mc-rv-tabs button[aria-selected="true"] {
+  background: var(--mc-color-paper100);
+  color: var(--mc-color-ink);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-rv-tabs button[aria-selected="true"] .mc-rv-count {
+  color: var(--mc-color-slate);
+}
+
+/* The tables: no box, a rule above and between rows. */
+.mc-rv-panel {
+  margin-top: var(--mc-ui-space-2);
+}
+
+.mc-rv-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--mc-ui-text-lg);
+}
+
+.mc-rv-table th {
+  height: calc(32px * var(--mc-text-scale));
+  padding: 0 var(--mc-ui-space-2);
   color: var(--mc-color-muted);
   font-size: var(--mc-ui-text-sm);
   font-weight: var(--mc-ui-weight-strong);
   letter-spacing: 0.02em;
   text-align: left;
+  white-space: nowrap;
 }
 
-.mc-review-table th,
-.mc-review-table td {
-  height: var(--mc-ui-row-list);
+.mc-rv-table td {
+  height: calc(40px * var(--mc-text-scale));
   padding: 0 var(--mc-ui-space-2);
   border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  white-space: nowrap;
 }
 
-.mc-review-table tbody tr:hover {
+.mc-rv-table tbody tr:hover {
   background: var(--mc-color-paper);
 }
 
-.mc-review-when {
-  color: var(--mc-color-muted);
+/* The name takes what the other columns leave and is cut when it is too long. */
+.mc-rv-table .mc-rv-name {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.mc-review-empty {
+.mc-rv-link {
+  color: var(--mc-color-ink);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.mc-rv-link:hover {
+  text-decoration: underline;
+}
+
+.mc-rv-end {
+  text-align: right;
+}
+
+.mc-rv-table .mc-rv-end {
+  width: 1%;
+}
+
+.mc-rv-review {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(28px * var(--mc-text-scale));
+  padding: 0 var(--mc-ui-space-3);
+  text-decoration: none;
+}
+
+/* A topic or a difficulty. */
+.mc-rv-pill {
+  display: inline-block;
+  max-width: 150px;
+  overflow: hidden;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 500;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  vertical-align: middle;
+}
+
+.mc-rv-topic {
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
+}
+
+.mc-rv-easy {
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+.mc-rv-medium {
+  background: var(--mc-color-warningSoft);
+  color: var(--mc-color-warningText);
+}
+
+.mc-rv-hard {
+  background: var(--mc-color-dangerSoft);
+  color: var(--mc-color-dangerText);
+}
+
+/* Nothing in a tab. */
+.mc-rv-empty {
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--mc-ui-space-3);
-  margin-top: var(--mc-ui-space-5);
+  padding: 22px var(--mc-ui-space-2);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
   color: var(--mc-color-slate);
 }
 
-.mc-review-empty p {
+.mc-rv-empty p {
+  flex: 1 1 260px;
   margin: 0;
+}
+
+/* Coming up: the next days with reviews. */
+.mc-rv-coming {
+  max-width: 420px;
+  margin-top: var(--mc-ui-space-5);
+}
+
+.mc-rv-coming h2 {
+  margin: 0 0 var(--mc-ui-space-2);
+  color: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-xl);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-rv-coming ul {
+  margin: 0;
+  padding: 0;
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  list-style: none;
+}
+
+.mc-rv-coming li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: calc(32px * var(--mc-text-scale));
+  padding: 0 var(--mc-ui-space-2);
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-rv-coming li .mc-rv-muted {
+  font-size: var(--mc-ui-text-md);
 }

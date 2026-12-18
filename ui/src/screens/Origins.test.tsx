@@ -5,6 +5,7 @@ import { expect, test } from "vitest";
 import { App } from "../App";
 import { createApi } from "../api/client";
 import { createMockApi, json, refuse } from "../api/mock";
+import { mockReview } from "../api/mockReviews";
 import { routes } from "../routes";
 
 type Mock = ReturnType<typeof createMockApi>;
@@ -192,14 +193,43 @@ test("a problem opened from Progress, a screen of an older version, leads back t
   expect(at()).toBe("/today");
 });
 
-test("a problem opened from Today's review step leads back to Today", async () => {
-  const { at } = start("/problems/two-sum?from=review");
+test("a problem opened as a review goes along the due problems and leads back to Review", async () => {
+  const mock = createMockApi();
+  mock.data.reviews.clear();
+  for (const [slug, days] of [
+    ["two-sum", -1],
+    ["longest-substring", 0],
+    ["merge-k-sorted-lists", 0],
+  ] as const) {
+    const problem = mock.data.problems.find((one) => one.slug === slug);
+    if (problem) problem.status = "solved";
+    mock.data.reviews.set(slug, mockReview(days));
+  }
+  const { at } = start("/problems/longest-substring?from=review", mock);
+  await arrived(LONGEST);
+  await waitFor(() => expect(count()).toBe("2 of 3"));
+  expect(rowText()).toContain("Review");
+  expect(rowText()).not.toContain("· review");
+  await click(arrow("Next"));
+  await arrived(MERGE);
+  expect(at()).toBe("/problems/merge-k-sorted-lists?from=review");
+  expect(count()).toBe("3 of 3");
+  await click(arrow("Previous"));
+  await arrived(LONGEST);
+  await click(back());
+  expect(at()).toBe("/review");
+});
+
+test("a review whose queue cannot be read, or that is not in it, has the way back only", async () => {
+  const mock = createMockApi();
+  mock.data.reviews.clear();
+  mock.on("GET /api/reviews", () => refuse(500, "internal_error", "no"));
+  const { at } = start("/problems/two-sum?from=review", mock);
   await arrived(TWO);
-  expect(rowText()).toContain("Today");
-  expect(rowText()).toContain("· review");
+  expect(rowText()).toContain("Review");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
   await click(back());
-  expect(at()).toBe("/today");
+  expect(at()).toBe("/review");
 });
 
 test("a set wins over an origin, and an origin that is not one gives no row", async () => {

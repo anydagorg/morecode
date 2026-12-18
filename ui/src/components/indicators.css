@@ -62,7 +62,7 @@
   width: 12px;
   height: 4px;
   border-radius: 2px;
-  background: var(--mc-color-paper200);
+  background: var(--mc-color-step-future);
 }
 
 .mc-step-bar[data-segment="done"] {
@@ -70,7 +70,7 @@
 }
 
 .mc-step-bar[data-segment="current"] {
-  background: var(--mc-color-successBorder);
+  background: var(--mc-color-step-current);
 }
 
 .mc-step-name {

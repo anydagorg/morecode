@@ -5,7 +5,7 @@
 import { index, inSet, parseFilters, search } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
 import { mockHome } from "./mockHome";
-import { type MockReview, mockReview, mockReviews, TODAY } from "./mockReviews";
+import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
 
 export type MockHandler = (
@@ -1174,13 +1174,16 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       demo
         ? demo.problems
             .filter((problem) => problem.status === "solved")
-            // One late, two today, then one a day and further apart.
-            .map((problem, at) => [
+            // One late, two today, then one a day and further apart, on each of the four steps;
+            // from the sixth, every third is mastered.
+            .map((problem, at): [string, MockReview] => [
               problem.slug,
-              mockReview(
-                [-1, 0, 0, 1, 3][at] ?? 5 * at,
-                at === 0 ? { solve_time_seconds: 1120 } : {},
-              ),
+              at >= 5 && at % 3 === 2
+                ? mockMastered(at)
+                : mockReview(
+                    [-1, 0, 0, 1, 3][at] ?? 5 * at,
+                    at === 0 ? { solve_time_seconds: 1120, step: 1 } : { step: at % 4 },
+                  ),
             ])
         : [["two-sum", mockReview(3)]],
     ),
