@@ -61,7 +61,7 @@ test("Search problems in the sidebar opens the dialog, a combobox and a listbox,
   expect(input.getAttribute("aria-expanded")).toBe("true");
   expect(input.getAttribute("aria-haspopup")).toBe("listbox");
   expect(input.getAttribute("aria-autocomplete")).toBe("list");
-  const list = within(dialog).getByRole("listbox", { name: "Problems" });
+  const list = within(dialog).getByRole("listbox", { name: "Lessons and problems" });
   expect(input.getAttribute("aria-controls")).toBe(list.id);
   const options = await within(list).findAllByRole("option");
   expect(options).toHaveLength(3);
@@ -136,7 +136,7 @@ test("Enter opens the first match when nothing was moved", async () => {
   const dialog = await screen.findByRole("dialog", { name: "Search problems" });
   const input = within(dialog).getByRole("combobox");
   await within(dialog).findAllByRole("option");
-  fireEvent.change(input, { target: { value: "two" } });
+  fireEvent.change(input, { target: { value: "two sum" } });
   await press("Enter", {}, input);
   await waitFor(() => expect(router.state.location.pathname).toBe("/problems/two-sum"));
 });
@@ -244,18 +244,171 @@ test("with nothing matching, the combobox is collapsed and the box says so", asy
   const dialog = await screen.findByRole("dialog", { name: "Search problems" });
   const input = within(dialog).getByRole("combobox");
   await within(dialog).findAllByRole("option");
-  expect(within(dialog).getByRole("status").textContent).toBe("3 problems");
+  expect(within(dialog).getByRole("status").textContent).toBe("3 results");
 
   fireEvent.change(input, { target: { value: "no such problem" } });
   expect(input.getAttribute("aria-expanded")).toBe("false");
   expect(input.getAttribute("aria-activedescendant")).toBeNull();
   expect(within(dialog).queryByRole("listbox")).toBeNull();
-  expect(within(dialog).getByRole("status").textContent).toBe("No problems match.");
+  expect(within(dialog).getByRole("status").textContent).toBe("Nothing matches.");
   // Enter with nothing to open does nothing.
   await press("Enter", {}, input);
   expect(screen.getByRole("dialog", { name: "Search problems" })).toBe(dialog);
 
-  fireEvent.change(input, { target: { value: "two" } });
+  fireEvent.change(input, { target: { value: "two sum" } });
   expect(input.getAttribute("aria-expanded")).toBe("true");
-  expect(within(dialog).getByRole("status").textContent).toBe("1 problem");
+  expect(within(dialog).getByRole("status").textContent).toBe("1 result");
+});
+
+/** The names on the rows, with what each says beside it, in order. */
+const rowsOf = (dialog: HTMLElement) =>
+  within(dialog)
+    .getAllByRole("option")
+    .map((row) => row.querySelector(".mc-jump-name")?.textContent);
+
+const asideOf = (row: HTMLElement) => row.querySelector(".mc-jump-aside")?.textContent;
+
+/** The mock's Sliding Window lesson, with the page that the real pack has beside the others. */
+function withDeque(mock: Mock) {
+  mock.data.wiki.push({
+    slug: "window-with-a-deque",
+    pack: "starter",
+    title: "Window with a deque",
+    topics: ["Sliding Window"],
+    overview: null,
+    problems: [],
+    markdown: "Keep the values that can still win.",
+    images: {},
+  });
+  extra(mock, { slug: "sliding-window-maximum", title: "Sliding Window Maximum" });
+}
+
+async function typed(text: string, mock: Mock = createMockApi()) {
+  const opened = open("/today", mock);
+  await screen.findByRole("heading", { level: 1, name: "Today" });
+  fireEvent.click(jumpButton());
+  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const input = within(dialog).getByRole("combobox");
+  await within(dialog).findAllByRole("option");
+  fireEvent.change(input, { target: { value: text } });
+  return { ...opened, dialog, input };
+}
+
+test("typing finds lessons and their parts under Lessons, above the problems under Problems", async () => {
+  const mock = createMockApi();
+  withDeque(mock);
+  const { dialog } = await typed("window", mock);
+
+  const groups = within(dialog).getAllByRole("group");
+  expect(groups.map((group) => group.getAttribute("aria-labelledby"))).toHaveLength(2);
+  expect(groups.map((group) => group.firstElementChild?.textContent)).toEqual([
+    "Lessons",
+    "Problems",
+  ]);
+  expect(within(groups[0] as HTMLElement).getByText("Lessons").className).toBe("mc-jump-heading");
+  expect(rowsOf(groups[0] as HTMLElement)).toEqual([
+    "Sliding Window",
+    "Variable window",
+    "Fixed window",
+    "Window with a deque",
+  ]);
+  expect(rowsOf(groups[1] as HTMLElement)).toEqual(["Sliding Window Maximum"]);
+
+  const lessons = within(groups[0] as HTMLElement).getAllByRole("option");
+  // The lesson says its read time, a part says whose it is.
+  expect(asideOf(lessons[0] as HTMLElement)).toMatch(/^Lesson · \d+ min$/);
+  expect(asideOf(lessons[1] as HTMLElement)).toBe("Sliding Window · part");
+  expect(asideOf(lessons[3] as HTMLElement)).toBe("Sliding Window · part");
+  // A lesson row has a dot for the topic's state; a part's says whether it is read.
+  expect(within(lessons[0] as HTMLElement).getByRole("img", { name: "In progress" })).toBeTruthy();
+  expect(within(lessons[1] as HTMLElement).getByRole("img", { name: "Not started" })).toBeTruthy();
+  // No pill on a lesson's row: a problem's are Difficulty and Topic.
+  expect(lessons[0]?.querySelector(".mc-jump-pill")).toBeNull();
+  expect(within(dialog).getByRole("status").textContent).toBe("5 results");
+});
+
+test("Enter on a lesson opens it, and on a part opens the lesson at that part", async () => {
+  const mock = createMockApi();
+  withDeque(mock);
+  const { router, dialog, input } = await typed("window", mock);
+  await press("Enter", {}, input);
+  await waitFor(() => expect(router.state.location.pathname).toBe("/learn/sliding-window"));
+  expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
+
+  fireEvent.click(jumpButton());
+  const again = await screen.findByRole("dialog", { name: "Search problems" });
+  const field = within(again).getByRole("combobox");
+  await within(again).findAllByRole("option");
+  fireEvent.change(field, { target: { value: "deque" } });
+  expect(rowsOf(again)).toEqual(["Window with a deque"]);
+  await press("Enter", {}, field);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/learn/sliding-window/window-with-a-deque"),
+  );
+  expect(dialog.isConnected).toBe(false);
+});
+
+test("a click on a part opens the lesson at that part", async () => {
+  const { router, dialog } = await typed("fixed");
+  const row = within(dialog).getByRole("option", { name: /Fixed window/ });
+  fireEvent.click(row);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/learn/sliding-window/fixed-window"),
+  );
+});
+
+test("the arrows move through lessons and problems as one list, and wrap", async () => {
+  const mock = createMockApi();
+  withDeque(mock);
+  const { dialog, input } = await typed("window", mock);
+  const options = within(dialog).getAllByRole("option");
+  expect(options).toHaveLength(5);
+  expect(input.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
+  for (const next of [1, 2, 3, 4, 0]) {
+    await press("ArrowDown", {}, input);
+    expect(input.getAttribute("aria-activedescendant")).toBe(options[next]?.id);
+  }
+  await press("ArrowUp", {}, input);
+  expect(input.getAttribute("aria-activedescendant")).toBe(options[4]?.id);
+});
+
+test("Enter on the first problem, after the last lesson, opens the problem", async () => {
+  const mock = createMockApi();
+  withDeque(mock);
+  const { dialog, input, router } = await typed("window", mock);
+  for (let step = 0; step < 4; step++) await press("ArrowDown", {}, input);
+  expect(within(dialog).getAllByRole("option")[4]?.getAttribute("aria-selected")).toBe("true");
+  await press("Enter", {}, input);
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe("/problems/sliding-window-maximum"),
+  );
+});
+
+test("with nothing typed there are problems only, so the first row is still a problem", async () => {
+  const { dialog } = await typed("");
+  expect(within(dialog).queryByText("Lessons")).toBeNull();
+  expect(within(dialog).getAllByRole("group")).toHaveLength(1);
+  expect(within(dialog).getByText("Problems")).toBeTruthy();
+});
+
+test("a lesson with no page is not offered", async () => {
+  const { dialog } = await typed("heap");
+  expect(within(dialog).queryByText("Lessons")).toBeNull();
+});
+
+test("when the path cannot be read the problems are still there, with no Lessons heading", async () => {
+  const mock = createMockApi();
+  const fetch: typeof mock.fetch = (request) =>
+    new URL(request.url).pathname === "/api/path"
+      ? Promise.resolve(new Response("{}", { status: 500 }))
+      : mock.fetch(request);
+  const router = createMemoryRouter(routes, { initialEntries: ["/review"] });
+  render(<App api={createApi({ baseUrl: "http://mock", fetch })} router={router} />);
+  await screen.findByRole("heading", { level: 1, name: "Review" });
+  fireEvent.click(jumpButton());
+  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  await within(dialog).findAllByRole("option");
+  fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "two" } });
+  expect(within(dialog).queryByText("Lessons")).toBeNull();
+  expect(rowsOf(dialog)).toEqual(["Two Sum"]);
 });

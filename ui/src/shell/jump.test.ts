@@ -5,9 +5,20 @@ import { createApi } from "../api/client";
 import { createMockApi } from "../api/mock";
 import { saveBlind } from "../blind";
 import { nameMatcher, nameOf } from "../screens/problems/filters";
-import { cachedProblems, isJumpKey, jumpResults, MAX_RESULTS, rememberProblems } from "./jump";
+import {
+  cachedProblems,
+  cachedTopics,
+  isJumpKey,
+  jumpLessons,
+  jumpResults,
+  MAX_LESSONS,
+  MAX_RESULTS,
+  rememberProblems,
+  rememberTopics,
+} from "./jump";
 
 type Problem = Schemas["ProblemSummary"];
+type Topic = Schemas["PathItem"];
 
 const problem = (slug: string, title: string): Problem => ({
   slug,
@@ -148,6 +159,165 @@ describe("the jump box's matching", () => {
       }),
       { numRuns: 300 },
     );
+  });
+});
+
+/** A topic of the path whose lesson has these pages; the first is the overview when `overview`. */
+const topic = (
+  name: string,
+  pages: readonly string[],
+  { overview = true, state = "not_started" }: { overview?: boolean; state?: Topic["state"] } = {},
+): Topic => ({
+  number: 1,
+  slug: name.toLowerCase().replace(/\W+/g, "-"),
+  name,
+  group: null,
+  builds_on: [],
+  lesson: {
+    minutes: pages.length * 3,
+    read: false,
+    parts: pages.map((title, at) => ({
+      // Unique within the topic, as the catalog's slugs are: the position makes it so.
+      slug: `${title.toLowerCase().replace(/\W+/g, "-")}${at > 0 && pages.indexOf(title) !== at ? `-${at}` : ""}`,
+      title,
+      overview: overview && at === 0,
+      minutes: 3,
+      read: false,
+      read_at: null,
+    })),
+  },
+  problems: [],
+  solved: 0,
+  total: 0,
+  state,
+});
+
+const WINDOW = topic("Sliding Window", ["Sliding Window", "Fixed window", "Window with a deque"]);
+
+describe("the jump box's lessons", () => {
+  test("a topic's lesson and its parts, in the path's order, with where each one opens", () => {
+    const topics = [topic("Two Pointers", ["Two Pointers"]), WINDOW];
+    const hits = jumpLessons(topics, "window");
+    expect(hits.map((hit) => [hit.kind, hit.title, hit.to])).toEqual([
+      ["lesson", "Sliding Window", "/learn/sliding-window"],
+      ["part", "Fixed window", "/learn/sliding-window/fixed-window"],
+      ["part", "Window with a deque", "/learn/sliding-window/window-with-a-deque"],
+    ]);
+    expect(hits.map((hit) => hit.topic)).toEqual([
+      "Sliding Window",
+      "Sliding Window",
+      "Sliding Window",
+    ]);
+    expect(hits[0]?.minutes).toBe(9);
+    expect(hits[1]?.minutes).toBe(3);
+  });
+
+  test("the overview is its topic's own row, not a part, and a lesson with no page is not offered", () => {
+    expect(jumpLessons([WINDOW], "sliding").map((hit) => hit.kind)).toEqual(["lesson"]);
+    expect(jumpLessons([topic("Heap", [])], "heap")).toEqual([]);
+  });
+
+  test("a topic whose first page is no overview opens at the lesson's own address", () => {
+    const loose = topic("Bit Tricks", ["Masks"], { overview: false });
+    expect(jumpLessons([loose], "masks")).toMatchObject([
+      { kind: "part", title: "Masks", to: "/learn/bit-tricks" },
+    ]);
+  });
+
+  test("the dot is the topic's state, and a part's whether it is read", () => {
+    const [lesson, part] = jumpLessons(
+      [
+        {
+          ...WINDOW,
+          state: "in_progress",
+          lesson: {
+            ...WINDOW.lesson,
+            parts: WINDOW.lesson.parts.map((one, at) => ({ ...one, read: at === 1 })),
+          },
+        },
+      ],
+      "window",
+    );
+    expect(lesson?.status).toBe("progress");
+    expect(part?.status).toBe("done");
+  });
+
+  test("nothing typed gives no lesson, so the first row is the first problem", () => {
+    expect(jumpLessons([WINDOW], "")).toEqual([]);
+    expect(jumpLessons([WINDOW], "  ")).toEqual([]);
+  });
+
+  test("an exact name comes first, then word starts, then text inside", () => {
+    const topics = [
+      topic("Windowing", ["Windowing"]),
+      topic("Sliding Window", ["Sliding Window"]),
+      topic("Stack", ["Stack", "Shadow window"]),
+    ];
+    expect(jumpLessons(topics, "window").map((hit) => hit.title)).toEqual([
+      "Windowing",
+      "Sliding Window",
+      "Shadow window",
+    ]);
+    expect(jumpLessons(topics, "sliding window").map((hit) => hit.title)).toEqual([
+      "Sliding Window",
+    ]);
+  });
+
+  test("keeps at most five", () => {
+    const topics = Array.from({ length: 12 }, (_, at) => topic(`Window ${at}`, [`Window ${at}`]));
+    expect(jumpLessons(topics, "window")).toHaveLength(MAX_LESSONS);
+  });
+
+  test("for any path and query: every hit matches the list's name rule, none twice, at most five", () => {
+    const word = fc.constantFrom("Window", "Sliding", "Deque", "Stack", "Café", "x", "Heap");
+    const title = fc.array(word, { minLength: 1, maxLength: 3 }).map((words) => words.join(" "));
+    const topics = fc
+      .array(
+        fc.record({
+          name: title,
+          pages: fc.array(title, { maxLength: 4 }),
+          overview: fc.boolean(),
+        }),
+        { maxLength: 10 },
+      )
+      .map((list) =>
+        list.map((one, at) => ({ ...topic(`${one.name} ${at}`, one.pages, one), slug: `t-${at}` })),
+      );
+    const query = fc.oneof(
+      title,
+      word.map((one) => one.slice(0, 2)),
+      fc.string({ maxLength: 5 }),
+    );
+    fc.assert(
+      fc.property(topics, query, (path, asked) => {
+        const hits = jumpLessons(path, asked);
+        expect(hits.length).toBeLessThanOrEqual(MAX_LESSONS);
+        expect(new Set(hits.map((hit) => hit.key)).size).toBe(hits.length);
+        if (asked.trim() === "") expect(hits).toEqual([]);
+        for (const hit of hits) {
+          expect(nameMatcher(asked.trim().replace(/\s+/g, " "))("", nameOf(hit.title))).toBe(true);
+          // Every hit is a topic with a page, or a page of the topic that is not its overview.
+          const [, slug, page] = /^(?:lesson|part):([^/]+)\/?(.*)$/.exec(hit.key) ?? [];
+          const owner = path.find((one) => one.slug === slug);
+          expect(owner?.lesson.parts.length).toBeGreaterThan(0);
+          if (hit.kind === "part") {
+            expect(owner?.lesson.parts.find((part) => part.slug === page)?.overview).toBe(false);
+          }
+        }
+      }),
+      { numRuns: 300 },
+    );
+  });
+});
+
+describe("the topics the jump box remembers", () => {
+  test("are kept per API client", () => {
+    const api = createApi({ baseUrl: "http://mock", fetch: async () => new Response() });
+    const other = createApi({ baseUrl: "http://mock", fetch: async () => new Response() });
+    expect(cachedTopics(api)).toBeUndefined();
+    rememberTopics(api, [WINDOW]);
+    expect(cachedTopics(api)).toEqual([WINDOW]);
+    expect(cachedTopics(other)).toBeUndefined();
   });
 });
 

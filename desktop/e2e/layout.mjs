@@ -131,6 +131,10 @@ const SCREENS = [
       await dialog.waitFor();
       await dialog.getByRole("combobox", { name: "Search problems" }).waitFor();
       await dialog.getByRole("option").first().waitFor();
+      // With a word that lessons, their parts and problems all have: both groups, at every size.
+      await dialog.getByRole("combobox", { name: "Search problems" }).fill("window");
+      await dialog.getByText("Lessons", { exact: true }).waitFor();
+      await dialog.getByText("Problems", { exact: true }).waitFor();
     },
   ],
 ];

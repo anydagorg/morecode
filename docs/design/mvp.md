@@ -95,9 +95,13 @@ fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px
 Under 900px of window width it folds to a 56px rail of icons with their names as tooltips; the
 path hides. The window never scrolls (the e2e resizes every screen).
 
-**The jump box (M11).** Ctrl K from anywhere, or Search problems: a dialog with one input, problem
-names matching what is typed (start of a word first), arrows to move, Enter to open, Escape to close.
-Names only; Problems keeps its own search.
+**The jump box (M11, B9).** Ctrl K from anywhere, or Search problems: a dialog with one input, the
+names matching what is typed (start of a word first), arrows to move, Enter to open, Escape to
+close. Lessons come first, under a **Lessons** heading, then the problems under **Problems**; the
+arrows move through both as one list. A lesson is a topic with a lesson to read ("Lesson · 9 min");
+a part is one of its pages ("Sliding Window · part"); Enter or a click opens the lesson, or the
+lesson at that part. With nothing typed there are problems only, so the first row is still the
+problem to go on with. Names only: no screens or settings; Problems keeps its own search.
 
 ## Today (`/today`; M6, M7)
 

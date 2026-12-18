@@ -160,7 +160,7 @@
     },
     {
       "id": "path",
-      "what": "See the learning path: the topics in order and in groups, with each lesson, its problems and your progress",
+      "what": "See the learning path: the topics in order and in groups, with each lesson, its problems and your progress; the app's jump box finds a lesson or one of its parts by name from it",
       "status": "done",
       "rest": ["GET /api/path"],
       "cli": ["path"],
