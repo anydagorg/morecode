@@ -517,6 +517,22 @@ test("a reset that is refused while a run goes keeps the question and says to wa
   expect(within(resetDialog()).getByRole("button", { name: "Try again" })).toBeTruthy();
 });
 
+test("a reset that got no answer does not say that nothing was changed", async () => {
+  const { mock } = open();
+  await loaded();
+  mock.on("POST /api/reset", () => {
+    throw new TypeError("Failed to fetch");
+  });
+  await click(button("Reset progress"));
+  fireEvent.change(within(resetDialog()).getByLabelText("Type RESET to confirm"), {
+    target: { value: "RESET" },
+  });
+  await click(within(resetDialog()).getByRole("button", { name: "Reset progress" }));
+  const said = (await screen.findByRole("alert")).textContent ?? "";
+  expect(said).toContain("cannot tell whether the reset was done");
+  expect(said).not.toContain("Nothing was changed");
+});
+
 // --- What the UI holds of its own -------------------------------------------------------------------
 
 async function reset() {

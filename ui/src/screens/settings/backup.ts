@@ -95,7 +95,10 @@ export const isRunsActive = (error: unknown): boolean =>
  */
 export function refusalIn(error: unknown, doing: "restore" | "reset"): string {
   if (!(error instanceof ApiError)) {
-    return `${error instanceof Error ? error.message : String(error)} Nothing was changed.`;
+    // No answer came: the server may have done it all the same, so this cannot say it did not.
+    const reason = error instanceof Error ? error.message : String(error);
+    const what = doing === "restore" ? "the import" : "the reset";
+    return `The server did not answer (${reason}), so MoreCode cannot tell whether ${what} was done. Look at your progress before you try again.`;
   }
   const detail = error.message;
   switch (error.code) {
