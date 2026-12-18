@@ -58,7 +58,8 @@ page, the heat map and charts, email or push reminders.
 Before new content and features, version 0.6.0 settles the screens 0.5.0 shipped: it takes out
 what the layouts before the redesign left behind, and what each screen repeats from another. The
 audit, with every fix shown before and after on the running app, is
-https://claude.ai/artifact/6BdP5rDkpJHio8W6g4Mkjv.
+https://claude.ai/artifact/6BdP5rDkpJHio8W6g4Mkjv. Decisions B12 to B14 came after it, shown the same
+way: https://claude.ai/artifact/JttgsvWad2DWFYzujCVDYS.
 
 | ID | Decision |
 |---|---|
@@ -72,7 +73,10 @@ https://claude.ai/artifact/6BdP5rDkpJHio8W6g4Mkjv.
 | B8 | The timer starts on the first change to the code, with a setting to turn that off. The play button stays. |
 | B9 | Ctrl K finds lessons and their parts too, under Lessons, above Problems. |
 | B10 | The logo is the mark alone, ink frame and accent dot, with no tile, in the sidebar and in the problem's bar: the app icon's drawing. |
-| B11 | Small faults: only the open topic is lit in the sidebar's path (the current one keeps its bold); one primary button on Today; a first start says "Start here" with "Read <topic>"; Hide topics sits under Appearance on the Settings page; the code left from the Practice tab, kept places' versions 1 and 2, `?from=progress`, the `#/home` and `#/practice` redirects and the mock's roadmap are removed. |
+| B11 | Small faults: one primary button on Today; a first start says "Start here" with "Read <topic>"; Hide topics sits under Appearance on the Settings page; the code left from the Practice tab, kept places' versions 1 and 2, `?from=progress`, the `#/home` and `#/practice` redirects and the mock's roadmap are removed. |
+| B12 | The sidebar has no learning path: Search, Today, Review, Problems, Learn, and Settings at its foot. It names places only, so only one item is ever lit, and it fits any window height with Settings in view. Replaces M3. |
+| B13 | Topics have no numbers, as a learner may start with any one. They keep the roadmap's order, easiest first, as a suggestion: Learn says "20 topics, easiest first. Start with any one: …", a lesson says "builds on <topic>" and its breadcrumb "Learn", Problems says "by topic, easiest first", and no screen says "4 of 20" or "Topic 4 of 20". Topics are not re-sorted by their problems' difficulty, which would put a topic before the ones it builds on. |
+| B14 | The current topic is the topic in progress that was worked on last (a submission, a lesson part read or a draft saved), else the first one not started. Learn marks it with a Continue pill; Today's Pick up follows it. |
 
 ## Repository layout (target)
 
