@@ -1326,12 +1326,11 @@ pub fn restored(file: &Path, restored: &Value) -> String {
         file.display().to_string()
     };
     format!(
-        "restored your data from {source}: {}, {}, {} of your own and {}.{migrated}\n\
+        "restored your data from {source}: {}, {} and {} of your own.{migrated}\n\
          Your data as it was before is in {}",
         count("submissions", "submission", "submissions"),
         count("drafts", "draft", "drafts"),
         count("custom_cases", "case", "cases"),
-        count("sets", "set", "sets"),
         text(&restored["before_restore"]),
     )
 }
@@ -1502,8 +1501,8 @@ mod tests {
         });
         assert_eq!(
             restored(Path::new("old.db"), &answer),
-            "restored your data from old.db: 214 submissions, 1 draft, 0 cases of your own and \
-             2 sets. It was from an older MoreCode (schema version 4) and is now up to date.\n\
+            "restored your data from old.db: 214 submissions, 1 draft and 0 cases of your own. \
+             It was from an older MoreCode (schema version 4) and is now up to date.\n\
              Your data as it was before is in \
              /d/backups/morecode-before-restore-2026-12-15-101112.db"
         );

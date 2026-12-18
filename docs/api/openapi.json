@@ -75,7 +75,7 @@
           "data"
         ],
         "summary": "Download a backup of all your data",
-        "description": "Progress, history, drafts, stars, your cases and sets, review dates and settings, as one SQLite database file: the same kind of copy as the daily one in `backups/`, without the index the packs rebuild. The server goes on working while it is taken.",
+        "description": "Progress, history, drafts, stars, your cases, review dates and settings, as one SQLite database file: the same kind of copy as the daily one in `backups/`, without the index the packs rebuild. The server goes on working while it is taken.",
         "operationId": "backUp",
         "responses": {
           "200": {
