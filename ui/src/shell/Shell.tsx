@@ -15,7 +15,7 @@ import { SolveTimerProvider } from "./SolveTimer";
 import { leadsToStart } from "./StartPlace";
 import { Loading } from "./states";
 import { TextSizeProvider } from "./TextSize";
-import { WorkspaceBar } from "./WorkspaceBar";
+import { BarSlotsProvider, WorkspaceBar } from "./WorkspaceBar";
 
 /** Takes the theme and the sizes from the settings. Without an answer, those on screen stay. */
 function useSavedTheme() {
@@ -78,16 +78,18 @@ export function Shell() {
       <SandboxNoticeProvider>
         <TextSizeProvider>
           <SettingsProvider>
-            <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
-              {problem ? <WorkspaceBar /> : <Sidebar />}
-              <main className="mc-main">
-                <ErrorBoundary resetKey={pathname}>
-                  <Suspense fallback={<Loading />}>
-                    <Outlet />
-                  </Suspense>
-                </ErrorBoundary>
-              </main>
-            </div>
+            <BarSlotsProvider>
+              <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
+                {problem ? <WorkspaceBar /> : <Sidebar />}
+                <main className="mc-main">
+                  <ErrorBoundary resetKey={pathname}>
+                    <Suspense fallback={<Loading />}>
+                      <Outlet />
+                    </Suspense>
+                  </ErrorBoundary>
+                </main>
+              </div>
+            </BarSlotsProvider>
           </SettingsProvider>
         </TextSizeProvider>
       </SandboxNoticeProvider>

@@ -280,6 +280,9 @@ const selection = () => page.evaluate(() => getSelection().toString());
 
 const consoleRegion = () => page.getByRole("region", { name: "Console" });
 const caseTab = (name) => page.getByRole("tab", { name });
+/** A tab of the Test cases tab: an example, a case of one's own, or the one that adds a case. */
+const tryTab = (name) =>
+  page.getByRole("tablist", { name: "Cases to try" }).getByRole("tab", { name });
 /** The value under a heading (`Input`, `Your output`, `Expected`) of the case shown. */
 const caseValue = async (label) =>
   (
@@ -289,10 +292,12 @@ const caseValue = async (label) =>
       .textContent()
   ).trim();
 
-async function showResult() {
-  const result = page.getByRole("button", { name: "Result", exact: true });
-  if ((await result.getAttribute("aria-pressed")) !== "true") await result.click();
+/** Opens a tab of the console, unless it is the one shown: pressing that one folds the console. */
+async function showConsole(name) {
+  const tab = consoleRegion().getByRole("tab", { name, exact: true });
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
 }
+const showResult = () => showConsole("Result");
 
 /** The summary of a finished run: kind, cases, runtime, memory and the rest. */
 async function finished(verdict) {
@@ -303,8 +308,9 @@ async function finished(verdict) {
     async () => (await consoleRegion().getAttribute("aria-busy")) === "false",
   );
   const summary = await shown.locator("xpath=following-sibling::span[1]").textContent();
-  assert.match(summary, / of \d+ cases? correct/);
-  return summary.split(" · ");
+  // A Run says "Run · 2 of 5 cases correct · …"; an accepted Submit "5 of 5 cases passed · solved in …".
+  assert.match(summary, / of \d+ cases? (correct|passed)/);
+  return summary.includes(" passed") ? ["Submit", ...summary.split(" · ")] : summary.split(" · ");
 }
 
 async function openProblem(title) {
@@ -525,13 +531,15 @@ try {
     assert.equal(await caseValue("Expected"), "3");
     await page.getByRole("button", { name: "Keep as test case" }).click();
     await page.getByText("Kept in your test cases. Run includes it.").waitFor();
-    await page.getByRole("button", { name: "Test cases (1)" }).click();
+    await showConsole("Test cases");
+    await tryTab(`Case ${examples + 1} (yours)`).waitFor();
 
     // A case of one's own, for the bug the examples miss.
+    await tryTab("Add case").click();
     await page.locator('textarea[name="s"]').fill('"abba"');
     await page.locator('textarea[name="expected"]').fill("2");
     await page.getByRole("button", { name: "Add case" }).click();
-    await page.getByRole("button", { name: "Test cases (2)" }).waitFor();
+    await tryTab(`Case ${examples + 2} (yours)`).waitFor();
 
     await write(WINDOW_GOES_BACK);
     await editor().press("Control+Enter");
@@ -557,7 +565,7 @@ try {
     console.log(`  ${summary.join(" · ")}`);
     const [kind, cases] = summary;
     assert.equal(kind, "Submit");
-    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases correct`);
+    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases passed`);
     // The card under the verdict has both, next to the reference solution's.
     const card = consoleRegion().getByRole("figure", {
       name: "Your solution against the reference solution",
@@ -567,7 +575,10 @@ try {
     assert.match(compared, /^CPU time[\d.]+× the referenceYours\d+(\.\d+)? (µs|ms|s)Reference/);
     assert.match(compared, /Memory.*Yours(< 0\.1|\d+(\.\d+)?) MBReference/);
     // The draft reaches the server before the app is closed.
-    await page.getByRole("status", { name: "Code saved" }).waitFor();
+    await page
+      .getByRole("status")
+      .filter({ hasText: /^Saved$/ })
+      .waitFor();
     await until("the server to have the draft", async () => {
       const draft = (await api(`/api/drafts/${SLUG}`)).body;
       return draft?.code?.trim() === FIXED.trim();
@@ -599,10 +610,17 @@ try {
         "true",
       );
       // The case kept from step 4's failing example, and the one added by hand.
-      await page.getByRole("button", { name: /^Test cases/ }).click();
-      const cases = page.getByRole("list", { name: "Your test cases" }).locator("code");
-      await until("both test cases", async () => (await cases.count()) === 2);
-      assert.deepEqual(await cases.allTextContents(), ['s = "pwwkew" → 3', 's = "abba" → 2']);
+      await showConsole("Test cases");
+      const mine = tryTab(/\(yours\)$/);
+      await until("both test cases", async () => (await mine.count()) === 2);
+      const shown = async () => [
+        await page.locator('textarea[name="s"]').inputValue(),
+        await page.locator('textarea[name="expected"]').inputValue(),
+      ];
+      await mine.nth(0).click();
+      assert.deepEqual(await shown(), ['"pwwkew"', "3"]);
+      await mine.nth(1).click();
+      assert.deepEqual(await shown(), ['"abba"', "2"]);
       await page.getByRole("tab", { name: "Submissions" }).click();
       const panel = page.getByRole("tabpanel", { name: "Submissions" });
       const opens = panel.getByRole("button", { name: /^Open (Run|Submit) \d+: / });
@@ -740,7 +758,7 @@ try {
     // 409 if its time limit ended it first.
     assert([204, 409].includes(cancelled.status), JSON.stringify(cancelled));
     const [kind, cases] = await finished("Accepted");
-    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases correct`);
+    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases passed`);
   });
 
   await step("Nothing left the machine, and closing the app stops its server", async () => {

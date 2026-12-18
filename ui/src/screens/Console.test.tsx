@@ -19,7 +19,7 @@ async function open(mock = createMockApi()) {
 
 /** The tabs are drawn before the effect that makes the editor has run. */
 async function opened() {
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => view());
 }
 
@@ -42,10 +42,11 @@ const write = (text: string) =>
     }),
   );
 const said = (text: string) => waitFor(() => expect(region().textContent).toContain(text));
+/** The tabs of the cases a run judged; the console's own tabs and the cases to try are others. */
 const caseTabs = () =>
-  inConsole()
-    .queryAllByRole("tab")
-    .map((tab) => tab.getAttribute("aria-label"));
+  [...region().querySelectorAll('[role="tablist"][aria-label="Cases"] [role="tab"]')].map((tab) =>
+    tab.getAttribute("aria-label"),
+  );
 /** The value shown under `label` in the case on screen. */
 const shown = (label: string) =>
   [...region().querySelectorAll("dt")].find((term) => term.textContent === label)
@@ -123,7 +124,9 @@ test("a failing Run shows the case, Keep adds it, and the next Run includes it",
   expect(mock.data.cases.get("longest-substring")).toMatchObject([
     { input: ["abba"], expected: 2, origin: "kept", source_submission: 1 },
   ]);
-  expect(button("Test cases (1)")).toBeTruthy();
+  await click(screen.getByRole("tab", { name: "Test cases" }));
+  expect(inConsole().getByRole("tab", { name: "Case 3 (yours)" })).toBeTruthy();
+  await click(screen.getByRole("tab", { name: "Result" }));
 
   await click(button("Run"));
   await waitFor(() =>
@@ -139,7 +142,9 @@ test("a failing Run shows the case, Keep adds it, and the next Run includes it",
 
   // The arrows move between the cases.
   await act(async () =>
-    fireEvent.keyDown(inConsole().getByRole("tab", { selected: true }), { key: "ArrowRight" }),
+    fireEvent.keyDown(inConsole().getByRole("tab", { name: "Case 3 (yours): Wrong answer" }), {
+      key: "ArrowRight",
+    }),
   );
   expect(document.activeElement?.getAttribute("aria-label")).toBe("Case 1: Accepted");
   expect(inConsole().queryByRole("button", { name: "Keep as test case" })).toBeNull();
@@ -154,7 +159,7 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
   await said("Wrong answer");
   await write(SOLUTION("return len(s)"));
   await click(button("Submit"));
-  await said("Submit · 3 of 3 cases correct");
+  await said("3 of 3 cases passed");
   expect(compared()).toEqual([
     "CPU time1.3× the referenceYours13 msReference10 msMemory" +
       "About the same as the referenceYours12.5 MBReference12.4 MB",
@@ -197,7 +202,10 @@ test("Submit shows every case, runtime and memory, and the Submissions tab lists
 
   // A case can be kept from the history too.
   await click(within(panel()).getByRole("button", { name: "Keep as test case" }));
-  await waitFor(() => expect(button("Test cases (1)")).toBeTruthy());
+  await click(screen.getByRole("tab", { name: "Test cases" }));
+  await waitFor(() =>
+    expect(inConsole().getByRole("tab", { name: "Case 3 (yours)" })).toBeTruthy(),
+  );
   await click(within(panel()).getByRole("button", { name: "All submissions" }));
   expect(within(panel()).getAllByRole("row")).toHaveLength(3);
 });
@@ -445,10 +453,20 @@ test("shows a syntax error, and a traceback with the case that raised", async ()
   await waitFor(() => expect(panel.textContent).toContain("SyntaxError on line 2"));
 });
 
-test("adds, edits and deletes test cases, and says what is wrong with one", async () => {
+test("shows the examples, and adds, edits and deletes test cases, and says what is wrong with one", async () => {
   const { mock } = await open();
-  await click(button("Test cases"));
-  expect(region().textContent).toContain("No test case of yours yet.");
+  await click(screen.getByRole("tab", { name: "Test cases" }));
+  // The problem's examples first, read only; Run checks them, and Submit checks every case.
+  const examples = () => inConsole().getByRole("tablist", { name: "Cases to try" });
+  expect(
+    within(examples())
+      .getAllByRole("tab")
+      .map((tab) => tab.textContent),
+  ).toEqual(["Case 1", "Case 2", "Add case"]);
+  expect((region().querySelector("input[readonly]") as HTMLInputElement).value).toBe('"abcabcbb"');
+  expect(region().textContent).toContain("Run checks these 2 cases. Submit checks all 3.");
+
+  await click(inConsole().getByRole("tab", { name: "Add case" }));
   const field = (name: string) => region().querySelector(`textarea[name="${name}"]`) as Element;
   const fill = (name: string, value: string) =>
     act(async () => void fireEvent.change(field(name), { target: { value } }));
@@ -466,14 +484,15 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
   await fill("expected", "2");
   await click(button("Add case"));
   await waitFor(() => expect(cases()).toMatchObject([{ input: ["abba"], expected: 2 }]));
-  await waitFor(() => expect((field("s") as HTMLTextAreaElement).value).toBe(""));
-
-  await click(button("Edit test case 1"));
+  // The new case is open, as a form to change.
+  await waitFor(() => expect(screen.getByRole("form", { name: "Edit test case 3" })).toBeTruthy());
   expect((field("s") as HTMLTextAreaElement).value).toBe('"abba"');
+  expect(region().textContent).toContain("Run checks these 3 cases. Submit checks all 3.");
+
   // Folding the console away and back reads the list again, and keeps what is being edited.
   await click(button("Close the console"));
-  await click(button("Test cases (1)"));
-  expect(screen.getByRole("form", { name: "Edit test case 1" })).toBeTruthy();
+  await click(screen.getByRole("tab", { name: "Test cases" }));
+  expect(screen.getByRole("form", { name: "Edit test case 3" })).toBeTruthy();
   await fill("s", '"tmmzuxt"');
   await fill("expected", "");
   await click(button("Save case"));
@@ -484,12 +503,10 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
   mock.on("DELETE /api/problems/{slug}/cases/{id}", () =>
     refuse(503, "server_unreachable", "gone"),
   );
-  await click(button("Edit test case 1"));
   await fill("s", '"au"');
   await click(button("Save case"));
   await said("Saved, but the old case is still there: gone");
   expect(cases()).toHaveLength(2);
-  expect((field("s") as HTMLTextAreaElement).value).toBe("");
 
   mock.on("DELETE /api/problems/{slug}/cases/{id}", (_request, { id = "" }) => {
     mock.data.cases.set(
@@ -498,9 +515,12 @@ test("adds, edits and deletes test cases, and says what is wrong with one", asyn
     );
     return new Response(null, { status: 204 });
   });
-  await click(button("Delete test case 2"));
-  await click(await screen.findByRole("button", { name: "Delete test case 1" }));
+  await click(button("Delete test case 4"));
+  await click(await screen.findByRole("tab", { name: "Case 3 (yours)" }));
+  await click(button("Delete test case 3"));
   await waitFor(() => expect(cases()).toEqual([]));
+  // What is left to read is the examples.
+  expect(inConsole().getByRole("tab", { name: "Case 1", selected: true })).toBeTruthy();
 });
 
 test("says why a problem's own checker refused an answer", async () => {

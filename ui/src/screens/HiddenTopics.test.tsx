@@ -78,7 +78,9 @@ const topicsOf = (title: string) =>
   screen.getByRole("link", { name: title }).closest("tr")?.querySelector(".mc-topics");
 const question = () => screen.getByRole("tabpanel", { name: "Question" });
 const pills = () =>
-  Array.from(question().querySelectorAll(".mc-pill"), (pill) => pill.textContent?.trim());
+  Array.from(document.querySelectorAll(".mc-bar-pills .mc-pill"), (pill) =>
+    pill.textContent?.trim(),
+  );
 const reading = () => screen.queryByRole("navigation", { name: "Related reading" });
 const wiki = () => screen.queryByRole("region", { name: "Wiki" });
 const pickOne = () => screen.getByRole("button", { name: "Pick one" });
@@ -161,7 +163,7 @@ test("Show brings the topics, the reading and Alt+W back for this visit, and no 
   const { mock, go } = await openProblem();
   await click(screen.getByRole("button", { name: "Show the topic" }));
   expect(pills()).toEqual(["Medium", "Sliding Window"]);
-  expect(document.activeElement?.className).toBe("mc-ws-pills");
+  expect(document.activeElement?.className).toBe("mc-bar-pills");
   expect(
     within(reading() as HTMLElement).getByRole("link", { name: "Sliding window" }),
   ).toBeTruthy();
@@ -234,7 +236,9 @@ test.each([
         editor().dispatch({ changes: { from: 0, to: editor().state.doc.length, insert: RIGHT } }),
       );
       await click(screen.getByRole("button", { name: "Submit" }));
-      await screen.findByText(`${name} · ${solved} of 3 solved`);
+      await within(screen.getByRole("region", { name: "Console" })).findByText(
+        `${solved} of 3 solved`,
+      );
       expect([(await row())?.textContent, arrows()]).toEqual(before);
     };
     const next = (title: string) => screen.queryByRole("button", { name: `Next: ${title}` });

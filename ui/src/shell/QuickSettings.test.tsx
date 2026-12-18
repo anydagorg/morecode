@@ -13,7 +13,10 @@ async function open(mock = createMockApi(), path = "/problems") {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
-  await screen.findByRole(path === "/problems" ? "table" : "tablist");
+  await screen.findByRole(
+    path === "/problems" ? "table" : "tablist",
+    path === "/problems" ? {} : { name: "Problem" },
+  );
   // The settings have been taken: one that answers now changes nothing.
   await waitFor(() => expect(mock.requests).toContain("GET /api/settings"));
   await act(async () => {});

@@ -11,6 +11,7 @@ import { useLoad } from "../shell/useLoad";
 import { forgetProblem, namedProblem, visitedProblems } from "./problems/lastOpened";
 import { readOrigin } from "./problems/origin";
 import { problemPath } from "./problems/ProblemTable";
+import { BarProblem } from "./workspace/BarProblem";
 import { CodePane } from "./workspace/CodePane";
 import { type DraftSaver, draftSaver } from "./workspace/drafts";
 import { placeOf } from "./workspace/place";
@@ -146,12 +147,14 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const opened = (body: Schemas["Opened"]) => {
     if (noting) noteOpened(api, slug, body);
   };
+  const topicsHidden = (hiddenNow ?? problem.topics_hidden) && !topicsShown;
   return (
     <div className="mc-ws" ref={view}>
+      <BarProblem problem={problem} topicsHidden={topicsHidden} onShowTopics={showTopics} />
       <ProblemColumn
         problem={problem}
         hintAsked={hintAsked}
-        topicsHidden={(hiddenNow ?? problem.topics_hidden) && !topicsShown}
+        topicsHidden={topicsHidden}
         onShowTopics={showTopics}
         nav={nav}
         onNavigate={go}

@@ -91,6 +91,8 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
       { number: 1, args: ["abcabcbb"], expected: 3 },
       { number: 2, args: ["abba"], expected: 2 },
     ],
+    // The examples and the case a Submit adds to them (`HIDDEN_CASE`).
+    case_count: 3,
     images: {},
     wiki: [],
   };

@@ -760,6 +760,9 @@ pub fn problem(problem: &Value, hints: bool, solution: bool, show: bool) -> Stri
     if problem["starred"] == true {
         facts.push("starred".to_owned());
     }
+    if let Some(cases) = problem["case_count"].as_u64() {
+        facts.push(format!("{cases} cases"));
+    }
     let statement = text(&problem["statement"]);
     let statement = if hidden {
         topics::without_wiki_links(statement)

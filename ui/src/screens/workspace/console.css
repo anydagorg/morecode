@@ -1,26 +1,11 @@
 /* The console under the editor and the Submissions tab. Colours come from the theme. */
 
-.mc-ws-submit {
-  border-color: var(--mc-color-successText);
-  background: var(--mc-color-successText);
-  color: var(--mc-color-card);
-}
-
-.mc-ws-submit:hover {
-  background: color-mix(in srgb, var(--mc-color-successText) 85%, var(--mc-color-ink));
-}
-
-:where(.mc-ws-bar) .mc-button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
 .mc-ws-console {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  background: var(--mc-color-paper100);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-mutedBorder);
+  background: var(--mc-color-card);
 }
 
 .mc-ws-console-open {
@@ -32,14 +17,35 @@
 
 .mc-console-head {
   display: flex;
-  gap: var(--mc-ui-space-1);
-  padding: var(--mc-ui-space-1) 10px;
+  gap: 2px;
+  padding: 6px 10px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
 }
 
-.mc-console-head .mc-button[aria-pressed="false"] {
+/* The design's tab again: the same as the problem's, with Test cases first. */
+.mc-console-head > [role="tab"] {
+  min-height: var(--mc-ui-control-md);
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--mc-color-muted);
+  cursor: pointer;
+}
+
+.mc-console-head > [role="tab"]:hover {
+  background: var(--mc-color-paper);
+}
+
+.mc-console-head > [role="tab"][aria-selected="true"] {
+  background: var(--mc-color-paper100);
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+.mc-console-head > .mc-button {
   border-color: transparent;
   background: none;
-  color: var(--mc-color-slate);
 }
 
 .mc-console-head .lucide,
@@ -58,7 +64,13 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 0 var(--mc-ui-space-3) var(--mc-ui-space-3);
+  padding: var(--mc-ui-space-3) 16px;
+}
+
+/* The verdict of a result: Accepted in Easy text, the others in their own. */
+.mc-run-verdict {
+  font-size: calc(17px * var(--mc-text-scale));
+  font-weight: 700;
 }
 
 .mc-run-summary,
@@ -82,21 +94,6 @@
 .mc-run-time {
   margin: 0 0 var(--mc-ui-space-2);
   color: var(--mc-color-slate);
-}
-
-.mc-run-set {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--mc-ui-space-2);
-  margin: 0 0 var(--mc-ui-space-2);
-  color: var(--mc-color-slate);
-}
-
-.mc-run-set .mc-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
 }
 
 .mc-verdict-pass {
@@ -442,4 +439,74 @@
 
 .mc-run-hint {
   margin: 0 0 var(--mc-ui-space-3);
+}
+
+/* The Test cases tab: a tab for each case, a dashed one that adds, and the values under them. */
+.mc-try-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: var(--mc-ui-space-3);
+}
+
+.mc-try-tabs > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--mc-ui-control-md);
+  padding: 0 10px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: 6px;
+  background: none;
+  color: var(--mc-color-muted);
+  cursor: pointer;
+}
+
+.mc-try-tabs > button:hover {
+  background: var(--mc-color-paper);
+}
+
+.mc-try-tabs > button[aria-selected="true"] {
+  background: var(--mc-color-paper100);
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+.mc-try-tabs > .mc-try-add {
+  border-style: dashed;
+  border-color: var(--mc-color-externalBorder);
+}
+
+.mc-try-tabs .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+}
+
+.mc-try-values label {
+  display: grid;
+  grid-template-columns: minmax(7em, auto) minmax(0, 1fr);
+  gap: var(--mc-ui-space-2);
+  align-items: start;
+  margin-bottom: var(--mc-ui-space-1);
+}
+
+.mc-try-values small {
+  color: var(--mc-color-muted);
+}
+
+.mc-try-values input {
+  min-width: 0;
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: 6px;
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font-family: var(--mc-font-mono);
+  font-size: var(--mc-ui-text-sm);
+}
+
+.mc-try-note {
+  margin: var(--mc-ui-space-3) 0 0;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
 }

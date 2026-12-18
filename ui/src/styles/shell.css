@@ -65,14 +65,9 @@ a {
   height: 100%;
 }
 
-/*
- * A problem keeps the text size it was laid out for (13 px), so that its code header fits on two
- * rows when the panes are dragged; its redesign, at the design's 14 px, is #400.
- */
+/* A problem's bar above the screen: the screen takes what is left of the window. */
 .mc-app-problem {
   flex-direction: column;
-  font-size: var(--mc-ui-text-md);
-  line-height: var(--mc-ui-leading-md);
 }
 
 .mc-mark {
@@ -111,13 +106,13 @@ a {
 }
 
 /* The one main button of a screen. */
-.mc-button-primary {
+.mc-button.mc-button-primary {
   border-color: var(--mc-color-action-fill);
   background: var(--mc-color-action-fill);
   color: var(--mc-color-action-text);
 }
 
-.mc-button-primary:hover {
+.mc-button.mc-button-primary:hover {
   border-color: var(--mc-color-action-hover);
   background: var(--mc-color-action-hover);
 }

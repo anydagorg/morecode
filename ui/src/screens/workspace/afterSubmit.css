@@ -1,0 +1,33 @@
+/* After an accepted Submit: the topic and the streak, then Next and Back to Today. */
+
+.mc-after {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-2);
+  margin: 0 0 var(--mc-ui-space-2);
+}
+
+.mc-after-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--mc-ui-space-4);
+  margin: 0;
+  color: var(--mc-color-slate);
+  font-size: calc(13.5px * var(--mc-text-scale));
+}
+
+.mc-after-facts b {
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+.mc-after-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mc-after-actions .mc-button {
+  display: inline-flex;
+  align-items: center;
+}
