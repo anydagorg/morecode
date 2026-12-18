@@ -108,11 +108,11 @@ test("a lesson has its breadcrumb, its facts, its parts, its problems and the wa
 
   // The parts: the overview first, then the pattern pages; the open one is the page.
   const parts = () => within(main().getByRole("navigation", { name: "Parts" }));
-  expect(parts().getAllByRole("link").map((one) => one.textContent)).toEqual([
-    "Overview",
-    "Variable window",
-    "Fixed window",
-  ]);
+  expect(
+    parts()
+      .getAllByRole("link")
+      .map((one) => one.textContent),
+  ).toEqual(["Overview", "Variable window", "Fixed window"]);
   expect(parts().getByRole("link", { current: "page" }).textContent).toBe("Overview");
   expect(await main().findByText("Keep a window over the input and slide it.")).toBeTruthy();
   // The wiki's visual stands where the page has it.
