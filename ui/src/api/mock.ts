@@ -2,10 +2,10 @@
  * The API without a server: a `fetch` for `createApi`, used by tests and by `npm run dev:mock`.
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
-import { index, inSet, parseFilters, search } from "../screens/problems/filters";
+import { index, inListOrder, parseFilters, search } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
 import { mockHome } from "./mockHome";
-import { type MockReview, mockReview, mockReviews, TODAY } from "./mockReviews";
+import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
 
 export type MockHandler = (
@@ -479,6 +479,28 @@ const NEETCODE: readonly (readonly [string, ...string[]])[] = [
   ["Math & Geometry", "2-D Dynamic Programming", "Bit Manipulation"],
 ];
 
+/** The pack's groups of the path (M9), by the first topic of each; a group runs to the next. */
+const GROUPS: readonly (readonly [string, string])[] = [
+  ["Big-O", "Foundations"],
+  ["Two Pointers", "Core patterns"],
+  ["Linked List", "Data structures"],
+  ["Backtracking", "Search and graphs"],
+  ["Intervals", "Ranges and choices"],
+  ["1-D Dynamic Programming", "Dynamic programming"],
+  ["Bit Manipulation", "Extras"],
+];
+
+/** The group of each topic of the path, as the pack's file gives it. */
+const groupOf = (() => {
+  const of = new Map<string, string>();
+  let group: string | null = null;
+  for (const [name] of NEETCODE) {
+    group = GROUPS.find(([first]) => first === name)?.[1] ?? group;
+    if (group) of.set(name, group);
+  }
+  return of;
+})();
+
 const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
   id: "neetcode",
   pack: "neetcode-150",
@@ -559,7 +581,7 @@ const topicSlug = (name: string): string =>
  * first, and its state and the current topic follow the server's rules.
  */
 function learningPath(
-  problems: readonly MockProblem[],
+  problems: readonly Schemas["ProblemSummary"][],
   wiki: readonly MockPage[],
 ): Schemas["Path"] {
   const numberOf = new Map(NEETCODE.map(([name], at) => [name, at + 1]));
@@ -589,7 +611,7 @@ function learningPath(
       number: at + 1,
       slug: topicSlug(name),
       name,
-      group: null,
+      group: groupOf.get(name) ?? null,
       builds_on: before.map((one) => ({
         name: one,
         number: numberOf.get(one) ?? 0,
@@ -600,13 +622,13 @@ function learningPath(
         minutes: parts.reduce((sum, part) => sum + part.minutes, 0),
         read: parts.length > 0 && read === parts.length,
       },
-      problems: of.map(({ slug, title, difficulty, status }) => ({
+      problems: of.map(({ slug, title, difficulty, status, topics_hidden }) => ({
         slug,
         title,
         difficulty,
         status,
         solved: status === "solved",
-        topics_hidden: false,
+        topics_hidden,
       })),
       solved,
       total: of.length,
@@ -766,11 +788,21 @@ const ARROWS =
 function wikiPages(): MockPage[] {
   return [
     {
+      slug: "interview-day",
+      pack: "starter",
+      title: "On the day",
+      topics: [],
+      overview: null,
+      problems: [],
+      markdown: "Say what you are about to write before you write it.",
+      images: {},
+    },
+    {
       slug: "big-o",
       pack: "starter",
       title: "Big-O at a glance",
-      topics: [],
-      overview: null,
+      topics: ["Big-O"],
+      overview: "How the cost grows",
       problems: [],
       markdown: "What an operation costs as the input grows.",
       images: {},
@@ -795,7 +827,7 @@ function wikiPages(): MockPage[] {
       overview: "Both ends close in",
       problems: ["two-sum"],
       markdown:
-        "Walk a sorted list from both ends.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
+        "Walk a sorted list from both ends.\n\n**Key idea.** Each step rules out one end for good.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
       images: { "arrows.svg": ARROWS },
     },
     {
@@ -1172,13 +1204,16 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       demo
         ? demo.problems
             .filter((problem) => problem.status === "solved")
-            // One late, two today, then one a day and further apart.
-            .map((problem, at) => [
+            // One late, two today, then one a day and further apart, on each of the four steps;
+            // from the sixth, every third is mastered.
+            .map((problem, at): [string, MockReview] => [
               problem.slug,
-              mockReview(
-                [-1, 0, 0, 1, 3][at] ?? 5 * at,
-                at === 0 ? { solve_time_seconds: 1120 } : {},
-              ),
+              at >= 5 && at % 3 === 2
+                ? mockMastered(at)
+                : mockReview(
+                    [-1, 0, 0, 1, 3][at] ?? 5 * at,
+                    at === 0 ? { solve_time_seconds: 1120, step: 1 } : { step: at % 4 },
+                  ),
             ])
         : [["two-sum", mockReview(3)]],
     ),
@@ -1387,9 +1422,19 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       "GET /api/problems",
       (request) => {
         // Of the route's filters only `set`: the app does the others in the page.
-        const within = problemsOf(new URL(request.url).searchParams.get("set"));
+        const params = new URL(request.url).searchParams;
+        const within = problemsOf(params.get("set"));
         if (within instanceof Response) return within;
-        const ordered = inSet(within.map(index), null, data.settings.blind);
+        if (params.get("sort") === "path") {
+          // The learning path's order, given even while topics are hidden: topic by topic as the
+          // roadmap has them, a topic's problems in pack order, the rest last.
+          const place = (problem: MockProblem) => {
+            const at = NEETCODE.findIndex(([name]) => name === problem.topics[0]);
+            return at < 0 ? NEETCODE.length : at;
+          };
+          return json([...within].sort((a, b) => place(a) - place(b)));
+        }
+        const ordered = inListOrder(within.map(index), null, data.settings.blind);
         return json(ordered.map(({ problem }) => problem));
       },
     ],
@@ -1418,7 +1463,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       },
     }),
     ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
-    ["GET /api/path", () => json(learningPath(data.problems, data.wiki))],
+    ["GET /api/path", () => json(learningPath(listed(), data.wiki))],
     [
       "GET /api/roadmaps/{id}",
       (request, { id = "" }) => {

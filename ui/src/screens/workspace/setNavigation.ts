@@ -1,17 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { TODAY } from "../../addresses";
+import { REVIEW, TODAY } from "../../addresses";
 import { type Api, type Schemas, unwrap } from "../../api/client";
 import { blindSettled, onBlindChange, orderHidden } from "../../blind";
 import { PROBLEMS, problemsAddress, topicAddress, withoutView } from "../practice/address";
 import { practicePlace } from "../practice/place";
-import { index, inSet } from "../problems/filters";
+import { index, inListOrder } from "../problems/filters";
 import { type Origin, originQuery } from "../problems/origin";
 import { fetchSet, type ProblemSet } from "../problems/sets";
 import { wikiPath } from "../wiki/links";
 
 type Problem = Schemas["ProblemSummary"];
 type Roadmap = Schemas["Roadmap"];
-type Reviews = Schemas["Reviews"];
 
 export interface SetNeighbor {
   readonly slug: string;
@@ -60,13 +59,13 @@ interface Read {
   readonly key: string;
   readonly set?: ProblemSet;
   readonly all?: readonly Problem[];
-  /** Topics are hidden: the order is not the set's own. */
+  /** Topics are hidden: the order is not the path's. */
   readonly hidden?: boolean;
   readonly roadmap?: Roadmap;
-  /** The review queue, read for the titles of the problems a review goes through. */
-  readonly reviews?: Reviews;
   /** The wiki page's title; its address when it could not be read. */
   readonly wikiTitle?: string;
+  /** The problems due today, in the order the Review screen has them. */
+  readonly due?: readonly SetNeighbor[];
 }
 
 const NO_SET = "\0none";
@@ -110,10 +109,8 @@ export function nextUnsolved(
 
 /** What the way back leads to for a way back only, and the words the row says. */
 function wayBack(
-  origin: Origin,
-  slug: string,
+  origin: Exclude<Origin, { from: "roadmap" } | { from: "review" }>,
   wikiTitle: string | undefined,
-  reviews: Reviews | undefined,
 ): ProblemSetNav {
   const none = { origin: true, steps: null, progress: null } as const;
   switch (origin.from) {
@@ -125,42 +122,54 @@ function wayBack(
         backTitle: "Back to Today",
         back: { pathname: TODAY, search: "" },
       };
-    // Started from Today, which is where it leads back to. Start review sends the queue: the
-    // problems due, in order, which the arrows walk. A review opened without one has no order.
-    case "review": {
-      const titles = new Map(
-        [...(reviews?.today ?? []), ...(reviews?.coming ?? []), ...(reviews?.mastered ?? [])].map(
-          ({ problem }) => [problem.slug, problem.title] as const,
-        ),
-      );
-      // A problem that is gone from the packs is skipped, as the sets do.
-      const ordered = (origin.queue ?? []).flatMap((one) => {
-        const title = titles.get(one);
-        return title === undefined ? [] : [{ slug: one, title }];
-      });
-      const at = ordered.findIndex((one) => one.slug === slug);
-      return {
-        ...none,
-        title: "Today",
-        kind: "review",
-        backTitle: "Back to Today",
-        back: { pathname: TODAY, search: "" },
-        steps: at < 0 ? null : stepsAt(ordered, at),
-      };
-    }
     case "wiki": {
       const title = wikiTitle ?? origin.page;
       return {
         ...none,
         title,
-        kind: "wiki",
-        backTitle: `Back to the wiki page ${title}`,
+        kind: "lesson",
+        backTitle: `Back to the lesson, at ${title}`,
         back: { pathname: wikiPath(origin.page), search: "" },
       };
     }
-    case "roadmap":
-      throw new Error("A roadmap topic has an order of its own");
   }
+}
+
+/**
+ * The due problems read again after this one's review was accepted, which took it off the list: it
+ * keeps its place among them, so that its arrows still lead to the problems on either side that are
+ * still due, and none to one that is not. `before` is the list as it was read the last time; a
+ * problem that was not in it (opened when no longer due) is not put back.
+ */
+export function keepPlace(
+  before: readonly SetNeighbor[] | undefined,
+  due: readonly SetNeighbor[],
+  slug: string,
+): readonly SetNeighbor[] {
+  const at = before?.findIndex((problem) => problem.slug === slug) ?? -1;
+  const here = before?.[at];
+  if (!before || !here || due.some((problem) => problem.slug === slug)) return due;
+  const still = new Set(due.map((problem) => problem.slug));
+  // As many of the due problems as were before it the last time.
+  const ahead = before.slice(0, at).filter((problem) => still.has(problem.slug)).length;
+  return [...due.slice(0, ahead), here, ...due.slice(ahead)];
+}
+
+/**
+ * A review, started from the Review screen: the due problems in the order it shows them, so the
+ * arrows go along them, and the way back is the screen. Without the queue (it could not be read, or
+ * the problem was not in it when it was opened) there is the way back only.
+ */
+function fromReview(due: readonly SetNeighbor[] | undefined, slug: string): ProblemSetNav {
+  const at = due?.findIndex((problem) => problem.slug === slug) ?? -1;
+  return {
+    origin: true,
+    title: "Review",
+    backTitle: "Back to Review",
+    back: { pathname: REVIEW, search: "" },
+    steps: due && at >= 0 ? stepsAt(due, at) : null,
+    progress: null,
+  };
 }
 
 /** A roadmap topic: its problems in the order the topic panel shows, and its counts. */
@@ -198,10 +207,10 @@ function fromRoadmap(
 
 /**
  * Where the problem was opened from, read when the address has `set` or an origin (`from`): the
- * title, the order (for a set through the table's `inSet`, so both follow the same rule, also
- * while topics are hidden; for a roadmap topic, the topic panel's), the arrows and the Accepted
- * progress. The wiki and Progress have no order and give the way back only, and so does a review
- * opened without its queue; one with it (`from=review&queue=…`) has the arrows. A set that
+ * title, the order (for a set or All problems the list's, through its `inListOrder`, so both
+ * follow the same rule, also while topics are hidden; for a roadmap topic, the topic panel's), the
+ * arrows and the Accepted progress. The wiki and Progress have no order and give the way back only;
+ * a review's is the due list. A set that
  * does not exist or does not hold this problem gives no row and no error. `setParam` is null when
  * the address has no `set` at all, and empty for All problems; a set takes the place of an origin.
  */
@@ -230,7 +239,13 @@ export function useProblemSetNav(
     latest.current += 1;
     const mine = latest.current;
     const show = (next: Omit<Read, "key">) => {
-      if (mine === latest.current) setRead({ key, ...next });
+      if (mine !== latest.current) return;
+      setRead((before) => {
+        if (!next.due) return { key, ...next };
+        // Read again after an accepted review: this problem keeps its place on the list.
+        const due = keepPlace(before.key === key ? before.due : undefined, next.due, slug);
+        return { key, ...next, due };
+      });
     };
     const fail = () => {
       if (mine !== latest.current) return;
@@ -252,23 +267,30 @@ export function useProblemSetNav(
           // A page that cannot be read still leads back to where it was opened.
           return { wikiTitle: page.title };
         }
-        if (from?.from === "review" && from.queue) {
-          return { reviews: unwrap(await api.client.GET("/api/reviews")) };
+        if (from?.from === "review") {
+          const { today } = unwrap(await api.client.GET("/api/reviews"));
+          return { due: today.map(({ problem: { slug, title } }) => ({ slug, title })) };
         }
         return {};
       }
       await blindSettled(api);
+      // The order of the list the problem was opened from: the learning path's, a set's problems
+      // in it too (docs/architecture/ui.md, "Problem sets").
+      const inPath = api.client
+        .GET("/api/problems", { params: { query: { sort: "path" } } })
+        .then(unwrap);
       if (setParam === "") {
-        const all = unwrap(await api.client.GET("/api/problems"));
+        const all = await inPath;
         return { all, hidden: await orderHidden(api, all) };
       }
-      const set = await fetchSet(api, setParam);
+      const [set, all] = await Promise.all([fetchSet(api, setParam), inPath]);
       const problems = set.sections.flatMap((section) => section.problems);
-      return { set, hidden: await orderHidden(api, problems) };
+      return { set, all, hidden: await orderHidden(api, problems) };
     };
-    // A wiki page or a review queue that cannot be read still leads back to where it was opened.
-    load().then(show, () => (from?.from === "wiki" || from?.from === "review" ? show({}) : fail()));
-  }, [api, setParam, from, key, version]);
+    // What cannot be read keeps what was read before; with nothing before, a review keeps its way
+    // back (`fromReview` with no list), as a wiki page does.
+    load().then(show, () => (from?.from === "wiki" ? show({}) : fail()));
+  }, [api, setParam, from, key, slug, version]);
 
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
   useEffect(() => onBlindChange(api, refresh), [api, refresh]);
@@ -281,17 +303,18 @@ export function useProblemSetNav(
       if (from.from === "roadmap") {
         return ready.roadmap ? fromRoadmap(ready.roadmap, from, slug) : null;
       }
-      return wayBack(from, slug, ready.wikiTitle, ready.reviews);
+      if (from.from === "review") return fromReview(ready.due, slug);
+      return wayBack(from, ready.wikiTitle);
     }
-    const all = setParam === "" ? ready.all : undefined;
+    const { all } = ready;
     const set = setParam === "" ? undefined : ready.set;
-    if (!all && !set) return null;
-    const entries = set ? set.sections.flatMap((section) => section.problems) : [];
-    const ordered: Problem[] = inSet(
-      (all ?? entries).map(index),
-      set ? entries.map((entry) => entry.slug) : null,
-      ready.hidden === true,
-    ).map((entry) => entry.problem);
+    if (!all || (setParam !== "" && !set)) return null;
+    const members = set
+      ? new Set(set.sections.flatMap((section) => section.problems.map((one) => one.slug)))
+      : null;
+    const ordered: Problem[] = inListOrder(all.map(index), members, ready.hidden === true).map(
+      (entry) => entry.problem,
+    );
     const at = ordered.findIndex((problem) => problem.slug === slug);
     if (at < 0) return null;
     const title = set ? set.title : "All problems";

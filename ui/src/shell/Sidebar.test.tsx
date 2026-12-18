@@ -79,9 +79,7 @@ test("the learning path: eight topics with their dots and numbers, the server's 
       .getByRole("img")
       .getAttribute("aria-label"),
   ).toBe("In progress");
-  expect(topics[2]?.querySelector("a")?.getAttribute("href")).toBe(
-    "/problems?topic=Arrays+%26+Hashing",
-  );
+  expect(topics[2]?.querySelector("a")?.getAttribute("href")).toBe("/learn/arrays-and-hashing");
   const all = path.getByRole("link", { name: /^See all \d+ topics$/ });
   expect(all.textContent).toBe("See all 20 topics");
   expect(all.getAttribute("href")).toBe("/learn");

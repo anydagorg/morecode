@@ -17,18 +17,6 @@ const SOLUTION =
   "class Solution:\n    def longestSubstring(self, s: str) -> int:\n        return len(s)\n";
 const FROM_STACK = "from=roadmap&roadmap=neetcode&topic=Stack";
 
-/** A mock where these problems are solved and due for review, as the review queue lists them. */
-function due(...slugs: string[]): Mock {
-  const mock = createMockApi();
-  mock.data.reviews.clear();
-  for (const slug of slugs) {
-    const found = mock.data.problems.find((problem) => problem.slug === slug);
-    if (found) found.status = "solved";
-    mock.data.reviews.set(slug, mockReview(0));
-  }
-  return mock;
-}
-
 /** Every problem has the same main topic, so that the topic holds all three. */
 function stacked(): Mock {
   const mock = createMockApi();
@@ -168,23 +156,23 @@ test("a roadmap or topic that does not exist gives no row and no error", async (
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("a problem opened from a wiki page leads back to it, with no arrows", async () => {
-  const { at } = start("/wiki/two-pointers");
-  await screen.findByRole("heading", { level: 1, name: "Two pointers" });
-  const problems = screen.getByRole("region", { name: "Problems" });
+test("a problem opened from a lesson leads back to its part, with no arrows", async () => {
+  const { at } = start("/learn/arrays-and-hashing");
+  await screen.findByRole("heading", { level: 1, name: "Arrays & Hashing" });
+  const problems = screen.getByRole("region", { name: "Practice this topic" });
   await click(within(problems).getByRole("link", { name: new RegExp(TWO) }));
   await arrived(TWO);
-  expect(at()).toBe("/problems/two-sum?from=wiki&page=two-pointers");
-  expect(rowText()).toContain("Two pointers");
-  expect(rowText()).toContain("· wiki");
+  expect(at()).toBe("/problems/two-sum?from=wiki&page=hash-map-lookup");
+  expect(rowText()).toContain("Hash map lookup");
+  expect(rowText()).toContain("· lesson");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
   // No order of its own: the keys do nothing.
   await altKey("n");
-  expect(at()).toBe("/problems/two-sum?from=wiki&page=two-pointers");
+  expect(at()).toBe("/problems/two-sum?from=wiki&page=hash-map-lookup");
 
   await click(back());
-  await screen.findByRole("heading", { level: 1, name: "Two pointers" });
-  expect(at()).toBe("/wiki/two-pointers");
+  await screen.findByRole("heading", { level: 1, name: "Arrays & Hashing" });
+  await waitFor(() => expect(at()).toBe("/learn/arrays-and-hashing"));
 });
 
 test("a wiki page that cannot be read still leads back, under its address", async () => {
@@ -205,71 +193,43 @@ test("a problem opened from Progress, a screen of an older version, leads back t
   expect(at()).toBe("/today");
 });
 
-test("a problem opened from Today's review step leads back to Today", async () => {
-  const { at } = start("/problems/two-sum?from=review");
-  await arrived(TWO);
-  expect(rowText()).toContain("Today");
-  expect(rowText()).toContain("· review");
-  expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
-  await click(back());
-  expect(at()).toBe("/today");
-});
-
-test("a review started from Today walks its queue with the arrows and keeps it in the address", async () => {
-  const queue = "two-sum%2Clongest-substring%2Cmerge-k-sorted-lists";
-  const { at } = start(
-    `/problems/two-sum?from=review&queue=${queue}`,
-    due("two-sum", "longest-substring", "merge-k-sorted-lists"),
-  );
-  await arrived(TWO);
-  expect(rowText()).toContain("Today");
-  expect(rowText()).toContain("· review");
-  expect(count()).toBe("1 of 3");
-  expect(arrow("Previous").getAttribute("aria-disabled")).toBe("true");
-  expect(arrow("Next").getAttribute("aria-label")).toBe(`Next: ${LONGEST} (Alt+N)`);
-
-  await click(arrow("Next"));
-  await arrived(LONGEST);
-  expect(at()).toBe(`/problems/longest-substring?from=review&queue=${queue}`);
-  expect(count()).toBe("2 of 3");
-  await altKey("n");
-  await arrived(MERGE);
-  expect(count()).toBe("3 of 3");
-  expect(arrow("Next").getAttribute("aria-disabled")).toBe("true");
-  await altKey("p");
-  await arrived(LONGEST);
-  expect(count()).toBe("2 of 3");
-  // Still a way back to Today.
-  await click(back());
-  expect(at()).toBe("/today");
-});
-
-test("a review's queue skips a problem the packs no longer have, and has no arrows when the problem is not in it", async () => {
-  start(
-    "/problems/two-sum?from=review&queue=gone%2Ctwo-sum%2Clongest-substring",
-    due("two-sum", "longest-substring", "merge-k-sorted-lists"),
-  );
-  await arrived(TWO);
-  expect(count()).toBe("1 of 2");
-  expect(arrow("Next").getAttribute("aria-label")).toBe(`Next: ${LONGEST} (Alt+N)`);
-
-  document.body.innerHTML = "";
-  start(
-    "/problems/merge-k-sorted-lists?from=review&queue=two-sum%2Clongest-substring",
-    due("two-sum", "longest-substring", "merge-k-sorted-lists"),
-  );
-  await arrived(MERGE);
-  expect(rowText()).toContain("· review");
-  expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
-});
-
-test("a review's queue that cannot be read still leads back to Today, without arrows", async () => {
+test("a problem opened as a review goes along the due problems and leads back to Review", async () => {
   const mock = createMockApi();
+  mock.data.reviews.clear();
+  for (const [slug, days] of [
+    ["two-sum", -1],
+    ["longest-substring", 0],
+    ["merge-k-sorted-lists", 0],
+  ] as const) {
+    const problem = mock.data.problems.find((one) => one.slug === slug);
+    if (problem) problem.status = "solved";
+    mock.data.reviews.set(slug, mockReview(days));
+  }
+  const { at } = start("/problems/longest-substring?from=review", mock);
+  await arrived(LONGEST);
+  await waitFor(() => expect(count()).toBe("2 of 3"));
+  expect(rowText()).toContain("Review");
+  expect(rowText()).not.toContain("· review");
+  await click(arrow("Next"));
+  await arrived(MERGE);
+  expect(at()).toBe("/problems/merge-k-sorted-lists?from=review");
+  expect(count()).toBe("3 of 3");
+  await click(arrow("Previous"));
+  await arrived(LONGEST);
+  await click(back());
+  expect(at()).toBe("/review");
+});
+
+test("a review whose queue cannot be read, or that is not in it, has the way back only", async () => {
+  const mock = createMockApi();
+  mock.data.reviews.clear();
   mock.on("GET /api/reviews", () => refuse(500, "internal_error", "no"));
-  start("/problems/two-sum?from=review&queue=two-sum%2Clongest-substring", mock);
+  const { at } = start("/problems/two-sum?from=review", mock);
   await arrived(TWO);
-  expect(rowText()).toContain("Today");
+  expect(rowText()).toContain("Review");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
+  await click(back());
+  expect(at()).toBe("/review");
 });
 
 test("a set wins over an origin, and an origin that is not one gives no row", async () => {

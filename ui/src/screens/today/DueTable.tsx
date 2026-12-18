@@ -6,9 +6,8 @@ import { problemPath } from "../problems/ProblemTable";
 import { aboutMinutes, lastSolved, type Review } from "./model";
 import { DifficultyPill, TopicPill } from "./Pill";
 
-/** Where a review opens: the problem as a review, with the whole queue to walk with the arrows. */
-export const reviewPath = (slug: string, queue: readonly string[]) =>
-  problemPath(slug, { from: "review", queue });
+/** Where a review opens: the problem as a review, whose arrows go along the problems due. */
+export const reviewPath = (slug: string) => problemPath(slug, { from: "review" });
 
 /** The problems due today with their step, and "View queue"; or the empty state. */
 export function DueForReview({
@@ -18,7 +17,6 @@ export function DueForReview({
   due: readonly Review[];
   estimateSeconds: number | null | undefined;
 }) {
-  const queue = due.map((one) => one.problem.slug);
   const about = aboutMinutes(estimateSeconds);
   return (
     <section className="mc-today-section" aria-labelledby="mc-today-due">
@@ -60,7 +58,7 @@ export function DueForReview({
               const step = reviewStepOf(one.step);
               // While topics are hidden, nothing on a problem says what it is about.
               const topic = problem.topics_hidden ? undefined : problem.topics[0];
-              const to = reviewPath(problem.slug, queue);
+              const to = reviewPath(problem.slug);
               return (
                 <tr key={problem.slug}>
                   <td>

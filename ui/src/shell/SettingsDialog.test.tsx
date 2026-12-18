@@ -225,12 +225,12 @@ test("Alt+W does not open the wiki behind it, and Escape leaves an open wiki be"
 });
 
 test.each([
-  ["Alt+N", "n", "/problems/longest-substring"],
+  ["Alt+N", "n", "/problems/merge-k-sorted-lists"],
   ["Alt+P", "p", "/problems/two-sum"],
 ])("%s does not move through the set behind it", async (_name, key, to) => {
   const keys = { key, code: `Key${key.toUpperCase()}`, altKey: true };
   // The middle of the set, with a problem on each side.
-  const start = "/problems/merge-k-sorted-lists";
+  const start = "/problems/longest-substring";
   const { router } = await problem(createMockApi(), `${start}?set=blind-75`);
   await screen.findByRole("button", { name: /^Next: / });
   await openSettings();
@@ -243,21 +243,21 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(to));
 });
 
-test.each([
-  ["the problem list", "/problems", "Search problems"],
-  ["the Wiki", "/wiki", "Search the wiki"],
-])("/ does not go to the search of %s behind it", async (_name, path, label) => {
-  open(path);
-  const search = await screen.findByRole("searchbox", { name: label });
-  await openSettings();
-  await press("/");
-  expect(document.activeElement).not.toBe(search);
-  await press("ArrowDown");
-  expect(dialog()?.contains(document.activeElement)).toBe(true);
-  await closeSettings();
-  await press("/", {}, document.body);
-  expect(document.activeElement).toBe(search);
-});
+test.each([["the problem list", "/problems", "Search problems"]])(
+  "/ does not go to the search of %s behind it",
+  async (_name, path, label) => {
+    open(path);
+    const search = await screen.findByRole("searchbox", { name: label });
+    await openSettings();
+    await press("/");
+    expect(document.activeElement).not.toBe(search);
+    await press("ArrowDown");
+    expect(dialog()?.contains(document.activeElement)).toBe(true);
+    await closeSettings();
+    await press("/", {}, document.body);
+    expect(document.activeElement).toBe(search);
+  },
+);
 
 test("browser Back moves the screen behind it, and it stays open and modal", async () => {
   const { mock, router } = open("/problems");

@@ -50,19 +50,19 @@ test("at the end of the path, and with every topic done, eight still show", () =
   expect(path.topics.some((one) => one.current)).toBe(false);
 });
 
-test("a topic leads to the list at it, or with no problem to its lesson's first page", () => {
+test("a topic leads to its lesson, with a problem or without", () => {
   const path = learningPath(
     [
       topic(1, "not_started", 0, ["big-o", "big-o-traps"]),
       topic(2, "not_started"),
-      topic(3, "done", 0),
+      { ...topic(3, "done", 0), slug: "heap-priority-queue" },
     ],
     "t1",
   );
   expect(path.topics.map((one) => one.to)).toEqual([
-    "/wiki/big-o",
-    "/problems?topic=T2",
-    "/problems?topic=T3",
+    "/learn/t1",
+    "/learn/t2",
+    "/learn/heap-priority-queue",
   ]);
 });
 

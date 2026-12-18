@@ -80,10 +80,7 @@ export function Today() {
           {first && (
             <Link
               className="mc-button mc-button-primary mc-today-start"
-              to={reviewPath(
-                first.problem.slug,
-                due.map((one) => one.problem.slug),
-              )}
+              to={reviewPath(first.problem.slug)}
             >
               <Play className="lucide" aria-hidden="true" />
               Start review

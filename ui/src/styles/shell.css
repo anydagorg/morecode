@@ -110,7 +110,7 @@ a {
   line-height: 1.2;
 }
 
-/* The one main button of a screen. Doubled with `.mc-button`, which comes later and would paint it white. */
+/* The one main button of a screen. Doubled, so that `.mc-button` below it does not win. */
 .mc-button.mc-button-primary {
   border-color: var(--mc-color-action-fill);
   background: var(--mc-color-action-fill);

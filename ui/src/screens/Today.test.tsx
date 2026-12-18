@@ -231,14 +231,12 @@ test("with reviews due: the date, Today, Start review, the numbers and the table
     within(rows[2] as HTMLElement).getByRole("img", { name: "Day 30 review, step 4 of 4" }),
   ).toBeTruthy();
 
-  // Start review opens the first as a review, and the arrows then go along all three in order.
+  // Start review opens the first as a review.
   await click(screen.getByRole("link", { name: "Start review" }));
-  expect(where()).toBe(
-    "/problems/group-anagrams?from=review&queue=group-anagrams%2Ctwo-sum%2Ctop-k-frequent",
-  );
+  expect(where()).toBe("/problems/group-anagrams?from=review");
 });
 
-test("a row's Review button opens that problem, with the whole queue to walk", async () => {
+test("a row's Review button opens that problem as a review", async () => {
   const mock = serve(createMockApi(), {
     reviews: reviews([due("Group Anagrams"), due("Two Sum")]),
     activity: activity([]),
@@ -248,7 +246,7 @@ test("a row's Review button opens that problem, with the whole queue to walk", a
   const { where } = show(mock);
   await ready();
   await click(screen.getByRole("link", { name: "Review Two Sum" }));
-  expect(where()).toBe("/problems/two-sum?from=review&queue=group-anagrams%2Ctwo-sum");
+  expect(where()).toBe("/problems/two-sum?from=review");
 });
 
 test("nothing due: the empty state with Find a problem, no Start review, and the streak says what keeps it", async () => {

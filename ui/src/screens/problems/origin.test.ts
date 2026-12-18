@@ -14,10 +14,6 @@ const origins = fc.oneof(
   fc.record({ from: fc.constant("wiki" as const), page: text }),
   fc.constant<Origin>({ from: "progress" }),
   fc.constant<Origin>({ from: "review" }),
-  fc.record({
-    from: fc.constant("review" as const),
-    queue: fc.array(fc.stringMatching(/^[a-z0-9]+(-[a-z0-9]+)*$/), { minLength: 1, maxLength: 5 }),
-  }),
 );
 
 test("an origin read back from its address is the same origin, whatever its text", () => {
@@ -72,16 +68,4 @@ test("an older roadmap address, with no set, is all problems", () => {
     roadmap: "neetcode",
     topic: "Stack",
   });
-});
-
-test("a review carries the queue it goes through, in order", () => {
-  expect(problemPath("a", { from: "review", queue: ["a", "b", "c"] })).toBe(
-    "/problems/a?from=review&queue=a%2Cb%2Cc",
-  );
-  expect(problemPath("a", { from: "review", queue: [] })).toBe("/problems/a?from=review");
-  expect(readOrigin(new URLSearchParams("from=review&queue=a,,b"))).toEqual({
-    from: "review",
-    queue: ["a", "b"],
-  });
-  expect(readOrigin(new URLSearchParams("from=review&queue="))).toEqual({ from: "review" });
 });

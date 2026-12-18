@@ -74,7 +74,6 @@ const dueRows = () =>
   within(screen.getByRole("table"))
     .getAllByRole("link", { name: /^(?!Review )/ })
     .map((one) => one.textContent);
-const steps = () => document.querySelector(".mc-ws-set-steps")?.textContent ?? null;
 const bar = () => document.querySelector(".mc-review-bar")?.textContent ?? null;
 const console = () => screen.getByRole("region", { name: "Console" });
 const said = (text: string) => waitFor(() => expect(console().textContent).toContain(text));
@@ -93,7 +92,7 @@ async function openSubmissions() {
   await waitFor(() => within(submissions()).getByRole("table"));
 }
 
-test("three due: Today lists them in order, Start review opens the first, the arrows go along them, and Accepted leads on", async () => {
+test("three due: Today lists them in order, Start review opens the first, and Accepted leads on", async () => {
   const mock = withReviews({ "merge-k-sorted-lists": 0, "longest-substring": 0, "two-sum": -1 });
   const { go } = show("/today", mock);
   await today();
@@ -101,10 +100,11 @@ test("three due: Today lists them in order, Start review opens the first, the ar
 
   await click(startReview() as HTMLElement);
   await page(TWO);
-  // Opened from Today: the way back to it, and the arrows along the problems due.
-  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("· review");
-  await waitFor(() => expect(steps()).toContain("1 of 3"));
-  expect(screen.getByRole("button", { name: `Next: ${LONGEST} (Alt+N)` })).toBeTruthy();
+  // Opened as a review: the way back to the Review screen, and the due problems to go along.
+  await waitFor(() =>
+    expect(document.querySelector(".mc-ws-set-count")?.textContent).toBe("1 of 3"),
+  );
+  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("Review");
   expect(code()).toBe(await starter(mock, "two-sum"));
   expect(bar()).toMatch(/^Review\. Solved (\d+ days ago|yesterday)\.$/);
   await submit();
@@ -113,8 +113,6 @@ test("three due: Today lists them in order, Start review opens the first, the ar
 
   await click(button(`Next: ${LONGEST}`));
   await page(LONGEST);
-  // The queue goes along: the second of the three, with the first behind it.
-  await waitFor(() => expect(steps()).toContain("2 of 3"));
   expect(code()).toBe(await starter(mock, "longest-substring"));
   await submit();
   await said("1 more to review today");
@@ -133,6 +131,49 @@ test("three due: Today lists them in order, Start review opens the first, the ar
   await go("/problems");
   await list();
   expect(document.querySelector(".mc-review-card")).toBeNull();
+});
+
+test("from the Review screen, the arrows go along what is still due as each review is accepted", async () => {
+  const mock = withReviews({ "merge-k-sorted-lists": 0, "longest-substring": 0, "two-sum": -1 });
+  // How often the queue was read, so that each check below follows the read after an Accepted.
+  let reads = 0;
+  const fetch: typeof mock.fetch = (request) => {
+    if (new URL(request.url).pathname === "/api/reviews") reads += 1;
+    return mock.fetch(request);
+  };
+  show("/review", mock, fetch);
+  const readAgain = async (action: () => Promise<void>) => {
+    const was = reads;
+    await action();
+    await waitFor(() => expect(reads).toBeGreaterThan(was));
+  };
+  await click(await screen.findByRole("link", { name: `Review ${LONGEST}` }));
+  await page(LONGEST);
+  const setCount = () => document.querySelector(".mc-ws-set-count")?.textContent;
+  const arrow = (which: string) =>
+    document.querySelector<HTMLButtonElement>(`.mc-ws-set-steps button[aria-label^="${which}"]`);
+  await waitFor(() => expect(setCount()).toBe("2 of 3"));
+  await readAgain(submit);
+  // Read again, the list no longer has it: it keeps its place, between the two still due.
+  await waitFor(() => expect(setCount()).toBe("2 of 3"));
+  expect(arrow("Previous")?.getAttribute("aria-label")).toBe(`Previous: ${TWO} (Alt+P)`);
+  expect(arrow("Next")?.getAttribute("aria-label")).toBe(`Next: ${MERGE} (Alt+N)`);
+
+  await click(arrow("Next") as HTMLButtonElement);
+  await page(MERGE);
+  // What was done is gone: Previous leads to Two Sum, still due, not back to the one just passed.
+  await waitFor(() => expect(setCount()).toBe("2 of 2"));
+  expect(arrow("Previous")?.getAttribute("aria-label")).toBe(`Previous: ${TWO} (Alt+P)`);
+  await readAgain(submit);
+  await waitFor(() => expect(setCount()).toBe("2 of 2"));
+  await click(arrow("Previous") as HTMLButtonElement);
+  await page(TWO);
+  await waitFor(() => expect(setCount()).toBe("1 of 1"));
+  await readAgain(submit);
+  // The last one: alone on the list, with no neighbour, and still the way back.
+  await waitFor(() => expect(setCount()).toBe("1 of 1"));
+  expect(arrow("Next")?.getAttribute("aria-disabled")).toBe("true");
+  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("Review");
 });
 
 test("with nothing due Today has no Start review, and a failed read of the reviews leaves the list as it is", async () => {
@@ -312,9 +353,9 @@ test("a first solve notes a hint too, and says when the problem comes back", asy
   expect(dateLine()).toMatch(/^Comes back tomorrow, on .*: a hint was opened\.$/);
 });
 
-test("Change sets each of its dates, and To review shows the new one", async () => {
+test("Change sets each of its dates", async () => {
   const mock = withReviews({ "two-sum": 0 });
-  const { go } = show("/problems/two-sum", mock);
+  show("/problems/two-sum", mock);
   await page(TWO);
   await submit();
   const pick = async (label: string) => {
@@ -322,31 +363,18 @@ test("Change sets each of its dates, and To review shows the new one", async () 
     await click(screen.getByRole("menuitem", { name: label }));
   };
   const expected = [
-    ["Tomorrow", /^Comes back tomorrow, on /, "Tomorrow"],
-    ["In 3 days", /^Comes back in 3 days, on /, null],
-    ["In 7 days", /^Comes back in 7 days, on /, null],
-    ["In 21 days", /^Comes back in 21 days, on /, null],
-    ["Never", /^It does not come back: you chose never\.$/, undefined],
-    ["The app's choice", /^Comes back in 7 days, on /, null],
+    ["Tomorrow", /^Comes back tomorrow, on /],
+    ["In 3 days", /^Comes back in 3 days, on /],
+    ["In 7 days", /^Comes back in 7 days, on /],
+    ["In 21 days", /^Comes back in 21 days, on /],
+    ["Never", /^It does not come back: you chose never\.$/],
+    ["The app's choice", /^Comes back in 7 days, on /],
   ] as const;
-  for (const [label, line, listed] of expected) {
+  for (const [label, line] of expected) {
     await pick(label);
     await waitFor(() => expect(dateLine()).toMatch(line));
     const review = mock.data.reviews.get("two-sum");
     expect(review?.by_hand).toBe(label !== "The app's choice");
-    await go("/problems?status=review");
-    await list();
-    const row = screen.queryByRole("link", { name: TWO })?.closest("tr");
-    if (listed === undefined) {
-      expect(row ?? null).toBeNull();
-      expect(screen.getByText(/^Nothing to review yet\./)).toBeTruthy();
-    } else {
-      expect(row?.querySelector(".mc-when")?.textContent).toBe(
-        listed ?? expectedLabel(review?.days ?? 0, review?.day ?? ""),
-      );
-    }
-    await go("/problems/two-sum");
-    await page(TWO);
   }
 });
 
@@ -464,18 +492,4 @@ function submission(id: number, slug: string, created_at: number): Schemas["Subm
     created_at,
     cases: [],
   };
-}
-
-/** What To review says of a day, as `dayLabel` writes it. */
-function expectedLabel(days: number, day: string): string {
-  const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
-  const local = new Date(year, month - 1, date);
-  if (days === 1) return "Tomorrow";
-  if (days < 7) return new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(local);
-  const now = new Date();
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    ...(local.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  }).format(local);
 }

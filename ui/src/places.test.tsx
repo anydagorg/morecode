@@ -166,17 +166,17 @@ test("a problem reached by a set's arrows is led back to with its set, arrows an
   await onProblem("Two Sum");
   await inSet("1 of 3");
   await click(arrow("Next"));
-  await onProblem("Merge k Sorted Lists");
+  await onProblem(LONGEST);
   await inSet("2 of 3");
   await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBe("Back to Merge k Sorted Lists");
+  expect(practiceTab().getAttribute("title")).toBe(`Back to ${LONGEST}`);
   await toPractice();
-  await onProblem("Merge k Sorted Lists");
+  await onProblem(LONGEST);
   await inSet("2 of 3");
-  expect(at(router)).toBe("/problems/merge-k-sorted-lists?set=blind-75");
-  await click(arrow("Next"));
-  await onProblem();
   expect(at(router)).toBe(`${PROBLEM}?set=blind-75`);
+  await click(arrow("Next"));
+  await onProblem("Merge k Sorted Lists");
+  expect(at(router)).toBe("/problems/merge-k-sorted-lists?set=blind-75");
 });
 
 test("an arrow starts the next problem afresh, and resets the timer", async () => {
@@ -199,7 +199,7 @@ test("an arrow starts the next problem afresh, and resets the timer", async () =
     await click(arrow(which));
   };
   await leave("Next");
-  await starts("Merge k Sorted Lists");
+  await starts(LONGEST);
   await inSet("2 of 3");
   // Back the other way is another problem too: nothing was kept of the first.
   await leave("Previous");
@@ -221,8 +221,8 @@ test("from a problem, Practice leads to the list as it was left, and from the li
   await toPractice();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
-  // The problem is still the open one, though: the list marks it.
-  expect(screen.getByText("Open")).toBeTruthy();
+  // The problem is still the open one, though the list has no mark for it.
+  expect(screen.queryByText("Open")).toBeNull();
   // Opened again, it is where the tab leads back to from elsewhere.
   await click(screen.getByRole("link", { name: LONGEST }));
   await onProblem();
