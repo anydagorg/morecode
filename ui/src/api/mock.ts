@@ -2,7 +2,7 @@
  * The API without a server: a `fetch` for `createApi`, used by tests and by `npm run dev:mock`.
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
-import { index, inSet, parseFilters, search } from "../screens/problems/filters";
+import { index, inListOrder, parseFilters, search } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
 import { mockHome } from "./mockHome";
 import { type MockReview, mockReview, mockReviews, TODAY } from "./mockReviews";
@@ -1399,7 +1399,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
           };
           return json([...within].sort((a, b) => place(a) - place(b)));
         }
-        const ordered = inSet(within.map(index), null, data.settings.blind);
+        const ordered = inListOrder(within.map(index), null, data.settings.blind);
         return json(ordered.map(({ problem }) => problem));
       },
     ],

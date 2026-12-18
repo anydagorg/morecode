@@ -1,7 +1,7 @@
 import fc from "fast-check";
 import { expect, test } from "vitest";
 import type { Schemas } from "../../api/client";
-import { index, inSet, NO_FILTERS, search } from "./filters";
+import { index, inListOrder, NO_FILTERS, search } from "./filters";
 
 const slug = fc.stringMatching(/^[a-z]{2,6}$/);
 
@@ -17,7 +17,7 @@ const summary = (name: string): Schemas["ProblemSummary"] => ({
   best_runtime_ns: null,
 });
 
-test("inside a set, a search finds only its problems, in its order", () => {
+test("inside a set, a search finds only its problems, in the list's order", () => {
   const input = fc.uniqueArray(slug).chain((slugs) =>
     fc.record({
       slugs: fc.constant(slugs),
@@ -28,9 +28,12 @@ test("inside a set, a search finds only its problems, in its order", () => {
   fc.assert(
     fc.property(input, ({ slugs, chosen, text }) => {
       const all = slugs.map((name) => index(summary(name)));
-      const found = search(inSet(all, chosen, false), { ...NO_FILTERS, text }).map((p) => p.slug);
+      const members = new Set(chosen);
+      const found = search(inListOrder(all, members, false), { ...NO_FILTERS, text }).map(
+        (p) => p.slug,
+      );
       expect(found).toEqual(
-        chosen.filter((name) => slugs.includes(name) && (!text || name.includes(text))),
+        slugs.filter((name) => members.has(name) && (!text || name.includes(text))),
       );
     }),
   );

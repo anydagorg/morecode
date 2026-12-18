@@ -90,16 +90,6 @@ export function filterParams(filters: Filters): URLSearchParams {
   return params;
 }
 
-export function toggleDifficulty(filters: Filters, difficulty: Difficulty): Filters {
-  const on = filters.difficulties.includes(difficulty);
-  return {
-    ...filters,
-    difficulties: ALL_DIFFICULTIES.filter((d) =>
-      d === difficulty ? !on : filters.difficulties.includes(d),
-    ),
-  };
-}
-
 /** Lowercased one character at a time, so a part of a title folds the same way as the whole. */
 const fold = (text: string) => Array.from(text, (c) => c.toLowerCase()).join("");
 
@@ -146,27 +136,11 @@ const byEasiest = (a: Indexed, b: Indexed) =>
   compare(a.problem.slug, b.problem.slug);
 
 /**
- * The problems in the order they are shown and worked through: the set's own order over `list`, or
- * `list`'s own order for all problems (`slugs` null). While topics are `hidden` it is the easiest
- * first instead, as a pack and a set group their problems by topic. A slug that no pack has now is
- * skipped, and neither the other filters nor a problem's status change the order. The table and a
- * problem's arrows both use this.
- */
-export function inSet(
-  list: readonly Indexed[],
-  slugs: readonly string[] | null,
-  hidden: boolean,
-): Indexed[] {
-  const bySlug = new Map(list.map((entry) => [entry.problem.slug, entry]));
-  const own = slugs === null ? [...list] : slugs.flatMap((slug) => bySlug.get(slug) ?? []);
-  return hidden ? own.sort(byEasiest) : own;
-}
-
-/**
  * The problems of the list, in the order they are shown: the order `list` has (the learning path's,
  * which is what `GET /api/problems?sort=path` gives), narrowed to the set's problems when `members`
  * is given. While topics are `hidden` it is the easiest first instead, as the path groups problems
- * by topic. A problem's status never changes the order.
+ * by topic. A slug that no pack has now is skipped, and neither the other filters nor a problem's
+ * status change the order. The table and a problem's arrows both use this.
  */
 export function inListOrder(
   list: readonly Indexed[],

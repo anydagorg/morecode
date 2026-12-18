@@ -435,9 +435,9 @@ about a whole list. The app never says "blind mode".
 - **The order.** The learning path groups problems by topic, which would give them away, so the list
   asks for `sort=path` as ever (the server sends it whatever the setting says) and puts it in order
   itself while topics are hidden: `inListOrder(list, members, hidden)` in `problems/filters.ts`,
-  easiest first and then by title. A problem's arrows and the Next button after Accepted use
-  `inSet(list, slugs, hidden)`, the same rule over a set's own order or the pack's. Neither looks at
-  the status, so solving a problem on the way moves none.
+  easiest first and then by title. A problem's arrows, "n of m" and the Next button after Accepted
+  use the same function over the same list, so they walk the rows in the order the list shows them.
+  It does not look at the status, so solving a problem on the way moves none.
 - **A problem.** One pill, "Topic hidden" with **Show**, whether it has one topic or four, and no
   Related reading; Alt+W does nothing. A [`wiki:` link](#wiki) in the Markdown of the Question reads
   "[topic hidden]". Show brings all of it back until the problem is left, and does not change the
@@ -519,10 +519,11 @@ The packs' sets, which are read-only (`pack` names the pack). `problems/sets.ts`
   path's order, with no section titles. The other filters apply inside it, and "Clear filters"
   clears the set too. The set's progress bars, description and difficulty counts are no longer shown
   (the cards of the old menu and header went with #398); `counts` stays in the route.
-- **Order** (`inSet` in `filters.ts`): used by a problem's arrows and its Next button, which walk a
-  set in its own order (the pack's order for All problems); a problem no pack has now is skipped and
-  not counted; the other filters and the status never change it. The list on Problems is in the
-  path's order instead (`inListOrder`).
+- **Order** (`inListOrder` in `filters.ts`): the one place the order of a list is worked out, used
+  by the table and by a problem's arrows and its Next button (`workspace/setNavigation.ts`, which
+  reads `GET /api/problems?sort=path` and the set). It is the learning path's order, narrowed to the
+  set's problems, not the set's own; a problem no pack has now is skipped and not counted; the other
+  filters and the status never change it.
 
 ## Removed screens
 
@@ -582,9 +583,9 @@ MCP's `stats`.
   included, when it was this set; `listView.ts`) on the left, and previous, "n of m" and next on the
   right. The name is cut with an ellipsis and holds the whole of it in its tooltip; the numbers are
   never cut. `?set=<id>` picks a set and `?set=` (present and empty) is All problems, whose row says
-  "All problems" and follows the pack's whole list. Without `set` or an origin (below) there is no
+  "All problems" and follows the whole list. Without `set` or an origin (below) there is no
   row, and the question keeps its space: a problem opened from a typed address is in no set. A set
-  that does not exist or does not hold this problem shows no row either and no error. The arrows follow [the set's order](#problem-sets), whatever the filters and status
+  that does not exist or does not hold this problem shows no row either and no error. The arrows follow [the list's order](#problem-sets), whatever the filters and status
   say; a problem no pack has now is skipped and not counted. At the first problem previous is off,
   at the last next is off; an off arrow can still be reached with the keyboard and its name and
   tooltip say why. An arrow's name and tooltip are "Next: <title> (Alt+N)" and "Previous: <title>

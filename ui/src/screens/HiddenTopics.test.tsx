@@ -117,7 +117,7 @@ test.each([
   expect(await screen.findByRole("switch", { name: HIDE })).toBeTruthy();
 });
 
-test("with the setting off, a list says nothing of it and keeps its own order", async () => {
+test("with the setting off, a list says nothing of it and keeps the path's order", async () => {
   const mock = hidden();
   mock.data.settings.blind = false;
   await openList("/problems?set=every", mock);
@@ -394,8 +394,11 @@ test("the list behind Settings follows the switch, both ways", async () => {
 test("the problem behind Settings follows the switch, and keeps the code and the tab", async () => {
   const mock = hidden();
   mock.data.settings.blind = false;
+  // Easy, so that easiest first puts it before the problem opened, which the path puts after it.
+  const merge = mock.data.problems.find((problem) => problem.slug === "merge-k-sorted-lists");
+  if (merge) merge.difficulty = "easy";
   const { go } = await openProblem(mock, "/problems/longest-substring?set=blind-75");
-  await screen.findByText("3 of 3");
+  await screen.findByText("2 of 3");
   const type = "# mine\n";
   await act(async () => editor().dispatch({ changes: { from: 0, insert: type } }));
   const before = editor();
@@ -411,7 +414,7 @@ test("the problem behind Settings follows the switch, and keeps the code and the
   // The page that was open beside it is about its topic, and closing it took no focus.
   expect(wiki()).toBeNull();
   expect(document.activeElement).toBe(control);
-  await screen.findByText("2 of 3");
+  await screen.findByText("3 of 3");
   expectNoSecret(question());
   expect(editor()).toBe(before);
   expect(editor().state.doc.toString()).toContain(type);
@@ -422,7 +425,7 @@ test("the problem behind Settings follows the switch, and keeps the code and the
   expect(pills()).toEqual(["Medium", "Sliding Window"]);
   await openSettings();
   await click(await theSwitch());
-  await screen.findByText("3 of 3");
+  await screen.findByText("2 of 3");
   expect(pills()).toEqual(["Medium", "Sliding Window"]);
   await click(await theSwitch());
   await waitFor(() => expect(pills()).toEqual(["Medium", "Topic hiddenShow"]));
