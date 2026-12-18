@@ -1,19 +1,24 @@
 /*
  * The sidebar's learning path (M3; docs/architecture/ui.md, "The sidebar"): eight topics around the
- * current one, in the roadmap's order, which is the path until the pack has its own (#392). The
- * current topic is the first that is not done; the window starts two before it, so the two done
- * ones before it show, and moves back at the end of the path, so that eight show while there are.
+ * current one, from `GET /api/path` (#392), in the path's order. The current topic is the server's
+ * (the first in progress, else the first not started; M10 says when a topic is done); the window
+ * starts two before it, so the topics just behind it show, and moves back at the end of the path,
+ * so that eight show while there are.
  */
 import { useEffect, useState } from "react";
 import type { Api, Schemas } from "../api/client";
 import { unwrap } from "../api/client";
 import type { Status } from "../components/StatusDot";
+import { topicPath } from "../screens/practice/address";
+import { wikiPath } from "../screens/wiki/links";
 
-type Topic = Schemas["RoadmapTopic"];
+type Topic = Pick<Schemas["PathItem"], "name" | "slug" | "number" | "state" | "total"> & {
+  readonly lesson: { readonly parts: readonly { readonly slug: string }[] };
+};
 
 /** How many topics the sidebar shows. */
 export const SHOWN = 8;
-/** How many done topics before the current one. */
+/** How many topics before the current one. */
 export const BEFORE = 2;
 
 export interface PathTopic {
@@ -22,6 +27,8 @@ export interface PathTopic {
   readonly number: number;
   readonly status: Status;
   readonly current: boolean;
+  /** Where it leads: the list at the topic, or for a topic with no problem its lesson's first page. */
+  readonly to: string;
 }
 
 export interface LearningPath {
@@ -30,46 +37,44 @@ export interface LearningPath {
   readonly total: number;
 }
 
-/** Done when the topic is; in progress once a problem of it is solved or tried; else not started. */
-export function statusOf(topic: Pick<Topic, "done" | "solved" | "attempted">): Status {
-  if (topic.done) return "done";
-  return topic.solved > 0 || topic.attempted > 0 ? "progress" : "todo";
+/** The status dot for the server's state of a topic. */
+export const STATUS_OF: Readonly<Record<Schemas["TopicState"], Status>> = {
+  done: "done",
+  in_progress: "progress",
+  not_started: "todo",
+};
+
+/** Until the lesson has its screen (#399): a topic with no problem leads to its first page. */
+function whereTo(topic: Topic): string {
+  const [first] = topic.lesson.parts;
+  return topic.total === 0 && first ? wikiPath(first.slug) : topicPath(topic.name);
 }
 
-/** The first topic that is not done; `-1` when every one is. */
-export const currentAt = (statuses: readonly Status[]): number =>
-  statuses.findIndex((status) => status !== "done");
-
-/** Where the eight start, for a path of `total` topics whose current one is at `current`. */
+/** Where the eight start, for a path of `total` topics whose current one is at `current` (-1: none). */
 export function windowStart(total: number, current: number): number {
   const at = current < 0 ? total : current;
   return Math.max(0, Math.min(at - BEFORE, total - SHOWN));
 }
 
-/** The path as the sidebar shows it, from the roadmap's topics in their order. */
-export function learningPath(topics: readonly Topic[]): LearningPath {
-  const statuses = topics.map(statusOf);
-  const current = currentAt(statuses);
-  const start = windowStart(topics.length, current);
+/** The path as the sidebar shows it: `current` is the slug of the current topic, or null. */
+export function learningPath(topics: readonly Topic[], current: string | null): LearningPath {
+  const at = current === null ? -1 : topics.findIndex((topic) => topic.slug === current);
+  const start = windowStart(topics.length, at);
   return {
     total: topics.length,
-    topics: topics.slice(start, start + SHOWN).map((topic, at) => ({
+    topics: topics.slice(start, start + SHOWN).map((topic, offset) => ({
       name: topic.name,
-      number: start + at + 1,
-      status: statuses[start + at] ?? "todo",
-      current: start + at === current,
+      number: topic.number,
+      status: STATUS_OF[topic.state],
+      current: start + offset === at,
+      to: whereTo(topic),
     })),
   };
 }
 
-/** The first roadmap's topics, by layer and then position, as the server gives them. */
-async function readPath(api: Api, signal: AbortSignal): Promise<LearningPath | null> {
-  const [first] = unwrap(await api.client.GET("/api/roadmaps", { signal }));
-  if (!first) return null;
-  const roadmap = unwrap(
-    await api.client.GET("/api/roadmaps/{id}", { params: { path: { id: first.id } }, signal }),
-  );
-  return learningPath(roadmap.topics);
+async function readPath(api: Api, signal: AbortSignal): Promise<LearningPath> {
+  const path = unwrap(await api.client.GET("/api/path", { signal }));
+  return learningPath(path.topics, path.current);
 }
 
 /**

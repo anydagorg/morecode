@@ -50,33 +50,65 @@ test("the badge counts what is due, and is read again on a move", async () => {
   );
 });
 
-test("the learning path: eight topics with their dots and numbers, the current one marked, and See all", async () => {
+test("the learning path: eight topics with their dots and numbers, the server's current one marked, and See all", async () => {
   open("/today");
   const path = within(await screen.findByRole("region", { name: "Learning path" }));
   const topics = path.getAllByRole("listitem");
   expect(topics).toHaveLength(8);
-  expect(topics[0]?.textContent).toBe("1. Arrays & Hashing");
+  // The path's order (`GET /api/path`): two lessons with no problem come first.
+  expect(topics.map((one) => one.textContent)).toEqual([
+    "1. Big-O",
+    "2. Python for interviews",
+    "3. Arrays & Hashing",
+    "4. Two Pointers",
+    "5. Sliding Window",
+    "6. Stack",
+    "7. Binary Search",
+    "8. Linked List",
+  ]);
   for (const topic of topics) {
     expect(
       within(topic).getByRole("img", { name: /^(Done|In progress|Not started)$/ }),
     ).toBeTruthy();
   }
-  // One current topic, the first that is not done.
-  const current = topics.findIndex((one) => one.querySelector("[data-current]"));
-  expect(topics.filter((one) => one.querySelector("[data-current]"))).toHaveLength(1);
-  for (const done of topics.slice(0, current)) {
-    expect(within(done).getByRole("img").getAttribute("aria-label")).toBe("Done");
-  }
+  // One current topic, the server's: the first in progress, two topics after the window's start.
+  const current = topics.filter((one) => one.querySelector("[data-current]"));
+  expect(current.map((one) => one.textContent)).toEqual(["3. Arrays & Hashing"]);
   expect(
-    within(topics[current] as HTMLElement)
+    within(current[0] as HTMLElement)
       .getByRole("img")
       .getAttribute("aria-label"),
-  ).not.toBe("Done");
-  expect(topics[0]?.querySelector("a")?.getAttribute("href")).toBe(
+  ).toBe("In progress");
+  expect(topics[2]?.querySelector("a")?.getAttribute("href")).toBe(
     "/problems?topic=Arrays+%26+Hashing",
   );
   const all = path.getByRole("link", { name: /^See all \d+ topics$/ });
+  expect(all.textContent).toBe("See all 20 topics");
   expect(all.getAttribute("href")).toBe("/learn");
+});
+
+test("a lesson read makes its topic done, and the path moves on past it", async () => {
+  const { router, mock } = open("/today");
+  await screen.findByRole("region", { name: "Learning path" });
+  // Arrays & Hashing's only problem is solved; its lesson read, it is done.
+  for (const page of mock.data.wiki) {
+    if (page.topics[0] === "Arrays & Hashing") page.read_at = 1;
+  }
+  for (const problem of mock.data.problems) {
+    if (problem.topics[0] === "Arrays & Hashing") problem.status = "solved";
+  }
+  await act(() => router.navigate("/review"));
+  const path = within(screen.getByRole("region", { name: "Learning path" }));
+  await waitFor(() =>
+    expect(path.getByText("3. Arrays & Hashing").closest("a")?.hasAttribute("data-current")).toBe(
+      false,
+    ),
+  );
+  const done = path.getByText("3. Arrays & Hashing").closest("li") as HTMLElement;
+  expect(within(done).getByRole("img").getAttribute("aria-label")).toBe("Done");
+  expect(
+    path.getAllByRole("listitem").find((one) => one.querySelector("[data-current]"))?.textContent,
+  ).toBe("5. Sliding Window");
 });
 
 test("every item has its name as its tooltip, for the rail of icons", async () => {

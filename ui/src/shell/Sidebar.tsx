@@ -10,7 +10,7 @@ import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { LEARN, PROBLEMS, REVIEW, TODAY } from "../addresses";
 import { useApi } from "../api/context";
 import { StatusDot } from "../components/StatusDot";
-import { FOCUS_SEARCH, topicPath } from "../screens/practice/address";
+import { FOCUS_SEARCH } from "../screens/practice/address";
 import { useDueCount, useLearningPath } from "./learningPath";
 import { Mark } from "./Mark";
 import { usePracticeTab } from "./practiceTab";
@@ -127,7 +127,7 @@ export function Sidebar() {
             {path.topics.map((topic) => (
               <li key={topic.name}>
                 <Link
-                  to={topicPath(topic.name)}
+                  to={topic.to}
                   className="mc-side-topic"
                   data-current={topic.current || undefined}
                 >

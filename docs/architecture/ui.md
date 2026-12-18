@@ -150,16 +150,19 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   Problems through [`usePracticeTab`](#problems), the others on their own address. The badge is
   `today.length` of `GET /api/reviews` (`useDueCount` in `shell/learningPath.ts`), with " due today"
   for a screen reader, and is not drawn at 0.
-- **The learning path**, a section headed "Learning path": eight topics of the first roadmap of
-  `GET /api/roadmaps`, read from `GET /api/roadmaps/{id}`, in its order, each a link to the list at
-  that topic (`#/problems?topic=<name>`) with a 16 px [status dot](#shared-parts) and "3. Name", as
-  the design draws it (the number is in the name, not the dot).
-  The current topic is the first that is not done, marked `data-current`; the eight start two
-  before it and move back at the end of the path, so that eight show while there are
-  (`windowStart` in `learningPath.ts`, with a property test). A topic is done when the roadmap
-  says so, in progress once one of its problems is solved or tried, else not started. Then **See all
-  <n> topics**, to `#/learn`. The path is the roadmap's until the pack has its own
-  ([#392](https://github.com/anydagorg/morecode/issues/392)); with no roadmap the section is left out.
+- **The learning path**, a section headed "Learning path": eight topics of `GET /api/path`
+  ([#392](https://github.com/anydagorg/morecode/issues/392)), in its order and with its numbers, each
+  with a 16 px [status dot](#shared-parts) and "3. Name", as the design draws it (the number is in
+  the name, not the dot). The dot is the topic's `state` (`STATUS_OF` in `shell/learningPath.ts`),
+  so a topic is done when its lesson is read and its problems solved (M10), and a lesson with no
+  problem (Big-O) is done once it is read. The current topic is the path's `current` (the first in
+  progress, else the first not started), marked `data-current`; the eight start two before it and
+  move back at the end of the path, so that eight show while there are (`windowStart`, with a
+  property test). A topic links to the list at it (`#/problems?topic=<name>`), and one with no
+  problem to its lesson's first wiki page, until the lesson has its screen
+  ([#399](https://github.com/anydagorg/morecode/issues/399)). Then **See all <n> topics**, to
+  `#/learn`. With no roadmap the path has no topic and the section is left out. The mock has the
+  route too (`learningPath` in `api/mock.ts`, by the server's rules).
 - **At the foot**, the [update button](#the-update-button), then **Settings**, whose [quick
   panel](#the-quick-panel) opens beside it.
 
