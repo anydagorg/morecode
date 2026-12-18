@@ -383,7 +383,7 @@ fn confirm_restore(stdin_is_backup: bool) -> Result<(), Failure> {
     }
     let _ = write!(
         io::stderr(),
-        "This replaces all your progress, history, drafts, stars, cases, sets, review dates and \
+        "This replaces all your progress, history, drafts, stars, cases, review dates and \
          settings with the backup's. Your data as it is now is copied first. Go on? [y/N] "
     );
     let mut answer = String::new();
@@ -497,52 +497,6 @@ fn sets(session: &Session, command: SetCommand) -> Result<(), Failure> {
         SetCommand::Show { id, topics } => {
             let set = topics::read_set(client, &id, topics || session.json)?;
             session.show(&set, |it| render::set(it, topics));
-        }
-        SetCommand::New { title, description } => {
-            let mut new = Map::new();
-            new.insert("title".into(), title.into());
-            if let Some(description) = description {
-                new.insert("description".into(), description.into());
-            }
-            let set = client.post(&path(&["sets"]), &new.into())?;
-            session.show(&set, |it| {
-                format!("made the set {}", it["id"].as_str().unwrap_or_default())
-            });
-        }
-        SetCommand::Rename {
-            id,
-            title,
-            description,
-        } => {
-            let mut change = Map::new();
-            if let Some(title) = title {
-                change.insert("title".into(), title.into());
-            }
-            if let Some(description) = description {
-                change.insert("description".into(), description.into());
-            }
-            let set = client.patch(&path(&["sets", &id]), &change.into())?;
-            session.show(&set, |_| format!("changed {id}"));
-        }
-        SetCommand::Delete { id } => {
-            client.delete(&path(&["sets", &id]))?;
-            session.show(&Value::Null, |_| format!("deleted {id}"));
-        }
-        SetCommand::Add { id, slug } => {
-            let set = client.put(&path(&["sets", &id, "problems", &slug]), None)?;
-            session.show(&set, |_| format!("{slug} is in {id}"));
-        }
-        SetCommand::Remove { id, slug } => {
-            let set = client.delete(&path(&["sets", &id, "problems", &slug]))?;
-            session.show(&set, |_| format!("took {slug} out of {id}"));
-        }
-        SetCommand::Move { id, slug, position } => {
-            // The server counts from 0; a person, and this command, from 1.
-            let set = client.patch(
-                &path(&["sets", &id, "problems", &slug]),
-                &json!({"position": position - 1}),
-            )?;
-            session.show(&set, |it| render::set(it, false));
         }
     }
     Ok(())

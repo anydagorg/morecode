@@ -80,8 +80,41 @@ fn fill(store: &Store) {
         .unwrap();
     // What a reset keeps.
     store.set_setting("theme", "\"paper\"").unwrap();
-    let set = store.create_set("Mine", "").unwrap();
-    store.add_set_item(set, "two-sum").unwrap();
+    // A list of your own from 0.4: nothing makes one any more, but the table stays.
+    let conn = Connection::open(store.data_dir().db_path()).unwrap();
+    conn.execute(
+        "INSERT INTO sets (title, description, created_at) VALUES ('Mine', '', 0)",
+        [],
+    )
+    .unwrap();
+    conn.execute(
+        "INSERT INTO set_items (set_id, slug, position) VALUES (last_insert_rowid(), 'two-sum', 0)",
+        [],
+    )
+    .unwrap();
+}
+
+/// The lists of your own, with their problems, read from the table they stay in.
+fn own_sets(store: &Store) -> Vec<(String, Vec<String>)> {
+    let conn = Connection::open(store.data_dir().db_path()).unwrap();
+    let mut stmt = conn
+        .prepare(
+            "SELECT s.title, i.slug FROM sets s JOIN set_items i ON i.set_id = s.id \
+             ORDER BY s.id, i.position",
+        )
+        .unwrap();
+    let mut out: Vec<(String, Vec<String>)> = Vec::new();
+    for row in stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+        .unwrap()
+    {
+        let (title, slug) = row.unwrap();
+        match out.last_mut() {
+            Some((last, slugs)) if *last == title => slugs.push(slug),
+            _ => out.push((title, vec![slug])),
+        }
+    }
+    out
 }
 
 /// What a person would notice, as text: two equal ones mean the same data.
@@ -101,12 +134,7 @@ fn data(store: &Store) -> String {
         .into_iter()
         .map(|n| (n.slug, n.code))
         .collect();
-    let sets: Vec<_> = store
-        .user_sets()
-        .unwrap()
-        .into_iter()
-        .map(|set| (set.title.clone(), store.set_items(set.id).unwrap()))
-        .collect();
+    let sets = own_sets(store);
     format!(
         "{submissions:?}\n{drafts:?}\n{cases:?}\n{not_run:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         store.all_progress().unwrap(),
@@ -228,7 +256,7 @@ fn a_reset_clears_all_progress_keeps_the_settings_and_a_restore_brings_it_back()
         store.settings().unwrap(),
         vec![("theme".to_owned(), "\"paper\"".to_owned())]
     );
-    assert_eq!(store.user_sets().unwrap().len(), 1);
+    assert_eq!(own_sets(&store).len(), 1);
 
     // The copy it took is a backup: restoring it brings everything back.
     let bytes = fs::read(&reset.before_reset).unwrap();

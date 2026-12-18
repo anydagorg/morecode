@@ -28,7 +28,6 @@ import {
   TO_REVIEW,
   toggleDifficulty,
 } from "./problems/filters";
-import { ListsPopover } from "./problems/ListsPopover";
 import { lastOpened } from "./problems/lastOpened";
 import {
   type ComingBack,
@@ -38,14 +37,7 @@ import {
 } from "./problems/ProblemTable";
 import { SetHeader } from "./problems/SetHeader";
 import { SetMenu } from "./problems/SetMenu";
-import {
-  createList,
-  deleteList,
-  fetchSets,
-  removeFromList,
-  renameList,
-  type SetSummary,
-} from "./problems/sets";
+import { fetchSets, type SetSummary } from "./problems/sets";
 import { useSet } from "./problems/useSet";
 import { useStars } from "./problems/useStars";
 import { useUrlFilters } from "./problems/useUrlFilters";
@@ -118,13 +110,6 @@ export function Practice() {
 /** Said of a list whose order is not its own, because that would give topics away. */
 const EASIEST_FIRST = "Easiest first";
 
-/** The problem whose lists are being picked, and the button that asked. */
-interface Picking {
-  readonly slug: string;
-  readonly title: string;
-  readonly anchor: HTMLElement;
-}
-
 function PracticeScreen({
   loaded,
   listed,
@@ -152,9 +137,8 @@ function PracticeScreen({
   const { stars, toggle, error } = useStars(api);
   const searchBox = useRef<HTMLInputElement>(null);
   const table = useRef<TableHandle>(null);
-  const [sets, setSets] = useState(listed);
   const picked = useSet(api, filters.set);
-  const { set, move, reload } = picked;
+  const { set, reload } = picked;
 
   // The place as it was left, so the Practice tab and Back return to it: the address, whichever
   // view it is, and the List's scroll while it is the List that is open.
@@ -186,8 +170,6 @@ function PracticeScreen({
       : undefined;
   }, [api, loaded]);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [picking, setPicking] = useState<Picking | null>(null);
-  const [removeError, setRemoveError] = useState<string>();
 
   const indexed = useMemo(() => loaded.map(index), [loaded]);
   const current = useMemo(
@@ -245,16 +227,6 @@ function PracticeScreen({
     () => search(shown, jump ? { ...filters, topic: "" } : filters, dated),
     [shown, filters, dated, jump],
   );
-  const onMove = useMemo(
-    () =>
-      set?.pack === null && !blind && !reviewing
-        ? (slug: string, to: string) => {
-            const target = entries?.find((entry) => entry.slug === to);
-            if (target) move(slug, target.position);
-          }
-        : undefined,
-    [set, entries, move, blind, reviewing],
-  );
   // What the filters but the topic let through, for the Roadmap to dim a topic they leave empty;
   // null while the picked set is still being read.
   const passing = useMemo(
@@ -292,37 +264,15 @@ function PracticeScreen({
   );
   const nothingToPick = !found.some((problem) => problem.status !== "solved");
 
-  // A list was made or changed: the picker's names and the picked set may be out of date.
-  const refresh = useCallback(() => {
-    fetchSets(api).then(setSets, () => {});
-    reload();
-  }, [api, reload]);
-  const closeLists = useCallback(() => setPicking(null), []);
-  const openLists = useCallback(
-    ({ slug, title }: Problem, anchor: HTMLElement) =>
-      setPicking((before) => (before?.anchor === anchor ? null : { slug, title, anchor })),
-    [],
-  );
-
-  const create = async (title: string) => {
-    const made = await createList(api, title);
-    setSets(await fetchSets(api));
-    setFilters({ ...NO_FILTERS, set: made.id });
-  };
-
   return (
     <div className="mc-problems">
       <h1 className="mc-sr-only">Practice</h1>
       <SandboxNotice />
       <div className="mc-filters">
         <SetMenu
-          sets={sets}
+          sets={listed}
           value={filters.set}
-          onChange={(id) => {
-            setRemoveError(undefined);
-            setFilters({ ...filters, set: id });
-          }}
-          onCreate={create}
+          onChange={(id) => setFilters({ ...filters, set: id })}
           onOpenChange={setMenuOpen}
         />
         <span className="mc-search">
@@ -413,28 +363,9 @@ function PracticeScreen({
         </p>
       )}
       {listing && set && (
-        <SetHeader
-          key={set.id}
-          set={set}
-          order={blind ? EASIEST_FIRST : undefined}
-          onRename={async (title) => {
-            await renameList(api, set.id, title);
-            refresh();
-          }}
-          onDelete={async () => {
-            await deleteList(api, set.id);
-            setSets(await fetchSets(api));
-            setFilters({ ...filters, set: "" });
-          }}
-          onRemove={(slug) => {
-            setRemoveError(undefined);
-            removeFromList(api, set.id, slug).then(refresh, (failure: Error) =>
-              setRemoveError(`Could not remove ${slug}: ${failure.message}`),
-            );
-          }}
-        />
+        <SetHeader key={set.id} set={set} order={blind ? EASIEST_FIRST : undefined} />
       )}
-      {[error, picked.error, removeError, picker.error].map(
+      {[error, picker.error].map(
         (message) =>
           message && (
             <p key={message} className="mc-problems-error" role="alert">
@@ -478,20 +409,14 @@ function PracticeScreen({
             restoreScroll={restoreScroll}
             onScrollTop={remember}
             onStar={toggle}
-            onLists={openLists}
             sections={sections || undefined}
             marked={jump || undefined}
-            onMove={onMove}
             comingBack={reviewing ? comingBack : undefined}
             openSlug={openProblem?.problem.slug}
           />
           {shown.length === 0 ? (
             <div className="mc-no-match">
-              <p>
-                {set?.pack === null
-                  ? "This set is empty. Add problems to it with the Save button on a problem."
-                  : "This set has no problem to show."}
-              </p>
+              <p>This set has no problem to show.</p>
               <button
                 type="button"
                 className="mc-button"
@@ -530,9 +455,6 @@ function PracticeScreen({
             {blind && !set && <span className="mc-list-order">{EASIEST_FIRST}</span>}
           </div>
         </>
-      )}
-      {picking && (
-        <ListsPopover key={picking.slug} {...picking} onClose={closeLists} onChanged={refresh} />
       )}
     </div>
   );

@@ -96,11 +96,10 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
   };
 }
 
-/** A set as the mock keeps it: a pack's, which is read-only, or one of the user's. */
+/** A set as the mock keeps it: a pack's, read-only. */
 export interface MockSet {
   id: string;
-  /** Null for one of the user's. */
-  pack: string | null;
+  pack: string;
   title: string;
   description: string;
   sections: { title: string | null; problems: string[] }[];
@@ -403,7 +402,6 @@ function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["
     medium: tally(),
     hard: tally(),
   };
-  const missing: Schemas["MissingProblem"][] = [];
   let position = 0;
   const sections = set.sections.map(({ title, problems: slugs }) => {
     const entries: Schemas["SetEntry"][] = [];
@@ -417,120 +415,39 @@ function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["
         counts[problem.difficulty].total += 1;
         counts[problem.difficulty].solved += solved;
         entries.push({ ...problem, position });
-      } else {
-        missing.push({ slug, position });
       }
       position += 1;
     }
     return { title, problems: entries };
   });
   const { id, pack, title, description } = set;
-  return { id, pack, title, description, counts, sections, missing };
+  return { id, pack, title, description, counts, sections };
 }
 
-/** The routes of the problem sets, refusing what the server refuses. */
+/** The routes of the problem sets. */
 function setRoutes(
   data: { sets: MockSet[] },
   problems: () => Schemas["ProblemSummary"][],
 ): [string, MockHandler][] {
-  let last = 0;
-  const forSet =
-    (answer: (set: MockSet, request: Request, slug: string) => Response | Promise<Response>) =>
-    (request: Request, { id = "", slug = "" }: Record<string, string>) => {
-      const set = data.sets.find((s) => s.id === id);
-      if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
-      return answer(set, request, slug);
-    };
-  /** A write: only to the user's, whose one section holds the problems. */
-  const forOwn = (
-    answer: (set: MockSet, slugs: string[], request: Request, slug: string) => Promise<Response>,
-  ) =>
-    forSet((set, request, slug) => {
-      const slugs = set.sections[0]?.problems;
-      if (set.pack !== null || !slugs) {
-        return refuse(422, "set_read_only", `\`${set.id}\` is a pack's set and is read-only`);
-      }
-      return answer(set, slugs, request, slug);
-    });
-  const view = (set: MockSet, status = 200) => json(viewSet(set, problems()), status);
-  const untitled = () => refuse(422, "invalid_set", "a set needs a title");
-  const notInSet = (set: MockSet, slug: string) =>
-    refuse(404, "not_in_set", `the set \`${set.id}\` does not hold \`${slug}\``);
-
+  const view = (set: MockSet) => json(viewSet(set, problems()));
   return [
     [
       "GET /api/sets",
       () =>
         json(
           data.sets.map((set) => {
-            const { sections: _, missing: __, ...summary } = viewSet(set, problems());
+            const { sections: _, ...summary } = viewSet(set, problems());
             return summary satisfies Schemas["SetSummary"];
           }),
         ),
     ],
-    ["GET /api/sets/{id}", forSet((set) => view(set))],
     [
-      "POST /api/sets",
-      async (request) => {
-        const { title, description = "" } = (await request.json()) as Schemas["NewSet"];
-        if (!title.trim()) return untitled();
-        last += 1;
-        const set: MockSet = {
-          id: `my-${last}`,
-          pack: null,
-          title: title.trim(),
-          description: description.trim(),
-          sections: [{ title: null, problems: [] }],
-        };
-        data.sets.push(set);
-        return view(set, 201);
+      "GET /api/sets/{id}",
+      (_request, { id = "" }: Record<string, string>) => {
+        const set = data.sets.find((s) => s.id === id);
+        if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
+        return view(set);
       },
-    ],
-    [
-      "PATCH /api/sets/{id}",
-      forOwn(async (set, _slugs, request) => {
-        const { title, description } = (await request.json()) as Schemas["SetUpdate"];
-        if (title != null && !title.trim()) return untitled();
-        if (title != null) set.title = title.trim();
-        if (description != null) set.description = description.trim();
-        return view(set);
-      }),
-    ],
-    [
-      "DELETE /api/sets/{id}",
-      forOwn(async (set) => {
-        data.sets.splice(data.sets.indexOf(set), 1);
-        return new Response(null, { status: 204 });
-      }),
-    ],
-    [
-      "PUT /api/sets/{id}/problems/{slug}",
-      forOwn(async (set, slugs, _request, slug) => {
-        if (!problems().some((p) => p.slug === slug)) {
-          return refuse(404, "unknown_problem", `there is no problem \`${slug}\``);
-        }
-        if (!slugs.includes(slug)) slugs.push(slug);
-        return view(set);
-      }),
-    ],
-    [
-      "PATCH /api/sets/{id}/problems/{slug}",
-      forOwn(async (set, slugs, request, slug) => {
-        const { position } = (await request.json()) as Schemas["SetMove"];
-        const from = slugs.indexOf(slug);
-        if (from < 0) return notInSet(set, slug);
-        slugs.splice(position, 0, ...slugs.splice(from, 1));
-        return view(set);
-      }),
-    ],
-    [
-      "DELETE /api/sets/{id}/problems/{slug}",
-      forOwn(async (set, slugs, _request, slug) => {
-        const from = slugs.indexOf(slug);
-        if (from < 0) return notInSet(set, slug);
-        slugs.splice(from, 1);
-        return view(set);
-      }),
     ],
   ];
 }
@@ -1119,7 +1036,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
   const data = {
     problems: demo ? demo.problems : problems(),
     wiki: wikiPages(),
-    /** The packs' sets, then the user's, oldest first. */
+    /** The packs' sets, in the packs' load order. */
     sets: sets(),
     settings: {
       theme: "system",

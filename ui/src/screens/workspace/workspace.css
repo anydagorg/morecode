@@ -376,7 +376,7 @@
   border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
 }
 
-/* Star loses its word before Save does, when the header needs the room. */
+/* The star loses its word when the header needs the room. */
 @container (max-width: 740px) {
   .mc-ws-star-word {
     display: none;

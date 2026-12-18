@@ -13,14 +13,13 @@ import { createMockApi } from "./api/mock";
 import { routes } from "./routes";
 import { forgetPractice, practicePlace, rememberPractice } from "./screens/practice/place";
 import { forgetOpened, lastOpened, rememberOpened } from "./screens/problems/lastOpened";
-import { createList } from "./screens/problems/sets";
 
-function start(path: string) {
+function start(path: string, mock = createMockApi()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
+  const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
   const at = () => router.state.location.pathname + router.state.location.search;
-  return { api, router, at };
+  return { api, router, at, mock };
 }
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
@@ -148,7 +147,15 @@ test("the List marks the open problem on its row, and opening another moves the 
 });
 
 test("a problem opened from a wiki page goes up to Practice's place at its topic, marked Open", async () => {
-  const { at, router, api } = start("/practice?set=blind-75&view=roadmap");
+  const mock = createMockApi();
+  mock.data.sets.push({
+    id: "other",
+    pack: "starter",
+    title: "Other",
+    description: "",
+    sections: [{ title: null, problems: ["two-sum", "longest-substring"] }],
+  });
+  const { at, router } = start("/practice?set=blind-75&view=roadmap", mock);
   await onRoadmap();
   await act(() => router.navigate("/practice/longest-substring?from=wiki&page=sliding-window"));
   await onProblem();
@@ -160,8 +167,7 @@ test("a problem opened from a wiki page goes up to Practice's place at its topic
   expect(mark()).toHaveLength(1);
 
   // A set that does not hold it: its topic among all problems.
-  const mine = await createList(api, "Mine");
-  await act(() => router.navigate(`/practice?set=${mine.id}&view=roadmap`));
+  await act(() => router.navigate("/practice?set=other&view=roadmap"));
   await onRoadmap();
   await act(() => router.navigate("/practice/merge-k-sorted-lists?from=wiki&page=sliding-window"));
   await onProblem();

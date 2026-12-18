@@ -326,17 +326,20 @@ fn the_roadmap_counts_within_a_set_when_asked() {
         return;
     }
     let home = Home::new().with_the_neetcode_roadmap();
-    home.ok(&["set", "new", "Two of them"]);
-    for slug in ["two-sum", "3sum"] {
-        home.ok(&["set", "add", "my-1", slug]);
-    }
+    let sets = home.path().join("packs/learn/sets");
+    std::fs::create_dir_all(&sets).unwrap();
+    std::fs::write(
+        sets.join("two-of-them.toml"),
+        "title = \"Two of them\"\ndescription = \"\"\nproblems = [\"two-sum\", \"3sum\"]\n",
+    )
+    .unwrap();
     let all = home.json(&["roadmap", "neetcode"]);
     assert_eq!(all["set"], Value::Null);
 
-    let within = home.json(&["roadmap", "neetcode", "--set", "my-1"]);
+    let within = home.json(&["roadmap", "neetcode", "--set", "two-of-them"]);
     assert_eq!(
         within["set"],
-        json!({"id": "my-1", "title": "Two of them", "unplaced": 0})
+        json!({"id": "two-of-them", "title": "Two of them", "unplaced": 0})
     );
     let total = |roadmap: &Value, name: &str| {
         let topic = roadmap["topics"]
@@ -352,7 +355,7 @@ fn the_roadmap_counts_within_a_set_when_asked() {
     assert_eq!(total(&within, "Two Pointers"), 1);
     assert_eq!(total(&within, "Stack"), 0);
 
-    let shown = home.ok(&["roadmap", "neetcode", "--set", "my-1"]);
+    let shown = home.ok(&["roadmap", "neetcode", "--set", "two-of-them"]);
     contains(&shown, &["NeetCode Roadmap, within Two of them"]);
     let arrays = shown
         .lines()
@@ -364,7 +367,7 @@ fn the_roadmap_counts_within_a_set_when_asked() {
         &["nope"],
     );
     // A set is a way to read one roadmap, not the list of them.
-    home.refused(&["roadmap", "--set", "my-1"]);
+    home.refused(&["roadmap", "--set", "two-of-them"]);
 }
 
 #[test]
@@ -1423,7 +1426,7 @@ fn the_wiki_lists_a_topics_pages_in_order_starting_with_its_overview() {
 }
 
 #[test]
-fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
+fn sets_are_listed_and_read() {
     if !has_runtime() {
         return;
     }
@@ -1440,54 +1443,32 @@ fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
     .unwrap();
     home.ok(&["new", "mine-too"]);
 
-    contains(
-        &home.ok(&["set", "new", "Redo on Friday", "--description", "later"]),
-        &["made the set my-1"],
-    );
-    for slug in ["two-sum", "3sum", "climbing-stairs"] {
-        home.ok(&["set", "add", "my-1", slug]);
-    }
-    // Positions are counted from 1 here.
-    home.ok(&["set", "move", "my-1", "climbing-stairs", "1"]);
-    home.ok(&["set", "remove", "my-1", "3sum"]);
-    home.ok(&["set", "rename", "my-1", "Friday"]);
-    let shown = home.ok(&["set", "show", "my-1"]);
+    let listed = home.ok(&["sets"]);
+    contains(&listed, &["fixture", "Fixture", "local"]);
+    let shown = home.ok(&["set", "show", "fixture"]);
     contains(
         &shown,
-        &["Friday  (my-1, yours)", "later", "0/2 solved", "Easy 0/2"],
+        &[
+            "Fixture  (fixture, local)",
+            "Two packs.",
+            "First",
+            "0/2 solved",
+            "two-sum",
+            "mine",
+        ],
     );
-    let at = |slug: &str| shown.find(slug).unwrap_or_else(|| panic!("{shown}"));
-    assert!(at("climbing-stairs") < at("two-sum"), "{shown}");
-    contains(&shown, &["1  ·  climbing-stairs", "2  ·  two-sum"]);
-    let json = home.json(&["set", "show", "my-1"]);
-    assert_eq!(
-        json["sections"][0]["problems"][0]["slug"],
-        "climbing-stairs"
-    );
-
-    let listed = home.ok(&["sets"]);
-    contains(&listed, &["fixture", "Fixture", "local", "my-1", "yours"]);
-    contains(
-        &home.ok(&["set", "show", "fixture"]),
-        &["First", "two-sum", "mine"],
-    );
-    let found = home.json(&["problems", "--set", "my-1"]);
-    assert_eq!(found[0]["slug"], "climbing-stairs");
+    let json = home.json(&["set", "show", "fixture"]);
+    assert_eq!(json["sections"][0]["problems"][0]["slug"], "two-sum");
+    assert_eq!(json["pack"], "local");
+    let found = home.json(&["problems", "--set", "fixture"]);
     assert_eq!(found.as_array().unwrap().len(), 2);
-
-    for args in [
-        &["set", "rename", "fixture", "Mine"][..],
-        &["set", "delete", "fixture"],
-        &["set", "add", "fixture", "3sum"],
-        &["set", "remove", "fixture", "mine"],
-        &["set", "move", "fixture", "mine", "1"],
-    ] {
-        contains(&home.refused(args), &["`fixture`", "read-only"]);
-    }
     contains(&home.refused(&["set", "show", "nope"]), &["no set `nope`"]);
 
-    home.ok(&["set", "delete", "my-1"]);
-    contains(&home.refused(&["set", "show", "my-1"]), &["no set `my-1`"]);
+    // The commands that made and changed your own sets are gone.
+    contains(
+        &home.refused(&["set", "new", "x"]),
+        &["unrecognized subcommand", "new"],
+    );
 }
 
 #[test]
@@ -1509,21 +1490,12 @@ fn hidden_topics_are_left_out_until_solved_or_asked_for() {
          [[sections]]\ntitle = \"Steps\"\nproblems = [\"climbing-stairs\"]\n",
     )
     .unwrap();
-    home.ok(&["set", "new", "Mine"]);
-    for slug in ["longest-substring", "two-sum"] {
-        home.ok(&["set", "add", "my-1", slug]);
-    }
 
     let of_set = ["problems", "--set", "fixture"];
     assert_eq!(home.ok(&["config", "get", "blind"]), "false\n");
     assert_eq!(
         home.ok(&of_set),
         "  ·  longest-substring  Medium\n  ·  two-sum            Easy\n  ·  climbing-stairs    Easy\n"
-    );
-    assert_eq!(
-        home.ok(&["problems", "--set", "my-1", "--topics"]),
-        "  ·  longest-substring  Medium    Sliding Window\n  \
-         ·  two-sum            Easy      Arrays & Hashing\n"
     );
     contains(
         &home.ok(&["show", "two-sum"]),
@@ -1579,11 +1551,6 @@ fn hidden_topics_are_left_out_until_solved_or_asked_for() {
     contains(
         &home.ok(&["set", "show", "fixture", "--topics"]),
         &["\n\n  Windows\n    1  ·  longest-substring  Medium    Sliding Window\n"],
-    );
-    // The user's own set keeps the numbers `set move` takes.
-    contains(
-        &home.ok(&["set", "show", "my-1"]),
-        &["\n    2  ·  two-sum            Easy      topic hidden\n    1  ·  longest-substring"],
     );
 
     // JSON is the route's answer, whole.

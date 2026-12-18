@@ -493,8 +493,15 @@ mod tests {
             store.settings().unwrap(),
             [("theme".to_owned(), "\"paper\"".to_owned())]
         );
-        assert_eq!(store.user_sets().unwrap().len(), 1);
-        assert_eq!(store.set_items(1).unwrap(), ["a"]);
+        // The user tables from 0.4 are kept even though this build no longer reads them.
+        assert_eq!(count(&store.conn, "SELECT count(*) FROM sets"), 1);
+        assert_eq!(
+            count(
+                &store.conn,
+                "SELECT count(*) FROM set_items WHERE set_id = 1 AND slug = 'a' AND position = 0"
+            ),
+            1
+        );
     }
 
     /// A 0.3.0 store is at version 4. Its solved problems take part in the review queue at once.

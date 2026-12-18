@@ -54,11 +54,9 @@ pub fn read_set(client: &Client, id: &str, show: bool) -> Result<Value, Error> {
     Ok(set)
 }
 
-/// Makes one section without a title of `set`, in the order of `listed`. A problem's number in a
-/// pack's set is dropped, as it says which problems are beside it; in a set of the user's own it
-/// stays, because moving a problem takes it.
+/// Makes one section without a title of `set`, in the order of `listed`. A problem's number is
+/// dropped, as it says which problems are beside it.
 fn flatten(set: &mut Value, listed: &Value) {
-    let packed = !set["pack"].is_null();
     let mut problems: Vec<Value> = set["sections"]
         .as_array_mut()
         .into_iter()
@@ -76,11 +74,9 @@ fn flatten(set: &mut Value, listed: &Value) {
         let at = order.iter().position(|slug| **slug == problem["slug"]);
         at.unwrap_or(usize::MAX)
     });
-    if packed {
-        for problem in &mut problems {
-            if let Some(fields) = problem.as_object_mut() {
-                fields.remove("position");
-            }
+    for problem in &mut problems {
+        if let Some(fields) = problem.as_object_mut() {
+            fields.remove("position");
         }
     }
     set["sections"] = json!([{"title": null, "problems": problems}]);
@@ -143,35 +139,22 @@ mod tests {
     }
 
     #[test]
-    fn a_set_becomes_one_list_and_only_a_packs_loses_its_numbers() {
-        let set = |pack: Value| {
-            json!({
-                "id": "s", "pack": pack,
-                "sections": [
-                    {"title": "Trees", "problems": [{"slug": "c", "position": 0}]},
-                    {"title": "Graphs", "problems": [
-                        {"slug": "a", "position": 1}, {"slug": "b", "position": 3},
-                    ]},
-                ],
-            })
-        };
+    fn a_set_becomes_one_list_and_loses_its_numbers() {
+        let mut set = json!({
+            "id": "s", "pack": "starter",
+            "sections": [
+                {"title": "Trees", "problems": [{"slug": "c", "position": 0}]},
+                {"title": "Graphs", "problems": [
+                    {"slug": "a", "position": 1}, {"slug": "b", "position": 3},
+                ]},
+            ],
+        });
         let listed = json!([{"slug": "a"}, {"slug": "b"}, {"slug": "c"}]);
 
-        let mut packed = set("starter".into());
-        flatten(&mut packed, &listed);
+        flatten(&mut set, &listed);
         assert_eq!(
-            packed["sections"],
+            set["sections"],
             json!([{"title": null, "problems": [{"slug": "a"}, {"slug": "b"}, {"slug": "c"}]}])
-        );
-
-        let mut own = set(Value::Null);
-        flatten(&mut own, &listed);
-        assert_eq!(
-            own["sections"],
-            json!([{"title": null, "problems": [
-                {"slug": "a", "position": 1}, {"slug": "b", "position": 3},
-                {"slug": "c", "position": 0},
-            ]}])
         );
     }
 }

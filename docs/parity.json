@@ -183,35 +183,6 @@
       "mcp": ["list_sets", "get_set"]
     },
     {
-      "id": "own-sets",
-      "what": "Make, rename, describe and delete your own sets, and add, move and remove their problems",
-      "status": "done",
-      "rest": [
-        "POST /api/sets",
-        "PATCH /api/sets/{id}",
-        "DELETE /api/sets/{id}",
-        "PUT /api/sets/{id}/problems/{slug}",
-        "PATCH /api/sets/{id}/problems/{slug}",
-        "DELETE /api/sets/{id}/problems/{slug}"
-      ],
-      "cli": [
-        "set new",
-        "set rename",
-        "set delete",
-        "set add",
-        "set move",
-        "set remove"
-      ],
-      "mcp": [
-        "create_set",
-        "update_set",
-        "delete_set",
-        "add_to_set",
-        "move_in_set",
-        "remove_from_set"
-      ]
-    },
-    {
       "id": "settings",
       "what": "Read and change the theme, the text sizes, whether topics are hidden until a problem is solved and whether the app opens where you left off",
       "status": "done",

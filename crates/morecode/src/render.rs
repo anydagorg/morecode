@@ -1373,12 +1373,11 @@ pub fn restored(file: &Path, restored: &Value) -> String {
         file.display().to_string()
     };
     format!(
-        "restored your data from {source}: {}, {}, {} of your own and {} of your own.{migrated}\n\
+        "restored your data from {source}: {}, {} and {} of your own.{migrated}\n\
          Your data as it was before is in {}",
         count("submissions", "submission", "submissions"),
         count("drafts", "draft", "drafts"),
         count("custom_cases", "case", "cases"),
-        count("sets", "set", "sets"),
         text(&restored["before_restore"]),
     )
 }
@@ -1474,9 +1473,9 @@ fn done(counts: &Value) -> String {
     done
 }
 
-/// Where a set comes from: the pack whose it is, or the user.
+/// Where a set comes from: its pack.
 fn owner(set: &Value) -> &str {
-    set["pack"].as_str().unwrap_or("yours")
+    text(&set["pack"])
 }
 
 pub fn sets(found: &Value) -> String {
@@ -1491,7 +1490,7 @@ pub fn sets(found: &Value) -> String {
         })
         .collect();
     if rows.is_empty() {
-        "  no sets; make one with `morecode set new <title>`".to_owned()
+        "  no sets; no pack ships one".to_owned()
     } else {
         table(&rows)
     }
@@ -1548,14 +1547,6 @@ pub fn set(set: &Value, show: bool) -> String {
             let _ = write!(shown, "\n{line}");
         }
     }
-    for missing in items(&set["missing"]) {
-        let _ = write!(
-            shown,
-            "\n  {} (number {}) is in no pack now",
-            text(&missing["slug"]),
-            missing["position"].as_u64().unwrap_or(0) + 1
-        );
-    }
     shown.trim_end().to_owned()
 }
 
@@ -1574,9 +1565,9 @@ mod tests {
         });
         assert_eq!(
             restored(Path::new("old.db"), &answer),
-            "restored your data from old.db: 214 submissions, 1 draft, 0 cases of your own and \
-             2 sets of your own. It was from an older MoreCode (schema version 4) and is now up \
-             to date.\nYour data as it was before is in \
+            "restored your data from old.db: 214 submissions, 1 draft and 0 cases of your own. \
+             It was from an older MoreCode (schema version 4) and is now up to date.\n\
+             Your data as it was before is in \
              /d/backups/morecode-before-restore-2026-12-15-101112.db"
         );
     }
@@ -1602,7 +1593,6 @@ mod tests {
                     {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
                                                     problem(3, "bst", "todo")]},
                 ],
-                "missing": [{"position": 2, "slug": "gone"}],
             }),
             false,
         );
@@ -1611,8 +1601,7 @@ mod tests {
             shown,
             "  Demo  (demo, starter)\n  Two parts.\n  1/3 solved, 1 tried   Easy 1/3\n\n  \
              Arrays\n    1  ✓  two-sum  Easy\n\n  \
-             Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy\n  \
-             gone (number 3) is in no pack now"
+             Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy"
         );
     }
 
