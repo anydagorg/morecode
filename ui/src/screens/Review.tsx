@@ -1,8 +1,9 @@
 import { Play } from "lucide-react";
-import { type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
+import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { PROBLEMS } from "../addresses";
 import { useApi } from "../api/context";
+import { blindSettled, onBlindChange } from "../blind";
 import { ReviewStep, reviewStepOf } from "../components/ReviewStep";
 import {
   dayLabel,
@@ -273,8 +274,18 @@ function Queue({ reviews }: { reviews: Reviews }) {
  */
 export function Review() {
   const api = useApi();
-  const load = useCallback((signal: AbortSignal) => readReviews(api, signal), [api]);
+  // Each problem says whether its topics are hidden: a switch still being saved would be missed.
+  const load = useCallback(
+    async (signal: AbortSignal) => {
+      await blindSettled(api);
+      return readReviews(api, signal);
+    },
+    [api],
+  );
   const result = useLoad(load);
+  // The quick settings can hide the topics over this screen: the Topic pills follow at once.
+  const { refresh } = result;
+  useEffect(() => onBlindChange(api, refresh), [api, refresh]);
   return (
     <div className="mc-page mc-review">
       <div className="mc-page-inner">
