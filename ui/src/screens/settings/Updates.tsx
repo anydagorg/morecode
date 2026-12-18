@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Channel, DesktopBridge, UpdateSettings, UpdateState } from "../../shell/desktop";
+import { Row, Section } from "./parts";
 
 const CHANNELS: readonly {
   readonly value: Channel;
@@ -38,7 +39,7 @@ export function stateLine(state: UpdateState): string {
     case "downloading":
       return `Downloading MoreCode ${state.version}: ${Math.round(state.percent)}%.`;
     case "ready":
-      return `MoreCode ${state.version} is downloaded. Use Restart to update in the top bar.`;
+      return `MoreCode ${state.version} is downloaded. Use Restart to update, at the foot of the sidebar.`;
     case "installing":
       return `Installing MoreCode ${state.version}…`;
     case "error":
@@ -116,30 +117,22 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
     }
   };
 
-  const heading = (
-    <h2 id="settings-updates" tabIndex={-1}>
-      Updates
-    </h2>
-  );
-
   if (readError !== null) {
     return (
-      <section className="mc-settings-section" aria-labelledby="settings-updates">
-        {heading}
+      <Section id="updates" title="Updates">
         <p className="mc-settings-refusal" role="alert">
           Updates could not be read: {readError}
         </p>
-      </section>
+      </Section>
     );
   }
   if (settings === null || state === null) {
     return (
-      <section className="mc-settings-section" aria-labelledby="settings-updates">
-        {heading}
+      <Section id="updates" title="Updates">
         <p className="mc-settings-muted" role="status">
           Reading the update settings…
         </p>
-      </section>
+      </Section>
     );
   }
 
@@ -154,60 +147,86 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
   const releasePage = checkError === null && state.kind === "error" ? state.releasePage : undefined;
 
   return (
-    <section className="mc-settings-section" aria-labelledby="settings-updates">
-      {heading}
-
-      <dl className="mc-settings-facts">
-        <dt>Version</dt>
-        <dd>{bridge.appVersion}</dd>
-        <dt>Last checked</dt>
-        <dd>{checkedAt === null ? "Not yet" : when(checkedAt)}</dd>
-      </dl>
-
-      <div className="mc-settings-switch">
-        <label>
-          <input
-            type="checkbox"
-            aria-describedby="settings-updates-toggle-hint"
-            checked={enabled}
-            disabled={settings.forcedOff}
-            onChange={(event) => {
-              // Disabled, it cannot be changed; a change that gets here anyway is ignored.
-              if (!settings.forcedOff) void save({ enabled: event.currentTarget.checked });
-            }}
-          />
-          Check for updates
-        </label>
-        <p id="settings-updates-toggle-hint" className="mc-settings-muted">
-          Asks GitHub for a newer version every few hours. When it is off, MoreCode never goes
-          online.
+    <Section id="updates" title="Updates">
+      <Row
+        id="settings-updates-toggle"
+        title="Look for updates"
+        note="Asks GitHub for a newer version. Off, MoreCode never goes online."
+      >
+        <input
+          type="checkbox"
+          role="switch"
+          className="mc-settings-switch-input"
+          aria-labelledby="settings-updates-toggle"
+          aria-describedby="settings-updates-toggle-note"
+          checked={enabled}
+          aria-checked={enabled}
+          disabled={settings.forcedOff}
+          onChange={(event) => {
+            // Disabled, it cannot be changed; a change that gets here anyway is ignored.
+            if (!settings.forcedOff) void save({ enabled: event.currentTarget.checked });
+          }}
+        />
+      </Row>
+      {settings.forcedOff && (
+        <p className="mc-settings-muted">
+          MORECODE_UPDATES=off is set, so updates are off and cannot be changed here.
         </p>
-        {settings.forcedOff && (
-          <p className="mc-settings-muted">
-            MORECODE_UPDATES=off is set, so updates are off and cannot be changed here.
-          </p>
-        )}
-      </div>
+      )}
 
-      <fieldset className="mc-settings-channels">
-        <legend className="mc-settings-sr">Channel</legend>
-        {CHANNELS.map((channel) => (
-          <label key={channel.value} className="mc-settings-card">
-            <input
-              type="radio"
-              name="channel"
-              value={channel.value}
-              checked={settings.channel === channel.value}
-              onChange={() => void save({ channel: channel.value })}
-            />
-            <span className="mc-settings-card-name">{channel.label}</span>
-            <span className="mc-settings-card-note">{channel.note}</span>
-          </label>
-        ))}
-      </fieldset>
-      <p className="mc-settings-muted">
-        Going back to Stable keeps this version until a stable one is newer.
-      </p>
+      {enabled && (
+        <>
+          <Row
+            id="settings-channel"
+            title="Channel"
+            note={
+              <>
+                {CHANNELS.find((channel) => channel.value === settings.channel)?.note} Going back to
+                Stable keeps this version until a stable one is newer.
+              </>
+            }
+          >
+            <div
+              className="mc-settings-segment"
+              role="radiogroup"
+              aria-labelledby="settings-channel"
+              aria-describedby="settings-channel-note"
+            >
+              {CHANNELS.map((channel) => (
+                <label key={channel.value}>
+                  <input
+                    type="radio"
+                    name="channel"
+                    value={channel.value}
+                    checked={settings.channel === channel.value}
+                    onChange={() => void save({ channel: channel.value })}
+                  />
+                  <span>{channel.label}</span>
+                </label>
+              ))}
+            </div>
+          </Row>
+          <Row
+            id="settings-check"
+            title="MoreCode up to date?"
+            note={
+              <>
+                Version {bridge.appVersion}. Last checked{" "}
+                {checkedAt === null ? "not yet" : when(checkedAt)}.
+              </>
+            }
+          >
+            <button
+              type="button"
+              className="mc-button"
+              disabled={!canCheck}
+              onClick={() => void check()}
+            >
+              {checking ? "Checking…" : "Check now"}
+            </button>
+          </Row>
+        </>
+      )}
       {saveError !== null && (
         <p className="mc-settings-refusal" role="alert">
           MoreCode did not save that: {saveError}
@@ -225,16 +244,6 @@ export function Updates({ bridge }: { bridge: DesktopBridge }) {
           </>
         )}
       </p>
-      <div className="mc-settings-actions">
-        <button
-          type="button"
-          className="mc-button"
-          disabled={!canCheck}
-          onClick={() => void check()}
-        >
-          {checking ? "Checking…" : "Check now"}
-        </button>
-      </div>
-    </section>
+    </Section>
   );
 }

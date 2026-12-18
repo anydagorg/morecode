@@ -9,9 +9,9 @@ import {
   TodayRedirect,
 } from "./screens/practice/redirects";
 import { Review } from "./screens/Review";
+import { Settings } from "./screens/Settings";
 import { Wiki } from "./screens/Wiki";
 import { Workspace } from "./screens/Workspace";
-import { SettingsAddress } from "./shell/SettingsDialog";
 import { Shell } from "./shell/Shell";
 import { StartPlace } from "./shell/StartPlace";
 import { EmptyState, ErrorState } from "./shell/states";
@@ -36,7 +36,7 @@ export const routes: RouteObject[] = [
       { path: "problems/:slug", element: <Workspace /> },
       { path: "learn", element: <Wiki /> },
       { path: "wiki/:slug?", element: <Wiki /> },
-      { path: "settings", element: <SettingsAddress /> },
+      { path: "settings", element: <Settings /> },
       // The addresses of earlier versions: each goes to its place now.
       { path: "home", element: <TodayRedirect /> },
       { path: "progress", element: <TodayRedirect /> },

@@ -1,10 +1,12 @@
 /** The Electron main process: one window onto the server that this data directory has. */
 import { readFileSync, writeFileSync } from "node:fs";
+import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   Menu,
   powerMonitor,
@@ -20,6 +22,7 @@ import {
   ElectronHttpExecutor,
   NET_SESSION_NAME,
 } from "electron-updater/out/electronHttpExecutor.js";
+import { serveBackup } from "./backup.ts";
 import { Connection, type State } from "./connection.ts";
 import { APP_URL, isApp, isExternal } from "./links.ts";
 import { dataDir, serverBinary, windowIcon } from "./paths.ts";
@@ -350,6 +353,26 @@ function start(): void {
     updater = startUpdates();
     serveUpdates(ipcMain, updater, () =>
       window && !window.isDestroyed() ? window.webContents : null,
+    );
+    serveBackup(
+      ipcMain,
+      {
+        server: () => connection.server,
+        choose: async (suggested) => {
+          const options = {
+            title: "Save a backup",
+            defaultPath: join(app.getPath("downloads"), suggested),
+            filters: [{ name: "MoreCode backup", extensions: ["db"] }],
+          };
+          const chosen =
+            window && !window.isDestroyed()
+              ? await dialog.showSaveDialog(window, options)
+              : await dialog.showSaveDialog(options);
+          return chosen.canceled || !chosen.filePath ? null : chosen.filePath;
+        },
+        write: (path, bytes) => writeFile(path, bytes),
+      },
+      () => (window && !window.isDestroyed() ? window.webContents : null),
     );
     powerMonitor.on("resume", () => updater?.resumed());
     createWindow();

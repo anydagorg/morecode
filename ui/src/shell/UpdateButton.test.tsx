@@ -32,7 +32,12 @@ function fakeBridge(first: UpdateState) {
     settings: vi.fn(),
     setSettings: vi.fn(),
   };
-  const bridge: DesktopBridge = { version: 2, appVersion: "0.2.0", updates };
+  const bridge: DesktopBridge = {
+    version: 3,
+    appVersion: "0.2.0",
+    data: { saveBackup: vi.fn(async () => ({ ok: false as const, reason: "cancelled" as const })) },
+    updates,
+  };
   vi.stubGlobal("morecodeDesktop", bridge);
   const tell = (state: UpdateState) =>
     act(() => {

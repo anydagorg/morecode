@@ -347,10 +347,19 @@ export type RestartResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "busy" | "cancelled" | "failed"; readonly message: string };
 
+export type SaveBackupResult =
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly reason: "cancelled" }
+  | { readonly ok: false; readonly reason: "failed"; readonly message: string };
+
 export interface DesktopBridge {
   /** Bumped when this interface changes; the UI uses only a version it knows. */
-  readonly version: 2;
+  readonly version: 3;
   readonly appVersion: string;
+  readonly data: {
+    /** Asks for a file with the system's save dialog, and writes the server's backup to it. */
+    saveBackup(): Promise<SaveBackupResult>;
+  };
   readonly updates: {
     state(): Promise<UpdateState>;
     /** Called with each new state; returns the function that stops it. */
@@ -373,7 +382,14 @@ declare global {
 - **IPC.** One `ipcMain.handle` per method (`updates:state`, `updates:check`, `updates:retry`,
   `updates:restart`, `updates:settings`, `updates:set-settings`). Each state change is sent to the
   window as `updates:changed`. A handler answers only the main window's main frame on
-  `morecode://app/`. It checks the argument's shape and refuses anything else.
+  `morecode://app/`. It checks the argument's shape and refuses anything else (`answerer` in
+  `updates/ipc.ts`, which the backup's handler uses too).
+- **Saving a backup** (`data:save-backup`, `desktop/src/backup.ts`). Settings' **Export…** in the
+  desktop app calls `data.saveBackup()`. The main process fetches `GET /api/backup` with the token
+  (the page has none), asks the system's save dialog for a place (`morecode-backup-<date>.db` in
+  Downloads to start with), and writes the bytes there. Cancelling the dialog writes nothing and
+  answers `cancelled`; any other failure answers `failed` with its words. The page cannot name the
+  path: a browser has no such dialog and downloads the same route's answer instead.
 - **The release page.** A 127 from `pkexec` gives the install error a `releasePage`: the release's
   page on GitHub, where the .deb can be downloaded by hand. No other install or download failure sets
   it. The UI offers it as a link that opens outside the app.
@@ -407,16 +423,19 @@ icon, the text moves to the tooltip, and the Release page link is an icon too; i
 rail that icon sits over the button, and a refused restart is said beside the rail's foot, over the
 screen, as the rail is too narrow to hold it.
 
-**Settings** has an **Updates** section, shown only with the bridge:
+**Settings** has an **Updates** section between Your progress and Advanced, shown only with the
+bridge (`screens/settings/Updates.tsx`):
 
-- the version running (`appVersion`);
-- **Check for updates** on or off: "Asks GitHub for a newer version every few hours. When it is off,
-  MoreCode never goes online." Disabled, with the reason, when `forcedOff`;
+- **Look for updates**, a switch: "Asks GitHub for a newer version every few hours. When it is off,
+  MoreCode never goes online." Disabled, with the reason, when `forcedOff`. With it off, the rows
+  below are not shown;
 - **Channel**: Stable, or Nightly, "a build of `develop` each night; it can break". Under it: "Going
   back to Stable keeps this version until a stable one is newer";
-- **Check now**, with its answer: "Up to date", the version found, or why the check failed; an
-  install error with a release page also links it;
-- the time of the last check, and why updates are `unsupported` when they are.
+- **MoreCode up to date?**, with "Version X. Last checked …" and **Check now**, whose answer ("Up to
+  date", the version found, or why the check failed) follows; an install error with a release page
+  also links it;
+- one line on what the shell is doing, and why updates are `unsupported` when they are. When an
+  update is ready it says to use **Restart**, at the foot of the sidebar.
 
 ## Release assets and manifests
 
@@ -503,7 +522,7 @@ file names and the manifests keep the `-`.
   click.
 - **Least privilege.** The AppImage needs none. The .deb asks once, through polkit, for `apt-get`
   on the file just checked. Nothing runs as root otherwise, and the app keeps no password.
-- **The bridge** gives the page six functions and no Node. The handlers answer only the app's own
+- **The bridge** gives the page seven functions and no Node. The handlers answer only the app's own
   page and check every argument.
 - **Off means off.** With the toggle off, or `MORECODE_UPDATES=off`, no update code makes a request,
   at start-up included. A test holds it.

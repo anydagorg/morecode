@@ -1,13 +1,172 @@
-/* The settings dialog. Colours come from the theme only (scripts/check-colours.mjs). */
+/*
+ * The Settings page (docs/architecture/ui.md#settings): sections of rows, as the design draws them
+ * (docs/design/mvp.md). Colours come from the theme only (scripts/check-colours.mjs).
+ */
 
-.mc-settings-dialog {
-  width: min(960px, 100% - 2 * var(--mc-ui-space-5));
-  max-width: none;
-  /* One height for every section, so the menu does not move when another is picked. */
-  height: min(760px, 100% - 2 * var(--mc-ui-space-5));
-  max-height: none;
-  padding: 0;
-  overflow: hidden;
+/* What is in it fits the page's width, not the window's. */
+.mc-settings {
+  container: mc-settings-pane / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  margin-top: 28px;
+}
+
+.mc-settings-section {
+  display: flex;
+  flex-direction: column;
+  max-width: 720px;
+}
+
+/* A section's heading: the label style, over a rule. */
+.mc-settings-heading {
+  margin: 0 0 var(--mc-ui-space-1);
+  padding-bottom: 6px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  color: var(--mc-color-muted);
+  font-size: calc(12px * var(--mc-text-scale));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* A row: what it is and does at the left, its control at the right. */
+.mc-settings-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 24px;
+  min-height: calc(52px * var(--mc-text-scale));
+  padding: 8px 0;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-settings-row-text {
+  display: flex;
+  flex: 1 1 280px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mc-settings-row-title {
+  color: var(--mc-color-ink);
+  font-weight: 500;
+}
+
+.mc-settings-row-note {
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+  line-height: 1.45;
+}
+
+.mc-settings-subheading {
+  margin: 0 0 var(--mc-ui-space-3);
+  color: var(--mc-color-ink);
+  font-size: calc(16px * var(--mc-text-scale));
+  font-weight: 600;
+}
+
+.mc-settings-sub {
+  display: flex;
+  flex-direction: column;
+  padding: var(--mc-ui-space-4) 0;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+/* A segmented control: a track, and the chosen part white with a small shadow. */
+.mc-settings-segment {
+  display: inline-flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--mc-color-paper100);
+}
+
+.mc-settings-segment label {
+  position: relative;
+  display: inline-flex;
+}
+
+.mc-settings-segment input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.mc-settings-segment span {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(28px * var(--mc-text-scale));
+  padding: 0 12px;
+  border-radius: 5px;
+  color: var(--mc-color-slate);
+  font-weight: 500;
+}
+
+.mc-settings-segment label:hover span {
+  color: var(--mc-color-ink);
+}
+
+.mc-settings-segment input:checked + span {
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font-weight: 600;
+  box-shadow: var(--mc-ui-elevation-raised);
+}
+
+.mc-settings-segment input:focus-visible + span {
+  outline: 2px solid var(--mc-color-accent);
+  outline-offset: 1px;
+}
+
+.mc-settings-select {
+  min-height: calc(30px * var(--mc-text-scale));
+  padding: 0 var(--mc-ui-space-2);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font: inherit;
+}
+
+/* Reset: Hard's text colour and border. */
+.mc-button.mc-settings-danger {
+  border-color: var(--mc-color-dangerBorder);
+  color: var(--mc-color-dangerText);
+}
+
+.mc-button.mc-settings-danger:hover:not(:disabled) {
+  background: var(--mc-color-dangerSoft);
+}
+
+.mc-settings-where {
+  margin: var(--mc-ui-space-2) 0 0;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+  overflow-wrap: anywhere;
+}
+
+/* What the last thing done in Your progress came to. */
+.mc-settings-done {
+  margin: var(--mc-ui-space-3) 0 0;
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
+  border-radius: var(--mc-ui-radius-control);
+  background: var(--mc-color-callout-fill);
+  overflow-wrap: anywhere;
+}
+
+.mc-settings-refusal {
+  margin: var(--mc-ui-space-3) 0 0;
+  overflow-wrap: anywhere;
+}
+
+/* Imported and Reset ask first, in a modal dialog over the page. */
+.mc-settings-confirm {
+  width: min(480px, 100% - 2 * var(--mc-ui-space-5));
+  padding: var(--mc-ui-space-4) var(--mc-ui-space-5);
   border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
   border-radius: var(--mc-ui-radius-dialog);
   background: var(--mc-color-card);
@@ -15,173 +174,73 @@
   box-shadow: var(--mc-ui-elevation-modal);
 }
 
-/* Only while it is open: a closed dialog is not drawn. */
-.mc-settings-dialog[open] {
-  display: flex;
-  flex-direction: column;
-}
-
-.mc-settings-dialog::backdrop {
+.mc-settings-confirm::backdrop {
   background: var(--mc-color-scrim);
 }
 
-/* The title and the close button stay in view; what is under them scrolls. */
-.mc-settings-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--mc-ui-space-3);
-  padding: var(--mc-ui-space-3) var(--mc-ui-space-4);
-  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+.mc-settings-confirm h2 {
+  margin: 0 0 var(--mc-ui-space-2);
+  font-size: calc(17px * var(--mc-text-scale));
+  font-weight: 600;
 }
 
-.mc-settings-head h1 {
-  margin: 0;
-  font-size: var(--mc-ui-text-title);
-  line-height: var(--mc-ui-leading-title);
-  font-weight: var(--mc-ui-weight-strong);
+.mc-settings-confirm p {
+  margin: 0 0 var(--mc-ui-space-3);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 
-.mc-settings-close {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  width: var(--mc-ui-control-md);
-  height: var(--mc-ui-control-md);
-  padding: 0;
-  border: 0;
+.mc-settings-confirm-label {
+  display: block;
+  margin-bottom: var(--mc-ui-space-1);
+  font-weight: 500;
+}
+
+.mc-settings-confirm-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--mc-ui-control-md);
+  margin-bottom: var(--mc-ui-space-3);
+  padding: 0 var(--mc-ui-space-2);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
   border-radius: var(--mc-ui-radius-control);
-  background: none;
-  color: var(--mc-color-slate);
-  cursor: pointer;
-}
-
-.mc-settings-close:hover {
+  background: var(--mc-color-card);
   color: var(--mc-color-ink);
-  background: var(--mc-color-paper200);
+  font: inherit;
 }
 
-.mc-settings-close svg {
-  width: calc(18px * var(--mc-text-scale));
-  height: calc(18px * var(--mc-text-scale));
-}
-
-/* The menu on the left, and the section it shows beside it. */
-.mc-settings {
+.mc-settings-confirm-actions {
   display: flex;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--mc-ui-space-2);
+  margin-top: var(--mc-ui-space-3);
 }
 
-.mc-settings-menu {
-  display: flex;
-  flex: none;
-  flex-direction: column;
-  gap: var(--mc-ui-space-1);
-  width: calc(220px * var(--mc-text-scale));
-  padding: var(--mc-ui-space-3);
-  overflow: auto;
-  border-right: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  background: var(--mc-color-paper100);
+.mc-settings-confirm .mc-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-.mc-settings-menu button {
+/* Advanced, folded: its summary is a row. */
+.mc-settings-fold > summary {
   display: flex;
   flex-direction: column;
   gap: 2px;
-  min-height: var(--mc-ui-control-md);
-  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
-  border: 0;
-  border-radius: var(--mc-ui-radius-control);
-  background: none;
-  color: var(--mc-color-ink);
-  font: inherit;
-  text-align: left;
+  padding: 8px 0;
+  min-height: calc(52px * var(--mc-text-scale));
+  justify-content: center;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
   cursor: pointer;
 }
 
-.mc-settings-menu button:hover {
-  background: var(--mc-color-paper200);
+.mc-settings-fold > summary:focus-visible {
+  outline: 2px solid var(--mc-color-accent);
+  outline-offset: 2px;
 }
 
-.mc-settings-menu button[aria-current] {
-  background: var(--mc-color-accentSoft);
-  color: var(--mc-color-accent);
-}
-
-.mc-settings-menu-name {
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-settings-menu-note {
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
-  line-height: var(--mc-ui-leading-sm);
-}
-
-/* Positioned: it holds text for screen readers only (docs/architecture/ui.md, "What may scroll"). */
-.mc-settings-pane {
-  /* What is in it fits the section's width, not the window's: the menu takes some of that. */
-  container: mc-settings-pane / inline-size;
+.mc-settings-advanced-body {
   position: relative;
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: var(--mc-ui-space-5);
-  min-width: 0;
-  margin: 0;
-  padding: var(--mc-ui-space-5);
-  overflow: auto;
-}
-
-/* A narrow window: the dialog is the window, and the menu goes above the section. */
-@media (max-width: 760px) {
-  .mc-settings-dialog {
-    width: 100%;
-    height: 100%;
-    max-height: none;
-    border: 0;
-    border-radius: 0;
-  }
-
-  .mc-settings {
-    flex-direction: column;
-  }
-
-  .mc-settings-menu {
-    flex-flow: row wrap;
-    width: auto;
-    max-height: 40%;
-    border-right: 0;
-    border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  }
-
-  .mc-settings-menu button {
-    flex: 1 1 calc(140px * var(--mc-text-scale));
-  }
-
-  .mc-settings-pane {
-    padding: var(--mc-ui-space-4);
-  }
-}
-
-.mc-settings-section h2,
-.mc-settings-subhead {
-  display: flex;
-  align-items: center;
-  gap: var(--mc-ui-space-2);
-  margin: 0 0 var(--mc-ui-space-3);
-  font-size: var(--mc-ui-text-xl);
-  line-height: var(--mc-ui-leading-xl);
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-settings-subhead {
-  margin-top: var(--mc-ui-space-4);
-  font-size: var(--mc-ui-text-lg);
-  line-height: var(--mc-ui-leading-lg);
 }
 
 .mc-settings .lucide {
@@ -195,162 +254,81 @@
   cursor: not-allowed;
 }
 
-.mc-settings-sr {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-  white-space: nowrap;
-}
-
-.mc-settings-themes {
+/* A setting that is on or off, in Advanced: its name, what it does, and the switch beside them. */
+.mc-settings-toggle {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(calc(170px * var(--mc-text-scale)), 1fr));
-  gap: var(--mc-ui-space-3);
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-/* A theme: its picture, its name and a word on it. The radio is hidden; the card shows its state. */
-.mc-settings-theme {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: var(--mc-ui-space-1);
-  padding: var(--mc-ui-space-2);
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-surface);
-  background: var(--mc-color-card);
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: var(--mc-ui-space-3);
+  row-gap: 2px;
+  min-height: calc(52px * var(--mc-text-scale));
+  padding: 8px 0;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
   cursor: pointer;
 }
 
-.mc-settings-theme:hover {
-  background: var(--mc-color-paper100);
+.mc-settings-toggle .mc-settings-row-note {
+  grid-column: 1;
 }
 
-.mc-settings-theme:has(input:checked) {
-  border-color: var(--mc-color-accent);
-  box-shadow: 0 0 0 1px var(--mc-color-accent);
+.mc-settings-toggle input {
+  grid-row: 1 / span 2;
+  grid-column: 2;
 }
 
-.mc-settings-theme:has(input:focus-visible) {
+/* A switch (Look for updates); the same as the quick panel's and Advanced's. */
+.mc-settings-switch-input,
+.mc-settings-toggle input {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: calc(36px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
+  margin: 0;
+  padding: calc(2px * var(--mc-text-scale));
+  appearance: none;
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-muted);
+  cursor: pointer;
+}
+
+.mc-settings-switch-input::before,
+.mc-settings-toggle input::before {
+  content: "";
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-card);
+}
+
+.mc-settings-switch-input:checked,
+.mc-settings-toggle input:checked {
+  justify-content: flex-end;
+  background: var(--mc-color-action-fill);
+}
+
+.mc-settings-switch-input:focus-visible,
+.mc-settings-toggle input:focus-visible {
   outline: 2px solid var(--mc-color-accent);
   outline-offset: 2px;
 }
 
-.mc-settings-theme input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+.mc-settings-switch-input:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
-/* A theme drawn small, in its own colours (screens/settings/ThemeLook.tsx). */
-.mc-look {
-  display: flex;
-  height: calc(84px * var(--mc-text-scale));
-  margin-bottom: var(--mc-ui-space-1);
-  overflow: hidden;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+.mc-settings-summary {
+  margin: var(--mc-ui-space-3) 0 0;
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
   border-radius: var(--mc-ui-radius-control);
-}
-
-.mc-look-half {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 6px;
-  background: var(--look-ground);
-}
-
-.mc-look-half > span {
-  flex: none;
-  border-radius: var(--mc-ui-radius-pill);
-}
-
-.mc-look-half > .mc-look-bar {
-  height: 14px;
-  margin-bottom: 2px;
-  border-bottom: var(--mc-metric-line-hair) solid var(--look-line);
-  border-radius: 0;
-  background: var(--look-bar);
-}
-
-.mc-look-title {
-  width: 55%;
-  height: 6px;
-  margin: 0 8px;
-  background: var(--look-ink);
-}
-
-.mc-look-text {
-  width: 80%;
-  height: 6px;
-  margin: 0 8px;
-  background: var(--look-quiet);
-}
-
-.mc-look-button {
-  width: 30px;
-  height: 12px;
-  margin: 2px 8px 0;
-  background: var(--look-accent);
-}
-
-.mc-look-half > .mc-look-button {
-  border-radius: var(--mc-metric-radius-small);
-}
-
-.mc-look-dot {
-  display: inline-flex;
-  flex: none;
-  width: calc(18px * var(--mc-text-scale));
-  height: calc(18px * var(--mc-text-scale));
-  overflow: hidden;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-externalBorder);
-  border-radius: var(--mc-ui-radius-pill);
-}
-
-.mc-look-dot > span {
-  flex: 1;
-  background: var(--look-ground);
-}
-
-.mc-settings-card {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  column-gap: var(--mc-ui-space-2);
-  row-gap: var(--mc-ui-space-1);
-  padding: var(--mc-ui-space-3);
-  border: 1px solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-surface);
-  background: var(--mc-color-card);
-  cursor: pointer;
-}
-
-.mc-settings-card:hover {
   background: var(--mc-color-paper100);
 }
 
-.mc-settings-card:has(input:checked) {
-  border-color: var(--mc-color-accent);
-  background: var(--mc-color-accentSoft);
-}
-
-.mc-settings-card input {
-  accent-color: var(--mc-color-accent);
-}
-
-.mc-settings-card-name {
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-settings-card-note {
-  grid-column: 2;
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
-  line-height: var(--mc-ui-leading-sm);
+.mc-settings-release {
+  color: var(--mc-color-dangerText);
+  text-decoration: underline;
+  white-space: nowrap;
 }
 
 .mc-settings-form {
@@ -389,19 +367,6 @@
   line-height: var(--mc-ui-leading-sm);
 }
 
-.mc-settings-summary {
-  margin: 0;
-  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
-  border-radius: var(--mc-ui-radius-control);
-  background: var(--mc-color-paper100);
-}
-
-.mc-settings-release {
-  color: var(--mc-color-dangerText);
-  text-decoration: underline;
-  white-space: nowrap;
-}
-
 .mc-settings-actions {
   display: flex;
   flex-wrap: wrap;
@@ -412,15 +377,6 @@
 
 .mc-settings-actions .mc-settings-hint {
   flex: 1 1 calc(260px * var(--mc-text-scale));
-}
-
-.mc-settings-refusal {
-  margin: 0;
-  padding: var(--mc-ui-space-2) var(--mc-ui-space-3);
-  border: 1px solid var(--mc-color-dangerBorder);
-  border-radius: var(--mc-ui-radius-control);
-  background: var(--mc-color-dangerSoft);
-  color: var(--mc-color-danger);
 }
 
 .mc-settings-facts {
@@ -534,10 +490,6 @@
   font-weight: var(--mc-ui-weight-strong);
 }
 
-.mc-settings details {
-  margin-top: var(--mc-ui-space-3);
-}
-
 .mc-settings-report {
   overflow: auto;
   padding: var(--mc-ui-space-3);
@@ -548,90 +500,17 @@
   white-space: pre-wrap;
 }
 
-.mc-settings-channels {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(calc(180px * var(--mc-text-scale)), 1fr));
-  gap: var(--mc-ui-space-3);
-  margin: 0 0 var(--mc-ui-space-2);
-  padding: 0;
-  border: 0;
-}
-
-.mc-settings-switch {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mc-ui-space-1);
-  margin-bottom: var(--mc-ui-space-4);
-}
-
-.mc-settings-switch label {
+.mc-settings-subhead {
   display: flex;
   align-items: center;
   gap: var(--mc-ui-space-2);
-  font-weight: var(--mc-ui-weight-strong);
+  margin: var(--mc-ui-space-4) 0 var(--mc-ui-space-3);
+  font-size: calc(15px * var(--mc-text-scale));
+  font-weight: 600;
 }
 
-.mc-settings-switch input {
-  accent-color: var(--mc-color-accent);
-}
-
-.mc-settings-switch p {
-  margin: 0;
-}
-
-/* A setting that is on or off: its name, what it does, and the switch beside them. */
-.mc-settings-toggle {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: center;
-  column-gap: var(--mc-ui-space-3);
-  row-gap: var(--mc-ui-space-1);
-  padding: var(--mc-ui-space-3);
-  border: 1px solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-surface);
-  background: var(--mc-color-card);
-  cursor: pointer;
-}
-
-/* Two switches in one section stand apart, as cards do. */
-.mc-settings-toggle + .mc-settings-toggle {
-  margin-top: var(--mc-ui-space-2);
-}
-
-.mc-settings-toggle:hover {
-  background: var(--mc-color-paper100);
-}
-
-.mc-settings-toggle .mc-settings-card-note {
-  grid-column: 1;
-}
-
-.mc-settings-toggle input {
-  grid-row: 1 / span 2;
-  grid-column: 2;
-  display: flex;
-  align-items: center;
-  width: calc(36px * var(--mc-text-scale));
-  height: calc(20px * var(--mc-text-scale));
-  margin: 0;
-  padding: calc(2px * var(--mc-text-scale));
-  appearance: none;
-  border-radius: var(--mc-ui-radius-pill);
-  background: var(--mc-color-muted);
-  cursor: pointer;
-}
-
-.mc-settings-toggle input::before {
-  content: "";
-  width: calc(16px * var(--mc-text-scale));
-  height: calc(16px * var(--mc-text-scale));
-  border-radius: var(--mc-ui-radius-pill);
-  background: var(--mc-color-card);
-}
-
-.mc-settings-toggle input:checked {
-  justify-content: flex-end;
-  background: var(--mc-color-accent);
+.mc-settings details:not(.mc-settings-fold) {
+  margin-top: var(--mc-ui-space-3);
 }
 
 @container mc-settings-pane (max-width: 600px) {

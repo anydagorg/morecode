@@ -39,10 +39,24 @@ export type RestartResult =
       readonly message: string;
     };
 
+/** What saving a backup came to. */
+export type SaveBackupResult =
+  | { readonly ok: true; readonly path: string }
+  /** The save dialog was closed without a file. */
+  | { readonly ok: false; readonly reason: "cancelled" }
+  | { readonly ok: false; readonly reason: "failed"; readonly message: string };
+
 export interface DesktopBridge {
   /** Bumped when this interface changes; the UI uses only a version it knows. */
-  readonly version: 2;
+  readonly version: 3;
   readonly appVersion: string;
+  readonly data: {
+    /**
+     * Asks the server for a backup of all the data (`GET /api/backup`), then a place to save it in
+     * a save dialog, and writes the file there.
+     */
+    saveBackup(): Promise<SaveBackupResult>;
+  };
   readonly updates: {
     state(): Promise<UpdateState>;
     /** Called with each new state; returns the function that stops it. */
@@ -65,7 +79,8 @@ declare global {
 
 /**
  * The IPC channels between the preload and the main process (not the update `Channel` above).
- * `changed` goes from the main process to the page; the others are asked by the page.
+ * `changed` goes from the main process to the page; the others are asked by the page. Those of
+ * `updates` start with `updates:`, the backup's with `data:`.
  */
 export const IPC = {
   state: "updates:state",
@@ -75,6 +90,7 @@ export const IPC = {
   settings: "updates:settings",
   setSettings: "updates:set-settings",
   changed: "updates:changed",
+  saveBackup: "data:save-backup",
 } as const;
 
 /**
@@ -83,5 +99,5 @@ export const IPC = {
  */
 export function useDesktop(): DesktopBridge | null {
   const bridge = typeof window === "undefined" ? undefined : window.morecodeDesktop;
-  return bridge?.version === 2 ? bridge : null;
+  return bridge?.version === 3 ? bridge : null;
 }

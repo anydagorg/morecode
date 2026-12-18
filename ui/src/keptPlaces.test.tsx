@@ -35,7 +35,6 @@ const onToday = () => screen.findByRole("heading", { level: 1, name: "Home" });
 const onList = () => screen.findByRole("table");
 const onProblem = () => screen.findByRole("heading", { level: 1, hidden: true, name: /./ });
 const kept = () => localStorage.getItem(KEPT_KEY);
-const PRACTICE = /^Practice/;
 const PLACE = "Open where you left off";
 const LIST = "/problems?set=blind-75&difficulty=medium";
 
@@ -200,12 +199,13 @@ test("the switch in Settings clears what was kept when it goes off, and keeps th
   const opened = app.at();
   await press("Problems");
   await onList();
+  /** Settings is a page now, with its switches under Advanced. */
   const settings = async () => {
-    const button = screen.getByRole("button", { name: "Settings" });
-    await click(button);
+    await click(screen.getByRole("button", { name: "Settings" }));
     await click(screen.getByRole("button", { name: "All settings" }));
-    const menu = await screen.findByRole("navigation", { name: "Settings sections" });
-    await click(within(menu).getByRole("button", { name: PRACTICE }));
+    if (!screen.queryByRole("switch", { name: PLACE })) {
+      await click(await screen.findByText("Show advanced settings"));
+    }
     return screen.findByRole<HTMLInputElement>("switch", { name: PLACE });
   };
   await waitFor(() => expect(kept()).not.toBeNull());
@@ -218,7 +218,6 @@ test("the switch in Settings clears what was kept when it goes off, and keeps th
   await waitFor(() => expect(kept()).toBeNull());
 
   // Off: moving about writes nothing.
-  await click(screen.getByRole("button", { name: "Close settings" }));
   await press("Learn");
   await press("Problems");
   await new Promise((done) => setTimeout(done, 400));
@@ -231,15 +230,12 @@ test("the switch in Settings clears what was kept when it goes off, and keeps th
   expect(written.opened.pathname + written.opened.search).toBe(opened);
 });
 
-test("the Settings pane says what it holds", async () => {
-  start("/problems");
-  await onList();
-  await click(screen.getByRole("button", { name: "Settings" }));
-  await click(screen.getByRole("button", { name: "All settings" }));
-  const menu = await screen.findByRole("navigation", { name: "Settings sections" });
-  expect(within(menu).getByRole("button", { name: PRACTICE }).textContent).toContain(
-    "Hidden topics, where you left off",
-  );
+test("the switch says what it does, in the words of Problems", async () => {
+  start("/settings?section=practice");
+  expect(await screen.findByRole("switch", { name: PLACE })).toBeTruthy();
+  expect(
+    screen.getByText(/After a restart, Problems opens where you left it: its filters and scroll/),
+  ).toBeTruthy();
 });
 
 /**

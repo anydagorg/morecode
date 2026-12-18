@@ -84,14 +84,12 @@ describe("the last use", () => {
 });
 
 describe("Settings › Agents", () => {
-  test("is a section of Settings, with each agent's setup, and no AppImage link from the mock", async () => {
-    const router = createMemoryRouter(routes, { initialEntries: ["/settings"] });
+  test("is a part of Advanced in Settings, with each agent's setup, and no AppImage link from the mock", async () => {
+    const router = createMemoryRouter(routes, { initialEntries: ["/settings?section=agents"] });
     const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
     render(<App api={api} router={router} />);
 
-    const menu = await screen.findByRole("navigation", { name: "Settings sections" });
-    fireEvent.click(within(menu).getByRole("button", { name: /^Agents/ }));
-    const heading = await screen.findByRole("heading", { level: 2, name: "Agents" });
+    const heading = await screen.findByRole("heading", { level: 3, name: "Agents (MCP)" });
     const section = heading.closest("section");
     expect(section).not.toBeNull();
     const inside = within(section as HTMLElement);
@@ -164,7 +162,7 @@ describe("Settings › Agents", () => {
     ];
     render(<AgentsSection agents={agents({ link })} />);
 
-    expect(screen.getByRole("heading", { level: 3, name: "The morecode command" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 4, name: "The morecode command" })).toBeTruthy();
     fireEvent.click(
       screen.getByRole("button", { name: "Copy the commands that link the AppImage" }),
     );

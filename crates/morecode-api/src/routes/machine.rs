@@ -58,6 +58,9 @@ pub(crate) struct Machine {
     memory_budget_mb: u64,
     load: Load,
     sandbox: Sandbox,
+    /// The folder that holds your data on the server's machine: the database, `backups/` and the
+    /// packs you added. In the Docker image it is `/data`.
+    data_dir: String,
 }
 
 #[utoipa::path(
@@ -69,6 +72,7 @@ pub(crate) async fn get_machine(State(state): State<AppState>) -> Json<Machine> 
     let machine = state.scheduler.machine();
     let snapshot = state.scheduler.snapshot();
     let detection = state.judge.sandbox().detection();
+    let data_dir = state.stores.root().display().to_string();
     Json(Machine {
         cores: machine.cores(),
         memory_mb: machine.memory_mb(),
@@ -99,5 +103,6 @@ pub(crate) async fn get_machine(State(state): State<AppState>) -> Json<Machine> 
                 })
                 .collect(),
         },
+        data_dir,
     })
 }

@@ -2,8 +2,8 @@
  * The window never scrolls, only the boxes inside it do (docs/architecture/ui.md, "What may
  * scroll"). jsdom has no layout, so this is checked here: each screen is opened in a small window
  * and walked through sizes and the jumps between them, at three text sizes, with everything in it
- * scrolled to its end at each one. The settings dialog is walked too, over the list and over a
- * problem, which it must leave as it was; in Chrome, a problem that was left comes back as it was.
+ * scrolled to its end at each one. The Settings page is walked too, with Advanced open and with the
+ * questions that Import and Reset ask; in Chrome, a problem that was left comes back as it was.
  *
  * It runs in Chrome, or the browser that `MORECODE_E2E_BROWSER` names, on a `morecode serve` of its
  * own, then in the Electron shell. `MORECODE_BIN` is the binary, with `packs/` beside it or a debug
@@ -36,26 +36,31 @@ const SIZES = [
 const TEXT = [100, 90, 150];
 
 const article = (page) => page.locator(".mc-wiki-page h1").waitFor();
-const settingsButton = (page) => page.getByRole("button", { name: "Settings", exact: true });
 
-/** Opens the settings dialog through the quick panel ("All settings") of the sidebar or a problem's bar. */
-async function openSettings(page) {
-  await settingsButton(page).click();
-  await page.getByRole("button", { name: "All settings" }).click();
-  await page.getByRole("heading", { level: 2, name: "Theme" }).waitFor();
-}
+/** The Settings page, open at a part of Advanced or not, shown by a heading it has. */
+const settingsAt = (query, level, heading) => async (page) => {
+  await page.getByRole("heading", { level, name: heading }).waitFor();
+  // Advanced reads its parts when it opens: wait for the last of them.
+  if (query) await page.getByRole("heading", { level: 3, name: "This machine" }).waitFor();
+};
 
-/** The dialog at a section of its menu, shown by the heading it has. */
-const settingsAt =
-  (section, heading = section) =>
-  async (page) => {
-    await openSettings(page);
-    await page
-      .getByRole("navigation", { name: "Settings sections" })
-      .getByRole("button", { name: new RegExp(`^${section}`) })
-      .click();
-    await page.getByRole("heading", { level: 2, name: heading }).waitFor();
-  };
+/** The question Reset asks, over the Settings page. */
+const resetAsks = async (page) => {
+  await page.getByRole("heading", { level: 2, name: "About" }).waitFor();
+  await page.getByRole("button", { name: "Reset progress" }).click();
+  await page.getByRole("dialog", { name: "Reset all progress?" }).waitFor();
+};
+
+/** The question Import asks, over the Settings page, for a file picked. */
+const importAsks = async (page) => {
+  await page.getByRole("heading", { level: 2, name: "About" }).waitFor();
+  await page.getByLabel("Backup file to import").setInputFiles({
+    name: "a-backup-with-a-rather-long-name-to-see-how-the-question-wraps-it-up-in-a-small-window.db",
+    mimeType: "application/vnd.sqlite3",
+    buffer: Buffer.from("SQLite format 3\0"),
+  });
+  await page.getByRole("dialog", { name: "Replace your progress with this file?" }).waitFor();
+};
 const SCREENS = [
   ["today", "/today", (page) => page.getByRole("heading", { name: "Algorithms" }).waitFor()],
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
@@ -82,19 +87,30 @@ const SCREENS = [
       await page.getByRole("button", { name: "Test cases" }).click();
     },
   ],
-  ["the settings over the problems", "/problems", settingsAt("Appearance", "Theme")],
-  ["the settings' Agents over a problem", "/problems/3sum", settingsAt("Agents")],
-  // The desktop app's: the browser gets it from the bridge below.
-  ["the settings' Updates over the problems", "/problems", settingsAt("Updates")],
-  ["the settings' machine over a problem", "/problems/3sum", settingsAt("This machine")],
+  ["the settings", "/settings", settingsAt(false, 2, "About")],
+  // The desktop app's Updates: the browser gets it from the bridge below.
+  ["the settings with Updates", "/settings", settingsAt(false, 2, "Updates")],
+  [
+    "the settings with Advanced open",
+    "/settings?section=agents",
+    settingsAt(true, 3, "Agents (MCP)"),
+  ],
+  [
+    "the settings at This machine",
+    "/settings?section=machine",
+    settingsAt(true, 3, "This machine"),
+  ],
+  ["the question Reset asks", "/settings", resetAsks],
+  ["the question Import asks", "/settings", importAsks],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
 function bridge() {
   const settings = { enabled: true, channel: "stable", forcedOff: false };
   window.morecodeDesktop = {
-    version: 2,
+    version: 3,
     appVersion: "0.0.0",
+    data: { saveBackup: async () => ({ ok: false, reason: "cancelled" }) },
     updates: {
       state: async () => ({ kind: "idle", checkedAt: null }),
       onState: () => () => {},
@@ -140,14 +156,12 @@ function faults() {
     if (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1) {
       found.push(`the dialog is out of the window: ${left}, ${top}, ${right}, ${bottom}`);
     }
-    const body = dialog.querySelector(".mc-settings-pane");
-    expect("the width of what the dialog scrolls", body.scrollWidth, body.clientWidth);
-    const menu = dialog.querySelector(".mc-settings-menu");
-    expect("the width of the dialog's menu", menu.scrollWidth, menu.clientWidth);
-    const close = dialog.querySelector(".mc-settings-close").getBoundingClientRect();
-    if (close.top < 0 || close.bottom > innerHeight) found.push("its close button is out of sight");
-    // At 760 px and below it is the window.
-    if (innerWidth <= 760) expect("the dialog's width", right - left, innerWidth);
+    expect("the width of the dialog's contents", dialog.scrollWidth, dialog.clientWidth);
+    for (const control of dialog.querySelectorAll("button, input")) {
+      const box = control.getBoundingClientRect();
+      if (box.left < left - 1 || box.right > right + 1)
+        found.push("a control is cut by the dialog");
+    }
   }
   root.scrollTop = 0;
   return found;
@@ -213,8 +227,9 @@ await step("The window never scrolls, in a browser", async () => {
 /** A bridge whose update failed, with a long message and a release page: the widest the button gets. */
 function failedBridge() {
   window.morecodeDesktop = {
-    version: 2,
+    version: 3,
     appVersion: "0.0.0",
+    data: { saveBackup: async () => ({ ok: false, reason: "cancelled" }) },
     updates: {
       state: async () => ({
         kind: "error",
@@ -269,7 +284,7 @@ await step("The update button fits the sidebar and its rail", async () => {
   }
 });
 
-/** Where a problem is: what must be the same after a visit elsewhere, or the dialog. */
+/** Where a problem is: what must be the same after a visit elsewhere. */
 const place = (page) =>
   page.evaluate(() => ({
     address: location.hash,
@@ -286,7 +301,7 @@ const scrolledTo = (page, top) =>
     top,
   );
 
-await step("A problem that was left, for the dialog or a screen, is as it was", async () => {
+await step("A problem that was left for another screen is as it was", async () => {
   const { address, stop } = await serve();
   let browser = null;
   try {
@@ -309,45 +324,8 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     await page.locator(".mc-ws-panel:not([hidden])").evaluate((box) => {
       box.scrollTop = 120;
     });
-    let left = await place(page);
+    const left = await place(page);
     assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
-
-    await openSettings(page);
-    // Behind it nothing can be pressed, and the keys do not leave it.
-    const { x, y } = await page.locator(".mc-ws-submit").boundingBox();
-    const hit = await page.evaluate(
-      ([left, top]) => Boolean(document.elementFromPoint(left + 2, top + 2).closest("dialog")),
-      [x, y],
-    );
-    assert(hit, "Submit can be pressed behind the dialog");
-    for (let i = 0; i < 30; i += 1) {
-      await page.keyboard.press(i < 15 ? "Tab" : "Shift+Tab");
-      const inside = await page.evaluate(() => Boolean(document.activeElement.closest("dialog")));
-      assert(inside, "Tab left the dialog");
-    }
-    // A drag of the code's size past the edge leaves it open; a press outside closes it.
-    const slider = await page.getByRole("slider", { name: "Code" }).boundingBox();
-    await page.mouse.move(slider.x + slider.width / 4, slider.y + slider.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(5, slider.y, { steps: 5 });
-    await page.mouse.up();
-    assert.equal(await page.locator("dialog[open]").count(), 1, "the drag closed it");
-    await page.getByRole("button", { name: "Back to the default sizes" }).click();
-    await page.mouse.click(5, 300);
-    assert.equal(await page.locator("dialog[open]").count(), 0, "a press outside did not close it");
-    // A new size of the code keeps the line at the top of the view (CodeEditor.tsx's
-    // `scrollSnapshot`), and the pixels into that line as they were: after 13 px to 10 px and back,
-    // the view may start up to a few pixels off, but always less than a line from where it was.
-    await page.waitForFunction(
-      (want) =>
-        getComputedStyle(document.querySelector(".cm-content")).fontSize === "13px" &&
-        Math.abs(document.querySelector(".cm-scroller").scrollTop - want) <
-          document.querySelector(".cm-line").getBoundingClientRect().height,
-      left.code,
-    );
-    const behind = await place(page);
-    assert.deepEqual({ ...behind, code: left.code }, left, "behind the dialog");
-    left = behind;
 
     // Another screen, and back by Problems in the sidebar, which leads to the problem that was open.
     const tab = (name) =>

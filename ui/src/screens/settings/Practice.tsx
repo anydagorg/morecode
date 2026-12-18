@@ -1,19 +1,19 @@
 import { useBlindSwitch, useRememberPlaceSwitch } from "./hooks";
 
-/** The Practice section: whether topics are hidden until a problem is solved, and where you left off. */
+/** Two switches: whether topics are hidden until a problem is solved, and where the app opens. */
 export function Practice({ blind, rememberPlace }: { blind: boolean; rememberPlace: boolean }) {
   const { on, change, error } = useBlindSwitch(blind);
   const place = useRememberPlaceSwitch(rememberPlace);
   return (
-    <section className="mc-settings-section" aria-labelledby="settings-practice">
-      <h2 id="settings-practice" tabIndex={-1}>
-        Practice
-      </h2>
+    <section className="mc-settings-sub" aria-labelledby="settings-practice">
+      <h3 id="settings-practice" tabIndex={-1} className="mc-settings-subheading">
+        Topics and where you start
+      </h3>
       <label className="mc-settings-toggle">
-        <span className="mc-settings-card-name" id="settings-blind">
+        <span className="mc-settings-row-title" id="settings-blind">
           Hide topics until a problem is solved
         </span>
-        <span className="mc-settings-card-note" id="settings-blind-note">
+        <span className="mc-settings-row-note" id="settings-blind-note">
           On the question, in the lists and in related reading.
         </span>
         <input
@@ -27,12 +27,12 @@ export function Practice({ blind, rememberPlace }: { blind: boolean; rememberPla
         />
       </label>
       <label className="mc-settings-toggle">
-        <span className="mc-settings-card-name" id="settings-place">
+        <span className="mc-settings-row-title" id="settings-place">
           Open where you left off
         </span>
-        <span className="mc-settings-card-note" id="settings-place-note">
-          After a restart, Practice opens where you left it: the list or the roadmap, its set,
-          filters and topic, and the problem you had open.
+        <span className="mc-settings-row-note" id="settings-place-note">
+          After a restart, Problems opens where you left it: its filters and scroll, and the problem
+          you had open.
         </span>
         <input
           type="checkbox"
