@@ -84,7 +84,7 @@ async function launch(environment = env) {
   const started = performance.now();
   const app = await _electron.launch({ executablePath: electron, args, env: environment });
   const page = await app.firstWindow();
-  await page.getByRole("heading", { name: "Home" }).first().waitFor();
+  await page.getByRole("heading", { name: "Today" }).first().waitFor();
   // Not just its heading: whatever it was loading has arrived.
   await page.locator(".mc-spin").first().waitFor({ state: "detached" });
   return { app, page, took: Math.round(performance.now() - started) };
@@ -199,7 +199,7 @@ async function lifecycle() {
 
   await bridged(page);
   await page.reload();
-  await page.getByRole("heading", { name: "Home" }).first().waitFor();
+  await page.getByRole("heading", { name: "Today" }).first().waitFor();
   await bridged(page);
   console.log("the page has the bridge, before and after a reload, and no Node");
 
@@ -217,7 +217,7 @@ async function lifecycle() {
     }, set);
   assert.equal(await zoomFactor(1.5), 1.5);
   await page.reload();
-  await page.getByRole("heading", { name: "Home" }).first().waitFor();
+  await page.getByRole("heading", { name: "Today" }).first().waitFor();
   assert.equal(await zoomFactor(), 1);
   await page
     .getByRole("navigation", { name: "Main" })

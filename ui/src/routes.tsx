@@ -1,6 +1,5 @@
 import { FileQuestion } from "lucide-react";
 import { type RouteObject, useRouteError } from "react-router";
-import { Home } from "./screens/Home";
 import { Learn } from "./screens/Learn";
 import { Lesson } from "./screens/Lesson";
 import { RoadmapRedirect, WikiRedirect } from "./screens/learn/redirects";
@@ -8,6 +7,7 @@ import { Problems } from "./screens/Problems";
 import { PracticeRedirect, ProblemRedirect, TodayRedirect } from "./screens/practice/redirects";
 import { Review } from "./screens/Review";
 import { Settings } from "./screens/Settings";
+import { Today } from "./screens/Today";
 import { Workspace } from "./screens/Workspace";
 import { Shell } from "./shell/Shell";
 import { StartPlace } from "./shell/StartPlace";
@@ -27,7 +27,7 @@ export const routes: RouteObject[] = [
     errorElement: <ShellError />,
     children: [
       { index: true, element: <StartPlace /> },
-      { path: "today", element: <Home /> },
+      { path: "today", element: <Today /> },
       { path: "review", element: <Review /> },
       { path: "problems", element: <Problems /> },
       { path: "problems/:slug", element: <Workspace /> },

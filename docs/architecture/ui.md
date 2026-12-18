@@ -40,7 +40,7 @@ screens. A link to a place uses the constant, never the string.
 
 | Address | Screen | Lit in the sidebar |
 |---|---|---|
-| `#/today` | [Home](#home), where the app opens | Home |
+| `#/today` | [Today](#today), where the app opens | Home |
 | `#/review` | [Review](#reviews), the problems due, coming up and mastered | Review |
 | `#/problems?set=…&text=…&difficulty=…&topic=…&status=solved\|unsolved&starred=true` | [Problems](#problems), the list | Problems |
 | `#/problems/<slug>?set=…` or `?from=…` | [a problem](#a-problem) | none: a problem has [its own bar](#the-sidebar) |
@@ -95,7 +95,7 @@ stays in view, and what does not fit scrolls in a box beside it:
 | Settings | the page (`.mc-page`) |
 | The jump box | its results (`.mc-jump-list`) |
 | The sidebar | itself (`.mc-sidebar`), when the window is too low for the learning path |
-| Home | the screen (`.mc-home`) |
+| Today | the page (`.mc-page`) |
 | Review | the page (`.mc-page`) |
 | Problems | the table (`.mc-table-view`) |
 | Learn, a lesson, a page in no lesson | the page (`.mc-page`) |
@@ -302,57 +302,72 @@ variables.
 - `npm run dev:mock` shows it with `?sandbox=degraded` before the `#`
   (`http://localhost:5173/?sandbox=degraded#/problems`); `?sandbox=container` shows the other level.
 
-## Home
+## Today
 
-`#/today`, which is where the app opens: `screens/Home.tsx` with its parts in `screens/home/`. `#/` is
-[`StartPlace`](#where-you-left-off), which goes there. Its redesign as the compact Today is
-[#396](https://github.com/anydagorg/morecode/issues/396). It reads `GET /api/activity?weeks=16` and
-`GET /api/today`, each on its own: if the activity fails, the card still shows, and the other way
-round. Both are read each time the screen is opened, as no event announces a change. The server
-sends every number; the screen only lays them out.
+`#/today`, the sidebar's **Home**, where the app opens (M6 and M7 of [the plan](../plan.md); the design is
+in `docs/design/mvp.md`): `screens/Today.tsx` with its parts in `screens/today/`. `#/` is
+[`StartPlace`](#where-you-left-off), which goes there. It is a [page](#what-may-scroll) (`.mc-page`) on
+the shell's main column, so its surface is the theme's page colour (`--mc-color-card`, white in Paper),
+not the chrome's beige; the page scrolls by itself. The server sends every number and every order; the
+screen only picks and lays them out (`today/model.ts`, with property tests).
 
-- **The heading** is today's date as the app writes dates elsewhere ("Tuesday 15 December", in
-  `en-GB`), with "Good morning", "Good afternoon" or "Good evening" by the hour. It is a paragraph:
-  the screen's heading is "Home", for a screen reader only, as the other screens have theirs.
-- **The strip** (`HeatMap.tsx`, `Streak.tsx`): "Your last 16 weeks, every area" as a heat map, with a
-  Less to More key, then the streak, then "A day counts when you solve a problem, do a review or read
-  a lesson, in any area." There is no daily goal. The map has a column for each week, Monday at the
-  top; `calendar.ts` lines the 112 `days` up from each `date` (the same layout as the CLI's
-  `render.rs`, `activity`), so the first column starts with what its first day left of the week and
-  the last ends where today does (17 columns unless today is a Sunday). A day is as dark as its total
-  (solved, reviewed and read): none, 1, 2, 3 to 4, and 5 or more, which is the CLI's key too. It is
-  one picture for a screen reader (`role="img"`, with the three sums); each square says its day to a
-  pointer. The streak reads "9 days", "streak, your longest yet. One more today keeps it." (or "Done
-  for today."); with none it says "No streak yet" on a first start, with nothing in any day, and "No
-  streak now" after one that ended, with the longest.
-- **The card** (`AreaCard.tsx`), one for each area of `GET /api/today` (one, Algorithms, until
-  subjects ship): its name, "64 of 152 solved" with a bar, "7 this week", then **Today, in order**
-  with its steps numbered, then the links Problems and Learn. Problems leads to
-  [the list](#problems) and Learn to `#/learn`. With no step it says so. A step is a row
-  with a button, and the button's name says what it opens:
+It reads four routes, each on its own, so one failing leaves the rest: a part that fails says "Could
+not load …" with **Try again** in its place. All are read each time the screen opens, as no event
+announces a change.
 
-  | Step | Says | Button |
-  |---|---|---|
-  | Review | "Review 2 problems", their titles in the server's order (cut, with the whole list in the tooltip) and "~10 min" when the server has an estimate | **Start**, which opens the first, `#/problems/<slug>?from=review`, as the list's review card did |
-  | Continue | "Continue <title>", its difficulty, main topic and "your draft from Sunday is kept" (a draft's day, "today" or "yesterday"; left out when it has none), "~40 min" | **Open**, the problem |
-  | Next topic | "Next on the roadmap: Stack" ("Start the roadmap: …" before the first solve), "0 of 7 · read Monotonic stack first, in Learn" | **Read**, the topic's first wiki page, which leads to its lesson; with no lesson **Open**, the list at that topic (`#/problems?topic=<name>`) |
+| Route | For |
+|---|---|
+| `GET /api/reviews` | the problems due (`today`), what is in review (`today` and `coming` that are due or coming, not `never`), what is mastered, each problem's last solve |
+| `GET /api/path` | Pick up (the `current` topic), Progress by topic |
+| `GET /api/activity?weeks=1` | the seven days of This week, and the streak (`current`, `longest`, `today_done`) |
+| `GET /api/today` | the solved and total counts (summed over its areas) and the time estimate of the review step |
 
-  The topic is left out of Continue while the problem's topics are [hidden](#hidden-topics).
-- **This week** (`ThisWeek.tsx`), beside the card, from the last days of the same `days`: what was
-  solved since Monday, the practice days (days with anything done), and a bar for each day, Monday to
-  Sunday, as high as its total against the week's best. Then a dashed **More areas** note.
-- **The review card has left the problem list.** Its place is the Review step. The list keeps the To
-  review status ([Reviews](#reviews)). A problem opened from the step is a review as the
-  [Review screen](#reviews) opens it: "← Review", the due problems to go along, and the way back leads
-  to Review.
-- **States.** Loading says so in the strip and in the card's place; an error says so in its place
-  with **Try again**. A first start has the strip empty (every square the lightest, "No streak yet")
-  and the roadmap's first topic as the one step.
-- **Small windows.** The card and This week stack below 760 px. `.mc-home` scrolls by itself.
+From the top:
 
-`screens/Home.test.tsx` and `screens/home/calendar.test.ts` hold each step, the first start, the
-strip and the states. `npm run dev:mock` shows it with the mock's `GET /api/today` and
-`GET /api/activity` (`api/mockHome.ts`), counted from its own problems, drafts, reviews and lessons.
+- **The date** ("Thursday 17 December", Muted), the title **Today** and **Start review** (primary, a
+  play icon) at the right, which opens the first problem due as a review, `#/problems/<slug>?from=review`,
+  as the [Review screen](#reviews) does: "← Review", and the arrows go along the due problems. No
+  button when nothing is due.
+- **One line of numbers**, a list named "Your numbers", with a rule under it: the flame and "**6-day
+  streak**. Review 1 problem today to keep it." ("Solve a problem today to keep it." with nothing due,
+  "Done for today." once something is done, "Start a streak today." at 0), "**23** of 150 solved",
+  "**13** in review" and "**6** mastered" in the Easy text colour. While any of the three routes
+  loads, or after one fails, the line says so in its place.
+- **Due for review** with its count and "about 25 min" (the server's estimate, left out without one),
+  **View queue** (to `#/review`) and a table: Problem (a link), Topic pill (the main topic, left out
+  while topics are [hidden](#hidden-topics); a switch in the quick settings over Today reads the
+  reviews again, as `onBlindChange` asks), Difficulty pill, Step (the [review step](#shared-parts),
+  named "Day 3 review, step 2 of 4"), Last solved ("Today", "Yesterday", "3 days ago") and a small
+  **Review** button. The problem and the button open the problem as a review, as Start review does. With nothing due: "Nothing
+  to review today. Solve a new problem and it comes back tomorrow." and **Find a problem**. The table is
+  `today.length` of the reviews, at most five as the server says, as the sidebar's badge counts.
+- **Pick up where you left off**, a callout: the path's current topic, "Topic 4 of 20 · lesson read ·
+  2 of 5 problems solved" (the lesson part says "lesson not read" or "1 of 3 lesson parts read", and
+  is left out for a topic with no lesson), a 4 px bar of its share solved, **Open lesson** and
+  **Solve <next problem>** (primary), the first problem of the topic in its order that is not
+  solved; with every problem solved there is no Solve button. Open lesson is the topic's
+  [lesson](#a-lesson), `#/learn/<topic>` (`lessonPath`), and is left out for a topic with no
+  lesson. With every topic done it says so and offers **Browse problems**. With no
+  roadmap the section is left out.
+- **Progress by topic** and **All topics** (to `#/learn`): six topics that were started (in progress
+  or done), the most recent first, in two columns of a name, a 4 px bar and "8/15". A topic's moment is
+  the latest lesson page read or problem solved in it (`started` in `model.ts`; a solve's moment is
+  the review's `solved_at`, and a topic with no moment keeps the path's order). Nothing started says
+  so.
+- **This week** and "Best: 11 days" (the streak's `longest`, which the server counts over every day,
+  and left out at 0): seven 24 px squares, Monday to Sunday, labelled with the day's letter. A day
+  with anything done is the action colour; today is white with a dashed border and "Today" in bold,
+  and the action colour once something is done; a day missed, or still to come, is quiet. The list
+  is named "This week, day by day" and each day says its state to a screen reader ("Monday: done",
+  "Thursday, today: nothing yet", "Friday: to come").
+- **Small windows.** The page is a size container: under 700 px the topics and This week take turns,
+  and under 560 px the topics are one column and the table drops its Topic and Last solved columns.
+  Under 900 px the sidebar is the rail ([the sidebar](#the-sidebar)).
+
+The 16-week heat map and the area cards are gone, with their tests. `screens/Today.test.tsx` holds the
+states (reviews due, nothing due, a fresh store, Pick up, Progress by topic, the week, a part failing),
+`screens/today/model.test.ts` the rules. `npm run dev:mock` shows it with the mock's routes
+(`api/mockHome.ts` serves activity, whose `longest` counts every day, and `GET /api/today`).
 
 ## Problems
 
@@ -500,9 +515,8 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     to the problems on either side that are still due, and the next problem's list no longer has it.
   - Changing a date is not here: the [result panel](#after-a-submit) and the CLI do it.
   The sidebar's badge counts the due ones.
-- **The step** is on [Home](#home), not on the list: "Review 3 problems", the titles in the server's
-  order, and **Start**, which opens the first (the longest overdue). Its name says which problem it
-  opens. With nothing due there is no step.
+- **Start review** is on [Today](#today), not on the list: it opens the first problem due (the
+  longest overdue), as the Review screen's does. With nothing due there is no button.
 
 ### Hidden topics
 
@@ -541,7 +555,7 @@ about a whole list. The app never says "blind mode".
 
 ## Where you left off
 
-The app opens on [Today](#home). With the setting `remember_place` on, which is the default, the
+The app opens on [Today](#today). With the setting `remember_place` on, which is the default, the
 place [Problems](#problems) in the sidebar remembers is also kept across a restart, and the sidebar
 leads to it again. The setting is the server's, like the others (`GET`/`PATCH /api/settings`,
 `morecode config set remember_place off`, the MCP tool `update_settings`), and the switch is **Open
@@ -703,7 +717,7 @@ MCP's `stats`.
   `?from=wiki&page=<slug>`
   (a lesson's Practice this topic, at the part shown, and a wiki page's Problems; the row says
   "← Hash map lookup · lesson", and the way back is `#/wiki/<slug>`, so the part of the lesson), `?from=progress` (the removed Progress screen's Recent submissions) and
-  `?from=review` (Home's Start and the Review screen). With a `set` in the address the set wins; an unknown `from`, or one without what it
+  `?from=review` (Today's Start review and Review buttons, and the Review screen). With a `set` in the address the set wins; an unknown `from`, or one without what it
   needs, is no origin. The same set row (`useProblemSetNav` takes the origin as well) then says
   where it came from, with a "←" before the name and the kind after it, and the "←" leads back there:
   - a **roadmap topic**: "← Sliding Window · roadmap", the position and the arrows (Alt+P, Alt+N)

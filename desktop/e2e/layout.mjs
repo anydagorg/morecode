@@ -62,7 +62,7 @@ const importAsks = async (page) => {
   await page.getByRole("dialog", { name: "Replace your progress with this file?" }).waitFor();
 };
 const SCREENS = [
-  ["today", "/today", (page) => page.getByRole("heading", { name: "Algorithms" }).waitFor()],
+  ["today", "/today", (page) => page.getByRole("heading", { name: "Due for review" }).waitFor()],
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
   ["the review queue", "/review", (page) => page.getByText(/^Nothing to review today\./).waitFor()],
   ...["Upcoming", "Mastered"].map((tab) => [
@@ -254,7 +254,7 @@ await step("The window never scrolls, in a browser", async () => {
     const page = await browser.newPage();
     await page.addInitScript(bridge);
     await page.goto(address);
-    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await walk(page, new URL(address).origin, (width, height) =>
       page.setViewportSize({ width, height }),
     );
@@ -274,7 +274,7 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const { origin } = new URL(address);
     await page.goto(address);
-    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page.goto(`${origin}/#/problems`);
     await page.locator(".mc-row").first().waitFor();
     const dialog = page.getByRole("dialog", { name: "Search problems" });
@@ -401,7 +401,7 @@ await step("The update button fits the sidebar and its rail", async () => {
     await page.addInitScript(failedBridge);
     // The server's address first, for its token, as every step here does.
     await page.goto(address);
-    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     for (const width of [1280, 800]) {
       await page.setViewportSize({ width, height: 600 });
       await page.goto(`${new URL(address).origin}/#/today`);
@@ -456,7 +456,7 @@ await step("A problem that was left for another screen is as it was", async () =
     const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
     const { origin } = new URL(address);
     await page.goto(address);
-    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page.goto(`${origin}/#/problems/3sum`);
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+a");
@@ -478,7 +478,7 @@ await step("A problem that was left for another screen is as it was", async () =
     const away = async () => {
       // The brand in the problem's bar leads to Today, then the sidebar to the Learn screen.
       await page.getByRole("banner").getByRole("link", { name: "MoreCode" }).click();
-      await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+      await page.getByRole("heading", { name: "Due for review" }).waitFor();
       await tab("Learn").click();
       await page.locator(".mc-learn").waitFor();
     };
@@ -525,7 +525,7 @@ await step("The window never scrolls, in the desktop app", async () => {
       env: { ...process.env, MORECODE_HOME: join(home, "data"), MORECODE_UPDATES: "off" },
     });
     const page = await app.firstWindow();
-    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     // A tiling window manager does not ask for the window's minimum size.
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setMinimumSize(1, 1),

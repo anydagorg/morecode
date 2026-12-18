@@ -84,7 +84,7 @@ test("typing finds names with word starts first; the arrows move and Enter opens
     status: "solved",
   });
   const { router } = open("/today", mock);
-  await screen.findByRole("heading", { level: 1, name: "Home" });
+  await screen.findByRole("heading", { level: 1, name: "Today" });
   fireEvent.click(jumpButton());
 
   const dialog = await screen.findByRole("dialog", { name: "Search problems" });
@@ -131,7 +131,7 @@ test("typing finds names with word starts first; the arrows move and Enter opens
 
 test("Enter opens the first match when nothing was moved", async () => {
   const { router } = open("/today");
-  await screen.findByRole("heading", { level: 1, name: "Home" });
+  await screen.findByRole("heading", { level: 1, name: "Today" });
   fireEvent.click(jumpButton());
   const dialog = await screen.findByRole("dialog", { name: "Search problems" });
   const input = within(dialog).getByRole("combobox");
@@ -200,7 +200,7 @@ test("a hidden topic is not shown on a row", async () => {
   const mock = createMockApi();
   mock.data.settings.blind = true;
   open("/today", mock);
-  await screen.findByRole("heading", { level: 1, name: "Home" });
+  await screen.findByRole("heading", { level: 1, name: "Today" });
   fireEvent.click(jumpButton());
   const dialog = await screen.findByRole("dialog", { name: "Search problems" });
   const input = within(dialog).getByRole("combobox");
