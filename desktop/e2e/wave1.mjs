@@ -651,9 +651,9 @@ try {
       await quit();
       const took = await launch();
       console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
-      // Home is where the app opens; the Problems link still leads to the problem left open.
+      // Today is where the app opens; the Problems link still leads to the problem left open.
       assert.equal(await page.evaluate(() => location.hash), "#/today");
-      await page.getByRole("link", { name: /^Home$/ }).waitFor();
+      await page.getByRole("link", { name: /^Today$/ }).waitFor();
 
       const row = await openProblem(TITLE);
       assert.equal(await row.getByRole("img", { name: "Done" }).count(), 1);
