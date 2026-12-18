@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use catalog_common::{Spec, World, spec, write, write_pack};
 use morecode_core::catalog::{
-    Catalog, Difficulty, PackDirs, SearchQuery, Sort, Status, Subject, TopicState,
+    Catalog, Difficulty, PackDirs, SearchQuery, Sort, Status, Subject, TopicCounts, TopicState,
 };
 use morecode_core::store::ManualClock;
 use morecode_judge::pack;
@@ -544,7 +544,15 @@ proptest! {
             let done = topic.problems.iter().filter(|p| p.status == Status::Solved).count();
             let started = topic.problems.iter().filter(|p| p.status != Status::Todo).count();
             prop_assert_eq!(topic.solved, done);
-            prop_assert_eq!(topic.state, TopicState::of(parts, read, total, done, started));
+            let counts = TopicCounts {
+                parts,
+                read,
+                problems: total,
+                solved: done,
+                started,
+                ..TopicCounts::default()
+            };
+            prop_assert_eq!(topic.state, TopicState::of(counts));
             prop_assert_eq!(topic.lesson.read, parts > 0 && read == parts);
         }
         let states: Vec<_> = path.topics.iter().map(|t| t.state).collect();

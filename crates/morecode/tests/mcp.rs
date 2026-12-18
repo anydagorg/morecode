@@ -1373,6 +1373,65 @@ fn an_agent_resets_the_progress_only_with_the_confirmation() {
 }
 
 #[test]
+fn an_agent_studies_a_deck_with_the_user_and_a_wrong_card_comes_back() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    let (mut mcp, _) = Mcp::start(&home);
+    let decks = mcp.ok("list_decks", json!({}));
+    assert_eq!(decks.as_array().unwrap().len(), 4);
+    assert_eq!(decks[2]["topic"], "caching");
+    assert_eq!(mcp.ok("list_decks", json!({"due": true})), json!([]));
+    let deck = mcp.ok("get_deck", json!({"topic": "caching"}));
+    assert_eq!(deck["deck"]["cards"], 5);
+    assert_eq!(deck["cards"][0]["id"], "when-to-cache");
+    let refused = mcp.refused("start_card_session", json!({"topic": "caching"}));
+    assert_eq!(refused["code"], "nothing_due");
+
+    let session = mcp.ok(
+        "start_card_session",
+        json!({"topic": "requirements", "every_card": true}),
+    );
+    let id = session["id"].as_i64().unwrap();
+    assert_eq!(session["next"], "requirements-first");
+    let wrong = mcp.ok(
+        "answer_card",
+        json!({"session": id, "card": "requirements-first", "right": false}),
+    );
+    assert_eq!(wrong["card"]["state"], "due");
+    assert_eq!(wrong["session"]["left"][3], "requirements-first");
+    let mut next = wrong["session"]["next"].clone();
+    while let Some(card) = next.as_str() {
+        let answered = mcp.ok(
+            "answer_card",
+            json!({"session": id, "card": card, "right": true}),
+        );
+        next = answered["session"]["next"].clone();
+    }
+    let over = mcp.ok("get_card_session", json!({"session": id}));
+    assert_eq!(
+        (&over["over"], &over["right"], &over["wrong"]),
+        (&json!(true), &json!(4), &json!(1))
+    );
+    let refused = mcp.refused(
+        "answer_card",
+        json!({"session": id, "card": "requirements-first", "right": true}),
+    );
+    assert_eq!(refused["code"], "session_over");
+    let path = mcp.ok("get_path", json!({"subject": "system-design"}));
+    assert_eq!(
+        (&path["topics"][0]["known"], &path["topics"][0]["cards"]),
+        (&json!(4), &json!(4))
+    );
+    assert_eq!(path["topics"][0]["state"], "in_progress");
+    mcp.close();
+}
+
+#[test]
 fn subjects_and_the_path_and_wiki_of_one_are_the_routes() {
     if !has_runtime() {
         return;

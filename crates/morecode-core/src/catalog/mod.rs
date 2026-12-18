@@ -12,6 +12,7 @@
 //! learning path ([`Catalog::path`]). A debug build also loads the development packs, after the
 //! bundled ones ([`PackDirs::dev`]). See `docs/architecture/catalog.md`.
 
+mod decks;
 mod hash;
 mod locations;
 mod path;
@@ -32,11 +33,12 @@ use morecode_judge::pack::{self, Case, Checker, Design, Limits, RoundTrip, Signa
 use hash::Depth;
 
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status, WikiSummary};
+pub use decks::{Deck, DeckCard};
 pub use locations::{BUNDLED_PACK, DEV_PACKS, ENV_VAR, Locations, NotFound, PackDirs};
 pub use morecode_judge::pack::{SetSection, Subject};
 pub use path::{
-    LearningPath, Lesson, Part, PathTopic, TopicRef, TopicState, WORDS_PER_MINUTE, current_topic,
-    topic_slug,
+    LearningPath, Lesson, Part, PathTopic, TopicCounts, TopicRef, TopicState, WORDS_PER_MINUTE,
+    current_topic, topic_slug,
 };
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 pub use sets::PackSet;
@@ -191,6 +193,8 @@ struct ReadPack {
     sets: Vec<pack::ProblemSet>,
     /// Its learning paths, from `roadmaps/`.
     paths: Vec<pack::RoadmapFile>,
+    /// Its decks of flashcards, from `cards/`.
+    decks: Vec<pack::Deck>,
     diagnostics: Vec<pack::Diagnostic>,
 }
 
@@ -206,6 +210,7 @@ impl ReadPack {
             links: Vec::new(),
             sets: Vec::new(),
             paths: Vec::new(),
+            decks: Vec::new(),
             diagnostics: Vec::new(),
         };
         let loaded = match depth {
@@ -226,6 +231,7 @@ impl ReadPack {
                 read.pages = pack.wiki.into_iter().map(Into::into).collect();
                 read.sets = pack.sets;
                 read.paths = pack.roadmaps;
+                read.decks = pack.decks;
                 read.diagnostics = diagnostics;
             }
             Err(diagnostics) => read.diagnostics = diagnostics,
@@ -279,6 +285,8 @@ pub struct Catalog {
     paths: Vec<path::Listed>,
     /// Each subject some loaded pack teaches, with those packs in the order they loaded.
     subjects: BTreeMap<Subject, Vec<String>>,
+    /// The topics' decks of flashcards, from the packs' `cards/`.
+    decks: Vec<Deck>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -293,6 +301,7 @@ impl Catalog {
             sets: Vec::new(),
             paths: Vec::new(),
             subjects: BTreeMap::new(),
+            decks: Vec::new(),
             diagnostics: Vec::new(),
         };
         catalog.reload(store)?;
@@ -421,6 +430,24 @@ impl Catalog {
             .collect();
         let (wiki, found) = wiki::Wiki::gather(&sources, &slugs, &topic_order);
         diagnostics.extend(found);
+        let decks = decks::gather(
+            kept.iter().map(|pack| decks::Source {
+                pack: &pack.name,
+                subject: pack.subject,
+                decks: &pack.decks,
+            }),
+            &mut |name, path, reason| {
+                let dir = kept
+                    .iter()
+                    .find(|pack| pack.name == name)
+                    .map(|pack| pack.dir.clone());
+                diagnostics.push(Diagnostic {
+                    pack_dir: dir.unwrap_or_default(),
+                    path,
+                    reason,
+                });
+            },
+        );
         // Pack by pack, as they were loaded; what is not about one pack comes first.
         diagnostics.sort_by_key(|found| packs.iter().position(|pack| pack.dir == found.pack_dir));
         let mut subjects: BTreeMap<Subject, Vec<String>> = BTreeMap::new();
@@ -454,6 +481,7 @@ impl Catalog {
         self.sets = sets;
         self.paths = paths;
         self.subjects = subjects;
+        self.decks = decks;
         self.diagnostics = diagnostics;
         Ok(Reload {
             read,

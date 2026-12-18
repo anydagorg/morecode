@@ -59,6 +59,9 @@ their answers into text. `--help` on any command lists its arguments.
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
 | `path [--subject S]` | `GET /api/path` |
 | `subjects` | `GET /api/subjects` |
+| `decks [--subject S] [--due]`, `deck <topic> [--subject S]` | `GET /api/decks`, `GET /api/decks/{subject}/{topic}` |
+| `study <topic> [--subject S] [--all]`, `study show <session>` | `POST /api/decks/{subject}/{topic}/sessions`, `GET /api/card-sessions/{id}` |
+| `study answer <session> <card> right\|wrong` | `POST /api/card-sessions/{id}/answers` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
 | `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
@@ -83,8 +86,9 @@ their answers into text. `--help` on any command lists its arguments.
 - `path` prints the [learning path](catalog.md#the-learning-path): a line with how many topics are
   done and the current one, then the topics in their groups, each as `✓` (done), `▶` (the current
   topic) or `·`, its number and name, its state, its lesson (`lesson read`, `lesson 1/3 read`,
-  `lesson not read` or `no lesson`) with its read time, and `2/5 solved` or `no problems`. With no
-  group in the path the topics are one list. A problem counts under its main topic, the first that
+  `lesson not read` or `no lesson`) with its read time, `2/5 solved` or `no problems`, and for a
+  topic with a [deck](core.md#flashcards) `3/5 known` (in place of `no problems` when it has none).
+  With no group in the path the topics are one list. A problem counts under its main topic, the first that
   `show` prints; `problems --topic` finds it under any. `--json` has the route's answer. `problems --sort
   path` lists the problems in the path's order.
 - `subjects` prints one line a [subject](catalog.md#subjects): its name, its id (what `--subject`
@@ -93,6 +97,17 @@ their answers into text. `--help` on any command lists its arguments.
   `list_wiki_pages` with `subject`) give that subject's; left out, they are Algorithms', and a
   subject no installed pack teaches is refused with `unknown_subject`. `path` names a subject other
   than Algorithms in its first line (`Learning path of System design: …`).
+- `decks` lists the decks of [flashcards](core.md#flashcards), of every subject unless `--subject`
+  says: each with its topic's name and slug, its subject, its cards and how many are known and
+  due; `--due` keeps those with a card due. `deck <topic>` prints each card's question and answer,
+  the lesson part it comes from and when it comes back. `study <topic>` starts a session of the
+  deck's due cards (every card with `--all`) and prints its id, how far it is and the next card,
+  with what a right answer gives and the command that answers it; `study answer <session> <card>
+  right` (or `wrong`) answers that card and prints the next, until the session is over, and `study
+  show <session>` prints where one is. A card answered wrong comes back before the session ends.
+  `deck` and `study` take System design's decks unless `--subject` says otherwise. Since `show` and
+  `answer` are subcommands, no deck can be studied with `study <topic>` when its slug is `show` or
+  `answer`.
 - `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
   left it says so and exits 1.
 - `backup` writes `morecode-backup-YYYY-MM-DD.db` in the working directory, the name the server
@@ -286,6 +301,9 @@ another.
 | `get_activity` | [`weeks`] | `GET /api/activity` |
 | `get_path` | [`subject`] | `GET /api/path` |
 | `list_subjects` | | `GET /api/subjects` |
+| `list_decks`, `get_deck` | [`subject`, `due`]; `topic` [`subject`] | `GET /api/decks`, `GET /api/decks/{subject}/{topic}` |
+| `start_card_session`, `get_card_session` | `topic` [`subject`, `every_card`]; `session` | `POST /api/decks/{subject}/{topic}/sessions`, `GET /api/card-sessions/{id}` |
+| `answer_card` | `session`, `card`, `right` | `POST /api/card-sessions/{id}/answers` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
 | `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`, `timer_on_typing`] to update | `/api/settings` |

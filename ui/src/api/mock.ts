@@ -578,6 +578,10 @@ function learningPath(
       })),
       solved,
       total: of.length,
+      // The mock's packs are Algorithms' and have no deck of flashcards.
+      cards: 0,
+      known: 0,
+      due: 0,
       state,
     };
   });
@@ -1387,6 +1391,8 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       },
     }),
     ["GET /api/path", () => json(learningPath(listed(), data.wiki, workedAt))],
+    // No deck: the mock's packs teach Algorithms, which has no flashcards.
+    ["GET /api/decks", () => json([])],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
     [

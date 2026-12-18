@@ -71,6 +71,12 @@ fn fill(store: &Store) {
         .unwrap();
     store.note_opened("two-sum", Happened::Hint, None).unwrap();
     store.mark_lesson_read("big-o").unwrap();
+    let session = store
+        .start_card_session("system-design", "caching", false, &["caching-1".to_owned()])
+        .unwrap();
+    store
+        .answer_card(session.id, "caching-1", true, |_, _| true)
+        .unwrap();
     // Code that was never run goes to `not_run` when the next draft replaces it.
     store
         .save_draft_keeping("valid-anagram", "python", "never run", "starter")
@@ -136,12 +142,13 @@ fn data(store: &Store) -> String {
         .collect();
     let sets = own_sets(store);
     format!(
-        "{submissions:?}\n{drafts:?}\n{cases:?}\n{not_run:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
+        "{submissions:?}\n{drafts:?}\n{cases:?}\n{not_run:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         store.all_progress().unwrap(),
         store.starred().unwrap(),
         store.settings().unwrap(),
         store.review_history("two-sum").unwrap(),
         store.lesson_reads().unwrap(),
+        store.card_answers().unwrap().len(),
     )
 }
 
@@ -182,6 +189,8 @@ fn rows(root: &Path) -> Vec<(String, i64)> {
 /// `KEPT_ON_RESET` if it is kept), and fills it in [`fill`], so the test below sees it cleared.
 const DECIDED: &[(&str, bool)] = &[
     ("attempt_events", false),
+    ("card_answers", false),
+    ("card_sessions", false),
     ("custom_cases", false),
     ("drafts", false),
     ("lesson_reads", false),
@@ -237,6 +246,8 @@ fn a_reset_clears_all_progress_keeps_the_settings_and_a_restore_brings_it_back()
     assert_eq!(reset.cleared["submissions"], 2);
     assert_eq!(reset.cleared["drafts"], 2);
     assert_eq!(reset.cleared["lesson_reads"], 1);
+    assert_eq!(reset.cleared["card_sessions"], 1);
+    assert_eq!(reset.cleared["card_answers"], 1);
     assert!(!reset.cleared.contains_key("settings"));
 
     // Every table is empty but the ones kept, and those keep what they had.
@@ -251,6 +262,7 @@ fn a_reset_clears_all_progress_keeps_the_settings_and_a_restore_brings_it_back()
     assert!(store.not_run_of(None, None).unwrap().is_empty());
     assert!(store.custom_cases("two-sum").unwrap().is_empty());
     assert!(store.lesson_reads().unwrap().is_empty());
+    assert!(store.card_answers().unwrap().is_empty());
     assert!(store.review_history("two-sum").unwrap().dates.is_empty());
     assert_eq!(
         store.settings().unwrap(),

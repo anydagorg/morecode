@@ -47,6 +47,10 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         version: 6,
         sql: include_str!("migrations/0006_lesson_reads.sql"),
     },
+    Migration {
+        version: 7,
+        sql: include_str!("migrations/0008_cards.sql"),
+    },
 ];
 
 /// The schema version this build writes.
@@ -574,6 +578,40 @@ mod tests {
         let store = Store::open(DataDir::new(tmp.path())).unwrap();
         assert_eq!(store.open_report().from_version, LATEST_VERSION);
         assert_eq!(store.lesson_read_at("big-o").unwrap(), Some(at));
+    }
+
+    /// A store from before flashcards is at version 6. It opens with no card answered, keeps what it
+    /// had, and an answer made after that is kept across a reopen.
+    #[test]
+    fn a_database_from_before_cards_opens_and_a_card_can_be_answered() {
+        use crate::store::{DataDir, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..6]).unwrap();
+        assert_eq!(user_version(&conn).unwrap(), 6);
+        conn.execute_batch("INSERT INTO lesson_reads (slug, read_at) VALUES ('caching', 43);")
+            .unwrap();
+        drop(conn);
+
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, 6);
+        assert_eq!(store.open_report().to_version, LATEST_VERSION);
+        assert!(store.open_report().pre_migration_backup.is_some());
+        assert_eq!(store.lesson_read_at("caching").unwrap(), Some(43));
+        assert!(store.card_answers().unwrap().is_empty());
+        let session = store
+            .start_card_session("system-design", "caching", true, &["lru".to_owned()])
+            .unwrap();
+        let answer = store
+            .answer_card(session.id, "lru", true, |_, _| true)
+            .unwrap()
+            .unwrap();
+        drop(store);
+        let store = Store::open(DataDir::new(tmp.path())).unwrap();
+        assert_eq!(store.open_report().from_version, LATEST_VERSION);
+        assert_eq!(store.card_session(session.id).unwrap(), Some(session));
+        assert_eq!(store.card_answers().unwrap()["lru"], [answer]);
     }
 
     /// A 0.4.0 store's reviews, written by 0.4's steps (3, 7, 21, 60 and 150 days), take the new

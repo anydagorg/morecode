@@ -156,8 +156,8 @@ impl From<Reset> for ResetAnswer {
     description = "Takes a copy of your data to \
         `backups/morecode-before-reset-YYYY-MM-DD-HHMMSS.db` (a backup `POST /api/restore` takes, \
         never deleted automatically), then clears every solution, submission, draft, review and \
-        date, star, case of your own, timer and read mark, and the code that was never run, in \
-        one transaction: the app is as on a first start with the same packs. Settings and your \
+        date, star, case of your own, timer, read mark and card answered, and the code that was \
+        never run, in one transaction: the app is as on a first start with the same packs. Settings and your \
         own sets stay. The body must be `{\"confirm\": \"RESET\"}`: without it (`confirmation_required`) \
         or while a run or a submit is queued or running (`runs_active`), nothing is changed.",
     request_body = ResetRequest,

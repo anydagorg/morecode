@@ -16,8 +16,9 @@ use crate::error::{ApiError, ApiQuery, Failures};
 use crate::state::AppState;
 
 /// How far the user is on a topic. A topic is `done` when its lesson is read (every page of it
-/// marked read) and every problem is solved; `in_progress` when it is not done and a page is read
-/// or a problem is started; `not_started` otherwise.
+/// marked read), every problem is solved and every card of its deck is known (its last answer was
+/// right); `in_progress` when it is not done and a page is read, a problem is started or a card
+/// was answered; `not_started` otherwise.
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum TopicState {
@@ -146,6 +147,12 @@ pub(crate) struct PathItem {
     solved: usize,
     /// How many problems there are: the length of `problems`.
     total: usize,
+    /// How many cards the topic's deck has (`GET /api/decks/{subject}/{topic}`); 0 without one.
+    cards: usize,
+    /// How many of them are known: their last answer was right ("6 of 14 known").
+    known: usize,
+    /// How many of them are due: their day has come, or their last answer was wrong.
+    due: usize,
     state: TopicState,
 }
 
@@ -176,6 +183,9 @@ impl From<PathTopic> for PathItem {
                 .collect(),
             solved: of.solved,
             total,
+            cards: of.cards,
+            known: of.known,
+            due: of.due,
             state: of.state.into(),
         }
     }
@@ -192,8 +202,9 @@ pub(crate) struct Path {
     topics: Vec<PathItem>,
     /// The `slug` of the current topic: the topic in progress that was worked on last, else the
     /// first not started in the path's order; null when every topic is done, or there is none.
-    /// A topic is worked on when a part of its lesson is marked read, or one of its `problems` is
-    /// run or submitted or has its draft saved; the first on the path wins a tie.
+    /// A topic is worked on when a part of its lesson is marked read, one of its `problems` is
+    /// run or submitted or has its draft saved, or a card of its deck is answered; the first on
+    /// the path wins a tie.
     #[schema(required = true)]
     current: Option<String>,
     /// How many topics are done.

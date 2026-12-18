@@ -49,7 +49,16 @@ fn the_sample_pack_teaches_system_design_in_a_few_topics() {
             .filter(|page| page.topics.first() == Some(&topic.name))
             .count();
         assert!((2..=4).contains(&parts), "{}: {parts} parts", topic.name);
+        // A deck per topic, named after it.
+        let deck = pack
+            .decks
+            .iter()
+            .find(|deck| deck.topic == topic.name)
+            .unwrap_or_else(|| panic!("{} has no deck", topic.name));
+        assert_eq!(deck.slug, pack::topic_slug(&topic.name));
+        assert!((3..=6).contains(&deck.cards.len()), "{}", topic.name);
     }
+    assert_eq!(pack.decks.len(), topics.len());
 }
 
 #[test]

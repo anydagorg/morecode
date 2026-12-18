@@ -175,6 +175,38 @@
       "mcp": ["list_subjects"]
     },
     {
+      "id": "decks",
+      "what": "List the decks of flashcards, one per topic, with how many cards each has, knows, has due and has never answered; or only the decks with a card due, for Today and Review",
+      "status": "done",
+      "rest": ["GET /api/decks"],
+      "cli": ["decks"],
+      "mcp": ["list_decks"]
+    },
+    {
+      "id": "deck",
+      "what": "Read a topic's deck: every card with its question, its answer, the lesson part it comes from and when it comes back",
+      "status": "done",
+      "rest": ["GET /api/decks/{subject}/{topic}"],
+      "cli": ["deck"],
+      "mcp": ["get_deck"]
+    },
+    {
+      "id": "card-session",
+      "what": "Start a session of a deck's cards (the due ones, or all) and see it: the cards it has left and the next one",
+      "status": "done",
+      "rest": ["POST /api/decks/{subject}/{topic}/sessions", "GET /api/card-sessions/{id}"],
+      "cli": ["study", "study show"],
+      "mcp": ["start_card_session", "get_card_session"]
+    },
+    {
+      "id": "answer-card",
+      "what": "Answer a card right or wrong: a wrong one comes back before the session ends and starts its days again, a right one comes back on day 1, 3, 7 and 30",
+      "status": "done",
+      "rest": ["POST /api/card-sessions/{id}/answers"],
+      "cli": ["study answer"],
+      "mcp": ["answer_card"]
+    },
+    {
       "id": "stars",
       "what": "Star and unstar a problem",
       "status": "done",

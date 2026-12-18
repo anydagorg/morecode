@@ -1,7 +1,7 @@
 //! A pack's content hash, to tell whether it changed since it was last read.
 //!
 //! FNV-1a: it detects edits, it does not defend against anyone. It covers what the loader reads:
-//! `pack.toml`, `problems/`, `wiki/`, `sets/` and `roadmaps/`; hidden entries are not part of a
+//! `pack.toml`, `problems/`, `wiki/`, `sets/`, `roadmaps/` and `cards/`; hidden entries are not part of a
 //! pack. Of `problems/` that is every file, or, for a pack read as an index only ([`Depth`]), the
 //! names there and each one's [`INDEX_FILES`], so that the cases are not read.
 
@@ -10,7 +10,7 @@ use std::fs;
 use std::path::Path;
 
 use morecode_judge::pack::{
-    INDEX_FILES, PACK_FILE, PROBLEMS_DIR, ROADMAPS_DIR, SETS_DIR, WIKI_DIR,
+    CARDS_DIR, INDEX_FILES, PACK_FILE, PROBLEMS_DIR, ROADMAPS_DIR, SETS_DIR, WIKI_DIR,
 };
 
 /// How much of a pack's problems is read when it is loaded.
@@ -120,6 +120,7 @@ pub(super) fn pack_hash(dir: &Path, depth: Depth) -> u64 {
     hash.tree(&dir.join(WIKI_DIR), 0);
     hash.tree(&dir.join(SETS_DIR), 0);
     hash.tree(&dir.join(ROADMAPS_DIR), 0);
+    hash.tree(&dir.join(CARDS_DIR), 0);
     hash.0
 }
 

@@ -6,6 +6,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::cards::{Deck, load_decks};
 use super::case::Case;
 use super::image::{image_references, locate_image};
 use super::manifest::{Manifest, is_slug};
@@ -51,6 +52,8 @@ pub struct Pack<P = Problem> {
     pub sets: Vec<ProblemSet>,
     /// The topic graphs of `roadmaps/`, by id.
     pub roadmaps: Vec<RoadmapFile>,
+    /// The valid decks of `cards/`, by file name: a topic's flashcards.
+    pub decks: Vec<Deck>,
 }
 
 /// A valid problem, read in full.
@@ -111,6 +114,7 @@ impl Pack {
             wiki: self.wiki,
             sets: self.sets,
             roadmaps: self.roadmaps,
+            decks: self.decks,
         }
     }
 }
@@ -179,17 +183,27 @@ pub fn load_index(dir: &Path) -> Result<(Pack<ProblemIndex>, Vec<Diagnostic>), V
 /// A problem as one of the loaders reads it.
 trait Slugged {
     fn slug(&self) -> &str;
+    /// `meta.toml`'s `topics`.
+    fn topics(&self) -> &[String];
 }
 
 impl Slugged for Problem {
     fn slug(&self) -> &str {
         &self.slug
     }
+
+    fn topics(&self) -> &[String] {
+        &self.meta.topics
+    }
 }
 
 impl Slugged for ProblemIndex {
     fn slug(&self) -> &str {
         &self.slug
+    }
+
+    fn topics(&self) -> &[String] {
+        &self.meta.topics
     }
 }
 
@@ -214,6 +228,16 @@ fn read_pack<'a, P: Slugged>(
     let (wiki, wrong_pages) = load_wiki(dir);
     diagnostics.extend(wrong_pages);
     let roadmaps = load_roadmaps(dir, &mut diagnostics);
+    // A deck is of a topic the pack names: in a roadmap, a page or a problem.
+    let mut topics: BTreeSet<String> = roadmaps
+        .iter()
+        .flat_map(|file| file.roadmap.topics.iter().map(|topic| topic.name.clone()))
+        .chain(wiki.iter().flat_map(|page| page.topics.iter().cloned()))
+        .collect();
+    if let Some((_, problems)) = &found {
+        topics.extend(problems.iter().flat_map(|p| p.topics().iter().cloned()));
+    }
+    let decks = load_decks(dir, &topics, &wiki, &mut diagnostics);
     if found.as_ref().is_some_and(|(names, _)| names.is_empty()) && wiki.is_empty() {
         diagnostics.push(Diagnostic {
             path: PathBuf::from(PROBLEMS_DIR),
@@ -242,6 +266,7 @@ fn read_pack<'a, P: Slugged>(
         wiki,
         sets,
         roadmaps,
+        decks,
     };
     Ok((pack, diagnostics))
 }

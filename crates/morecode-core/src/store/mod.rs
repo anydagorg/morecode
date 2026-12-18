@@ -83,6 +83,7 @@ macro_rules! text_enum {
 mod agents;
 pub mod backup;
 mod blind;
+mod cards;
 pub mod clock;
 mod custom_cases;
 mod drafts;
@@ -107,6 +108,7 @@ mod wiki;
 pub use agents::{AGENT_TEXT_LIMIT, AGENT_USE_SETTING, AgentUse};
 pub use blind::BLIND_SETTING;
 pub(crate) use blind::HiddenTopics;
+pub use cards::{CardAnswer, CardSessionRow};
 pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
 pub use drafts::{Draft, Worked};

@@ -78,7 +78,7 @@ adds System design from the sample pack. `Catalog::has_subject` says whether one
 ### Reload and the index
 
 `Catalog::reload` hashes what a load reads of each pack: `pack.toml` and the `problems/`, `wiki/`,
-`sets/` and `roadmaps/` trees (hidden entries apart); of a bundled pack's `problems/`, the names
+`sets/`, `roadmaps/` and `cards/` trees (hidden entries apart); of a bundled pack's `problems/`, the names
 there and each one's four index files. It reads again only the packs that are new or whose hash
 changed, and forgets those that are gone. The index
 tables are rewritten, in one transaction, only when they differ from what the packs now give, so a
@@ -178,7 +178,8 @@ subject's packs' problems, and so its state and the current topic are computed p
 - **A topic** has its `number` (from 1, its place in the file), a `slug` made from its name
   (`Heap / Priority Queue` is `heap-priority-queue`, `Math & Geometry` is `math-and-geometry`; a
   repeat gets `-2`), its `group`, `builds_on` (the topics it comes after, with their number and
-  slug), its lesson, its problems and a state.
+  slug), its lesson, its problems, its [deck](#decks)'s counts (`cards`, `known`, `due`) and a
+  state.
 - **Its lesson** is the wiki pages that belong to it ([the first of their `topics`](content.md#wiki-pages)):
   the overview, then the others by their `order`, the same order the wiki's index has. Each page is
   a part with the day it was marked read ([lesson read marks](core.md#lesson-read-marks)) and its
@@ -193,15 +194,16 @@ subject's packs' problems, and so its state and the current topic are computed p
   is not on the path is on no topic. The [topic filter](#search) is wider: it finds a problem under
   any of its topics. A topic with a lesson only (Big-O) has none. Nothing is locked: a topic is open
   whatever it builds on.
-- **Its state** (`TopicState::of`) is `done` when the topic has a lesson or a problem, every page is
-  read and every problem solved: a topic with no lesson has nothing to read, one with no problem
-  nothing to solve, and one with neither is never done. It is `in_progress` when it is not done and
-  a page is read or a problem attempted or solved; otherwise `not_started`. A property test holds
-  the state to its counts.
+- **Its state** (`TopicState::of`, over `TopicCounts`) is `done` when the topic has a lesson, a
+  problem or a card, every page is read, every problem solved and every card known (its last answer
+  right, S6): a topic with no lesson has nothing to read, one with no problem nothing to solve, one
+  with no deck nothing to answer, and one with none of them is never done. It is `in_progress` when
+  it is not done and a page is read, a problem attempted or solved, or a card answered; otherwise
+  `not_started`. A property test holds the state to its counts.
 - **The current topic** (`current_topic`, B14) is the topic in progress that was **worked on last**,
   else the first not started in the path's order; none when every topic is done. Each topic has its
-  `worked_at`: the latest of a part of its lesson marked read and a Run, a Submit or a draft saved
-  of one of its problems ([core.md](core.md#the-current-topic) says which work counts). Of topics in
+  `worked_at`: the latest of a part of its lesson marked read, a Run, a Submit or a draft saved
+  of one of its problems, and an answer to one of its cards ([core.md](core.md#the-current-topic) says which work counts). Of topics in
   progress worked on at the same moment the first on the path wins, and one in progress whose work
   is all gone (a history cleared) comes after those with a time. Nothing is locked: it is a
   suggestion, so starting Trees while Two Pointers is half done makes Trees current, and reading a
@@ -279,6 +281,21 @@ slug no pack has is left out. Both are diagnostics, never errors; a section left
 | `view` | one set: its sections in order, each problem with its title, difficulty, status, star and `position`; the counts (total, solved, attempted, and total and solved per difficulty) |
 
 `tests/sets.rs` covers the packs' sets.
+
+### Decks
+
+A pack's [decks](content.md#cardstopictoml) load with it, and are gathered after every pack has
+(`src/catalog/decks.rs`): `Catalog::decks()` lists them, `Catalog::deck(subject, slug)` finds one.
+**A deck is a topic's, of one subject**, keyed by the topic as a slug, the same slug its lesson has
+on the path; decks of the same topic in two packs of a subject are one, the first pack's cards
+first. **A card's id is unique across packs**, as the answers are kept by it: the first pack to have
+it keeps it, and the other card is skipped with a diagnostic. A deck a pack got wrong is left out
+whole, with the pack's diagnostic.
+
+Where the user is in a deck is [core's](core.md#flashcards) (`morecode_core::cards`): `decks` lists
+every deck with its counts, in its subject's path order (`Catalog::topic_on_path` gives a topic's
+place and group), the decks of topics off the path after; `deck` gives one with its cards, and a
+card's part with its title (`Catalog::page_title`).
 
 ### Reading a problem
 

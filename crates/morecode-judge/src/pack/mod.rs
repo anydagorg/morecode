@@ -20,6 +20,7 @@
 //!   wiki/visuals/*.json        optional: Visual, the animations and drawings the pages show
 //!   sets/<id>.toml             optional problem sets: title, description, slugs from any pack
 //!   roadmaps/<id>.toml         optional topic graphs: Roadmap
+//!   cards/<topic>.toml         optional: a topic's deck of flashcards, DeckFile
 //! ```
 //!
 //! A problem is one method called once per case, a design problem (a class driven by a sequence
@@ -30,6 +31,7 @@
 //! [`load_problem`] one of its problems. The format is described, with a
 //! full example, in `docs/architecture/content.md`.
 
+mod cards;
 mod case;
 mod design;
 mod image;
@@ -44,6 +46,7 @@ mod value;
 mod visual;
 mod wiki;
 
+pub use cards::{Card, Deck, DeckFile, topic_slug};
 pub use case::{Case, CaseInput, TypedCase};
 pub use design::{
     CALLS, CALLS_TYPE, CONSTRUCTOR, Call, Design, Method, RoundTrip, describe_call, encode_calls,
@@ -92,3 +95,5 @@ pub const CHECK_FILE: &str = "check.py";
 pub const TESTS_DIR: &str = "tests";
 /// The optional directory of topic graphs.
 pub const ROADMAPS_DIR: &str = "roadmaps";
+/// The optional directory of decks of flashcards, one file per topic.
+pub const CARDS_DIR: &str = "cards";

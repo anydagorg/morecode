@@ -103,6 +103,7 @@ at `/api/openapi.json`. What is worth saying beyond it:
                         "difficulty": "easy", "status": "todo", "solved": false,
                         "topics_hidden": false } ],
         "solved": 0, "total": 6,
+        "cards": 0, "known": 0, "due": 0,
         "state": "not_started" | "in_progress" | "done" } ],
     "current": "two-pointers" | null,
     "done": 3, "total": 20 }
@@ -114,11 +115,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
   none. `lesson.parts` are wiki pages (`GET
   /api/wiki/{slug}` reads one, `PUT /api/wiki/{slug}/read` marks it); the overview comes first;
   `lesson.read` is true when there is a page and every page is read; a topic with no page has
-  `minutes: 0`. `state` is `done` when the lesson is read and every problem solved, `in_progress`
-  when either has started and it is not done, else `not_started`. `current` is the `slug` of the
-  topic in progress worked on last (a lesson part read, or a Run, a Submit or a draft saved of one
-  of its problems; [core.md](core.md#the-current-topic)), else the first not started; `null` when
-  all are done. With no path in
+  `minutes: 0`. `cards`, `known` and `due` count the topic's [deck](#flashcards) (0 with none).
+  `state` is `done` when the lesson is read, every problem solved and every card known (S6),
+  `in_progress` when any has started and it is not done, else `not_started`. `current` is the `slug`
+  of the topic in progress worked on last (a lesson part read, a Run, a Submit or a draft saved of
+  one of its problems, or a card answered; [core.md](core.md#the-current-topic)), else the first not
+  started; `null` when all are done. With no path in
   any pack it is `{topics: [], current: null, done: 0, total: 0}`. (Until 0.5.0 it also had
   `roadmap`, the file's id, for the roadmap routes, which are gone.) Everything is
   sent whatever the setting `blind` says, as `GET /api/problems` does: a problem's
@@ -254,6 +256,29 @@ at `/api/openapi.json`. What is worth saying beyond it:
   first, without code in the list).
 - `PUT /api/drafts/{slug}`: `keep_current: true` first keeps the draft it replaces, if that was never
   run.
+- <a id="flashcards"></a>The [flashcards](core.md#flashcards) of a topic's deck
+  ([`cards/<topic>.toml`](content.md#cardstopictoml)), addressed by subject and topic slug:
+  - `GET /api/decks` lists every deck, of `subject` or of all (Algorithms first, each in its path's
+    order), each `{subject, topic, name, group, cards, known, due, new, mastered, answered_at}`.
+    `due=true` keeps those with a card due: which decks have due cards, and how many, for Today and
+    Review (S11). An unknown `subject` is 404 `unknown_subject`.
+  - `GET /api/decks/{subject}/{topic}` is one, `{deck, cards}`: each card `{id, pack, question,
+    answer, part, state, known, day, days, step, if_right, answered_at, answers}`, with `part` its
+    lesson page `{slug, title}` (`title` null when no pack has the page) or null, `state` `new`,
+    `due`, `coming` or `mastered`, `day` and `days` as a review's (a card answered wrong is due on
+    the day of that answer), and `if_right` what a right answer today gives, `{"kind": "days",
+    "days": 3}` or `{"kind": "mastered"}`. 404 `unknown_deck` when no pack has it.
+  - `POST /api/decks/{subject}/{topic}/sessions` (201) starts a session of its due cards, or with
+    `{"every_card": true}` of all of them; the body may be left out. With nothing due and not every
+    card asked for it is 422 `nothing_due`. A session is `{id, deck, every_card, started_at, cards,
+    left, next, right, wrong, over}`: `cards` in its order as they stand now, `left` the ids still
+    to answer, `next` the first of them or null, `right` how many cards were last answered right in
+    it, `wrong` how many wrong answers it had, and `over` when nothing is left.
+  - `GET /api/card-sessions/{id}` reads one, 404 `unknown_session` when there is none.
+  - `POST /api/card-sessions/{id}/answers` `{card, right}` answers a card: it answers `{card,
+    session}`, the card as it stands now. A wrong card stays in `left`, after the others; a right
+    one leaves it. A card that is not left is 422 `card_not_left`, and an over session 422
+    `session_over`.
 - `POST /api/lint` and `POST /api/format` take `{code}` and run the bundled ruff
   ([judge.md](judge.md#lint-and-format)). Lint answers the diagnostics with UTF-16 spans, which is
   what the editor counts; format answers the formatted code, or 422 `syntax_error`.

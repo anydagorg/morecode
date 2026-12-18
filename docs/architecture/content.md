@@ -59,17 +59,18 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
 
 `testdata/dev-packs/system-design/` stands in for the System design subject (S2, S16) until the real
 pack is written: a pack with `subject = "system-design"`, no `problems/`, and four topics in two
-groups, each a lesson of two to four parts:
+groups, each a lesson of two to four parts and a [deck](#cardstopictoml) of three to five cards:
 
-| Group | Topic | Parts |
-|---|---|---|
-| Foundations | Requirements | `requirements` (overview), `estimates` |
-| Building blocks | Load balancing | `load-balancing` (overview), `balancing-strategies` |
-| Building blocks | Caching | `caching` (overview), `cache-invalidation`, `cache-eviction` |
-| Building blocks | Partitioning data | `partitioning` (overview), `replication`, `consistent-hashing`, `rebalancing` |
+| Group | Topic | Parts | Deck |
+|---|---|---|---|
+| Foundations | Requirements | `requirements` (overview), `estimates` | `cards/requirements.toml`, 4 cards |
+| Building blocks | Load balancing | `load-balancing` (overview), `balancing-strategies` | `cards/load-balancing.toml`, 3 cards |
+| Building blocks | Caching | `caching` (overview), `cache-invalidation`, `cache-eviction` | `cards/caching.toml`, 5 cards |
+| Building blocks | Partitioning data | `partitioning` (overview), `replication`, `consistent-hashing`, `rebalancing` | `cards/partitioning-data.toml`, 5 cards |
 
-`roadmaps/foundations.toml` is its learning path. Its cards and quizzes come with their own issues
-(#457, #458), in `cards/` and `quizzes/`; it has neither yet.
+`roadmaps/foundations.toml` is its learning path. Every card names the part it comes from but one
+(`cache-room`), so both kinds are tested. Its quizzes come with their own issue (#458), in
+`quizzes/`; it has none yet.
 
 - **Only a debug build loads it.** The catalog loads the packs under `testdata/dev-packs/` after the
   bundled ones, from the checkout a debug build knows (`Locations::dev_packs`,
@@ -79,7 +80,7 @@ groups, each a lesson of two to four parts:
   checks that the release binary lists Algorithms alone (`morecode subjects`).
 - **No package ships it.** The AppImage, the .deb and the Docker image ship `packs/` only.
   `morecode-judge`'s `dev_packs` test keeps every development pack valid and the sample pack's shape
-  as above, and fails if a pack of `packs/` takes a development pack's name or if
+  as above (a deck per topic among them), and fails if a pack of `packs/` takes a development pack's name or if
   `desktop/electron-builder.yml`, the `Dockerfile` or `.dockerignore` names `testdata/`. So a release
   without the real pack shows no System design anywhere.
 - **The real pack replaces it**, in `packs/`, as the last step of 0.7.0.
@@ -359,8 +360,8 @@ and a test keeps it valid.
   wiki/visuals/<name>.json     optional: the animations and drawings they show (see Visuals)
   sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
   roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
-  cards/, quizzes/             kept for a System design pack's flashcards and quizzes (#457, #458);
-                               nothing reads them yet
+  cards/<topic>.toml           optional: a topic's deck of flashcards (see cards/<topic>.toml)
+  quizzes/                     kept for a System design pack's quizzes (#458); nothing reads it yet
 ```
 
 A pack may teach from its wiki alone, as a System design pack does: without `problems/` (or with it
@@ -1065,6 +1066,50 @@ one unnamed group), and the topics of a group follow each other in the file. A g
 `packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 20 topics (18 with problems, and
 Big-O and Python for interviews, which are lessons only) in seven groups, and 21 edges.
 
+### `cards/<topic>.toml`
+
+A deck of flashcards, the practice of a System design topic (S7): a question, then its answer, which
+the user grades **I got it wrong** or **I got it right**. A pack has at most one deck per topic, and
+the file is named after the topic as a slug, as the [learning path](catalog.md#the-learning-path)
+gives it (`Caching` is `caching.toml`, `Partitioning data` is `partitioning-data.toml`). The format
+allows a deck of an Algorithms topic too; none is written.
+
+```toml
+[[cards]]                      # one per card, in the order a session shows them
+id = "time-to-live"            # a slug, unique among every card of the pack
+part = "cache-invalidation"    # optional: the lesson part it comes from
+question = "What are the two ways to keep a cached copy fresh?"     # Markdown
+answer = "Give each entry a time to live, or delete the entry whenever the original is written."
+```
+
+| Key | Required | What |
+|---|---|---|
+| `id` | yes | a slug, unique in the pack: the user's answers are kept by it, so renaming a card forgets them |
+| `question` | yes | Markdown, not empty |
+| `answer` | yes | Markdown, not empty |
+| `part` | no | the slug of a wiki page of the pack about the deck's topic (one of its `topics`) |
+
+What is checked, each a finding of the deck's file that leaves the whole deck out:
+
+- the file is `<topic>.toml` with a slug for a name, and that slug is a **topic the pack names**:
+  in one of its [roadmaps](#roadmaps), in a [wiki page](#wiki-pages)'s `topics` or in a problem's
+  `topics` (`` `cachng` is not a topic of the pack: a deck is `cards/<topic>.toml`, the topic as a
+  slug, one of `caching`, `load-balancing`, … ``);
+- it parses, with no unknown key, and has at least one card;
+- every `id` is a slug and **unique**: not twice in the deck (`card 2: the id `a` is in the deck
+  twice`) nor in another deck of the pack (`card 1: the id `lru` is a card of `cards/caching.toml`
+  already: an id is unique in the pack`);
+- the question and the answer are not empty, and a `part` is a page of the pack about the topic.
+
+So a pack with a bad deck fails `pack::load` and `morecode pack check` with these messages; the
+[catalog](catalog.md#decks), which loads what is valid, leaves that deck out and says why. Across
+packs, an id is unique like a problem's slug: the first pack to have it keeps it. Decks of one topic
+in two packs of the same subject are one deck, the first pack's cards first.
+
+When a card comes back is the store's and the core's ([core](core.md#flashcards)): a wrong answer
+brings it back before the session ends and starts its days again, and right answers bring it back on
+day 1, 3, 7 and 30, as problems do (M4).
+
 ### Validation
 
 `pack::validate(dir) -> Vec<Diagnostic>` checks every file and returns every finding, sorted by
@@ -1085,10 +1130,11 @@ wiki/two-pointers.md: visual `visuals/total.json`: step 3: lines has 12; the cod
 ```
 
 `pack::load(dir)` returns the whole `Pack` (the manifest, the problems in the pack's order, with
-hints split and cases read in canonical form, the wiki pages, the sets and the roadmaps) or the same
-list of diagnostics.
+hints split and cases read in canonical form, the wiki pages, the sets, the roadmaps and the decks)
+or the same list of diagnostics.
 
-`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
+`pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set, roadmap and
+deck, and
 the diagnostics of what it left out (a page whose visual is wrong stays, and says so where the visual
 would be); it fails only when `pack.toml` is wrong, or `problems/` is there and cannot be read, or the pack has
 neither a problem nor a wiki page, which leaves no pack.
@@ -1112,6 +1158,7 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 | `Case`, `TypedCase` | a case file; `Case::decode(meta)` checks it against the signature and returns every finding; `Case::canonical(meta)` re-encodes it; `Meta::decode_case` and `Meta::canonical_case` do the same for `args` and an optional `expected` (a custom case) |
 | `Design`, `Method`, `RoundTrip`, `Call`, `CaseInput` | design problems and round trips; `Design::decode_calls`, `decode_results`, `encode_calls`, `encode_results`; `Meta::case_inputs` names what a case's `args` hold; `CONSTRUCTOR`, `CALLS`, `CALLS_TYPE` |
 | `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers`, `reading_order` |
+| `Deck`, `DeckFile`, `Card`, `topic_slug`, `CARDS_DIR` | a [deck](#cardstopictoml), as `Pack::decks` holds it (its topic's slug and name, its cards); `DeckFile::parse`; a topic's name as the slug a deck's file and a lesson's address are named by |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
 | `ProblemSet`, `SetSection` | a [set file](#setsidtoml), as `Pack::sets` holds it |
