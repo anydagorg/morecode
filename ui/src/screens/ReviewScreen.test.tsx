@@ -349,7 +349,9 @@ test("Start review opens the first due problem with the others to go along, and 
   await click(screen.getByRole("button", { name: new RegExp(`^Next: ${LONGEST}`) }));
   await screen.findByRole("heading", { level: 1, name: LONGEST });
   expect(document.querySelector(".mc-ws-set-count")?.textContent).toBe("2 of 3");
-  await click(within(document.querySelector(".mc-ws-set") as HTMLElement).getByRole("link"));
+  // The row is the order; the way back to Review is the bar's one back.
+  expect(document.querySelector(".mc-app-bar-up")?.textContent).toBe("Review");
+  await click(document.querySelector(".mc-app-bar-up") as Element);
   await ready();
   await click(main().getByRole("link", { name: `Review ${MERGE}` }));
   await screen.findByRole("heading", { level: 1, name: MERGE });

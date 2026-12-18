@@ -812,8 +812,8 @@ fn config(session: &Session, command: Config) -> Result<(), Failure> {
         Config::Set { key, value } => {
             // The server says what is allowed; a theme is a name even when it reads as JSON.
             let value = match (key.as_str(), value.as_str()) {
-                ("blind" | "remember_place", "on") => Value::Bool(true),
-                ("blind" | "remember_place", "off") => Value::Bool(false),
+                ("blind" | "remember_place" | "timer_on_typing", "on") => Value::Bool(true),
+                ("blind" | "remember_place" | "timer_on_typing", "off") => Value::Bool(false),
                 ("theme", _) => Value::String(value),
                 _ => serde_json::from_str(&value).unwrap_or(Value::String(value)),
             };

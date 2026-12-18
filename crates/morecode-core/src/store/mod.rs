@@ -12,7 +12,7 @@
 //! | `not_run` | [`Store::not_run`], [`Store::not_run_of`], [`Store::save_draft_keeping`] |
 //! | `review_dates`, `attempt_events` | [`Store::review_history`], [`Store::review_histories`], [`Store::set_review_date`], [`Store::start_review`], [`Store::note_opened`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
-//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::remember_place`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
+//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::remember_place`], [`Store::timer_on_typing`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
 //! | `wiki_pages` (index) | [`Store::replace_wiki_index`], [`Store::search_wiki`] |
 //! | the index joined with `progress` and `submissions` | [`Catalog::search`](crate::catalog::Catalog::search) |
@@ -101,6 +101,7 @@ mod search;
 mod settings;
 mod stats;
 mod submissions;
+mod timer;
 mod wiki;
 
 pub use agents::{AGENT_TEXT_LIMIT, AGENT_USE_SETTING, AgentUse};
@@ -126,6 +127,7 @@ pub use stats::{StatsInput, StatsProblem, StatsSubmission};
 pub use submissions::{
     CaseResult, MAX_SOLVE_TIME_SECONDS, Mode, NewSubmission, SolveTime, Submission,
 };
+pub use timer::TIMER_ON_TYPING_SETTING;
 pub use wiki::WikiSummary;
 
 pub(crate) use search::fold;

@@ -437,6 +437,10 @@ struct SettingsUpdate {
     /// lesson and the open problem. Off, it keeps none and opens on the list.
     #[serde(skip_serializing_if = "Option::is_none")]
     remember_place: Option<bool>,
+    /// Start the solve timer on the first change to the code of a problem, when it is not already
+    /// running or paused. Off, it starts only from its button.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    timer_on_typing: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -1068,8 +1072,9 @@ impl Server {
 
     #[tool(
         description = "Read the settings: the theme, the text sizes, `blind`, whether a problem's \
-                       topics are hidden until it is solved, and `remember_place`, whether the app \
-                       opens where the user left off.",
+                       topics are hidden until it is solved, `remember_place`, whether the app \
+                       opens where the user left off, and `timer_on_typing`, whether the solve timer \
+                       starts on the first change to the code.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {

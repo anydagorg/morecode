@@ -596,6 +596,25 @@ fn the_app_opens_where_you_left_off_unless_told_not_to() {
 }
 
 #[test]
+fn the_timer_starts_when_you_type_unless_told_not_to() {
+    let (_tmp, _clock, store) = fresh();
+    assert!(store.timer_on_typing().unwrap(), "on by default");
+    for (value, on) in [
+        ("false", false),
+        ("true", true),
+        ("false", false),
+        // Not a switch: back to the default, not an error.
+        ("\"off\"", true),
+        ("0", true),
+    ] {
+        store
+            .set_setting(morecode_core::store::TIMER_ON_TYPING_SETTING, value)
+            .unwrap();
+        assert_eq!(store.timer_on_typing().unwrap(), on, "{value}");
+    }
+}
+
+#[test]
 fn a_setting_that_is_not_json_is_refused() {
     let (_tmp, _clock, store) = fresh();
     store.set_setting("theme", "\"paper\"").unwrap();

@@ -1,10 +1,11 @@
-//! The theme, the text sizes, whether topics are hidden and whether the app opens where you left off.
+//! The theme, the text sizes, whether topics are hidden, whether the app opens where you left off
+//! and whether the timer starts when you type.
 
 use std::ops::RangeInclusive;
 
 use axum::Json;
 use axum::extract::State;
-use morecode_core::store::{BLIND_SETTING, REMEMBER_PLACE_SETTING, Store};
+use morecode_core::store::{BLIND_SETTING, REMEMBER_PLACE_SETTING, Store, TIMER_ON_TYPING_SETTING};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
@@ -39,6 +40,9 @@ pub(crate) struct Settings {
     /// lesson, the open problem. The places are kept by the app, in the browser; with this off it
     /// keeps none.
     remember_place: bool,
+    /// The solve timer starts on the first change to the code of a problem whose timer is not
+    /// running or paused. The timer is the app's; with this off it starts only from its button.
+    timer_on_typing: bool,
 }
 
 /// Only the settings given are changed.
@@ -52,6 +56,7 @@ pub(crate) struct SettingsUpdate {
     app_text_percent: Option<u64>,
     blind: Option<bool>,
     remember_place: Option<bool>,
+    timer_on_typing: Option<bool>,
 }
 
 fn theme(store: &Store) -> Result<String, morecode_core::store::StoreError> {
@@ -109,6 +114,7 @@ fn current(app: &App) -> Result<Settings, ApiError> {
             .store(|store| size(store, APP_TEXT_KEY, is_app_text, DEFAULT_APP_TEXT))?,
         blind: app.store(Store::blind)?,
         remember_place: app.store(Store::remember_place)?,
+        timer_on_typing: app.store(Store::timer_on_typing)?,
     })
 }
 
@@ -135,7 +141,7 @@ fn is_theme_name(name: &str) -> bool {
 
 #[utoipa::path(
     patch, path = "/api/settings", operation_id = "updateSettings", tag = "settings",
-    summary = "Change the theme, the text sizes, whether topics are hidden or whether places are kept",
+    summary = "Change the theme, the text sizes, whether topics are hidden, whether places are kept or whether the timer starts when you type",
     request_body = SettingsUpdate,
     responses((status = 200, description = "The settings now", body = Settings), Failures),
 )]
@@ -177,6 +183,10 @@ pub(crate) async fn patch(
                 (
                     REMEMBER_PLACE_SETTING,
                     update.remember_place.map(serde_json::Value::from),
+                ),
+                (
+                    TIMER_ON_TYPING_SETTING,
+                    update.timer_on_typing.map(serde_json::Value::from),
                 ),
             ]
             .into_iter()

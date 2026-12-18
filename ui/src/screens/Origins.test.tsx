@@ -35,10 +35,13 @@ async function arrived(name: string, hasRow = true) {
 }
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
+/** The row under the bar: only the arrows and "n of m" of an order. */
 const row = () => document.querySelector<HTMLElement>(".mc-ws-set");
-const rowText = () => row()?.textContent ?? "";
 const count = () => row()?.querySelector(".mc-ws-set-count")?.textContent;
-const back = () => within(row() as HTMLElement).getByRole("link");
+/** The one back, in the bar. */
+const bar = () => document.querySelector<HTMLAnchorElement>(".mc-app-bar-up");
+const backText = () => bar()?.textContent;
+/** What the Accepted result's second button says; read from the same back. */
 const arrow = (which: "Next" | "Previous") =>
   screen.getByRole("button", { name: new RegExp(`^${which}: `) });
 const altKey = async (key: "n" | "p") => {
@@ -53,41 +56,60 @@ const altKey = async (key: "n" | "p") => {
   );
 };
 
-test("a problem opened from a lesson leads back to its part, with no arrows", async () => {
+test("a problem opened from a lesson part has one back, named after it, and no row", async () => {
   const { at } = start("/learn/arrays-and-hashing");
   await screen.findByRole("heading", { level: 1, name: "Arrays & Hashing" });
   const problems = screen.getByRole("region", { name: "Practice this topic" });
   await click(within(problems).getByRole("link", { name: new RegExp(TWO) }));
-  await arrived(TWO);
+  await arrived(TWO, false);
   expect(at()).toBe("/problems/two-sum?from=wiki&page=hash-map-lookup");
-  expect(rowText()).toContain("Hash map lookup");
-  expect(rowText()).toContain("· lesson");
-  expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
-  // No order of its own: the keys do nothing.
+  await waitFor(() => expect(backText()).toBe("Hash map lookup· lesson"));
+  expect(document.querySelectorAll(".mc-app-bar-up")).toHaveLength(1);
+  // The lesson's own address, not the wiki's.
+  expect(bar()?.getAttribute("href")).toBe("/learn/arrays-and-hashing");
+  // No order of its own: no row, and the keys do nothing.
+  expect(row()).toBeNull();
   await altKey("n");
   expect(at()).toBe("/problems/two-sum?from=wiki&page=hash-map-lookup");
 
-  await click(back());
+  await click(bar() as Element);
   await screen.findByRole("heading", { level: 1, name: "Arrays & Hashing" });
   await waitFor(() => expect(at()).toBe("/learn/arrays-and-hashing"));
+});
+
+test("a problem opened from a part after the first leads back to that part", async () => {
+  const { at } = start("/problems/two-sum?from=wiki&page=fixed-window");
+  await arrived(TWO, false);
+  await waitFor(() => expect(backText()).toBe("Fixed window· lesson"));
+  expect(bar()?.getAttribute("href")).toBe("/learn/sliding-window/fixed-window");
+  await click(bar() as Element);
+  await waitFor(() => expect(at()).toBe("/learn/sliding-window/fixed-window"));
+});
+
+test("a wiki page that no lesson shows still leads back, under its address", async () => {
+  start("/problems/two-sum?from=wiki&page=interview-day");
+  await arrived(TWO, false);
+  await waitFor(() => expect(backText()).toContain("· lesson"));
+  expect(bar()?.getAttribute("href")).toBe("/wiki/interview-day");
 });
 
 test("a wiki page that cannot be read still leads back, under its address", async () => {
   const mock = createMockApi();
   mock.on("GET /api/wiki/{slug}", () => refuse(500, "internal", "no"));
+  mock.on("GET /api/path", () => refuse(500, "internal", "no"));
   start("/problems/two-sum?from=wiki&page=two-pointers", mock);
-  await arrived(TWO);
-  expect(rowText()).toContain("two-pointers");
-  expect(back().getAttribute("href")).toBe("/wiki/two-pointers");
+  await arrived(TWO, false);
+  await waitFor(() => expect(backText()).toContain("two-pointers"));
+  expect(bar()?.getAttribute("href")).toBe("/wiki/two-pointers");
 });
 
-test("a problem opened from Progress, a screen of an older version, leads back to Today", async () => {
+test("a problem opened from Progress, a screen of an older version, is one from elsewhere", async () => {
   const { at } = start("/problems/two-sum?from=progress");
-  await arrived(TWO);
-  expect(rowText()).toContain("Today");
-  expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
-  await click(back());
-  expect(at()).toBe("/today");
+  await arrived(TWO, false);
+  expect(backText()).toBe("Problems");
+  expect(row()).toBeNull();
+  await click(bar() as Element);
+  await waitFor(() => expect(at()).toBe("/problems"));
 });
 
 test("a problem opened as a review goes along the due problems and leads back to Review", async () => {
@@ -105,15 +127,16 @@ test("a problem opened as a review goes along the due problems and leads back to
   const { at } = start("/problems/longest-substring?from=review", mock);
   await arrived(LONGEST);
   await waitFor(() => expect(count()).toBe("2 of 3"));
-  expect(rowText()).toContain("Review");
-  expect(rowText()).not.toContain("· review");
+  // The row says the order and nothing else: the back is in the bar.
+  expect(row()?.textContent).toBe("2 of 3");
+  expect(backText()).toBe("Review");
   await click(arrow("Next"));
   await arrived(MERGE);
   expect(at()).toBe("/problems/merge-k-sorted-lists?from=review");
   expect(count()).toBe("3 of 3");
   await click(arrow("Previous"));
   await arrived(LONGEST);
-  await click(back());
+  await click(bar() as Element);
   expect(at()).toBe("/review");
 });
 
@@ -122,20 +145,29 @@ test("a review whose queue cannot be read, or that is not in it, has the way bac
   mock.data.reviews.clear();
   mock.on("GET /api/reviews", () => refuse(500, "internal_error", "no"));
   const { at } = start("/problems/two-sum?from=review", mock);
-  await arrived(TWO);
-  expect(rowText()).toContain("Review");
-  expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
-  await click(back());
+  await arrived(TWO, false);
+  await waitFor(() => expect(backText()).toBe("Review"));
+  expect(row()).toBeNull();
+  await click(bar() as Element);
   expect(at()).toBe("/review");
 });
 
-test("a set wins over an origin, and an origin that is not one gives no row", async () => {
-  start("/problems/two-sum?set=blind-75&from=progress");
+test("a set wins over an origin; its back says Problems and goes to its list", async () => {
+  const { at } = start("/problems/two-sum?set=blind-75&from=review");
   await arrived(TWO);
-  expect(rowText()).toContain("Blind 75");
-  expect(rowText()).not.toContain("Today");
-  expect(row()?.querySelector(".mc-ws-set-origin")).toBeNull();
+  expect(backText()).toBe("Problems");
   expect(count()).toBe("1 of 3");
+  await click(bar() as Element);
+  await waitFor(() => expect(at()).toBe("/problems?set=blind-75"));
+});
+
+test("with no origin the back says Problems, and the result's second button says so too", async () => {
+  const { at } = start("/problems/two-sum");
+  await arrived(TWO, false);
+  expect(backText()).toBe("Problems");
+  expect(row()).toBeNull();
+  await click(bar() as Element);
+  await waitFor(() => expect(at()).toBe("/problems"));
 });
 
 // An older version's Roadmap topic (#390 removed the view) is no origin either.
@@ -149,5 +181,6 @@ for (const bad of [
     start(`/problems/two-sum?${bad}`);
     await arrived(TWO, false);
     expect(row()).toBeNull();
+    expect(backText()).toBe("Problems");
   });
 }

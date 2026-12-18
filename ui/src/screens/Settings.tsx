@@ -15,7 +15,7 @@ import "./Settings.css";
 export { formatMb } from "./settings/MachineSection";
 
 /** `?section=` of `#/settings`: which part of Advanced a link leads to. */
-const PARTS: readonly AdvancedPart[] = ["agents", "machine", "practice", "text"];
+const PARTS: readonly AdvancedPart[] = ["agents", "machine", "practice", "text", "timer"];
 /** A link's address: the settings, with Advanced open at `part`. */
 export const settingsAt = (part: AdvancedPart) => `/settings?section=${part}`;
 
