@@ -25,7 +25,7 @@ export function WikiTimerBar() {
       <button
         type="button"
         className="mc-button"
-        // The address it was left at, its set included, as the Practice tab has it.
+        // The address it was left at, its set included, as Continue on Today has it.
         onClick={() => {
           const last = lastOpened(api);
           void navigate(last?.slug === slug ? last : problemPath(slug));

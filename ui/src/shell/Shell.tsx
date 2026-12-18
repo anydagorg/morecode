@@ -3,6 +3,7 @@ import { Outlet, useLocation } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { PROBLEM_PATH } from "../screens/practice/address";
+import { visitedProblems } from "../screens/problems/lastOpened";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { setTimerOnTyping } from "../timerOnTyping";
@@ -43,8 +44,8 @@ function useSavedTheme() {
 /**
  * Keeps the list's place while the setting asks for it. At `#/` the start (`StartPlace`) first
  * restores the kept places; at `#/today`, which a reload of the browser leaves the address at, and
- * at the old addresses that lead to it (`#/home`, `#/progress`), they are restored here, behind the
- * screen, and the sidebar asked again when they are back. Anywhere else there is none to restore.
+ * at the old address that leads to it (`#/progress`), they are restored here, behind the screen,
+ * and the sidebar asked again when they are back. Anywhere else there is none to restore.
  */
 function useKeptPlaces() {
   const api = useApi();
@@ -68,6 +69,13 @@ function useKeptPlaces() {
   }, [api]);
 }
 
+/** Every move to a problem makes it the one last opened (`lastOpened`), whatever led there. */
+function useOpenedProblems() {
+  const api = useApi();
+  const { pathname, search } = useLocation();
+  useEffect(() => visitedProblems(api, pathname, search), [api, pathname, search]);
+}
+
 /** The sidebar, read again each time the whole data changed (Reset, Import). */
 function SidebarAgain() {
   return <Sidebar key={useDataVersion()} />;
@@ -76,6 +84,7 @@ function SidebarAgain() {
 export function Shell() {
   useSavedTheme();
   useKeptPlaces();
+  useOpenedProblems();
   useHistoryNavigation();
   const { pathname } = useLocation();
   // A problem has its own bar; every other screen the sidebar.
