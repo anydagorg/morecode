@@ -2,7 +2,6 @@ import { Check } from "lucide-react";
 import { useState } from "react";
 import { unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
-import { pathChanged } from "../../shell/learningPath";
 import { formatReadOn } from "../wiki/ReadMark";
 import type { Topic } from "./path";
 
@@ -51,7 +50,6 @@ export function LessonRead({
       const why = failed.reason instanceof Error ? failed.reason.message : String(failed.reason);
       setError(`Could not ${read ? "unmark" : "mark"} the lesson: ${why}`);
     }
-    pathChanged();
     await onChange();
     setBusy(false);
   }

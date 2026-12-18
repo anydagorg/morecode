@@ -1,8 +1,9 @@
 /*
- * The sidebar (M2, M3; docs/design/mvp.md, "The sidebar"; docs/architecture/ui.md, "The sidebar"):
+ * The sidebar (M2, B12; docs/design/mvp.md, "The sidebar"; docs/architecture/ui.md, "The sidebar"):
  * on every screen but a problem, which has its own bar (`WorkspaceBar`). The brand, Search,
- * the four places, the learning path, and at the foot the update button and Settings (the page, not
- * the quick panel, which is the problem bar's). Under 900 px of window it is a rail of icons, each
+ * the four places, and at the foot the update button and Settings (the page, not the quick panel,
+ * which is the problem bar's). It names places only, so one item is lit at a time and it fits any
+ * window height. Under 900 px of window it is a rail of icons, each
  * with its name as its tooltip and its accessible name. Each place always opens its own screen (B1):
  * Problems opens the list as it was left, and does nothing on the list itself.
  */
@@ -11,12 +12,11 @@ import type { MouseEvent, ReactNode } from "react";
 import { Link, NavLink, type To, useLocation } from "react-router";
 import { LEARN, PROBLEMS, REVIEW, SETTINGS, TODAY } from "../addresses";
 import { useApi } from "../api/context";
-import { StatusDot } from "../components/StatusDot";
 import { useListAddress } from "../screens/practice/place";
 import { useJumpBox } from "./JumpBox";
-import { atLesson, useDueCount, useLearningPath } from "./learningPath";
 import { Mark } from "./Mark";
 import { UpdateButton } from "./UpdateButton";
+import { useDueCount } from "./useDueCount";
 import "./Sidebar.css";
 
 /** The brand: the mark alone, as the app icon draws it without its tile, then the name; a link to Today. */
@@ -70,7 +70,7 @@ function Item({
   );
 }
 
-/** Learn is lit on the learning path, on every lesson, and on a wiki page that is in none. */
+/** Learn is lit on its screen, on every lesson and part of one, and on a wiki page that is in none. */
 const onLearn = (pathname: string) =>
   pathname === LEARN ||
   pathname.startsWith(`${LEARN}/`) ||
@@ -84,7 +84,6 @@ export function Sidebar() {
   const list = useListAddress(api);
   const onList = pathname === PROBLEMS;
   const due = useDueCount(api, pathname);
-  const path = useLearningPath(api, pathname);
   return (
     <nav className="mc-sidebar" aria-label="Main">
       <Brand />
@@ -131,33 +130,6 @@ export function Sidebar() {
           active={onLearn(pathname)}
         />
       </div>
-      {path && path.topics.length > 0 && (
-        <section className="mc-side-path" aria-labelledby="mc-side-path-label">
-          <h2 id="mc-side-path-label" className="mc-side-label">
-            Learning path
-          </h2>
-          <ol>
-            {path.topics.map((topic) => (
-              <li key={topic.name}>
-                <Link
-                  to={topic.to}
-                  className="mc-side-topic"
-                  data-current={topic.current || undefined}
-                  aria-current={atLesson(pathname, topic.to) || undefined}
-                >
-                  <StatusDot status={topic.status} />
-                  <span className="mc-side-topic-name">
-                    {topic.number}. {topic.name}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ol>
-          <Link to={LEARN} className="mc-side-all">
-            See all {path.total} topics
-          </Link>
-        </section>
-      )}
       <div className="mc-side-foot">
         <UpdateButton />
         <Item to={SETTINGS} icon={<SlidersHorizontal aria-hidden="true" />} name="Settings" />
