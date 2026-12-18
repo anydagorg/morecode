@@ -4,6 +4,10 @@ Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.
 
 ## 0.5.0
 
+### Breaking changes
+
+- **cli-mcp:** remove the roadmap routes, `morecode roadmap` and the MCP tools `list_roadmaps` and `get_roadmap`, as the learning path replaces them (#420)
+
 ### Features
 
 - **catalog:** subjects in packs, and one Learn tab in place of Wiki and Roadmap (#360)
