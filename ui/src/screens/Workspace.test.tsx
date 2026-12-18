@@ -23,14 +23,14 @@ async function open(mock = createMockApi(), path = "/problems/longest-substring"
 
 /** The tabs are drawn before the effect that makes the editor has run. */
 async function opened() {
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => view());
 }
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const button = (name: string) => screen.getByRole("button", { name });
 const tab = (name: string) => screen.getByRole("tab", { name });
-const panel = () => screen.getByRole("tabpanel");
+const panel = () => within(screen.getByRole("region", { name: "Problem" })).getByRole("tabpanel");
 const status = () => screen.getByRole("status").textContent;
 const view = () => {
   const editor = document.querySelector<HTMLElement>(".cm-editor");
@@ -52,7 +52,7 @@ const saved = (mock: ReturnType<typeof createMockApi>) =>
 test("shows the question, the hints one fold each, the solution and the submissions", async () => {
   await open();
   expect(screen.getByRole("heading", { level: 1, name: LONGEST })).toBeTruthy();
-  expect(within(panel()).getByText("Medium")).toBeTruthy();
+  expect(within(screen.getByRole("banner")).getByText("Medium")).toBeTruthy();
   expect(within(panel()).getByRole("heading", { name: "Constraints" })).toBeTruthy();
   const video = within(panel()).getByRole("link", { name: `Video: ${LONGEST}` });
   expect(video.getAttribute("href")).toBe("https://example.org/videos/walkthrough");
@@ -61,12 +61,14 @@ test("shows the question, the hints one fold each, the solution and the submissi
 
   await click(tab("Hints"));
   const folds = panel().querySelectorAll("details");
-  expect(folds).toHaveLength(2);
-  expect([...folds].map((fold) => fold.open)).toEqual([false, false]);
+  // Two hints, then the solution.
+  expect(folds).toHaveLength(3);
+  expect([...folds].map((fold) => fold.open)).toEqual([false, false, false]);
   await click(within(panel()).getByText("Hint 2"));
-  expect([...folds].map((fold) => fold.open)).toEqual([false, true]);
+  expect([...folds].map((fold) => fold.open)).toEqual([false, true, false]);
 
-  await click(tab("Solution"));
+  // The solution is the last fold of the hints, and opening it is what the reader chooses.
+  await click(within(panel()).getByText("Solution"));
   expect(within(panel()).getByRole("heading", { name: "Sliding window" })).toBeTruthy();
 
   await click(tab("Submissions"));
@@ -78,7 +80,8 @@ test("shows the question, the hints one fold each, the solution and the submissi
   await act(async () => fireEvent.keyDown(tab("Question"), { key: "ArrowRight" }));
   expect(panel().querySelectorAll("details")[1]?.open).toBe(true);
 
-  expect(document.body.textContent).not.toMatch(/python/i);
+  // The problem itself never names the language; the status line under the editor does.
+  expect(screen.getByRole("region", { name: "Problem" }).textContent).not.toMatch(/python/i);
 });
 
 test("says that the video needs a connection when there is none", async () => {
@@ -136,7 +139,7 @@ test("shows the pack's images in the statement, the hints and the solution", asy
   await click(tab("Hints"));
   await click(screen.getByText("Hint 1"));
   expect(source("in a hint")).toBe(png);
-  await click(tab("Solution"));
+  await click(within(panel()).getByText("Solution"));
   expect(source("drawing")).toBe(svg);
 });
 
@@ -146,7 +149,7 @@ test("stars the problem from every tab, and the list shows it", async () => {
   const star = () => button(`Star ${LONGEST}`);
   expect(star().getAttribute("aria-pressed")).toBe("true");
 
-  for (const name of ["Question", "Hints", "Solution", "Submissions"]) {
+  for (const name of ["Question", "Hints", "Lesson", "Submissions"]) {
     await click(tab(name));
     expect(star()).toBeTruthy();
   }
@@ -176,16 +179,13 @@ test("saves the draft as it is typed, and brings it back after a restart", async
   const mock = createMockApi();
   await open(mock);
   expect(code()).toBe(STARTER);
-  expect(status()).toBe("Code saved");
-  expect(screen.getByRole("status", { name: "Code saved" }).getAttribute("title")).toBe(
-    "Code saved",
-  );
+  expect(status()).toBe("Saved");
 
   await write("answer = 1\n");
   expect(status()).toBe("Saving…");
   expect(mock.requests.filter((r) => r.startsWith("PUT /api/drafts"))).toHaveLength(0);
   await waitFor(() => expect(saved(mock)).toBe("answer = 1\n"));
-  await waitFor(() => expect(status()).toBe("Code saved"));
+  await waitFor(() => expect(status()).toBe("Saved"));
 
   // A new page over the same server.
   cleanup();
@@ -232,7 +232,7 @@ test("keeps the draft through an outage, retries, and lets the user retry", asyn
   await click(button("Retry now"));
   await waitFor(() => expect(saved(mock)).toBe("kept = 1\n"));
   expect(put.mock.calls.length).toBe(before + 1);
-  expect(status()).toBe("Code saved");
+  expect(status()).toBe("Saved");
 });
 
 test("restores what a closed window had not sent, unless the draft changed elsewhere", async () => {
@@ -272,7 +272,7 @@ test("resets to the starter code after asking", async () => {
   await click(button("Reset code"));
   expect(code()).toBe(STARTER);
   await waitFor(() => expect(mock.data.drafts.size).toBe(0));
-  await waitFor(() => expect(status()).toBe("Code saved"));
+  await waitFor(() => expect(status()).toBe("Saved"));
   expect(mock.requests).not.toContain("PUT /api/drafts/longest-substring");
 });
 

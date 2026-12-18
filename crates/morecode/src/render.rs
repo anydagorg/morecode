@@ -760,6 +760,12 @@ pub fn problem(problem: &Value, hints: bool, solution: bool, show: bool) -> Stri
     if problem["starred"] == true {
         facts.push("starred".to_owned());
     }
+    if let Some(cases) = problem["case_count"].as_u64() {
+        facts.push(format!(
+            "{cases} {}",
+            if cases == 1 { "case" } else { "cases" }
+        ));
+    }
     let statement = text(&problem["statement"]);
     let statement = if hidden {
         topics::without_wiki_links(statement)
@@ -2234,6 +2240,17 @@ mod tests {
             diagnostics(&json!({"diagnostics": []}), "sol.py", code),
             "  no problem found"
         );
+    }
+
+    #[test]
+    fn a_problem_says_how_many_cases_a_submit_checks() {
+        let of = |cases: u64| {
+            json!({"title": "Two Sum", "slug": "two-sum", "difficulty": "easy", "status": "todo",
+                "topics": [], "statement": "", "case_count": cases,
+                "signature": {"class": "Solution", "method": "twoSum", "params": [], "returns": "int"}})
+        };
+        assert!(problem(&of(1), false, false, false).contains("Easy · not started · 1 case\n"));
+        assert!(problem(&of(42), false, false, false).contains("Easy · not started · 42 cases\n"));
     }
 
     #[test]

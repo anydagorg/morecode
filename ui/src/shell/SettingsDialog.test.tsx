@@ -21,7 +21,7 @@ function open(path = PROBLEM, mock = createMockApi()) {
 
 async function problem(mock = createMockApi(), path = PROBLEM) {
   const opened = open(path, mock);
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => view());
   return opened;
 }

@@ -20,7 +20,7 @@ async function open(path = "/problems/longest-substring", mock = createMockApi()
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => view());
   const at = () => `${router.state.location.pathname}${router.state.location.hash}`;
   return { mock, api, router, at };
@@ -63,9 +63,9 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   const timer = screen.getByRole("timer");
   const consoleBox = screen.getByRole("region", { name: "Console" });
   const consoleText = consoleBox.textContent;
-  await click(screen.getByRole("tab", { name: "Solution" }));
-  const solution = screen.getByRole("tab", { name: "Solution" });
-  expect(solution.getAttribute("aria-selected")).toBe("true");
+  await click(screen.getByRole("tab", { name: "Lesson" }));
+  const lesson = screen.getByRole("tab", { name: "Lesson" });
+  expect(lesson.getAttribute("aria-selected")).toBe("true");
   view().focus();
   const focus = document.activeElement;
 
@@ -102,8 +102,8 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   expect(screen.getByRole("timer")).toBe(timer);
   expect(screen.getByRole("region", { name: "Console" })).toBe(consoleBox);
   expect(consoleBox.textContent).toBe(consoleText);
-  expect(screen.getByRole("tab", { name: "Solution" })).toBe(solution);
-  expect(solution.getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tab", { name: "Lesson" })).toBe(lesson);
+  expect(lesson.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(focus);
   expect(at()).toBe("/problems/longest-substring");
 });
@@ -188,7 +188,7 @@ test("Alt+W opens the problem's first page, then the last one read beside it, an
   const { router } = await open();
   const go = async (path: string) => {
     await act(async () => void router.navigate(path));
-    await screen.findByRole("tablist");
+    await screen.findByRole("tablist", { name: "Problem" });
     await waitFor(() => view());
   };
   await altW();

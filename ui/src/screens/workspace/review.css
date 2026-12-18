@@ -29,8 +29,8 @@
   gap: var(--mc-ui-space-2);
   margin: 0 0 var(--mc-ui-space-2);
   padding: 6px 6px 6px 10px;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-surface);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-mutedBorder);
+  border-radius: 8px;
   background: var(--mc-color-card);
 }
 
@@ -44,36 +44,15 @@
   font-weight: 600;
 }
 
-.mc-review-change {
-  position: relative;
-}
-
-.mc-review-change > .mc-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mc-review-change > .mc-button .lucide {
-  width: calc(15px * var(--mc-text-scale));
-  height: calc(15px * var(--mc-text-scale));
-}
-
-.mc-review-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: var(--mc-ui-layer-popover);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  width: max-content;
-  min-width: calc(170px * var(--mc-text-scale));
-  padding: var(--mc-ui-space-2);
+/* An input of the design: the Button border on the card, as the filters' selects are. */
+.mc-review-select {
+  min-height: calc(30px * var(--mc-text-scale));
+  padding: 0 6px;
   border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-surface);
+  border-radius: var(--mc-ui-radius-control);
   background: var(--mc-color-card);
-  box-shadow: var(--mc-ui-elevation-overlay);
+  font-size: calc(13px * var(--mc-text-scale));
+  cursor: pointer;
 }
 
 .mc-review-warning {

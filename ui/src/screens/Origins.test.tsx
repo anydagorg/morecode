@@ -133,7 +133,7 @@ test("Accepted on a topic's problem offers the topic's next unsolved one", async
     }),
   );
   await click(screen.getByRole("button", { name: "Submit" }));
-  await waitFor(() => expect(region.textContent).toContain("Stack · 2 of 3 solved"));
+  await waitFor(() => expect(region.textContent).toContain("Stack 2 of 3 solved"));
   await click(within(region).getByRole("button", { name: `Next: ${MERGE}` }));
   await arrived(MERGE);
   expect(at()).toBe(`/problems/merge-k-sorted-lists?${FROM_STACK}`);
