@@ -479,6 +479,28 @@ const NEETCODE: readonly (readonly [string, ...string[]])[] = [
   ["Math & Geometry", "2-D Dynamic Programming", "Bit Manipulation"],
 ];
 
+/** The pack's groups of the path (M9), by the first topic of each; a group runs to the next. */
+const GROUPS: readonly (readonly [string, string])[] = [
+  ["Big-O", "Foundations"],
+  ["Two Pointers", "Core patterns"],
+  ["Linked List", "Data structures"],
+  ["Backtracking", "Search and graphs"],
+  ["Intervals", "Ranges and choices"],
+  ["1-D Dynamic Programming", "Dynamic programming"],
+  ["Bit Manipulation", "Extras"],
+];
+
+/** The group of each topic of the path, as the pack's file gives it. */
+const groupOf = (() => {
+  const of = new Map<string, string>();
+  let group: string | null = null;
+  for (const [name] of NEETCODE) {
+    group = GROUPS.find(([first]) => first === name)?.[1] ?? group;
+    if (group) of.set(name, group);
+  }
+  return of;
+})();
+
 const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
   id: "neetcode",
   pack: "neetcode-150",
@@ -559,7 +581,7 @@ const topicSlug = (name: string): string =>
  * first, and its state and the current topic follow the server's rules.
  */
 function learningPath(
-  problems: readonly MockProblem[],
+  problems: readonly Schemas["ProblemSummary"][],
   wiki: readonly MockPage[],
 ): Schemas["Path"] {
   const numberOf = new Map(NEETCODE.map(([name], at) => [name, at + 1]));
@@ -589,7 +611,7 @@ function learningPath(
       number: at + 1,
       slug: topicSlug(name),
       name,
-      group: null,
+      group: groupOf.get(name) ?? null,
       builds_on: before.map((one) => ({
         name: one,
         number: numberOf.get(one) ?? 0,
@@ -600,13 +622,13 @@ function learningPath(
         minutes: parts.reduce((sum, part) => sum + part.minutes, 0),
         read: parts.length > 0 && read === parts.length,
       },
-      problems: of.map(({ slug, title, difficulty, status }) => ({
+      problems: of.map(({ slug, title, difficulty, status, topics_hidden }) => ({
         slug,
         title,
         difficulty,
         status,
         solved: status === "solved",
-        topics_hidden: false,
+        topics_hidden,
       })),
       solved,
       total: of.length,
@@ -766,11 +788,21 @@ const ARROWS =
 function wikiPages(): MockPage[] {
   return [
     {
+      slug: "interview-day",
+      pack: "starter",
+      title: "On the day",
+      topics: [],
+      overview: null,
+      problems: [],
+      markdown: "Say what you are about to write before you write it.",
+      images: {},
+    },
+    {
       slug: "big-o",
       pack: "starter",
       title: "Big-O at a glance",
-      topics: [],
-      overview: null,
+      topics: ["Big-O"],
+      overview: "How the cost grows",
       problems: [],
       markdown: "What an operation costs as the input grows.",
       images: {},
@@ -795,7 +827,7 @@ function wikiPages(): MockPage[] {
       overview: "Both ends close in",
       problems: ["two-sum"],
       markdown:
-        "Walk a sorted list from both ends.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
+        "Walk a sorted list from both ends.\n\n**Key idea.** Each step rules out one end for good.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
       images: { "arrows.svg": ARROWS },
     },
     {
@@ -1525,7 +1557,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       },
     }),
     ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
-    ["GET /api/path", () => json(learningPath(data.problems, data.wiki))],
+    ["GET /api/path", () => json(learningPath(listed(), data.wiki))],
     [
       "GET /api/roadmaps/{id}",
       (request, { id = "" }) => {

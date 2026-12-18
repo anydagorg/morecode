@@ -35,7 +35,7 @@ const SIZES = [
 ];
 const TEXT = [100, 90, 150];
 
-const article = (page) => page.locator(".mc-wiki-page h1").waitFor();
+const lesson = (page) => page.locator(".mc-lesson-body .mc-md").waitFor();
 
 /** The Settings page, open at a part of Advanced or not, shown by a heading it has. */
 const settingsAt = (query, level, heading) => async (page) => {
@@ -77,17 +77,24 @@ const SCREENS = [
         .waitFor();
     },
   ]),
+  ["the learning path", "/learn", (page) => page.locator(".mc-learn-row").nth(19).waitFor()],
+  ["a lesson", "/learn/trees", lesson],
+  // A wiki page's address leads to the part of its lesson that shows it.
   [
-    "the learning path, with every topic open",
-    "/learn",
+    "a part of a lesson, with visuals",
+    "/wiki/from-both-ends",
+    (page) => page.locator(".mc-lesson-body .mc-visual").first().waitFor(),
+  ],
+  ["a section of a lesson", "/wiki/topological-order#when-the-order-is-hidden", lesson],
+  [
+    "a problem's Lesson tab",
+    "/problems/3sum",
     async (page) => {
-      await page.getByRole("searchbox", { name: "Search the wiki" }).fill("a");
-      await page.locator(".mc-wiki-index li").nth(40).waitFor();
+      await page.locator(".mc-ws-title").waitFor();
+      await page.getByRole("tab", { name: "Lesson" }).click();
+      await page.locator(".mc-ws-lesson .mc-lesson-body .mc-md").waitFor();
     },
   ],
-  ["a wiki page", "/wiki/trees", article],
-  ["a wiki page with visuals", "/wiki/from-both-ends", article],
-  ["a section of a wiki page", "/wiki/topological-order#when-the-order-is-hidden", article],
   ["a problem", "/problems/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
   [
     "a problem with the wiki and the console open",
@@ -347,7 +354,7 @@ await step("A problem that was left for another screen is as it was", async () =
       await page.getByRole("banner").getByRole("link", { name: "MoreCode" }).click();
       await page.getByRole("heading", { name: "Algorithms" }).waitFor();
       await tab("Learn").click();
-      await page.locator(".mc-wiki").waitFor();
+      await page.locator(".mc-learn").waitFor();
     };
     await away();
     await tab("Problems").click();

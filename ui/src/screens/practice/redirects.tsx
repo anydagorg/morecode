@@ -8,13 +8,12 @@
  *   #/practice/<slug>?…     → #/problems/<slug>?…
  *   #/workspace/<slug>?…    → #/problems/<slug>?…  (#/workspace → #/problems)
  *   #/progress              → #/today
- *   #/roadmap/<id>?…        → #/learn
  *
- * `#/` is the start (`shell/StartPlace.tsx`), and `#/problems…` and `#/wiki/<slug>` are addresses of
- * their own still.
+ * `#/` is the start (`shell/StartPlace.tsx`). `#/roadmap…` and `#/wiki…` lead to the learning path
+ * (`learn/redirects.tsx`).
  */
 import { Navigate, useLocation, useParams } from "react-router";
-import { LEARN, PROBLEMS, TODAY } from "../../addresses";
+import { PROBLEMS, TODAY } from "../../addresses";
 import { withoutView } from "./address";
 
 const slugPath = (slug: string | undefined) =>
@@ -41,9 +40,4 @@ export function ProblemRedirect() {
 /** `#/home` and `#/progress`: Today. */
 export function TodayRedirect() {
   return <Navigate to={TODAY} replace />;
-}
-
-/** `#/roadmap/<id>?…`: the learning path, which the Roadmap graph made way for. */
-export function RoadmapRedirect() {
-  return <Navigate to={LEARN} replace />;
 }

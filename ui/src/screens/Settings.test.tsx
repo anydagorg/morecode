@@ -454,6 +454,9 @@ test("Reset clears the progress, says where the backup went, and every screen re
       cleared: { submissions: 4, drafts: 2 },
     });
   });
+  const paths = () => mock.requests.filter((request) => request === "GET /api/path").length;
+  await waitFor(() => expect(paths()).toBeGreaterThan(0));
+  const pathsBefore = paths();
   await click(button("Reset progress"));
   fireEvent.change(within(resetDialog()).getByLabelText("Type RESET to confirm"), {
     target: { value: "RESET" },
@@ -474,6 +477,8 @@ test("Reset clears the progress, says where the backup went, and every screen re
   expect(mock.requests.filter((request) => request === "GET /api/machine").length).toBeGreaterThan(
     1,
   );
+  // The sidebar's learning path too, though the address did not change.
+  await waitFor(() => expect(paths()).toBeGreaterThan(pathsBefore));
 });
 
 test("the mock's reset clears the solutions, the drafts and the stars, and restoring its backup brings them back", async () => {

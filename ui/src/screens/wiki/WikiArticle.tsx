@@ -15,7 +15,7 @@ import { WikiLink } from "./WikiLink";
 
 type Page = Schemas["WikiPage"];
 
-/** Reads one page. The Wiki screen and the panel beside a problem share it, and the page view. */
+/** Reads one page: a lesson's part, the Lesson tab and the panel beside a problem share it. */
 export function useWikiPage(slug: string) {
   const api = useApi();
   const load = useCallback(
@@ -70,9 +70,56 @@ function Backlinks({ pages }: { pages: Page["backlinks"] }) {
   );
 }
 
+/** A page that is still read, or could not be: "No such page" for a slug no pack has. */
+export function PageNotReady({ load }: { load: WikiPageLoad }) {
+  if (load.status === "error") {
+    const { error } = load;
+    return error instanceof ApiError && error.code === "unknown_page" ? (
+      <EmptyState icon={FileQuestion} title="No such page">
+        <p>{error.message}</p>
+      </EmptyState>
+    ) : (
+      <ErrorState title="Could not open the page" error={error} onRetry={load.reload} />
+    );
+  }
+  return <Loading />;
+}
+
 /**
- * One wiki page, without the screen around it: the Wiki screen draws the topic above it, and the
- * panel beside a problem draws none. Mount it afresh for each slug, so it starts at its top.
+ * Once the page in `body` is drawn (`ready`), focuses the heading that `hash` names and scrolls it
+ * to the top: of `scrollRoot` when the page is in a box of its own, so that the window stays where
+ * it is. `nonce` changes on each visit to the same page, so following the same link again scrolls
+ * there again.
+ */
+export function useSection(
+  body: RefObject<HTMLElement | null>,
+  ready: boolean,
+  hash: string,
+  nonce?: string | number,
+  scrollRoot?: RefObject<HTMLElement | null>,
+) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each `nonce` is a new visit to the page.
+  useLayoutEffect(() => {
+    const heading = ready && body.current && findSection(body.current, hash);
+    if (!heading) return;
+    heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    const panel = scrollRoot?.current;
+    if (panel) {
+      // Only the panel scrolls: the problem and the code stay where they are.
+      panel.scrollTop =
+        heading.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop;
+    } else {
+      // jsdom has no scrollIntoView.
+      heading.scrollIntoView?.({ block: "start" });
+    }
+  }, [ready, hash, nonce, scrollRoot]);
+}
+
+/**
+ * One wiki page as a whole, with its problems, backlinks and read mark: the panel beside a problem
+ * shows it, and Learn shows a page that is in no lesson with it. A lesson draws its parts with
+ * `LessonPart` instead. Mount it afresh for each slug, so it starts at its top.
  *
  * `hash` names a heading to focus and scroll to; `scrollRoot` is the box to scroll when the page is
  * in a panel, so that the window stays where it is. `nonce` changes on each visit to the same page,
@@ -90,36 +137,9 @@ export function WikiArticle({
   scrollRoot?: RefObject<HTMLElement | null>;
 }) {
   const body = useRef<HTMLDivElement>(null);
-  const ready = load.status === "ready";
+  useSection(body, load.status === "ready", hash, nonce, scrollRoot);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each `nonce` is a new visit to the page.
-  useLayoutEffect(() => {
-    const heading = ready && body.current && findSection(body.current, hash);
-    if (!heading) return;
-    heading.tabIndex = -1;
-    heading.focus({ preventScroll: true });
-    const panel = scrollRoot?.current;
-    if (panel) {
-      // Only the panel scrolls: the problem and the code stay where they are.
-      panel.scrollTop =
-        heading.getBoundingClientRect().top - panel.getBoundingClientRect().top + panel.scrollTop;
-    } else {
-      // jsdom has no scrollIntoView.
-      heading.scrollIntoView?.({ block: "start" });
-    }
-  }, [ready, hash, nonce, scrollRoot]);
-
-  if (load.status === "loading") return <Loading />;
-  if (load.status === "error") {
-    const { error } = load;
-    return error instanceof ApiError && error.code === "unknown_page" ? (
-      <EmptyState icon={FileQuestion} title="No such page">
-        <p>{error.message}</p>
-      </EmptyState>
-    ) : (
-      <ErrorState title="Could not open the page" error={error} onRetry={load.reload} />
-    );
-  }
+  if (load.status !== "ready") return <PageNotReady load={load} />;
   const page = load.data;
   return (
     <>

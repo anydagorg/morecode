@@ -264,7 +264,7 @@
     },
     {
       "id": "wiki-read",
-      "what": "Mark a wiki page read, or take the mark away; the page lists and the page itself say whether they are read, and when",
+      "what": "Mark a wiki page read, or take the mark away; the page lists and the page itself say whether they are read, and when. A lesson's Read marks each of its pages, and the path counts the lesson read when all are",
       "status": "done",
       "rest": ["PUT /api/wiki/{slug}/read", "DELETE /api/wiki/{slug}/read"],
       "cli": ["wiki read"],

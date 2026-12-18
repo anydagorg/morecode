@@ -1,0 +1,99 @@
+/*
+ * The learning path as Learn and a lesson read it (`GET /api/path`; docs/architecture/ui.md,
+ * "Learn"): where a wiki page is shown, a lesson's parts and their addresses, its neighbours and
+ * the problem to solve next. The server decides every state (M10); nothing here counts one.
+ */
+import { useCallback } from "react";
+import { lessonPath } from "../../addresses";
+import type { Api, Schemas } from "../../api/client";
+import { unwrap } from "../../api/client";
+import { useApi } from "../../api/context";
+import { useLoad } from "../../shell/useLoad";
+
+export type Path = Schemas["Path"];
+export type Topic = Schemas["PathItem"];
+export type Part = Schemas["LessonPart"];
+
+export async function readPath(api: Api, signal?: AbortSignal): Promise<Path> {
+  return unwrap(await api.client.GET("/api/path", { signal: signal ?? null }));
+}
+
+/** The path, read once for the screen; `refresh` reads it again behind what is shown. */
+export function usePath() {
+  const api = useApi();
+  const load = useCallback((signal: AbortSignal) => readPath(api, signal), [api]);
+  return useLoad(load);
+}
+
+/**
+ * A part's address: the lesson's own for its first part (the overview, when it has one), and
+ * `/learn/<topic>/<page>` for the others.
+ */
+export function partPath(topic: Pick<Topic, "slug" | "lesson">, part: string): string {
+  return topic.lesson.parts[0]?.slug === part
+    ? lessonPath(topic.slug)
+    : lessonPath(topic.slug, part);
+}
+
+/** What a part is called in the row of parts: the overview is "Overview", the others their title. */
+export const partName = (part: Pick<Part, "overview" | "title">): string =>
+  part.overview ? "Overview" : part.title;
+
+/** The topic whose lesson shows the page `slug`, and where; null when no lesson does. */
+export function lessonOf(
+  topics: readonly Pick<Topic, "slug" | "lesson">[],
+  slug: string,
+): { topic: string; address: string } | null {
+  for (const topic of topics) {
+    if (topic.lesson.parts.some((part) => part.slug === slug)) {
+      return { topic: topic.slug, address: partPath(topic, slug) };
+    }
+  }
+  return null;
+}
+
+/**
+ * The part an address names: the first for none, and undefined for a page that is not one of the
+ * topic's parts.
+ */
+export function partOf(topic: Pick<Topic, "lesson">, part: string | undefined): Part | undefined {
+  const { parts } = topic.lesson;
+  return part === undefined ? parts[0] : parts.find((one) => one.slug === part);
+}
+
+/**
+ * The problems a lesson lists: those that may be named under the topic. While topics are hidden, a
+ * problem that is not solved is not (`topics_hidden`): being listed here would say its topic.
+ */
+export const shownProblems = (topic: Pick<Topic, "problems">) =>
+  topic.problems.filter((problem) => !problem.topics_hidden);
+
+/** The problem the lesson offers to solve: the first one not solved, of those it lists. */
+export const nextUnsolved = (topic: Pick<Topic, "problems">) =>
+  shownProblems(topic).find((problem) => !problem.solved);
+
+/** The topic before `topic` on the path, if there is one. */
+export function previousTopic<T extends Pick<Topic, "slug">>(
+  topics: readonly T[],
+  slug: string,
+): T | undefined {
+  const at = topics.findIndex((topic) => topic.slug === slug);
+  return at > 0 ? topics[at - 1] : undefined;
+}
+
+/** The path's topics in runs of the same group, in the path's order. A run's group may be null. */
+export function groupsOf<T extends Pick<Topic, "group">>(
+  topics: readonly T[],
+): { group: string | null; topics: T[] }[] {
+  const runs: { group: string | null; topics: T[] }[] = [];
+  for (const topic of topics) {
+    const last = runs.at(-1);
+    if (last && last.group === topic.group) last.topics.push(topic);
+    else runs.push({ group: topic.group, topics: [topic] });
+  }
+  return runs;
+}
+
+/** A share as a whole percentage for a bar, 0 when there is nothing to share. */
+export const percent = (part: number, whole: number): number =>
+  whole > 0 ? Math.round((Math.min(part, whole) / whole) * 100) : 0;

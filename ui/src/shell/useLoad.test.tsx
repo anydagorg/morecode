@@ -45,10 +45,39 @@ test("refreshes behind what is shown, which a failure leaves there", async () =>
   };
   const hook = renderHook(() => useLoad(load));
   await act(async () => {});
-  act(() => hook.result.current.refresh());
+  act(() => {
+    void hook.result.current.refresh();
+  });
   expect(hook.result.current).toMatchObject({ status: "ready", data: "answer 1" });
   await act(async () => {});
   expect(hook.result.current).toMatchObject({ status: "ready", data: "answer 1" });
-  await act(async () => hook.result.current.refresh());
+  // Not awaited inside `act`: the load it waits for starts once `act` has flushed.
+  act(() => {
+    void hook.result.current.refresh();
+  });
+  await act(async () => {});
   expect(hook.result.current).toMatchObject({ status: "ready", data: "answer 3" });
+});
+
+test("a refresh settles once its load has, failed or not", async () => {
+  const answers = [deferred(), deferred(), deferred()];
+  let calls = 0;
+  const load = () => answers[calls++]?.load() ?? Promise.reject(new Error("too many"));
+  const hook = renderHook(() => useLoad(load));
+  await act(async () => answers[0]?.resolve("first"));
+  let settled = 0;
+  act(() => {
+    void hook.result.current.refresh().then(() => (settled += 1));
+  });
+  await act(async () => {});
+  expect(settled).toBe(0);
+  await act(async () => answers[1]?.reject(new Error("offline")));
+  expect(settled).toBe(1);
+  expect(hook.result.current).toMatchObject({ status: "ready", data: "first" });
+  act(() => {
+    void hook.result.current.refresh().then(() => (settled += 1));
+  });
+  await act(async () => answers[2]?.resolve("third"));
+  expect(settled).toBe(2);
+  expect(hook.result.current).toMatchObject({ status: "ready", data: "third" });
 });
