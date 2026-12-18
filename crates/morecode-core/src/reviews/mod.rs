@@ -4,13 +4,14 @@
 
 pub mod rule;
 
+use std::cmp::Reverse;
 use std::collections::HashSet;
 
 use crate::catalog::{Catalog, CatalogError, ProblemSummary, SearchQuery};
 use crate::progress::{EditorCode, LANGUAGE, load_draft};
 use crate::store::{Date, DateChoice, Happened, NotRun, Store, StoreError, fold};
 
-pub use rule::{Review, Solve, Standing, Struggle};
+pub use rule::{IfPassed, Review, Solve, Standing, Struggle};
 
 /// A date is set at most this many days from today: about ten years.
 pub const MAX_DAYS: i64 = 3650;
@@ -48,21 +49,23 @@ pub struct ProblemReview {
     pub review: Review,
 }
 
-/// Every problem that has a date, in two parts that follow one another: the longest overdue first,
-/// then by difficulty and title.
+/// Every problem that has a date, in two parts that follow one another (the longest overdue first,
+/// then by difficulty and title), and the mastered ones, which have none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Queue {
     /// To review today: at most [`rule::A_DAY`], less the reviews done today.
     pub today: Vec<ProblemReview>,
     /// All the others, with those that are due and wait for another day first.
     pub coming: Vec<ProblemReview>,
+    /// The mastered problems, the last to be mastered first, then by title. They have no date.
+    pub mastered: Vec<ProblemReview>,
 }
 
 /// What is due today and what comes. A problem that left its pack is in neither.
 pub fn queue(store: &Store, catalog: &Catalog) -> Result<Queue> {
     let today = store.local_today()?;
     let histories = store.review_histories()?;
-    let reviews = catalog
+    let reviews: Vec<(ProblemSummary, Review)> = catalog
         .search(store, &SearchQuery::default())?
         .into_iter()
         .filter_map(|problem| {
@@ -71,8 +74,15 @@ pub fn queue(store: &Store, catalog: &Catalog) -> Result<Queue> {
             Some((problem, review))
         })
         .collect();
+    let (mastered, reviews): (Vec<_>, Vec<_>) = reviews
+        .into_iter()
+        .partition(|(_, review)| review.standing == Standing::Finished);
     let (today, coming) = rule::queue(reviews, today, |problem: &ProblemSummary| {
         (problem.difficulty, fold(&problem.title))
+    });
+    let mut mastered = mastered;
+    mastered.sort_by_cached_key(|(problem, review)| {
+        (Reverse(review.mastered_on), fold(&problem.title))
     });
     let list = |found: Vec<(ProblemSummary, Review)>| {
         found
@@ -83,6 +93,7 @@ pub fn queue(store: &Store, catalog: &Catalog) -> Result<Queue> {
     Ok(Queue {
         today: list(today),
         coming: list(coming),
+        mastered: list(mastered),
     })
 }
 

@@ -12,7 +12,9 @@ use catalog_common::{Spec, write_pack};
 use morecode_core::catalog::{Catalog, Difficulty, PackDirs, SearchQuery};
 use morecode_core::progress;
 use morecode_core::reviews::rule::{A_DAY, STEPS, queue, review};
-use morecode_core::reviews::{self, Opened, Review, ReviewError, Standing, Started, Struggle};
+use morecode_core::reviews::{
+    self, IfPassed, Opened, Review, ReviewError, Standing, Started, Struggle,
+};
 use morecode_core::store::{
     AttemptEvent, BLIND_SETTING, Clock, DataDir, Date, DateChoice, DateSet, Happened, ManualClock,
     Mode, Moment, NewSubmission, ReviewHistory, Store, Submitted,
@@ -142,6 +144,20 @@ impl World {
         assert_eq!(self.review(slug).standing, Standing::Due);
     }
 
+    fn today(&self) -> Date {
+        self.store.local_today().unwrap()
+    }
+
+    /// The slugs of the mastered problems, the last to be mastered first.
+    fn mastered(&self) -> Vec<String> {
+        reviews::queue(&self.store, &self.catalog)
+            .unwrap()
+            .mastered
+            .into_iter()
+            .map(|one| one.problem.slug)
+            .collect()
+    }
+
     fn queue(&self) -> (Vec<String>, Vec<String>) {
         let found = reviews::queue(&self.store, &self.catalog).unwrap();
         let slugs = |list: Vec<reviews::ProblemReview>| -> Vec<String> {
@@ -156,16 +172,17 @@ fn struggles(review: &Review) -> Vec<Struggle> {
 }
 
 #[test]
-fn clean_solves_come_back_after_7_21_60_and_150_days_and_then_it_is_finished() {
+fn clean_solves_come_back_after_1_3_7_and_30_days_and_then_it_is_mastered() {
     let world = World::new();
     assert_eq!(world.review("easy").standing, Standing::Unsolved);
-    for gap in [7, 21, 60, 150] {
+    for (step, gap) in STEPS.into_iter().enumerate() {
         let after = world.solve("easy");
         assert_eq!(
             (after.standing, after.days, after.step),
-            (Standing::Coming, Some(gap), Some(gap as u32))
+            (Standing::Coming, Some(i64::from(gap)), Some(step as u32))
         );
-        world.clock.advance_days(gap - 1);
+        assert_eq!(after.mastered_on, None);
+        world.clock.advance_days(i64::from(gap) - 1);
         let eve = world.review("easy");
         assert_eq!((eve.standing, eve.days), (Standing::Coming, Some(1)));
         world.clock.advance_days(1);
@@ -176,16 +193,56 @@ fn clean_solves_come_back_after_7_21_60_and_150_days_and_then_it_is_finished() {
     assert_eq!(world.review("easy").days, Some(-2), "two days late");
     let done = world.solve("easy");
     assert_eq!(
-        (done.standing, done.day, done.step),
-        (Standing::Finished, None, None)
+        (done.standing, done.day, done.step, done.if_passed),
+        (Standing::Finished, None, None, None)
     );
+    let on = world.today();
+    assert_eq!(done.mastered_on, Some(on));
     world.clock.advance_days(1000);
-    assert_eq!(world.review("easy").standing, Standing::Finished);
+    let later = world.review("easy");
+    assert_eq!(
+        (later.standing, later.mastered_on),
+        (Standing::Finished, Some(on))
+    );
     assert_eq!(world.queue(), (vec![], vec![]));
+    assert_eq!(world.mastered(), ["easy"]);
 }
 
 #[test]
-fn a_struggle_at_every_step_goes_back_to_3_days_and_then_7() {
+fn what_a_pass_gives_is_the_next_step_and_at_the_last_one_mastered() {
+    let world = World::new();
+    assert_eq!(world.review("easy").if_passed, None, "not solved");
+    for gives in [
+        IfPassed::Days(3),
+        IfPassed::Days(7),
+        IfPassed::Days(30),
+        IfPassed::Mastered,
+    ] {
+        let after = world.solve("easy");
+        assert_eq!(after.if_passed, Some(gives), "{after:?}");
+        world.clock.advance_days(after.days.unwrap());
+    }
+    assert_eq!(world.solve("easy").if_passed, None, "mastered");
+}
+
+#[test]
+fn a_first_solve_is_day_1_whether_it_was_a_struggle_or_not() {
+    for hint in [false, true] {
+        let world = World::new();
+        if hint {
+            world.open("easy", Opened::Hint);
+        }
+        let after = world.solve("easy");
+        assert_eq!(
+            (after.standing, after.days, after.step, after.if_passed),
+            (Standing::Coming, Some(1), Some(0), Some(IfPassed::Days(3))),
+            "hint: {hint}"
+        );
+    }
+}
+
+#[test]
+fn a_struggle_at_every_step_goes_back_to_day_1_and_then_3_7_and_30() {
     for clean in 0..=5 {
         let world = World::new();
         for _ in 0..clean {
@@ -197,10 +254,11 @@ fn a_struggle_at_every_step_goes_back_to_3_days_and_then_7() {
         let after = world.solve("easy");
         assert_eq!(
             (after.days, after.step, struggles(&after)),
-            (Some(3), Some(3), vec![Struggle::Solution]),
+            (Some(1), Some(0), vec![Struggle::Solution]),
             "after {clean} clean solves"
         );
-        for gap in [7, 21, 60, 150] {
+        assert_eq!(after.mastered_on, None, "a struggle takes mastery away");
+        for gap in [3, 7, 30] {
             world.clock.advance_days(world.review("easy").days.unwrap());
             assert_eq!(world.solve("easy").days, Some(gap));
         }
@@ -210,28 +268,43 @@ fn a_struggle_at_every_step_goes_back_to_3_days_and_then_7() {
 #[test]
 fn two_submits_that_failed_are_a_struggle_and_one_is_not() {
     for (failed, days, why) in [
-        (vec!["wrong_answer"], 7, vec![]),
+        (vec!["wrong_answer"], 3, vec![]),
         (
             vec!["wrong_answer", "too_slow"],
-            3,
+            1,
             vec![Struggle::FailedSubmits],
         ),
         (
             vec!["wrong_answer", progress::INTERNAL_ERROR, "internal_error"],
-            7,
+            3,
             vec![],
         ),
     ] {
+        // In a review: a clean one goes a step further, a struggle goes back to day 1.
+        let world = World::new();
+        world.solve_and_wait("easy");
+        for verdict in &failed {
+            world.submit("easy", verdict);
+            world.clock.advance_days(1);
+        }
+        let after = world.solve("easy");
+        assert_eq!(
+            (after.days, struggles(&after)),
+            (Some(days), why.clone()),
+            "{failed:?}"
+        );
+
+        // In a first solve it is told, and the problem is back on day 1 all the same.
         let world = World::new();
         for verdict in &failed {
             world.submit("easy", verdict);
             // The first attempt goes back to the beginning, however many days ago.
             world.clock.advance_days(1);
         }
-        let after = world.solve("easy");
+        let first = world.solve("easy");
         assert_eq!(
-            (after.days, struggles(&after)),
-            (Some(days), why),
+            (first.days, struggles(&first)),
+            (Some(1), why),
             "{failed:?}"
         );
     }
@@ -240,10 +313,11 @@ fn two_submits_that_failed_are_a_struggle_and_one_is_not() {
 #[test]
 fn runs_that_failed_are_no_struggle() {
     let world = World::new();
+    world.solve_and_wait("easy");
     for _ in 0..5 {
         world.record("easy", Mode::Run, "wrong_answer", None);
     }
-    assert_eq!(world.solve("easy").days, Some(7));
+    assert_eq!(world.solve("easy").days, Some(3));
 }
 
 #[test]
@@ -253,20 +327,21 @@ fn a_hint_or_the_solution_is_a_struggle_before_accepted_and_not_after() {
         (Opened::Solution, Struggle::Solution),
     ] {
         let world = World::new();
+        world.solve_and_wait("easy");
         world.open("easy", what);
         world.open("easy", what);
         let after = world.solve("easy");
-        assert_eq!((after.days, struggles(&after)), (Some(3), vec![why]));
+        assert_eq!((after.days, struggles(&after)), (Some(1), vec![why]));
 
         let world = World::new();
         world.solve("easy");
         world.open("easy", what);
         let after = world.review("easy");
-        assert_eq!((after.days, struggles(&after)), (Some(7), vec![]));
-        world.clock.advance_days(7);
+        assert_eq!((after.days, struggles(&after)), (Some(1), vec![]));
+        world.clock.advance_days(1);
         assert_eq!(
             world.solve("easy").days,
-            Some(21),
+            Some(3),
             "what was opened after Accepted is no part of the next attempt"
         );
     }
@@ -275,13 +350,21 @@ fn a_hint_or_the_solution_is_a_struggle_before_accepted_and_not_after() {
 #[test]
 fn a_solve_over_the_time_of_its_difficulty_is_a_struggle_and_one_without_a_time_is_not() {
     for (slug, minutes) in [("easy", 15), ("medium", 30), ("hard", 45)] {
-        assert_eq!(World::new().solve_in(slug, minutes * 60).days, Some(7));
-        let slow = World::new().solve_in(slug, minutes * 60 + 1);
+        let in_a_review = |seconds: Option<u64>| {
+            let world = World::new();
+            world.solve_and_wait(slug);
+            match seconds {
+                Some(seconds) => world.solve_in(slug, seconds),
+                None => world.solve(slug),
+            }
+        };
+        assert_eq!(in_a_review(Some(minutes * 60)).days, Some(3));
+        let slow = in_a_review(Some(minutes * 60 + 1));
         assert_eq!(
             (slow.days, struggles(&slow)),
-            (Some(3), vec![Struggle::Slow])
+            (Some(1), vec![Struggle::Slow])
         );
-        assert_eq!(World::new().solve(slug).days, Some(7), "no timer");
+        assert_eq!(in_a_review(None).days, Some(3), "no timer");
     }
 }
 
@@ -290,21 +373,26 @@ fn older_code_is_a_struggle_in_a_review_and_code_of_the_same_review_is_not() {
     let world = World::new();
     let first = world.submit("easy", "wrong_answer");
     world.open("easy", Opened::Submission(first));
-    assert_eq!(world.solve("easy").days, Some(7), "in a first solve");
-    world.clock.advance_days(7);
+    let first = world.solve("easy");
+    assert_eq!(
+        (first.days, struggles(&first)),
+        (Some(1), vec![]),
+        "in a first solve"
+    );
+    world.clock.advance_days(1);
 
     assert!(world.start("easy").started);
     let mine = world.submit("easy", "wrong_answer");
     world.open("easy", Opened::Submission(mine));
-    assert_eq!(world.solve("easy").days, Some(21), "of this review");
-    world.clock.advance_days(21);
+    assert_eq!(world.solve("easy").days, Some(3), "of this review");
+    world.clock.advance_days(3);
 
     assert!(world.start("easy").started);
     world.open("easy", Opened::Submission(mine));
     let after = world.solve("easy");
     assert_eq!(
         (after.days, struggles(&after)),
-        (Some(3), vec![Struggle::OlderCode])
+        (Some(1), vec![Struggle::OlderCode])
     );
 }
 
@@ -326,16 +414,16 @@ fn an_attempt_begins_where_the_review_was_started_or_the_day_after_the_solve_bef
     world.submit("easy", "wrong_answer");
     world.submit("easy", "wrong_answer");
     world.open("easy", Opened::Hint);
-    world.clock.advance_days(7);
+    world.clock.advance_days(1);
     assert_eq!(
         world.solve("easy").days,
-        Some(21),
+        Some(3),
         "the same day as the solve"
     );
     world.clock.advance_days(1);
     world.submit("easy", "wrong_answer");
     world.submit("easy", "wrong_answer");
-    world.clock.advance_days(20);
+    world.clock.advance_days(2);
     assert_eq!(struggles(&world.solve("easy")), [Struggle::FailedSubmits]);
 
     // Started: only from then on.
@@ -355,7 +443,7 @@ fn an_attempt_begins_where_the_review_was_started_or_the_day_after_the_solve_bef
     assert_eq!(world.review("easy").standing, Standing::Due);
     assert!(!world.start("easy").started);
     let after = world.solve("easy");
-    assert_eq!((after.days, struggles(&after)), (Some(21), vec![]));
+    assert_eq!((after.days, struggles(&after)), (Some(3), vec![]));
 
     let world = World::new();
     world.solve_and_wait("easy");
@@ -379,10 +467,10 @@ fn only_the_first_solve_of_a_day_counts() {
     assert_eq!(world.solve_in("easy", 100_000), first);
 
     // It can be a struggle, and then a clean one of the same day does not mend it.
-    world.clock.advance_days(7);
+    world.clock.advance_days(1);
     world.open("easy", Opened::Hint);
     let struggled = world.solve("easy");
-    assert_eq!(struggled.days, Some(3));
+    assert_eq!(struggled.days, Some(1));
     assert_eq!(world.solve("easy"), struggled);
 }
 
@@ -390,15 +478,15 @@ fn only_the_first_solve_of_a_day_counts() {
 fn a_solve_before_its_date_moves_the_date_and_keeps_the_step() {
     let world = World::new();
     world.solve_and_wait("easy");
-    assert_eq!(world.solve("easy").days, Some(21));
-    world.clock.advance_days(10);
+    assert_eq!(world.solve("easy").days, Some(3));
+    world.clock.advance_days(1);
     let early = world.solve("easy");
-    assert_eq!((early.days, early.step), (Some(21), Some(21)));
-    world.clock.advance_days(20);
+    assert_eq!((early.days, early.step), (Some(3), Some(1)));
+    world.clock.advance_days(2);
     world.open("easy", Opened::Hint);
     assert_eq!(
         world.solve("easy").days,
-        Some(3),
+        Some(1),
         "a struggle like any other"
     );
 }
@@ -408,29 +496,37 @@ fn a_date_set_by_hand_wins_until_the_next_solve_and_does_not_change_the_step() {
     let world = World::new();
     world.solve("easy");
     let set = world.set("easy", "3d");
-    assert_eq!((set.days, set.step, set.by_hand), (Some(3), Some(7), true));
-    assert_eq!(world.set("easy", "21d").days, Some(21), "the last one wins");
-    world.clock.advance_days(21);
+    assert_eq!((set.days, set.step, set.by_hand), (Some(3), Some(0), true));
+    assert_eq!(world.set("easy", "10d").days, Some(10), "the last one wins");
+    world.clock.advance_days(10);
     let after = world.solve("easy");
     assert_eq!(
-        (after.days, after.by_hand),
-        (Some(21), false),
+        (after.days, after.step, after.by_hand),
+        (Some(3), Some(1), false),
         "on its date, so it goes a step further, and the rule is back"
     );
     let set = world.set("easy", "2027-01-04");
     assert_eq!(set.day.unwrap().to_string(), "2027-01-04");
-    assert_eq!(set.days, Some(4));
+    assert_eq!(set.days, Some(15));
     let auto = world.set("easy", "auto");
-    assert_eq!((auto.days, auto.by_hand), (Some(21), false));
+    assert_eq!((auto.days, auto.by_hand), (Some(3), false));
 
     // A later choice does not rewrite what an earlier one did to the step.
     let world = World::new();
     world.solve("easy");
     world.set("easy", "1d");
     world.clock.advance_days(1);
-    assert_eq!(world.solve("easy").days, Some(21));
-    assert_eq!(world.set("easy", "5d").step, Some(21));
-    assert_eq!(world.set("easy", "auto").days, Some(21));
+    assert_eq!(world.solve("easy").days, Some(3));
+    assert_eq!(world.set("easy", "5d").step, Some(1));
+    assert_eq!(world.set("easy", "auto").days, Some(3));
+}
+
+#[test]
+fn a_date_the_user_chose_may_be_further_than_30_days_away() {
+    let world = World::new();
+    world.solve("easy");
+    assert_eq!(world.set("easy", "200d").days, Some(200));
+    assert_eq!(world.review("easy").step, Some(0), "the step is the rule's");
 }
 
 #[test]
@@ -446,11 +542,11 @@ fn never_holds_through_a_solve_and_auto_goes_back_to_the_rule() {
     assert_eq!(world.queue(), (vec![], vec![]));
     assert_eq!(world.solve("easy").standing, Standing::Never);
     let auto = world.set("easy", "auto");
-    assert_eq!((auto.standing, auto.days), (Standing::Coming, Some(21)));
+    assert_eq!((auto.standing, auto.days), (Standing::Coming, Some(3)));
 }
 
 #[test]
-fn a_finished_problem_comes_back_by_hand_and_is_finished_again() {
+fn a_mastered_problem_comes_back_by_hand_and_is_mastered_again_on_the_day_it_was() {
     let world = World::new();
     for _ in 0..5 {
         world.solve("easy");
@@ -458,6 +554,7 @@ fn a_finished_problem_comes_back_by_hand_and_is_finished_again() {
             .clock
             .advance_days(world.review("easy").days.unwrap_or(1));
     }
+    let mastered_on = world.review("easy").mastered_on.expect("mastered");
     assert_eq!(world.review("easy").standing, Standing::Finished);
     assert_eq!(world.solve("easy").standing, Standing::Finished, "for fun");
     world.clock.advance_days(1);
@@ -465,15 +562,96 @@ fn a_finished_problem_comes_back_by_hand_and_is_finished_again() {
     world.clock.advance_days(2);
     assert_eq!(world.review("easy").standing, Standing::Due);
     assert!(world.start("easy").started);
-    assert_eq!(world.solve("easy").standing, Standing::Finished);
+    let again = world.solve("easy");
+    assert_eq!(again.standing, Standing::Finished);
+    assert_eq!(again.mastered_on, Some(mastered_on), "the first day it was");
     world.set("easy", "1d");
     world.clock.advance_days(1);
     world.open("easy", Opened::Hint);
+    let back = world.solve("easy");
     assert_eq!(
-        world.solve("easy").days,
-        Some(3),
+        (back.days, back.mastered_on),
+        (Some(1), None),
         "unless it was a struggle"
     );
+}
+
+/// Reviews are worked out from the history, so a store from 0.4 (steps of 3, 7, 21, 60 and 150
+/// days) moves to day 1, 3, 7 and 30 with nothing to migrate.
+#[test]
+fn a_history_from_0_4_gets_dates_within_30_days_and_mastery_where_it_had_earned_it() {
+    // Solves as 0.4 asked for them: on days 0, 7, 28, 88 and 238, each right on its date.
+    let old_days = [0, 7, 21, 60, 150];
+    let world = World::new();
+    let mut day = 0;
+    let mut seen = Vec::new();
+    for (at, gap) in old_days.into_iter().enumerate() {
+        world.clock.advance_days(gap);
+        day += gap;
+        let after = world.solve("easy");
+        seen.push((day, after.step, after.days, after.mastered_on.is_some()));
+        if let Some(days) = after.days {
+            assert!(days <= 30, "solve {at}: {after:?}");
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            (0, Some(0), Some(1), false),
+            (7, Some(1), Some(3), false),
+            (28, Some(2), Some(7), false),
+            (88, Some(3), Some(30), false),
+            (238, None, None, true),
+        ]
+    );
+
+    // A problem left late is due at once, never more than 30 days from its last solve, and it
+    // keeps the step it earned: the user was not on time for the next.
+    let world = World::new();
+    world.solve("medium");
+    world.clock.advance_days(7);
+    let late = world.review("medium");
+    assert_eq!(
+        (late.standing, late.days, late.step),
+        (Standing::Due, Some(-6), Some(0))
+    );
+
+    // A date the user chose is kept, even past 30 days.
+    let world = World::new();
+    world.solve("hard");
+    assert_eq!(world.set("hard", "90d").days, Some(90));
+    world.clock.advance_days(10);
+    let kept = world.review("hard");
+    assert_eq!(
+        (kept.days, kept.by_hand, kept.step),
+        (Some(80), true, Some(0))
+    );
+}
+
+#[test]
+fn the_mastered_come_last_mastered_first_and_are_in_neither_of_the_other_lists() {
+    let world = World::new();
+    let master = |slug: &str| {
+        for _ in 0..5 {
+            let days = world.solve(slug).days.unwrap_or(0);
+            world.clock.advance_days(days.max(1));
+        }
+        assert_eq!(world.review(slug).standing, Standing::Finished, "{slug}");
+    };
+    master("medium");
+    master("easy");
+    world.solve("hard");
+    assert_eq!(world.mastered(), ["easy", "medium"]);
+    let (today, coming) = world.queue();
+    assert_eq!((today, coming), (vec![], vec!["hard".to_owned()]));
+    let one = world.review("easy");
+    assert!(one.mastered_on > world.review("medium").mastered_on);
+    assert_eq!((one.step, one.if_passed), (None, None));
+
+    // A struggle takes a problem out of the mastered ones, and it is back on day 1.
+    world.open("easy", Opened::Hint);
+    world.solve("easy");
+    assert_eq!(world.mastered(), ["medium"]);
 }
 
 #[test]
@@ -525,7 +703,6 @@ fn at_most_five_a_day_the_longest_overdue_first_less_those_done_today() {
     for at in 0..8 {
         world.solve(&format!("p{at}"));
     }
-    world.clock.advance_days(6);
     assert_eq!(world.queue().0, ["p8"]);
     world.clock.advance_days(1);
     // Then Easy, Medium and Hard, each by title: p8 is "1", p0 is "9".
@@ -547,7 +724,8 @@ fn at_most_five_a_day_the_longest_overdue_first_less_those_done_today() {
     assert_eq!(world.queue().0, [] as [&str; 0]);
     assert_eq!(world.queue().1[..4], ["p4", "p1", "p6", "p3"]);
     world.clock.advance_days(1);
-    assert_eq!(world.queue().0, ["p4", "p1", "p6", "p3"]);
+    // The struggle of p0 brought it back on day 1: after the four that waited.
+    assert_eq!(world.queue().0, ["p4", "p1", "p6", "p3", "p0"]);
 }
 
 #[test]
@@ -556,12 +734,14 @@ fn a_first_solve_and_one_before_its_date_are_no_review_done_today() {
         .map(|at| spec(&format!("p{at}"), "P", Difficulty::Easy))
         .collect();
     let world = World::with(&specs);
-    for at in 0..6 {
+    for at in 0..7 {
         world.solve(&format!("p{at}"));
     }
-    world.clock.advance_days(4);
+    world.clock.advance_days(1);
+    // On time: a review done, and it comes back on day 4.
     world.solve("p6");
-    world.clock.advance_days(3);
+    world.clock.advance_days(1);
+    // Before its date, and a first solve: no review done.
     world.solve("p6");
     world.solve("p7");
     assert_eq!(world.queue().0.len(), A_DAY);
@@ -831,20 +1011,21 @@ fn days_are_those_of_the_user_on_each_side_of_utc() {
         world.clock.set(late);
         assert_eq!(world.store.local_today().unwrap().to_string(), "2026-12-10");
         let solved = world.solve("easy");
-        assert_eq!(solved.day.unwrap().to_string(), "2026-12-17");
-        // An hour later it is tomorrow there, whatever it is in UTC.
+        assert_eq!(solved.day.unwrap().to_string(), "2026-12-11");
+        // An hour later it is tomorrow there, whatever it is in UTC, so it is due.
         world.clock.set(late + HOUR);
-        assert_eq!(world.review("easy").days, Some(6));
+        let due = world.review("easy");
+        assert_eq!((due.standing, due.days), (Standing::Due, Some(0)));
         let again = world.solve("easy");
         assert_eq!(
             again.day.unwrap().to_string(),
-            "2026-12-18",
+            "2026-12-14",
             "another day, so it counts"
         );
         // It is due from local midnight on.
-        world.clock.set(late + 7 * DAY + 29 * 60_000);
+        world.clock.set(late + 3 * DAY + 29 * 60_000);
         assert_eq!(world.review("easy").standing, Standing::Coming);
-        world.clock.set(late + 7 * DAY + 30 * 60_000);
+        world.clock.set(late + 3 * DAY + 30 * 60_000);
         assert_eq!(world.review("easy").standing, Standing::Due);
     }
 }
@@ -885,7 +1066,7 @@ fn a_past_moment_falls_on_the_day_it_was_there_then_over_summer_time() {
             }
             world.clock.set(at - 1000);
             let due = world.solve("easy").day.unwrap();
-            assert_eq!(due, Date::parse(day).unwrap().plus_days(7));
+            assert_eq!(due, Date::parse(day).unwrap().plus_days(1));
             // Read half a year later, in the other season, it is still that day.
             world.clock.advance_days(180);
             assert_eq!(world.review("easy").day, Some(due));
@@ -984,7 +1165,7 @@ fn histories() -> impl Strategy<Value = (ReviewHistory, i64)> {
 }
 
 /// The rule as the issue writes it, solve by solve, each looking back over the whole history.
-/// `(last solve, step, clean)`, `step` counting from 0 and 5 being finished.
+/// `(last solve, step, clean)`, `step` counting from 0 and 4 being mastered.
 fn by_the_book(history: &ReviewHistory, minutes: u64) -> Vec<(Moment, usize, bool)> {
     let mut solves: Vec<(Moment, usize, bool)> = Vec::new();
     for accepted in history.submits.iter().filter(|it| it.verdict == "accepted") {
@@ -1033,7 +1214,7 @@ fn by_the_book(history: &ReviewHistory, minutes: u64) -> Vec<(Moment, usize, boo
             .map(|it| it.choice);
         let step = match before {
             _ if !clean => 0,
-            None => 1,
+            None => 0,
             Some((last, step, _)) => {
                 let due = match chosen {
                     Some(DateChoice::Day(day)) => Some(day),
@@ -1042,7 +1223,7 @@ fn by_the_book(history: &ReviewHistory, minutes: u64) -> Vec<(Moment, usize, boo
                         .map(|days| last.day.plus_days(i64::from(*days))),
                 };
                 let on_time = due.is_some_and(|day| day <= now.day);
-                if on_time { (step + 1).min(5) } else { step }
+                if on_time { (step + 1).min(4) } else { step }
             }
         };
         solves.push((now, step, clean));
@@ -1067,10 +1248,24 @@ proptest! {
                 let found = now.last.as_ref().unwrap();
                 prop_assert_eq!(found.when, *last);
                 prop_assert_eq!(found.struggles.is_empty(), *clean);
-                prop_assert_eq!(now.step, STEPS.get(*step).copied());
+                prop_assert_eq!(now.step, (*step < STEPS.len()).then_some(*step as u32));
+                // What a pass gives: the next step's days, or mastered; nothing once mastered.
+                prop_assert_eq!(
+                    now.if_passed,
+                    now.step.map(|step| STEPS
+                        .get(step as usize + 1)
+                        .map_or(IfPassed::Mastered, |days| IfPassed::Days(*days)))
+                );
+                // Mastered since the first solve of the run at the last step.
+                let back = solves.iter().rev().take_while(|(_, it, _)| *it == STEPS.len());
+                let since = back.last().map(|(solve, ..)| solve.day);
+                prop_assert_eq!(now.mastered_on, since);
+                prop_assert_eq!(now.mastered_on.is_some(), now.step.is_none());
                 if !now.by_hand {
                     let day = STEPS.get(*step).map(|days| last.day.plus_days(i64::from(*days)));
                     prop_assert_eq!(now.day, day);
+                    // Never further than 30 days from the last solve, unless the user chose.
+                    prop_assert!(now.day.is_none_or(|day| day.days_since(last.day) <= 30));
                 }
             }
         }
@@ -1166,8 +1361,6 @@ fn hidden_topics_hide_again_from_the_day_a_problem_comes_back_until_it_is_solved
     assert!(hidden("easy"), "not solved");
     world.solve("easy");
     assert!(!hidden("easy"), "solved");
-    world.clock.advance_days(6);
-    assert!(!hidden("easy"), "the day before it comes back");
     world.clock.advance_days(1);
     assert_eq!(world.review("easy").standing, Standing::Due);
     assert!(hidden("easy"), "its day has come");

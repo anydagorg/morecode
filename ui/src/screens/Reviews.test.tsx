@@ -104,7 +104,7 @@ test("three due: Home's first step names them in order, Start opens the first, a
   expect(code()).toBe(await starter(mock, "two-sum"));
   expect(bar()).toMatch(/^Review\. Solved (\d+ days ago|yesterday)\.$/);
   await submit();
-  expect(dateLine()).toMatch(/^Comes back in 21 days, on /);
+  expect(dateLine()).toMatch(/^Comes back in 7 days, on /);
   await said("2 more to review today");
 
   await click(button(`Next: ${LONGEST}`));
@@ -249,7 +249,7 @@ test("when the server cannot take the waiting code, nothing starts and the draft
   expect(mock.data.notRun.map((one) => one.code)).toEqual([TYPED]);
 });
 
-test("a hint, the solution or older code opened before Accepted brings it back in 3 days", async () => {
+test("a hint, the solution or older code opened before Accepted sends it back to day 1", async () => {
   for (const [open, why] of [
     ["hint", "a hint was opened"],
     ["solution", "the solution was opened"],
@@ -269,13 +269,13 @@ test("a hint, the solution or older code opened before Accepted brings it back i
       await openSubmissions();
       within(submissions()).getByRole("note");
       expect(within(submissions()).getByRole("note").textContent).toBe(
-        "Opening older code now brings this problem back in 3 days.",
+        "Opening older code now sends this problem back to day 1.",
       );
       await click(within(submissions()).getByRole("button", { name: /^Open Submit 1/ }));
     }
     await waitFor(() => expect(mock.requests).toContain("POST /api/reviews/two-sum/opened"));
     await submit();
-    expect(dateLine()).toMatch(new RegExp(`^Comes back in 3 days, on .*: ${why}\\.$`));
+    expect(dateLine()).toMatch(new RegExp(`^Comes back tomorrow, on .*: ${why}\\.$`));
   }
 });
 
@@ -284,7 +284,7 @@ test("after Accepted, opening a hint or the solution changes nothing and is not 
   show("/practice/two-sum", mock);
   await page(TWO);
   await submit();
-  expect(dateLine()).toMatch(/^Comes back in 21 days/);
+  expect(dateLine()).toMatch(/^Comes back in 7 days/);
   await click(screen.getByRole("tab", { name: "Solution" }));
   await click(screen.getByRole("tab", { name: "Hints" }));
   await click(screen.getByText("Hint 1"));
@@ -303,7 +303,7 @@ test("a first solve notes a hint too, and says when the problem comes back", asy
     expect(mock.requests).toContain("POST /api/reviews/longest-substring/opened"),
   );
   await submit();
-  expect(dateLine()).toMatch(/^Comes back in 3 days, on .*: a hint was opened\.$/);
+  expect(dateLine()).toMatch(/^Comes back tomorrow, on .*: a hint was opened\.$/);
 });
 
 test("Change sets each of its dates, and To review shows the new one", async () => {
@@ -321,7 +321,7 @@ test("Change sets each of its dates, and To review shows the new one", async () 
     ["In 7 days", /^Comes back in 7 days, on /, null],
     ["In 21 days", /^Comes back in 21 days, on /, null],
     ["Never", /^It does not come back: you chose never\.$/, undefined],
-    ["The app's choice", /^Comes back in 21 days, on /, null],
+    ["The app's choice", /^Comes back in 7 days, on /, null],
   ] as const;
   for (const [label, line, listed] of expected) {
     await pick(label);
@@ -416,7 +416,7 @@ test("the review step, the notice and Change work with the keyboard and are name
   await click(begin);
   await page(TWO);
   await openSubmissions();
-  expect(within(submissions()).getByRole("note").textContent).toContain("3 days");
+  expect(within(submissions()).getByRole("note").textContent).toContain("day 1");
   await submit();
   const change = button("Change when it comes back");
   expect(change.getAttribute("aria-haspopup")).toBe("menu");

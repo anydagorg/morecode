@@ -532,8 +532,9 @@ mod tests {
             let found = review(&history, Difficulty::Easy, today);
             (found.standing, found.days)
         };
-        assert_eq!(of("a"), (Standing::Coming, Some(2)));
-        assert_eq!(of("b"), (Standing::Due, Some(-2)));
+        // Both were solved on 1 December, and come back on day 1: the 2nd.
+        assert_eq!(of("a"), (Standing::Due, Some(-4)));
+        assert_eq!(of("b"), (Standing::Due, Some(-4)));
         assert_eq!(of("c"), (Standing::Unsolved, None));
         assert_eq!(store.draft("a", "python").unwrap().unwrap().code, "x");
         assert_eq!(store.submissions(None, None).unwrap().len(), 6);

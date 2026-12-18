@@ -11,7 +11,8 @@ const DAY = 86_400_000;
 /** The day the mock's days are counted from: one that stays the same in a test, today in the app. */
 export const TODAY =
   import.meta.env.MODE === "mock" ? Math.floor(Date.now() / DAY) * DAY : Date.UTC(2026, 11, 1);
-const STEPS = [3, 7, 21, 60, 150];
+/** Day 1, Day 3, Day 7 and Day 30: the days each step waits. */
+const STEPS = [1, 3, 7, 30];
 const ORDER = { easy: 0, medium: 1, hard: 2 };
 
 const onDay = (days: number) => new Date(TODAY + days * DAY).toISOString().slice(0, 10);
@@ -21,6 +22,8 @@ const UNSOLVED: MockReview = {
   day: null,
   days: null,
   step: null,
+  if_passed: null,
+  mastered_on: null,
   by_hand: false,
   started_at: null,
   solved_at: null,
@@ -28,13 +31,24 @@ const UNSOLVED: MockReview = {
   struggles: [],
 };
 
-/** A problem that comes back in `days` days, or is due when that is 0 or less. */
+/** What passing the review at step `step` (0 to 3) gives. */
+export function ifPassed(step: number): Schemas["IfPassed"] {
+  const next = STEPS[step + 1];
+  return next === undefined ? { kind: "mastered" } : { kind: "next_step", days: next };
+}
+
+/**
+ * A problem that comes back in `days` days, or is due when that is 0 or less, on step `step` (0 to
+ * 3, Day 1 to Day 30; Day 3 unless said).
+ */
 export function mockReview(days: number, more: Partial<MockReview> = {}): MockReview {
+  const step = more.step === undefined ? 1 : more.step;
   return {
     ...UNSOLVED,
     ...backIn(days),
-    step: 7,
-    solved_at: TODAY + (days - 7) * DAY,
+    step,
+    if_passed: step === null ? null : ifPassed(step),
+    solved_at: TODAY + (days - (STEPS[step ?? 0] ?? 1)) * DAY,
     ...more,
   };
 }
@@ -84,16 +98,18 @@ export function mockReviews(
     if (before.solved_at !== null && before.solved_at >= TODAY) return;
     const struggles = [...(opened.get(slug) ?? [])];
     opened.delete(slug);
-    const at = before.step === null ? STEPS.length : STEPS.indexOf(before.step);
-    const clean = before.state === "unsolved" ? 1 : before.state === "due" ? at + 1 : at;
-    const step = STEPS[struggles.length > 0 ? 0 : clean];
+    // A first solve starts at Day 1, clean or not; a struggle goes back there; a clean review on
+    // its day goes one step on, and one before it keeps the step.
+    const at = before.step ?? STEPS.length;
+    const clean = before.state === "unsolved" ? 0 : before.state === "due" ? at + 1 : at;
+    const step = struggles.length > 0 ? 0 : clean;
     if (before.state === "due") doneToday += 1;
     const solve = { solved_at: now(), solve_time_seconds: seconds, struggles };
     data.reviews.set(
       slug,
-      step === undefined
-        ? { ...UNSOLVED, ...solve, state: "finished" }
-        : mockReview(step, { ...solve, step }),
+      step >= STEPS.length
+        ? { ...UNSOLVED, ...solve, state: "finished", mastered_on: before.mastered_on ?? onDay(0) }
+        : mockReview(STEPS[step] ?? 1, { ...solve, step }),
     );
   };
 
@@ -109,6 +125,14 @@ export function mockReviews(
 
   /** What is due today and every other date, as `GET /api/reviews` answers. */
   const queue = (): Schemas["Reviews"] => {
+    const mastered = data.problems
+      .map(view)
+      .filter((one) => one.state === "finished")
+      .sort(
+        (a, b) =>
+          (b.mastered_on ?? "").localeCompare(a.mastered_on ?? "") ||
+          a.problem.title.localeCompare(b.problem.title),
+      );
     const dated = data.problems
       .map(view)
       .filter((one) => one.days !== null)
@@ -120,7 +144,7 @@ export function mockReviews(
       );
     const due = dated.filter((one) => one.state === "due").length;
     const today = Math.max(0, Math.min(due, 5 - doneToday));
-    return { today: dated.slice(0, today), coming: dated.slice(today) };
+    return { today: dated.slice(0, today), coming: dated.slice(today), mastered };
   };
 
   const routes: [string, MockHandler][] = [
@@ -143,7 +167,8 @@ export function mockReviews(
         if (date === "never") next = { state: "never", ...none };
         else if (date !== "auto") next = backIn(days);
         else if (review.step === null) next = { state: "finished", ...none };
-        else next = backIn(Math.round((before.solved_at - TODAY) / DAY) + review.step);
+        else
+          next = backIn(Math.round((before.solved_at - TODAY) / DAY) + (STEPS[review.step] ?? 1));
         if (next.days !== null && !(next.days >= 0)) {
           return refuse(422, "invalid_review_date", `\`${date}\` is no date`);
         }

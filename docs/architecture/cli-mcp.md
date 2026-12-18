@@ -117,9 +117,12 @@ their answers into text. `--help` on any command lists its arguments.
   together, newest first; the latter are marked `Not run`, and `--not-run` with their number prints
   one. With `--json` the two routes' answers are one list in the same order, where each piece of code
   that was never run has `"not_run": true`: the two count their ids apart.
-- `review` prints [what to review today](core.md#what-is-for-today), then what comes next: a date as
-  `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date. `review <slug>` says when
-  one problem comes back and why. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
+- `review` prints [what to review today](core.md#what-is-for-today), then what comes next, then what
+  is mastered. Each review has its step (`Day 1`, `Day 3`, `Day 7` or `Day 30`), a date as
+  `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date, and `if you pass: back
+  in 3 days` (or `mastered`); a mastered problem has `mastered 17 December 2026`. `review <slug>`
+  says when one problem comes back and why, with its step and what a pass gives, or that it is
+  mastered since a day. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
   `auto`.
 - `show --hints`, `show --solution`, `history --id` and `history --not-run` also send `POST
   /api/reviews/{slug}/opened`, with `--json` too: what you read here counts [as it does in the

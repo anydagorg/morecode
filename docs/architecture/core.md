@@ -426,17 +426,36 @@ steps and limits are its constants. The SQL is in `store/reviews.rs` and `store/
 
 ### The steps
 
+The steps are `rule::STEPS = [1, 3, 7, 30]` days: **Day 1, Day 3, Day 7, Day 30**, then the
+problem is **mastered**. A problem is on the step of the review it waits for, counted from 0: after
+its first solve it is on Day 1 (step 0).
+
 | | Solved cleanly | Struggled |
 |---|---|---|
-| First solve | back in 7 days | back in 3 days |
-| Each review after it | 21, then 60, then 150 days, then finished | back in 3 days, and from there 7, 21, 60, 150 again |
+| First solve | back on day 1 | back on day 1 |
+| A review at Day 1, 3 or 7 | the next step: back in 3, 7 or 30 days | back on day 1 |
+| A review at Day 30 | **mastered** | back on day 1 |
+
+So a run of clean reviews goes 1, 3, 7, 30, mastered. A first solve starts at Day 1 whether it was a
+struggle or not.
 
 - A **solve** is an accepted Submit, and only the first of a calendar day [where the user
   is](#time). What is submitted later that day changes nothing.
 - A clean solve **before its date** keeps the step: the same gap starts again from that day. A
   struggle is one at any time.
-- A **finished** problem has no date. Solved cleanly again it stays finished; a struggle brings it
-  back in 3 days.
+- A **mastered** problem (`Standing::Finished`) has no date and no step. Solved cleanly again it
+  stays mastered, on the day it first was (`mastered_on`); a struggle brings it back on day 1.
+- Reviews are worked out from the history each time, so a store from 0.4 (steps of 3, 7, 21, 60 and
+  150 days) needs no migration: its problems take the new steps by themselves, and none comes back
+  further than 30 days after its last solve, unless the user chose the date.
+
+What the rule says of a problem (`Review`) includes, for the Review screen and the result panel:
+
+| | |
+|---|---|
+| `step` | 0 to 3 (Day 1 to Day 30), the review it waits for; `None` before the first solve and once mastered |
+| `if_passed` | what a clean review at that step gives: `Days(3)`, `Days(7)`, `Days(30)` or `Mastered`; `Some` exactly when `step` is |
+| `mastered_on` | the day it was mastered, while it is; a struggle takes it away |
 
 A solve is a **struggle** when, in the attempt that ended in it, any of these happened:
 
@@ -469,8 +488,9 @@ already solved today, which would stay due whatever was submitted.
 `reviews::queue` gives two lists, each the longest overdue first, then by difficulty and title.
 `today` is what is due, at most five less the reviews done today (solves of a problem that was due);
 `coming` is everything else that has a date, with what is due and waits for another day first. A
-problem whose day has come can be reviewed whether it is among the five or not. One that left its
-pack is in neither list, and is back with its date when the pack is.
+problem whose day has come can be reviewed whether it is among the five or not. `mastered` is the
+mastered problems, which have no date: the last to be mastered first, then by title. One that left its
+pack is in no list, and is back with its date when the pack is.
 
 It reads `submits_by_slug` alone of the submissions, never the code or the cases beside it (a test
 checks the query plan), and `tests/reviews_performance.rs` holds its time with 152 solved problems
