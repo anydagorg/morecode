@@ -196,7 +196,8 @@ $ morecode solve-times longest-substring
 
 `morecode --help` lists the rest, and `--json` on any command gives the answer to a script.
 `morecode backup` saves all your progress to one file, and `morecode restore <file>` puts it back,
-on this machine or another; your data lives in `~/.local/share/morecode`.
+on this machine or another; your data lives in `~/.local/share/morecode`. `morecode reset` clears
+all your progress after copying it to `backups/` there, where `morecode restore` finds it again.
 
 `morecode mcp` is an [MCP](https://modelcontextprotocol.io) server, so an agent can be your coach: it
 can pick your next problem, run your code and look at your history. It gets the hints and the solution

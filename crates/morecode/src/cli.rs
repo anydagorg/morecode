@@ -112,7 +112,8 @@ pub enum Command {
         #[arg(long)]
         limit: Option<u32>,
     },
-    /// See what to review today and what comes next, or when one problem comes back.
+    /// See what to review today (day 1, 3, 7 and 30 after a solve), what comes next and what is
+    /// mastered, or when one problem comes back.
     #[command(args_conflicts_with_subcommands = true)]
     Review {
         /// Only this problem.
@@ -176,6 +177,14 @@ pub enum Command {
         /// `backups/`, or a whole `morecode.db`.
         file: PathBuf,
         /// Do not ask first. Needed when standard input is not a terminal, or is the backup.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Clear all your progress: every solution, submission, draft, review and date, star, case of
+    /// your own, timer and read mark. Settings and your own sets stay. Your data as it was is
+    /// copied to `backups/` in the data directory first, and `morecode restore` puts it back.
+    Reset {
+        /// Do not ask first. Needed when standard input is not a terminal.
         #[arg(long)]
         yes: bool,
     },

@@ -1003,24 +1003,58 @@ fn review_day(review: &Value) -> String {
     }
 }
 
+/// The step of a review as the plan names it: Day 1, Day 3, Day 7 or Day 30 (`step` is 0 to 3).
+fn step_name(review: &Value) -> Option<&'static str> {
+    const NAMES: [&str; 4] = ["Day 1", "Day 3", "Day 7", "Day 30"];
+    NAMES.get(review["step"].as_u64()? as usize).copied()
+}
+
+/// What a pass gives: "back in 3 days", or "mastered".
+fn if_passed(review: &Value) -> Option<String> {
+    let passed = &review["if_passed"];
+    match text(&passed["kind"]) {
+        "next_step" => Some(format!("back in {} days", passed["days"].as_u64()?)),
+        "mastered" => Some("mastered".to_owned()),
+        _ => None,
+    }
+}
+
 fn review_row(review: &Value) -> Vec<String> {
     let problem = &review["problem"];
     vec![
         text(&problem["slug"]).to_owned(),
         capitalised(text(&problem["difficulty"])),
+        step_name(review).unwrap_or_default().to_owned(),
         review_day(review),
+        if_passed(review).map_or(String::new(), |passed| format!("if you pass: {passed}")),
     ]
 }
 
-/// What to review today, then every coming date.
+/// The day a problem was mastered, as in a date: "17 December 2026".
+fn mastered_row(review: &Value) -> Vec<String> {
+    let problem = &review["problem"];
+    let day = text(&review["mastered_on"]);
+    vec![
+        text(&problem["slug"]).to_owned(),
+        capitalised(text(&problem["difficulty"])),
+        format!(
+            "mastered {}",
+            date(day).map_or(day.to_owned(), |(date, _)| date)
+        ),
+    ]
+}
+
+/// What to review today, then every coming date, then what is mastered.
 pub fn reviews(found: &Value) -> String {
     let today: Vec<_> = items(&found["today"]).map(review_row).collect();
     let coming: Vec<_> = items(&found["coming"]).map(review_row).collect();
-    if today.is_empty() && coming.is_empty() {
-        return "  nothing to review yet: solved problems come back here after a few days"
+    let mastered: Vec<_> = items(&found["mastered"]).map(mastered_row).collect();
+    if today.is_empty() && coming.is_empty() && mastered.is_empty() {
+        return "  nothing to review yet: a solved problem comes back the next day, then on day 3, \
+                7 and 30, and is then mastered"
             .to_owned();
     }
-    // One table, so that both parts line up.
+    // One table, so that every part lines up.
     let lines = table(&[today.as_slice(), coming.as_slice()].concat());
     let mut lines = lines.lines();
     let mut shown = if today.is_empty() {
@@ -1036,6 +1070,12 @@ pub fn reviews(found: &Value) -> String {
     }
     for line in lines {
         let _ = write!(shown, "\n{line}");
+    }
+    if !mastered.is_empty() {
+        shown.push_str("\nMastered");
+        for line in table(&mastered).lines() {
+            let _ = write!(shown, "\n{line}");
+        }
     }
     shown
 }
@@ -1219,7 +1259,11 @@ pub fn review(review: &Value, now: i64) -> String {
     let days = review["days"].as_i64().unwrap_or(0);
     let mut shown = match text(&review["state"]) {
         "unsolved" => return format!("  {slug} is not solved yet: it comes back once it is"),
-        "finished" => format!("  {slug} is finished: it does not come back"),
+        "finished" => {
+            let day = text(&review["mastered_on"]);
+            let day = date(day).map_or(day.to_owned(), |(date, _)| date);
+            format!("  {slug} is mastered since {day}: it does not come back")
+        }
         "never" => format!("  {slug} never comes back"),
         "due" if days == 0 => format!("  {slug} is to review today"),
         "due" => format!("  {slug} is to review: {}", review_day(review)),
@@ -1232,6 +1276,9 @@ pub fn review(review: &Value, now: i64) -> String {
     };
     if review["by_hand"] == true {
         shown.push_str(" (set by hand)");
+    }
+    if let (Some(step), Some(passed)) = (step_name(review), if_passed(review)) {
+        let _ = write!(shown, "\n  on {step}; if you pass: {passed}");
     }
     if review["started_at"].is_i64() {
         shown.push_str("\n  its review is started");
@@ -1333,6 +1380,23 @@ pub fn restored(file: &Path, restored: &Value) -> String {
         count("custom_cases", "case", "cases"),
         count("sets", "set", "sets"),
         text(&restored["before_restore"]),
+    )
+}
+
+/// What `POST /api/reset` answered.
+pub fn reset(reset: &Value) -> String {
+    let cleared = &reset["cleared"];
+    let count = |table: &str, one: &str, many: &str| {
+        let n = cleared[table].as_u64().unwrap_or(0);
+        format!("{n} {}", if n == 1 { one } else { many })
+    };
+    let copy = text(&reset["before_reset"]);
+    format!(
+        "cleared all your progress: {}, {} and {} removed. Your settings and sets stay.\n\
+         Your data as it was before is in {copy}; `morecode restore {copy}` puts it back",
+        count("submissions", "submission", "submissions"),
+        count("drafts", "draft", "drafts"),
+        count("custom_cases", "case of your own", "cases of your own"),
     )
 }
 
@@ -1558,30 +1622,41 @@ mod tests {
 
     #[test]
     fn the_reviews_read_as_in_the_plan() {
+        let step = |mut review: Value, step: u64, passed: Value| {
+            review["step"] = json!(step);
+            review["if_passed"] = passed;
+            review
+        };
+        let next = |days: u64| json!({"kind": "next_step", "days": days});
         let shown = reviews(&json!({
             "today": [
-                back("longest-repeating-character-replacement", "medium", "2026-12-13", -1),
-                back("course-schedule", "medium", "2026-12-14", 0),
+                step(back("longest-repeating-character-replacement", "medium", "2026-12-13", -1), 0, next(3)),
+                step(back("course-schedule", "medium", "2026-12-14", 0), 2, next(30)),
             ],
             "coming": [
-                back("merge-intervals", "medium", "2026-12-15", 1),
-                back("valid-anagram", "easy", "2026-12-17", 3),
-                back("two-sum", "easy", "2027-01-04", 21),
+                step(back("merge-intervals", "medium", "2026-12-15", 1), 1, next(7)),
+                step(back("valid-anagram", "easy", "2026-12-17", 3), 3, json!({"kind": "mastered"})),
+                step(back("two-sum", "easy", "2027-01-04", 21), 3, json!({"kind": "mastered"})),
+            ],
+            "mastered": [
+                {"problem": {"slug": "climbing-stairs", "difficulty": "easy"}, "mastered_on": "2026-12-01"},
             ],
         }));
         assert_eq!(
             shown,
             "To review today\n  \
-             longest-repeating-character-replacement  Medium  1 day late\n  \
-             course-schedule                          Medium  today\n\
+             longest-repeating-character-replacement  Medium  Day 1   1 day late      if you pass: back in 3 days\n  \
+             course-schedule                          Medium  Day 7   today           if you pass: back in 30 days\n\
              Next\n  \
-             merge-intervals                          Medium  tomorrow\n  \
-             valid-anagram                            Easy    Thursday\n  \
-             two-sum                                  Easy    4 January 2027"
+             merge-intervals                          Medium  Day 3   tomorrow        if you pass: back in 7 days\n  \
+             valid-anagram                            Easy    Day 30  Thursday        if you pass: mastered\n  \
+             two-sum                                  Easy    Day 30  4 January 2027  if you pass: mastered\n\
+             Mastered\n  \
+             climbing-stairs  Easy  mastered 1 December 2026"
         );
         let late = back("a", "easy", "2026-12-01", -13);
         assert_eq!(review_day(&late), "13 days late");
-        let none = reviews(&json!({"today": [], "coming": []}));
+        let none = reviews(&json!({"today": [], "coming": [], "mastered": []}));
         assert!(none.contains("nothing to review yet"), "{none}");
     }
 
@@ -1611,6 +1686,16 @@ mod tests {
             review(&one, now),
             "  two-sum comes back in 3 days, on 4 January 2027\n  last solved just now in 18:40, \
              with a struggle: the solution was opened, it took long"
+        );
+        one["step"] = json!(2);
+        one["if_passed"] = json!({"kind": "next_step", "days": 30});
+        assert!(review(&one, now).contains("\n  on Day 7; if you pass: back in 30 days\n"));
+        let mut mastered = back("two-sum", "easy", "", 0);
+        mastered["state"] = "finished".into();
+        mastered["mastered_on"] = "2026-12-01".into();
+        assert_eq!(
+            review(&mastered, now),
+            "  two-sum is mastered since 1 December 2026: it does not come back"
         );
         one["by_hand"] = true.into();
         one["state"] = "never".into();
@@ -1845,8 +1930,10 @@ mod tests {
                 "solved": 12, "total": 150, "solved_this_week": 3,
                 "steps": [
                     {"kind": "review", "estimate_seconds": 1500, "problems": [
-                        {"problem": problem("two-sum", "easy"), "day": "2026-12-16", "days": 0},
-                        {"problem": problem("3sum", "medium"), "day": "2026-12-15", "days": -1},
+                        {"problem": problem("two-sum", "easy"), "day": "2026-12-16", "days": 0,
+                         "step": 1, "if_passed": {"kind": "next_step", "days": 7}},
+                        {"problem": problem("3sum", "medium"), "day": "2026-12-15", "days": -1,
+                         "step": 3, "if_passed": {"kind": "mastered"}},
                     ]},
                     {"kind": "continue", "problem": problem("coin-change", "medium"),
                      "draft_saved_at": 1_000_000, "last_worked_at": 1_000_000,
@@ -1862,8 +1949,8 @@ mod tests {
             shown,
             "Algorithms: 12 of 150 solved, 3 this week\n  \
              1. Review: 2 due, about 25 min\n       \
-             two-sum  Easy    today\n       \
-             3sum     Medium  1 day late\n  \
+             two-sum  Easy    Day 3   today       if you pass: back in 7 days\n       \
+             3sum     Medium  Day 30  1 day late  if you pass: mastered\n  \
              2. Continue: coin-change (Medium), draft saved 3 h ago, usually 31:00\n  \
              3. Next topic: Two Pointers, 1 of 5 solved\n       \
              read first: Two pointers  (morecode wiki two-pointers)"

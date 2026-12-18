@@ -13,8 +13,8 @@ use crate::error::{ApiError, ApiJson, ApiPath, Failures};
 use crate::state::AppState;
 
 /// Where a problem stands: `unsolved` has no date yet, `coming` comes back on a later day, `due` is
-/// one whose day has come, `finished` was solved cleanly at the last step, and `never` was told
-/// not to come back.
+/// one whose day has come, `finished` is mastered (solved cleanly at the last step, Day 30), and
+/// `never` was told not to come back.
 #[derive(Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum ReviewState {
@@ -62,6 +62,27 @@ impl From<reviews::Struggle> for Struggle {
     }
 }
 
+/// What passing the review a problem is on gives it, tagged by `kind`: `next_step`, which comes
+/// back after `days`, or `mastered`.
+#[derive(Clone, Copy, Serialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum IfPassed {
+    NextStep {
+        /// How many days the next step waits: 3, 7 or 30.
+        days: u32,
+    },
+    Mastered,
+}
+
+impl From<reviews::IfPassed> for IfPassed {
+    fn from(of: reviews::IfPassed) -> Self {
+        match of {
+            reviews::IfPassed::Days(days) => Self::NextStep { days },
+            reviews::IfPassed::Mastered => Self::Mastered,
+        }
+    }
+}
+
 /// When a problem comes back. Days are calendar days where the user is.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Review {
@@ -73,10 +94,18 @@ pub(crate) struct Review {
     /// How many days from today that is; negative when it is late.
     #[schema(required = true)]
     days: Option<i64>,
-    /// The step it is on, as how many days that one waits: 3, 7, 21, 60 or 150. `null` before the
-    /// first solve and past the last step. A date set by hand does not change it.
-    #[schema(required = true)]
+    /// The step it is on: 0 to 3 for Day 1, Day 3, Day 7 and Day 30, the days it waits before it
+    /// comes back. `null` before the first solve and once it is mastered. A date set by hand does
+    /// not change it.
+    #[schema(required = true, minimum = 0, maximum = 3)]
     step: Option<u32>,
+    /// What passing the review gives: the days until the next step, or mastered. `null` exactly
+    /// when `step` is.
+    #[schema(required = true)]
+    if_passed: Option<IfPassed>,
+    /// The day it was mastered, as `2027-01-04`; `null` unless it is.
+    #[schema(required = true)]
+    mastered_on: Option<String>,
     /// The day, or never, was set by hand.
     by_hand: bool,
     /// When the review that is going on was started, in milliseconds since the Unix epoch; `null`
@@ -89,7 +118,7 @@ pub(crate) struct Review {
     /// How long that took; `null` when it carried no time.
     #[schema(required = true)]
     solve_time_seconds: Option<u64>,
-    /// Why that solve was a struggle, which brings the problem back in 3 days; empty for a clean
+    /// Why that solve was a struggle, which brings the problem back at day 1; empty for a clean
     /// one.
     struggles: Vec<Struggle>,
 }
@@ -102,6 +131,8 @@ impl From<reviews::ProblemReview> for Review {
             day: review.day.map(|day| day.to_string()),
             days: review.days,
             step: review.step,
+            if_passed: review.if_passed.map(Into::into),
+            mastered_on: review.mastered_on.map(|day| day.to_string()),
             by_hand: review.by_hand,
             started_at: review.started_at,
             solved_at: review.last.as_ref().map(|last| last.when.at),
@@ -114,19 +145,22 @@ impl From<reviews::ProblemReview> for Review {
     }
 }
 
-/// Every problem that has a date. Both lists go by day, the longest overdue first, then by
-/// difficulty and title, and `coming` goes on where `today` ends.
+/// Every problem that has a date, and the mastered ones. `today` and `coming` go by day, the longest
+/// overdue first, then by difficulty and title, and `coming` goes on where `today` ends.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Reviews {
     /// What to review today: at most five, less the reviews already done today.
     today: Vec<Review>,
     /// Every other one. Those that are due and wait for another day are first.
     coming: Vec<Review>,
+    /// The mastered problems, which have no date: the last to be mastered first, then by title.
+    /// Each has `mastered_on`.
+    mastered: Vec<Review>,
 }
 
 #[utoipa::path(
     get, path = "/api/reviews", operation_id = "listReviews", tag = "reviews",
-    summary = "List what to review today, and every coming date",
+    summary = "List what to review today, every coming date, and what is mastered",
     responses((status = 200, description = "The reviews", body = Reviews), Failures),
 )]
 pub(crate) async fn list(State(state): State<AppState>) -> Result<Json<Reviews>, ApiError> {
@@ -139,6 +173,7 @@ pub(crate) async fn list(State(state): State<AppState>) -> Result<Json<Reviews>,
     Ok(Json(Reviews {
         today: queue.today.into_iter().map(Into::into).collect(),
         coming: queue.coming.into_iter().map(Into::into).collect(),
+        mastered: queue.mastered.into_iter().map(Into::into).collect(),
     }))
 }
 

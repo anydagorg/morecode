@@ -61,9 +61,9 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 403 | `cross_origin` |
 | 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `not_in_set`, `nothing_to_pick`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
-| 409 | `slug_taken`, `run_finished`, `runs_active` (a restore while a run is queued or running) |
+| 409 | `slug_taken`, `run_finished`, `runs_active` (a restore or a reset while a run is queued or running) |
 | 413, 415 | `too_large` (bodies over 2 MiB; a backup over 512 MiB), `not_json` |
-| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse), `not_a_backup`, `backup_too_new` |
+| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse), `not_a_backup`, `backup_too_new`, `confirmation_required` (a reset without `{"confirm": "RESET"}`) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -150,6 +150,16 @@ at `/api/openapi.json`. What is worth saying beyond it:
   ([how](core.md#backing-up-and-restoring)); it answers `from_version`, `schema_version`, `rows` by
   table and `before_restore`, the path of the copy taken before on the server's machine. A refusal
   changes nothing.
+- `POST /api/reset`: the body is `{"confirm": "RESET"}`, and nothing else is accepted. It copies the
+  data to `backups/morecode-before-reset-…db` and clears all progress ([what stays and what
+  goes](core.md#resetting-all-progress)); it answers `{"before_reset": "<path of the copy on the
+  server's machine>", "cleared": {"<table>": <rows removed>, …}}`, and `POST /api/restore` takes
+  that copy. Without the confirmation it is `422 confirmation_required`; while a run or a submit is
+  queued or running it is `409 runs_active`. A refusal changes nothing, and takes no copy.
+- A restore and a reset check that no run is queued or running, and do their work, under the
+  write side of a lock (`App::when_idle`) that queueing a run takes the read side of: a run asked
+  for meanwhile waits for them and is queued on the new data, so none can start after the check
+  and record a submission on the data being replaced or cleared.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
 - `GET /api/machine`: what the machine has, `workers` and `memory_budget_mb`
@@ -179,13 +189,17 @@ at `/api/openapi.json`. What is worth saying beyond it:
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
-- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming}`, each in order.
-  `today` has at most five, less those done today, and `coming` goes on where it ends: what is due and
-  waits for another day, then every later date. A review has its `problem` as the list gives it, its
-  `state` (`unsolved`, `coming`, `due`, `finished`, `never`), the `day` and how many `days` from
-  today that is (negative when late), the `step` (3, 7, 21, 60 or 150), `by_hand`, `started_at`, and
-  the last solve that counted: `solved_at`, `solve_time_seconds` and why it was a struggle,
-  `struggles`. Days are the user's calendar days.
+- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming, mastered}`, each in
+  order. `today` has at most five, less those done today, and `coming` goes on where it ends: what is
+  due and waits for another day, then every later date. `mastered` is the mastered problems, the last
+  to be mastered first. A review has its `problem` as the list gives it, its `state` (`unsolved`,
+  `coming`, `due`, `finished` (mastered), `never`), the `day` and how many `days` from today that is
+  (negative when late), the `step` (0 to 3 for Day 1, Day 3, Day 7 and Day 30; `null` once
+  mastered), `if_passed` (what a pass gives: `{"kind": "next_step", "days": 3}`, with 3, 7 or 30, or
+  `{"kind": "mastered"}`; `null` when `step` is), `mastered_on` (a day; `null` unless mastered),
+  `by_hand`, `started_at`, and the last solve that counted: `solved_at`, `solve_time_seconds` and why
+  it was a struggle, `struggles`. Days are the user's calendar days. `GET /api/today` gives the same
+  reviews in its review step.
 - `GET /api/reviews/{slug}`: the same of one problem, solved or not, whatever its state. After an
   accepted Submit it says when the problem comes back. `PUT` `{date}` sets that
   [by hand](core.md#a-date-set-by-hand): `3d`, `2027-01-04`, `never` or `auto`. A problem not solved

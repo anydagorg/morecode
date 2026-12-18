@@ -127,12 +127,17 @@ async fn the_review_step_lists_what_the_review_queue_says_is_due() {
         ["next_topic"]
     );
 
-    clock.advance(7 * DAY);
+    // A first solve comes back the next day.
+    clock.advance(DAY);
     let reviews = server.read("/api/reviews").await;
     assert_eq!(reviews["today"].as_array().unwrap().len(), 1);
     let area = &server.read("/api/today").await["areas"][0];
     assert_eq!(kinds(area), ["review", "next_topic"]);
     assert_eq!(area["steps"][0]["problems"], reviews["today"]);
+    // Each says its step and what a pass gives, as the review routes do.
+    let first = &area["steps"][0]["problems"][0];
+    assert_eq!(first["step"], 0);
+    assert_eq!(first["if_passed"], json!({"kind": "next_step", "days": 3}));
     // The solve carried no time, so there is no estimate.
     assert!(area["steps"][0].get("estimate_seconds").is_none());
 }

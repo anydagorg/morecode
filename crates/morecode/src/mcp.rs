@@ -473,6 +473,13 @@ struct BackupFile {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct ResetConfirmation {
+    /// Must be exactly `RESET`; anything else changes nothing.
+    confirm: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Pack {
     /// The pack's directory; a relative one is taken from where this MCP server runs.
     path: String,
@@ -861,13 +868,18 @@ impl Server {
     }
 
     #[tool(
-        description = "See when solved problems come back for review: `today`, what to review \
-                       today in order (at most five a day), and `coming`, every other date, \
-                       soonest first. Each has its `problem`, `day`, `days` from today (negative \
-                       when late), `step` (how many days it waits: 3, 7, 21, 60 or 150), \
-                       `solved_at` and `solve_time_seconds` of the last solve, and `struggles`, \
-                       why that one was not clean. With `slug`, one problem's, whose `state` is \
-                       `unsolved`, `coming`, `due`, `finished` or `never`.",
+        description = "See when solved problems come back for review: on day 1, 3, 7 and 30, \
+                       then they are mastered. `today` is what to review today in order (at most \
+                       five a day), `coming` every other date, soonest first, and `mastered` the \
+                       mastered problems, the last to be mastered first. Each has its `problem`, \
+                       `day`, `days` from today (negative when late), `step` (0 to 3: Day 1, \
+                       Day 3, Day 7 or Day 30, the review it is on; none once mastered), \
+                       `if_passed` (what passing it gives: `{\"kind\": \"next_step\", \"days\": 3}` \
+                       or `{\"kind\": \"mastered\"}`), `mastered_on`, `solved_at` and \
+                       `solve_time_seconds` of the last solve, and `struggles`, why that one was \
+                       not clean: a struggle sends it back to day 1. With `slug`, one problem's, \
+                       whose `state` is `unsolved`, `coming`, `due`, `finished` (mastered) or \
+                       `never`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_reviews(
@@ -1325,6 +1337,28 @@ impl Server {
             Err(panic) => return refusal("unexpected_response", panic),
         };
         call(move |client| client.restore(bytes)).await
+    }
+
+    #[tool(
+        description = "Clear ALL the user's progress: every solution, submission, draft, review \
+                       and date, star, case of their own, timer and read mark, as on a first \
+                       start with the same packs. Their settings and own sets stay. Do it only \
+                       when the user asks, and pass `confirm: \"RESET\"`. Their data as it was is \
+                       copied first to a backup that `restore_backup` takes; the answer says \
+                       where. Refused without the confirmation, and while a run or a submit is \
+                       queued or running.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn reset_progress(
+        &self,
+        Parameters(reset): Parameters<ResetConfirmation>,
+    ) -> CallToolResult {
+        call(move |client| client.post(&path(&["reset"]), &json!({"confirm": reset.confirm}))).await
     }
 
     #[tool(

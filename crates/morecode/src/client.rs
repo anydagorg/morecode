@@ -395,6 +395,12 @@ impl Client {
         serde_json::from_str(&read(answer)?).map_err(|error| Error::Unexpected(error.to_string()))
     }
 
+    /// Clears all the user's progress after a copy of it; answers where the copy went and what was
+    /// cleared. The caller has asked the user already.
+    pub fn reset(&self) -> Result<Value, Error> {
+        self.post(&path(&["reset"]), &json!({"confirm": "RESET"}))
+    }
+
     /// Reads run `id`'s events from the first, calling `each` for every one, and returns the
     /// `finished` event that ends them.
     pub fn follow(&self, id: u64, each: impl FnMut(&Value)) -> Result<Value, Error> {

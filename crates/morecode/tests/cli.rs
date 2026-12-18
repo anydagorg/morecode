@@ -425,18 +425,21 @@ fn reviews_are_listed_started_and_moved() {
         return;
     }
     let home = Home::new();
-    let solved = [("two-sum", 4), ("longest-substring", 6)];
+    // A first solve comes back the next day: two-sum's was two days ago, the other's just now.
+    let solved = [("two-sum", 2), ("longest-substring", 0)];
     past::solved(home.path(), &solved, "half an idea");
     assert_eq!(
         home.ok(&["review"]),
-        "To review today\n  two-sum            Easy    1 day late\nNext\n  \
-         longest-substring  Medium  tomorrow\n"
+        "To review today\n  two-sum            Easy    Day 1  1 day late  if you pass: back in 3 days\n\
+         Next\n  \
+         longest-substring  Medium  Day 1  tomorrow    if you pass: back in 3 days\n"
     );
     contains(
         &home.ok(&["review", "two-sum"]),
         &[
             "two-sum is to review: 1 day late",
-            "last solved 4 days ago in 18:40, with a struggle: it took long",
+            "on Day 1; if you pass: back in 3 days",
+            "last solved 2 days ago in 18:40, with a struggle: it took long",
         ],
     );
     contains(
@@ -483,7 +486,7 @@ fn reviews_are_listed_started_and_moved() {
         after["struggles"],
         json!(["hint", "solution", "older_code"])
     );
-    assert_eq!(after["days"], 3);
+    assert_eq!((&after["days"], &after["step"]), (&json!(1), &json!(0)));
 
     contains(
         &home.ok(&["review", "set", "two-sum", "1d"]),
@@ -1711,4 +1714,45 @@ fn a_backup_is_written_and_restored_from_a_file_and_through_pipes() {
         serde_json::from_str(&home.refused(&["restore", &junk, "--yes", "--json"])).unwrap();
     assert_eq!(refused["code"], "not_a_backup");
     assert_eq!(starred(), at_backup);
+}
+
+#[test]
+fn a_reset_clears_the_progress_after_a_copy_that_restore_takes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    home.ok(&["star", "two-sum"]);
+    home.ok(&["config", "set", "theme", "paper"]);
+    let starred = || home.ok(&["problems", "--starred"]);
+    let at_start = starred();
+    assert!(at_start.contains("two-sum"), "{at_start}");
+
+    // Not on a terminal to type RESET on, it needs --yes; then nothing changed.
+    contains(&home.refused(&["reset"]), &["add --yes"]);
+    assert_eq!(starred(), at_start);
+
+    let said = home.ok(&["reset", "--yes"]);
+    contains(
+        &said,
+        &[
+            "cleared all your progress: ",
+            "Your settings and sets stay.",
+            "/backups/morecode-before-reset-",
+            "morecode restore ",
+        ],
+    );
+    assert!(!starred().contains("two-sum"));
+    contains(&home.ok(&["config", "get", "theme"]), &["paper"]);
+
+    // The copy is a backup.
+    let reset = home.json(&["reset", "--yes"]);
+    assert!(reset["before_reset"].as_str().unwrap().ends_with(".db"));
+    let first = said
+        .split("Your data as it was before is in ")
+        .nth(1)
+        .and_then(|rest| rest.split(';').next())
+        .unwrap_or_else(|| panic!("{said}"));
+    home.ok(&["restore", first, "--yes"]);
+    assert_eq!(starred(), at_start);
 }
