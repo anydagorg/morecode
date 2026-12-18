@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MoreCode MVP redesign</title>
+<meta name="claude:search" content="An implementation plan for a redesign of MoreCode, an offline app for practising coding interview problems. It shows the designed screens (Today, Review, Problems, Learn, a lesson, the solve workspace, the result after a submit, Settings) as clickable mock-ups, each as designed and as proposed, the design's palette and rules, what the MVP keeps and cuts, decision cards to pick from, and the order of the pull requests.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#FFFFFF,#191918);--side:light-dark(#F3EEE7,#22211F);--soft:light-dark(#F7F4EF,#2A2926);--card:light-dark(#FFFFFF,#24231F);
+--ink:light-dark(#37352F,#E8E6E1);--head:light-dark(#2F2E2A,#F2F0EB);--slate:light-dark(#5F5E5B,#B3B0A9);--muted:light-dark(#6B6A66,#9A978F);
+--line:light-dark(#E6DFD3,#3A3833);--line2:light-dark(#EDEAE4,#302E2A);
+--go:light-dark(#17694A,#3FA57A);--goInk:light-dark(#FFFFFF,#0E1A14);--okS:light-dark(#E3F3EA,#183326);--ok:light-dark(#166534,#7FD3A4);
+--blue:light-dark(#1D4ED8,#8FB0FF);--blueS:light-dark(#E8EFFD,#1E2944);
+--warnS:light-dark(#FFF4E0,#3A2C12);--warn:light-dark(#92400E,#F4C27A);--bad:light-dark(#B42318,#F5A39B);
+--sans:Inter,ui-sans-serif,system-ui,sans-serif;--mono:'JetBrains Mono',ui-monospace,Menlo,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px;scrollbar-gutter:stable}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--sans);overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{font-family:var(--mono);font-size:.88em;overflow-wrap:anywhere;background:var(--soft);padding:1px 5px;border-radius:4px}
+a{color:var(--go)}
+h1,h2,h3{line-height:1.1;margin:0;color:var(--head)}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{background:var(--side);border-bottom:1px solid var(--line)}
+.lead h1{font-size:clamp(34px,5vw,48px);letter-spacing:-.02em}
+.sum{font-size:17px;max-width:70ch;margin:14px 0 0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:14px;border-radius:999px;padding:5px 12px;background:var(--card);border:1px solid var(--line)}
+.chip b{font-weight:600}.chip i{width:8px;height:8px;border-radius:50%;background:var(--go)}
+.links{display:flex;gap:18px;flex-wrap:wrap;margin-top:20px;font-size:15px}
+h2{font-size:clamp(26px,3.2vw,34px);letter-spacing:-.01em}
+.sub{color:var(--slate);margin:8px 0 20px;max-width:72ch}
+.bar1{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between;margin-bottom:12px}
+.tabs{display:flex;gap:4px;flex-wrap:wrap}
+.tabs button,.seg2 button{font:500 14.5px var(--sans);border:1px solid var(--line);background:var(--card);color:var(--slate);border-radius:7px;padding:7px 12px;min-height:40px;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--head);color:var(--bg);border-color:var(--head)}
+.seg2{display:inline-flex;gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg2 button{border:0;border-radius:0}
+.seg2 button[aria-pressed=true]{background:var(--go);color:var(--goInk)}
+.seg2 button:disabled{opacity:.45;cursor:default}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--slate)}
+#stage{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 14px 40px -24px #3C281466;position:relative}
+#scaler{width:1280px;transform-origin:0 0}
+.hint{font-size:13.5px;color:var(--muted);margin:8px 0 0}
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:16px}
+.note{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:15px}
+.note h3{font-size:15px;margin-bottom:6px}
+.note ul{margin:0;padding-left:18px}.note li{margin:3px 0}
+.note.chg{border-color:var(--go)}
+.sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:10px}
+.swc{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card);font-size:13.5px}
+.swc span{display:block;height:44px;border-bottom:1px solid var(--line)}
+.swc div{padding:8px 10px}.swc b{display:block;font-weight:600;font-size:14px}.swc code{background:none;padding:0}
+.specg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:16px;margin-top:18px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.box h3{font-size:17px;margin-bottom:8px}
+.box ul{margin:0;padding-left:18px;font-size:15px}.box li{margin:4px 0}
+.quote{background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:14.5px;white-space:pre-line;margin-top:8px}
+.quote small{display:block;font-size:12.5px;color:var(--muted);margin-bottom:4px;font-weight:600}
+table.map{border-collapse:collapse;width:100%;font-size:14px}
+.map th{text-align:left;font-weight:600;color:var(--muted);font-size:12.5px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.map td{padding:6px 8px;border-bottom:1px solid var(--line2);vertical-align:top}
+.dotc{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-right:6px;border:1px solid #0001}
+.scope{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:16px}
+.col{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 18px 8px}
+.col h3{font-size:19px;display:flex;gap:8px;align-items:center}
+.col h3 i{width:10px;height:10px;border-radius:50%}
+.it{border-top:1px solid var(--line2);padding:10px 0}.col h3+.it{border-top:0}
+.it b{display:block;font-weight:600}
+.it p{margin:2px 0 0;font-size:14.5px;color:var(--slate)}
+.st2{font-size:12.5px;font-weight:600;border-radius:4px;padding:1px 7px;margin-left:6px}
+.new{background:var(--blueS);color:var(--blue)}.has{background:var(--okS);color:var(--ok)}.gone{background:light-dark(#FDE8E8,#3A1F1F);color:var(--bad)}
+.dhead{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:center;justify-content:space-between}
+.meter{display:flex;align-items:center;gap:10px;font-weight:600}
+.mbar{width:180px;height:8px;border-radius:4px;background:var(--line2);overflow:hidden}.mbar i{display:block;height:100%;background:var(--go)}
+#save{font-size:14px;color:var(--slate)}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:16px;margin-top:18px}
+.dc{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.dc.done{border-color:var(--go)}
+.dc h3{font-size:18px}
+.dc .why{margin:0;color:var(--slate);font-size:14.5px}
+.op{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--line);border-radius:9px;padding:10px 12px;cursor:pointer;min-height:44px}
+.op:hover{border-color:var(--slate)}
+.op input{margin:3px 0 0;width:18px;height:18px;accent-color:var(--go);flex:none}
+.op.on{border-color:var(--go);background:var(--okS)}
+.op span{font-size:15px}
+.op em{font-style:normal;font-size:12px;font-weight:600;color:var(--go);margin-left:6px;white-space:nowrap}
+.op small{display:block;color:var(--slate);font-size:13.5px;margin-top:2px}
+.dc textarea{font:16px var(--sans);border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--bg);color:var(--ink);resize:vertical;min-height:44px;width:100%}
+:focus-visible{outline:2px solid var(--go);outline-offset:2px}
+.prs{display:grid;gap:12px}
+.pr{display:grid;grid-template-columns:56px minmax(0,1fr);gap:16px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.pr .n{font:700 30px/1 var(--sans);color:var(--go)}
+.pr h3{font-size:18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.pr h3 small{font-size:12.5px;font-weight:600;color:var(--slate);border:1px solid var(--line);border-radius:5px;padding:1px 7px}
+.pr p{margin:6px 0 0;font-size:15px}
+.pr .f{font-size:13.5px;color:var(--slate);margin-top:6px;font-family:var(--mono)}
+.pr .dep{font-size:13.5px;margin-top:6px}.pr .dep b{font-weight:600}
+.ask{background:var(--side);border-top:1px solid var(--line)}
+.ask ol{margin:10px 0 0;padding-left:22px;max-width:72ch}.ask li{margin:6px 0}
+@media(max-width:600px){.pr{grid-template-columns:1fr}.pr .n{font-size:22px}}
+
+/* ===== the design's own CSS, scoped to the mock (light only, as designed) ===== */
+.app{font-family:Inter,system-ui,sans-serif;color:#37352F;background:#fff;font-size:14px;line-height:1.45;text-align:left}
+.app a{color:inherit;text-decoration:none;cursor:pointer}
+.app h1,.app h2,.app h3,.app p{margin:0;color:inherit;line-height:1.25}
+.app code{background:#F1EFEA;font-size:12.5px;padding:1px 5px;border-radius:4px;color:#37352F}
+.app .si{display:flex;align-items:center;gap:8px;min-height:30px;padding:0 8px;border-radius:6px;color:#5F5E5B;font-size:14px;font-weight:500;border:0;background:none;width:100%;font-family:inherit;cursor:pointer}
+.app .si:hover{background:#EAE4DA;color:#37352F}
+.app .si.on{background:#E6DFD3;color:#37352F;font-weight:600}
+.app .b{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;border-radius:6px;border:1px solid #E3DED6;background:#fff;color:#37352F;font:500 14px Inter,sans-serif;white-space:nowrap;cursor:pointer}
+.app .b:hover{background:#F7F5F1}
+.app .b.g{background:#17694A;border-color:#17694A;color:#fff}
+.app .b.g:hover{background:#125A3F}
+.app .pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:4px;font-size:12.5px;font-weight:500;white-space:nowrap}
+.app .lbl{font-size:12px;font-weight:600;color:#6B6A66;letter-spacing:.02em}
+.app .row:hover{background:#FAF8F5}
+.app .mono{font-family:'JetBrains Mono',ui-monospace,monospace}
+.app .in{min-height:32px;padding:0 10px;border:1px solid #E3DED6;border-radius:6px;font:14px Inter,sans-serif;color:#37352F;background:#fff}
+.app .tb{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border:none;background:none;border-radius:6px;font:500 14px Inter,sans-serif;color:#6B6A66;cursor:pointer;white-space:nowrap}
+.app .tb:hover{background:#F7F5F1;color:#37352F}
+.app .tb.on{background:#F1EDE6;color:#2F2E2A;font-weight:600}
+.app .h2{font-size:16px;font-weight:600;color:#2F2E2A}
+.app th.lbl{text-align:left;padding:8px;border-bottom:1px solid #EDEAE4}
+.app td{padding:6px 8px}
+.app table{border-collapse:collapse}
+.app .tp{color:#1D4ED8;background:#E8EFFD}
+.app .new2{outline:2px dashed #2563EB;outline-offset:3px;border-radius:6px}
+.app .sbar{flex:0 0 240px;background:#F3EEE7;border-right:1px solid #E6DFD3;padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.app .main{flex:1;min-width:0;padding:44px 48px 48px}
+.app .col880{max-width:880px;margin:0 auto;display:flex;flex-direction:column;gap:24px}
+.app .h1{font-size:30px;font-weight:700;letter-spacing:-0.015em;color:#2F2E2A}
+.app .callout{display:flex;gap:10px;padding:12px 14px;border-radius:8px;background:#F7F4EF;border:1px solid #EDE6DB;font-size:14px;line-height:1.6}
+</style>
+</head>
+<body>
+
+<header class="band lead">
+<div class="wrap">
+<h1>MoreCode MVP redesign</h1>
+<p class="sum">One loop decides what goes in: <b>learn a topic, solve its problems, come back to review them.</b> The screens below are drawn from your friend's source files, with the same colours, type, spacing and components. Each one can be shown <b>as designed</b> or <b>as I propose</b>, and the proposal only changes what the decisions need. The app gets the design's sidebar, the review on day 1, 3, 7 and 30, and a learning path that is a list. The Roadmap graph, the Progress tab, the heat map and your own lists go. Settle the 17 picks at the bottom and I'll file the issues.</p>
+<div class="chips"><span class="chip"><i></i>Settled: <b>Roadmap graph removed</b>; the ordered list is the path</span><span class="chip"><i></i>Settled: <b>Favorites kept</b> as the star</span><span class="chip"><i></i>Settled: <b>Home high fidelity left out</b>; Today follows the compact Home</span></div>
+<nav class="links scroll" aria-label="Sections"><a href="#screens">Screens</a><a href="#spec">What the design fixes</a><a href="#scope">Keep, merge, cut</a><a href="#decide">Decisions</a><a href="#build">Build order</a></nav>
+</div>
+</header>
+
+<section class="band" id="screens">
+<div class="wrap">
+<h2>Eight screens, clickable as in the design</h2>
+<p class="sub">From the eight boards of the design's High fidelity page: the compact Home, Review queue, Problems, Learning path, Topic lesson, Solve workspace, After submit and Settings. The sidebar, the buttons and the rows move between screens as Play does there, and the stars, Starred only and the theme switch work. With "As I propose", my changes have a dashed blue outline. The sample data is the design's.</p>
+<div class="bar1">
+<div class="tabs" role="tablist" id="tabs"></div>
+<div class="ctl"><span class="seg2" role="group" aria-label="Version"><button id="vD" aria-pressed="true">As designed</button><button id="vP" aria-pressed="false">As I propose</button></span><span class="seg2" role="group" aria-label="State" id="stateSeg"><button id="sN" aria-pressed="true">Normal</button><button id="sE" aria-pressed="false">Nothing due</button></span></div>
+</div>
+<div id="stage"><div id="scaler"></div></div>
+<p class="hint" id="hint"></p>
+<div class="notes" id="notes"></div>
+</div>
+</section>
+
+<section class="band" id="spec" style="background:var(--side);border-block:1px solid var(--line)">
+<div class="wrap">
+<h2>What the design fixes, and where each part goes in the code</h2>
+<p class="sub">Read from the CSS of the eight boards and from the canvas notes. The colours become theme values, since <code>ui/src</code> may use no colour outside the theme files. The design has no dark theme, so one has to be drawn to match.</p>
+<div class="sw" id="swatches"></div>
+<div class="specg">
+<div class="box"><h3>Type and sizes</h3><ul>
+<li>Inter 400 to 700 for everything. Body 14px, rows 14px, labels 12px semibold in <span class="dotc" style="background:#6B6A66"></span>#6B6A66.</li>
+<li>Page titles 30px bold, letter-spacing −0.015em. Section titles 16px semibold. Lesson headings 20px.</li>
+<li>JetBrains Mono 500 for code, the timer, the shortcut and the lesson's costs. MoreCode uses Fira Code (D10): see the Look card.</li>
+<li>Main column at most 880px (760px for a lesson), padded 44px 48px. Sidebar 232 to 248px.</li>
+</ul></div>
+<div class="box"><h3>Components</h3><ul>
+<li>Sidebar items 30px high, radius 6. Hover <span class="dotc" style="background:#EAE4DA"></span>#EAE4DA, current <span class="dotc" style="background:#E6DFD3"></span>#E6DFD3 and semibold.</li>
+<li>Buttons 32px high, radius 6, a hairline border. One green button per screen, for the main action.</li>
+<li>Pills radius 4, 12.5px: topics in blue, difficulty in green, amber or red.</li>
+<li>Tables with no box: a 1px rule between rows, 36 to 40px rows, a warm hover.</li>
+<li>Callouts (key idea, Stuck?, Pick up) on <span class="dotc" style="background:#F7F4EF"></span>#F7F4EF with a #EDE6DB border, radius 8.</li>
+</ul></div>
+<div class="box"><h3>Two indicators the app doesn't have</h3><ul>
+<li><b>Review step:</b> four 12×4 segments. Done steps are deep green, the current one light green (#8CCBA8), later ones grey (#E6E2DB), then the step's name: Day 1, 3, 7 or 30.</li>
+<li><b>Status dot:</b> 16px. Done is filled green with a white tick, in progress a 2px green ring, not started a 1.5px grey ring. The learning path uses 22px with the topic's number in it.</li>
+<li>Both carry a text label for screen readers ("Day 3 review, step 2 of 4").</li>
+</ul></div>
+<div class="box"><h3>Copy rules from the canvas</h3>
+<div class="quote"><small>Note on the compact Home</small>One word for the action everywhere: Review (not Re-solve).
+Title is just Today. Numbers sit in one line under it.
+Main button: Start review.
+Empty state for Due for review: "Nothing to review today. Solve a new problem and it comes back tomorrow." [Find a problem]</div>
+<div class="quote"><small>Note on the low-fi page</small>Desktop app, no user accounts: progress is stored locally. Out of MVP: custom lists, visual roadmap, analytics charts, email/push reminders.</div></div>
+<div class="box"><h3>Also in the low-fi page, and dropped from the high-fi one</h3><ul>
+<li>"Your old code stays hidden until you submit" on the Review screen. The app does this already; worth saying there.</li>
+<li>"View my solution" after a submit, and "Mark as read and practice" at the end of a lesson. The proposal brings the read mark back as a button.</li>
+<li>An "On this page" box beside a lesson. Left out: lessons are short.</li>
+<li>The result as a dialog over the workspace. The high-fi page puts it in the console instead, which keeps the code in view.</li>
+</ul></div>
+<div class="box"><h3>Where the tokens go</h3>
+<div class="scroll"><table class="map"><thead><tr><th>Design</th><th>theme.json key</th><th>Now in Paper</th></tr></thead><tbody id="mapRows"></tbody></table></div></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="scope">
+<div class="wrap">
+<h2>Keep, merge, cut, against what the app has today</h2>
+<p class="sub">The scope image, item by item, with your two changes. Green means it is built and only moves or gets restyled, blue is new code, and red leaves the app.</p>
+<div class="scope" id="scopeCols"></div>
+</div>
+</section>
+
+<section class="band" id="decide" style="background:var(--side);border-block:1px solid var(--line)">
+<div class="wrap">
+<div class="dhead">
+<div><h2>Decisions to settle</h2><p class="sub" style="margin-bottom:0">My recommendation is marked on each card. Picks and notes are saved on this page, and I read them before filing anything.</p></div>
+<div><div class="meter"><span id="count">0 decided</span><span class="mbar"><i id="fill" style="width:0"></i></span></div><div id="save">Connecting…</div></div>
+</div>
+<div class="dgrid" id="cards"></div>
+</div>
+</section>
+
+<section class="band" id="build">
+<div class="wrap">
+<h2>Build order: nine PRs, each one shippable</h2>
+<p class="sub">Each PR leaves the app working, with its tests and parity entries, and with the e2e run passing, including the check that no screen scrolls the window. The look comes first, so every later screen is built in it.</p>
+<div class="prs" id="prs"></div>
+</div>
+</section>
+
+<section class="band ask">
+<div class="wrap">
+<h2>What happens next</h2>
+<ol>
+<li>You make the picks above. A note on any card can change the option it describes.</li>
+<li>I write the decisions into <code>docs/plan.md</code> as the MVP scope, then file one issue per PR with that PR's screen from this page.</li>
+<li>#356 (cards) and #357 (case studies) get the outcome of the "Work already planned" card.</li>
+<li>PR 1 starts, and each PR goes through the merge queue as usual.</li>
+</ol>
+</div>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+const I={
+code:'<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 8l-4 4 4 4"/><path d="M15 8l4 4-4 4"/></svg>',
+search:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
+home:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5L12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>',
+rev:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+list:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg>',
+book:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H2z"/><path d="M22 5h-7a3 3 0 0 0-3 3v12a2 2 0 0 1 2-2h8z"/></svg>',
+set:'<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg>',
+tick:(s=9)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>`,
+play:'<svg width="12" height="12" viewBox="0 0 24 24" fill="#fff"><path d="M6 4v16l14-8z"/></svg>',
+playO:'<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M6 4v16l14-8z"/></svg>',
+flame:'<svg width="14" height="14" viewBox="0 0 24 24" fill="#F59E0B"><path d="M12 2c1 4 5 6 5 11a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-6 1-9.5z"/></svg>',
+star:(on,s=16)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="${on?"#F59E0B":"none"}" stroke="${on?"#F59E0B":"#A8A29A"}" stroke-width="1.8" stroke-linejoin="round"><path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5L2.5 9.4l6.6-.9z"/></svg>`,
+back:'<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>',
+bulb:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#92400E" stroke-width="2" stroke-linecap="round" style="flex:none;margin-top:3px"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></svg>',
+loop:'<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#2563EB" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+ok:'<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>'};
+
+const DIFF={Easy:['#E3F3EA','#166534'],Medium:['#F7ECDC','#92400E'],Hard:['#FDE8E8','#B42318']};
+const pill=(t,bg,fg,x="")=>`<span class="pill" style="background:${bg};color:${fg};${x}">${t}</span>`;
+const dpill=d=>pill(d,DIFF[d][0],DIFF[d][1]);
+const tpill=t=>`<span class="pill tp">${t}</span>`;
+const PATH=[["Big-O basics",5,4,4],["Arrays",8,15,15],["Strings",7,12,12],["Hash maps",8,2,5],["Two pointers",6,0,8],["Sliding window",7,0,6],["Stacks and queues",6,0,9],["Binary search",7,0,9],["Linked lists",8,0,8],["Trees",10,0,12],["Graphs",12,0,10],["Dynamic programming",14,0,14]];
+const STEP=["Day 1","Day 3","Day 7","Day 30"],NEXT=["Back in 3 days","Back in 7 days","Back in 30 days","Mastered"];
+const DUE=[["Two Sum","Hash maps","Easy","Yesterday",0],["Valid Parentheses","Stacks","Easy","3 days ago",1],["Container With Most Water","Two pointers","Medium","7 days ago",2],["Group Anagrams","Hash maps","Medium","30 days ago",3]];
+const PROBS=[["Two Sum","Hash maps","Easy",1],["Valid Parentheses","Stacks","Easy",1],["Best Time to Buy and Sell Stock","Arrays","Easy",1],["Contains Duplicate","Hash maps","Easy",1],["Group Anagrams","Hash maps","Medium",0],["Container With Most Water","Two pointers","Medium",1],["Longest Substring Without Repeating Characters","Sliding window","Medium",0],["Top K Frequent Elements","Hash maps","Medium",0],["Binary Search","Binary search","Easy",0],["Reverse Linked List","Linked lists","Easy",0],["Merge Intervals","Arrays","Medium",0],["Trapping Rain Water","Two pointers","Hard",0]];
+
+const V={s:"today",prop:false,empty:false,stars:new Set([4,6]),only:false,dark:false,rtab:0};
+
+function dot(i,size=16){const done=i<3,cur=i===3;
+ const st=done?"border:none;background:#17694A":cur?"border:2px solid #17694A;background:transparent":"border:1.5px solid #A8A29A;background:transparent";
+ return `<span role="img" aria-label="${done?"Done":cur?"In progress":"Not started"}" style="width:${size}px;height:${size}px;border-radius:50%;box-sizing:border-box;${st};display:inline-flex;align-items:center;justify-content:center;flex:none">${done?I.tick():""}</span>`}
+function solvedDot(s){return `<span role="img" aria-label="${s?"Solved":"Not solved"}" style="width:16px;height:16px;border-radius:50%;box-sizing:border-box;${s?"border:none;background:#17694A":"border:1.5px solid #A8A29A"};display:inline-flex;align-items:center;justify-content:center;flex:none">${s?I.tick():""}</span>`}
+function segs(n){return `<span role="img" aria-label="${STEP[n]} review, step ${n+1} of 4" style="display:inline-flex;align-items:center;gap:6px"><span style="display:inline-flex;gap:2px">${[0,1,2,3].map(k=>`<span style="width:12px;height:4px;border-radius:2px;background:${k<n?"#17694A":k===n?"#8CCBA8":"#E6E2DB"}"></span>`).join("")}</span><span style="font-size:13px;color:#5F5E5B">${STEP[n]}</span></span>`}
+
+function sidebar(on){
+ const nav=[["today","Home",I.home],["review","Review",I.rev,4],["problems","Problems",I.list],["learn","Learn",I.book]];
+ const kb=V.prop?`<span class="mono new2" style="margin-left:auto;font-size:11px;color:#6B6A66">Ctrl K</span>`:`<span class="mono" style="margin-left:auto;font-size:11px;color:#6B6A66">⌘K</span>`;
+ return `<aside class="sbar">
+<div style="display:flex;align-items:center;gap:8px;padding:6px 8px 10px"><span style="width:22px;height:22px;border-radius:5px;background:#37352F;display:flex;align-items:center;justify-content:center">${I.code}</span><span style="font-weight:700;font-size:14px">MoreCode</span></div>
+<button type="button" class="si">${I.search}Search problems${kb}</button>
+<nav style="display:flex;flex-direction:column;gap:1px;margin-top:4px">${nav.map(([k,l,i,b])=>`<a data-to="${k}" class="si${on===k?" on":""}">${i}${l}${b?`<span style="margin-left:auto;font-size:12px;font-weight:600;color:#fff;background:#17694A;border-radius:4px;padding:0 6px">${V.empty?0:b}</span>`:""}</a>`).join("")}</nav>
+<div class="lbl" style="padding:18px 8px 6px">Learning path</div>
+${PATH.slice(0,8).map((t,i)=>`<a data-to="lesson" class="si" style="font-weight:${i===3?600:400};color:${i===3?"#2F2E2A":"#5F5E5B"};background:${i===3?(on==="lesson"?"#E6DFD3":"#EAE4DA"):"transparent"}">${dot(i)}<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${i+1}. ${t[0]}</span></a>`).join("")}
+<a data-to="learn" class="si" style="color:#6B6A66;font-size:13px">See all 12 topics</a>
+<div style="margin-top:auto;padding-top:16px"><a data-to="settings" class="si${on==="settings"?" on":""}">${I.set}Settings</a></div>
+</aside>`}
+const page=(on,body,w=880)=>`<div class="app" style="display:flex;min-height:800px">${sidebar(on)}<main class="main"><div class="col880" style="max-width:${w}px">${body}</div></main></div>`;
+const table=(heads,rows,min=620)=>`<div style="border-top:1px solid #EDEAE4"><table style="width:100%;min-width:${min}px;font-size:14px"><thead><tr>${heads.map(h=>`<th class="lbl">${h}</th>`).join("")}</tr></thead><tbody>${rows}</tbody></table></div>`;
+const emptyDue=`<div style="border-top:1px solid #EDEAE4;padding:22px 8px;display:flex;flex-wrap:wrap;align-items:center;gap:14px;justify-content:space-between"><span style="color:#5F5E5B">Nothing to review today. Solve a new problem and it comes back tomorrow.</span><a data-to="problems" class="b">Find a problem</a></div>`;
+
+const S={};
+S.today=()=>page("today",`
+<div style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px"><div style="display:flex;flex-direction:column;gap:4px"><span style="font-size:13px;color:#6B6A66">Thursday 17 December</span><h1 class="h1">Today</h1></div>${V.empty?"":`<a data-to="review" class="b g">${I.play}Start review</a>`}</div>
+<div style="display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;color:#5F5E5B;padding-bottom:14px;border-bottom:1px solid #EDEAE4"><span style="display:inline-flex;align-items:center;gap:6px">${I.flame}<span><b style="color:#37352F">6-day streak</b>. ${V.empty?"Solve a problem today to keep it.":"Review 1 problem today to keep it."}</span></span><span><b style="color:#37352F">23</b> of 150 solved</span><span><b style="color:#37352F">13</b> in review</span><span><b style="color:#166534">6</b> mastered</span></div>
+</div>
+<section style="display:flex;flex-direction:column;gap:8px">
+<div style="display:flex;align-items:baseline;justify-content:space-between"><h2 style="font-size:16px;font-weight:600;color:#2F2E2A">Due for review <span style="color:#6B6A66;font-weight:500">· ${V.empty?"none":"4 · about 25 min"}</span></h2><a data-to="review" style="font-size:13px;color:#6B6A66;text-decoration:underline">View queue</a></div>
+${V.empty?emptyDue:table(["Problem","Topic","Difficulty","Step","Last solved",""],DUE.map(d=>`<tr class="row" style="border-bottom:1px solid #EDEAE4"><td style="font-weight:500;color:#2F2E2A">${d[0]}</td><td>${tpill(d[1])}</td><td>${dpill(d[2])}</td><td>${segs(d[4])}</td><td style="color:#6B6A66;font-size:13px">${d[3]}</td><td style="text-align:right;padding:4px 8px"><a data-to="solve" class="b" style="min-height:28px;padding:0 10px;font-size:13px">Review</a></td></tr>`).join(""))}
+</section>
+<section style="display:flex;flex-direction:column;gap:8px"><h2 style="font-size:16px;font-weight:600;color:#2F2E2A">Pick up where you left off</h2>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;padding:14px 16px;border-radius:8px;background:#F7F4EF;border:1px solid #EDE6DB"><span class="mono" style="width:36px;height:36px;border-radius:7px;background:#fff;border:1px solid #E6DFD3;display:flex;align-items:center;justify-content:center;flex:none">{ }</span>
+<div style="flex:1 1 240px;display:flex;flex-direction:column;gap:6px"><div style="display:flex;align-items:baseline;gap:8px;flex-wrap:wrap"><span style="font-weight:600;color:#2F2E2A">Hash maps</span><span style="font-size:13px;color:#6B6A66">Topic 4 of 12 · lesson read · 2 of 5 problems solved</span></div><div style="height:4px;border-radius:2px;background:#E6DFD3;max-width:360px"><div style="width:40%;height:4px;border-radius:2px;background:#17694A"></div></div></div>
+<div style="display:flex;gap:6px"><a data-to="lesson" class="b">Open lesson</a><a data-to="solve" class="b g">Solve Group Anagrams</a></div></div></section>
+<div style="display:flex;flex-wrap:wrap;gap:28px 40px">
+<section style="flex:2 1 360px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:baseline;justify-content:space-between"><h2 style="font-size:16px;font-weight:600;color:#2F2E2A">Progress by topic</h2><a data-to="learn" style="font-size:13px;color:#6B6A66;text-decoration:underline">All topics</a></div>
+<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 24px;border-top:1px solid #EDEAE4;padding-top:8px">${[["Arrays",8,15],["Strings",5,12],["Hash maps",4,10],["Two pointers",3,8],["Stacks",3,9],["Big-O basics",4,4]].map(t=>`<div style="display:flex;align-items:center;gap:10px;min-height:30px"><span style="width:96px;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${t[0]}</span><div style="flex:1;height:4px;border-radius:2px;background:#EDEAE4"><div style="width:${Math.round(t[1]/t[2]*100)}%;height:4px;border-radius:2px;background:#2563EB"></div></div><span style="width:40px;text-align:right;font-size:13px;color:#6B6A66">${t[1]}/${t[2]}</span></div>`).join("")}</div></section>
+<section style="flex:1 1 220px;display:flex;flex-direction:column;gap:8px"><div style="display:flex;align-items:baseline;justify-content:space-between"><h2 style="font-size:16px;font-weight:600;color:#2F2E2A">This week</h2><span style="font-size:13px;color:#6B6A66">Best: 11 days</span></div>
+<div style="display:flex;justify-content:space-between;gap:4px;border-top:1px solid #EDEAE4;padding-top:12px">${["F","S","S","M","T","W","Today"].map((d,i)=>`<div style="display:flex;flex-direction:column;align-items:center;gap:5px"><span role="img" aria-label="${i===6?"Today, not done yet":"Done"}" style="width:24px;height:24px;border-radius:5px;box-sizing:border-box;background:${i===6?"#fff":"#17694A"};border:${i===6?"1.5px dashed #17694A":"none"}"></span><span style="font-size:11.5px;color:#6B6A66;font-weight:${i===6?600:400}">${d}</span></div>`).join("")}</div></section>
+</div>`);
+
+S.review=()=>{const tabs=[["Due today",V.empty?0:4],["Upcoming",9],["Mastered",6]];
+ const up=[["Two Sum","Hash maps","Easy","Saturday",1],["Valid Parentheses","Stacks","Easy","Monday",2],["Best Time to Buy and Sell Stock","Arrays","Easy","Tomorrow",0]];
+ const ms=[["Contains Duplicate","Hash maps","Easy","2 Dec"],["Big-O basics quiz","Big-O basics","Easy","28 Nov"]];
+ let body;
+ if(V.rtab===0)body=V.empty?emptyDue:table(["Problem","Topic","Difficulty","Step","Last solved","If you pass",""],DUE.map(d=>`<tr class="row" style="border-bottom:1px solid #EDEAE4"><td style="font-weight:500;color:#2F2E2A">${d[0]}</td><td>${tpill(d[1])}</td><td>${dpill(d[2])}</td><td>${segs(d[4])}</td><td style="color:#6B6A66;font-size:13px">${d[3]}</td><td style="color:#6B6A66;font-size:13px">${NEXT[d[4]]}</td><td style="text-align:right;padding:4px 8px"><a data-to="solve" class="b" style="min-height:28px;padding:0 10px;font-size:13px">Review</a></td></tr>`).join(""),680);
+ else if(V.rtab===1)body=table(["Problem","Topic","Difficulty","Step","Comes back"],up.map(d=>`<tr class="row" style="border-bottom:1px solid #EDEAE4"><td style="font-weight:500;color:#2F2E2A">${d[0]}</td><td>${tpill(d[1])}</td><td>${dpill(d[2])}</td><td>${segs(d[4])}</td><td style="color:#6B6A66;font-size:13px">${d[3]}</td></tr>`).join(""),680);
+ else body=table(["Problem","Topic","Difficulty","Mastered on"],ms.map(d=>`<tr class="row" style="border-bottom:1px solid #EDEAE4"><td style="font-weight:500;color:#2F2E2A">${d[0]}</td><td>${tpill(d[1])}</td><td>${dpill(d[2])}</td><td style="color:#6B6A66;font-size:13px">${d[3]}</td></tr>`).join(""),680);
+ return page("review",`
+<div style="display:flex;flex-direction:column;gap:12px"><div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px"><h1 class="h1">Review</h1>${V.empty?"":`<a data-to="solve" class="b g">${I.play}Start review · 4</a>`}</div>
+<p style="font-size:14px;color:#5F5E5B;line-height:1.55;max-width:640px">Solve each problem again without looking at your old code. Pass and it moves to the next step. Miss and it starts again from day 1.${V.prop?` <span class="new2">Your old code stays hidden until you submit.</span>`:""}</p></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;border-radius:8px;background:#F7F4EF;border:1px solid #EDE6DB;font-size:13px;color:#5F5E5B"><span style="font-weight:600;color:#37352F;margin-right:4px">How it works</span>${["Solved","Day 1","Day 3","Day 7","Day 30"].map(s=>pill(s,"#fff","#37352F","border:1px solid #E6DFD3")+'<span aria-hidden="true">→</span>').join("")}${pill("Mastered","#E3F3EA","#166534")}</div>
+<section style="display:flex;flex-direction:column;gap:6px"><div role="tablist" style="display:flex;gap:2px">${tabs.map((t,i)=>`<button type="button" role="tab" data-rtab="${i}" aria-selected="${V.rtab===i}" class="tb${V.rtab===i?" on":""}">${t[0]} <span style="color:#6B6A66;font-weight:500">${t[1]}</span></button>`).join("")}</div>${body}</section>
+<section style="display:flex;flex-direction:column;gap:6px;max-width:420px"><h2 class="h2">Coming up</h2><div style="border-top:1px solid #EDEAE4">${[["Tomorrow",3],["Saturday",2],["Monday",4]].map(r=>`<div style="display:flex;justify-content:space-between;min-height:32px;align-items:center;border-bottom:1px solid #EDEAE4;padding:0 8px"><span>${r[0]}</span><span style="color:#6B6A66;font-size:13px">${r[1]} problems</span></div>`).join("")}</div></section>`)};
+
+S.problems=()=>{const rows=PROBS.map((p,i)=>[p,i]).filter(([,i])=>!V.only||V.stars.has(i));
+ const sel=(l,o)=>`<label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#6B6A66">${l}<select class="in" style="min-height:30px;padding:0 6px;font-size:13px">${o.map(x=>`<option>${x}</option>`).join("")}</select></label>`;
+ return page("problems",`
+<div style="display:flex;flex-direction:column;gap:4px"><h1 class="h1">Problems</h1><p style="font-size:14px;color:#5F5E5B">150 problems · 23 solved</p></div>
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding-bottom:10px;border-bottom:1px solid #EDEAE4">
+<label style="flex:1 1 240px;max-width:320px;position:relative;display:flex"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#6B6A66" stroke-width="2" stroke-linecap="round" style="position:absolute;left:10px;top:9px"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input type="search" class="in" placeholder="Search by name" style="width:100%;padding-left:30px"></label>
+${V.prop?`<span class="new2">${sel("Set",["All","Blind 75","NeetCode 150"])}</span>`:""}${sel("Topic",["All","Arrays","Hash maps","Two pointers"])}${sel("Difficulty",["Any","Easy","Medium","Hard"])}${sel("Status",["All","Solved","Not solved"])}
+<button type="button" data-only="1" aria-pressed="${V.only}" class="b" style="min-height:30px;font-size:13px;background:${V.only?"#FFF4E0":"#fff"}">${I.star(true,13)}Starred only</button></div>
+<div>${rows.length?table(["","Problem","Topic","Difficulty",""],rows.map(([p,i])=>`<tr class="row" style="border-bottom:1px solid #EDEAE4"><td style="width:28px">${solvedDot(p[3])}</td><td><a data-to="solve" style="font-weight:500;color:#2F2E2A">${p[0]}</a></td><td>${tpill(p[1])}</td><td>${dpill(p[2])}</td><td style="padding:2px 4px;width:40px"><button type="button" data-star="${i}" aria-pressed="${V.stars.has(i)}" aria-label="Star ${p[0]}" style="width:32px;height:32px;border:none;background:none;border-radius:6px;cursor:pointer;display:flex;align-items:center;justify-content:center">${I.star(V.stars.has(i))}</button></td></tr>`).join(""),640):`<p style="font-size:14px;color:#5F5E5B;padding:8px">No starred problems yet. Star a problem to find it here later.</p>`}</div>
+<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:13px;color:#6B6A66"><span>${V.only?rows.length+" starred":V.prop?"150 problems, in learning-path order":"Showing 1 to 12 of 150"}</span>${V.prop?`<span class="new2" style="padding:0 6px">The list scrolls in its pane; no pages</span>`:`<div style="display:flex;gap:6px"><button type="button" class="b" style="min-height:28px;font-size:13px">Previous</button><button type="button" class="b" style="min-height:28px;font-size:13px">Next</button></div>`}</div>`)};
+
+S.learn=()=>{const groups=[["Foundations",0,3],["Core patterns",3,8],["Data structures",8,11],["Advanced",11,12]];
+ const row=(t,i)=>{const done=i<3,cur=i===3,st=done?"Done":cur?"In progress":"Not started";
+  return `<a data-to="lesson" class="row" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;min-height:40px;padding:4px 8px;border-bottom:1px solid #EDEAE4;background:${cur?"#FAF8F5":"transparent"}"><span role="img" aria-label="${st}" style="width:22px;height:22px;border-radius:50%;box-sizing:border-box;border:${done?"none":cur?"2px solid #17694A":"1.5px solid #A8A29A"};background:${done?"#17694A":"#fff"};color:${done?"#fff":"#37352F"};display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;flex:none">${i+1}</span><span style="flex:1 1 200px;font-weight:${cur?600:500};color:#2F2E2A">${t[0]}</span><span style="width:96px;font-size:13px;color:#6B6A66">${t[1]} min read</span><span style="display:inline-flex;align-items:center;gap:8px;width:170px;white-space:nowrap;font-size:13px;color:#6B6A66"><span style="width:60px;height:4px;border-radius:2px;background:#EDEAE4"><span style="display:block;width:${Math.round(t[2]/t[3]*100)}%;height:4px;border-radius:2px;background:#2563EB"></span></span>${t[2]} of ${t[3]} solved</span>${pill(st,done?"#E3F3EA":cur?"#FFF4E0":"#F1EFEA",done?"#166534":cur?"#92400E":"#5F5E5B","width:86px;justify-content:center")}</a>`};
+ return page("learn",`
+<div style="display:flex;flex-direction:column;gap:10px"><h1 class="h1">Learning path</h1><p style="font-size:14px;color:#5F5E5B;line-height:1.55">12 topics, in order. For each one, read the lesson, then solve its problems.</p><div style="display:flex;align-items:center;gap:10px;font-size:13px;color:#6B6A66"><div style="width:240px;height:4px;border-radius:2px;background:#EDEAE4"><div style="width:25%;height:4px;border-radius:2px;background:#17694A"></div></div>3 of 12 topics done</div></div>
+${groups.map(g=>`<section style="display:flex;flex-direction:column;gap:4px"><h2 class="lbl" style="padding:0 8px 4px">${g[0]}</h2><div style="border-top:1px solid #EDEAE4">${PATH.slice(g[1],g[2]).map((t,k)=>row(t,g[1]+k)).join("")}</div></section>`).join("")}`)};
+
+S.lesson=()=>{const meta=[["Topic","4 of 12 · Core patterns"],["Read time","8 min"],["Builds on",'<a data-to="lesson" style="text-decoration:underline">Arrays</a>'],["Problems",'<span style="color:#166534;font-weight:600">2</span> of 5 solved']];
+ const H=t=>`<h2 style="font-size:20px;font-weight:600;color:#2F2E2A">${t}</h2>`,Pp=t=>`<p style="font-size:15px;line-height:1.7">${t}</p>`;
+ const kw=t=>`<span style="color:#1D4ED8">${t}</span>`,fn=t=>`<span style="color:#166534">${t}</span>`;
+ return page("lesson",`
+<nav style="font-size:13px;color:#6B6A66"><a data-to="learn" style="text-decoration:underline">Learning path</a> / Hash maps</nav>
+<div style="display:flex;flex-direction:column;gap:10px"><span class="mono" style="width:44px;height:44px;border-radius:8px;background:#F3EEE7;border:1px solid #E6DFD3;display:flex;align-items:center;justify-content:center;font-size:16px">{ }</span><h1 style="font-size:32px;font-weight:700;letter-spacing:-0.015em;color:#2F2E2A">Hash maps</h1>
+<div style="border-bottom:1px solid #EDEAE4;padding-bottom:10px">${meta.map(m=>`<div style="display:flex;min-height:30px;align-items:center;font-size:14px"><span style="width:140px;color:#6B6A66">${m[0]}</span><span>${m[1]}</span></div>`).join("")}</div>
+${V.prop?`<div class="new2" style="display:flex;gap:6px;flex-wrap:wrap;padding:2px">${["Overview","Look up what you need","Counting and grouping","Prefix sums"].map((p,i)=>`<span class="tb${i===0?" on":""}" style="border:1px solid #E3DED6">${p}</span>`).join("")}</div>`:""}</div>
+<article style="display:flex;flex-direction:column;gap:14px;max-width:720px">
+${H("What it is")}${Pp("A hash map stores pairs of keys and values. It runs each key through a hash function to decide where the value lives, so it can find a value without looking through everything else.")}${Pp("In Python, a hash map is a <code>dict</code>. When you only need the keys, use a <code>set</code>.")}
+${V.prop?`<div class="new2" style="border:1px solid #EDEAE4;border-radius:8px;background:#FAF8F5;height:120px;display:flex;align-items:flex-end;justify-content:center;gap:8px;padding:14px;position:relative"><span style="position:absolute;left:12px;top:10px;font-size:12.5px;color:#6B6A66">The wiki's animation stays here: keys go through the hash into buckets</span>${[40,70,30,85,55,25,65].map((h,i)=>`<span style="width:34px;height:${h}%;border-radius:4px 4px 0 0;background:${i===3?"#2563EB":"#E8EFFD"};border:1px solid #2563EB"></span>`).join("")}</div>`:""}
+<div class="callout">${I.bulb}<span><b>Key idea.</b> Trade memory for speed. Remember what you have already seen, so you never have to search for it again.</span></div>
+${H("Example")}${Pp("Find two numbers that add up to a target. For each number, check whether its partner is already in the map.")}
+<pre class="mono" style="margin:0;padding:14px 16px;border-radius:8px;background:#F7F5F1;border:1px solid #EDEAE4;font-size:13px;line-height:1.7">${kw("def")} ${fn("two_sum")}(nums, target):
+    seen = {}  <span style="color:#6B6A66;font-style:italic"># number → index</span>
+    ${kw("for")} i, x ${kw("in")} ${fn("enumerate")}(nums):
+        ${kw("if")} target - x ${kw("in")} seen:
+            ${kw("return")} [seen[target - x], i]
+        seen[x] = i</pre>
+${H("Cost")}<table style="font-size:14px;max-width:420px"><thead><tr><th class="lbl">Operation</th><th class="lbl">Average</th><th class="lbl">Worst case</th></tr></thead><tbody>${[["Insert"],["Look up"],["Delete"]].map(r=>`<tr style="border-bottom:1px solid #EDEAE4"><td>${r[0]}</td><td class="mono" style="font-size:13px">O(1)</td><td class="mono" style="font-size:13px">O(n)</td></tr>`).join("")}</tbody></table>
+${H("When to reach for it")}<ul style="margin:0;padding-left:20px;font-size:15px;line-height:1.8"><li>You need to know quickly whether you have seen something before.</li><li>You are counting how often things appear.</li><li>You are grouping items that share a key, such as sorted letters.</li></ul>
+</article>
+<section style="display:flex;flex-direction:column;gap:6px;max-width:720px;padding-top:8px"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2 class="h2">Practice this topic</h2><span style="font-size:13px;color:#6B6A66">2 of 5 solved</span></div><div style="border-top:1px solid #EDEAE4">${[["Two Sum","Easy",1],["Contains Duplicate","Easy",1],["Group Anagrams","Medium",0],["Top K Frequent Elements","Medium",0],["Longest Consecutive Sequence","Medium",0]].map(r=>`<a data-to="solve" class="row" style="display:flex;align-items:center;gap:12px;min-height:36px;padding:0 8px;border-bottom:1px solid #EDEAE4;color:#2F2E2A">${solvedDot(r[2])}<span style="flex:1;font-weight:500">${r[0]}</span>${dpill(r[1])}</a>`).join("")}</div></section>
+<div style="display:flex;justify-content:space-between;gap:10px;max-width:720px;flex-wrap:wrap"><a data-to="lesson" class="b">← Strings</a><span style="display:flex;gap:6px">${V.prop?`<span class="b new2">${I.ok} Read</span>`:""}<a data-to="solve" class="b g">Solve Group Anagrams</a></span></div>`,760)};
+
+function ws(after){
+ const kw=t=>`<span style="color:#1D4ED8">${t}</span>`,fn=t=>`<span style="color:#166534">${t}</span>`;
+ const code=`${kw("class")} ${fn("Solution")}:
+    ${kw("def")} ${fn("groupAnagrams")}(self, strs: list[str]) -> list[list[str]]:
+        groups = {}  <span style="color:#6B6A66;font-style:italic"># sorted letters → words</span>
+        ${kw("for")} word ${kw("in")} strs:
+            key = <span style="color:#B42318">''</span>.join(${fn("sorted")}(word))
+            groups.setdefault(key, []).append(word)
+        ${kw("return")} ${fn("list")}(groups.values())
+`;
+ const tabs=(a,b,on)=>`<div role="tablist" style="display:flex;gap:2px;padding:6px 10px;border-bottom:1px solid #EDEAE4"><button type="button" class="tb${on===0?" on":""}">${a}</button><button type="button" class="tb${on===1?" on":""}">${b}</button></div>`;
+ const res=`<div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px">
+<div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:17px;font-weight:700;color:#166534">Accepted</span><span style="font-size:14px;color:#5F5E5B">42 of 42 cases passed · solved in 18:04</span></div>
+${V.prop?`<div class="new2" style="display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;color:#5F5E5B;padding:2px 4px"><span><b class="mono" style="color:#37352F">1.4×</b> the reference's CPU time</span><span><b class="mono" style="color:#37352F">+0.3 MB</b> memory beside it</span><span style="color:#6B6A66">Too slow past 50×, as now (D7)</span></div>`:""}
+<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;border:1px solid #E6DFD3;font-size:14px">${I.loop}<span style="flex:1 1 260px">Comes back for review <b>tomorrow</b>, Friday 18 December. Then on day 3, 7 and 30.</span><select class="in" style="min-height:30px;font-size:13px"><option>Tomorrow</option><option>In 3 days</option><option>Don't review</option></select></div>
+<div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;color:#5F5E5B"><span><b style="color:#37352F">Hash maps</b> 3 of 5 solved</span><span><b style="color:#37352F">Streak</b> 7 days, up from 6</span></div>
+<div style="display:flex;gap:6px;flex-wrap:wrap"><a data-to="solve" class="b g">Next: Top K Frequent Elements</a><a data-to="today" class="b">Back to Today</a>${V.prop?"":`<button type="button" class="b" style="margin-left:auto">Copy streak card</button>`}</div></div>`;
+ const cases=`<div style="padding:12px 16px;display:flex;flex-direction:column;gap:10px"><div style="display:flex;gap:6px;flex-wrap:wrap">${["Case 1","Case 2","Case 3"].map((c,i)=>`<button type="button" class="tb${i===0?" on":""}" style="border:1px solid #E3DED6">${c}</button>`).join("")}<button type="button" class="tb" style="border:1px dashed #C9C2B6">+ Add case</button></div><label class="mono" style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#6B6A66">strs =<input class="in mono" value='["eat","tea","tan","ate","nat","bat"]' style="font-size:13px;background:#F7F5F1"></label><p style="font-size:13px;color:#6B6A66">Run checks these 3 cases. Submit checks all 42.</p></div>`;
+ return `<div class="app" style="height:800px;display:flex;flex-direction:column">
+<header style="display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-height:48px;padding:6px 12px;background:#F3EEE7;border-bottom:1px solid #E6DFD3"><a data-to="problems" class="tb" style="color:#5F5E5B">${I.back}Problems</a><span style="color:#C9C2B6">/</span><span style="font-weight:600;color:#2F2E2A">Group Anagrams</span>${dpill("Medium")}${tpill("Hash maps")}<button type="button" data-star="4" aria-pressed="${V.stars.has(4)}" class="tb" style="width:32px;padding:0;justify-content:center">${I.star(V.stars.has(4),15)}</button>
+<div style="margin-left:auto;display:flex;align-items:center;gap:6px">${after?`<span class="mono" style="display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:6px;background:#E3F3EA;color:#166534;font-size:13px">${I.ok}18:04</span>`:`<span class="mono" style="display:inline-flex;align-items:center;min-height:30px;padding:0 10px;border-radius:6px;background:#F1EFEA;color:#5F5E5B;font-size:13px">12:40</span>`}<button type="button" class="b" style="min-height:30px;font-size:13px">Reset</button><button type="button" class="b" style="min-height:30px;font-size:13px">${I.playO}Run</button><a data-to="submit" class="b g" style="min-height:30px;font-size:13px">Submit</a></div></header>
+<div style="flex:1;min-height:0;display:flex">
+<section style="flex:1 1 420px;min-width:0;overflow:hidden;border-right:1px solid #EDEAE4;display:flex;flex-direction:column"><div style="display:flex;gap:2px;padding:6px 10px;border-bottom:1px solid #EDEAE4">${["Question","Hints","Lesson","Submissions"].map((t,i)=>`<button type="button" class="tb${i===0?" on":""}">${t}</button>`).join("")}</div>
+<div style="padding:20px 24px;display:flex;flex-direction:column;gap:12px;font-size:14.5px;line-height:1.65"><h1 style="font-size:22px;font-weight:700;color:#2F2E2A">Group Anagrams</h1><p>Given a list of strings <code>strs</code>, group the words that are anagrams of each other. Return the groups in any order.</p><p>An anagram uses exactly the same letters, the same number of times, in a different order.</p>
+<h2 style="font-size:15px;font-weight:600;margin-top:6px">Example 1</h2><pre class="mono" style="margin:0;padding:10px 12px;border-radius:6px;background:#F7F5F1;border:1px solid #EDEAE4;font-size:12.5px;line-height:1.7;white-space:pre-wrap">Input:  strs = ["eat","tea","tan","ate","nat","bat"]
+Output: [["bat"],["nat","tan"],["ate","eat","tea"]]</pre>
+<h2 style="font-size:15px;font-weight:600;margin-top:6px">Constraints</h2><ul style="margin:0;padding-left:20px"><li><code>1 ≤ len(strs) ≤ 10^4</code></li><li>Each word has only lowercase English letters.</li></ul>
+<a data-to="lesson" style="display:flex;align-items:center;gap:8px;margin-top:8px;padding:10px 12px;border-radius:8px;background:#F7F4EF;border:1px solid #EDE6DB;font-size:14px"><span class="mono" style="font-size:12px">{ }</span>Stuck? Reread <b>Hash maps: When to reach for it</b></a></div></section>
+<div style="flex:1.25 1 520px;min-width:0;display:flex;flex-direction:column"><div style="flex:1;min-height:0;display:flex;flex-direction:column"><pre class="mono" style="margin:0;flex:1;overflow:hidden;padding:14px 0;font-size:13px;line-height:1.75;display:flex;color:#2F2E2A"><span style="padding:0 14px;text-align:right;color:#767069;white-space:pre">${[1,2,3,4,5,6,7,8].join("\n")}</span><span style="padding:0 12px;white-space:pre">${code}</span></pre>
+<div style="display:flex;align-items:center;gap:16px;min-height:30px;padding:0 14px;border-top:1px solid #EDEAE4;font-size:12.5px;color:#6B6A66"><span>Python 3</span><span>Line 7, column 41</span><span>Spaces: 4</span><span style="margin-left:auto">Saved</span></div></div>
+<section style="height:${after?330:270}px;border-top:1px solid #E6DFD3;display:flex;flex-direction:column">${tabs("Test cases","Result",after?1:0)}${after?res:cases}</section></div></div></div>`}
+S.solve=()=>ws(false);S.submit=()=>ws(true);
+
+S.settings=()=>{const row=(t,s,c)=>`<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;min-height:52px;padding:8px 0;border-bottom:1px solid #EDEAE4"><div style="flex:1 1 280px;display:flex;flex-direction:column;gap:2px"><span style="font-weight:500;color:#2F2E2A">${t}</span><span style="font-size:13px;color:#6B6A66">${s}</span></div>${c||""}</div>`;
+ const sec=(t,b)=>`<section style="display:flex;flex-direction:column;max-width:720px"><h2 class="lbl" style="padding-bottom:6px;border-bottom:1px solid #EDEAE4">${t}</h2>${b}</section>`;
+ const th=(l,on)=>`<button type="button" data-theme="${l}" role="radio" aria-checked="${on}" class="tb" style="min-height:28px;background:${on?"#fff":"transparent"};color:#37352F;box-shadow:${on?"0 1px 2px rgba(0,0,0,.08)":"none"}">${l}</button>`;
+ const p=V.prop;
+ return page("settings",`<h1 class="h1">Settings</h1>
+${sec("Appearance",row("Theme","Applies to the whole app, editor included.",`<div role="radiogroup" style="display:inline-flex;padding:2px;border-radius:7px;background:#F1EFEA">${th("Light",!V.dark)}${th("Dark",V.dark)}</div>`)+row("Editor font size","Code and test cases.",`<select class="in" style="font-size:13px"><option>12 px</option><option selected>13 px</option><option>14 px</option><option>16 px</option></select>`))}
+${sec("Your progress",row("Export progress",p?`<span class="new2">Save everything to a file: solutions, drafts, stars, reviews and settings.</span> Use it to move to another computer.`:"Save your solved problems and review schedule to a file. Use it to move to another computer.",`<button type="button" class="b">Export…</button>`)+row("Import progress","Load a file you exported. This replaces your current progress.",`<button type="button" class="b">Import…</button>`)+row("Reset all progress",p?`Clears every solution, streak and review. <span class="new2">A backup is taken first.</span>`:"Clears every solution, streak and review. You can’t undo this.",`<button type="button" class="b" style="color:#B42318;border-color:#F3C9C5">Reset progress</button>`))}
+${p?`<div class="new2">${sec("Updates",row("Look for updates","Asks GitHub for a newer version. Off, MoreCode never goes online.",`<span style="width:32px;height:18px;border-radius:9px;background:#17694A;position:relative;display:inline-block"><span style="position:absolute;right:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff"></span></span>`))}</div>
+<div class="new2" style="max-width:720px">${row("Advanced","Agents (MCP), this machine, hide topics, open where you left off.",`<button type="button" class="b">Show</button>`)}</div>`:""}
+${sec("About",row(p?"MoreCode 0.5.0":"MoreCode 0.1","Progress is saved on this computer only. Nothing is sent anywhere."))}`)};
+
+const SC=[
+["today","Today",{from:["The compact Home board: Today as the title, the numbers in one line, the due table with its step bars, Pick up where you left off, progress by topic and this week's seven days.","Its empty state, from the note on the canvas: Nothing to review today, with Find a problem."],chg:["Nothing on this screen. The real numbers come from the pack: 19 topics, the problems it holds."],code:["Reuses /today (#374), activity and the streak (#376) and the reviews route.","Replaces ui/src/screens/Home.tsx; HeatMap and AreaCard go.","The sidebar's Home goes to /today; / and /home redirect there."]},true],
+["review","Review",{from:["The Review queue board: How it works, the Due today, Upcoming and Mastered tabs, If you pass, and Coming up.","Upcoming and Mastered were not drawn; their rows here are mine, in the same table."],chg:["One line from the low-fi page: your old code stays hidden until you submit."],code:["New screen ui/src/screens/Review.tsx; the queue moves out of Progress (#347).","Start review goes through the due problems with a set's arrows (#338).","The steps change in crates/morecode-core/src/reviews/rule.rs (Review steps card)."]},true],
+["problems","Problems",{from:["Search with its icon inside, Topic, Difficulty and Status as small labelled selects, Starred only, and a star on every row. Try the stars and Starred only.","The empty Starred list: No starred problems yet."],chg:["A Set filter for Blind 75 and NeetCode 150 (Lists card).","One list in path order that scrolls in its pane, in place of pages of 12 (Problems list card)."],code:["Practice.tsx becomes Problems.tsx; the List | Roadmap switch and the own-lists menu go.","The filters exist (useUrlFilters); #335 is fixed on the way."]}],
+["learn","Learn",{from:["The Learning path board: four named groups, the topic's number in its status dot, read time, a blue bar with the solved count, and a status chip."],chg:["Nothing on the screen. The groups are written in the pack (Groups card)."],code:["The pack's roadmaps/neetcode.toml gets a group per topic and keeps its order; after becomes Builds on.","The Roadmap graph code goes: screens/roadmap/."]}],
+["lesson","Lesson",{from:["The Topic lesson board: the { } tile, the facts table, What it is, the Key idea callout, Example, Cost, When to reach for it, Practice this topic, and Previous and Solve."],chg:["A row of parts, from the wiki's pattern pages for this topic (Lesson card).","The wiki's animation, where the design has none.","A Read button, from the low-fi \"Mark as read\", for the read mark that exists (#375)."],code:["Wiki.tsx becomes Lesson.tsx at /learn/:topic; /wiki/:slug redirects.","WikiArticle and the visuals are reused."]}],
+["solve","Solve",{from:["The Solve workspace board: the bar on the warm ground with Problems, the name, its pills, the star, the timer in a grey pill, Reset, Run and Submit.","Question, Hints, Lesson and Submissions tabs, Stuck? Reread, the status bar, Test cases with Add case."],chg:["Nothing on the screen. Everything the workspace does now stays: ruff, find and replace, resizable panes, the diff."],code:["Workspace.tsx and LeftPane.tsx: the bar and the tab names. Lesson is the wiki panel that exists."]}],
+["submit","After submit",{from:["Accepted in green with the cases and the time, the timer turned green, when it comes back with a select (Tomorrow, In 3 days, Don't review), the topic count, the streak, Next and Back to Today."],chg:["The comparison with the reference, which is how MoreCode judges speed (D7).","No Copy streak card (After submit card)."],code:["A result panel in Console.tsx; ReviewDate.tsx already changes the date, and Don't review is new.","Next is the next unsolved problem of the topic."]}],
+["settings","Settings",{from:["Appearance with a segmented Light | Dark, Your progress with Export, Import and a red Reset, and About. The theme switch works."],chg:["Export covers everything, as the backup of #353 does.","Reset takes a backup first, so it can be undone.","Updates stays in view, as the offline rule needs; the rest folds under Advanced (Settings card)."],code:["SettingsDialog and settings/ lose sections.","Reset all progress is new: a route, a CLI command and an MCP tool, in docs/parity.json."]}]];
+
+function draw(){
+ $("#tabs").innerHTML=SC.map(s=>`<button role="tab" aria-selected="${s[0]===V.s}" data-s="${s[0]}">${s[1]}</button>`).join("");
+ const sc=SC.find(s=>s[0]===V.s);
+ if(!sc[3]&&V.empty)V.empty=false;
+ $("#scaler").innerHTML=S[V.s]();
+ $("#sE").disabled=!sc[3];
+ $("#vD").setAttribute("aria-pressed",!V.prop);$("#vP").setAttribute("aria-pressed",V.prop);
+ $("#sN").setAttribute("aria-pressed",!V.empty);$("#sE").setAttribute("aria-pressed",V.empty);
+ $("#hint").textContent=V.prop?"As I propose: my changes have a dashed blue outline.":"As designed: the design's board, from its source.";
+ const n=sc[2],box=(t,a,c)=>`<div class="note${c?" chg":""}"><h3>${t}</h3><ul>${a.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`;
+ $("#notes").innerHTML=box("From the design",n.from)+box("What I'd change",n.chg,1)+box("In the code",n.code);
+ fit(true);
+}
+let lastW=-1;
+function fit(force){const st=$("#stage"),sc=$("#scaler");const w=st.clientWidth;if(!force&&w===lastW)return;lastW=w;const k=Math.min(1,w/1280);sc.style.transform=`scale(${k})`;const h=Math.round(sc.offsetHeight*k);if(st.style.height!==h+"px")st.style.height=h+"px"}
+let raf=0;new ResizeObserver(()=>{cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>fit(false))}).observe($("#stage"));
+$("#tabs").addEventListener("click",e=>{const b=e.target.closest("button");if(b){V.s=b.dataset.s;V.rtab=0;draw()}});
+$("#vD").onclick=()=>{V.prop=false;draw()};$("#vP").onclick=()=>{V.prop=true;draw()};
+$("#sN").onclick=()=>{V.empty=false;draw()};$("#sE").onclick=()=>{V.empty=true;draw()};
+$("#scaler").addEventListener("click",e=>{
+ const t=e.target.closest("[data-to],[data-star],[data-only],[data-rtab],[data-theme]");if(!t)return;e.preventDefault();
+ if(t.dataset.to){V.s=t.dataset.to;V.rtab=0}
+ else if(t.dataset.star){const i=+t.dataset.star;V.stars.has(i)?V.stars.delete(i):V.stars.add(i)}
+ else if(t.dataset.only)V.only=!V.only;
+ else if(t.dataset.rtab)V.rtab=+t.dataset.rtab;
+ else if(t.dataset.theme)V.dark=t.dataset.theme==="Dark";
+ draw()});
+draw();
+
+const SW=[["#F3EEE7","Chrome","The sidebar and the workspace bar, a warm beige"],["#FFFFFF","Page","The main column is white"],["#E6DFD3","Chrome line","The sidebar's edge; the current item"],["#EDEAE4","Rule","Between rows and sections"],["#37352F","Ink","Body text; #2F2E2A for titles"],["#6B6A66","Muted","Labels, dates, counts; #5F5E5B for secondary text"],["#17694A","Action","The one main button, done dots, streak days"],["#8CCBA8","Current step","The review step under way"],["#2563EB","Progress","Progress bars; topic pills are #E8EFFD on #1D4ED8"],["#F59E0B","Streak and star","The flame and a starred problem"],["#F7F4EF","Callout","Key idea, Stuck?, Pick up, How it works"],["#E3F3EA","Easy, done","On #166534"],["#F7ECDC","Medium","On #92400E; In progress is #FFF4E0"],["#FDE8E8","Hard","On #B42318, also the Reset button"]];
+$("#swatches").innerHTML=SW.map(s=>`<div class="swc"><span style="background:${s[0]}"></span><div><b>${s[1]}</b><code>${s[0]}</code><br>${s[2]}</div></div>`).join("");
+const MAP=[["#FFFFFF page","paper","#FBF8F3"],["#F3EEE7 chrome","paper100","#F4F0E9"],["#E6DFD3 chrome line","outline","#DED8CE"],["#EDEAE4 rule","outlineSoft","#EBE6DD"],["#37352F ink","ink","#1E2430"],["#6B6A66 muted","slate","#5C6472"],["#17694A action","new key: action","none (Home's Start uses success)"],["#2563EB progress","accent","#235EDF"],["#F7F4EF callout","new key: callout","none"]];
+$("#mapRows").innerHTML=MAP.map(m=>`<tr><td><span class="dotc" style="background:${m[0].split(" ")[0]}"></span>${m[0]}</td><td><code>${m[1]}</code></td><td>${m[2]}</td></tr>`).join("");
+
+const scope=[["Keep","var(--go)",[["Solving a problem","has","The workspace, the judge and the comparison stay. A new bar, the tab names, the result panel."],["Learning DSA topics","has","The wiki becomes Learn: a lesson per topic with its practice problems. Its visuals stay."],["Listing and searching","has","Problems with search, topic, difficulty, status and Starred only."],["Spaced-repetition reminders","new","A Review screen and Due for review on Today. Steps 1, 3, 7, 30 if you pick that."],["Basic progress","has","Solved per topic and the streak, on Today and Learn. Both are computed already."]]],
+["Merge or simplify","#2563EB",[["Roadmap","gone","Settled: the graph and the List | Roadmap switch go. The pack's topic order is the path."],["Favorites","has","Settled: kept. The star on each row, Starred only, and the star in the solve bar."]]],
+["Cut from the MVP","var(--bad)",[["Your own problem lists","gone","The Lists menu and the own-sets routes go (Lists card). Blind 75 and NeetCode 150 can stay as a filter."],["A full Settings page","gone","Appearance, your progress and about, plus Updates; the rest under Advanced."],["Detailed analytics","gone","The Progress tab, its weekly chart and the heat map go. Submissions stay on each problem."],["Not in the image, also parked","gone","Cards in lessons (#356), case studies and System design (#357), the streak card."]]]];
+const tag={has:"built",new:"new",gone:"goes"};
+$("#scopeCols").innerHTML=scope.map(c=>`<div class="col"><h3><i style="background:${c[1]}"></i>${c[0]}</h3>${c[2].map(i=>`<div class="it"><b>${i[0]}<span class="st2 ${i[1]}">${tag[i[1]]}</span></b><p>${i[2]}</p></div>`).join("")}</div>`).join("");
+
+const D=[
+["look","The look","The design's palette: a white page, warm beige chrome, deep green for the action, blue for progress. MoreCode's Paper theme is cream all over with blue for actions.",[["a","The design's palette becomes the light theme, with a dark theme drawn to match",1,"Paper's values change and two keys are added (action, callout). Fira Code stays for code (D10), not JetBrains Mono."],["b","The same, and JetBrains Mono for code too","Changes D10's font."],["c","Keep Paper; take only the layouts","The screens come out as they look in the first version of this page."]]],
+["nav","Navigation","The sidebar of the design, or today's top bar with new tabs. The window must never scroll, so a sidebar needs a narrow mode.",[["a","The sidebar, as designed",1,"Folds to icons under 900px wide. Holds the learning path."],["b","Keep the top bar","Home, Review, Problems, Learn as tabs. Nowhere for the path."]]],
+["path","The learning path in the sidebar","The design lists the first eight topics, with See all 12.",[["a","Eight topics around the current one",1,"Two done ones before it, then the next. With 19 topics, the first eight would soon all be done."],["b","The first eight, as designed",""],["c","None","Learn alone shows the path."]]],
+["steps","Review steps","The design: day 1, 3, 7, 30, then mastered; a miss starts again at day 1. Today: 3, 7, 21, 60, 150 days, and two failed Submits count as a struggle.",[["a","As designed: 1, 3, 7, 30; a miss goes back to day 1",1,"A miss is today's struggle rule. Scheduled reviews move to their nearest step."],["b","1, 3, 7, 30; a miss goes back one step","Kinder, harder to say in one line."],["c","Keep 3, 7, 21, 60, 150","Only the screens change."]]],
+["sets","Lists","The scope cuts custom lists. The pack has two curated ones, Blind 75 and NeetCode 150.",[["a","Cut your own lists; keep Blind 75 and NeetCode 150 as a Set filter",1,"The own-sets routes, CLI commands and MCP tools go."],["b","Cut both","One list of everything, in path order."],["c","Keep both as now",""]]],
+["progress","The Progress tab","The design has none: the numbers per topic are on Home and Learn.",[["a","Remove it",1,"The weekly chart and recent submissions go; each problem keeps Submissions. The stats route stays for the CLI and MCP."],["b","Keep a slim Progress page","Solved per topic and difficulty, no charts."]]],
+["week","Activity on Home","The design shows this week's seven days and the best streak.",[["a","As designed",1,"The 16-week heat map goes."],["b","Keep the 16-week heat map","It is built and tested."]]],
+["lesson","A topic's lesson","The design's lesson has four sections: What it is, Example, Cost, When to reach for it. The wiki has a topic page and a page per pattern (Fixed window, Variable window…).",[["a","The wiki's topic page, then its pattern pages as parts",1,"No content is rewritten. A row of parts at the top; the Key idea callout and the facts table come from the design."],["b","Rewrite each lesson into the design's four sections","Closest to the design, and a content task for every topic."],["c","The topic page links to its pattern pages","As the wiki does now."]]],
+["groups","Groups on the learning path","The design has four: Foundations, Core patterns, Data structures, Advanced.",[["a","The design's four, over the pack's topics",1,"Foundations: Big-O, Arrays & Hashing. Core patterns: Two Pointers to Sliding Window. Data structures: Linked List to Heap. Advanced: the rest."],["b","Seven finer groups","Search and graphs, Ranges and choices, Dynamic programming and Extras out of Advanced."],["c","One numbered list","No groups."]]],
+["done","When a topic is Done","Its chip on the path and its dot in the sidebar.",[["a","Lesson read and every problem solved",1,"In progress as soon as either has started."],["b","Every problem solved","Reading does not count."]]],
+["jump","Search problems in the sidebar","The design has it as a sidebar item with ⌘K, which on Linux is Ctrl K.",[["a","It opens a jump box: type a name, Enter opens it",1,"Names only, Ctrl K from anywhere. Problems keeps its own search."],["b","It goes to Problems and focuses its search",""]]],
+["pager","The Problems list","The design pages through 12 at a time.",[["a","One list in path order, scrolling in its pane",1,"As now: the window never scrolls and Ctrl F finds a name."],["b","Pages of 12, as designed",""]]],
+["card","After a submit","The design offers Copy streak card.",[["a","No streak card",1,"Outside the loop."],["b","Keep it","Copies a line of text: the problem, the time and the streak."]]],
+["settings","Settings","The design: Appearance, Your progress, About. Today there are also Agents, This machine, Practice, Place and Updates.",[["a","The design's sections, Updates, and the rest under Advanced",1,"Nothing is lost, and the MCP setup from #354 stays in reach."],["b","The design's sections and Updates only","The rest only in the CLI and MCP."],["c","Keep every section as now",""]]],
+["reset","Reset all progress","In the design's Settings, in red. It doesn't exist yet.",[["a","Add it, with a backup taken first",1,"A route, a CLI command and an MCP tool, and a typed confirm in the app."],["b","Leave it out","Importing an empty export does the same."]]],
+["later","Work already planned","#356 (cards and a Reviews tab for them) and #357 (case studies, Progress per subject) are outside the loop.",[["a","Park them until the MVP ships",1,"Back to blocked, with a comment linking this page."],["b","Keep building them alongside",""],["c","Close them",""]]],
+["release","How it ships","The redesign changes every screen at once for people on 0.4.",[["a","On develop PR by PR, released as 0.5.0 when all nine are in",1,"Nightly users see it grow; Stable gets it whole."],["b","Behind a switch in Settings until it is done","Two UIs to keep working for a while."]]]];
+const picks={};let db=null,ready=false;
+function card(d){const p=picks[d[0]]||{};return `<article class="dc${p.pick?" done":""}" id="c-${d[0]}"><h3>${d[1]}</h3><p class="why">${d[2]}</p>
+${d[3].map(o=>`<label class="op${p.pick===o[0]?" on":""}"><input type="radio" name="d-${d[0]}" value="${o[0]}" ${p.pick===o[0]?"checked":""}><span>${o[1]}${o[2]===1?"<em>Recommended</em>":""}<small>${o[2]===1?o[3]:o[2]}</small></span></label>`).join("")}
+<textarea id="n-${d[0]}" rows="1" placeholder="A note, if the options don't say it">${esc(p.note||"")}</textarea></article>`}
+function drawCards(){$("#cards").innerHTML=D.map(card).join("");meter()}
+function meter(){const n=D.filter(d=>picks[d[0]]?.pick).length;$("#count").textContent=`${n} of ${D.length} decided`;$("#fill").style.width=n/D.length*100+"%"}
+async function save(id){if(!db){$("#save").textContent="Picks can't be saved in this view.";return}
+ try{$("#save").textContent="Saving…";await db.doc("picks/"+id).set({pick:picks[id].pick||"",note:picks[id].note||"",at:new Date().toISOString()});$("#save").textContent="Saved"}catch(e){$("#save").textContent="Not saved: "+(e&&e.message||"error")}}
+$("#cards").addEventListener("change",e=>{const i=e.target;if(i.type!=="radio")return;const id=i.name.slice(2);picks[id]={...(picks[id]||{}),pick:i.value};
+ const c=$("#c-"+id);c.classList.add("done");c.querySelectorAll(".op").forEach(l=>l.classList.toggle("on",l.querySelector("input").checked));meter();save(id)});
+const timers={};
+$("#cards").addEventListener("input",e=>{const t=e.target;if(t.tagName!=="TEXTAREA")return;const id=t.id.slice(2);picks[id]={...(picks[id]||{}),note:t.value};clearTimeout(timers[id]);timers[id]=setTimeout(()=>save(id),700)});
+drawCards();
+
+const PR=[
+["The look, the sidebar and the new addresses","M","The design's palette as theme values (light and dark), the sidebar with its narrow mode, the status dot and step indicator as components, and the routes /today, /review, /problems, /learn, /learn/:topic. Old addresses redirect; the Roadmap graph and the Progress tab leave.","themes/paper/, themes/paper-dark/, ui/src/routes.tsx, ui/src/shell/, ui/src/screens/roadmap/, scripts/e2e.sh","look, nav, path, progress"],
+["Today","M","The compact Home from /today, activity and the reviews, with its empty state.","ui/src/screens/Home.tsx → Today.tsx","week"],
+["Review steps","M","Day 1, 3, 7, 30 and the miss rule in the core, a migration of scheduled reviews to their nearest step, and the CLI and MCP wording.","crates/morecode-core/src/reviews/","steps"],
+["The Review screen","M","Due today, Upcoming, Mastered, Coming up and Start review.","ui/src/screens/Review.tsx, workspace/setNavigation.ts","steps"],
+["Problems","M","The filter row, Starred only, the Set filter, and the own lists removed with their routes, commands, tools and parity entries. Fixes #335.","ui/src/screens/Practice.tsx → Problems.tsx, crates/morecode-core/src/sets.rs, docs/parity.json","sets, pager, jump"],
+["Learn and the lesson","L","A group per topic in the pack, the path from the catalog, the path list, and the lesson with its facts table, parts, Practice this topic and the read mark.","packs/neetcode-150/roadmaps/neetcode.toml, crates/morecode-core/src/catalog/, ui/src/screens/Wiki.tsx → Lesson.tsx","lesson, groups, done"],
+["The solve workspace","M","The bar, the tab names, Stuck? Reread, and the result panel with the review date, Don't review and Next.","ui/src/screens/Workspace.tsx, workspace/LeftPane.tsx, workspace/Console.tsx","card"],
+["Settings","M","The design's sections, Updates, Advanced, export and import in the app (folds in #352), and Reset with its route, command and tool.","ui/src/shell/SettingsDialog.tsx, ui/src/screens/settings/","settings, reset"],
+["Wrap-up","S","The README's pictures again, the e2e steps for the new screens, the MVP scope in docs/plan.md, and 0.5.0.","docs/assets/, scripts/e2e.sh, docs/plan.md","release, later"]];
+const nm=id=>D.find(d=>d[0]===id)[1];
+$("#prs").innerHTML=PR.map((p,i)=>`<div class="pr"><div class="n">${i+1}</div><div><h3>${p[0]}<small>size ${p[1]}</small></h3><p>${p[2]}</p><div class="f">${p[3]}</div><div class="dep"><b>Waits on:</b> ${p[4].split(", ").map(nm).join(", ")}</div></div></div>`).join("");
+
+(async()=>{try{
+ const t=setTimeout(()=>{if(!ready)$("#save").textContent="Picks can't be saved in this view."},10000);
+ db=await window.claude?.use?.("db");
+ if(!db){clearTimeout(t);$("#save").textContent="Picks can't be saved in this view.";return}
+ db.collection("picks").onSnapshot(s=>{clearTimeout(t);ready=true;let changed=false;
+  for(const d of s.docs){const id=d.id||(d.ref&&d.ref.id);const v=d.data()||{};if(!id)continue;
+   const a=document.activeElement;if(a&&a.id==="n-"+id)continue;
+   const old=picks[id]||{};if(old.pick!==v.pick||old.note!==v.note){picks[id]={pick:v.pick||"",note:v.note||""};changed=true}}
+  if(changed){const a=document.activeElement?.id;drawCards();if(a&&document.getElementById(a))document.getElementById(a).focus()}
+  $("#save").textContent="Picks are saved here";
+ },()=>{clearTimeout(t);$("#save").textContent="Could not read the picks"});
+}catch(e){$("#save").textContent="Picks can't be saved in this view."}})();
+
+addEventListener("claude:export",e=>e.detail.setRows("#cards",D.map(d=>({Decision:d[1],Pick:(d[3].find(o=>o[0]===picks[d[0]]?.pick)||[,""])[1],Recommended:d[3].find(o=>o[2]===1)[1],Note:picks[d[0]]?.note||""}))));
+}
+</script>
+</body>
+</html>
