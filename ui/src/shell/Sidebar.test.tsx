@@ -121,9 +121,7 @@ test("every item has its name as its tooltip, for the rail of icons", async () =
         .getAttribute("title"),
     ).toBe(name);
   }
-  expect(sidebar().getByRole("button", { name: "Search problems" }).getAttribute("title")).toBe(
-    "Search problems",
-  );
+  expect(sidebar().getByRole("button", { name: "Search" }).getAttribute("title")).toBe("Search");
 });
 
 test("the brand is the mark alone, with no tile, and goes to Today", async () => {

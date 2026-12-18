@@ -77,6 +77,16 @@
   list-style: none;
 }
 
+/* Lessons, then Problems: a heading over each group of rows, and no more than that. */
+.mc-jump-heading {
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-2) var(--mc-ui-space-1);
+  color: var(--mc-color-muted);
+  font-size: calc(12px * var(--mc-text-scale));
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .mc-jump-option {
   display: flex;
   align-items: center;
@@ -121,6 +131,18 @@
   font-size: calc(12.5px * var(--mc-text-scale));
   font-weight: 500;
   line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* A lesson's row has words where a problem has pills: its read time, or whose part it is. */
+.mc-jump-aside {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  color: var(--mc-color-muted);
+  font-size: calc(12.5px * var(--mc-text-scale));
   text-overflow: ellipsis;
   white-space: nowrap;
 }

@@ -149,7 +149,7 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   the dot in `--mc-color-accent`, no tile, B10) and "MoreCode", a link to Today (`Brand`, which the
   workspace bar shows too). The mark is the app icon's drawing (`desktop/build/icon.svg`) without
   the icon's tile; no theme has a `brandTile` key any more.
-- **Search problems**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
+- **Search**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
   it opens the [jump box](#the-jump-box), and no longer navigates to the list. In the rail it is the
   search icon alone, its shortcut hidden and its name kept as its tooltip.
 - **The places**: Today (`#/today`), Review with a **due badge**, Problems and Learn, each with its
@@ -190,50 +190,72 @@ window never scrolls at 800 px.
 
 ## The jump box
 
-`shell/JumpBox.tsx`, with its matching and the list it keeps in `shell/jump.ts` (M11; the design is
-in `docs/design/mvp.md`, "The jump box"). Ctrl K (or Cmd K) anywhere, the editor included, or Search
-problems in the sidebar and its rail, opens a modal `<dialog>` named "Search problems" over the
-screen you are on: one combobox, then a listbox of problem names. The key is caught on the window
+`shell/JumpBox.tsx`, with its matching and the lists it keeps in `shell/jump.ts` (M11, B9; the
+design is in `docs/design/mvp.md`, "The jump box"). Ctrl K (or Cmd K) anywhere, the editor included,
+or Search in the sidebar and its rail, opens a modal `<dialog>` named "Search" over
+the screen you are on: one combobox, then a listbox of lessons and problem names. The key is caught on the window
 before anything else sees it, so CodeMirror does not take it, and `listenKeys` makes it quiet while
 another modal dialog is open. Escape, the dialog's cancel and a press that began and ended outside
 close it and give the focus back to what had it (the sidebar button, or the editor); Tab stays in the
 field, a press that began inside does not close it, and Ctrl K again keeps it open with what was typed
 selected.
 
-- **The names** come from `GET /api/problems` (no new route, command or tool: `docs/parity.json`'s
-  `problems` entry names the jump box), in the server's own order (easiest first while topics are
+- **The names** come from `GET /api/problems` and `GET /api/path` (no new route, command or tool:
+  `docs/parity.json`'s `problems` and `path` entries name the jump box). The problems are in the
+  server's own order (easiest first while topics are
   hidden). What the dialog read last is kept for the `Api` client (`cachedProblems`,
   `rememberProblems`), and the next time it opens it shows that at once while it reads the problems
   again behind it. Problems does not leave its list there: it reads them in path order, which
   groups them by topic. The server's `topics_hidden` is honoured: no Topic pill when a problem's
   topics are hidden. Switching the hidden topics drops the kept list (`onBlindChange`), and the
   dialog's read waits for a switch still being saved (`blindSettled`), so a topic never shows from
-  a list read before it.
-- **Matching** (`jumpResults`) folds case and accents as the list's search does (`nameOf`). With
+  a list read before it. The path's topics are read behind them and kept the same way
+  (`cachedTopics`, `rememberTopics`); a path that cannot be read leaves the lessons out and nothing
+  else, and the "Could not load problems." note is for the problems alone.
+- **Lessons** (`jumpLessons`) are the topics of the path that have a page to read, and each one's
+  parts, but not the overview (it is the topic's own row): in the path's order, a topic then its
+  parts. A part is a row of its own so that a name found inside a lesson, "Window with a deque",
+  opens there. They are ranked as the problems are (below), at most five (`MAX_LESSONS`), and only
+  once something is typed: with nothing typed the box shows the first eight problems alone, so the
+  first row, Enter's, is still the problem to go on with. A lesson opens `/learn/<topic>`; a part
+  opens `partPath` (`/learn/<topic>/<page>`).
+- **One list.** The rows are the lessons, then the problems: one `Row` list for the keys, so Up
+  and Down move through both and wrap from the last problem to the first lesson, Enter opens the
+  active row, and the active row is kept by a key of its own (`lesson:<topic>`,
+  `part:<topic>/<page>`, `problem:<slug>`) and not by its place. In the listbox the rows are in two
+  `role="group"`s, named by their headings, **Lessons** and **Problems** (`.mc-jump-heading`); a
+  group with no row has no heading. The first row scrolls to the top of `.mc-jump-list`, so its
+  heading is in view with it. The problems' order is made in `jumpResults` and nowhere else.
+- **Matching** (`jumpResults`, `jumpLessons`; both use `ranked`) folds case and accents as the list's search does (`nameOf`). With
   nothing typed it shows the first eight problems in the server's order. Otherwise a title matches
   when it is the name typed exactly, when every word typed starts a word of it, or when the title
   holds the text as typed; an exact name comes first, then word starts, then the titles that only
-  hold the text, each group in the server's order, at most eight. The problem [left half
-  done](#problems) comes before all of them when it matches (with nothing typed, it always does),
-  also when it would have been past the eighth; the others keep their order. Names only: Problems
-  keeps its own search.
-- **Each row** is an `option`: a 16 px [status dot](#shared-parts) (`StatusDot`, done for solved),
-  the name (cut with the whole of it in its tooltip), its Difficulty pill in that difficulty's
+  hold the text, each group in the server's order (the path's, for lessons), at most eight
+  problems. The problem [left half done](#problems) comes before all of them when it matches (with
+  nothing typed, it always does), also when it would have been past the eighth; the others keep their
+  order. Names only: Problems keeps its own search, and no screen or setting is found here.
+- **A lesson's row** is an `option`: the [status dot](#shared-parts) of the topic's state (a part's
+  is done once it is read, else not started), the title (cut as below), and in Muted text
+  (`.mc-jump-aside`), not in pills, "Lesson · 9 min" for a topic (just "Lesson" with no read time)
+  or "<topic> · part" for a part.
+- **A problem's row** is an `option`: a 16 px [status dot](#shared-parts) (`StatusDot`, done for
+  solved), the name (cut with the whole of it in its tooltip), its Difficulty pill in that difficulty's
   colours and its main topic's pill in the accent's soft colours. The active row is marked
   `aria-selected` and the combobox names it with `aria-activedescendant`; Up and Down move and wrap,
   and keep it in view in `.mc-jump-list`, which scrolls by itself and is positioned for it. The
-  active row is kept by its slug, so the fresh list coming in does not move it. Enter or a click
+  active row is kept by its key, so the fresh list coming in does not move it. Enter or a click
   opens `/problems/<slug>`. With nothing matching, the combobox is collapsed (`aria-expanded`), the
-  listbox hidden, and the status says why; otherwise the status, for a screen reader alone, says
-  how many match.
+  listbox hidden, and the status says why ("Nothing matches."); otherwise the status, for a screen
+  reader alone, says how many results there are.
 - **The dialog** is on `--mc-color-card` over `--mc-color-scrim` with the modal elevation and the
   outline's hairline, so Paper dark, where the card is darker than the chrome, still separates from
   the screen behind. Its pills use the success, warning, danger and accent colours of [the
   themes](#themes); no colour is written outside them.
 
-`shell/JumpBox.test.tsx` covers the keyboard, the pointer, the editor (Ctrl K there leaves the code
-as it was) and the hidden topics; `shell/jump.test.ts` holds the matching with a property test.
-`desktop/e2e/layout.mjs` walks the dialog open at every size and text size, and checks Ctrl K in the
+`shell/JumpBox.test.tsx` covers the keyboard, the pointer, the lessons and their parts, the editor
+(Ctrl K there leaves the code as it was) and the hidden topics; `shell/jump.test.ts` holds the
+matching of problems and of lessons, with property tests. `desktop/e2e/layout.mjs` walks the dialog
+open, with lessons and problems in it, at every size and text size, and checks Ctrl K in the
 editor and the sidebar button, the rail at 800 px included.
 
 ## Shared parts
@@ -480,7 +502,7 @@ included: change them together.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message. The star in a
   problem's bar is the same state, so a star changes on the row and in the workspace.
-- **Keys:** `/` focuses the search (the sidebar's Search problems opens [the jump
+- **Keys:** `/` focuses the search (the sidebar's Search opens [the jump
   box](#the-jump-box) instead); Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - **Pick one** is no longer on the screen. `GET /api/pick`, `morecode pick` and the MCP tool stay.

@@ -126,11 +126,15 @@ const SCREENS = [
     "/problems",
     async (page) => {
       await page.locator(".mc-row").first().waitFor();
-      await page.getByRole("button", { name: "Search problems" }).click();
-      const dialog = page.getByRole("dialog", { name: "Search problems" });
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Search", exact: true });
       await dialog.waitFor();
-      await dialog.getByRole("combobox", { name: "Search problems" }).waitFor();
+      await dialog.getByRole("combobox", { name: "Search", exact: true }).waitFor();
       await dialog.getByRole("option").first().waitFor();
+      // With a word that lessons, their parts and problems all have: both groups, at every size.
+      await dialog.getByRole("combobox", { name: "Search", exact: true }).fill("window");
+      await dialog.getByText("Lessons", { exact: true }).waitFor();
+      await dialog.getByText("Problems", { exact: true }).waitFor();
     },
   ],
 ];
@@ -264,7 +268,7 @@ await step("The window never scrolls, in a browser", async () => {
   }
 });
 
-await step("The jump box opens from Ctrl K and Search problems, in the editor too", async () => {
+await step("The jump box opens from Ctrl K and Search, in the editor too", async () => {
   const { address, stop } = await serve();
   let browser = null;
   try {
@@ -277,9 +281,9 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
     await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page.goto(`${origin}/#/problems`);
     await page.locator(".mc-row").first().waitFor();
-    const dialog = page.getByRole("dialog", { name: "Search problems" });
-    const box = dialog.getByRole("combobox", { name: "Search problems" });
-    const button = page.getByRole("button", { name: "Search problems" });
+    const dialog = page.getByRole("dialog", { name: "Search", exact: true });
+    const box = dialog.getByRole("combobox", { name: "Search", exact: true });
+    const button = page.getByRole("button", { name: "Search", exact: true });
 
     // From the sidebar button, at the width where it has its name.
     await button.click();
@@ -305,11 +309,25 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
     assert.equal(aria.listRole, "listbox");
     assert.equal(aria.activeRole, "option");
     assert.equal(aria.selected, "true");
-    const names = await dialog.locator(".mc-jump-name").allTextContents();
-    assert(names.length > 0 && names.length <= 8, `${names.length} results shown`);
-    const rows = await dialog.getByRole("option").allTextContents();
+    // Lessons and their parts first (a word of read time or whose part it is, no pills), then at
+    // most eight problems, each with its Difficulty pill.
+    const rows = await dialog.getByRole("option").evaluateAll((options) =>
+      options.map((option) => ({
+        text: option.textContent ?? "",
+        lesson: option.querySelector(".mc-jump-aside")?.textContent ?? null,
+      })),
+    );
+    const lessons = rows.filter((row) => row.lesson !== null);
+    const problems = rows.filter((row) => row.lesson === null);
+    assert(problems.length > 0 && problems.length <= 8, `${problems.length} problems shown`);
+    assert(lessons.length > 0 && lessons.length <= 5, `${lessons.length} lessons shown`);
+    assert.deepEqual(rows, [...lessons, ...problems], "a lesson comes after a problem");
     assert(
-      rows.every((row) => /Easy|Medium|Hard/.test(row)),
+      lessons.every((row) => /^Lesson|· part$/.test(row.lesson)),
+      "a lesson's row says neither its read time nor whose part it is",
+    );
+    assert(
+      problems.every((row) => /Easy|Medium|Hard/.test(row.text)),
       "a row has no Difficulty pill",
     );
     await page.keyboard.press("Escape");

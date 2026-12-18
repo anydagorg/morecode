@@ -37,7 +37,7 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
     .map((link) => link.textContent)
     .slice(0, 5);
   expect(places).toEqual(["MoreCode", "Today", "Review", "Problems", "Learn"]);
-  expect(within(nav).getByRole("button", { name: "Search problems" })).toBeTruthy();
+  expect(within(nav).getByRole("button", { name: "Search" })).toBeTruthy();
   // Settings is a link to the page, last in the sidebar; the panel is the problem's bar's.
   expect(within(nav).getAllByRole("link").at(-1)?.textContent).toBe("Settings");
   expect(within(nav).queryByRole("button", { name: "Settings" })).toBeNull();
@@ -56,11 +56,11 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
   }
 });
 
-test("Search problems opens the jump box, and stays on the screen behind it", async () => {
+test("Search opens the jump box, and stays on the screen behind it", async () => {
   const { router } = open("/review");
-  fireEvent.click(screen.getByRole("button", { name: "Search problems" }));
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
-  const input = within(dialog).getByRole("combobox", { name: "Search problems" });
+  fireEvent.click(screen.getByRole("button", { name: "Search" }));
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
+  const input = within(dialog).getByRole("combobox", { name: "Search" });
   await waitFor(() => expect(document.activeElement).toBe(input));
   expect(router.state.location.pathname).toBe("/review");
 });
