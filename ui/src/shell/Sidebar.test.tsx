@@ -119,9 +119,7 @@ test("every item has its name as its tooltip, for the rail of icons", async () =
         .getAttribute("title"),
     ).toBe(name);
   }
-  expect(sidebar().getByRole("button", { name: "Search problems" }).getAttribute("title")).toBe(
-    "Search problems",
-  );
+  expect(sidebar().getByRole("button", { name: "Search" }).getAttribute("title")).toBe("Search");
   expect(sidebar().getByRole("button", { name: "Settings" }).getAttribute("title")).toBe(
     "Settings",
   );
