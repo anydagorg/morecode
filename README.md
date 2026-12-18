@@ -100,7 +100,7 @@ NeetCode 150.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/problems-dark.png">
-    <img src="docs/assets/problems.png" alt="Problems with the Set filter on Blind 75: one list in the learning path's order, each problem marked solved or not started, with its topics, its difficulty and a star, and the filters for topic, difficulty, status and Starred only">
+    <img src="docs/assets/problems.png" alt="Problems with the Set filter on Blind 75: one list by topic, easiest topics first, each problem marked solved or not started, with its topics, its difficulty and a star, and the filters for topic, difficulty, status and Starred only">
   </picture>
 </p>
 

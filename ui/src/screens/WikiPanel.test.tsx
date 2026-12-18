@@ -34,7 +34,7 @@ test("a page that no lesson shows opens by itself, under the learning path", asy
   await heading("On the day");
   expect(at()).toBe("/wiki/interview-day");
   const crumbs = within(screen.getByRole("navigation", { name: "Breadcrumb" }));
-  expect(crumbs.getByRole("link", { name: "Learning path" }).getAttribute("href")).toBe("/learn");
+  expect(crumbs.getByRole("link", { name: "Learn" }).getAttribute("href")).toBe("/learn");
   // Learn is lit in the sidebar: the page is the learning path's.
   const learn = within(screen.getByRole("navigation", { name: "Main" })).getByRole("link", {
     name: "Learn",

@@ -131,7 +131,7 @@ test("with the setting off, a list says nothing of it and keeps the path's order
   expect(screen.queryByRole("button", { name: /^Move/ })).toBeNull();
   expect(screen.queryByText("Topics are hidden.")).toBeNull();
   expect(screen.getByRole("status").textContent).toBe(
-    "3 problems · 1 solved · in learning-path order",
+    "3 problems · 1 solved · by topic, easiest first",
   );
 });
 

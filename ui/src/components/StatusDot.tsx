@@ -1,7 +1,7 @@
 /*
  * The status dot of the redesign (docs/design/mvp.md, "Two indicators"; docs/architecture/ui.md,
- * "Shared parts"): a problem's or a topic's state in a 16 px circle, or 22 px with the topic's
- * number in it on the learning path. Its accessible name is the state, so it never relies on colour.
+ * "Shared parts"): a problem's or a topic's state in a 16 px circle, the same on every screen
+ * (topics have no number, B13). Its accessible name is the state, so it never relies on colour.
  */
 import "./indicators.css";
 
@@ -14,25 +14,13 @@ export const STATUS_NAMES: Readonly<Record<Status, string>> = {
   todo: "Not started",
 };
 
-export function StatusDot({ status, number }: { status: Status; number?: number }) {
-  const numbered = number !== undefined;
+export function StatusDot({ status }: { status: Status }) {
   return (
-    <span
-      className={`mc-dot${numbered ? " mc-dot-numbered" : ""}`}
-      data-status={status}
-      role="img"
-      aria-label={STATUS_NAMES[status]}
-    >
-      {numbered ? (
-        <span className="mc-dot-number" aria-hidden="true">
-          {number}
-        </span>
-      ) : (
-        status === "done" && (
-          <svg className="mc-dot-tick" viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M6.5 12.5l3.5 3.5 7.5-8" />
-          </svg>
-        )
+    <span className="mc-dot" data-status={status} role="img" aria-label={STATUS_NAMES[status]}>
+      {status === "done" && (
+        <svg className="mc-dot-tick" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M6.5 12.5l3.5 3.5 7.5-8" />
+        </svg>
       )}
     </span>
   );

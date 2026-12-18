@@ -1,9 +1,10 @@
 /*
  * `#/learn`: Learn, the learning path's screen (M9, M10, B6, B7; docs/design/mvp.md, "Learn";
  * docs/architecture/ui.md, "Learn"). Every topic of `GET /api/path` in its order, under the group
- * the pack gives it, each a row to its lesson with its number in its status dot, its read time and
- * its problems solved. The dot says the state, once. The current topic, the one in progress worked on
- * last (B14), has the row's fill, its name in 600 and a Continue pill.
+ * the pack gives it, each a row to its lesson with its status dot, its read time and its problems
+ * solved. The dot says the state, once. Topics have no number: the order is a suggestion (B13). The
+ * current topic, the one in progress worked on last (B14), has the row's fill, its name in 600 and a
+ * Continue pill.
  */
 import { BookOpen } from "lucide-react";
 import { Link } from "react-router";
@@ -38,13 +39,10 @@ function Row({ topic, current }: { topic: Topic; current: boolean }) {
       >
         {/* The dot is the state: its accessible name says it in words, and no chip repeats it. */}
         <span className="mc-learn-dot">
-          <StatusDot status={STATUS_OF[state]} number={topic.number} />
+          <StatusDot status={STATUS_OF[state]} />
         </span>
         <span className="mc-learn-title">
-          <span className="mc-learn-name">
-            <span className="mc-sr-only">{topic.number}. </span>
-            {topic.name}
-          </span>
+          <span className="mc-learn-name">{topic.name}</span>
           {current && <ActionPill>Continue</ActionPill>}
         </span>
         <span className="mc-learn-time">
@@ -99,7 +97,8 @@ export function Learn() {
         <header className="mc-learn-head">
           <h1 className="mc-page-title">Learn</h1>
           <p className="mc-learn-lede">
-            {path.total} topics, in order. For each one, read the lesson, then solve its problems.
+            {path.total} topics, easiest first. Start with any one: read its lesson, then solve its
+            problems.
           </p>
           <p className="mc-learn-done">
             <Bar className="mc-share-action" value={percent(path.done, path.total)} />

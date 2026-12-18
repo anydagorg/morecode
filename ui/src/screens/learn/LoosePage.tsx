@@ -9,7 +9,7 @@ import "./learn.css";
 
 /**
  * A wiki page that no lesson shows (a pack's page about a topic the path does not have, or about
- * none): the page as a whole, in a lesson's frame, under the learning path.
+ * none): the page as a whole, in a lesson's frame, under Learn.
  */
 export function LoosePage({ slug }: { slug: string }) {
   const { hash, key } = useLocation();
@@ -19,7 +19,7 @@ export function LoosePage({ slug }: { slug: string }) {
       <article className="mc-page-inner mc-lesson-inner mc-lesson-loose">
         <WikiTimerBar />
         <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
-          <Link to={LEARN}>Learning path</Link>
+          <Link to={LEARN}>Learn</Link>
           {load.status === "ready" && (
             <>
               <span aria-hidden="true"> / </span>

@@ -111,7 +111,9 @@ test("a wiki page's section is kept on the way to its lesson, and Learn is lit t
   expect(await screen.findByRole("heading", { level: 1, name: "Two Pointers" })).toBeTruthy();
   expect(router.state.location.pathname).toBe("/learn/two-pointers");
   expect(router.state.location.hash).toBe("#traps");
-  expect(screen.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
+  // The lesson's breadcrumb says Learn too, so the sidebar's link is the one in the main navigation.
+  const side = within(screen.getByRole("navigation", { name: "Main" }));
+  expect(side.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
 });
 
 test("shows the theme saved in the mock server's settings", async () => {

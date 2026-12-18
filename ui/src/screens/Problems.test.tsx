@@ -60,15 +60,15 @@ test("shows each problem with its dot, name, topic, difficulty and a star", asyn
 test("says its count once, in the line under the title, and nothing under the list", async () => {
   await open();
   const line = () => screen.getByRole("status");
-  expect(line().textContent).toBe("3 problems · 1 solved · in learning-path order");
+  expect(line().textContent).toBe("3 problems · 1 solved · by topic, easiest first");
   // The line is the title's own, and the list has no count of its own.
   expect(line().previousElementSibling?.textContent).toBe("Problems");
   expect(document.querySelector(".mc-count")).toBeNull();
   await type("sort");
-  expect(line().textContent).toBe("1 of 3 problems · 1 solved · in learning-path order");
+  expect(line().textContent).toBe("1 of 3 problems · 1 solved · by topic, easiest first");
   await type("");
   await click(starredOnly());
-  expect(line().textContent).toBe("1 starred · 1 solved · in learning-path order");
+  expect(line().textContent).toBe("1 starred · 1 solved · by topic, easiest first");
 });
 
 test("lists the problems in the learning path's order, whatever the pack's", async () => {
@@ -296,7 +296,7 @@ test("says why Starred only is empty, and that no problem matches otherwise", as
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
   expect(screen.getByRole("status").textContent).toBe(
-    "0 starred · 1 solved · in learning-path order",
+    "0 starred · 1 solved · by topic, easiest first",
   );
 });
 
