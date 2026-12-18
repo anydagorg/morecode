@@ -98,9 +98,11 @@ test("three due: Home's first step names them in order, Start opens the first, a
 
   await click(within(found).getByRole("button", { name: `Start: ${TWO}` }));
   await page(TWO);
-  // Opened from Home: the way back to it, and no arrows of its own.
-  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("· review");
-  expect(document.querySelector(".mc-ws-set-steps")).toBeNull();
+  // Opened as a review: the way back to the Review screen, and the due problems to go along.
+  await waitFor(() =>
+    expect(document.querySelector(".mc-ws-set-count")?.textContent).toBe("1 of 3"),
+  );
+  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("Review");
   expect(code()).toBe(await starter(mock, "two-sum"));
   expect(bar()).toMatch(/^Review\. Solved (\d+ days ago|yesterday)\.$/);
   await submit();

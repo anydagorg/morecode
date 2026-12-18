@@ -123,3 +123,30 @@ test.each(readdirSync(path("../../themes")))("%s draws the action and its dots",
     expect(contrast(rgb(ink), rgb(fill))).toBeGreaterThanOrEqual(4.5);
   }
 });
+
+/*
+ * The review step's bars (docs/design/mvp.md, "Two indicators"): done is the action colour, the step
+ * under way is `step.current` and the ones to come `step.future`. They sit on the page, the chrome, a
+ * row under the pointer and a callout. Paper keeps the design's pale pair. Paper dark's must be told
+ * apart: the current bar from the future one, and the done bar from the future one, at 3:1 (it was
+ * 2.08:1), and the current bar stands out from every surface; the future bars are a quiet track, so
+ * they only have to show against the surface (1.5:1). No pair can be 3:1 against all of the others:
+ * the done and the current bars are both green.
+ */
+test.each(readdirSync(path("../../themes")))("%s tells the review steps apart", (folder) => {
+  const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+  const { current, future } = color.step;
+  expect(current).toMatch(/^#[0-9A-F]{6}$/);
+  expect(future).toMatch(/^#[0-9A-F]{6}$/);
+  // Each step has a look of its own.
+  expect(
+    new Set([color.action.fill, current, future].map((value) => value.toLowerCase())).size,
+  ).toBe(3);
+  if (color.scheme !== "dark") return;
+  expect(contrast(rgb(current), rgb(future))).toBeGreaterThanOrEqual(3);
+  expect(contrast(rgb(color.action.fill), rgb(future))).toBeGreaterThanOrEqual(3);
+  for (const surface of [color.card, color.paper100, color.paper, color.callout.fill]) {
+    expect(contrast(rgb(current), rgb(surface))).toBeGreaterThanOrEqual(3);
+    expect(contrast(rgb(future), rgb(surface))).toBeGreaterThanOrEqual(1.5);
+  }
+});
