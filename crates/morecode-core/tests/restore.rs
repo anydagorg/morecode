@@ -18,6 +18,7 @@ const MIGRATIONS: &[&str] = &[
     include_str!("../src/store/migrations/0004_solve_times.sql"),
     include_str!("../src/store/migrations/0005_reviews.sql"),
     include_str!("../src/store/migrations/0006_lesson_reads.sql"),
+    include_str!("../src/store/migrations/0007_quiz_attempts.sql"),
 ];
 
 fn fresh() -> (TempDir, Store) {
@@ -56,11 +57,12 @@ fn data(store: &Store) -> String {
         .map(|slug| store.draft(slug, "python").unwrap().map(|draft| draft.code));
     let sets = sets_of(store);
     format!(
-        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}",
+        "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}\n{:?}",
         store.starred().unwrap(),
         store.settings().unwrap(),
         store.review_history("two-sum").unwrap().dates,
         store.lesson_reads().unwrap(),
+        store.quiz_records().unwrap(),
     )
 }
 
@@ -124,6 +126,9 @@ fn fill(store: &Store) {
     store.mark_lesson_read("big-o").unwrap();
     // A page that is in no pack keeps its mark too.
     store.mark_lesson_read("a-page-that-left").unwrap();
+    store
+        .record_quiz_attempt("choosing-a-cache", &[0, 1, 0], 2, 3)
+        .unwrap();
 }
 
 fn change(store: &Store) {
@@ -142,6 +147,9 @@ fn change(store: &Store) {
     store.set_review_date("two-sum", DateChoice::Never).unwrap();
     store.unmark_lesson_read("big-o").unwrap();
     store.mark_lesson_read("hashing").unwrap();
+    store
+        .record_quiz_attempt("choosing-a-cache", &[0, 1, 2], 3, 3)
+        .unwrap();
 }
 
 fn no_partials(root: &Path) {
@@ -169,6 +177,7 @@ fn a_restore_puts_everything_back_and_keeps_what_was_there() {
     assert_eq!(restored.rows["submissions"], 1);
     assert_eq!(restored.rows["drafts"], 1);
     assert_eq!(restored.rows["lesson_reads"], 2);
+    assert_eq!(restored.rows["quiz_attempts"], 1);
     assert!(
         restored
             .before_restore

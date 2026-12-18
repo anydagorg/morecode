@@ -1,0 +1,111 @@
+# Ten questions, so that the pass line (8 of 10) can be tested: 8 right passes, 7 does not.
+title = "Choosing a cache"
+topic = "Caching"
+
+[[questions]]
+question = "What does a cache keep?"
+choices = [
+  { text = "A copy of what is read often, nearer to the reader", right = true },
+  { text = "The only copy of the data" },
+  { text = "Every write, until the database is ready for it" },
+  { text = "The requests that failed, to try them again" },
+]
+why = "A cache holds copies: the database still has the original, which is why a copy can go stale."
+part = "caching"
+
+[[questions]]
+question = "When does a cache help most?"
+choices = [
+  { text = "When each thing is written about as often as it is read" },
+  { text = "When the same things are read far more often than they change", right = true },
+  { text = "When every read must see the latest write" },
+  { text = "When nothing is ever read twice" },
+]
+why = "A copy pays for itself when it is read many times before the original changes."
+part = "caching#when-it-helps"
+
+[[questions]]
+question = "Which requirement do you check before adding a cache?"
+choices = [
+  { text = "How many servers there are" },
+  { text = "Which language the service is written in" },
+  { text = "How out of date an answer may be", right = true },
+  { text = "How many users sign up each day" },
+]
+why = "A cache answers with a copy, so the requirements must say how stale is too stale."
+part = "requirements#what-it-must-be"
+
+[[questions]]
+question = "What makes a cached copy stale?"
+choices = [
+  { text = "The original changes after the copy was made", right = true },
+  { text = "The copy is read too often" },
+  { text = "The cache is on another machine" },
+  { text = "The copy is larger than the original" },
+]
+why = "A copy is stale once it no longer matches the original it was taken from."
+part = "cache-invalidation"
+
+[[questions]]
+question = "An entry has a time to live. What happens when it runs out?"
+choices = [
+  { text = "The database deletes the original" },
+  { text = "The entry is read again from the original", right = true },
+  { text = "The cache refuses every read until it restarts" },
+  { text = "Nothing: a time to live only counts reads" },
+]
+why = "After its time to live, an entry is read again, so it is never staler than that time."
+part = "cache-invalidation"
+
+[[questions]]
+question = "Which write keeps reads right after a write fresh?"
+choices = [
+  { text = "Writing around: the database only" },
+  { text = "Writing to the cache only, and the database later" },
+  { text = "Writing through: the cache and the database together", right = true },
+]
+why = "Writing through updates both at once, so the next read finds the new value in the cache."
+part = "cache-invalidation#write-through-write-around"
+
+[[questions]]
+question = "With writing around, what fills the cache?"
+choices = [
+  { text = "The write itself" },
+  { text = "The next read of what was written", right = true },
+  { text = "A job that copies the whole database each night" },
+]
+why = "Writing around leaves the cache alone, so the first read after the write misses and fills it."
+part = "cache-invalidation#write-through-write-around"
+
+[[questions]]
+question = "Why must a cache evict entries?"
+choices = [
+  { text = "It has less room than the database", right = true },
+  { text = "An entry goes stale as soon as it is read" },
+  { text = "The database asks it to" },
+  { text = "Entries slow each other down" },
+]
+why = "A cache is smaller than what it copies, so something must go when a new entry comes in."
+part = "cache-eviction"
+
+[[questions]]
+question = "Which entry does least recently used evict?"
+choices = [
+  { text = "The one written last" },
+  { text = "The largest one" },
+  { text = "The one read longest ago", right = true },
+  { text = "One at random" },
+]
+why = "Least recently used evicts the entry read longest ago."
+part = "cache-eviction#least-recently-used"
+
+[[questions]]
+question = "Why does least recently used fit most workloads?"
+choices = [
+  { text = "It never evicts anything" },
+  { text = "What was read lately is usually read again soon", right = true },
+  { text = "It keeps the cache and the database in step" },
+  { text = "It needs no memory of what was read" },
+]
+why = "Most workloads read again what they read lately, so the entry read longest ago is the one least likely to be needed."
+part = "cache-eviction#least-recently-used"

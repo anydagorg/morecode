@@ -52,6 +52,29 @@ fn the_sample_pack_teaches_system_design_in_a_few_topics() {
     }
 }
 
+/// One quiz of ten questions, so that the pass line (8 of 10) can be tested, on a topic of the
+/// pack's path and linking only to its own pages.
+#[test]
+fn the_sample_pack_has_a_quiz_of_ten_questions() {
+    let dir = root().join("testdata/dev-packs/system-design");
+    let pack = pack::load(&dir).expect("the sample pack loads");
+    let [quiz] = &pack.quizzes[..] else {
+        panic!("one quiz, not {}", pack.quizzes.len());
+    };
+    assert_eq!(quiz.quiz.questions.len(), 10);
+    let topics = &pack.roadmaps[0].roadmap.topics;
+    assert!(topics.iter().any(|topic| topic.name == quiz.quiz.topic));
+    for question in &quiz.quiz.questions {
+        let page = question
+            .part_page()
+            .expect("every question links to a part");
+        assert!(
+            pack.wiki.iter().any(|p| p.slug == page),
+            "{page} is no page of the pack"
+        );
+    }
+}
+
 #[test]
 fn no_package_ships_a_development_pack() {
     let shipped: Vec<_> = dirs("packs")
