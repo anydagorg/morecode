@@ -92,9 +92,17 @@ test.each(readdirSync(path("../../themes")))("%s draws the action and its dots",
   for (const background of [color.action.fill, color.action.hover]) {
     expect(contrast(rgb(text), rgb(background))).toBeGreaterThanOrEqual(4.5);
   }
-  for (const surface of [color.card, color.paper100, color.callout.fill]) {
+  // The page, the chrome, a callout, and the current topic of the learning path (Chrome hover).
+  for (const surface of [color.card, color.paper100, color.callout.fill, color.paper200]) {
     expect(contrast(rgb(fill), rgb(surface))).toBeGreaterThanOrEqual(3);
     expect(contrast(rgb(hover), rgb(surface))).toBeGreaterThanOrEqual(3);
+  }
+  // The ring of a topic not started, where the path draws it. Paper keeps the design's `#A8A29A`,
+  // which is lighter than that (docs/design/mvp.md, "The look"); a dark theme is drawn to 3:1.
+  if (color.scheme === "dark") {
+    for (const surface of [color.card, color.paper100, color.paper200]) {
+      expect(contrast(rgb(color.externalBorder), rgb(surface))).toBeGreaterThanOrEqual(3);
+    }
   }
   // The text roles on the page, the chrome and a callout; a sidebar item under the pointer.
   for (const surface of [color.card, color.paper100, color.callout.fill]) {
