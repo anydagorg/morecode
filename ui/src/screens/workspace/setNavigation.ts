@@ -3,7 +3,7 @@ import { REVIEW } from "../../addresses";
 import { type Api, type Schemas, unwrap } from "../../api/client";
 import { blindSettled, onBlindChange, orderHidden } from "../../blind";
 import { lessonOf, readPath } from "../learn/path";
-import { PROBLEMS, problemsAddress, withoutView } from "../practice/address";
+import { PROBLEMS, problemsAddress } from "../practice/address";
 import { practicePlace } from "../practice/place";
 import { index, inListOrder } from "../problems/filters";
 import { type Origin, originQuery } from "../problems/origin";
@@ -79,7 +79,7 @@ const ALL = "\0all";
 
 /** The list of a set: as it was left, when that was this set, else the set with no filters. */
 function listPath(api: Api, setId: string): { pathname: string; search: string } {
-  const params = withoutView(practicePlace(api).search);
+  const params = new URLSearchParams(practicePlace(api).search);
   if ((params.get("set") ?? "") === setId) return problemsAddress(params);
   return {
     pathname: PROBLEMS,

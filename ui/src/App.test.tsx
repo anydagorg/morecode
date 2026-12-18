@@ -78,20 +78,11 @@ test("a problem has its own bar, which leads back to the problems", async () => 
   expect(heading()).toBe("No such screen");
 });
 
-/* Every old address lands on its new place, with its filters or problem, in place of itself. */
+/* Every address of 0.4.0 lands on its new place, with its filters or problem, in place of itself. */
 test.each([
-  ["/home", "/today", ""],
-  ["/home?x=1", "/today", ""],
   ["/progress", "/today", ""],
-  ["/practice", "/problems", ""],
-  [
-    "/practice?set=blind-75&view=roadmap&roadmap=neetcode&difficulty=hard&topic=Stack",
-    "/problems",
-    "?set=blind-75&difficulty=hard&topic=Stack",
-  ],
-  ["/practice?text=sum&starred=true", "/problems", "?text=sum&starred=true"],
-  ["/practice/two-sum?set=blind-75", "/problems/two-sum", "?set=blind-75"],
   ["/workspace/two-sum", "/problems/two-sum", ""],
+  ["/workspace/two-sum?set=blind-75", "/problems/two-sum", "?set=blind-75"],
   ["/workspace", "/problems", ""],
   ["/roadmap", "/learn", ""],
   // The Roadmap's panel of a topic is now its lesson.
@@ -106,6 +97,13 @@ test.each([
   await waitFor(() => expect(router.state.location.pathname).toBe(pathname));
   expect(router.state.location.search).toBe(search);
   expect(router.state.historyAction).toBe("REPLACE");
+});
+
+/* The nightlies' `#/home` and `#/practice` were never in a release: they are no screen now. */
+test.each(["/home", "/practice", "/practice/two-sum"])("%s is no screen", (from) => {
+  const { router } = open(from);
+  expect(router.state.location.pathname).toBe(from);
+  expect(heading()).toBe("No such screen");
 });
 
 test("a wiki page's section is kept on the way to its lesson, and Learn is lit there", async () => {

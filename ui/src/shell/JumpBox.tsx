@@ -1,9 +1,9 @@
 /*
  * The jump box (M11; docs/design/mvp.md, "The jump box"; docs/architecture/ui.md, "The jump box"):
  * a dialog with one combobox that searches problem names, opened by Ctrl K anywhere (the editor
- * included) and by Search problems in the sidebar or its rail. An exact name comes first, then
- * word starts, at most eight; the arrows move, Enter opens `/problems/<slug>`, and Escape or a
- * press outside closes it and gives the focus back.
+ * included) and by Search problems in the sidebar or its rail. The problem left half done comes
+ * first when it matches, then an exact name, then word starts, at most eight; the arrows move, Enter
+ * opens `/problems/<slug>`, and Escape or a press outside closes it and gives the focus back.
  */
 import { Search } from "lucide-react";
 import {
@@ -27,6 +27,7 @@ import { useApi } from "../api/context";
 import { blindSettled } from "../blind";
 import { type Status, StatusDot } from "../components/StatusDot";
 import { DIFFICULTIES } from "../screens/problems/filters";
+import { isHalfDone, useLastOpened } from "../screens/problems/lastOpened";
 import { cachedProblems, isJumpKey, jumpResults, rememberProblems } from "./jump";
 import { listenKeys } from "./shortcuts";
 import "./JumpBox.css";
@@ -166,9 +167,15 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     return () => window.removeEventListener("keydown", onKey, true);
   }, [onClose]);
 
+  // The problem left half done, while the server says it is not solved.
+  const opened = useLastOpened(api);
+  const halfDone = useMemo(
+    () => problems?.find((problem) => isHalfDone(opened, problem))?.slug,
+    [problems, opened],
+  );
   const results = useMemo(
-    () => (problems === undefined ? [] : jumpResults(problems, query)),
-    [problems, query],
+    () => (problems === undefined ? [] : jumpResults(problems, query, halfDone)),
+    [problems, query, halfDone],
   );
   const found = results.findIndex((problem) => problem.slug === active);
   const at = results.length === 0 ? -1 : Math.max(found, 0);

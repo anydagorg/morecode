@@ -72,13 +72,28 @@ export const shownProblems = (topic: Pick<Topic, "problems">) =>
 export const nextUnsolved = (topic: Pick<Topic, "problems">) =>
   shownProblems(topic).find((problem) => !problem.solved);
 
-/** The topic before `topic` on the path, if there is one. */
-export function previousTopic<T extends Pick<Topic, "slug">>(
+/** The topic after `slug` on the path: where a lesson's last part leads. None for the last topic. */
+export function nextTopic<T extends Pick<Topic, "slug">>(
   topics: readonly T[],
   slug: string,
 ): T | undefined {
   const at = topics.findIndex((topic) => topic.slug === slug);
-  return at > 0 ? topics[at - 1] : undefined;
+  return at >= 0 ? topics[at + 1] : undefined;
+}
+
+/**
+ * The parts either side of `part` in its lesson's order: each part ends with the one after it, and
+ * the last part, which has none, is the lesson's end. A part the lesson does not have has neither.
+ */
+export function neighbours(
+  topic: Pick<Topic, "lesson">,
+  part: Pick<Part, "slug"> | undefined,
+): { previous: Part | undefined; next: Part | undefined } {
+  const { parts } = topic.lesson;
+  const at = part ? parts.findIndex((one) => one.slug === part.slug) : -1;
+  return at < 0
+    ? { previous: undefined, next: undefined }
+    : { previous: parts[at - 1], next: parts[at + 1] };
 }
 
 /** The path's topics in runs of the same group, in the path's order. A run's group may be null. */

@@ -572,3 +572,90 @@ test("the page has no colour of its own: the shell's main column paints it, with
   expect(page.classList.contains("mc-page")).toBe(true);
   expect(page.parentElement?.classList.contains("mc-main")).toBe(true);
 });
+
+const LONGEST = "Longest Substring Without Repeating Characters";
+const pickUp = () =>
+  main()
+    .getByRole("heading", { name: "Pick up where you left off" })
+    .closest("section") as HTMLElement;
+
+test("with a problem left half done, Pick up offers to continue it: its draft, its clock, Continue", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  vi.setSystemTime(NOW);
+  const mock = createMockApi();
+  // Its draft was saved on Tuesday.
+  mock.data.drafts.set("longest-substring", { code: "def f():\n    pass\n", saved_at: at(2) });
+  const { router, where } = show(mock, "/problems/longest-substring?set=blind-75");
+  await screen.findByRole("heading", { level: 1, name: LONGEST, hidden: true });
+  await click(await screen.findByRole("button", { name: "Start the timer" }));
+  await act(async () => void (await vi.advanceTimersByTimeAsync(751_000)));
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+
+  const pick = pickUp();
+  const name = await within(pick).findByText(`Continue ${LONGEST}`);
+  expect(name).toBeTruthy();
+  // The clock is where it was left, give or take the seconds the test itself took.
+  expect(pick.textContent).toMatch(
+    /Medium · Sliding Window · your draft from Tuesday is kept · 12:3\d on its clock/,
+  );
+  // No bar, and one primary button: Continue, beside the problem's own lesson.
+  expect(within(pick).queryByRole("progressbar")).toBeNull();
+  expect(within(pick).getByRole("link", { name: "Open lesson" }).getAttribute("href")).toBe(
+    "/learn/sliding-window",
+  );
+  const buttons = pick.querySelectorAll(".mc-button-primary");
+  expect(buttons).toHaveLength(1);
+  const go = within(pick).getByRole("link", { name: `Continue ${LONGEST}` });
+  expect(go.textContent).toBe("Continue");
+  expect(buttons[0]).toBe(go);
+  // To the address it was left at, its set and all.
+  await click(go);
+  expect(where()).toBe("/problems/longest-substring?set=blind-75");
+});
+
+test("a problem opened and left with no draft and no time says only its difficulty and topic", async () => {
+  const { router } = show(createMockApi(), "/problems/merge-k-sorted-lists");
+  await screen.findByRole("heading", { level: 1, name: "Merge k Sorted Lists", hidden: true });
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+  const pick = pickUp();
+  await within(pick).findByText("Continue Merge k Sorted Lists");
+  expect(within(pick).getByText("Hard · Linked List")).toBeTruthy();
+  // Its topic has no lesson: Continue alone.
+  expect(within(pick).queryByRole("link", { name: "Open lesson" })).toBeNull();
+});
+
+test("once the half-done problem is solved, Pick up is the path's topic again", async () => {
+  const mock = createMockApi();
+  const { router } = show(mock, "/problems/merge-k-sorted-lists");
+  await screen.findByRole("heading", { level: 1, name: "Merge k Sorted Lists", hidden: true });
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+  await within(pickUp()).findByText("Continue Merge k Sorted Lists");
+
+  const merge = mock.data.problems.find((one) => one.slug === "merge-k-sorted-lists");
+  if (merge) merge.status = "solved";
+  await act(async () => void (await router.navigate("/review")));
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+  await waitFor(() => expect(within(pickUp()).queryByText(/^Continue /)).toBeNull());
+  expect(within(pickUp()).getByRole("progressbar")).toBeTruthy();
+  expect(main().queryByRole("link", { name: /^Continue / })).toBeNull();
+});
+
+test("with topics hidden, Continue does not give the problem's topic away", async () => {
+  const mock = createMockApi();
+  mock.data.settings.blind = true;
+  const { router } = show(mock, "/problems/longest-substring");
+  await screen.findByRole("heading", { level: 1, name: LONGEST, hidden: true });
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+  const pick = pickUp();
+  await within(pick).findByText(`Continue ${LONGEST}`);
+  expect(pick.textContent).not.toContain("Sliding Window");
+  expect(within(pick).getByText("Medium")).toBeTruthy();
+  // Nor its lesson: Open lesson, if there is one, is the path's current topic's.
+  const lesson = within(pick).queryByRole("link", { name: "Open lesson" });
+  expect(lesson?.getAttribute("href")).not.toBe("/learn/sliding-window");
+});

@@ -18,9 +18,7 @@ import {
 import { createPortal } from "react-dom";
 import { Link } from "react-router";
 import { useApi } from "../api/context";
-import { problemsAddress } from "../screens/practice/address";
-import { practicePlace } from "../screens/practice/place";
-import { leaveOpen } from "../screens/problems/lastOpened";
+import { useListAddress } from "../screens/practice/place";
 import type { ProblemBack } from "../screens/workspace/setNavigation";
 import { SettingsButton } from "./SettingsButton";
 import { Brand } from "./Sidebar";
@@ -79,7 +77,7 @@ export function useBarBack(back: ProblemBack | null) {
 }
 
 export function WorkspaceBar() {
-  const api = useApi();
+  const list = useListAddress(useApi());
   const slots = useContext(BarSlots);
   const set = slots?.set;
   const said = slots?.back;
@@ -88,7 +86,7 @@ export function WorkspaceBar() {
       ? {
           name: "Problems",
           title: "Back to Problems",
-          to: problemsAddress(practicePlace(api).search),
+          to: list,
         }
       : said;
   return (
@@ -96,13 +94,7 @@ export function WorkspaceBar() {
       <Brand />
       <nav className="mc-app-bar-nav" aria-label="Main">
         {back && (
-          <Link
-            to={back.to}
-            className="mc-app-bar-up"
-            title={back.title}
-            // Gone from the problem: the list does not offer it as the one to go back to.
-            onClick={() => leaveOpen(api)}
-          >
+          <Link to={back.to} className="mc-app-bar-up" title={back.title}>
             <ChevronLeft aria-hidden="true" />
             <span className="mc-app-bar-up-name">{back.name}</span>
             {back.kind !== undefined && <span className="mc-app-bar-up-kind">· {back.kind}</span>}

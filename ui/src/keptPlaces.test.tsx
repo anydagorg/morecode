@@ -1,9 +1,9 @@
 /*
  * Open where you left off (#364, docs/architecture/ui.md, "Where you left off"): the list's place
- * and the open problem are kept in `localStorage` while the setting is on, Problems in the sidebar
- * leads to them after a restart while the app itself opens on Today, a place that is gone leads to
- * the list, and a place kept by version 1 (#382, one for each of the Problems and Roadmap tabs) or
- * version 2 (Practice's two views under `#/practice`, #390) is converted when it is read.
+ * and the problem last opened are kept in `localStorage` while the setting is on; after a restart
+ * the app opens on Today, which offers to continue the problem left half done, and Problems in the
+ * sidebar opens the list as it was. A place that is gone leads to the list, and a place kept by an
+ * older version (1 or 2, which only nightlies wrote) is dropped, not converted.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import fc from "fast-check";
@@ -30,10 +30,12 @@ function start(path: string, mock: Mock = createMockApi()) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
-const press = (name: "Home" | "Problems" | "Learn") => click(nav().getByRole("link", { name }));
+const press = (name: "Today" | "Problems" | "Learn") => click(nav().getByRole("link", { name }));
 const onToday = () => screen.findByRole("heading", { level: 1, name: "Today" });
 const onList = () => screen.findByRole("table");
 const onProblem = () => screen.findByRole("heading", { level: 1, hidden: true, name: /./ });
+/** Today's Pick up: Continue, to the problem left half done. */
+const continueIt = async () => click(await screen.findByRole("link", { name: /^Continue / }));
 const kept = () => localStorage.getItem(KEPT_KEY);
 const PLACE = "Open where you left off";
 const LIST = "/problems?set=blind-75&difficulty=medium";
@@ -42,23 +44,6 @@ const LIST = "/problems?set=blind-75&difficulty=medium";
 const place = (over: Record<string, unknown> = {}, search = "") => ({
   v: 3,
   practice: { search, list: { key: "", scrollTop: 0 } },
-  ...over,
-});
-/** What version 2 wrote: Practice's place, under `#/practice`, with the graph's scroll. */
-const placeV2 = (over: Record<string, unknown> = {}, search = "") => ({
-  v: 2,
-  practice: {
-    search,
-    list: { key: new URLSearchParams(search).toString(), scrollTop: 0 },
-    graph: { scrollTop: 0, scrollLeft: 0 },
-  },
-  ...over,
-});
-/** What version 1 wrote: the places of the Problems tab and of the Roadmap tab. */
-const placeV1 = (over: Record<string, unknown> = {}) => ({
-  v: 1,
-  list: { pathname: "/problems", search: "", scrollTop: 0 },
-  roadmap: { scrollTop: 0, scrollLeft: 0 },
   ...over,
 });
 const keep = (value: unknown) => localStorage.setItem(KEPT_KEY, JSON.stringify(value));
@@ -75,7 +60,7 @@ async function openFromTheList(mock?: Mock) {
   return app;
 }
 
-test("with the setting on, the app opens on Today, and Problems leads to the open problem, then to the list as it was", async () => {
+test("with the setting on, the app opens on Today, Continue leads to the open problem, and Problems to the list as it was", async () => {
   const before = await openFromTheList();
   const opened = before.at();
   expect(opened).toMatch(/^\/problems\/[^/?]+\?set=blind-75$/);
@@ -93,29 +78,46 @@ test("with the setting on, the app opens on Today, and Problems leads to the ope
   expect(after.at()).toBe("/today");
   expect(lastOpened(after.api)).toBeDefined();
 
+  // Problems opens the list, with the set and the filters, and marks the problem Open.
   await press("Problems");
+  await onList();
+  expect(after.at()).toBe(LIST);
+  expect(screen.getByText("Open")).toBeTruthy();
+  await press("Today");
+  await continueIt();
   await onProblem();
   expect(after.at()).toBe(opened);
-  // From the problem its bar leads up to the place: the set and the filters.
+  // From the problem its bar leads to the list as it was too.
   await press("Problems");
   await onList();
   expect(after.at()).toBe(LIST);
 });
 
-test("a problem the reader went up from is kept as the open one, and Problems leads to the place after a restart", async () => {
-  await openFromTheList();
-  await press("Problems");
-  await onList();
-  cleanup();
-  expect(JSON.parse(kept() ?? "null").opened.up).toBe(true);
-  const after = start("/");
+test("the `up` a nightly kept beside its problem is not read: the problem is the half-done one", async () => {
+  keep(
+    place(
+      {
+        opened: {
+          slug: "longest-substring",
+          pathname: "/problems/longest-substring",
+          search: "",
+          up: true,
+        },
+      },
+      "?difficulty=medium",
+    ),
+  );
+  const app = start("/");
   await onToday();
-  expect(lastOpened(after.api)?.up).toBe(true);
-  await press("Problems");
-  await onList();
-  expect(after.at()).toBe(LIST);
-  // Still the open problem, though the list has no mark for it.
-  expect(screen.queryByText("Open")).toBeNull();
+  await waitFor(() => expect(lastOpened(app.api)).toBeDefined());
+  expect(lastOpened(app.api)).toEqual({
+    slug: "longest-substring",
+    pathname: "/problems/longest-substring",
+    search: "",
+  });
+  await continueIt();
+  await onProblem();
+  expect(app.at()).toBe("/problems/longest-substring");
 });
 
 test("a reload of the browser at #/today restores the place behind Today", async () => {
@@ -126,35 +128,39 @@ test("a reload of the browser at #/today restores the place behind Today", async
   const after = start("/today");
   await onToday();
   await waitFor(() => expect(lastOpened(after.api)).toBeDefined());
-  await press("Problems");
+  await continueIt();
   await onProblem();
   expect(after.at()).toBe(opened);
 });
 
-/* Version 2 opened on `#/home`, where a reload of the browser leaves a tab after the update. */
-test.each(["/home", "/progress"])(
-  "a reload at %s, which leads to Today, restores the place kept by version 2 and keeps it",
-  async (path) => {
-    const v2 = placeV2(
-      { opened: { slug: "two-sum", pathname: "/practice/two-sum", search: "?set=blind-75" } },
+/* 0.4.0 had `#/progress`, where a reload of the browser leaves a tab after the update. */
+test("a reload at /progress, which leads to Today, restores the kept place and keeps it", async () => {
+  keep(
+    place(
+      {
+        opened: {
+          slug: "longest-substring",
+          pathname: "/problems/longest-substring",
+          search: "?set=blind-75",
+        },
+      },
       "?set=blind-75&difficulty=medium",
-    );
-    keep(v2);
-    const app = start(path);
-    await onToday();
-    expect(app.at()).toBe("/today");
-    await waitFor(() => expect(lastOpened(app.api)).toBeDefined());
-    // What was kept is not written over by the empty place of a page that has not restored it.
-    await act(() => new Promise((done) => setTimeout(done, 400)));
-    expect(JSON.parse(kept() ?? "null")).toMatchObject({
-      opened: { pathname: "/problems/two-sum" },
-      practice: { search: "?set=blind-75&difficulty=medium" },
-    });
-    await press("Problems");
-    await onProblem();
-    expect(app.at()).toBe("/problems/two-sum?set=blind-75");
-  },
-);
+    ),
+  );
+  const app = start("/progress");
+  await onToday();
+  expect(app.at()).toBe("/today");
+  await waitFor(() => expect(lastOpened(app.api)).toBeDefined());
+  // What was kept is not written over by the empty place of a page that has not restored it.
+  await act(() => new Promise((done) => setTimeout(done, 400)));
+  expect(JSON.parse(kept() ?? "null")).toMatchObject({
+    opened: { pathname: "/problems/longest-substring" },
+    practice: { search: "?set=blind-75&difficulty=medium" },
+  });
+  await press("Problems");
+  await onList();
+  expect(app.at()).toBe("/problems?set=blind-75&difficulty=medium");
+});
 
 test("the list's set and filters are kept, and Problems leads to them", async () => {
   const before = start(LIST);
@@ -328,159 +334,38 @@ test("an app with a kept place that is gone opens Today, and Problems leads to t
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-/* Version 2 (0.5.0 nightlies up to #390) kept Practice's place, both views, under `#/practice`. */
-
-test("a version 2 place is read as version 3: the query without the view, and the problem under /problems", () => {
-  keep(
-    placeV2(
-      {
-        opened: {
-          slug: "two-sum",
-          pathname: "/practice/two-sum",
-          search: "?set=blind-75",
-          title: "Two Sum",
-          up: true,
-        },
+/* Versions 1 and 2 were written by the nightlies of 16 and 17 December only. */
+test.each([
+  [
+    "version 1",
+    {
+      v: 1,
+      list: { pathname: "/problems", search: "?set=blind-75", scrollTop: 0 },
+      roadmap: { scrollTop: 0, scrollLeft: 0 },
+      opened: { slug: "two-sum", pathname: "/problems/two-sum", search: "" },
+    },
+  ],
+  [
+    "version 2",
+    {
+      v: 2,
+      practice: {
+        search: "?set=blind-75&view=roadmap",
+        list: { key: "set=blind-75&view=roadmap", scrollTop: 0 },
+        graph: { scrollTop: 0, scrollLeft: 0 },
       },
-      "?set=blind-75&difficulty=medium",
-    ),
-  );
-  const list = JSON.parse(kept() ?? "null");
-  list.practice.list.scrollTop = 120;
-  keep(list);
-  expect(readKept()).toEqual({
-    v: 3,
-    opened: {
-      slug: "two-sum",
-      pathname: "/problems/two-sum",
-      search: "?set=blind-75",
-      title: "Two Sum",
-      up: true,
+      opened: { slug: "two-sum", pathname: "/practice/two-sum", search: "" },
     },
-    practice: {
-      search: "?set=blind-75&difficulty=medium",
-      list: { key: "set=blind-75&difficulty=medium", scrollTop: 120 },
-    },
-  });
-});
-
-test("a version 2 place on the Roadmap view is the list at its topic, from the top", () => {
-  const was = placeV2({}, "?set=blind-75&view=roadmap&roadmap=neetcode&topic=Stack");
-  was.practice.list = { key: "set=blind-75&topic=Stack", scrollTop: 50 };
-  keep(was);
-  expect(readKept()?.practice).toEqual({
-    search: "?set=blind-75&topic=Stack",
-    list: { key: "set=blind-75&topic=Stack", scrollTop: 0 },
-  });
-});
-
-test("a version 2 place is whole or none: a bad one is dropped", () => {
-  for (const bad of [
-    { v: 2 },
-    { v: 2, practice: { search: 4, list: { key: "", scrollTop: 0 } } },
-    { v: 2, practice: { search: "", list: { key: "", scrollTop: -1 } } },
-  ]) {
-    keep(bad);
-    expect(readKept()).toBeNull();
-  }
-});
-
-test("a place kept by version 2 is restored after the update: Problems leads to the problem, then to the list as it was", async () => {
-  keep(
-    placeV2(
-      { opened: { slug: "two-sum", pathname: "/practice/two-sum", search: "?set=blind-75" } },
-      "?set=blind-75&difficulty=medium",
-    ),
-  );
+  ],
+])("a place kept by %s is dropped: Today, and Problems opens the whole list", async (_, value) => {
+  keep(value);
+  expect(readKept()).toBeNull();
   const app = start("/");
   await onToday();
-  await press("Problems");
-  await onProblem();
-  expect(app.at()).toBe("/problems/two-sum?set=blind-75");
+  expect(lastOpened(app.api)).toBeUndefined();
   await press("Problems");
   await onList();
-  expect(app.at()).toBe(LIST);
-  // The next write is version 3, and the old key is overwritten in place.
-  await waitFor(() => expect(JSON.parse(kept() ?? "null").v).toBe(3));
-});
-
-/* Version 1 (0.5.0-nightly.20261216.2) kept a place for each of the Problems and Roadmap tabs. */
-
-test("a version 1 place is read as version 3: the list's address and scroll, and the problem", () => {
-  keep(
-    placeV1({
-      opened: {
-        slug: "two-sum",
-        pathname: "/problems/two-sum",
-        search: "?set=blind-75",
-        title: "Two Sum",
-      },
-      list: { pathname: "/problems", search: "?set=blind-75&difficulty=medium", scrollTop: 120 },
-      roadmap: { id: "neetcode", topic: "Stack", scrollTop: 7, scrollLeft: 9 },
-    }),
-  );
-  expect(readKept()).toEqual({
-    v: 3,
-    opened: {
-      slug: "two-sum",
-      pathname: "/problems/two-sum",
-      search: "?set=blind-75",
-      title: "Two Sum",
-    },
-    practice: {
-      search: "?set=blind-75&difficulty=medium",
-      list: { key: "set=blind-75&difficulty=medium", scrollTop: 120 },
-    },
-  });
-});
-
-test("a version 1 place whose list was never touched but whose roadmap was opens the list at its topic", () => {
-  keep(placeV1({ roadmap: { id: "neetcode", topic: "Stack", scrollTop: 0, scrollLeft: 0 } }));
-  expect(readKept()?.practice.search).toBe("?topic=Stack");
-  // Nothing used at all is the list with no filters.
-  keep(placeV1({ roadmap: { scrollTop: 30, scrollLeft: 0 } }));
-  expect(readKept()?.practice.search).toBe("");
-  keep(placeV1());
-  expect(readKept()?.practice.search).toBe("");
-});
-
-test("a version 1 place is whole or none: a bad one is dropped", () => {
-  for (const bad of [
-    placeV1({ list: { pathname: "/practice", search: "", scrollTop: 0 } }),
-    placeV1({ list: { pathname: "/problems", search: 4, scrollTop: 0 } }),
-    placeV1({ roadmap: { scrollTop: -1, scrollLeft: 0 } }),
-    placeV1({ roadmap: undefined }),
-  ]) {
-    keep(bad);
-    expect(readKept()).toBeNull();
-  }
-});
-
-test("a place kept by version 1 is restored after the update: Problems leads to the problem, then to the list as it was", async () => {
-  keep(
-    placeV1({
-      opened: { slug: "two-sum", pathname: "/problems/two-sum", search: "?set=blind-75" },
-      list: { pathname: "/problems", search: "?set=blind-75&difficulty=medium", scrollTop: 0 },
-    }),
-  );
-  const app = start("/");
-  await onToday();
-  expect(app.at()).toBe("/today");
-  await press("Problems");
-  await onProblem();
-  expect(app.at()).toBe("/problems/two-sum?set=blind-75");
-  await press("Problems");
-  await onList();
-  expect(app.at()).toBe(LIST);
-  await waitFor(() => expect(JSON.parse(kept() ?? "null").v).toBe(3));
-});
-
-test("a version 1 place whose set is gone leads to the whole list", async () => {
-  keep(
-    placeV1({ list: { pathname: "/problems", search: "?set=my-9&difficulty=easy", scrollTop: 4 } }),
-  );
-  const found = await leadsTo(JSON.parse(kept() ?? "null"));
-  expect(found.place.search).toBe("");
+  expect(app.at()).toBe("/problems");
 });
 
 test("whatever storage holds, reading it never fails, and a place it gives is whole", () => {
@@ -491,7 +376,7 @@ test("whatever storage holds, reading it never fails, and a place it gives is wh
       if (found === null) return;
       expect(found.v).toBe(3);
       expect(typeof found.practice.search).toBe("string");
-      expect(new URLSearchParams(found.practice.search).has("view")).toBe(false);
+      expect(Object.keys(found.opened ?? {})).not.toContain("up");
       expect(found.opened === undefined || found.opened.pathname.startsWith("/problems/")).toBe(
         true,
       );
@@ -513,7 +398,6 @@ test("what the app writes, it reads back as it was", () => {
             pathname: `/problems/${slug}`,
             search: "?set=x&from=wiki",
             title: "A title",
-            up: true as const,
           })),
           { nil: undefined },
         ),
@@ -531,7 +415,7 @@ test("what the app writes, it reads back as it was", () => {
   );
 });
 
-test("whatever is kept, Problems leads to a screen that is there", async () => {
+test("whatever is kept, what it leads to is a screen that is there", async () => {
   const word = fc.constantFrom("two-sum", "gone", "longest-substring");
   const origins = fc.constantFrom(
     "",
@@ -539,35 +423,23 @@ test("whatever is kept, Problems leads to a screen that is there", async () => {
     "?set=my-9",
     "?from=roadmap&roadmap=old&topic=A",
   );
-  const versions = fc.constantFrom(2, 3);
   await fc.assert(
-    fc.asyncProperty(
-      fc.option(word, { nil: undefined }),
-      origins,
-      versions,
-      async (slug, search, version) => {
-        const where = version === 2 ? "practice" : "problems";
-        const query = search.startsWith("?set") ? search : "";
-        const kept =
-          version === 2
-            ? placeV2(
-                slug ? { opened: { slug, pathname: `/${where}/${slug}`, search } } : {},
-                query ? `${query}&view=roadmap` : "?view=roadmap",
-              )
-            : place(slug ? { opened: { slug, pathname: `/${where}/${slug}`, search } } : {}, query);
-        const found = await leadsTo(kept);
-        if (found.problem !== undefined) {
-          const problem = /^\/problems\/([^/?]+)/.exec(found.problem)?.[1];
-          expect(["two-sum", "longest-substring"]).toContain(problem);
-          const set = new URLSearchParams(found.problem.split("?")[1] ?? "").get("set");
-          if (set !== null) expect(set).toBe("blind-75");
-        }
-        const params = new URLSearchParams(found.place.search);
-        const list = params.get("set");
-        if (list !== null && list !== "") expect(list).toBe("blind-75");
-        expect(params.has("view")).toBe(false);
-      },
-    ),
+    fc.asyncProperty(fc.option(word, { nil: undefined }), origins, async (slug, search) => {
+      const query = search.startsWith("?set") ? search : "";
+      const kept = place(
+        slug ? { opened: { slug, pathname: `/problems/${slug}`, search } } : {},
+        query,
+      );
+      const found = await leadsTo(kept);
+      if (found.problem !== undefined) {
+        const problem = /^\/problems\/([^/?]+)/.exec(found.problem)?.[1];
+        expect(["two-sum", "longest-substring"]).toContain(problem);
+        const set = new URLSearchParams(found.problem.split("?")[1] ?? "").get("set");
+        if (set !== null) expect(set).toBe("blind-75");
+      }
+      const list = new URLSearchParams(found.place.search).get("set");
+      if (list !== null && list !== "") expect(list).toBe("blind-75");
+    }),
     { numRuns: 40 },
   );
 });
