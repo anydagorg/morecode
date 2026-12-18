@@ -171,18 +171,25 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 At most 760px wide.
 - Breadcrumb "Learning path / Hash maps" (13px, Muted; the first part a link).
-- A 44px `{ }` tile (Chrome fill and line, radius 8), the title (32px, 700), and a facts table (rows
-  30px, labels 140px Muted): **Topic** "4 of 20 · Core patterns", **Read time**, **Builds on** (links
-  to the topics it comes after), **Problems** "2 of 5 solved" (the count in Easy text).
+- A 44px tile (Chrome fill and line, radius 8) holding the topic's own drawing (the same as the
+  sidebar's and the problem's bar), the title (32px, 700), and the facts in **one line** under it
+  (14px, Muted): "5 of 20 · Core patterns · 9 min read · after Two Pointers · 1 of 6 solved", the
+  topic before it a link and the count in Easy text. What a topic has not (a group, a topic before
+  it) is left out of the line.
 - **Parts** (M8): when the topic has pattern pages, a row of tabs: Overview (the topic page), then
   each pattern page in its `order`. The current part is the current tab; each part has its own
   address (`/learn/:topic/:part`).
 - The page's Markdown, with the wiki's visuals where they are now. A paragraph that starts
   "**Key idea.**" is shown as a Callout with an amber lightbulb.
-- **Practice this topic**, with "2 of 5 solved": rows of a solved dot, the name and its Difficulty,
-  each to the workspace.
-- At the end: **← <previous topic>** at the left; at the right **Read** (marks the lesson read, and
-  shows a tick once read; #375's mark) and **Solve <next unsolved problem>** (primary).
+- **A part ends with the way on** (B5):
+  - A part that is not the last ends with **← <previous part>** at the left (none on the first) and
+    a primary **Next: <part> →** at the right, which opens that part at its top. It has no Practice
+    list and no Read.
+  - The last part ends with **Practice this topic**, with "2 of 5 solved": rows of a solved dot, the
+    name and its Difficulty, each to the workspace. Under it, **← <previous part>** at the left;
+    at the right **Read** (marks the whole lesson read, and shows a tick once read; #375's mark),
+    **Next topic: <topic> →** (none after the last topic) and **Solve <next unsolved problem>**
+    (primary). **Read** is offered here only.
 
 `/wiki/:slug` redirects to the lesson or part that shows that page. Big-O and Python for interviews
 are lessons in Foundations.

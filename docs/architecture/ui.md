@@ -1118,10 +1118,12 @@ other part at its own (`partPath`). From the top:
 
 - The [paused timer](#the-timer) when there is one, and the breadcrumb "Learning path / Two
   Pointers" (`nav` "Breadcrumb", the first part a link to `#/learn`).
-- A 44 px `{ }` tile on the chrome's fill and line, the title (32 px, 700), and the **facts**, a `dl`
-  of rows with 140 px labels: **Topic** "4 of 20 · Core patterns", **Read time** "8 min" (the
-  lesson's `minutes`), **Builds on** (links to those lessons, or "Nothing: it is a place to start"),
-  **Problems** "2 of 5 solved", the count in the success text.
+- A 44 px tile on the chrome's fill and line holding the topic's own drawing (`TopicIcon`, 24 px,
+  by the topic's name; a topic with none gets the open frame), the title (32 px, 700), and the
+  **facts**, one `p` of 14 px muted text under it (`Facts`): "4 of 20 · Core patterns · 8 min read ·
+  after Two Pointers · 2 of 5 solved" (the lesson's `minutes`, or "No lesson yet"; the topics it
+  comes after as links; "No problems" for none; the count in the success text). A group or a topic
+  before it that the topic has not is left out, not said.
 - **Parts** (`PartLinks`, a `nav` named "Parts"), when there are two or more: Overview, then each
   page by its `order`, as links in the design's tab look; the one shown has `aria-current="page"`.
 - **The page** (`LessonPart`): the part's Markdown (`GET /api/wiki/{slug}`), 15 px at a line of 1.7
@@ -1131,13 +1133,19 @@ other part at its own (`partPath`). From the top:
   neighbours are not drawn: the lesson has its own. A `#section` in the address focuses and scrolls
   to that heading (`useSection`, the same as a page in the panel). A topic with no page says "This
   topic has no lesson to read yet."
-- **Practice this topic** with "2 of 5 solved": a row per problem of `problems` (a 16 px dot, the
-  name, its difficulty as a pill), each to the problem with `?from=wiki&page=<part>`, so the problem
-  leads back to this part. A topic with none has no such section; see [hidden topics](#hidden-topics)
-  for those left out.
-- **The end** (`nav` "Lesson"): **← <previous topic>** at the left (none on the first), and at the
-  right **Read** and **Solve <first problem not solved>** (the one primary button; none when all are
-  solved).
+- **Practice this topic** with "2 of 5 solved", **on the last part only**: a row per problem of
+  `problems` (a 16 px dot, the name, its difficulty as a pill), each to the problem with
+  `?from=wiki&page=<part>`, so the problem leads back to this part. A topic with none has no such
+  section; see [hidden topics](#hidden-topics) for those left out. A topic with no lesson has no
+  parts, and its page is the last.
+- **The end** (`nav` "Lesson"), which the parts' order decides (`neighbours` in `learn/path.ts`):
+  - A part that is not the last: **← <previous part>** at the left (none on the first, `rel="prev"`)
+    and a primary **Next: <part> →** at the right (`rel="next"`), the part's own address
+    (`partPath`). The screen is mounted afresh for each part, so it opens at its top.
+  - The last part: **← <previous part>** at the left, and at the right **Read**, **Next topic:
+    <topic> →** (`nextTopic`, the topic after it on the path, the lesson's own address; none for the
+    last topic) and **Solve <first problem not solved>** (the one primary button; none when all are
+    solved). **Read** marks the whole lesson, so it is offered here only.
 - **Read** (`LessonRead.tsx`): read marks stay [the pages' own](core.md#lesson-read-marks), so it
   sends `PUT /api/wiki/{slug}/read` for each part not read yet, and the lesson is read when all are
   (M10). It is `aria-pressed`, with a tick once read and "Read on 16 December. Press to mark it
