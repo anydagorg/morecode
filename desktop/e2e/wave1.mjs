@@ -854,8 +854,10 @@ try {
       await coming.getByText("Tomorrow").waitFor();
 
       // No clock can be moved here, so the day moves: with the app closed, this problem's past goes
-      // back a day, and its first solve was yesterday.
+      // back a day, and its first solve was yesterday. The data is this run's own (`home`, in a
+      // folder of its own under the system's temporary one), never the user's.
       await quit();
+      assert(home.startsWith(root), `${home} is not this run's data`);
       const db = new DatabaseSync(join(home, "morecode.db"));
       const DAY = 86_400_000;
       try {
@@ -863,6 +865,7 @@ try {
           "UPDATE submissions SET created_at = created_at - ? WHERE slug = ?",
           "UPDATE attempt_events SET at = at - ?1, made_at = made_at - ?1 WHERE slug = ?2",
           "UPDATE review_dates SET set_at = set_at - ? WHERE slug = ?",
+          "UPDATE progress SET solved_at = solved_at - ? WHERE slug = ?",
         ]) {
           db.prepare(sql).run(DAY, SLUG);
         }

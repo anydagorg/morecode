@@ -142,7 +142,7 @@ a.mc-button:not(.mc-button-primary) {
   white-space: nowrap;
 }
 
-/* The problem's main topic: `topics[0]`, the one the roadmap counts it under. */
+/* The problem's main topic: `topics[0]`, the one the learning path counts it under. */
 .mc-pill-main {
   background: var(--mc-color-accentSoft);
   color: var(--mc-color-accent);

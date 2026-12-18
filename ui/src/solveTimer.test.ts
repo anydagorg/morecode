@@ -152,7 +152,7 @@ test("the list and another problem reset, and any other screen pauses and comes 
   expect(state.phase).toBe("idle");
   expect(shownSeconds(state)).toBe(0);
 
-  // Another screen, such as the Wiki or the Roadmap, pauses this problem at its time.
+  // Another screen, such as Learn or Review, pauses this problem at its time.
   state = tick(start(opened(0), 0), 754_000);
   state = visit(state, AWAY, 754_000);
   expect(state.phase).toBe("paused");
