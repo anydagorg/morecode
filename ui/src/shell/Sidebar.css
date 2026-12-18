@@ -97,6 +97,13 @@
   margin-bottom: var(--mc-ui-space-2);
 }
 
+.mc-side-kbd {
+  flex: none;
+  color: var(--mc-color-muted);
+  font-family: var(--mc-font-mono);
+  font-size: calc(11px * var(--mc-text-scale));
+}
+
 .mc-side-places {
   display: flex;
   flex-direction: column;
@@ -242,6 +249,10 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
+  }
+
+  .mc-side-kbd {
+    display: none;
   }
 
   .mc-side-places {

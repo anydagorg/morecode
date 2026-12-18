@@ -5,12 +5,13 @@ import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
 import { dayLabel, type Reviews, readReviews } from "../reviews";
+import { rememberProblems } from "../shell/jump";
 import { SandboxNotice } from "../shell/SandboxNotice";
 import { SettingsLink } from "../shell/SettingsDialog";
 import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
-import { asksForSearch, listKey } from "./practice/address";
+import { listKey } from "./practice/address";
 import { listScroll, rememberPractice } from "./practice/place";
 import {
   DIFFICULTIES,
@@ -60,6 +61,7 @@ export function Practice() {
         // Without it there is no "To review" set, and the list works as ever.
         readReviews(api, signal).catch(() => null),
       ]);
+      rememberProblems(api, problems);
       return { problems, sets, reviews, blind: await orderHidden(api, problems, signal) };
     },
     [api],
@@ -136,7 +138,7 @@ function PracticeScreen({
 
   // The place as it was left, so Problems in the sidebar and Back return to it: the address and
   // the list's scroll.
-  const { search: query, state, key: entry } = useLocation();
+  const { search: query } = useLocation();
   const key = listKey(query);
   const restoreScroll = listScroll(api, key);
   const at = useRef(restoreScroll);
@@ -226,14 +228,6 @@ function PracticeScreen({
     [navigate, filters.set],
   );
   useListKeys(searchBox, table, found, !menuOpen, openFound);
-  // Search problems in the sidebar: the list, with its search field focused.
-  const wantsSearch = asksForSearch(state);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: each move that asks, once.
-  useLayoutEffect(() => {
-    if (!wantsSearch) return;
-    searchBox.current?.focus();
-    searchBox.current?.select();
-  }, [entry, wantsSearch]);
 
   // A Submit the user left behind was accepted: its topics are no longer hidden.
   useEffect(() => {

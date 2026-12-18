@@ -1,0 +1,52 @@
+/*
+ * The jump box's matching, and the problem list it searches (M11; docs/design/mvp.md, "The jump
+ * box"; docs/architecture/ui.md, "The jump box"). Names only: a title matches when it is the name
+ * typed, when every word typed starts a word of it, or when the title holds the text as it was
+ * typed. An exact name comes first, then word starts, then the titles that only hold the text, and
+ * at most eight in all.
+ */
+import type { Api, Schemas } from "../api/client";
+import { nameOf } from "../screens/problems/filters";
+
+type Problem = Schemas["ProblemSummary"];
+
+/** How many problems the jump box shows at once. */
+export const MAX_RESULTS = 8;
+
+/**
+ * The problems whose names match `query`: an exact name first, then word starts, then the titles
+ * that only hold the text, at most `MAX_RESULTS`; with nothing typed, the first ones in the
+ * server's order. The order within each group is the server's.
+ */
+export function jumpResults(problems: readonly Problem[], query: string): Problem[] {
+  const asked = query.trim().replace(/\s+/g, " ");
+  if (asked === "") return problems.slice(0, MAX_RESULTS);
+  const wanted = nameOf(asked);
+  const exact: Problem[] = [];
+  const starts: Problem[] = [];
+  const holding: Problem[] = [];
+  for (const problem of problems) {
+    const name = nameOf(problem.title);
+    const everyWordStarts =
+      wanted.words.length > 0 &&
+      wanted.words.every((token) => name.words.some((word) => word.startsWith(token)));
+    if (name.title === wanted.title) exact.push(problem);
+    else if (everyWordStarts) starts.push(problem);
+    else if (name.title.includes(wanted.title)) holding.push(problem);
+  }
+  return [...exact, ...starts, ...holding].slice(0, MAX_RESULTS);
+}
+
+/*
+ * The problems read by the jump box, once per `Api`: a screen that has just read them (Problems)
+ * leaves them here so the box shows at once, and the box reads them again behind what it shows.
+ */
+const known = new WeakMap<Api, readonly Problem[]>();
+
+export function cachedProblems(api: Api): readonly Problem[] | undefined {
+  return known.get(api);
+}
+
+export function rememberProblems(api: Api, problems: readonly Problem[]): void {
+  known.set(api, problems);
+}

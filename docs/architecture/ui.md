@@ -89,6 +89,7 @@ over it:
 |---|---|
 | An empty or error state | `.mc-main`, the box around every screen |
 | The settings dialog | its menu (`.mc-settings-menu`) and the section beside it (`.mc-settings-pane`) |
+| The jump box | its results (`.mc-jump-list`) |
 | The sidebar | itself (`.mc-sidebar`), when the window is too low for the learning path |
 | Home | the screen (`.mc-home`) |
 | Review | the page (`.mc-page`) |
@@ -141,10 +142,9 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 
 - **The brand**, the mark on its tile and "MoreCode", a link to Today (`Brand`, which the workspace
   bar shows too).
-- **Search problems**, a button. For now it goes to `#/problems` and focuses the list's search: it
-  navigates with the state `FOCUS_SEARCH` (`practice/address.ts`), which `Practice` reads once for
-  each navigation (`asksForSearch`), so Back does not focus it again. The jump box that will take
-  its place is [#395](https://github.com/anydagorg/morecode/issues/395); there is no Ctrl K yet.
+- **Search problems**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
+  it opens the [jump box](#the-jump-box), and no longer navigates to the list. In the rail it is the
+  search icon alone, its shortcut hidden and its name kept as its tooltip.
 - **The places**: Home (`#/today`), Review with a **due badge**, Problems and Learn, each with its
   Lucide icon. The lit one has `aria-current="page"`: Learn on `#/learn` and on any wiki page,
   Problems through [`usePracticeTab`](#problems), the others on their own address. The badge is
@@ -175,6 +175,44 @@ icons alone, each name kept for a screen reader (`.mc-side-text`) and in its too
 learning path left out and the badge over its icon. `shell/Sidebar.test.tsx` holds the badge, the
 path, the tooltips and the quick panel; `desktop/e2e/layout.mjs` holds the rail's width and that the
 window never scrolls at 800 px.
+
+## The jump box
+
+`shell/JumpBox.tsx`, with its matching and the list it keeps in `shell/jump.ts` (M11; the design is
+in `docs/design/mvp.md`, "The jump box"). Ctrl K (or Cmd K) anywhere, the editor included, or Search
+problems in the sidebar and its rail, opens a modal `<dialog>` named "Search problems" over the
+screen you are on: one combobox, then a listbox of problem names. The key is caught on the window
+before anything else sees it, so CodeMirror does not take it, and `listenKeys` makes it quiet while
+another modal dialog is open. Escape, the dialog's cancel and a press that began and ended outside
+close it and give the focus back to what had it (the sidebar button, or the editor); Tab stays in the
+field, and a press that began inside does not close it.
+
+- **The names** come from `GET /api/problems` (no new route, command or tool: `docs/parity.json`'s
+  `problems` entry names the jump box). The list is kept for the `Api` client (`cachedProblems`,
+  `rememberProblems`): a screen that has read the problems (Problems) leaves them there, and the
+  dialog shows them at once while it reads them again behind what it shows. The server's
+  `topics_hidden` is honoured: no Topic pill when a problem's topics are hidden.
+- **Matching** (`jumpResults`) folds case and accents as the list's search does (`nameOf`). With
+  nothing typed it shows the first eight problems in the server's order. Otherwise a title matches
+  when it is the name typed exactly, when every word typed starts a word of it, or when the title
+  holds the text as typed; an exact name comes first, then word starts, then the titles that only
+  hold the text, each group in the server's order, at most eight. Names only: Problems keeps its own
+  search.
+- **Each row** is an `option`: a 16 px [status dot](#shared-parts) (`StatusDot`, done for solved),
+  the name (cut with the whole of it in its tooltip), its Difficulty pill in that difficulty's
+  colours and its main topic's pill in the accent's soft colours. The active row is marked
+  `aria-selected` and the combobox names it with `aria-activedescendant`; Up and Down move and wrap,
+  and keep it in view in `.mc-jump-list`, which scrolls by itself and is positioned for it. Enter or
+  a click opens `/problems/<slug>`.
+- **The dialog** is on `--mc-color-card` over `--mc-color-scrim` with the modal elevation and the
+  outline's hairline, so Paper dark, where the card is darker than the chrome, still separates from
+  the screen behind. Its pills use the success, warning, danger and accent colours of [the
+  themes](#themes); no colour is written outside them.
+
+`shell/JumpBox.test.tsx` covers the keyboard, the pointer, the editor (Ctrl K there leaves the code
+as it was) and the hidden topics; `shell/jump.test.ts` holds the matching with a property test.
+`desktop/e2e/layout.mjs` walks the dialog open at every size and text size, and checks Ctrl K in the
+editor and the sidebar button, the rail at 800 px included.
 
 ## Shared parts
 

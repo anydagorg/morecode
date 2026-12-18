@@ -87,6 +87,18 @@ const SCREENS = [
   // The desktop app's: the browser gets it from the bridge below.
   ["the settings' Updates over the problems", "/problems", settingsAt("Updates")],
   ["the settings' machine over a problem", "/problems/3sum", settingsAt("This machine")],
+  [
+    "the jump box over the problems",
+    "/problems",
+    async (page) => {
+      await page.locator(".mc-row").first().waitFor();
+      await page.getByRole("button", { name: "Search problems" }).click();
+      const dialog = page.getByRole("dialog", { name: "Search problems" });
+      await dialog.waitFor();
+      await dialog.getByRole("combobox", { name: "Search problems" }).waitFor();
+      await dialog.getByRole("option").first().waitFor();
+    },
+  ],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
@@ -140,14 +152,24 @@ function faults() {
     if (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1) {
       found.push(`the dialog is out of the window: ${left}, ${top}, ${right}, ${bottom}`);
     }
-    const body = dialog.querySelector(".mc-settings-pane");
-    expect("the width of what the dialog scrolls", body.scrollWidth, body.clientWidth);
-    const menu = dialog.querySelector(".mc-settings-menu");
-    expect("the width of the dialog's menu", menu.scrollWidth, menu.clientWidth);
-    const close = dialog.querySelector(".mc-settings-close").getBoundingClientRect();
-    if (close.top < 0 || close.bottom > innerHeight) found.push("its close button is out of sight");
-    // At 760 px and below it is the window.
-    if (innerWidth <= 760) expect("the dialog's width", right - left, innerWidth);
+    if (dialog.classList.contains("mc-jump")) {
+      const list = dialog.querySelector(".mc-jump-list");
+      expect("the width of what the jump box scrolls", list.scrollWidth, list.clientWidth);
+      const field = dialog.querySelector(".mc-jump-field").getBoundingClientRect();
+      if (field.left < -1 || field.right > innerWidth + 1) {
+        found.push("the jump box's search field is out of the window");
+      }
+    } else {
+      const body = dialog.querySelector(".mc-settings-pane");
+      expect("the width of what the dialog scrolls", body.scrollWidth, body.clientWidth);
+      const menu = dialog.querySelector(".mc-settings-menu");
+      expect("the width of the dialog's menu", menu.scrollWidth, menu.clientWidth);
+      const close = dialog.querySelector(".mc-settings-close").getBoundingClientRect();
+      if (close.top < 0 || close.bottom > innerHeight)
+        found.push("its close button is out of sight");
+      // At 760 px and below it is the window.
+      if (innerWidth <= 760) expect("the dialog's width", right - left, innerWidth);
+    }
   }
   root.scrollTop = 0;
   return found;
@@ -204,6 +226,111 @@ await step("The window never scrolls, in a browser", async () => {
     await walk(page, new URL(address).origin, (width, height) =>
       page.setViewportSize({ width, height }),
     );
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+});
+
+await step("The jump box opens from Ctrl K and Search problems, in the editor too", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const { origin } = new URL(address);
+    await page.goto(address);
+    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.goto(`${origin}/#/problems`);
+    await page.locator(".mc-row").first().waitFor();
+    const dialog = page.getByRole("dialog", { name: "Search problems" });
+    const box = dialog.getByRole("combobox", { name: "Search problems" });
+    const button = page.getByRole("button", { name: "Search problems" });
+
+    // From the sidebar button, at the width where it has its name.
+    await button.click();
+    await dialog.waitFor();
+    await box.waitFor();
+    assert(await box.evaluate((el) => el === document.activeElement), "the combobox has no focus");
+    await box.fill("sum");
+    await dialog.getByRole("option").first().waitFor();
+    const aria = await page.evaluate(() => {
+      const input = document.querySelector('[role="combobox"]');
+      const list = document.getElementById(input.getAttribute("aria-controls") ?? "");
+      const active = document.getElementById(input.getAttribute("aria-activedescendant") ?? "");
+      return {
+        expanded: input.getAttribute("aria-expanded"),
+        listRole: list?.getAttribute("role"),
+        activeRole: active?.getAttribute("role"),
+        selected: active?.getAttribute("aria-selected"),
+        listbox: document.querySelectorAll('[role="listbox"]').length,
+      };
+    });
+    assert.equal(aria.expanded, "true");
+    assert.equal(aria.listbox, 1);
+    assert.equal(aria.listRole, "listbox");
+    assert.equal(aria.activeRole, "option");
+    assert.equal(aria.selected, "true");
+    const names = await dialog.locator(".mc-jump-name").allTextContents();
+    assert(names.length > 0 && names.length <= 8, `${names.length} results shown`);
+    const rows = await dialog.getByRole("option").allTextContents();
+    assert(
+      rows.every((row) => /Easy|Medium|Hard/.test(row)),
+      "a row has no Difficulty pill",
+    );
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert(
+      await button.evaluate((el) => el === document.activeElement),
+      "Escape did not give the focus back",
+    );
+
+    // At 800 px it is the rail: the icon alone still opens it, and Enter opens the first match.
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.waitForFunction(
+      () => document.querySelector(".mc-sidebar").getBoundingClientRect().width === 56,
+    );
+    await button.click();
+    await dialog.waitFor();
+    await box.waitFor();
+    await box.fill("Two Sum");
+    await page.keyboard.press("Enter");
+    await page.locator(".mc-ws-title").waitFor();
+    assert.equal(
+      await page.evaluate(() => location.hash),
+      "#/problems/two-sum",
+      "Enter did not open Two Sum",
+    );
+
+    // Ctrl K in the CodeMirror editor opens it, leaves the code, and Escape returns to the editor.
+    await page.locator(".cm-content").click();
+    const before = await page.evaluate(() => document.querySelector(".cm-content").textContent);
+    await page.keyboard.press("Control+k");
+    await dialog.waitFor();
+    await box.waitFor();
+    assert(
+      await box.evaluate((el) => el === document.activeElement),
+      "Ctrl K left the focus behind",
+    );
+    assert.equal(
+      await page.evaluate(() => document.querySelector(".cm-content").textContent),
+      before,
+      "Ctrl K changed the code",
+    );
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert(
+      await page.evaluate(() => Boolean(document.activeElement.closest(".cm-editor"))),
+      "focus did not return to the editor",
+    );
+
+    // A press outside closes it too.
+    await page.keyboard.press("Control+k");
+    await dialog.waitFor();
+    await page.mouse.click(4, 4);
+    await dialog.waitFor({ state: "detached" });
   } finally {
     await browser?.close();
     await stop();
