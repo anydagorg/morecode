@@ -417,7 +417,7 @@ try {
     const topic = path.topics.find((one) => one.name === "Sliding Window");
     assert(topic && topic.lesson.parts.length > 0, "Sliding Window has no lesson");
     await main
-      .getByRole("link", { name: new RegExp(`^${topic.number}\\. Sliding Window`) })
+      .getByRole("link", { name: new RegExp(`\\b${topic.number}\\. Sliding Window`) })
       .click();
     await main.getByRole("heading", { level: 1, name: "Sliding Window" }).waitFor();
     assert.equal(await page.evaluate(() => location.hash), `#/learn/${topic.slug}`);
