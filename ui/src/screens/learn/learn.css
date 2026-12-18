@@ -157,7 +157,12 @@
   color: var(--mc-color-successText);
 }
 
-.mc-learn-chip[data-state="in_progress"],
+/* In progress and Medium share their ink, not their fill (docs/design/mvp.md, "The look"). */
+.mc-learn-chip[data-state="in_progress"] {
+  background: var(--mc-color-warningSoft);
+  color: var(--mc-color-warningText);
+}
+
 .mc-learn-difficulty[data-difficulty="medium"] {
   background: var(--mc-color-difficulty-medium);
   color: var(--mc-color-warningText);

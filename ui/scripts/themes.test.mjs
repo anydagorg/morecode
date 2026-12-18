@@ -151,3 +151,40 @@ test.each(readdirSync(path("../../themes")))("%s tells the review steps apart", 
     expect(contrast(rgb(future), rgb(surface))).toBeGreaterThanOrEqual(1.5);
   }
 });
+
+/*
+ * The design gives Medium its own fill and In progress another (docs/design/mvp.md, "The look"):
+ * each of the six Medium pills (Problems, Today, Review, Learn, the jump box, the workspace's bar)
+ * takes `color.difficulty.medium`, and no In progress fill does (#402: Learn's chip once shared a
+ * rule with its Medium pill, and so its fill).
+ */
+test("a Medium pill is filled with difficulty.medium, and In progress is not", () => {
+  const rules = [];
+  for (const file of readdirSync(path("../src"), { recursive: true })) {
+    if (!file.endsWith(".css")) continue;
+    const css = read(join(path("../src"), file)).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      rules.push({ file, selector: selector.trim(), body });
+    }
+  }
+  const fill = (body) => /background(?:-color)?:\s*([^;]+)/.exec(body)?.[1].trim();
+  const medium = rules.filter(({ selector }) => /medium/.test(selector));
+  const pills = medium.filter(({ body }) => fill(body) !== undefined);
+  expect(pills.map(({ file }) => file).sort()).toEqual(
+    [
+      "screens/learn/learn.css",
+      "screens/problems/problems.css",
+      "screens/review/review.css",
+      "screens/today/today.css",
+      "screens/workspace/bar.css",
+      "shell/JumpBox.css",
+    ].sort(),
+  );
+  for (const { selector, body } of pills) {
+    expect(fill(body), selector).toBe("var(--mc-color-difficulty-medium)");
+  }
+  for (const { selector, body } of rules.filter(({ selector }) => /in_progress/.test(selector))) {
+    const background = fill(body);
+    if (background !== undefined) expect(background, selector).toBe("var(--mc-color-warningSoft)");
+  }
+});
