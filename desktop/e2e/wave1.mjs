@@ -422,8 +422,8 @@ try {
     assert(topic && topic.lesson.parts.length > 0, "Sliding Window has no lesson");
     // The row is the topic's name, with no number (B13).
     await main
-      .locator(".mc-learn-list")
-      .getByRole("link", { name: /^Sliding Window\b/ })
+      .locator(".mc-learn-row")
+      .filter({ has: page.locator(".mc-learn-name", { hasText: /^Sliding Window$/ }) })
       .click();
     await main.getByRole("heading", { level: 1, name: "Sliding Window" }).waitFor();
     assert.equal(await page.evaluate(() => location.hash), `#/learn/${topic.slug}`);
