@@ -7,7 +7,7 @@ use std::sync::Arc;
 use morecode_core::store::{
     DataDir, Date, DateChoice, LATEST_VERSION, ManualClock, Mode, NewSubmission, Store, StoreError,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, params};
 use tempfile::TempDir;
 
 /// The migrations, in order, for building a backup at an older schema version.
@@ -54,12 +54,7 @@ fn data(store: &Store) -> String {
         .collect();
     let drafts = ["two-sum", "valid-anagram"]
         .map(|slug| store.draft(slug, "python").unwrap().map(|draft| draft.code));
-    let sets: Vec<_> = store
-        .user_sets()
-        .unwrap()
-        .into_iter()
-        .map(|set| (set.title.clone(), store.set_items(set.id).unwrap()))
-        .collect();
+    let sets = sets_of(store);
     format!(
         "{submissions:?}\n{drafts:?}\n{:?}\n{sets:?}\n{:?}\n{:?}\n{:?}",
         store.starred().unwrap(),
@@ -67,6 +62,50 @@ fn data(store: &Store) -> String {
         store.review_history("two-sum").unwrap().dates,
         store.lesson_reads().unwrap(),
     )
+}
+
+/// The legacy `sets` and `set_items` rows, read directly: a backup and a restore still carry them.
+fn sets_of(store: &Store) -> Vec<(String, Vec<String>)> {
+    let conn = Connection::open(store.data_dir().db_path()).unwrap();
+    let mut sets = conn
+        .prepare("SELECT id, title FROM sets ORDER BY id")
+        .unwrap();
+    let rows: Vec<(i64, String)> = sets
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    rows.into_iter()
+        .map(|(id, title)| {
+            let mut items = conn
+                .prepare("SELECT slug FROM set_items WHERE set_id = ?1 ORDER BY position")
+                .unwrap();
+            let slugs = items
+                .query_map([id], |row| row.get(0))
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap();
+            (title, slugs)
+        })
+        .collect()
+}
+
+/// A legacy custom set row, as 0.4 kept it.
+fn insert_set(store: &Store, title: &str, slugs: &[&str]) {
+    let conn = Connection::open(store.data_dir().db_path()).unwrap();
+    conn.execute(
+        "INSERT INTO sets (title, description, created_at) VALUES (?1, '', 0)",
+        [title],
+    )
+    .unwrap();
+    let id = conn.last_insert_rowid();
+    for (position, slug) in slugs.iter().enumerate() {
+        conn.execute(
+            "INSERT INTO set_items (set_id, slug, position) VALUES (?1, ?2, ?3)",
+            params![id, slug, position as i64],
+        )
+        .unwrap();
+    }
 }
 
 fn fill(store: &Store) {
@@ -77,8 +116,7 @@ fn fill(store: &Store) {
         .save_draft("two-sum", "python", "first draft")
         .unwrap();
     store.set_starred("two-sum", true).unwrap();
-    let set = store.create_set("Mine", "").unwrap();
-    store.add_set_item(set, "two-sum").unwrap();
+    insert_set(store, "Mine", &["two-sum"]);
     store.set_setting("theme", "\"paper\"").unwrap();
     store
         .set_review_date("two-sum", DateChoice::Day(Date::new(2027, 1, 1).unwrap()))
@@ -99,7 +137,7 @@ fn change(store: &Store) {
         .save_draft("valid-anagram", "python", "other")
         .unwrap();
     store.set_starred("two-sum", false).unwrap();
-    store.create_set("Another", "").unwrap();
+    insert_set(store, "Another", &[]);
     store.set_setting("theme", "\"paper-dark\"").unwrap();
     store.set_review_date("two-sum", DateChoice::Never).unwrap();
     store.unmark_lesson_read("big-o").unwrap();

@@ -95,7 +95,7 @@ or read a lesson.
 
 The NeetCode 150 and a few more, each with its statement, hints, test cases and a written solution.
 Search by name, or filter by difficulty, topic, status and stars. Work through Blind 75 or
-NeetCode 150, or make lists of your own.
+NeetCode 150.
 
 <p align="center">
   <picture>

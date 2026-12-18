@@ -164,46 +164,12 @@
   width: calc(96px * var(--mc-text-scale));
 }
 
-.mc-col-lists {
-  width: calc(40px * var(--mc-text-scale));
-}
-
-.mc-col-move {
-  width: calc(84px * var(--mc-text-scale));
-}
-
-.mc-table td.mc-col-lists,
-.mc-table td.mc-col-move {
-  padding: 0 var(--mc-ui-space-1);
-}
-
-.mc-col-move > * {
-  vertical-align: middle;
-}
-
-/* On one line with the buttons: the table's other icons are blocks. */
-.mc-row td > .lucide.mc-grip {
-  display: inline-block;
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-  color: var(--mc-color-muted);
-  cursor: grab;
-}
-
 /* A section's title is a row like any other: the list's places are counted in rows. */
 .mc-table .mc-section th {
   position: static;
   background: var(--mc-color-paper100);
   color: var(--mc-color-ink);
   font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-drop-above td {
-  box-shadow: inset 0 2px 0 var(--mc-color-accent);
-}
-
-.mc-drop-below td {
-  box-shadow: inset 0 -2px 0 var(--mc-color-accent);
 }
 
 .mc-row {

@@ -48,10 +48,9 @@ impl From<Restored> for RestoreAnswer {
 #[utoipa::path(
     get, path = "/api/backup", operation_id = "backUp", tag = "data",
     summary = "Download a backup of all your data",
-    description = "Progress, history, drafts, stars, your cases and sets, review dates and \
-        settings, as one SQLite database file: the same kind of copy as the daily one in \
-        `backups/`, without the index the packs rebuild. The server goes on working while it is \
-        taken.",
+    description = "Progress, history, drafts, stars, your cases, review dates and settings, as \
+        one SQLite database file: the same kind of copy as the daily one in `backups/`, without \
+        the index the packs rebuild. The server goes on working while it is taken.",
     responses(
         (status = 200, description = "The backup", content_type = "application/vnd.sqlite3",
             body = Vec<u8>,

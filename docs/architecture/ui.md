@@ -399,8 +399,8 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
   a date, soonest first, the order the server sends. The "Your best" column becomes "Comes back",
   each with its day from `dayLabel`: "1 day late", "Today", "Tomorrow", the weekday within a week,
   then the date (with its year when it is another). Late and today are in the warning colour and
-  bold. A set's sections and reordering are off, as the order is the dates'. With none: "Nothing to
-  review yet. Solved problems come back here after a few days." Pick one ignores it.
+  bold. A set's sections are off, as the order is the dates'. With none: "Nothing to review yet.
+  Solved problems come back here after a few days." Pick one ignores it.
 
 ### Hidden topics
 
@@ -411,8 +411,7 @@ about a whole list. The app never says "blind mode".
 
 - **The list.** A hidden row has no topic, in its tooltip and accessible name either. The topic filter
   goes, and a `topic` in the address is ignored. A set with sections is one list without their
-  titles, and your own sets lose their reorder controls. One line says "Topics are hidden." with a
-  link to Settings.
+  titles. One line says "Topics are hidden." with a link to Settings.
 - **The order.** `inSet(list, slugs, hidden)` in `problems/filters.ts` is the one function for it: the
   set's own order or the pack's and, while topics are hidden, easiest first and then by title. The
   table, the [arrows](#a-problem), "n of m" and the Next button after Accepted all use it. It does not
@@ -490,37 +489,24 @@ never sees it and the CLI and MCP have nothing to keep. All of it is in `shell/k
 
 ## Problem sets
 
-The packs' sets, which are read-only (`pack` names the pack), and your problem sets (`pack` is null).
-`problems/sets.ts` holds the requests: writes go one after the other, and a read waits for the writes
-before it.
+The packs' sets, which are read-only (`pack` names the pack). `problems/sets.ts` holds the requests.
 
 - **Menu** (`SetMenu.tsx`). The button shows the picked set's name (or "All problems") and opens a
-  menu in its place: **All problems**, then **Built in**, then **Yours**, each set with its name, a
-  progress bar and "solved of total" from the `counts` of `GET /api/sets`, and **New problem set** at
-  the bottom. A group with no set in it is left out. The choice is the `set` parameter of the hash. A picked set is read with
-  `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows its problems in its order, with its
-  sections as title rows. The other filters apply inside it and "Clear filters" keeps it. Picking a
-  set closes the menu and gives the focus back to its button; New problem set asks for the name in
-  the menu and shows the new set. Enter, Space or Down opens it on the picked set; Up, Down, Home and
-  End move; typing a letter goes to the next name that starts with it; Enter picks and Escape closes.
-  The table's keys are off while it is open. It scrolls by itself when it is higher than the window
-  and fits at 360 px, where the bars go and the counts stay.
+  menu in its place: **All problems**, then **Built in**, each set with its name, a progress bar and
+  "solved of total" from the `counts` of `GET /api/sets`. The choice is the `set` parameter of the
+  hash. A picked set is read with `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows
+  its problems in its order, with its sections as title rows. The other filters apply inside it and
+  "Clear filters" keeps it. Picking a set closes the menu and gives the focus back to its button.
+  Enter, Space or Down opens it on the picked set; Up, Down, Home and End move; typing a letter goes
+  to the next name that starts with it; Enter picks and Escape closes. The table's keys are off
+  while it is open. It scrolls by itself when it is higher than the window and fits at 360 px, where
+  the bars go and the counts stay.
 - **Order** (`inSet` in `filters.ts`): the one place the order of a set is worked out, used by the
   table and by a problem's arrows. It is the set's own order (the pack's order for All problems); a
   problem no pack has now is skipped and not counted; the other filters and the status never change
   it.
-- **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set.
-  One of your sets also has Rename and Delete (which asks first), and lists the problems no pack has
-  now, to take out. A built-in set offers no edit controls.
-- **Save to a problem set** (`ListsPopover.tsx`), from a problem's row and from the problem page's
-  header: headed "Save to a problem set", a checkbox for each of your sets (never a built-in one)
-  and **New problem set**. `GET /api/sets` does not say what each holds, so it reads each of yours.
-  It is drawn on `<body>`, as a table cell would clip it; Escape, Tab past either end and a click or
-  scroll elsewhere close it. The row's button is an icon alone, with the tooltip "Save to a problem
-  set"; the header's has the word Save as well.
-- **Reorder** (your sets only): drag a row, use its up and down buttons, or press Alt+Up and Alt+Down
-  anywhere on it. With other filters on, a move goes past the next problem shown. The move shows at
-  once (`moved` repeats the server's rule), then the set is read again, so a refused one goes back.
+- **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set,
+  and its description. A set offers no edit controls.
 
 ## Removed screens
 
@@ -623,13 +609,13 @@ MCP's `stats`.
   [`wiki:` link](#wiki) opens that page in [the panel](#a-problem), and web links open outside it;
   any other link does nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
-- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`),
-  [Save to a problem set](#problem-sets), the save state, [the timer](#the-timer), Reset (asks
-  first), Format, [Run and Submit](#run-and-submit). The [console](#the-console) is under the editor.
-  While the draft is saved its state is a check mark alone, named "Code saved" for a screen reader
-  and in its tooltip; "Saving…" and "Not saved: …" keep their words. The bar stays on one row at
-  1280 px with the timer running and within two rows at its smallest width: in a narrow code pane
-  (a container query at 740 px) the star loses its word before Save does.
+- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state,
+  [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
+  [console](#the-console) is under the editor. While the draft is saved its state is a check mark
+  alone, named "Code saved" for a screen reader and in its tooltip; "Saving…" and "Not saved: …"
+  keep their words. The bar stays on one row at 1280 px with the timer running and within two rows
+  at its smallest width: in a narrow code pane (a container query at 740 px) the star loses its
+  word.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Its [keys](#editor-keys) are VS Code's, and its [completion list](#completion) offers names
   offline, with no type inference. No label names the language. A test holds a keystroke in
@@ -1182,9 +1168,8 @@ TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile
 (`src/api/mockReviews.ts` has the review queue and the code that was never run, with its days
 counted from a fixed `TODAY` in tests and from today in the dev server, where the first problem
 to review has a draft left half done, which starting it keeps under Not run; `sandbox(level)` builds the machine's sandbox for a test, or for
-`?sandbox=` in the URL). It has one bundled set, a Blind 75 of its three problems, and keeps your
-sets until the page is reloaded. It hides topics by the server's rule, and an accepted Submit solves
-its problem. A build leaves it out.
+`?sandbox=` in the URL). It has one bundled set, a Blind 75 of its three problems. It hides topics
+by the server's rule, and an accepted Submit solves its problem. A build leaves it out.
 
 ## Tests
 

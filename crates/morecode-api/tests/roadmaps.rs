@@ -5,7 +5,7 @@ mod common;
 use std::fs;
 use std::path::Path;
 
-use axum::http::{Method, StatusCode};
+use axum::http::StatusCode;
 use common::{Server, TWO_SUM, server};
 use serde_json::{Value, json};
 
@@ -132,15 +132,19 @@ async fn an_accepted_submission_counts_for_its_topic() {
     );
 }
 
-/// Your list `my-1` with `slugs`, in that order.
-async fn a_list_of(server: &Server, slugs: &[&str]) {
-    let made = server.post("/api/sets", json!({"title": "Six"})).await;
-    assert_eq!(made.status, StatusCode::CREATED, "{}", made.text);
-    for slug in slugs {
-        let path = format!("/api/sets/my-1/problems/{slug}");
-        let added = server.request(Method::PUT, &path, None).await;
-        assert_eq!(added.status, StatusCode::OK, "{}", added.text);
-    }
+/// Adds the pack set `six` to `learn` and restarts the server so it loads it.
+fn a_pack_set_of(server: Server, slugs: &[&str]) -> Server {
+    let sets = server.data.path().join("packs/learn/sets");
+    fs::create_dir_all(&sets).unwrap();
+    fs::write(
+        sets.join("six.toml"),
+        format!(
+            "title = \"Six\"\ndescription = \"\"\nproblems = {}\n",
+            serde_json::to_string(slugs).unwrap()
+        ),
+    )
+    .unwrap();
+    server.restart()
 }
 
 fn slugs_of(topic: &Value) -> Vec<&str> {
@@ -163,8 +167,8 @@ async fn a_set_counts_the_roadmap_within_it_in_the_topics_own_order() {
         StatusCode::CREATED
     );
     // Not in the pack's order, and one problem that no topic of the roadmap has.
-    a_list_of(
-        &server,
+    let server = a_pack_set_of(
+        server,
         &[
             "group-anagrams",
             "two-sum",
@@ -172,8 +176,7 @@ async fn a_set_counts_the_roadmap_within_it_in_the_topics_own_order() {
             "stray",
             "climbing-stairs",
         ],
-    )
-    .await;
+    );
     assert_eq!(
         server.finish("/api/submissions", "two-sum", TWO_SUM).await["verdict"],
         "accepted"
@@ -181,10 +184,10 @@ async fn a_set_counts_the_roadmap_within_it_in_the_topics_own_order() {
 
     let all = server.read("/api/roadmaps/neetcode").await;
     assert_eq!(all["set"], Value::Null);
-    let within = server.read("/api/roadmaps/neetcode?set=my-1").await;
+    let within = server.read("/api/roadmaps/neetcode?set=six").await;
     assert_eq!(
         within["set"],
-        json!({"id": "my-1", "title": "Six", "unplaced": 1})
+        json!({"id": "six", "title": "Six", "unplaced": 1})
     );
     // The same topics in the same places, with the set's counts.
     let names = |roadmap: &Value| -> Vec<Value> {
@@ -247,7 +250,7 @@ async fn an_unknown_set_is_404_and_a_pack_set_works() {
     let answer = server.get("/api/roadmaps/neetcode?set=nope").await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND);
     assert_eq!(answer.code(), "unknown_set");
-    let answer = server.get("/api/roadmaps/nowhere?set=my-1").await;
+    let answer = server.get("/api/roadmaps/nowhere?set=nope").await;
     assert_eq!(answer.status, StatusCode::NOT_FOUND);
 
     let sets = server.data.path().join("packs/learn/sets");
@@ -263,19 +266,4 @@ async fn an_unknown_set_is_404_and_a_pack_set_works() {
     assert_eq!(within["set"]["title"], "Fixture");
     assert_eq!(within["set"]["unplaced"], 0);
     assert_eq!(topic(&within, "Arrays & Hashing")["total"], 2);
-    // Every problem of an empty list is on no topic, and a list with none leaves every topic at 0.
-    let made = server.post("/api/sets", json!({"title": "Empty"})).await;
-    assert_eq!(made.status, StatusCode::CREATED);
-    let empty = server.read("/api/roadmaps/neetcode?set=my-1").await;
-    assert_eq!(
-        empty["set"],
-        json!({"id": "my-1", "title": "Empty", "unplaced": 0})
-    );
-    assert!(
-        empty["topics"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|t| t["total"] == 0)
-    );
 }

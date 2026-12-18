@@ -59,11 +59,11 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 400 | `invalid_body` (not JSON), `invalid_query` |
 | 401 | `unauthorized` |
 | 403 | `cross_origin` |
-| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `not_in_set`, `nothing_to_pick`, `unknown_route`, `not_found` |
+| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `nothing_to_pick`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
 | 409 | `slug_taken`, `run_finished`, `runs_active` (a restore or a reset while a run is queued or running) |
 | 413, 415 | `too_large` (bodies over 2 MiB; a backup over 512 MiB), `not_json` |
-| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse), `not_a_backup`, `backup_too_new`, `confirmation_required` (a reset without `{"confirm": "RESET"}`) |
+| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse), `not_a_backup`, `backup_too_new`, `confirmation_required` (a reset without `{"confirm": "RESET"}`) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -89,11 +89,10 @@ at `/api/openapi.json`. What is worth saying beyond it:
   says otherwise (`sort=difficulty` then breaks its ties by title too, not by the pack's order).
 - `GET /api/pick`: one problem that is not solved, at random, as the list gives it. It takes the
   filters of `GET /api/problems`, without `sort`; 404 `nothing_to_pick` when none passes.
-- `/api/sets`: `GET` lists the sets with their counts, `POST` `{title, description?}` makes one of
-  your own (201). `GET`, `PATCH` `{title?, description?}` and `DELETE` (204) on `/api/sets/{id}`;
-  `PUT`, `PATCH` `{position}` (from 0) and `DELETE` on `/api/sets/{id}/problems/{slug}` add, move
-  and remove. Every write but delete answers the whole set. `pack` is `null` on your own sets; on a
-  set with a pack, every write is 422 `set_read_only`.
+- `/api/sets`: `GET` lists the packs' sets with their counts, each read-only with the `pack` it
+  comes from; `GET /api/sets/{id}` reads one, its sections in order, each problem with its
+  `position` (from 0), title, difficulty, status and star, and the counts. There is no route that
+  makes, changes or deletes a set.
 - `GET /api/problems/{slug}`: `statement`, `hints` and `solution` are the pack's Markdown unchanged,
   and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
@@ -101,8 +100,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
   roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and `problems`
   (those whose main topic it is), and `edges` as `{from, to}` topic names, `from` the prerequisite.
-  An id no pack has is 404 `unknown_roadmap`. `?set=<set id>` (any id `GET /api/sets` lists, so a
-  pack's set or one of yours; left out or empty is every problem) counts the roadmap within that set:
+  An id no pack has is 404 `unknown_roadmap`. `?set=<set id>` (any id `GET /api/sets` lists; left
+  out or empty is every problem) counts the roadmap within that set:
   each topic's `problems`, `total`, `solved`, `attempted` and `by_difficulty` are of the set's
   problems only, in the topic's own order and not the set's. A topic the set has none of stays, with
   `total: 0`, and the layers, positions and `edges` are the roadmap's. The answer then has

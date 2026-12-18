@@ -113,9 +113,9 @@ const accepted: Schemas["RunEvent"] = {
   record_error: null,
 };
 
-const mine = (problems: string[], id = "my-9", title = "Friday"): MockSet => ({
+const packSet = (problems: string[], id = "extra", title = "Friday"): MockSet => ({
   id,
-  pack: null,
+  pack: "starter",
   title,
   description: "",
   sections: [{ title: null, problems }],
@@ -220,8 +220,8 @@ test("the arrows keep the set's order whatever the filters say, and All problems
 
 test("a problem no pack has now is skipped and not counted", async () => {
   const mock = createMockApi();
-  mock.data.sets.push(mine(["two-sum", "gone-problem", "longest-substring"]));
-  await openProblem("/problems/two-sum?set=my-9", mock);
+  mock.data.sets.push(packSet(["two-sum", "gone-problem", "longest-substring"]));
+  await openProblem("/problems/two-sum?set=extra", mock);
   expect(count()).toBe("1 of 2");
   expect(arrow("Next").getAttribute("aria-label")).toBe(`Next: ${LONGEST} (Alt+N)`);
   await click(arrow("Next"));
@@ -284,13 +284,13 @@ test("the set's link returns to its list as it was left, filters and scroll incl
   const mock = createMockApi();
   mock.data.problems = thousand().slice(0, 100);
   mock.data.sets.push(
-    mine(
+    packSet(
       mock.data.problems.map((problem) => problem.slug),
-      "my-9",
+      "big",
       "Big set",
     ),
   );
-  const { at: atBig } = start("/problems?set=my-9", mock);
+  const { at: atBig } = start("/problems?set=big", mock);
   await screen.findByRole("table");
   await waitFor(() => expect(document.querySelectorAll(".mc-row").length).toBeGreaterThan(5));
   const box = document.querySelector<HTMLDivElement>(".mc-table-view") as HTMLDivElement;
@@ -302,7 +302,7 @@ test("the set's link returns to its list as it was left, filters and scroll incl
   const link = document.querySelector<HTMLAnchorElement>(".mc-row .mc-title") as HTMLAnchorElement;
   await click(link);
   await arrived(link.textContent ?? "", true);
-  expect(atBig()).toMatch(/^\/problems\/problem-\d+\?set=my-9$/);
+  expect(atBig()).toMatch(/^\/problems\/problem-\d+\?set=big$/);
   await click(within(row()).getByRole("link", { name: "Big set" }));
   await screen.findByRole("table");
   await waitFor(() =>
@@ -412,23 +412,23 @@ test("All problems is worked through like a set: Accepted counts it and offers t
 }, 30_000);
 
 test("a set that does not exist or does not hold this problem shows no row and no error", async () => {
-  const unknown = await openProblem("/problems/two-sum?set=my-404", createMockApi(), false);
+  const unknown = await openProblem("/problems/two-sum?set=ghost-404", createMockApi(), false);
   await act(async () => {
     await new Promise((done) => setTimeout(done, 20));
   });
   expect(document.querySelector(".mc-ws-set")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   await altKey("n");
-  expect(unknown.at()).toBe("/problems/two-sum?set=my-404");
+  expect(unknown.at()).toBe("/problems/two-sum?set=ghost-404");
 
   cleanup();
   const other = createMockApi();
-  other.data.sets.push(mine(["longest-substring"]));
-  await openProblem("/problems/two-sum?set=my-9", other, false);
+  other.data.sets.push(packSet(["longest-substring"], "small", "Small"));
+  await openProblem("/problems/two-sum?set=small", other, false);
   await act(async () => {
     await new Promise((done) => setTimeout(done, 20));
   });
-  expect(other.requests).toContain("GET /api/sets/my-9");
+  expect(other.requests).toContain("GET /api/sets/small");
   expect(document.querySelector(".mc-ws-set")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
 });

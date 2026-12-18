@@ -1,10 +1,9 @@
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from "react";
-import { ListNameForm } from "./ListNameForm";
 import type { SetSummary } from "./sets";
 import "./lists.css";
 
-const ITEMS = '[role="menuitemradio"], [role="menuitem"]';
+const ITEMS = '[role="menuitemradio"]';
 
 /** One choice of the menu: All problems or a set. */
 interface Choice {
@@ -15,34 +14,27 @@ interface Choice {
 
 /**
  * The problem set picker: a button that shows the picked set's name, opening a menu of All
- * problems, the built-in sets and yours with their progress, and New problem set. Its keys are
- * the ARIA menu's, and while it is open the table's own keys are off.
+ * problems and the packs' sets with their progress. Its keys are the ARIA menu's, and while it is
+ * open the table's own keys are off.
  */
 export function SetMenu({
   sets,
   value,
   onChange,
-  onCreate,
   onOpenChange,
 }: {
   sets: readonly SetSummary[];
   /** The picked set's id; empty is All problems. */
   value: string;
   onChange: (id: string) => void;
-  onCreate: (title: string) => Promise<void>;
   onOpenChange?: (open: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
-  const [naming, setNaming] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const newItem = useRef<HTMLButtonElement>(null);
-  const focusNew = useRef(false);
   const selected = sets.find((set) => set.id === value);
   const label = value === "" ? "All problems" : (selected?.title ?? value);
-  const builtIn = sets.filter((set) => set.pack !== null);
-  const own = sets.filter((set) => set.pack === null);
 
   useEffect(() => {
     onOpenChange?.(open);
@@ -50,27 +42,16 @@ export function SetMenu({
 
   const close = useCallback((restore: boolean) => {
     setOpen(false);
-    setNaming(false);
     if (restore && trigger.current?.isConnected) trigger.current.focus();
   }, []);
 
-  const openMenu = useCallback(() => {
-    setNaming(false);
-    setOpen(true);
-  }, []);
-
-  // Opening puts the focus on the picked choice; leaving the name form puts it back on New.
+  // Opening puts the focus on the picked choice.
   useEffect(() => {
-    if (!open || naming) return;
-    if (focusNew.current) {
-      focusNew.current = false;
-      newItem.current?.focus();
-      return;
-    }
+    if (!open) return;
     const items = Array.from(menu.current?.querySelectorAll<HTMLElement>(ITEMS) ?? []);
     const picked = items.find((item) => item.dataset.set === value) ?? items[0];
     picked?.focus({ preventScroll: true });
-  }, [open, naming, value]);
+  }, [open, value]);
 
   useEffect(() => {
     if (!open) return;
@@ -86,36 +67,28 @@ export function SetMenu({
     close(true);
   };
 
-  const create = async (title: string) => {
-    await onCreate(title);
-    close(true);
-  };
-
   const onTriggerKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "Enter" || event.key === " " || event.key === "ArrowDown") {
       event.preventDefault();
       event.stopPropagation();
-      if (!open) openMenu();
+      if (!open) setOpen(true);
       return;
     }
     if (event.key === "ArrowUp") {
       event.preventDefault();
       event.stopPropagation();
-      if (!open) openMenu();
+      if (!open) setOpen(true);
     }
   };
 
   const onMenuKey = (event: KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented) return;
     const target = event.target as HTMLElement;
-    if (target.closest("input, textarea, select, [contenteditable]")) return;
     if (event.key === "Escape") {
       event.preventDefault();
       close(true);
       return;
     }
-    // The name form's own buttons: Tab goes through them, and Enter and Space press them.
-    if (target.closest("form")) return;
     if (event.key === "Tab") {
       event.preventDefault();
       close(true);
@@ -205,7 +178,7 @@ export function SetMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         title={label}
-        onClick={() => (open ? close(false) : openMenu())}
+        onClick={() => (open ? close(false) : setOpen(true))}
         onKeyDown={onTriggerKey}
       >
         <span className="mc-set-trigger-label">{label}</span>
@@ -220,40 +193,11 @@ export function SetMenu({
           onKeyDown={onMenuKey}
         >
           {option({ id: "", title: "All problems" })}
-          {builtIn.length > 0 && (
+          {sets.length > 0 && (
             <fieldset className="mc-set-menu-group">
               <legend className="mc-set-menu-heading">Built in</legend>
-              {builtIn.map((set) => option({ id: set.id, title: set.title, counts: set.counts }))}
+              {sets.map((set) => option({ id: set.id, title: set.title, counts: set.counts }))}
             </fieldset>
-          )}
-          {own.length > 0 && (
-            <fieldset className="mc-set-menu-group">
-              <legend className="mc-set-menu-heading">Yours</legend>
-              {own.map((set) => option({ id: set.id, title: set.title, counts: set.counts }))}
-            </fieldset>
-          )}
-          {naming ? (
-            <ListNameForm
-              action="Create"
-              onSubmit={create}
-              onCancel={() => {
-                focusNew.current = true;
-                setNaming(false);
-              }}
-            />
-          ) : (
-            <button
-              ref={newItem}
-              type="button"
-              role="menuitem"
-              data-title="New problem set"
-              tabIndex={-1}
-              className="mc-set-option mc-set-new"
-              onClick={() => setNaming(true)}
-            >
-              <Plus aria-hidden="true" />
-              New problem set
-            </button>
           )}
         </div>
       )}

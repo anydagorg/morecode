@@ -14,14 +14,13 @@ import { createMockApi } from "./api/mock";
 import { routes } from "./routes";
 import { forgetPractice, practicePlace, rememberPractice } from "./screens/practice/place";
 import { forgetOpened, lastOpened, rememberOpened } from "./screens/problems/lastOpened";
-import { createList } from "./screens/problems/sets";
 
-function start(path: string) {
+function start(path: string, mock = createMockApi()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
+  const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
   const at = () => router.state.location.pathname + router.state.location.search;
-  return { api, router, at };
+  return { api, router, at, mock };
 }
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
@@ -115,7 +114,15 @@ test("the list marks the open problem on its row, and opening another moves the 
 });
 
 test("a problem opened from a wiki page goes up to the list's place at its topic, marked Open", async () => {
-  const { at, router, api } = start("/problems?set=blind-75");
+  const mock = createMockApi();
+  mock.data.sets.push({
+    id: "other",
+    pack: "starter",
+    title: "Other",
+    description: "",
+    sections: [{ title: null, problems: ["two-sum", "longest-substring"] }],
+  });
+  const { at, router } = start("/problems?set=blind-75", mock);
   await onList();
   await act(() => router.navigate("/problems/longest-substring?from=wiki&page=sliding-window"));
   await onProblem();
@@ -127,9 +134,8 @@ test("a problem opened from a wiki page goes up to the list's place at its topic
   expect(openRows()).toHaveLength(1);
 
   // A set that does not hold it: its topic among all problems.
-  const mine = await createList(api, "Mine");
-  await act(() => router.navigate(`/problems?set=${mine.id}`));
-  await screen.findByText(/This set is empty/);
+  await act(() => router.navigate("/problems?set=other"));
+  await onList();
   await act(() => router.navigate("/problems/merge-k-sorted-lists?from=wiki&page=sliding-window"));
   await onProblem();
   await waitFor(() => expect(tooltip()).toBe("Up to Linked List"));

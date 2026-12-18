@@ -19,7 +19,7 @@ const SECRETS = ["Sliding Window", "Linked List", "sliding-window", "two-pointer
 
 /**
  * A mock whose topics are hidden. Two Sum alone is solved. The packs' order is neither by
- * difficulty nor by title, and a list of the user's holds every problem.
+ * difficulty nor by title, and a pack's set without sections holds every problem.
  */
 function hidden() {
   const mock = createMockApi();
@@ -27,8 +27,8 @@ function hidden() {
   mock.data.problems.reverse();
   const slugs = mock.data.problems.map((problem) => problem.slug);
   mock.data.sets.push({
-    id: "my-9",
-    pack: null,
+    id: "every",
+    pack: "starter",
     title: "Friday",
     description: "",
     sections: [{ title: null, problems: slugs }],
@@ -94,7 +94,7 @@ function expectNoSecret(element: Element) {
 test.each([
   ["all problems", "/problems"],
   ["a pack's set with sections", "/problems?set=blind-75"],
-  ["a list of the user's", "/problems?set=my-9"],
+  ["a pack's set without sections", "/problems?set=every"],
   ["an address with a topic", "/problems?topic=Linked+List"],
 ])("%s: no row gives a topic away, and the easiest is first", async (_, path) => {
   await openList(path);
@@ -121,11 +121,11 @@ test.each([
 test("with the setting off, a list says nothing of it and keeps its own order", async () => {
   const mock = hidden();
   mock.data.settings.blind = false;
-  await openList("/problems?set=my-9", mock);
+  await openList("/problems?set=every", mock);
   expect(titles()).toEqual([MERGE, LONGEST, TWO]);
   expect(topicsOf(MERGE)?.textContent).toBe("Linked List");
   expect(screen.getByRole("combobox", { name: "Topic" })).toBeTruthy();
-  expect(screen.getByRole("button", { name: `Move ${LONGEST} up` })).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /^Move/ })).toBeNull();
   expect(screen.queryByText("Topics are hidden.")).toBeNull();
   expect(screen.queryByText("Easiest first")).toBeNull();
 });
@@ -215,7 +215,7 @@ test("an accepted Submit shows the topics at once, on the page and in the list",
 
 test.each([
   ["a pack's set with sections", "blind-75", "Blind 75"],
-  ["a set of the user's", "my-9", "Friday"],
+  ["a pack's set without sections", "every", "Friday"],
   ["all problems", "", "All problems"],
 ])(
   "%s: the arrows, the count and Next go easiest first, and solving moves none",
@@ -274,6 +274,7 @@ test.each([
 test("the menu of problem sets names no topic", async () => {
   await openList("/problems?set=blind-75");
   await click(screen.getByRole("button", { name: "Problem set: Blind 75" }));
+  expect(screen.getByRole("menuitemradio", { name: /^Blind 75/ })).toBeTruthy();
   expect(screen.getByRole("menuitemradio", { name: /^Friday/ })).toBeTruthy();
   expectNoSecret(main());
 });
