@@ -1,0 +1,108 @@
+/*
+ * What the workspace puts in its bar (docs/design/mvp.md, "Solve"): the name, the pills and the
+ * star after "‹ Problems", and the timer, Reset, Run and Submit at the right. The bar itself is the
+ * shell's (`Sidebar.css`). Colours come from the theme.
+ */
+
+.mc-bar-slash {
+  color: var(--mc-color-externalBorder);
+}
+
+/*
+ * The name gives way first, down to a few words, so that the pills stay on one row beside it; the
+ * pills wrap only when they are wider than what the name, the slash and the star leave.
+ */
+.mc-bar-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--mc-color-ink);
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-bar-pills {
+  display: inline-flex;
+  flex: none;
+  /* Never narrower than its widest pill: below that the name gives way again. */
+  min-width: min-content;
+  max-width: calc(100% - 8em - var(--mc-ui-control-md) - 4 * var(--mc-ui-space-2));
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-1);
+}
+
+.mc-bar-pill {
+  font-weight: 500;
+}
+
+.mc-bar-easy {
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+.mc-bar-medium {
+  background: var(--mc-color-warningSoft);
+  color: var(--mc-color-warningText);
+}
+
+.mc-bar-hard {
+  background: var(--mc-color-dangerSoft);
+  color: var(--mc-color-dangerText);
+}
+
+.mc-bar-star {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--mc-ui-control-md);
+  height: var(--mc-ui-control-md);
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--mc-color-externalBorder);
+  cursor: pointer;
+}
+
+.mc-bar-star:hover {
+  background: var(--mc-color-paper200);
+}
+
+.mc-bar-star .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+}
+
+.mc-bar-star[aria-pressed="true"] {
+  color: var(--mc-color-warning);
+}
+
+.mc-bar-star[aria-pressed="true"] .lucide {
+  fill: currentColor;
+}
+
+.mc-app-bar-actions .mc-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: calc(30px * var(--mc-text-scale));
+  padding-top: 0;
+  padding-bottom: 0;
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-app-bar-actions .mc-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mc-app-bar-actions .lucide {
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
+}
+
+.mc-bar-confirm {
+  font-size: calc(13px * var(--mc-text-scale));
+}

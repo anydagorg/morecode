@@ -106,6 +106,8 @@ pub struct ProblemDetail {
     pub starter: String,
     /// The cases `meta.toml` names as examples, or the first three.
     pub examples: Vec<Example>,
+    /// How many cases a Submit checks: every case of the pack.
+    pub case_count: u32,
     /// The pack images the statement, hints and article show, by the path as written there.
     pub images: BTreeMap<String, pack::Image>,
     /// The wiki pages that explain one of its topics or name it, those of its main topic first.
@@ -635,6 +637,7 @@ impl Catalog {
             solution: problem.solution,
             starter: problem.starter,
             examples,
+            case_count: u32::try_from(problem.cases.len()).unwrap_or(u32::MAX),
             images,
             wiki,
         }))

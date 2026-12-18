@@ -402,6 +402,8 @@ fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
     assert_eq!(problem.get("hints"), None);
     assert_eq!(problem.get("solution"), None);
     assert_eq!(problem.get("images"), None);
+    // How many cases a Submit checks, as the route says it.
+    assert!(problem["case_count"].as_u64().unwrap() >= 3, "{problem}");
 
     let judged = mcp.ok(
         "submit_solution",

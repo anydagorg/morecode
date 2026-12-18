@@ -98,7 +98,7 @@ const SCREENS = [
       await page.locator(".mc-ws-title").waitFor();
       await page.keyboard.press("Alt+w");
       await page.locator(".mc-ws-wiki-body h1").waitFor();
-      await page.getByRole("button", { name: "Test cases" }).click();
+      await page.getByRole("tab", { name: "Test cases", exact: true }).click();
     },
   ],
   ["the settings over the problems", "/problems", settingsAt("Appearance", "Theme")],
@@ -420,7 +420,7 @@ const place = (page) =>
   page.evaluate(() => ({
     address: location.hash,
     code: Math.round(document.querySelector(".cm-scroller").scrollTop),
-    cursor: document.querySelector(".mc-ws-status span").textContent,
+    cursor: document.querySelector(".mc-ws-status span:nth-child(2)").textContent,
     tab: document.querySelector('.mc-ws-tabs [aria-selected="true"]').textContent,
     panel: Math.round(document.querySelector(".mc-ws-panel:not([hidden])").scrollTop),
   }));

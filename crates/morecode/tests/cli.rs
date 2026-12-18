@@ -287,7 +287,15 @@ fn problems_are_filtered_listed_and_shown() {
         &home.ok(&["show", "two-sum", "--hints", "--solution"]),
         &["Hint 1"],
     );
-    assert!(home.json(&["show", "two-sum"])["statement"].is_string());
+    let json = home.json(&["show", "two-sum"]);
+    assert!(json["statement"].is_string());
+    // How many cases a Submit checks, in the JSON and in the line of facts.
+    let cases = json["case_count"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("{json}"));
+    assert!(cases > 3, "{json}");
+    let counted = format!(" · {cases} cases");
+    contains(&shown, &[counted.as_str()]);
 
     contains(
         &home.refused(&["show", "nope"]),

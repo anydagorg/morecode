@@ -42,6 +42,13 @@ const DAY_WITH_YEAR = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
+const WEEKDAY_DAY_YEAR = new Intl.DateTimeFormat("en-GB", {
+  weekday: "long",
+  day: "numeric",
+  month: "long",
+  year: "numeric",
+});
+
 /** A `YYYY-MM-DD` day of the user's, at its local midnight. */
 export function localDay(day: string): Date {
   const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
@@ -52,6 +59,35 @@ export function localDay(day: string): Date {
 export function formatDay(day: string, now = new Date()): string {
   const date = localDay(day);
   return (date.getFullYear() === now.getFullYear() ? DAY : DAY_WITH_YEAR).format(date);
+}
+
+/**
+ * "Friday 18 December", with the year when it is not this one: "Sunday 17 January 2027". Put
+ * together from its parts, because ICU writes a comma after the weekday when the year is there.
+ */
+export function formatWeekdayDay(day: string, now = new Date()): string {
+  const date = localDay(day);
+  const part = Object.fromEntries(
+    WEEKDAY_DAY_YEAR.formatToParts(date).map(({ type, value }) => [type, value]),
+  );
+  const words = [part.weekday, part.day, part.month];
+  if (date.getFullYear() !== now.getFullYear()) words.push(part.year);
+  return words.join(" ");
+}
+
+/** The days each step waits, in the order of the API's `step` (0 to 3). */
+export const STEP_DAYS = [1, 3, 7, 30] as const;
+
+/**
+ * What follows the day a problem comes back on, as the result panel says it: "Then on day 3, 7 and
+ * 30." or "Pass it and it is mastered." `null` when the steps are not known: a date set by hand does
+ * not say what comes after it.
+ */
+export function thenLine(review: Pick<Review, "by_hand" | "step">): string | null {
+  if (review.by_hand || review.step === null) return null;
+  const later = STEP_DAYS.slice(review.step + 1);
+  if (later.length === 0) return "Pass it and it is mastered.";
+  return `Then on day ${joined(later.map(String))}.`;
 }
 
 /** How soon a day is, as a list says it: "2 days late", "Today", "Tomorrow", "Thursday", "4 January". */

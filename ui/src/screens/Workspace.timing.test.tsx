@@ -20,7 +20,7 @@ test("typing in a 300-line file takes under 16 ms a keystroke", async () => {
   const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   // The tabs are drawn before the effect that makes the editor has run.
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   const view = await waitFor(() => {
     const editor = document.querySelector<HTMLElement>(".cm-editor");
     const found = editor && EditorView.findFromDOM(editor);

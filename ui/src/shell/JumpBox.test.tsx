@@ -143,7 +143,7 @@ test("Enter opens the first match when nothing was moved", async () => {
 
 test("Ctrl K opens it from anywhere, in the editor too, and the editor is left as it was", async () => {
   const { router } = open("/problems/longest-substring");
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => editor());
   const view = editor();
   view.focus();

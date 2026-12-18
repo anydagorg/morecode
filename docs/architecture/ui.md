@@ -68,10 +68,14 @@ An unknown address shows "No such screen" in the shell. `App.test.tsx` holds eac
 `shell/Shell.tsx` draws the [sidebar](#the-sidebar) beside the screen on every address but a problem,
 and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the brand, a **‹ Problems**
 link that is the sidebar's Problems item (the same `usePracticeTab`, so it goes [one level
-up](#problems)), and at the right end Settings and the [update button](#the-update-button). The
-redesign's bar for a problem is [#400](https://github.com/anydagorg/morecode/issues/400); until then a
-problem keeps its 13 px text (`.mc-app-problem`), where the other screens have the design's 14 px, so
-that its code header stays on two rows when the panes are dragged (`desktop/e2e/resize.mjs`). Settings is not a
+up](#problems)), then the problem's own part (`/`, its name, the difficulty and the topics, the star)
+and its actions (the timer, Reset, Run, Submit), and at the right end Settings and the [update
+button](#the-update-button). The problem's two parts are not drawn by the shell: `WorkspaceBar` has
+a slot for each, and the workspace fills them with `BarPortal` (`createPortal`, through a
+`BarSlotsProvider` that wraps the app in `Shell.tsx`), so `Workspace.tsx` and `CodePane.tsx` keep
+the state they draw from. The bar wraps rather than clipping, and is one row at 1280 px with the
+timer running (`desktop/e2e/resize.mjs`). A problem has the design's 14 px text like every other
+screen. Settings is not a
 screen: its button opens the [quick panel](#the-quick-panel), whose **All settings** opens a
 [dialog](#settings) over the screen you are on.
 
@@ -286,7 +290,7 @@ programs' environments, local sockets) and links to Settings, whose "Full report
 appears in two places:
 
 - on the [Problems](#problems) screen, above the filters;
-- on [a problem](#a-problem), under the header with Run and Submit, above the editor.
+- on [a problem](#a-problem), under the workspace bar with Run and Submit, above the editor.
 
 `Shell` wraps the screens in `SandboxNoticeProvider`, which asks `GET /api/machine` once and keeps
 the level, so a screen does not ask again. The notice is a named region (`Sandbox warning`) with its
@@ -654,21 +658,29 @@ MCP's `stats`.
   [lesson](#a-lesson), and a modified click on such a
   link is the browser's, so the full page opens as it does anywhere. Below 760 px it stays under the
   problem and above the code, capped at 420 px, and scrolls rather than pushing the code away.
-- **Left** (`LeftPane.tsx`): the **set row** above the tabs, then Question, Hints (one fold each),
-  Lesson, Solution and [Submissions](#the-submissions-tab). **Lesson** (`LessonTab.tsx`) is the
-  [lesson](#a-lesson) of the problem's main topic (`topics[0]`), read from `GET /api/path` the first
-  time the tab is shown: its name, **Open the lesson** (to the part shown, on its own screen), its
-  parts as buttons (`aria-pressed`; a part has no address here), the part's page (`LessonPart`) and
-  **Read**. A `wiki:` link in it opens the panel, as on the rest of this side. A topic that is not on
-  the path, or has no page, says so; with [topics hidden](#hidden-topics) it says "The lesson would
-  say what this problem is about." with **Show**. When the tabs' row is under 24em (a container
-  query), the tabs lose their icons, so that the five still fit on two rows. The tabs' names and the
-  bar are [#400](https://github.com/anydagorg/morecode/issues/400)'s. A hidden panel stays mounted, so its folds are
-  kept. The Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing:
-  the main one (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's
-  soft background with the accent's text; the others keep the pill's quiet look. `topics` may be
-  empty. Under the statement, **Related reading** links the problem's [wiki](#wiki-pages) pages (its
-  `wiki`), where there are any, and each opens in [the panel](#a-problem).
+- **Left** (`LeftPane.tsx`): the **set row** above the tabs, then **Question**, **Hints**, **Lesson**
+  and [Submissions](#the-submissions-tab), in a tab list named "Problem" (no icons). A hidden panel
+  stays mounted, so its folds are kept. The Question has the title, the statement and the video link,
+  then the **Stuck? Reread <topic>** callout (`.mc-ws-stuck`, the `--mc-color-callout-*` keys), a
+  link to the topic's lesson, left out while the topics are hidden. Under it, **Related reading**
+  links the problem's [wiki](#wiki-pages) pages (its `wiki`), where there are any, and each opens in
+  [the panel](#a-problem). **Hints** are one fold each and end with **Solution**, a fold of its own
+  (the spec has four tabs): opening it is noted as the Solution tab was. **Lesson**
+  (`LessonTab.tsx`) is the [lesson](#a-lesson) of the problem's main topic (`topics[0]`), read from
+  `GET /api/path` the first time the tab is shown: its name, **Open the lesson** (to the part shown,
+  on its own screen), its parts as buttons (`aria-pressed`; a part has no address here), the part's
+  page (`LessonPart`) and **Read**. A `wiki:` link in it opens the panel, as on the rest of this
+  side. A topic that is not on the path, or has no page, says so; with [topics
+  hidden](#hidden-topics) it says "The lesson would say what this problem is about." with **Show**.
+- **The bar's problem part** (`BarProblem.tsx`): the name, the difficulty (`mc-bar-easy`,
+  `mc-bar-medium` on the warning's soft colours, `mc-bar-hard`), [each topic](#topic-icons) with its
+  drawing, the main one (`topics[0]`, the one the roadmap counts the problem under) first, on the
+  accent's soft background with the accent's text, and the star (the Problems screen's `useStars`,
+  "Star <title>", `aria-pressed`, "Could not star …" as an alert). `topics` may be empty. With
+  [the topics hidden](#hidden-topics) the pills are one "Topic hidden" with a **Show** button. The
+  name gives way first, with an ellipsis and the whole name in its tooltip, so that the pills stay
+  on one row; they wrap only when what the name (8em), the slash and the star leave is too narrow,
+  and never below their widest pill.
 - **Set row** (`LeftPane.tsx`, `workspace/setNavigation.ts`): shown when the address has `set`: the
   set's name as a link back to its list (to where that list was last left, filters and scroll
   included, when it was this set; `listView.ts`) on the left, and previous, "n of m" and next on the
@@ -721,19 +733,17 @@ MCP's `stats`.
   [`wiki:` link](#wiki-pages) opens that page in [the panel](#a-problem), and web links open outside it;
   any other link does nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
-- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state,
-  [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
-  [console](#the-console) is under the editor. While the draft is saved its state is a check mark
-  alone, named "Code saved" for a screen reader and in its tooltip; "Saving…" and "Not saved: …"
-  keep their words. The bar stays on one row at 1280 px with the timer running and within two rows
-  at its smallest width: in a narrow code pane (a container query at 740 px) the star loses its
-  word.
+- **Actions** (`CodePane.tsx`, in the bar's second slot): [the timer](#the-timer), Reset (asks
+  first, in line: "Replace your code with the starter code?" with **Reset code** and **Cancel**), Run
+  and Submit, the primary button, with no icon. The [console](#the-console) is under the editor. The
+  save state ("Saved", "Saving…", "Not saved: …" with **Retry now**, a status region) and **Format**
+  (Ctrl/Cmd+S) are in the editor's status line, after the gap.
 - **Editor** (`CodeEditor.tsx`): CodeMirror 6, its looks in `editorTheme.ts` from `--mc-*` variables.
   Its [keys](#editor-keys) are VS Code's, and its [completion list](#completion) offers names
   offline, with no type inference. No label names the language. A test holds a keystroke in
-  300 lines under 16 ms. The **status line** under it has the cursor's line and column, the
-  indentation, and the [code's size](#text-sizes) between − and +; a press on the size goes back to
-  the default. A change of size keeps the line at the top of the view where it is.
+  300 lines under 16 ms. The **status line** under it says "Python 3", the cursor's line and column
+  and the indentation, then the save state and Format, and the [code's size](#text-sizes) between −
+  and +; a press on the size goes back to the default. A change of size keeps the line at the top of the view where it is.
 - **Lint** is `POST /api/lint` 400 ms after the typing stops; only a `safe` fix is offered
   (`diagnostics.ts`), in the tooltip and in the panel (Ctrl+Shift+M, F8 steps through). **Format**,
   from the button or Ctrl/Cmd+S, replaces the code unless it was typed in meanwhile.
@@ -755,7 +765,7 @@ MCP's `stats`.
 
 | Boundary | Sizes | Default | `localStorage` |
 |---|---|---|---|
-| The problem and the code | the problem's column | 44 %: at 1280 px the header is on one row | `morecode.workspace.split` |
+| The problem and the code | the problem's column | 44 %: at 1280 px the bar is on one row | `morecode.workspace.split` |
 | The problem and the wiki | the wiki, when it is open | 58 % | `morecode.workspace.wiki` |
 | The editor and the console | the console, when it is open | 50 % | `morecode.workspace.console` |
 
@@ -871,23 +881,32 @@ left out while anything is selected. The e2e run reads the painted pixels in bot
 the editor sees them, as CodeMirror would add a line. The run is followed with
 `GET /api/runs/{id}/events` ([api.md](api.md#events)).
 
-After an Accepted Submit in a set, the console's result shows "<set> · <solved> of <total> solved"
-and **Next: <title>**, leading to the next problem after this one that is not solved, round to the
-start of the set when there is none after it. With every problem solved it shows the count without a
-button; All problems (`?set=`) is counted the same way, and with no `set` in the address it shows
-nothing. The set is read again after an accepted Submit,
-so the count includes the problem just solved.
+After an Accepted Submit the Result tab has, in this order: the verdict and "3 of 3 cases passed ·
+solved in 18:04" (the time only when the timer had one), what the time is next to the best ("Your
+first timed solve.", "A new best: it was 01:30.", "Your best is 01:02.", or "The timer was not
+running, so no time was saved."), the comparison card, the review row and the after-submit line
+(`AfterSubmit.tsx`). Any other run keeps "Run · 2 of 5 cases correct · …" and has no review row.
 
-After any accepted Submit, `ReviewDate.tsx` reads the problem's review again and says when it comes
-back: "Comes back in **7 days**, on 4 January.", "Comes back tomorrow, on …", with the reasons after
-a struggle ("…: the solution was opened."), "Finished. It does not come back." at the end of the
-steps, and "It does not come back: you chose never." The sentence is a status region. **Change** is
-a menu (arrows, Home, End, Escape and Tab, as a menu does): Tomorrow, In 3, 7 or 21 days, Never, and
-The app's choice, which goes back to the rule's date (`PUT /api/reviews/{slug}` with `1d`, `3d`,
-`7d`, `21d`, `never` or `auto`). The line changes at once and goes back, with "Could not change the
-date: …", if the server refuses. In a review, it says "1 more to review today" with **Next:
-<title>**, the first left of today's queue, in the place of the set's count and Next; with none left
-"No more reviews today."
+The after-submit line says where the problem leaves you: "**Arrays & Hashing** 3 of 5 solved" and
+"**Streak** 7 days, up from 6" ("up from" only when the streak grew), then **Next: <title>**, the
+primary button, and **Back to Today** (`TODAY` in `addresses.ts`). The scope is the set or the
+topic the problem was opened from (`setProgress`), and otherwise the topic of `GET /api/path` that
+holds it (`afterSubmit.ts`, `topicProgress`); Next is the first unsolved problem after this one,
+round to the start, with no button when all are solved. The streak is `GET /api/activity` read when
+the Submit starts (`noteStreak`) and again after it, so "up from" is the difference. In a review the
+line says "2 more to review today", and **Next** is the first left of today's queue, in the place of
+the topic's; with none left "No more reviews today."
+
+After any accepted Submit, `ReviewDate.tsx` reads the problem's review again and draws a row: the
+repeat icon, a status sentence and a **When it comes back** select. The sentence says "Comes back
+for review **tomorrow**, Friday 18 December, because the solution was opened. Then on day 3, 7 and
+30." (`formatWeekdayDay` and `thenLine` in `reviews.ts`: the year after the month when it is not
+this one, with no comma; "Pass it and it is mastered." at the last step), "Mastered. It
+does not come back for review." at the end of the steps, and "It does not come back for review: you
+chose Don't review." The select has Tomorrow, In 3 days and Don't review (`PUT /api/reviews/{slug}`
+with `1d`, `3d`, `never`), the current choice when it is none of these (In 7 days, Mastered), and
+The app's choice (`auto`) once a date was set by hand. The sentence changes at once and goes back,
+with "Could not change the date: …", if the server refuses.
 
 `runs.ts` keeps one `RunSession` for each problem for as long as the page lives, so leaving the
 problem neither stops the run nor loses its answer. Its `apply` is the whole state machine: `starting`,
@@ -904,7 +923,8 @@ beside its progress. Pressed before the server has answered with an id, it is se
 
 ### The console
 
-`Console.tsx` is folded away until a run, with two views:
+`Console.tsx` is folded away until a run. Its bar is a tab list named "Console", **Test cases** then
+**Result** (a press on the one that is open folds the console again), with two views:
 
 - **Result:** the verdict and the cases that were correct; a Run's runtime and memory ("< 0.1 MB" for
   what the judge counts as next to nothing); a syntax or load error, anything printed outside the cases, and a tab
@@ -920,9 +940,12 @@ beside its progress. Pressed before the server has answered with an id, it is se
   that it works. Those open on their slowest case, marked with a clock, and have **Show a hint**,
   which opens the first hint on the problem's side. While it runs, the `step` events say "Running
   the reference…", "Running your solution: 12 of 48 cases done" and "Comparing the two…".
-- **Test cases** (`CasesEditor.tsx`): add, edit and delete the user's cases, one JSON value for each
-  parameter. There is no route to change a case, so an edit adds the new one and deletes the old one:
-  it moves to the end of the list.
+- **Test cases** (`CasesEditor.tsx`): a tab list named "Cases to try": **Case 1** to **Case k**, the
+  examples, read-only; **Case k+1 (yours)**, the user's own, each with a form to save, discard or
+  delete (**Delete test case N**); and **Add case**, a form with one JSON value for each parameter and
+  an expected value that may be left empty. There is no route to change a case, so an edit adds the
+  new one and deletes the old one: it moves to the end of the list. The note under it says "Run
+  checks these N cases. Submit checks all M.", M being `case_count` of `GET /api/problems/{slug}`.
 
 **Keep as test case** on a failing case that is not already one of the user's is
 `POST /api/problems/{slug}/cases` with `{submission, index}`, or with the values for a run that is
@@ -958,7 +981,7 @@ list by date with the rest, with no cases, CPU time or memory, and open as a sub
 again on the way back from a detail, so a draft Put back kept is there.
 
 **Struggles.** Before Accepted, in a review and in a first solve, opening a hint (by a click or **Show
-a hint**), choosing the Solution tab, and opening a Run, Submit or Not run row are noted with
+a hint**), opening the Solution fold in Hints, and opening a Run, Submit or Not run row are noted with
 `POST /api/reviews/{slug}/opened`; the server decides which make the solve a struggle, which brings
 the problem back to day 1. A failed note is silent. Only what the user does is noted: a tab or fold
 brought back as it was left is not. In a review with older code in the list, one line above it says
@@ -971,7 +994,7 @@ brought back as it was left is not. In a review with older code in the list, one
 - A change is sent 500 ms after the typing stops, one request at a time, and at once when the window
   is hidden, the problem is left or the page closes.
 - A failed save is sent again after 1, 2, 4, then every 8 s, whether or not the problem is still on
-  screen; the header says "Not saved" with **Retry now**. A refusal that would only be repeated
+  screen; the status line says "Not saved" with **Retry now**. A refusal that would only be repeated
   (such as `too_large`) waits for the next edit.
 - What the server does not have yet is also kept in `localStorage` (`morecode.draft.<slug>`), for a
   window closed before it could be sent. At the next visit it wins over the server's draft, unless
@@ -994,30 +1017,30 @@ brought back as it was left is not. In a review with older code in the list, one
 
 `src/solveTimer.ts` is the state machine, apart from React, with the clock injected;
 `shell/SolveTimer.tsx` holds one timer above the routes, so it outlives the problem screen while
-another screen holds it, and `workspace/Timer.tsx` draws the header's group and the zero strip. Opening
+another screen holds it, and `workspace/Timer.tsx` draws the bar's group and the zero strip. Opening
 a problem starts nothing. The timer counts with the difference between two `performance.now()`
 readings, never by adding up ticks: a throttled hidden window loses no time, and the clock that
 does not run while the machine sleeps counts no sleep. A countdown that reached zero while hidden
 is at zero with the time it had there when it is seen again.
 
-The header's group, before Reset, Format, Run and Submit: play or pause ("Start the timer" /
+The bar's group, before Reset, Run and Submit: play or pause ("Start the timer" /
 "Pause the timer"), the time (`role="timer"`, named "Solve timer", `00:00` first and `h:mm:ss`
 from an hour), **Reset the timer** once there is a time on it, and the down arrow ("Timer options",
-`aria-expanded`) that opens the popup. Running is the accent's border, soft background and time;
+`aria-expanded`) that opens the popup. The timer is a mono pill in the Not started colours: quiet at rest, running has its time in the accent;
 a countdown at zero the warning's colours; an Accepted submission the success colours, with a
-check for **Start again**. The popup (270 px, under the header, right aligned) switches
+check for **Start again**. The popup (270 px, under the bar, right aligned) switches
 Stopwatch | Countdown. A stopwatch counts up until it is paused or an Accepted Submit freezes it;
 a countdown runs from 15, 25, 45 or a number from 1 to 600 minutes and shows what is left. Changing
 the mode or the minutes resets the timer; Escape or a click elsewhere closes it. At zero a
-countdown stops, and a strip under the header in the warning colours says `Time's up: 25 minutes.`
+countdown stops, and a strip under the bar in the warning colours says `Time's up: 25 minutes.`
 with **5 more minutes** (the countdown grows and runs again), **Keep counting** (a stopwatch
 onwards from the total elapsed) and **Reset**. The code is never locked.
 
 Submit sends the timer's elapsed whole seconds as `elapsed_seconds` when it has any time on it,
 and freezes the value at the press, not when the judge answers. The best is read before the new
-time is sent, so an Accepted Submit says `Solved in 14:02, your first time.`,
-`Solved in 14:02, a new best (it was 18:08).` or `Solved in 14:02. Your best is 12:30.`; one with
-no timer time says the timer was not running, so no time was saved. Any other verdict leaves the
+time is sent, so an Accepted Submit says "solved in 14:02" beside the cases and then "Your first
+timed solve.", "A new best: it was 18:08." or "Your best is 12:30."; one with no timer time says the
+timer was not running, so no time was saved. Any other verdict leaves the
 timer as it was, still running.
 
 **The timer waits for you.** Leaving a problem for any other screen (Today, Review, Learn, a lesson,

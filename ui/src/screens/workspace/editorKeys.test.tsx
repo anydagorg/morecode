@@ -104,7 +104,7 @@ async function open() {
   const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
   const mock = createMockApi();
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => view());
 }
 

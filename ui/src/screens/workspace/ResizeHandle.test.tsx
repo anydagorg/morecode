@@ -246,7 +246,7 @@ test("a problem has one on each boundary, and each keeps its own size", async ()
     const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
     const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
     render(<App api={api} router={router} />);
-    await screen.findByRole("tablist");
+    await screen.findByRole("tablist", { name: "Problem" });
     await waitFor(() => expect(document.querySelector(".cm-editor")).not.toBeNull());
   };
   const names = ["Resize the problem", "Resize the wiki", "Resize the console"] as const;
@@ -255,7 +255,7 @@ test("a problem has one on each boundary, and each keeps its own size", async ()
   // The wiki and the console are closed, so there is nothing to resize.
   expect(names.map((name) => separator(name).hidden)).toEqual([false, true, true]);
 
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Test cases" })));
+  await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Test cases" })));
   await act(async () => fireEvent.keyDown(document.body, { key: "w", altKey: true }));
   expect(names.map((name) => separator(name).hidden)).toEqual([false, false, false]);
 
@@ -267,7 +267,7 @@ test("a problem has one on each boundary, and each keeps its own size", async ()
   // Folding the console away and opening it again keeps its size.
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Close the console" })));
   expect(separator(names[2]).hidden).toBe(true);
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Test cases" })));
+  await act(async () => fireEvent.click(screen.getByRole("tab", { name: "Test cases" })));
   expect(value(separator(names[2]))).toBe(60);
 
   cleanup();

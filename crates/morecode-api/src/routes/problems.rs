@@ -354,6 +354,9 @@ pub(crate) struct ProblemDetail {
     /// What the editor starts with.
     starter: String,
     examples: Vec<Example>,
+    /// How many cases a Submit checks: every case of the problem. A Run checks the examples and
+    /// the user's own cases.
+    case_count: u32,
     /// The pack images the statement, hints and solution show, each a `data:` URL, by the path as
     /// the Markdown writes it.
     images: BTreeMap<String, String>,
@@ -421,6 +424,7 @@ impl ProblemDetail {
                     expected: example.case.expected,
                 })
                 .collect(),
+            case_count: of.case_count,
             images: data_urls(of.images),
             wiki: of
                 .wiki

@@ -64,7 +64,7 @@ test("a problem shows its main topic first, in its topics and in its related pag
     "Two pointers",
     "Hash map lookup",
   ]);
-  const pills = Array.from(document.querySelectorAll(".mc-ws-pills .mc-pill"));
+  const pills = Array.from(document.querySelectorAll(".mc-bar-pills .mc-pill"));
   expect(pills.map((pill) => pill.textContent)).toEqual([
     "Easy",
     "Two Pointers",
@@ -85,7 +85,7 @@ test("a problem with no topic has only its difficulty pill", async () => {
   }
   open("/workspace/two-sum", mock);
   await heading("Two Sum");
-  const pills = Array.from(document.querySelectorAll(".mc-ws-pills .mc-pill"));
+  const pills = Array.from(document.querySelectorAll(".mc-bar-pills .mc-pill"));
   expect(pills.map((pill) => pill.textContent)).toEqual(["Easy"]);
 });
 
@@ -134,9 +134,12 @@ test.each(["Question", "Hints", "Solution"])(
     );
     await act(() => router.navigate("/problems/longest-substring"));
     await heading(LONGEST);
-    await click(screen.getByRole("tab", { name: tab }));
-    if (tab === "Hints") await click(screen.getByText("Hint 1"));
-    await click(within(screen.getByRole("tabpanel")).getByRole("link", { name: "the window" }));
+    // The solution is the last fold of the Hints tab.
+    await click(screen.getByRole("tab", { name: tab === "Solution" ? "Hints" : tab }));
+    const left = within(screen.getByRole("region", { name: "Problem" }));
+    if (tab === "Hints") await click(left.getByText("Hint 1"));
+    if (tab === "Solution") await click(left.getByText("Solution"));
+    await click(left.getByRole("link", { name: "the window" }));
     expect(at()).toBe("/problems/longest-substring");
     const panel = within(await screen.findByRole("region", { name: "Wiki" }));
     expect(await panel.findByRole("heading", { level: 1, name: "Sliding window" })).toBeTruthy();

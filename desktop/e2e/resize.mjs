@@ -33,7 +33,7 @@ function faults() {
   const panes = {
     "the problem's tabs": [".mc-ws-tabs", ".mc-ws-left"],
     "the wiki's bar": [".mc-ws-wiki-bar", ".mc-ws-wiki"],
-    "the code's header": [".mc-ws-bar", ".mc-ws-right"],
+    "the bar": [".mc-app-bar", "body"],
     "the status line": [".mc-ws-status", ".mc-ws-code"],
     "the console's bar": [".mc-console-head", ".mc-ws-console"],
   };
@@ -68,7 +68,7 @@ function faults() {
     const { height } = box(pane);
     if (height < 30) found.push(`${pane} is ${height} px high`);
   }
-  for (const bar of [".mc-ws-tabs", ".mc-ws-bar"]) {
+  for (const bar of [".mc-ws-tabs", ".mc-app-bar"]) {
     const children = [...document.querySelector(bar).children].filter(
       (child) => child.offsetHeight > 0 && !child.matches(".mc-ws-gap"),
     );
@@ -151,7 +151,7 @@ async function open(page, origin, text) {
     String(text / 100),
   );
   await page.locator(".mc-ws-title").waitFor();
-  await page.getByRole("button", { name: "Test cases" }).click();
+  await page.getByRole("tab", { name: "Test cases", exact: true }).click();
   await page.keyboard.press("Alt+w");
   await page.locator(".mc-ws-wiki-body h1").waitFor();
 }
@@ -261,15 +261,15 @@ try {
     assert.deepEqual(held, [held[0], held[0], held[0]]);
   });
 
-  await step("The header fits one row at the default size, with the timer running", async () => {
+  await step("The bar fits one row at the default size, with the timer running", async () => {
     await resize(page, [1280, 800]);
-    const bar = page.locator(".mc-ws-bar");
+    const bar = page.locator(".mc-app-bar");
     const { height } = await bar.boundingBox();
     await page.getByRole("button", { name: "Start the timer" }).click();
     // The header is at its widest with this button, which comes after the first second.
     await page.getByRole("button", { name: "Reset the timer" }).waitFor();
     assert.equal((await bar.boundingBox()).height, height);
-    assert(height < 50, `the header is ${height} px high`);
+    assert(height < 60, `the bar is ${height} px high`);
     await resize(page, LARGE);
   });
 
