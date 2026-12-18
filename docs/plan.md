@@ -21,6 +21,38 @@ and judge diagrams and the data layout, is the plan artifact linked from `AGENTS
 | D12 | The Docker image runs `morecode serve` and serves the app to a browser on port 4400. |
 | D13 | (2026-12-11) The desktop app updates itself from this repository's GitHub releases, through electron-updater with each file's sha512 checked: on by default, at start-up and every few hours, silent without a network, with a Settings toggle that stops it ever going online. It is the one exception to "nothing at run time needs the network". The AppImage replaces itself; the .deb installs through `pkexec`. Two channels: Stable, and Nightly (nightly prereleases of `develop` and release candidates too). Never a downgrade, never during a run. The server, the CLI, MCP and Docker do not update themselves. See [`architecture/updates.md`](architecture/updates.md). |
 
+## The MVP redesign (agreed 2026-12-17)
+
+Version 0.5.0 narrows the app to one loop: **learn a topic, solve its problems, come back to review
+them**. The screens follow a redesign from a friend, the high-fidelity boards of "MoreCode MVP
+low-fi wireframes" (the compact Home, Review queue, Problems, Learning path, Topic lesson, Solve
+workspace, After submit, Settings; not its old Home high-fidelity board). The plan page, with each
+screen as designed and as built and the picks below, is
+https://claude.ai/artifact/Fn2NMLU4RdqKLJ4i5Rwn6i.
+
+| ID | Decision |
+|---|---|
+| M1 | The design's palette becomes the light theme (white page, warm beige chrome `#F3EEE7`, deep green `#17694A` for the one main action, blue `#2563EB` for progress, amber for the streak and stars), with a dark theme drawn to match. Two theme keys are added, `action` and `callout`. Inter stays; code stays in Fira Code (D10). |
+| M2 | A sidebar replaces the top bar: Search problems, Home, Review, Problems, Learn, the learning path, and Settings at the bottom. It folds to icons when the window is narrow, as the window must never scroll. |
+| M3 | The sidebar's learning path shows eight topics around the current one (two done ones before it), and "See all". |
+| M4 | Reviews come back on day 1, 3, 7 and 30, then the problem is mastered. A miss (today's struggle rule) starts it again at day 1. |
+| M5 | Your own problem lists are cut, with their routes, commands and tools. Blind 75 and NeetCode 150 stay, as a Set filter on Problems. |
+| M6 | The Progress tab is removed; solved per topic and the streak are on Today and Learn. The stats route stays for the CLI and MCP. |
+| M7 | Today shows this week's seven days and the best streak, in place of the 16-week heat map. |
+| M8 | A topic's lesson is the wiki's topic page, with its pattern pages as parts; no content is rewritten. |
+| M9 | The learning path is in seven groups, written in the pack: Foundations, Core patterns, Data structures, Search and graphs, Ranges and choices, Dynamic programming, Extras. The pack's order of topics is the path; the Roadmap graph is removed. |
+| M10 | A topic is Done when its lesson is read and every problem is solved, In progress as soon as either has started. |
+| M11 | Search problems in the sidebar opens a jump box (Ctrl K from anywhere): type a name, Enter opens it. |
+| M12 | Problems is one list in path order that scrolls in its pane; no pages. |
+| M13 | No streak card after a submit. |
+| M14 | Settings has the design's sections (Appearance, Your progress, About), Updates (D13), and the rest under Advanced. |
+| M15 | Settings gets Reset all progress, with a backup taken first: a route, a CLI command and an MCP tool. |
+| M16 | Cards (#356) and case studies (#357) are parked until 0.5.0 ships. |
+| M17 | The redesign lands on `develop` one PR at a time and is released whole as 0.5.0. |
+
+Stars (favorites) are kept. Out of the MVP: your own lists, the Roadmap graph, the full Settings
+page, the heat map and charts, email or push reminders.
+
 ## Repository layout (target)
 
 ```
@@ -45,8 +77,9 @@ scripts/                checks.sh, fetch-runtime, release helpers
    Ended with a local test of the wave 1 and wave 2 features and the first release, `v0.1.0`.
 3. **Update** (this milestone): the desktop app updates itself, on a Stable or Nightly channel (D13),
    and nightly prereleases of `develop`. Ships in `0.2.0`; users of 0.1.x install it by hand once.
-4. **Author**: the problem editor, generators, pack import and export, the theme editor.
-5. **Share**: more languages, self-hosting with accounts, multiplayer, the AnyDag module.
+4. **MVP redesign** (0.5.0): the learn, solve, review loop above, in the new design.
+5. **Author**: the problem editor, generators, pack import and export, the theme editor.
+6. **Share**: more languages, self-hosting with accounts, multiplayer, the AnyDag module.
 
 ## Wave 1 is done when this passes (it is the end-to-end test)
 
