@@ -1,8 +1,9 @@
 /*
  * The quick panel: what the Settings button opens, at the foot of the sidebar or in a problem's bar.
  * The theme, the two text sizes and hidden topics, which change at once as on the Settings page, and
- * "All settings", which goes to the page (screens/Settings.tsx) for the rest. It is not modal: Escape, Tab past either end, a press elsewhere
- * and a resize close it. See docs/architecture/ui.md#the-quick-panel.
+ * "All settings", which goes to the page (screens/Settings.tsx) for the rest. It is not modal:
+ * Escape (caught on the window), Tab past either end, a press elsewhere and a resize close it.
+ * See docs/architecture/ui.md#the-quick-panel.
  */
 import { Minus, Plus } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useId, useLayoutEffect, useRef } from "react";
@@ -13,6 +14,7 @@ import { useBlindSwitch, useThemePick } from "../screens/settings/hooks";
 import { ThemeDot } from "../screens/settings/ThemeLook";
 import { APP } from "../theme/sizes";
 import { SYSTEM, themes } from "../theme/themes";
+import { listenKeys } from "./shortcuts";
 import { useTextSize } from "./TextSize";
 import { useLoad } from "./useLoad";
 import { ZoomControl } from "./ZoomControl";
@@ -80,14 +82,19 @@ export function QuickSettings({
     };
   }, [anchor, onClose]);
 
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === "Escape") {
-      // Nothing behind gets this Escape, a problem's panes included.
+  useEffect(() => {
+    // Escape is the panel's while it is open, wherever the focus has gone: a control disabled
+    // under it leaves the focus on the body. Nothing behind it gets the key.
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.key !== "Escape") return;
       event.preventDefault();
       event.stopPropagation();
       close();
-      return;
-    }
+    };
+    return listenKeys(onKey, { capture: true });
+  }, [close]);
+
+  const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== "Tab") return;
     const fields = [...(box.current?.querySelectorAll<HTMLElement>("input, button") ?? [])].filter(
       (field) =>
