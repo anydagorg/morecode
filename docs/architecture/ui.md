@@ -777,7 +777,7 @@ nothing. The set is read again after an accepted Submit,
 so the count includes the problem just solved.
 
 After any accepted Submit, `ReviewDate.tsx` reads the problem's review again and says when it comes
-back: "Comes back in **21 days**, on 4 January.", "Comes back tomorrow, on …", with the reasons after
+back: "Comes back in **7 days**, on 4 January.", "Comes back tomorrow, on …", with the reasons after
 a struggle ("…: the solution was opened."), "Finished. It does not come back." at the end of the
 steps, and "It does not come back: you chose never." The sentence is a status region. **Change** is
 a menu (arrows, Home, End, Escape and Tab, as a menu does): Tomorrow, In 3, 7 or 21 days, Never, and
@@ -858,9 +858,9 @@ again on the way back from a detail, so a draft Put back kept is there.
 **Struggles.** Before Accepted, in a review and in a first solve, opening a hint (by a click or **Show
 a hint**), choosing the Solution tab, and opening a Run, Submit or Not run row are noted with
 `POST /api/reviews/{slug}/opened`; the server decides which make the solve a struggle, which brings
-the problem back in 3 days. A failed note is silent. Only what the user does is noted: a tab or fold
+the problem back to day 1. A failed note is silent. Only what the user does is noted: a tab or fold
 brought back as it was left is not. In a review with older code in the list, one line above it says
-"Opening older code now brings this problem back in 3 days." until such code is opened.
+"Opening older code now sends this problem back to day 1." until such code is opened.
 
 ### The draft is never dropped
 

@@ -428,18 +428,21 @@ fn reviews_are_listed_started_and_moved() {
         return;
     }
     let home = Home::new();
-    let solved = [("two-sum", 4), ("longest-substring", 6)];
+    // A first solve comes back the next day: two-sum's was two days ago, the other's just now.
+    let solved = [("two-sum", 2), ("longest-substring", 0)];
     past::solved(home.path(), &solved, "half an idea");
     assert_eq!(
         home.ok(&["review"]),
-        "To review today\n  two-sum            Easy    1 day late\nNext\n  \
-         longest-substring  Medium  tomorrow\n"
+        "To review today\n  two-sum            Easy    Day 1  1 day late  if you pass: back in 3 days\n\
+         Next\n  \
+         longest-substring  Medium  Day 1  tomorrow    if you pass: back in 3 days\n"
     );
     contains(
         &home.ok(&["review", "two-sum"]),
         &[
             "two-sum is to review: 1 day late",
-            "last solved 4 days ago in 18:40, with a struggle: it took long",
+            "on Day 1; if you pass: back in 3 days",
+            "last solved 2 days ago in 18:40, with a struggle: it took long",
         ],
     );
     contains(
@@ -486,7 +489,7 @@ fn reviews_are_listed_started_and_moved() {
         after["struggles"],
         json!(["hint", "solution", "older_code"])
     );
-    assert_eq!(after["days"], 3);
+    assert_eq!((&after["days"], &after["step"]), (&json!(1), &json!(0)));
 
     contains(
         &home.ok(&["review", "set", "two-sum", "1d"]),

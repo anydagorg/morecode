@@ -983,7 +983,7 @@
         "tags": [
           "reviews"
         ],
-        "summary": "List what to review today, and every coming date",
+        "summary": "List what to review today, every coming date, and what is mastered",
         "operationId": "listReviews",
         "responses": {
           "200": {
@@ -2650,6 +2650,46 @@
           }
         }
       },
+      "IfPassed": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "days",
+              "kind"
+            ],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "description": "How many days the next step waits: 3, 7 or 30.",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "next_step"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mastered"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What passing the review a problem is on gives it, tagged by `kind`: `next_step`, which comes\nback after `days`, or `mastered`."
+      },
       "LastUse": {
         "type": "object",
         "description": "The last call of a tool by an agent.",
@@ -3753,6 +3793,8 @@
           "day",
           "days",
           "step",
+          "if_passed",
+          "mastered_on",
           "by_hand",
           "started_at",
           "solved_at",
@@ -3778,6 +3820,24 @@
             ],
             "format": "int64",
             "description": "How many days from today that is; negative when it is late."
+          },
+          "if_passed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IfPassed",
+                "description": "What passing the review gives: the days until the next step, or mastered. `null` exactly\nwhen `step` is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mastered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The day it was mastered, as `2027-01-04`; `null` unless it is."
           },
           "problem": {
             "$ref": "#/components/schemas/ProblemSummary"
@@ -3816,7 +3876,8 @@
               "null"
             ],
             "format": "int32",
-            "description": "The step it is on, as how many days that one waits: 3, 7, 21, 60 or 150. `null` before the\nfirst solve and past the last step. A date set by hand does not change it.",
+            "description": "The step it is on: 0 to 3 for Day 1, Day 3, Day 7 and Day 30, the days it waits before it\ncomes back. `null` before the first solve and once it is mastered. A date set by hand does\nnot change it.",
+            "maximum": 3,
             "minimum": 0
           },
           "struggles": {
@@ -3824,7 +3885,7 @@
             "items": {
               "$ref": "#/components/schemas/Struggle"
             },
-            "description": "Why that solve was a struggle, which brings the problem back in 3 days; empty for a clean\none."
+            "description": "Why that solve was a struggle, which brings the problem back at day 1; empty for a clean\none."
           }
         }
       },
@@ -3844,7 +3905,7 @@
       },
       "ReviewState": {
         "type": "string",
-        "description": "Where a problem stands: `unsolved` has no date yet, `coming` comes back on a later day, `due` is\none whose day has come, `finished` was solved cleanly at the last step, and `never` was told\nnot to come back.",
+        "description": "Where a problem stands: `unsolved` has no date yet, `coming` comes back on a later day, `due` is\none whose day has come, `finished` is mastered (solved cleanly at the last step, Day 30), and\n`never` was told not to come back.",
         "enum": [
           "unsolved",
           "coming",
@@ -3880,10 +3941,11 @@
       },
       "Reviews": {
         "type": "object",
-        "description": "Every problem that has a date. Both lists go by day, the longest overdue first, then by\ndifficulty and title, and `coming` goes on where `today` ends.",
+        "description": "Every problem that has a date, and the mastered ones. `today` and `coming` go by day, the longest\noverdue first, then by difficulty and title, and `coming` goes on where `today` ends.",
         "required": [
           "today",
-          "coming"
+          "coming",
+          "mastered"
         ],
         "properties": {
           "coming": {
@@ -3892,6 +3954,13 @@
               "$ref": "#/components/schemas/Review"
             },
             "description": "Every other one. Those that are due and wait for another day are first."
+          },
+          "mastered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "description": "The mastered problems, which have no date: the last to be mastered first, then by title.\nEach has `mastered_on`."
           },
           "today": {
             "type": "array",

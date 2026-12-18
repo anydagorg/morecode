@@ -539,8 +539,9 @@ mod tests {
             let found = review(&history, Difficulty::Easy, today);
             (found.standing, found.days)
         };
-        assert_eq!(of("a"), (Standing::Coming, Some(2)));
-        assert_eq!(of("b"), (Standing::Due, Some(-2)));
+        // Both were solved on 1 December, and come back on day 1: the 2nd.
+        assert_eq!(of("a"), (Standing::Due, Some(-4)));
+        assert_eq!(of("b"), (Standing::Due, Some(-4)));
         assert_eq!(of("c"), (Standing::Unsolved, None));
         assert_eq!(store.draft("a", "python").unwrap().unwrap().code, "x");
         assert_eq!(store.submissions(None, None).unwrap().len(), 6);
@@ -573,6 +574,87 @@ mod tests {
         let store = Store::open(DataDir::new(tmp.path())).unwrap();
         assert_eq!(store.open_report().from_version, LATEST_VERSION);
         assert_eq!(store.lesson_read_at("big-o").unwrap(), Some(at));
+    }
+
+    /// A 0.4.0 store's reviews, written by 0.4's steps (3, 7, 21, 60 and 150 days), take the new
+    /// ones (1, 3, 7 and 30) with nothing migrated: no date the rule works out is over 30 days from
+    /// the last solve, what 0.4 had finished is mastered, and a date the user chose is kept.
+    #[test]
+    fn a_database_from_0_4_0_takes_the_new_review_steps() {
+        use crate::reviews::rule::{Standing, review};
+        use crate::store::{DataDir, Date, Difficulty, ManualClock, Store};
+        let tmp = tempfile::TempDir::new().unwrap();
+        let dir = DataDir::new(tmp.path());
+        let conn = Connection::open(dir.db_path()).unwrap();
+        migrate_with(&conn, &dir.db_path(), &MIGRATIONS[..5]).unwrap();
+        // Noon UTC on 1 April 2026 (day 0), then days 7, 28, 88, 200 and 238: 0.4's own dates.
+        // `a`: clean on each of 0.4's dates to the end, which finished it on day 238 (25 November).
+        // `b`: the same but for the last, so 0.4 waited 150 days. `c`: a hint, then solved on day
+        // 200. `d`: solved on day 200, then given 1 February 2027 by hand. `e`: then never.
+        conn.execute_batch(
+            "INSERT INTO submissions (slug, language, mode, code, verdict, passed, total, \
+                 solve_time_seconds, created_at) VALUES
+             ('a', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1775044800000),
+             ('a', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1775649600000),
+             ('a', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1777464000000),
+             ('a', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1782648000000),
+             ('a', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1795608000000),
+             ('b', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1775044800000),
+             ('b', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1775649600000),
+             ('b', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1777464000000),
+             ('b', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1782648000000),
+             ('c', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1792324800000),
+             ('d', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1792324800000),
+             ('e', 'python', 'submit', 'y', 'accepted', 1, 1, 300, 1792324800000);
+             INSERT INTO attempt_events (slug, what, made_at, at) VALUES
+             ('c', 'hint', NULL, 1792324000000);
+             INSERT INTO review_dates (slug, choice, day, set_at) VALUES
+             ('d', 'day', '2027-02-01', 1792325000000),
+             ('e', 'never', NULL, 1792325000000);",
+        )
+        .unwrap();
+        drop(conn);
+
+        let today = Date::new(2026, 12, 14).unwrap();
+        let clock = std::sync::Arc::new(ManualClock::new(today.unix_ms() + 43_200_000));
+        let store = Store::open_with_clock(dir, clock).unwrap();
+        assert_eq!(store.open_report().from_version, 5);
+        let of = |slug| {
+            let history = store.review_history(slug).unwrap();
+            let found = review(&history, Difficulty::Easy, today);
+            let last = found.last.as_ref().expect("solved").when.day;
+            if !found.by_hand {
+                assert!(
+                    found.day.is_none_or(|day| day.days_since(last) <= 30),
+                    "{slug}: {found:?}"
+                );
+            }
+            found
+        };
+        let a = of("a");
+        assert_eq!(
+            (a.standing, a.step, a.day),
+            (Standing::Finished, None, None)
+        );
+        assert_eq!(a.mastered_on, Date::new(2026, 11, 25));
+        // On Day 30 since 28 June: due on 28 July, not on 25 November.
+        let b = of("b");
+        assert_eq!((b.standing, b.step), (Standing::Due, Some(3)));
+        assert_eq!((b.day, b.days), (Date::new(2026, 7, 28), Some(-139)));
+        let c = of("c");
+        assert_eq!((c.standing, c.step), (Standing::Due, Some(0)));
+        assert_eq!(c.day, Date::new(2026, 10, 19));
+        let d = of("d");
+        assert_eq!(
+            (d.standing, d.step, d.by_hand),
+            (Standing::Coming, Some(0), true)
+        );
+        assert_eq!((d.day, d.days), (Date::new(2027, 2, 1), Some(49)));
+        let e = of("e");
+        assert_eq!(
+            (e.standing, e.day, e.by_hand),
+            (Standing::Never, None, true)
+        );
     }
 
     #[test]

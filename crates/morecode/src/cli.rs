@@ -112,7 +112,8 @@ pub enum Command {
         #[arg(long)]
         limit: Option<u32>,
     },
-    /// See what to review today and what comes next, or when one problem comes back.
+    /// See what to review today (day 1, 3, 7 and 30 after a solve), what comes next and what is
+    /// mastered, or when one problem comes back.
     #[command(args_conflicts_with_subcommands = true)]
     Review {
         /// Only this problem.
