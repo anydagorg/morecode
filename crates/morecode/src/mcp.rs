@@ -475,6 +475,13 @@ struct BackupFile {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct ResetConfirmation {
+    /// Must be exactly `RESET`; anything else changes nothing.
+    confirm: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Pack {
     /// The pack's directory; a relative one is taken from where this MCP server runs.
     path: String,
@@ -1346,6 +1353,28 @@ impl Server {
             Err(panic) => return refusal("unexpected_response", panic),
         };
         call(move |client| client.restore(bytes)).await
+    }
+
+    #[tool(
+        description = "Clear ALL the user's progress: every solution, submission, draft, review \
+                       and date, star, case of their own, timer and read mark, as on a first \
+                       start with the same packs. Their settings and own sets stay. Do it only \
+                       when the user asks, and pass `confirm: \"RESET\"`. Their data as it was is \
+                       copied first to a backup that `restore_backup` takes; the answer says \
+                       where. Refused without the confirmation, and while a run or a submit is \
+                       queued or running.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn reset_progress(
+        &self,
+        Parameters(reset): Parameters<ResetConfirmation>,
+    ) -> CallToolResult {
+        call(move |client| client.post(&path(&["reset"]), &json!({"confirm": reset.confirm}))).await
     }
 
     #[tool(

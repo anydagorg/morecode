@@ -1413,6 +1413,23 @@ pub fn restored(file: &Path, restored: &Value) -> String {
     )
 }
 
+/// What `POST /api/reset` answered.
+pub fn reset(reset: &Value) -> String {
+    let cleared = &reset["cleared"];
+    let count = |table: &str, one: &str, many: &str| {
+        let n = cleared[table].as_u64().unwrap_or(0);
+        format!("{n} {}", if n == 1 { one } else { many })
+    };
+    let copy = text(&reset["before_reset"]);
+    format!(
+        "cleared all your progress: {}, {} and {} removed. Your settings and sets stay.\n\
+         Your data as it was before is in {copy}; `morecode restore {copy}` puts it back",
+        count("submissions", "submission", "submissions"),
+        count("drafts", "draft", "drafts"),
+        count("custom_cases", "case of your own", "cases of your own"),
+    )
+}
+
 pub fn machine(machine: &Value) -> String {
     let load = &machine["load"];
     let workers = machine["workers"].as_u64().unwrap_or(1);

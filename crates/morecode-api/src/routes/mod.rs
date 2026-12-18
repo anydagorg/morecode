@@ -90,6 +90,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(agents::get_agents))
         .routes(routes!(data::back_up))
         .routes(routes!(data::restore))
+        .routes(routes!(data::reset))
         .routes(routes!(meta::health))
         .routes(routes!(meta::openapi))
 }
