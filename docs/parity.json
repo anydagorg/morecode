@@ -2,7 +2,7 @@
   "features": [
     {
       "id": "problems",
-      "what": "List, search and filter problems",
+      "what": "List, search and filter problems, and jump to one by name in the app",
       "status": "done",
       "rest": ["GET /api/problems"],
       "cli": ["problems"],
