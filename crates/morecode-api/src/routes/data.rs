@@ -1,4 +1,4 @@
-//! Backing up all the user data, and putting a backup back.
+//! Backing up all the user data, putting a backup back, and clearing all progress.
 
 use std::collections::BTreeMap;
 
@@ -8,11 +8,11 @@ use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use http_body_util::{BodyExt, LengthLimitError, Limited};
-use morecode_core::store::{LATEST_VERSION, Restored};
-use serde::Serialize;
+use morecode_core::store::{LATEST_VERSION, Reset, Restored};
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
-use crate::error::{ApiError, Failures};
+use crate::error::{ApiError, ApiJson, Failures};
 use crate::state::AppState;
 
 /// The media type of an SQLite database file.
@@ -101,21 +101,89 @@ pub(crate) async fn restore(
     body: Body,
 ) -> Result<Json<RestoreAnswer>, ApiError> {
     let bytes = read_backup(body).await?;
-    if state.is_busy() {
-        return Err(runs_active());
-    }
     let restored = state
-        .blocking(move |app| app.store(|store| store.restore_backup(&bytes)))
+        .blocking(move |app| {
+            app.when_idle(|| app.store(|store| store.restore_backup(&bytes)))
+                .unwrap_or_else(|| Err(runs_active("restore")))
+        })
         .await?;
     Ok(Json(restored.into()))
 }
 
-fn runs_active() -> ApiError {
+fn runs_active(then: &str) -> ApiError {
     ApiError::new(
         StatusCode::CONFLICT,
         "runs_active",
-        "a run or a submit is queued or running; wait for it to end, or cancel it, then restore",
+        format!(
+            "a run or a submit is queued or running; wait for it to end, or cancel it, then {then}"
+        ),
     )
+}
+
+/// The word that must be sent to reset all progress.
+pub(crate) const RESET_CONFIRMATION: &str = "RESET";
+
+/// What to send to reset all progress.
+#[derive(Deserialize, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct ResetRequest {
+    /// Must be `RESET`: without it, nothing is changed.
+    #[serde(default)]
+    confirm: String,
+}
+
+/// What a reset did.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct ResetAnswer {
+    /// Where the data as it was just before the reset was copied, on the server's machine. It is a
+    /// backup: `POST /api/restore` takes it.
+    before_reset: String,
+    /// How many rows were removed from each table that was cleared, by table.
+    cleared: BTreeMap<String, u64>,
+}
+
+impl From<Reset> for ResetAnswer {
+    fn from(reset: Reset) -> Self {
+        Self {
+            before_reset: reset.before_reset.display().to_string(),
+            cleared: reset.cleared,
+        }
+    }
+}
+
+#[utoipa::path(
+    post, path = "/api/reset", operation_id = "resetProgress", tag = "data",
+    summary = "Clear all your progress, after a backup",
+    description = "Takes a copy of your data to \
+        `backups/morecode-before-reset-YYYY-MM-DD-HHMMSS.db` (a backup `POST /api/restore` takes, \
+        never deleted automatically), then clears every solution, submission, draft, review and \
+        date, star, case of your own, timer and read mark, and the code that was never run, in \
+        one transaction: the app is as on a first start with the same packs. Settings and your \
+        own sets stay. The body must be `{\"confirm\": \"RESET\"}`: without it (`confirmation_required`) \
+        or while a run or a submit is queued or running (`runs_active`), nothing is changed.",
+    request_body = ResetRequest,
+    responses(
+        (status = 200, description = "What was cleared, and where the copy went", body = ResetAnswer),
+        Failures,
+    ),
+)]
+pub(crate) async fn reset(
+    State(state): State<AppState>,
+    ApiJson(request): ApiJson<ResetRequest>,
+) -> Result<Json<ResetAnswer>, ApiError> {
+    if request.confirm != RESET_CONFIRMATION {
+        return Err(ApiError::refused(
+            "confirmation_required",
+            format!("send {{\"confirm\": \"{RESET_CONFIRMATION}\"}} to clear all your progress"),
+        ));
+    }
+    let reset = state
+        .blocking(|app| {
+            app.when_idle(|| app.store(|store| store.reset_progress()))
+                .unwrap_or_else(|| Err(runs_active("reset")))
+        })
+        .await?;
+    Ok(Json(reset.into()))
 }
 
 async fn read_backup(body: Body) -> Result<Bytes, ApiError> {

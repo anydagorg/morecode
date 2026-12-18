@@ -63,6 +63,7 @@ their answers into text. `--help` on any command lists its arguments.
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
 | `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
+| `reset [--yes]` | `POST /api/reset` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 | `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 | `wiki read <slug> [--undo]` | `PUT /api/wiki/{slug}/read`, `DELETE /api/wiki/{slug}/read` |
@@ -95,6 +96,9 @@ their answers into text. `--help` on any command lists its arguments.
   came back and where the data as it was before went. So a container's data comes out with
   `docker exec <c> morecode backup - > morecode.db` and goes back with
   `docker exec -i <c> morecode restore - --yes < morecode.db`.
+- `reset` clears all your progress ([what goes](core.md#resetting-all-progress)): on a terminal it
+  asks you to type `RESET`, and otherwise needs `--yes`. It sends `{"confirm": "RESET"}`, and
+  prints what was removed and the copy it took first, which `morecode restore` takes.
 - `config set blind on` (`off`, `true` and `false` too) [hides topics until a problem is
   solved](#hidden-topics). `config set remember_place off` (`on`, `true` and `false` too) stops
   each tab opening where you left it ([ui.md](ui.md#where-you-left-off)); it is on until set.
@@ -281,6 +285,7 @@ another.
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |
 | `create_backup`, `restore_backup` | `path` | `GET /api/backup`, `POST /api/restore` |
+| `reset_progress` | `confirm` (`"RESET"`) | `POST /api/reset` |
 | `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 | `mark_read` | `slug`, [`read`] | `PUT /api/wiki/{slug}/read`, or `DELETE` when `read` is false |
 
@@ -329,6 +334,9 @@ The setup has no tool: an agent that could call one is already set up. So the fe
   runs), never over one: that is `file_exists`. `restore_backup` reads it and sends it. Its
   description says it replaces all the user's data and is only for when they ask; it is marked
   destructive.
+- `reset_progress` takes `confirm`, which must be `RESET`: any other value is the route's
+  `confirmation_required`. Its description says it clears all the user's progress and is only for
+  when they ask; it is marked destructive, and answers the route's JSON.
 - `get_stats` says in its description what it is good for: choosing what to practise next. It
   answers the route's JSON, the same numbers the command prints.
 - `get_today` says in its description that it tells an agent what to work on next. It answers the
