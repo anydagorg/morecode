@@ -481,10 +481,11 @@ A solved problem comes back after a few days, by [the server's rule](core.md#rev
 only show what `GET /api/reviews` says, through `reviews.ts`, and work out no date.
 
 - **The Review screen** (`screens/Review.tsx`, its parts in `screens/review/`), `#/review`
-  (docs/design/mvp.md, "Review"), reads `GET /api/reviews` once and draws, from the top: the title
-  with **Start review · 4** (primary, a link; none when nothing is due), the explanation, **How it
-  works** (a callout: Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered, the last in the Easy
-  colours), the tabs, and **Coming up**. The page scrolls (`.mc-page`).
+  (docs/design/mvp.md, "Review"), reads `GET /api/reviews` when it opens and again when the hidden
+  topics switch (`onBlindChange`), waiting for a save in flight (`blindSettled`), and draws, from
+  the top: the title with **Start review · 4** (primary, a link; none when nothing is due), the
+  explanation, **How it works** (a callout: Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered, the
+  last in the Easy colours), the tabs, and **Coming up**. The page scrolls (`.mc-page`).
   - **The tabs** are a `tablist` of **Due today**, **Upcoming** and **Mastered**, each with its
     count in the muted colour, over one `tabpanel` named by the current tab. The arrow keys, Home and
     End move between them (the tab in focus is the one with `tabindex=0`).
@@ -542,9 +543,10 @@ about a whole list. The app never says "blind mode".
 - **When a Submit is accepted** (`onSolved` in `workspace/runs.ts`), the page shows the topics at once
   and the list, if it is open, asks again: a run can end after the user has gone back to it.
 - **When the switch is pressed** (`onBlindChange` in `blind.ts`), the screen behind the settings
-  follows at once (the quick panel is over it, or, on the page, nothing is): the list and an open problem with its place in the set. Of the
-  problem only `topics_hidden` is read again, so the editor, the tab and a run stay. Hiding also
-  closes the wiki beside it, and hides again what Show had brought back.
+  follows at once (the quick panel is over it, or, on the page, nothing is): the list, the Review
+  screen's topics and an open problem with its place in the set. Of the problem only
+  `topics_hidden` is read again, so the editor, the tab and a run stay. Hiding also closes the wiki
+  beside it, and hides again what Show had brought back.
 - **The sidebar's learning path**, Learn and a lesson's own pages are about topics, not about a
   problem, and hide nothing. A lesson's **Practice this topic** leaves out a problem whose
   `topics_hidden` is set, as being listed there names its topic, and says how many it left out; it
@@ -1289,9 +1291,10 @@ whether it is open (`aria-expanded`).
   [− and +](#text-sizes); **Hide topics until solved**, which can be pressed once the setting is
   read; and **All settings**, which closes it and goes to the [page](#settings). Each change applies at once and is saved, as on the page, with
   the same hooks, and a refusal shows in the panel.
-- **Opening and closing.** The focus goes to the theme in use. Escape (which nothing behind it
-  gets), Tab past either end, a press anywhere else, the button again, and a resize close it.
-  Escape and Tab give the focus back to the button.
+- **Opening and closing.** The focus goes to the theme in use. Escape (caught on the window while
+  the panel is open, so it closes it wherever the focus is and nothing behind it gets the key; a
+  control disabled under the focus leaves it on the body), Tab past either end, a press anywhere
+  else, the button again, and a resize close it. Escape and Tab give the focus back to the button.
 - **Not modal.** It is a `role="dialog"` popover, not a `<dialog>`: the screen behind it can still
   be used, and the [problem list's keys](#problems) leave it be, as they do every popover.
 
