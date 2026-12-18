@@ -9,18 +9,17 @@ import { Loading } from "./states";
 export const START = TODAY;
 
 /**
- * Where the app opens, and the old addresses that lead on to it (`#/home`, where an earlier version
- * opened and a reload of the browser leaves a tab, and `#/progress`): a page that starts at one of
- * them restores the kept places behind it, as `#/` does before it goes on.
+ * Where the app opens, and the old address that leads on to it (0.4.0's `#/progress`): a page that
+ * starts at one of them restores the kept places behind it, as `#/` does before it goes on.
  */
 export const leadsToStart = (pathname: string): boolean =>
-  pathname === START || pathname === "/home" || pathname === "/progress";
+  pathname === START || pathname === "/progress";
 
 /**
- * `#/`, which opens Today (`#/today`). Before it does, the place kept for the Practice tab is read back, so
- * that the tab leads to where you left it (the setting `remember_place` asks for
- * it, and a place that is gone is dropped). With nothing kept it goes at once, and does not wait for
- * the settings. See docs/architecture/ui.md#where-you-left-off.
+ * `#/`, which opens Today (`#/today`). Before it does, the list's kept place is read back, so that
+ * Problems leads to where you left it, and the problem left half done with it (the setting
+ * `remember_place` asks for it, and a place that is gone is dropped). With nothing kept it goes at
+ * once, and does not wait for the settings. See docs/architecture/ui.md#where-you-left-off.
  */
 export function StartPlace() {
   const api = useApi();

@@ -10,14 +10,12 @@ const SolveTimerContext = createContext<SolveTimer | null>(null);
  * held while it is open, as for any other screen.
  */
 export function screenOf(pathname: string): TimerScreenAddress | null {
-  // The old addresses are here too: they are redirected within a frame, and mean the same.
-  const problem = /^\/(?:practice|problems|workspace)\/([^/]+)\/?$/.exec(pathname);
+  // 0.4.0's addresses are here too: they are redirected within a frame, and mean the same.
+  const problem = /^\/(?:problems|workspace)\/([^/]+)\/?$/.exec(pathname);
   if (problem?.[1]) return { kind: "problem", slug: decodeURIComponent(problem[1]) };
-  if (pathname === "/practice" || pathname === "/problems" || pathname === "/workspace") {
-    return { kind: "list" };
-  }
-  // `#/home` and `#/progress` lead on to Today, and `#/roadmap` to Learn.
-  if (["/", "/home", "/progress"].includes(pathname)) return null;
+  if (pathname === "/problems" || pathname === "/workspace") return { kind: "list" };
+  // `#/progress` leads on to Today, and `#/roadmap` to Learn.
+  if (["/", "/progress"].includes(pathname)) return null;
   if (pathname.startsWith("/roadmap")) return null;
   return { kind: "away" };
 }

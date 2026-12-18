@@ -160,6 +160,43 @@ describe("the jump box's matching", () => {
       { numRuns: 300 },
     );
   });
+
+  test("the problem left half done comes first when it matches, and the rest keep their order", () => {
+    const word = fc.constantFrom("two", "sum", "window", "tree", "path", "max", "k");
+    const title = fc.array(word, { minLength: 1, maxLength: 3 }).map((words) => words.join(" "));
+    const problems = fc
+      .array(title, { minLength: 1, maxLength: 25 })
+      .map((titles) => titles.map((one, at) => problem(`p-${at}`, one)));
+    const query = fc.oneof(
+      fc.constant(""),
+      word,
+      word.map((one) => one.slice(0, 2)),
+    );
+    fc.assert(
+      fc.property(problems, query, fc.nat(), (list, asked, pick) => {
+        const half = list[pick % list.length] as Problem;
+        const plain = jumpResults(list, asked);
+        const results = jumpResults(list, asked, half.slug);
+        const slugs = results.map((one) => one.slug);
+        expect(results.length).toBe(plain.length);
+        expect(new Set(slugs).size).toBe(slugs.length);
+        const matches = asked.trim() === "" || matchesName(half, asked);
+        if (matches) {
+          // First, even when it would have been past the eighth.
+          expect(slugs[0]).toBe(half.slug);
+        } else {
+          expect(slugs).not.toContain(half.slug);
+        }
+        // The others in the order they had without it.
+        const others = slugs.filter((slug) => slug !== half.slug);
+        const before = plain.map((one) => one.slug).filter((slug) => slug !== half.slug);
+        expect(others).toEqual(before.slice(0, others.length));
+        // A slug that is not in the list changes nothing.
+        expect(jumpResults(list, asked, "nowhere")).toEqual(plain);
+      }),
+      { numRuns: 300 },
+    );
+  });
 });
 
 /** A topic of the path whose lesson has these pages; the first is the overview when `overview`. */

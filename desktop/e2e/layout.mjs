@@ -490,9 +490,13 @@ await step("A problem that was left for another screen is as it was", async () =
     const left = await place(page);
     assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
 
-    // Another screen, and back by Problems in the sidebar, which leads to the problem that was open.
+    // Another screen, and back by Today's Continue, which leads to the problem left half done.
     const tab = (name) =>
       page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
+    const back = async () => {
+      await tab(/^(Home|Today)$/).click();
+      await page.getByRole("link", { name: /^Continue / }).click();
+    };
     const away = async () => {
       // The brand in the problem's bar leads to Today, then the sidebar to the Learn screen.
       await page.getByRole("banner").getByRole("link", { name: "MoreCode" }).click();
@@ -501,7 +505,7 @@ await step("A problem that was left for another screen is as it was", async () =
       await page.locator(".mc-learn").waitFor();
     };
     await away();
-    await tab("Problems").click();
+    await back();
     await page.locator(".cm-editor").waitFor();
     await scrolledTo(page, left.code);
     assert.deepEqual(await place(page), left, "back from Learn");
@@ -518,7 +522,7 @@ await step("A problem that was left for another screen is as it was", async () =
     });
     const broken = [];
     page.on("pageerror", (error) => broken.push(error.message));
-    await tab("Problems").click();
+    await back();
     await page.getByText("Line 2, column 1", { exact: true }).waitFor();
     await page.locator(".cm-line", { hasText: /^x = 1$/ }).waitFor();
     assert.deepEqual(broken, []);

@@ -1,11 +1,11 @@
 /*
  * The jump box (M11, B9; docs/design/mvp.md, "The jump box"; docs/architecture/ui.md, "The jump
  * box"): a dialog with one combobox that searches names, opened by Ctrl K anywhere (the editor
- * included) and by Search in the sidebar or its rail. Lessons and their parts come
- * first, under a Lessons heading, then the problems under Problems; an exact name comes first in
- * each, then word starts. The arrows move through both as one list, Enter opens the lesson, the
- * lesson at that part or `/problems/<slug>`, and Escape or a press outside closes it and gives
- * the focus back.
+ * included) and by Search in the sidebar or its rail. Lessons and their parts come first, under a
+ * Lessons heading, then the problems under Problems, the one left half done first among them when
+ * it matches, then an exact name, then word starts. The arrows move through both as one list, Enter
+ * opens the lesson, the lesson at that part or `/problems/<slug>`, and Escape or a press outside
+ * closes it and gives the focus back.
  */
 import { Search } from "lucide-react";
 import {
@@ -30,6 +30,7 @@ import { blindSettled } from "../blind";
 import { type Status, StatusDot } from "../components/StatusDot";
 import { readPath } from "../screens/learn/path";
 import { DIFFICULTIES } from "../screens/problems/filters";
+import { isHalfDone, useLastOpened } from "../screens/problems/lastOpened";
 import {
   cachedProblems,
   cachedTopics,
@@ -208,9 +209,15 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     () => (topics === undefined ? [] : jumpLessons(topics, query)),
     [topics, query],
   );
+  // The problem left half done, while the server says it is not solved.
+  const opened = useLastOpened(api);
+  const halfDone = useMemo(
+    () => problems?.find((problem) => isHalfDone(opened, problem))?.slug,
+    [problems, opened],
+  );
   const shown = useMemo(
-    () => (problems === undefined ? [] : jumpResults(problems, query)),
-    [problems, query],
+    () => (problems === undefined ? [] : jumpResults(problems, query, halfDone)),
+    [problems, query, halfDone],
   );
   // One list for the keys: the lessons, then the problems.
   const results = useMemo<readonly Row[]>(

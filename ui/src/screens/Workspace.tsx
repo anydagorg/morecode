@@ -105,7 +105,7 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const result = useLoad(load);
   const title = result.status === "ready" ? result.data.problem.title : undefined;
 
-  // The paused bar of Learn and a lesson, and the Practice tab, name the problem they lead back to.
+  // The paused bar of Learn and a lesson, and Today's Continue, name the problem they lead back to.
   useEffect(() => {
     if (title === undefined) return;
     timer.setTitle(slug, title);
@@ -114,7 +114,7 @@ function ProblemWorkspace({ slug }: { slug: string }) {
     namedProblem(api, slug, title);
   }, [api, timer, slug, title, pathname, search]);
 
-  // One that cannot be opened is not led back to.
+  // One that cannot be opened is not half done.
   const failed = result.status === "error";
   useEffect(() => {
     if (failed) forgetProblem(api, slug);

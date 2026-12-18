@@ -327,24 +327,26 @@ const sidebar = (name) =>
 
 /** The list with no search, filter or set, through the Problems link. */
 async function openList() {
-  const tab = sidebar("Problems");
   const hash = () => page.evaluate(() => location.hash);
   /*
-   * The tab leads a step at a time, also after a restart (#364): from Home or another screen to
-   * where you were, perhaps the problem you had open; from a problem one level up, to the place
-   * as it was left; on a list, to the whole set (the topic goes first, then the search and the
-   * filters); and with none it stays (#384). Each press waits for the address to change, so that
-   * the next one is not pressed on the screen being left.
+   * Problems always opens the list as it was left (B1), also after a restart (#364): from Home,
+   * another screen and a problem's bar alike, never the problem and never a level up. What was left
+   * on it, a search or a filter, is then cleared on the list itself.
    */
-  for (let press = 0; (await hash()) !== "#/problems"; press += 1) {
-    assert(press < 5, `the Problems link did not lead to the list: ${await hash()}`);
-    const before = await hash();
-    await tab.click();
-    await until("the tab to lead on", async () => (await hash()) !== before);
+  await sidebar("Problems").click();
+  await until("the list", async () => /^#\/problems(\?|$)/.test(await hash()));
+  await problemsShown(page);
+  const filters = page.locator(".mc-filters");
+  const search = page.getByRole("searchbox", { name: "Search problems" });
+  if ((await search.inputValue()) !== "") await search.fill("");
+  for (const select of await filters.locator("select").all()) {
+    if ((await select.inputValue()) !== "") await select.selectOption("");
   }
+  const starred = filters.getByRole("button", { name: "Starred only" });
+  if ((await starred.getAttribute("aria-pressed")) === "true") await starred.click();
+  await until("the list's address to have no filters", async () => (await hash()) === "#/problems");
   // The address changes a moment before the screen does: a search typed in between would be
   // written with the filters it is leaving.
-  const filters = page.locator(".mc-filters");
   await until("the list to show no filters", async () =>
     filters.evaluate(
       (bar) =>
@@ -421,9 +423,23 @@ try {
       .click();
     await main.getByRole("heading", { level: 1, name: "Sliding Window" }).waitFor();
     assert.equal(await page.evaluate(() => location.hash), `#/learn/${topic.slug}`);
-    const read = main.getByRole("navigation", { name: "Lesson" }).getByRole("button", {
-      name: "Read",
-    });
+    // Each part ends with the next (B5); Read waits at the end of the last one.
+    const end = main.getByRole("navigation", { name: "Lesson" });
+    assert.equal(
+      await end.getByRole("button", { name: "Read" }).count(),
+      topic.lesson.parts.length > 1 ? 0 : 1,
+    );
+    for (const part of topic.lesson.parts.slice(1)) {
+      await end.getByRole("link", { name: /^Next: / }).click();
+      await until("the next part", async () =>
+        (await page.evaluate(() => location.hash)).endsWith(`/${part.slug}`),
+      );
+    }
+    await until(
+      "the last part, which has no Next",
+      async () => (await end.getByRole("link", { name: /^Next: / }).count()) === 0,
+    );
+    const read = end.getByRole("button", { name: "Read" });
     await read.click();
     await until(
       "the lesson to be read",
@@ -651,7 +667,7 @@ try {
       await quit();
       const took = await launch();
       console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
-      // Home is where the app opens; the Problems link still leads to the problem left open.
+      // Home is where the app opens; the Problems link leads to the list as it was left.
       assert.equal(await page.evaluate(() => location.hash), "#/today");
       await page.getByRole("link", { name: /^Home$/ }).waitFor();
 

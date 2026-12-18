@@ -412,3 +412,67 @@ test("when the path cannot be read the problems are still there, with no Lessons
   expect(within(dialog).queryByText("Lessons")).toBeNull();
   expect(rowsOf(dialog)).toEqual(["Two Sum"]);
 });
+
+test("the problem left half done comes first, until it is solved", async () => {
+  const mock = createMockApi();
+  const { router } = open("/today", mock);
+  await screen.findByRole("heading", { level: 1, name: "Today" });
+  const names = async () => {
+    fireEvent.click(jumpButton());
+    const dialog = await screen.findByRole("dialog", { name: "Search" });
+    await within(dialog).findAllByRole("option");
+    // The fresh list from the server, not only the one read before.
+    await waitFor(() => expect(mock.requests.at(-1)).toBe("GET /api/problems"));
+    const shown = within(dialog)
+      .getAllByRole("option")
+      .map((one) => one.querySelector(".mc-jump-name")?.textContent);
+    await press("Escape", {}, within(dialog).getByRole("combobox"));
+    return shown;
+  };
+  expect(await names()).toEqual([
+    "Two Sum",
+    "Longest Substring Without Repeating Characters",
+    "Merge k Sorted Lists",
+  ]);
+  await act(() => router.navigate("/problems/merge-k-sorted-lists"));
+  await screen.findByRole("heading", { level: 1, name: "Merge k Sorted Lists", hidden: true });
+  await act(() => router.navigate("/review"));
+  await screen.findByRole("heading", { level: 1, name: "Review" });
+  expect((await names())[0]).toBe("Merge k Sorted Lists");
+
+  const merge = mock.data.problems.find((one) => one.slug === "merge-k-sorted-lists");
+  if (merge) merge.status = "solved";
+  expect((await names())[0]).toBe("Two Sum");
+});
+
+test("the problem left half done comes first under Problems, below the Lessons", async () => {
+  const mock = createMockApi();
+  extra(mock, { slug: "sliding-window-maximum", title: "Sliding Window Maximum" });
+  extra(mock, { slug: "minimum-window-substring", title: "Minimum Window Substring" });
+  const { router } = open("/today", mock);
+  await screen.findByRole("heading", { level: 1, name: "Today" });
+  await act(() => router.navigate("/problems/minimum-window-substring"));
+  await screen.findByRole("heading", { level: 1, name: "Minimum Window Substring", hidden: true });
+  await act(() => router.navigate("/review"));
+  await screen.findByRole("heading", { level: 1, name: "Review" });
+
+  fireEvent.click(jumpButton());
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
+  const input = within(dialog).getByRole("combobox");
+  await waitFor(() => expect(mock.requests.at(-1)).toBe("GET /api/problems"));
+  fireEvent.change(input, { target: { value: "window" } });
+  const groups = within(dialog).getAllByRole("group");
+  expect(groups.map((group) => group.firstElementChild?.textContent)).toEqual([
+    "Lessons",
+    "Problems",
+  ]);
+  expect(rowsOf(groups[0] as HTMLElement)).toContain("Sliding Window");
+  // The server lists Sliding Window Maximum first; the one left half done goes before it.
+  expect(rowsOf(groups[1] as HTMLElement)).toEqual([
+    "Minimum Window Substring",
+    "Sliding Window Maximum",
+  ]);
+  // The lessons are still first for the keys: Enter opens the first lesson, not the problem.
+  const options = within(dialog).getAllByRole("option");
+  expect(input.getAttribute("aria-activedescendant")).toBe(options[0]?.id);
+});

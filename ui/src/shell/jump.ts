@@ -1,9 +1,10 @@
 /*
  * The jump box's matching, and the lists it searches (M11, B9; docs/design/mvp.md, "The jump box";
  * docs/architecture/ui.md, "The jump box"). Names only: a title matches when it is the name typed,
- * when every word typed starts a word of it, or when the title holds the text as it was typed. An
- * exact name comes first, then word starts, then the titles that only hold the text. The problems
- * are at most eight; the lessons, with their parts, at most five, and only once something is typed.
+ * when every word typed starts a word of it, or when the title holds the text as it was typed. The
+ * problem left half done comes first when it matches (B2), then an exact name, then word starts,
+ * then the titles that only hold the text. The problems are at most eight; the lessons, with their
+ * parts, at most five, and only once something is typed.
  */
 import { lessonPath } from "../addresses";
 import type { Api, Schemas } from "../api/client";
@@ -30,15 +31,9 @@ export const MAX_LESSONS = 5;
 
 /**
  * The items whose title matches `wanted` (already trimmed, and not empty): an exact name first,
- * then word starts, then the titles that only hold the text, each group in the order it came in,
- * at most `limit`.
+ * then word starts, then the titles that only hold the text, each group in the order it came in.
  */
-function ranked<T>(
-  items: readonly T[],
-  wanted: string,
-  titleOf: (item: T) => string,
-  limit: number,
-) {
+function rankedAll<T>(items: readonly T[], wanted: string, titleOf: (item: T) => string): T[] {
   const typed = nameOf(wanted);
   const exact: T[] = [];
   const starts: T[] = [];
@@ -52,22 +47,30 @@ function ranked<T>(
     else if (everyWordStarts) starts.push(item);
     else if (name.title.includes(typed.title)) holding.push(item);
   }
-  return [...exact, ...starts, ...holding].slice(0, limit);
+  return [...exact, ...starts, ...holding];
 }
 
 /** What is typed, with its spaces taken as one. */
 const typed = (query: string) => query.trim().replace(/\s+/g, " ");
 
 /**
- * The problems whose names match `query`: an exact name first, then word starts, then the titles
- * that only hold the text, at most `MAX_RESULTS`; with nothing typed, the first ones in the
- * server's order. The order within each group is the server's. This is where the problems' order
- * is made.
+ * The problems whose names match `query`: the one left half done (`halfDone`, its slug) first when
+ * it is among them, then an exact name, then word starts, then the titles that only hold the text,
+ * at most `MAX_RESULTS`; with nothing typed, every problem matches, in the server's order. The
+ * order within each group is the server's. This is where the problems' order is made.
  */
-export function jumpResults(problems: readonly Problem[], query: string): Problem[] {
+export function jumpResults(
+  problems: readonly Problem[],
+  query: string,
+  halfDone?: string,
+): Problem[] {
   const wanted = typed(query);
-  if (wanted === "") return problems.slice(0, MAX_RESULTS);
-  return ranked(problems, wanted, (problem) => problem.title, MAX_RESULTS);
+  const matched =
+    wanted === "" ? problems : rankedAll(problems, wanted, (problem) => problem.title);
+  const at = halfDone === undefined ? -1 : matched.findIndex(({ slug }) => slug === halfDone);
+  const first = matched[at];
+  const ordered = at <= 0 || !first ? matched : [first, ...matched.toSpliced(at, 1)];
+  return ordered.slice(0, MAX_RESULTS);
 }
 
 /** A lesson, or one of its parts, as a row of the jump box. */
@@ -122,7 +125,7 @@ export function jumpLessons(topics: readonly Topic[], query: string): LessonHit[
       );
     return [lesson, ...parts];
   });
-  return ranked(hits, wanted, (hit) => hit.title, MAX_LESSONS);
+  return rankedAll(hits, wanted, (hit) => hit.title).slice(0, MAX_LESSONS);
 }
 
 /*

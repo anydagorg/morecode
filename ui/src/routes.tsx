@@ -4,7 +4,7 @@ import { Learn } from "./screens/Learn";
 import { Lesson } from "./screens/Lesson";
 import { RoadmapRedirect, WikiRedirect } from "./screens/learn/redirects";
 import { Problems } from "./screens/Problems";
-import { PracticeRedirect, ProblemRedirect, TodayRedirect } from "./screens/practice/redirects";
+import { ProblemRedirect, TodayRedirect } from "./screens/practice/redirects";
 import { Review } from "./screens/Review";
 import { Settings } from "./screens/Settings";
 import { Today } from "./screens/Today";
@@ -34,11 +34,8 @@ export const routes: RouteObject[] = [
       { path: "learn", element: <Learn /> },
       { path: "learn/:topic/:part?", element: <Lesson /> },
       { path: "settings", element: <Settings /> },
-      // The addresses of earlier versions: each goes to its place now.
-      { path: "home", element: <TodayRedirect /> },
+      // The addresses of 0.4.0: each goes to its place now.
       { path: "progress", element: <TodayRedirect /> },
-      { path: "practice", element: <PracticeRedirect /> },
-      { path: "practice/:slug", element: <ProblemRedirect /> },
       { path: "roadmap/:id?", element: <RoadmapRedirect /> },
       { path: "wiki/:slug?", element: <WikiRedirect /> },
       { path: "workspace/:slug?", element: <ProblemRedirect /> },

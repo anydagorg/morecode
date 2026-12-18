@@ -3,12 +3,13 @@ import { expect, test } from "vitest";
 import {
   groupsOf,
   lessonOf,
+  neighbours,
+  nextTopic,
   nextUnsolved,
   partName,
   partOf,
   partPath,
   percent,
-  previousTopic,
   shownProblems,
 } from "./path";
 
@@ -125,9 +126,41 @@ test("the problem to solve next is the first unsolved one the lesson may name", 
   );
 });
 
-test("the topic before one is the one before it on the path, and the first has none", () => {
+test("the topic after one is the one after it on the path, and the last has none", () => {
   const topics = [{ slug: "a" }, { slug: "b" }, { slug: "c" }];
-  expect(previousTopic(topics, "a")).toBeUndefined();
-  expect(previousTopic(topics, "c")?.slug).toBe("b");
-  expect(previousTopic(topics, "nowhere")).toBeUndefined();
+  expect(nextTopic(topics, "a")?.slug).toBe("b");
+  expect(nextTopic(topics, "b")?.slug).toBe("c");
+  expect(nextTopic(topics, "c")).toBeUndefined();
+  expect(nextTopic(topics, "nowhere")).toBeUndefined();
+});
+
+test("a part's neighbours are the parts either side of it, so Next walks the lesson from first to last", () => {
+  fc.assert(
+    fc.property(path, (topics) => {
+      for (const topic of topics) {
+        const { parts } = topic.lesson;
+        parts.forEach((one, at) => {
+          const around = neighbours(topic, one);
+          expect(around.previous).toBe(parts[at - 1]);
+          expect(around.next).toBe(parts[at + 1]);
+        });
+        // From the first part, following Next reaches every part once, in order, and ends.
+        const walked: string[] = [];
+        for (
+          let here: { slug: string } | undefined = parts[0];
+          here;
+          here = neighbours(topic, here).next
+        ) {
+          walked.push(here.slug);
+        }
+        expect(walked).toEqual(parts.map((one) => one.slug));
+      }
+    }),
+  );
+  const topic = { lesson: lesson([part("one", "One", true)]) };
+  expect(neighbours(topic, part("two", "Two", false))).toEqual({
+    previous: undefined,
+    next: undefined,
+  });
+  expect(neighbours(topic, undefined)).toEqual({ previous: undefined, next: undefined });
 });
