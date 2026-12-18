@@ -371,7 +371,7 @@ async function solve(open) {
     .click();
   await page.getByRole("slider", { name: "Step" }).first().fill("5");
   await shoot(page, "wiki-beside");
-  await page.getByRole("button", { name: "Close the wiki" }).click();
+  await page.getByRole("button", { name: "Close the reading panel" }).click();
   await page.getByRole("tabpanel", { name: "Question" }).evaluate((pane) => pane.scrollTo(0, 0));
 
   await passTo(found);
