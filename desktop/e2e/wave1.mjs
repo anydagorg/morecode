@@ -389,7 +389,7 @@ try {
     );
     await main.getByText("Nothing to review today.").waitFor();
     await main.getByRole("heading", { name: "Start here" }).waitFor();
-    await main.getByText(/^Topic 1 of \d+ · .+ · \d+ min read$/).waitFor();
+    await main.getByText(/^.+ · \d+ min read$/).waitFor();
     await main.getByRole("link", { name: /^Read / }).waitFor();
     if (packaged) {
       const server = readlinkSync(`/proc/${serverInfo().pid}/exe`);
@@ -420,8 +420,10 @@ try {
     );
     const topic = path.topics.find((one) => one.name === "Sliding Window");
     assert(topic && topic.lesson.parts.length > 0, "Sliding Window has no lesson");
+    // The row is the topic's name, with no number (B13).
     await main
-      .getByRole("link", { name: new RegExp(`\\b${topic.number}\\. Sliding Window`) })
+      .locator(".mc-learn-row")
+      .filter({ has: page.locator(".mc-learn-name", { hasText: /^Sliding Window$/ }) })
       .click();
     await main.getByRole("heading", { level: 1, name: "Sliding Window" }).waitFor();
     assert.equal(await page.evaluate(() => location.hash), `#/learn/${topic.slug}`);
@@ -456,11 +458,7 @@ try {
     await homeShown(page);
     await page
       .getByRole("main")
-      .getByText(
-        new RegExp(
-          `^Topic ${topic.number} of ${path.total} · lesson read · 0 of \\d+ problems solved$`,
-        ),
-      )
+      .getByText(/^lesson read · 0 of \d+ problems solved$/)
       .waitFor();
   });
 
@@ -524,7 +522,7 @@ try {
     // Checked before the topic: the topic alone can give the same rows with the difficulty ignored,
     // as the starter pack's only Sliding Window problem is Medium.
     assert(MEDIUM > 0 && MEDIUM < PROBLEMS.size, `${MEDIUM} of the packs' problems are Medium`);
-    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems · 0 solved · in learning-path order`;
+    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems · 0 solved · by topic, easiest first`;
     await until(
       `the count to say "${mediums}"`,
       async () => (await page.locator(".mc-problems-sub").textContent()) === mediums,

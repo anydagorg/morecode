@@ -53,14 +53,13 @@ export function Difficulty({ of }: { of: Problem["difficulty"] }) {
 }
 
 /**
- * The lesson's facts, in one line under its title: its place on the path, its group, its read time,
- * the topics it comes after (links) and how many of its problems are solved. What a topic has not
+ * The lesson's facts, in one line under its title: its group, its read time, the topics it builds
+ * on (links) and how many of its problems are solved. What a topic has not
  * (a group, a topic before it) is left out of the line rather than said.
  */
-function Facts({ path, topic }: { path: Path; topic: Topic }) {
+function Facts({ topic }: { topic: Topic }) {
   const { lesson, builds_on, solved, total } = topic;
   const facts: { key: string; fact: ReactNode }[] = [
-    { key: "place", fact: `${topic.number} of ${path.total}` },
     ...(topic.group !== null ? [{ key: "group", fact: topic.group }] : []),
     {
       key: "time",
@@ -69,10 +68,10 @@ function Facts({ path, topic }: { path: Path; topic: Topic }) {
     ...(builds_on.length > 0
       ? [
           {
-            key: "after",
+            key: "builds-on",
             fact: (
               <>
-                after{" "}
+                builds on{" "}
                 {builds_on.map((before, at) => (
                   <Fragment key={before.slug}>
                     {at > 0 && ", "}
@@ -227,7 +226,7 @@ function LessonScreen({
         <div className="mc-page-inner mc-lesson-inner">
           <WikiTimerBar />
           <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
-            <Link to={LEARN}>Learning path</Link>
+            <Link to={LEARN}>Learn</Link>
             <span aria-hidden="true"> / </span>
             <span aria-current="page">{topic.name}</span>
           </nav>
@@ -236,7 +235,7 @@ function LessonScreen({
               <TopicIcon topic={topic.name} size={24} />
             </span>
             <h1 className="mc-lesson-title">{topic.name}</h1>
-            <Facts path={path} topic={topic} />
+            <Facts topic={topic} />
             {part && <PartLinks topic={topic} current={part} />}
           </header>
           {part ? (

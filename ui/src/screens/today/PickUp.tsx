@@ -95,7 +95,7 @@ function continueCard(half: HalfDone, path: Path, clock: number, main: string): 
  * heading, words and buttons, and at most one primary button: `main` is the primary's class, or the
  * plain button's while the screen's own primary, Start review, is on the page.
  */
-function pathCard(path: Path, state: PickUpState, main: string): Card {
+function pathCard(state: PickUpState, main: string): Card {
   if (state.kind === "done") {
     return {
       heading: "Pick up where you left off",
@@ -116,9 +116,7 @@ function pathCard(path: Path, state: PickUpState, main: string): Card {
       heading: "Start here",
       icon: topic.name,
       name: topic.name,
-      words: [`Topic ${topic.number} of ${path.total}`, topic.group, readTime(topic)]
-        .filter(Boolean)
-        .join(" · "),
+      words: [topic.group, readTime(topic)].filter(Boolean).join(" · "),
       bar: topic.total > 0 ? topic : undefined,
       buttons: lesson ? (
         <Link className={main} to={lessonPath(topic.slug)}>
@@ -138,7 +136,6 @@ function pathCard(path: Path, state: PickUpState, main: string): Card {
     icon: topic.name,
     name: topic.name,
     words: [
-      `Topic ${topic.number} of ${path.total}`,
       lessonWords(topic),
       topic.total > 0 ? `${topic.solved} of ${topic.total} problems solved` : null,
     ]
@@ -189,7 +186,7 @@ export function PickUp({ path, primary }: { path: Path; primary: boolean }) {
   const card =
     half.status === "ready"
       ? continueCard(half.halfDone, path, clock, main)
-      : state && pathCard(path, state, main);
+      : state && pathCard(state, main);
   if (!card) return null;
   return section(
     card.heading,
