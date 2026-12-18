@@ -401,8 +401,11 @@ declare global {
   at every width. A download error downloads again. An install error goes back to `ready`.
 
 Its colours are `--mc-*` variables only, the ring's stroke included. It is never in the way of the
-navigation. At the app's smallest width (800 px) it shows only its icon, and the text moves to the
-tooltip.
+navigation. In the sidebar what it says (the error, a refused restart) takes a line of its own above
+the button. At 900 px and below, which covers the app's smallest width (800 px), it shows only its
+icon, the text moves to the tooltip, and the Release page link is an icon too; in the sidebar's
+rail that icon sits over the button, and a refused restart is said beside the rail's foot, over the
+screen, as the rail is too narrow to hold it.
 
 **Settings** has an **Updates** section, shown only with the bridge:
 

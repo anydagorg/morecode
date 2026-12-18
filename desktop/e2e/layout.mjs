@@ -210,6 +210,62 @@ await step("The window never scrolls, in a browser", async () => {
   }
 });
 
+/** A bridge whose update failed, with a long message and a release page: the widest the button gets. */
+function failedBridge() {
+  window.morecodeDesktop = {
+    version: 2,
+    appVersion: "0.0.0",
+    updates: {
+      state: async () => ({
+        kind: "error",
+        version: "99.0.0",
+        stage: "download",
+        message: "The download stopped before it ended, as the network went away",
+        releasePage: "https://example.invalid/releases",
+      }),
+      onState: () => () => {},
+      settings: async () => ({ enabled: true, channel: "stable", forcedOff: false }),
+      retry: async () => {},
+    },
+  };
+}
+
+await step("The update button fits the sidebar and its rail", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage();
+    await page.addInitScript(failedBridge);
+    for (const width of [1280, 800]) {
+      await page.setViewportSize({ width, height: 600 });
+      await page.goto(`${new URL(address).origin}/#/today`);
+      await page.getByRole("button", { name: "Retry" }).waitFor();
+      // Retry and the release page, each whole inside the sidebar, where a press reaches it.
+      const outside = await page.evaluate(() => {
+        const side = document.querySelector(".mc-sidebar").getBoundingClientRect();
+        return [...document.querySelectorAll(".mc-side-foot .mc-update-button, .mc-update-release")]
+          .map((control) => [control.textContent || control.title, control.getBoundingClientRect()])
+          .filter(
+            ([, box]) =>
+              box.width === 0 ||
+              box.left < side.left - 0.5 ||
+              box.right > side.right + 0.5 ||
+              box.bottom > side.bottom + 0.5,
+          )
+          .map(([name]) => name);
+      });
+      assert.deepEqual(outside, [], `at ${width} px, cut by the sidebar`);
+      assert.equal(await page.getByRole("link", { name: "Release page" }).count(), 1);
+    }
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+});
+
 /** Where a problem is: what must be the same after a visit elsewhere, or the dialog. */
 const place = (page) =>
   page.evaluate(() => ({
@@ -219,15 +275,6 @@ const place = (page) =>
     tab: document.querySelector('.mc-ws-tabs [aria-selected="true"]').textContent,
     panel: Math.round(document.querySelector(".mc-ws-panel:not([hidden])").scrollTop),
   }));
-
-/** The line at the top of the code, counted from 0: every line of the code below is one row high. */
-const topLine = (page) =>
-  page.evaluate(() => {
-    const scroller = document.querySelector(".cm-scroller");
-    return Math.floor(
-      scroller.scrollTop / document.querySelector(".cm-line").getBoundingClientRect().height,
-    );
-  });
 
 // The editor is scrolled in the frames after it is drawn or resized, not at once.
 const scrolledTo = (page, top) =>
@@ -261,7 +308,6 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     });
     let left = await place(page);
     assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
-    const line = await topLine(page);
 
     await openSettings(page);
     // Behind it nothing can be pressed, and the keys do not leave it.
@@ -286,16 +332,15 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     await page.getByRole("button", { name: "Back to the default sizes" }).click();
     await page.mouse.click(5, 300);
     assert.equal(await page.locator("dialog[open]").count(), 0, "a press outside did not close it");
-    // A new size of the code keeps the line at the top of the view (CodeEditor.tsx), not where in
-    // that line the view starts: the size went to 10 px and back, so that may be a few pixels off.
+    // A new size of the code keeps the line at the top of the view (CodeEditor.tsx's
+    // `scrollSnapshot`), and the pixels into that line as they were: after 13 px to 10 px and back,
+    // the view may start up to a few pixels off, but always less than a line from where it was.
     await page.waitForFunction(
-      ([want, size]) =>
-        getComputedStyle(document.querySelector(".cm-content")).fontSize === size &&
-        Math.floor(
-          document.querySelector(".cm-scroller").scrollTop /
-            document.querySelector(".cm-line").getBoundingClientRect().height,
-        ) === want,
-      [line, "13px"],
+      (want) =>
+        getComputedStyle(document.querySelector(".cm-content")).fontSize === "13px" &&
+        Math.abs(document.querySelector(".cm-scroller").scrollTop - want) <
+          document.querySelector(".cm-line").getBoundingClientRect().height,
+      left.code,
     );
     const behind = await place(page);
     assert.deepEqual({ ...behind, code: left.code }, left, "behind the dialog");

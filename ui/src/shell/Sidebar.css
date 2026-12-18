@@ -189,11 +189,27 @@
   padding-top: var(--mc-ui-space-3);
 }
 
-/* The update button sits above Settings, at the sidebar's width. */
+/*
+ * The update button sits above Settings, at the sidebar's width. What it says (an error, a refused
+ * restart) takes a line of its own above it, as the sidebar is too narrow for both side by side.
+ */
 .mc-side-foot .mc-update {
+  flex-wrap: wrap;
   justify-content: flex-start;
+  gap: var(--mc-ui-space-1) 0;
   height: auto;
   min-height: var(--mc-ui-control-md);
+}
+
+.mc-side-foot .mc-update-note:not(:empty) {
+  flex: 1 0 100%;
+  margin-right: 0;
+  padding: 0 8px;
+  text-align: left;
+}
+
+.mc-side-foot .mc-update[data-state="error"] .mc-update-note > span {
+  max-width: none;
 }
 
 .mc-side-foot .mc-update:empty {
@@ -255,8 +271,26 @@
     align-items: center;
   }
 
+  /* In the rail: the release page's icon over the button, in the rail's width. */
   .mc-side-foot .mc-update {
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: center;
     justify-content: center;
+  }
+
+  .mc-side-foot .mc-update-release {
+    margin-right: 0;
+  }
+
+  /* A refused restart is said beside the rail, at its foot, over the screen: the rail clips. */
+  .mc-side-foot .mc-update[data-state="ready"] .mc-update-note:not(:empty) {
+    position: fixed;
+    top: auto;
+    right: auto;
+    bottom: var(--mc-ui-space-2);
+    left: calc(56px + var(--mc-ui-space-2));
+    padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
   }
 }
 
