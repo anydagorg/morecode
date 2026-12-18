@@ -23,7 +23,7 @@ async function keystrokes(blind: boolean) {
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   await screen.findByRole("table");
   const rows = () => document.querySelectorAll(".mc-row").length;
-  expect(screen.getByRole("status").textContent).toMatch(/^1000 problems, /);
+  expect(screen.getByRole("status").textContent).toMatch(/^1000 problems · /);
   expect(rows()).toBeLessThan(60);
 
   // Typing and erasing: lists that change entirely, and ones that barely do.

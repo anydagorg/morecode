@@ -1,8 +1,8 @@
 /*
- * `#/learn`: the learning path (M9, M10; docs/design/mvp.md, "Learn"; docs/architecture/ui.md,
- * "Learn"). Every topic of `GET /api/path` in its order, under the group the pack gives it, each a
- * row to its lesson with its number in its status dot, its read time, its problems solved and its
- * state.
+ * `#/learn`: Learn, the learning path's screen (M9, M10, B6, B7; docs/design/mvp.md, "Learn";
+ * docs/architecture/ui.md, "Learn"). Every topic of `GET /api/path` in its order, under the group
+ * the pack gives it, each a row to its lesson with its number in its status dot, its read time and
+ * its problems solved. The dot says the state, once.
  */
 import { BookOpen } from "lucide-react";
 import { Link } from "react-router";
@@ -14,13 +14,6 @@ import { groupsOf, percent, type Topic, usePath } from "./learn/path";
 import { WikiTimerBar } from "./wiki/WikiTimer";
 import "./wiki/wiki.css";
 import "./learn/learn.css";
-
-/** The state's words on a row's chip. */
-const STATE_NAMES: Readonly<Record<Topic["state"], string>> = {
-  done: "Done",
-  in_progress: "In progress",
-  not_started: "Not started",
-};
 
 /** A thin bar of a share; what it says is in the text beside it. */
 export function Bar({ value, className }: { value: number; className: string }) {
@@ -41,8 +34,8 @@ function Row({ topic, current }: { topic: Topic; current: boolean }) {
         data-current={current || undefined}
         aria-current={current ? "step" : undefined}
       >
-        {/* The chip says the state in words, so the dot is only seen. */}
-        <span className="mc-learn-dot" aria-hidden="true">
+        {/* The dot is the state: its accessible name says it in words, and no chip repeats it. */}
+        <span className="mc-learn-dot">
           <StatusDot status={STATUS_OF[state]} number={topic.number} />
         </span>
         <span className="mc-learn-name">
@@ -62,9 +55,6 @@ function Row({ topic, current }: { topic: Topic; current: boolean }) {
             "No problems"
           )}
         </span>
-        <span className="mc-learn-chip" data-state={state}>
-          {STATE_NAMES[state]}
-        </span>
       </Link>
     </li>
   );
@@ -75,7 +65,7 @@ export function Learn() {
   if (result.status === "loading") {
     return (
       <>
-        <h1 className="mc-sr-only">Learning path</h1>
+        <h1 className="mc-sr-only">Learn</h1>
         <Loading label="Reading the learning path…" />
       </>
     );
@@ -92,7 +82,7 @@ export function Learn() {
   const path = result.data;
   if (path.topics.length === 0) {
     return (
-      <EmptyState icon={BookOpen} title="Learning path">
+      <EmptyState icon={BookOpen} title="Learn">
         <p>No problem pack has a learning path to show.</p>
       </EmptyState>
     );
@@ -102,7 +92,7 @@ export function Learn() {
       <div className="mc-page-inner">
         <WikiTimerBar />
         <header className="mc-learn-head">
-          <h1 className="mc-page-title">Learning path</h1>
+          <h1 className="mc-page-title">Learn</h1>
           <p className="mc-learn-lede">
             {path.total} topics, in order. For each one, read the lesson, then solve its problems.
           </p>
