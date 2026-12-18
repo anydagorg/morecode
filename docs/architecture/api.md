@@ -83,11 +83,16 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `invalid_query`. `topic` finds a problem under any of its `topics`, whose first is the
   [main one](content.md#topics).
   `sort=path` lists them in the [learning path's](catalog.md#the-learning-path) order.
-- `GET /api/path`: the [learning path](catalog.md#the-learning-path), in one answer for the
+- `GET /api/subjects`: the [subjects](catalog.md#subjects) the installed packs teach, Algorithms
+  first, each `{ id, name, packs, topics, topics_done, pages, pages_read, problems, solved }`. With
+  the bundled packs alone it is Algorithms; a debug build adds System design from the sample pack.
+- `GET /api/path`: the [learning path](catalog.md#the-learning-path) of `subject` (`algorithms`
+  when left out; one no installed pack teaches is 404 `unknown_subject`), in one answer for the
   sidebar, Learn, a lesson, Today and Problems:
 
   ```
-  { "topics": [ {
+  { "subject": "algorithms",
+    "topics": [ {
         "number": 4, "slug": "two-pointers", "name": "Two Pointers",
         "group": "Core patterns" | null,
         "builds_on": [ { "number": 3, "slug": "arrays-and-hashing", "name": "Arrays & Hashing" } ],
@@ -138,8 +143,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it, the main topic's first.
-- `GET /api/wiki` (with `text`, a filter on the topic and the title) and `GET /api/wiki/{slug}`: the
-  index, [in the order to read it](catalog.md#the-wiki), and one page with its `markdown`, `problems`
+- `GET /api/wiki` (with `text`, a filter on the topic and the title, and `subject`, `algorithms`
+  when left out) and `GET /api/wiki/{slug}` (a page of any subject): the index of the subject's
+  pages, [in the order to read it](catalog.md#the-wiki), and one page with its `markdown`, `problems`
   (each as the list gives it, status included), `backlinks`, `images` (as a problem's), `visuals` and
   the
   `previous` and `next` page of its topic, null at the topic's ends. `overview` is the topic in one

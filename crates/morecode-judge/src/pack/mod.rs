@@ -4,8 +4,9 @@
 //!
 //! ```text
 //! <pack>/
-//!   pack.toml                  Manifest: format, name, version, licence, problem order, sources
-//!   problems/<slug>/
+//!   pack.toml                  Manifest: format, name, version, licence, subject, problem order,
+//!                              sources
+//!   problems/<slug>/           optional in a pack that has wiki pages
 //!     meta.toml                Meta: title, difficulty, topics, signature, checker, limits, video
 //!     problem.md               the statement (no level-1 heading)
 //!     hints.md                 `## Hint 1`, `## Hint 2`, …
@@ -53,7 +54,7 @@ pub use load::{
     Diagnostic, INDEX_FILES, Pack, Problem, ProblemIndex, case_file_name, load, load_index,
     load_partial, load_problem, validate,
 };
-pub use manifest::{FORMAT, Manifest, Source, is_slug};
+pub use manifest::{FORMAT, Manifest, Source, Subject, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
 pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
 pub use set::{ProblemSet, SetSection};

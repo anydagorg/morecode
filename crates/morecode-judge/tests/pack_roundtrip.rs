@@ -5,8 +5,8 @@ mod deep;
 mod node_values;
 
 use morecode_judge::pack::{
-    Checker, Difficulty, Limits, Manifest, Meta, Param, ReturnType, Signature, Source, Value,
-    ValueType,
+    Checker, Difficulty, Limits, Manifest, Meta, Param, ReturnType, Signature, Source, Subject,
+    Value, ValueType,
 };
 use proptest::collection::vec;
 use proptest::option;
@@ -210,13 +210,15 @@ fn manifest() -> impl Strategy<Value = Manifest> {
         (text(), text(), text()),
         vec(text(), 0..4),
         vec((text(), text(), text(), option::of(text())), 0..3),
+        prop::sample::select(Subject::ALL.to_vec()),
     )
         .prop_map(
-            |(format, (name, version, licence), problems, sources)| Manifest {
+            |(format, (name, version, licence), problems, sources, subject)| Manifest {
                 format,
                 name,
                 version,
                 licence,
+                subject,
                 problems,
                 sources: sources
                     .into_iter()

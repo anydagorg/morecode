@@ -1,6 +1,8 @@
 //! Where the packs are: the bundled ones, and the user's own.
 //!
-//! The bundled packs are found the way the bundled runtime is (`morecode_judge::runtime`).
+//! The bundled packs are found the way the bundled runtime is (`morecode_judge::runtime`). A debug
+//! build also loads the development packs of its checkout ([`DEV_PACKS`]); a release build never
+//! does, as it has no checkout.
 
 use std::ffi::OsString;
 use std::fmt;
@@ -14,6 +16,10 @@ use crate::store::DataDir;
 /// The environment variable that names the directory holding the bundled packs.
 pub const ENV_VAR: &str = "MORECODE_PACKS";
 
+/// Where a debug build finds the packs that only development and the tests load, in the checkout:
+/// the sample System design pack. They are outside `packs/`, so no package ships them.
+pub const DEV_PACKS: &str = "testdata/dev-packs";
+
 /// The pack shipped with MoreCode. Its name is reserved, and its slugs win over any other pack's.
 pub const BUNDLED_PACK: &str = "starter";
 
@@ -23,16 +29,22 @@ pub const BUNDLED_PACK: &str = "starter";
 pub struct PackDirs {
     /// The directory holding one directory per bundled pack (`…/packs`), if there is one.
     pub bundled: Option<PathBuf>,
+    /// The directory holding the packs only a debug build loads ([`DEV_PACKS`]), after the
+    /// bundled ones; `None` in a release build.
+    pub dev: Option<PathBuf>,
     /// The directory holding one directory per user pack (`<data dir>/packs`). It may not exist.
     pub user: PathBuf,
 }
 
 impl PackDirs {
     /// The directories for this process: the bundled packs as [`Locations::resolve`] finds them,
-    /// and the user packs of `data`.
+    /// the development packs of a debug build ([`Locations::dev_packs`]), and the user packs of
+    /// `data`.
     pub fn resolve(data: &DataDir) -> Result<Self, NotFound> {
+        let locations = Locations::of_this_process();
         Ok(Self {
-            bundled: Some(Locations::of_this_process().resolve()?),
+            bundled: Some(locations.resolve()?),
+            dev: locations.dev_packs(),
             user: data.packs_dir(),
         })
     }
@@ -62,6 +74,17 @@ impl Locations {
                 .flatten()
                 .map(Path::to_path_buf),
         }
+    }
+
+    /// The development packs of the checkout, [`DEV_PACKS`], if there is a checkout (a debug
+    /// build) and it has them, and `$MORECODE_PACKS` does not name the packs to load. A release
+    /// build has no checkout, so it has none, wherever it runs.
+    pub fn dev_packs(&self) -> Option<PathBuf> {
+        if self.env.as_deref().is_some_and(|value| !value.is_empty()) {
+            return None;
+        }
+        let dir = self.checkout.as_deref()?.join(DEV_PACKS);
+        dir.is_dir().then_some(dir)
     }
 
     /// The bundled packs directory, the first of: `$MORECODE_PACKS`, `packs/` next to the
@@ -195,6 +218,39 @@ mod tests {
             assert!(message.contains(dir.to_str().unwrap()), "{message}");
         }
         assert!(message.contains("no starter/pack.toml"), "{message}");
+    }
+
+    #[test]
+    fn only_a_debug_build_loads_the_development_packs() {
+        let this = Locations {
+            env: None,
+            ..Locations::of_this_process()
+        };
+        // This process's own rule: a debug build has its checkout, a release build none.
+        assert_eq!(this.checkout.is_some(), cfg!(debug_assertions));
+        let dev = this.dev_packs();
+        assert_eq!(dev.is_some(), cfg!(debug_assertions), "{dev:?}");
+        if let Some(dev) = dev {
+            assert!(dev.ends_with(DEV_PACKS), "{dev:?}");
+        }
+        // Naming the packs to load leaves them out.
+        let named = Locations {
+            env: Some("elsewhere".into()),
+            ..this.clone()
+        };
+        assert_eq!(named.dev_packs(), None);
+        // A release build, wherever it runs: no checkout, so none, even beside a checkout.
+        let release = Locations {
+            checkout: None,
+            ..this
+        };
+        assert_eq!(release.dev_packs(), None);
+        let (_tmp, _, mut locations) = world();
+        locations.env = None;
+        fs::create_dir_all(locations.checkout.as_ref().unwrap().join(DEV_PACKS)).unwrap();
+        assert!(locations.dev_packs().is_some());
+        locations.checkout = None;
+        assert_eq!(locations.dev_packs(), None);
     }
 
     #[test]

@@ -591,6 +591,7 @@ function learningPath(
         undefined,
       ) ?? topics.find((topic) => topic.state === "not_started");
   return {
+    subject: "algorithms",
     topics,
     total: topics.length,
     done: topics.filter((topic) => topic.state === "done").length,
@@ -618,6 +619,7 @@ function wikiPages(): MockPage[] {
     {
       slug: "interview-day",
       pack: "starter",
+      subject: "algorithms",
       title: "On the day",
       topics: [],
       overview: null,
@@ -628,6 +630,7 @@ function wikiPages(): MockPage[] {
     {
       slug: "big-o",
       pack: "starter",
+      subject: "algorithms",
       title: "Big-O at a glance",
       topics: ["Big-O"],
       overview: "How the cost grows",
@@ -638,6 +641,7 @@ function wikiPages(): MockPage[] {
     {
       slug: "hash-map-lookup",
       pack: "starter",
+      subject: "algorithms",
       title: "Hash map lookup",
       topics: ["Arrays & Hashing"],
       overview: null,
@@ -650,6 +654,7 @@ function wikiPages(): MockPage[] {
     {
       slug: "two-pointers",
       pack: "starter",
+      subject: "algorithms",
       title: "Two pointers",
       topics: ["Two Pointers"],
       overview: "Both ends close in",
@@ -661,6 +666,7 @@ function wikiPages(): MockPage[] {
     {
       slug: "sliding-window",
       pack: "starter",
+      subject: "algorithms",
       title: "Sliding window",
       topics: ["Sliding Window"],
       overview: "A frame moves over a row",
@@ -673,6 +679,7 @@ function wikiPages(): MockPage[] {
     {
       slug: "variable-window",
       pack: "starter",
+      subject: "algorithms",
       title: "Variable window",
       topics: ["Sliding Window"],
       overview: null,
@@ -685,6 +692,7 @@ function wikiPages(): MockPage[] {
     {
       slug: "fixed-window",
       pack: "starter",
+      subject: "algorithms",
       title: "Fixed window",
       topics: ["Sliding Window"],
       overview: null,
@@ -698,6 +706,7 @@ function wikiPages(): MockPage[] {
 const pageSummary = ({
   slug,
   pack,
+  subject,
   title,
   topics,
   overview,
@@ -705,6 +714,7 @@ const pageSummary = ({
 }: MockPage): Schemas["WikiPageSummary"] => ({
   slug,
   pack,
+  subject,
   title,
   topics,
   overview,

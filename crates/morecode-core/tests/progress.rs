@@ -39,6 +39,7 @@ fn open(root: &Path, clock: &Arc<ManualClock>) -> Store {
 fn user_catalog(store: &Store) -> Catalog {
     let dirs = PackDirs {
         bundled: None,
+        dev: None,
         user: store.data_dir().packs_dir(),
     };
     Catalog::load(dirs, store).unwrap()

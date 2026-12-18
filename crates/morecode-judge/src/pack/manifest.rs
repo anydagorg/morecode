@@ -1,9 +1,58 @@
-//! `pack.toml`: the pack's name, version, licence and where its content came from.
+//! `pack.toml`: the pack's name, version, licence, subject and where its content came from.
 
 use serde::{Deserialize, Serialize};
 
 /// The pack format this build reads and writes.
 pub const FORMAT: u32 = 1;
+
+/// What a pack teaches: `pack.toml`'s `subject`. Packs of the same subject are listed together,
+/// and each subject has its own learning path. A pack that names none teaches
+/// [`Subject::Algorithms`], as every pack made before there were subjects does.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(rename_all = "kebab-case")]
+pub enum Subject {
+    /// Coding problems, and the lessons on their patterns.
+    #[default]
+    Algorithms,
+    /// Designing systems: lessons, and later cards and quizzes.
+    SystemDesign,
+}
+
+impl Subject {
+    /// Every subject, in the order the app lists them.
+    pub const ALL: [Subject; 2] = [Subject::Algorithms, Subject::SystemDesign];
+
+    /// The slug `pack.toml` writes: `algorithms`, `system-design`.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Algorithms => "algorithms",
+            Self::SystemDesign => "system-design",
+        }
+    }
+
+    /// Its name as the app shows it: "Algorithms", "System design".
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Algorithms => "Algorithms",
+            Self::SystemDesign => "System design",
+        }
+    }
+
+    /// The subject whose slug is `slug`.
+    pub fn parse(slug: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|subject| subject.as_str() == slug)
+    }
+}
+
+impl std::fmt::Display for Subject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
 
 /// The contents of `pack.toml`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,6 +66,9 @@ pub struct Manifest {
     pub version: String,
     /// The licence of the pack's own content, as an SPDX expression (`MIT`).
     pub licence: String,
+    /// What the pack teaches; [`Subject::Algorithms`] when `pack.toml` names none.
+    #[serde(default)]
+    pub subject: Subject,
     /// The display order of the pack's problems, by slug. Problems not listed come after, sorted
     /// by slug. Every entry names a problem of the pack, once.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -134,6 +186,7 @@ format = 1
 name = "starter"
 version = "0.1.0"
 licence = "MIT"
+subject = "algorithms"
 problems = ["two-sum", "3sum"]
 
 [[sources]]
@@ -156,5 +209,39 @@ provides = "tests"
         let errors = bad.errors();
         assert_eq!(errors.len(), 3, "{errors:?}");
         assert!(errors.contains(&"problems lists `a` twice".to_owned()));
+    }
+
+    #[test]
+    fn a_pack_that_names_no_subject_teaches_algorithms() {
+        let older =
+            Manifest::parse("format = 1\nname = \"old\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n")
+                .unwrap();
+        assert_eq!(older.subject, Subject::Algorithms);
+        let design = Manifest::parse(
+            "format = 1\nname = \"sd\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
+             subject = \"system-design\"\n",
+        )
+        .unwrap();
+        assert_eq!(design.subject, Subject::SystemDesign);
+        assert!(design.to_toml().contains("subject = \"system-design\""));
+        let wrong = Manifest::parse(
+            "format = 1\nname = \"x\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
+             subject = \"cooking\"\n",
+        )
+        .unwrap_err()
+        .to_string();
+        assert!(
+            wrong.contains("algorithms") && wrong.contains("system-design"),
+            "{wrong}"
+        );
+    }
+
+    #[test]
+    fn a_subject_reads_back_from_its_slug() {
+        for subject in Subject::ALL {
+            assert_eq!(Subject::parse(subject.as_str()), Some(subject));
+        }
+        assert_eq!(Subject::parse("System design"), None);
+        assert_eq!(Subject::SystemDesign.name(), "System design");
     }
 }

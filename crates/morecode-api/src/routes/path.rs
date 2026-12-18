@@ -1,4 +1,4 @@
-//! The learning path: the pack's topics in order and in groups, each with its lesson, its
+//! The learning path of a subject: its topics in order and in groups, each with its lesson, its
 //! problems and the user's progress.
 
 use axum::Json;
@@ -7,11 +7,12 @@ use morecode_core::catalog::{
     LearningPath, Lesson as CoreLesson, Part as CorePart, PathTopic, TopicRef as CoreRef,
     TopicState as CoreState,
 };
-use serde::Serialize;
-use utoipa::ToSchema;
+use serde::{Deserialize, Serialize};
+use utoipa::{IntoParams, ToSchema};
 
 use super::problems::{Difficulty, Status};
-use crate::error::{ApiError, Failures};
+use super::subjects::{Subject, chosen};
+use crate::error::{ApiError, ApiQuery, Failures};
 use crate::state::AppState;
 
 /// How far the user is on a topic. A topic is `done` when its lesson is read (every page of it
@@ -180,11 +181,14 @@ impl From<PathTopic> for PathItem {
     }
 }
 
-/// The learning path.
+/// The learning path of a subject.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Path {
-    /// The topics in the order to learn them, as the pack lists them. Empty when no pack has a
-    /// path.
+    /// The subject whose path it is: its topics, their lessons (its wiki pages) and their problems
+    /// (its packs') are all of it.
+    subject: Subject,
+    /// The topics in the order to learn them, as the pack lists them. Empty when no pack of the
+    /// subject has a path.
     topics: Vec<PathItem>,
     /// The `slug` of the current topic: the topic in progress that was worked on last, else the
     /// first not started in the path's order; null when every topic is done, or there is none.
@@ -208,6 +212,7 @@ impl From<LearningPath> for Path {
             .count();
         let total = of.topics.len();
         Self {
+            subject: of.subject.into(),
             topics: of.topics.into_iter().map(Into::into).collect(),
             current,
             done,
@@ -216,16 +221,30 @@ impl From<LearningPath> for Path {
     }
 }
 
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct PathQuery {
+    /// The subject whose path to see; `algorithms` when left out. One no installed pack teaches is
+    /// 404 `unknown_subject`.
+    subject: Option<Subject>,
+}
+
 #[utoipa::path(
     get, path = "/api/path", operation_id = "getPath", tag = "path",
-    summary = "See the learning path: its topics in order, with each lesson, its problems and your progress",
+    summary = "See the learning path of a subject: its topics in order, with each lesson, its problems and your progress",
+    params(PathQuery),
     responses((status = 200, description = "The learning path", body = Path), Failures),
 )]
-pub(crate) async fn get_path(State(state): State<AppState>) -> Result<Json<Path>, ApiError> {
+pub(crate) async fn get_path(
+    State(state): State<AppState>,
+    ApiQuery(query): ApiQuery<PathQuery>,
+) -> Result<Json<Path>, ApiError> {
     let path = state
-        .blocking(|app| {
+        .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.path(store))
+            let subject = chosen(&catalog, query.subject)?;
+            app.store(|store| catalog.path(store, subject))
         })
         .await?;
     Ok(Json(path.into()))

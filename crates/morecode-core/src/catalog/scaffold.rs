@@ -121,6 +121,7 @@ pub fn create_problem(user_packs: &Path, new: &NewProblem) -> Result<PathBuf, Cr
             name: LOCAL_PACK.to_owned(),
             version: "0.1.0".to_owned(),
             licence: "LicenseRef-personal".to_owned(),
+            subject: pack::Subject::Algorithms,
             problems: Vec::new(),
             sources: Vec::new(),
         }

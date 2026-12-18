@@ -75,6 +75,7 @@ impl World {
         }
         let dirs = PackDirs {
             bundled: None,
+            dev: None,
             user: store.data_dir().packs_dir(),
         };
         let catalog = Catalog::load(dirs, &store).unwrap();

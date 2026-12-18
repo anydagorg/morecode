@@ -88,6 +88,14 @@ fn starter_only() -> PathBuf {
         .expect("testdata/starter-only")
 }
 
+/// The packs only a debug build loads: the sample System design pack.
+fn dev_packs() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../testdata/dev-packs")
+        .canonicalize()
+        .expect("testdata/dev-packs")
+}
+
 pub struct Server {
     pub data: TempDir,
     pub state: AppState,
@@ -149,6 +157,22 @@ pub fn server_by_with(clock: Arc<dyn Clock>, prepare: impl FnOnce(&Path)) -> Opt
     Some(open_by(Machine::new([0, 1], 8192), data, judge, clock))
 }
 
+/// A fresh server that also loads the development packs, as a debug build does, or `None` (the
+/// test skipped) without the runtime.
+pub fn server_with_dev_packs() -> Option<Server> {
+    let machine = Machine::new([0, 1], 8192);
+    let data = TempDir::new().unwrap();
+    let (judge, clock) = (judge()?, Arc::new(SystemClock));
+    Some(open_with(
+        machine,
+        data,
+        judge,
+        clock,
+        None,
+        Some(dev_packs()),
+    ))
+}
+
 /// A fresh server, or `None` (the test skipped) without the runtime.
 pub fn server() -> Option<Server> {
     Some(open(TempDir::new().unwrap(), judge()?))
@@ -188,9 +212,21 @@ fn open_from(
     clock: Arc<dyn Clock>,
     appimage: Option<PathBuf>,
 ) -> Server {
+    open_with(machine, data, judge, clock, appimage, None)
+}
+
+fn open_with(
+    machine: Machine,
+    data: TempDir,
+    judge: Arc<Judge>,
+    clock: Arc<dyn Clock>,
+    appimage: Option<PathBuf>,
+    dev: Option<PathBuf>,
+) -> Server {
     let dir = DataDir::new(data.path());
     let packs = PackDirs {
         bundled: Some(starter_only()),
+        dev,
         user: dir.packs_dir(),
     };
     let state = AppState::with_clock(dir, packs, machine, judge, clock)

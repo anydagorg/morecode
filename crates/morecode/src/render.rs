@@ -569,6 +569,53 @@ fn short_date(iso: &str) -> String {
 
 /// The learning path: the topics in order, under their group's heading, with a `✓` on a topic
 /// that is done and a `▶` on the current one.
+/// A subject's name, as `GET /api/subjects` gives it, from its id.
+fn subject_name(id: &str) -> &str {
+    match id {
+        "algorithms" => "Algorithms",
+        "system-design" => "System design",
+        other => other,
+    }
+}
+
+/// The subjects, each with its id (what `--subject` takes), its packs and its counts.
+pub fn subjects(found: &Value) -> String {
+    let rows: Vec<_> = items(found)
+        .map(|subject| {
+            let count = |key: &str| subject[key].as_u64().unwrap_or(0);
+            let mut done = vec![format!(
+                "{} of {} topics done",
+                count("topics_done"),
+                count("topics")
+            )];
+            done.push(format!(
+                "{} of {} pages read",
+                count("pages_read"),
+                count("pages")
+            ));
+            if count("problems") > 0 {
+                done.push(format!(
+                    "{} of {} problems solved",
+                    count("solved"),
+                    count("problems")
+                ));
+            }
+            let packs: Vec<&str> = items(&subject["packs"]).map(text).collect();
+            vec![
+                text(&subject["name"]).to_owned(),
+                text(&subject["id"]).to_owned(),
+                done.join(", "),
+                format!("packs: {}", packs.join(", ")),
+            ]
+        })
+        .collect();
+    if rows.is_empty() {
+        "  no subjects: no pack is installed".to_owned()
+    } else {
+        table(&rows)
+    }
+}
+
 pub fn path(path: &Value) -> String {
     let current = path["current"].as_str();
     let rows: Vec<_> = items(&path["topics"])
@@ -615,9 +662,17 @@ pub fn path(path: &Value) -> String {
             ]
         })
         .collect();
+    // Algorithms, the subject left out, is not named; another is.
+    let of = match text(&path["subject"]) {
+        "" | "algorithms" => String::new(),
+        subject => format!(" of {}", subject_name(subject)),
+    };
     let mut shown = match path["total"].as_u64() {
-        Some(0) | None => return "  there is no learning path: no pack has one".to_owned(),
-        Some(total) => format!("  Learning path: {} of {total} topics done", path["done"]),
+        Some(0) | None => return format!("  there is no learning path{of}: no pack has one"),
+        Some(total) => format!(
+            "  Learning path{of}: {} of {total} topics done",
+            path["done"]
+        ),
     };
     if let Some(current) = items(&path["topics"]).find(|t| Some(text(&t["slug"])) == current) {
         let _ = write!(
@@ -1772,6 +1827,41 @@ mod tests {
             path(&json!({"topics": [], "current": null, "done": 0, "total": 0})),
             "  there is no learning path: no pack has one"
         );
+    }
+
+    #[test]
+    fn a_subject_other_than_algorithms_is_named_and_subjects_read_one_a_line() {
+        let found = json!({"subject": "system-design", "done": 0, "total": 0, "topics": [],
+                           "current": null});
+        assert_eq!(
+            path(&found),
+            "  there is no learning path of System design: no pack has one"
+        );
+        let found = json!([
+            {"id": "algorithms", "name": "Algorithms", "packs": ["starter", "neetcode-150"],
+             "topics": 20, "topics_done": 2, "pages": 74, "pages_read": 9, "problems": 150,
+             "solved": 12},
+            {"id": "system-design", "name": "System design", "packs": ["system-design"],
+             "topics": 4, "topics_done": 0, "pages": 11, "pages_read": 1, "problems": 0,
+             "solved": 0},
+        ]);
+        let shown = subjects(&found);
+        let lines: Vec<&str> = shown.lines().collect();
+        assert_eq!(lines.len(), 2, "{shown}");
+        assert!(
+            lines[0].starts_with(
+                "  Algorithms     algorithms     2 of 20 topics done, 9 of 74 pages read, 12 of \
+                 150 problems solved  packs: starter, neetcode-150"
+            ),
+            "{shown}"
+        );
+        assert!(
+            lines[1].starts_with(
+                "  System design  system-design  0 of 4 topics done, 1 of 11 pages read  "
+            ),
+            "{shown}"
+        );
+        assert!(lines[1].ends_with("  packs: system-design"), "{shown}");
     }
 
     /// The plan's `morecode run longest-substring sol.py`.

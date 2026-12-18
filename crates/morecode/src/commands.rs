@@ -198,9 +198,17 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&found, render::sets);
         }
         Command::Set(command) => sets(&session, command)?,
-        Command::Path => {
-            let path = client.get(&path(&["path"]), &[])?;
+        Command::Path { subject } => {
+            let query: Vec<(&str, &str)> = subject
+                .iter()
+                .map(|subject| ("subject", subject.as_str()))
+                .collect();
+            let path = client.get(&path(&["path"]), &query)?;
             session.show(&path, render::path);
+        }
+        Command::Subjects => {
+            let subjects = client.get(&path(&["subjects"]), &[])?;
+            session.show(&subjects, render::subjects);
         }
         Command::Star { slug } => {
             let star = client.put(&path(&["stars", &slug]), None)?;
@@ -237,9 +245,16 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&answer, render::lesson_read);
         }
         Command::Wiki {
-            slug: None, text, ..
+            slug: None,
+            text,
+            subject,
+            ..
         } => {
-            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
+            let query: Vec<(&str, &str)> = text
+                .iter()
+                .map(|it| ("text", it.as_str()))
+                .chain(subject.iter().map(|it| ("subject", it.as_str())))
+                .collect();
             let pages = client.get(&path(&["wiki"]), &query)?;
             session.show(&pages, render::wiki);
         }

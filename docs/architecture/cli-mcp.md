@@ -57,13 +57,14 @@ their answers into text. `--help` on any command lists its arguments.
 | `today` | `GET /api/today` |
 | `activity [--weeks N]` | `GET /api/activity` |
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
-| `path` | `GET /api/path` |
+| `path [--subject S]` | `GET /api/path` |
+| `subjects` | `GET /api/subjects` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
 | `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
 | `reset [--yes]` | `POST /api/reset` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
-| `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `wiki [--text T] [--subject S]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 | `wiki read <slug> [--undo]` | `PUT /api/wiki/{slug}/read`, `DELETE /api/wiki/{slug}/read` |
 | `mcp setup [--agent claude-code\|opencode\|other]` | `GET /api/agents` |
 
@@ -86,6 +87,12 @@ their answers into text. `--help` on any command lists its arguments.
   group in the path the topics are one list. A problem counts under its main topic, the first that
   `show` prints; `problems --topic` finds it under any. `--json` has the route's answer. `problems --sort
   path` lists the problems in the path's order.
+- `subjects` prints one line a [subject](catalog.md#subjects): its name, its id (what `--subject`
+  takes: `algorithms`, `system-design`), its topics done, pages read and, when it has problems,
+  problems solved, and its packs. `path --subject` and `wiki --subject` (and `get_path` and
+  `list_wiki_pages` with `subject`) give that subject's; left out, they are Algorithms', and a
+  subject no installed pack teaches is refused with `unknown_subject`. `path` names a subject other
+  than Algorithms in its first line (`Learning path of System design: …`).
 - `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
   left it says so and exits 1.
 - `backup` writes `morecode-backup-YYYY-MM-DD.db` in the working directory, the name the server
@@ -277,7 +284,8 @@ another.
 | `get_stats` | | `GET /api/stats` |
 | `get_today` | | `GET /api/today` |
 | `get_activity` | [`weeks`] | `GET /api/activity` |
-| `get_path` | | `GET /api/path` |
+| `get_path` | [`subject`] | `GET /api/path` |
+| `list_subjects` | | `GET /api/subjects` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
 | `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`, `timer_on_typing`] to update | `/api/settings` |
@@ -286,7 +294,7 @@ another.
 | `check_pack` | `path` | `POST /api/packs/check` |
 | `create_backup`, `restore_backup` | `path` | `GET /api/backup`, `POST /api/restore` |
 | `reset_progress` | `confirm` (`"RESET"`) | `POST /api/reset` |
-| `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `list_wiki_pages`, `get_wiki_page` | [`text`, `subject`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
 | `mark_read` | `slug`, [`read`] | `PUT /api/wiki/{slug}/read`, or `DELETE` when `read` is false |
 
 ### The last use by an agent

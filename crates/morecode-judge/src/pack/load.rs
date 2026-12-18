@@ -214,6 +214,12 @@ fn read_pack<'a, P: Slugged>(
     let (wiki, wrong_pages) = load_wiki(dir);
     diagnostics.extend(wrong_pages);
     let roadmaps = load_roadmaps(dir, &mut diagnostics);
+    if found.as_ref().is_some_and(|(names, _)| names.is_empty()) && wiki.is_empty() {
+        diagnostics.push(Diagnostic {
+            path: PathBuf::from(PROBLEMS_DIR),
+            reason: "has no problems, and the pack has no wiki pages".to_owned(),
+        });
+    }
     diagnostics.sort();
     let (Some(manifest), Some((_, mut problems))) = (manifest.filter(|_| manifest_is_sound), found)
     else {
@@ -416,16 +422,18 @@ impl Loader<'_> {
     }
 
     /// Reads `problems/`: the names of its problem directories (valid or not), and every problem
-    /// that `problem` finds valid. `None` when it cannot be read.
+    /// that `problem` finds valid. A pack without the directory has no problem, as one that
+    /// teaches from its wiki alone may; `None` when it is there but cannot be read.
     fn problems<P>(
         &mut self,
         problem: fn(&mut Self, &Path, String) -> Option<P>,
     ) -> Option<(BTreeSet<String>, Vec<P>)> {
         let dir = Path::new(PROBLEMS_DIR);
-        let names = self.list(dir)?;
-        if names.is_empty() {
-            self.report(dir, "has no problems");
+        // A pack may teach from its wiki alone; `read_pack` refuses one with neither.
+        if self.root.is_dir() && self.root.join(dir).symlink_metadata().is_err() {
+            return Some((BTreeSet::new(), Vec::new()));
         }
+        let names = self.list(dir)?;
         let mut slugs = BTreeSet::new();
         let mut problems = Vec::new();
         for name in names {

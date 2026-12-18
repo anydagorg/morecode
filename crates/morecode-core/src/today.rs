@@ -7,7 +7,7 @@
 
 use std::collections::HashMap;
 
-use crate::catalog::{Catalog, ProblemSummary, SearchQuery, Status, WikiSummary};
+use crate::catalog::{Catalog, ProblemSummary, SearchQuery, Status, Subject, WikiSummary};
 use crate::progress::{self, LANGUAGE};
 use crate::reviews::{self, ProblemReview, ReviewError};
 use crate::store::Store;
@@ -157,10 +157,10 @@ fn to_continue(
     }))
 }
 
-/// The first topic of the learning path, in its order, whose problems are not all solved, with its
-/// first lesson. A topic with no problem is skipped.
+/// The first topic of the Algorithms learning path, in its order, whose problems are not all
+/// solved, with its first lesson. A topic with no problem is skipped.
 fn next_topic(store: &Store, catalog: &Catalog) -> Result<Option<NextTopicStep>, ReviewError> {
-    let path = catalog.path(store)?;
+    let path = catalog.path(store, Subject::Algorithms)?;
     let Some(topic) = path
         .topics
         .into_iter()
@@ -169,7 +169,7 @@ fn next_topic(store: &Store, catalog: &Catalog) -> Result<Option<NextTopicStep>,
         return Ok(None);
     };
     let lesson = catalog
-        .wiki(store, None)?
+        .wiki(store, None, Some(Subject::Algorithms))?
         .into_iter()
         .find(|page| page.topic() == Some(topic.name.as_str()));
     Ok(Some(NextTopicStep {

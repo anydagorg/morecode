@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use catalog_common::{Spec, World, spec, write, write_pack};
 use morecode_core::catalog::{
-    Catalog, Difficulty, PackDirs, SearchQuery, Sort, Status, TopicState,
+    Catalog, Difficulty, PackDirs, SearchQuery, Sort, Status, Subject, TopicState,
 };
 use morecode_core::store::ManualClock;
 use morecode_judge::pack;
@@ -45,7 +45,7 @@ fn named_path(pack: &Path, id: &str, topics: &[(&str, &[&str], Option<&str>)]) {
 
 /// The names of the path's topics.
 fn names(catalog: &Catalog, world: &World) -> Vec<String> {
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     path.topics.into_iter().map(|t| t.name).collect()
 }
 
@@ -118,7 +118,7 @@ fn in_world(world: World) -> (World, Catalog, PathBuf) {
 #[test]
 fn the_path_is_the_files_topics_in_its_order() {
     let (world, catalog, _) = world();
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
 
     let names: Vec<_> = path.topics.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names, ["Alpha", "Beta", "Gamma"]);
@@ -147,7 +147,7 @@ fn the_path_is_the_files_topics_in_its_order() {
 #[test]
 fn a_lesson_is_the_overview_then_the_pages_by_order_with_a_read_time() {
     let (world, catalog, _) = world();
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
 
     // 450 words: 3 minutes.
     let alpha = &path.topics[0].lesson;
@@ -182,7 +182,7 @@ fn a_lesson_is_the_overview_then_the_pages_by_order_with_a_read_time() {
 #[test]
 fn a_topics_problems_are_those_it_is_the_main_topic_of_in_pack_order() {
     let (world, catalog, _) = world();
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     let slugs = |at: usize| -> Vec<&str> {
         path.topics[at]
             .problems
@@ -201,7 +201,7 @@ fn the_states_follow_the_lesson_and_the_problems() {
     let (world, catalog, _) = world();
     let states = |world: &World| -> Vec<TopicState> {
         catalog
-            .path(&world.store)
+            .path(&world.store, Subject::Algorithms)
             .unwrap()
             .topics
             .iter()
@@ -212,18 +212,27 @@ fn the_states_follow_the_lesson_and_the_problems() {
 
     // A fresh store: nothing started, the first topic is current.
     assert_eq!(states(&world), [NotStarted, NotStarted, NotStarted]);
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     assert_eq!(path.current, Some(0));
 
     // A lesson with a page read is in progress; every page read is done when there is no problem.
     world.store.mark_lesson_read("alpha").unwrap();
     assert_eq!(states(&world), [Done, NotStarted, NotStarted]);
-    assert_eq!(catalog.path(&world.store).unwrap().current, Some(1));
+    assert_eq!(
+        catalog
+            .path(&world.store, Subject::Algorithms)
+            .unwrap()
+            .current,
+        Some(1)
+    );
 
     // One page of three read: in progress, and the lesson is not read.
     world.store.mark_lesson_read("beta-z").unwrap();
     assert_eq!(states(&world), [Done, InProgress, NotStarted]);
-    let beta = &catalog.path(&world.store).unwrap().topics[1];
+    let beta = &catalog
+        .path(&world.store, Subject::Algorithms)
+        .unwrap()
+        .topics[1];
     assert!(!beta.lesson.read);
     assert_eq!(
         beta.lesson
@@ -237,7 +246,14 @@ fn the_states_follow_the_lesson_and_the_problems() {
     // Every page read, but the problems are not solved.
     world.store.mark_lesson_read("beta").unwrap();
     world.store.mark_lesson_read("beta-a").unwrap();
-    assert!(catalog.path(&world.store).unwrap().topics[1].lesson.read);
+    assert!(
+        catalog
+            .path(&world.store, Subject::Algorithms)
+            .unwrap()
+            .topics[1]
+            .lesson
+            .read
+    );
     assert_eq!(states(&world), [Done, InProgress, NotStarted]);
     world.record("a1", Status::Solved, false, None);
     world.record("a2", Status::Solved, false, None);
@@ -245,7 +261,7 @@ fn the_states_follow_the_lesson_and_the_problems() {
     assert_eq!(states(&world), [Done, InProgress, NotStarted]);
     world.record("a3", Status::Solved, false, None);
     assert_eq!(states(&world), [Done, Done, NotStarted]);
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     assert_eq!(path.topics[1].solved, 3);
     assert_eq!(path.current, Some(2));
 
@@ -254,19 +270,31 @@ fn the_states_follow_the_lesson_and_the_problems() {
     assert_eq!(states(&world), [Done, Done, InProgress]);
     world.record("b1", Status::Solved, false, None);
     assert_eq!(states(&world), [Done, Done, Done]);
-    assert_eq!(catalog.path(&world.store).unwrap().current, None);
+    assert_eq!(
+        catalog
+            .path(&world.store, Subject::Algorithms)
+            .unwrap()
+            .current,
+        None
+    );
 
     // Taking a lesson's mark back undoes it.
     world.store.unmark_lesson_read("beta-a").unwrap();
     assert_eq!(states(&world), [Done, InProgress, Done]);
-    assert_eq!(catalog.path(&world.store).unwrap().current, Some(1));
+    assert_eq!(
+        catalog
+            .path(&world.store, Subject::Algorithms)
+            .unwrap()
+            .current,
+        Some(1)
+    );
 }
 
 #[test]
 fn the_current_topic_is_the_first_started_even_after_one_not_started() {
     let (world, catalog, _) = world();
     world.record("b1", Status::Attempted, false, None);
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     let states: Vec<_> = path.topics.iter().map(|t| t.state).collect();
     assert_eq!(
         states,
@@ -281,7 +309,7 @@ fn the_current_topic_is_the_first_started_even_after_one_not_started() {
 
 /// The current topic's index, its name.
 fn current(catalog: &Catalog, world: &World) -> Option<String> {
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     path.current.map(|at| path.topics[at].name.clone())
 }
 
@@ -303,7 +331,7 @@ fn the_current_topic_is_the_one_in_progress_worked_on_last() {
     clock.advance(10);
     world.store.mark_lesson_read("beta-a").unwrap();
     assert_eq!(current(&catalog, &world).as_deref(), Some("Beta"));
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     assert_eq!(path.topics[1].worked_at, Some(1_020));
     assert_eq!(path.topics[2].worked_at, Some(1_010));
 
@@ -316,7 +344,7 @@ fn the_current_topic_is_the_one_in_progress_worked_on_last() {
     clock.advance(10);
     world.store.save_draft("a2", "python", "y").unwrap();
     assert_eq!(current(&catalog, &world).as_deref(), Some("Beta"));
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     assert_eq!(path.topics[2].worked_at, Some(1_030));
 
     // A draft in another language is not the editor's, and marking a page that is marked keeps
@@ -360,7 +388,12 @@ fn the_path_follows_a_reload_of_the_pack() {
     );
     catalog.reload(&world.store).unwrap();
     assert_eq!(
-        catalog.path(&world.store).unwrap().topics[0].lesson.minutes,
+        catalog
+            .path(&world.store, Subject::Algorithms)
+            .unwrap()
+            .topics[0]
+            .lesson
+            .minutes,
         1
     );
 }
@@ -370,12 +403,24 @@ fn a_path_with_no_groups_is_one_unnamed_group_and_none_is_an_empty_path() {
     let world = World::new();
     let pack = write_pack(&world.user(), "mine", &[of("one", &["Math"])]);
     let empty = world.load();
-    assert!(empty.path(&world.store).unwrap().topics.is_empty());
-    assert_eq!(empty.path(&world.store).unwrap().current, None);
+    assert!(
+        empty
+            .path(&world.store, Subject::Algorithms)
+            .unwrap()
+            .topics
+            .is_empty()
+    );
+    assert_eq!(
+        empty
+            .path(&world.store, Subject::Algorithms)
+            .unwrap()
+            .current,
+        None
+    );
 
     path_file(&pack, &[("Math", &[], None), ("Trees", &["Math"], None)]);
     let catalog = world.load();
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     assert!(path.topics.iter().all(|t| t.group.is_none()));
     assert_eq!(path.topics.len(), 2);
     // Without a lesson, a topic with no problem is never done; this one has a problem.
@@ -491,7 +536,7 @@ proptest! {
                 world.store.mark_lesson_read(slug).unwrap();
             }
         }
-        let path = catalog.path(&world.store).unwrap();
+        let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
         for topic in &path.topics {
             let parts = topic.lesson.parts.len();
             let read = topic.lesson.parts.iter().filter(|p| p.read_at.is_some()).count();
@@ -607,11 +652,12 @@ fn the_shipped_path_has_20_topics_in_seven_groups_in_order() {
     let world = World::new();
     let dirs = PackDirs {
         bundled: Some(shipped()),
+        dev: None,
         user: world.user(),
     };
     let catalog = Catalog::load(dirs, &world.store).unwrap();
     assert_eq!(catalog.diagnostics(), []);
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
 
     assert_eq!(path.topics.len(), 20);
     let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
@@ -763,7 +809,7 @@ proptest! {
             }
         }
 
-        let path = catalog.path(&world.store).unwrap();
+        let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
         for topic in &path.topics {
             prop_assert_eq!(topic.worked_at, expected.get(topic.name.as_str()).copied());
         }

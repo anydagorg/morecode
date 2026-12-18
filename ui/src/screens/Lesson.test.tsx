@@ -382,6 +382,7 @@ test("says when there is no such topic, no path at all, or no answer", async () 
   const empty = createMockApi();
   empty.on("GET /api/path", () =>
     Response.json({
+      subject: "algorithms",
       topics: [],
       current: null,
       done: 0,

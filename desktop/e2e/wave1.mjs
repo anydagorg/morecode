@@ -780,6 +780,31 @@ try {
   });
 
   await step(
+    "A release build teaches Algorithms alone: no sample pack, no System design",
+    async () => {
+      const done = spawnSync(command, ["--json", "subjects"], {
+        env: commandEnv,
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      assert.ifError(done.error);
+      assert.equal(done.status, 0, `morecode subjects: ${done.stderr}`);
+      assert.deepEqual(
+        JSON.parse(done.stdout).map(({ id }) => id),
+        ["algorithms"],
+        "the sample System design pack is in a release build",
+      );
+      const wiki = spawnSync(command, ["--json", "wiki", "--subject", "system-design"], {
+        env: commandEnv,
+        encoding: "utf8",
+        timeout: 60_000,
+      });
+      assert.equal(wiki.status, 1, `morecode wiki --subject system-design: ${wiki.stdout}`);
+      assert.equal(JSON.parse(wiki.stderr).code, "unknown_subject");
+    },
+  );
+
+  await step(
     "8. An agent, through MCP, lists the unsolved Medium problems and submits one",
     async () => {
       const server = serverInfo();

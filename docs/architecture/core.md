@@ -65,7 +65,7 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
-| `wiki_pages` | index | FTS5 over the wiki pages' `name` (the topic and the title), with `name_folded`, `slug`, `pack`, `title`, `topic_list` and `overview` kept unindexed beside it; `rowid` is a page's place in the index ([the wiki](catalog.md#the-wiki)) |
+| `wiki_pages` | index | FTS5 over the wiki pages' `name` (the topic and the title), with `name_folded`, `slug`, `pack`, `subject`, `title`, `topic_list` and `overview` kept unindexed beside it; `rowid` is a page's place in the index ([the wiki](catalog.md#the-wiki)) |
 
 **No user table refers to an index table**, so the index can be dropped and rebuilt at any time
 without touching user data. Verdicts are stored as the judge names them; the store interprets none
@@ -319,8 +319,8 @@ problems with 10,000 submissions.
 ### Today
 
 Module `morecode_core::today`: `today(store, catalog)` is what `GET /api/today` answers, a list of
-areas. Until subjects ship (#355) there is one, **Algorithms** (`algorithms`), made of every
-installed problem; a second needs no new route. An area has its `solved` and `total`, the problems
+areas. There is one, **Algorithms** (`algorithms`), made of every installed problem; System
+design joins it when Today holds both subjects (S11), and needs no new route. An area has its `solved` and `total`, the problems
 `solved_this_week` (first solves since Monday, as the [stats](#stats)' last week counts `new`; a
 review is not one) and its `steps`, in this order, each **left out when there is none**:
 
@@ -331,10 +331,10 @@ review is not one) and its `steps`, in this order, each **left out when there is
    Run or Submit (`Store::worked_on`; a tie goes to the first slug). It gives the problem, when
    its draft was saved (left out when it has none), `last_worked_at` and `usual_seconds`. Solved, it
    goes, and the one before it comes back.
-3. **Next topic**: the first topic of the [learning path](catalog.md#the-learning-path)
-   (`Catalog::path`), in its order, that has problems left (`solved` fewer than its problems, so a
+3. **Next topic**: the first topic of the Algorithms [learning path](catalog.md#the-learning-path)
+   (`Catalog::path(store, Subject::Algorithms)`), in its order, that has problems left (`solved` fewer than its problems, so a
    topic with no problem is passed over), with its counts and its **first lesson**: the first page
-   of the topic in the wiki's order, its overview and then its pages by `order`. Finishing a topic
+   of the topic in the Algorithms wiki's order, its overview and then its pages by `order`. Finishing a topic
    moves on to the next one. With no path there is no step. This is not the path's
    [current topic](#the-current-topic): the UI's Pick up reads that from `GET /api/path`.
 
@@ -398,7 +398,11 @@ a page is marked, with its `slug` and `read_at` (milliseconds, from the store's 
 
 The [learning path](catalog.md#the-learning-path)'s current topic (`LearningPath::current`, what
 `GET /api/path` gives as `current`; B14) is the topic in progress that was worked on last, else the
-first not started, else none. `Catalog::path` gives each topic its `worked_at`, the latest of:
+first not started, else none. **Each subject has its own**, over its own path: reading a part of a
+System design lesson moves System design's current topic and never Algorithms', and a topic's state
+counts only its subject's pages and problems (a System design topic, with no problems yet, is done
+when its lesson is read; its cards join that rule with #457, S6). `Catalog::path(store, subject)`
+gives each topic its `worked_at`, the latest of:
 
 - **a part of its lesson marked read**: the part's `read_at` ([lesson read marks](#lesson-read-marks)),
   so marking a part that is marked already changes nothing, and unmarking it takes its time away;
@@ -462,7 +466,8 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stats` | `stats` (`count_stats` over `Store::stats_input`) |
-| `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::reading_order`, `progress::usual_times`) |
+| `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::path` of Algorithms, `progress::usual_times`) |
+| `path`, `subjects` | `Catalog::path(store, subject)`, `Catalog::subjects` (with `Catalog::has_subject` for `unknown_subject`) |
 | `activity` | `activity::activity` (`reviews::rule::solves`, `Store::lesson_read_days`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 

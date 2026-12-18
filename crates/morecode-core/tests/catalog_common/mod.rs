@@ -147,6 +147,7 @@ impl World {
         let bundled = self.bundled();
         let dirs = PackDirs {
             bundled: bundled.is_dir().then_some(bundled),
+            dev: None,
             user: self.user(),
         };
         Catalog::load(dirs, &self.store).unwrap()

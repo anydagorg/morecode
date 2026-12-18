@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use catalog_common::World;
-use morecode_core::catalog::{Catalog, PackDirs, ProblemSummary, SearchQuery, Sort};
+use morecode_core::catalog::{Catalog, PackDirs, ProblemSummary, SearchQuery, Sort, Subject};
 use morecode_judge::pack::Roadmap;
 
 /// The starter pack's problems that are not of the NeetCode 150.
@@ -19,10 +19,11 @@ fn the_wiki_lists_the_topics_in_the_learning_paths_order() {
     let world = World::new();
     let dirs = PackDirs {
         bundled: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")),
+        dev: None,
         user: world.user(),
     };
     let catalog = Catalog::load(dirs, &world.store).unwrap();
-    let pages = catalog.wiki(&world.store, None).unwrap();
+    let pages = catalog.wiki(&world.store, None, None).unwrap();
     let mut topics: Vec<&str> = pages.iter().filter_map(|page| page.topic()).collect();
     topics.dedup();
     assert_eq!(
@@ -59,6 +60,7 @@ fn the_blind_75_and_neetcode_150_are_whole_and_in_the_topic_graphs_order() {
     let world = World::new();
     let dirs = PackDirs {
         bundled: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")),
+        dev: None,
         user: world.user(),
     };
     let catalog = Catalog::load(dirs, &world.store).unwrap();
@@ -68,7 +70,7 @@ fn the_blind_75_and_neetcode_150_are_whole_and_in_the_topic_graphs_order() {
     let all = world.search(&catalog, &SearchQuery::default());
     let problems: BTreeMap<&str, &ProblemSummary> =
         all.iter().map(|p| (p.slug.as_str(), p)).collect();
-    let path = catalog.path(&world.store).unwrap();
+    let path = catalog.path(&world.store, Subject::Algorithms).unwrap();
     let blind = catalog.pack_set("blind-75").expect("the Blind 75");
     let neetcode = catalog.pack_set("neetcode-150").expect("the NeetCode 150");
     // The sets follow NeetCode's graph of topics, layer by layer (each topic after the ones it
