@@ -132,6 +132,31 @@ test("a reload of the browser at #/today restores the place behind Today", async
   expect(after.at()).toBe(opened);
 });
 
+/* Version 2 opened on `#/home`, where a reload of the browser leaves a tab after the update. */
+test.each(["/home", "/progress"])(
+  "a reload at %s, which leads to Today, restores the place kept by version 2 and keeps it",
+  async (path) => {
+    const v2 = placeV2(
+      { opened: { slug: "two-sum", pathname: "/practice/two-sum", search: "?set=blind-75" } },
+      "?set=blind-75&difficulty=medium",
+    );
+    keep(v2);
+    const app = start(path);
+    await onToday();
+    expect(app.at()).toBe("/today");
+    await waitFor(() => expect(lastOpened(app.api)).toBeDefined());
+    // What was kept is not written over by the empty place of a page that has not restored it.
+    await act(() => new Promise((done) => setTimeout(done, 400)));
+    expect(JSON.parse(kept() ?? "null")).toMatchObject({
+      opened: { pathname: "/problems/two-sum" },
+      practice: { search: "?set=blind-75&difficulty=medium" },
+    });
+    await press("Problems");
+    await onProblem();
+    expect(app.at()).toBe("/problems/two-sum?set=blind-75");
+  },
+);
+
 test("the list's set and filters are kept, and Problems leads to them", async () => {
   const before = start(LIST);
   await onList();

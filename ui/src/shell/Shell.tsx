@@ -12,7 +12,7 @@ import { SandboxNoticeProvider } from "./SandboxNotice";
 import { SettingsProvider, useRememberPlace } from "./SettingsDialog";
 import { Sidebar } from "./Sidebar";
 import { SolveTimerProvider } from "./SolveTimer";
-import { START } from "./StartPlace";
+import { leadsToStart } from "./StartPlace";
 import { Loading } from "./states";
 import { TextSizeProvider } from "./TextSize";
 import { WorkspaceBar } from "./WorkspaceBar";
@@ -39,9 +39,9 @@ function useSavedTheme() {
 
 /**
  * Keeps the list's place while the setting asks for it. At `#/` the start (`StartPlace`) first
- * restores the kept places; at `#/today`, which a reload of the browser leaves the address at, they
- * are restored here, behind the screen, and the sidebar asked again when they are back. Anywhere
- * else there is none to restore.
+ * restores the kept places; at `#/today`, which a reload of the browser leaves the address at, and
+ * at the old addresses that lead to it (`#/home`, `#/progress`), they are restored here, behind the
+ * screen, and the sidebar asked again when they are back. Anywhere else there is none to restore.
  */
 function useKeptPlaces() {
   const api = useApi();
@@ -50,7 +50,7 @@ function useKeptPlaces() {
   const [, restored] = useReducer((times: number) => times + 1, 0);
   useEffect(() => {
     const controller = new AbortController();
-    if (opened.current === START) {
+    if (leadsToStart(opened.current)) {
       void restorePlaces(api, controller.signal).then(() => {
         if (!controller.signal.aborted) restored();
       });
