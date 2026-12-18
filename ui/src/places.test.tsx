@@ -42,7 +42,7 @@ const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
 const practiceTab = () => nav().getByRole<HTMLAnchorElement>("link", { name: "Problems" });
 const toPractice = () => click(practiceTab());
 const tab = (name: string) => screen.getByRole("tab", { name });
-const panel = () => screen.getByRole("tabpanel");
+const panel = () => within(screen.getByRole("region", { name: "Problem" })).getByRole("tabpanel");
 const scroll = (element: Element, top: number) =>
   act(async () => {
     element.scrollTop = top;
@@ -84,7 +84,7 @@ test("the Question tab and its scroll position come back too", async () => {
   const { go } = open(PROBLEM);
   await onProblem();
   await scroll(panel(), 75);
-  await click(tab("Solution"));
+  await click(tab("Lesson"));
   await scroll(panel(), 30);
   await click(tab("Question"));
   await go("/progress");
@@ -92,7 +92,7 @@ test("the Question tab and its scroll position come back too", async () => {
   await onProblem();
   expect(tab("Question").getAttribute("aria-selected")).toBe("true");
   expect(panel().scrollTop).toBe(75);
-  await click(tab("Solution"));
+  await click(tab("Lesson"));
   expect(panel().scrollTop).toBe(30);
 });
 
@@ -100,7 +100,7 @@ test("another problem starts afresh, and so does this one after it", async () =>
   const { go } = open(PROBLEM);
   await onProblem();
   await act(async () => view().dispatch({ selection: { anchor: 10 } }));
-  await click(tab("Solution"));
+  await click(tab("Lesson"));
   await go("/problems/two-sum");
   await onProblem("Two Sum");
   expect(tab("Question").getAttribute("aria-selected")).toBe("true");

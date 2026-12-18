@@ -24,7 +24,7 @@ function view(): EditorView {
 async function open(mock = createMockApi(), path = "/problems/longest-substring") {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(view);
   act(() => view().focus());
   return mock;

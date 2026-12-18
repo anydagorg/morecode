@@ -3677,10 +3677,17 @@
               "solution",
               "starter",
               "examples",
+              "case_count",
               "images",
               "wiki"
             ],
             "properties": {
+              "case_count": {
+                "type": "integer",
+                "format": "int32",
+                "description": "How many cases a Submit checks: every case of the problem. A Run checks the examples and\nthe user's own cases.",
+                "minimum": 0
+              },
               "checker": {
                 "$ref": "#/components/schemas/Checker"
               },

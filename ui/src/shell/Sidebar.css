@@ -315,8 +315,9 @@
 .mc-app-bar {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--mc-ui-space-3);
+  gap: var(--mc-ui-space-1) var(--mc-ui-space-3);
   box-sizing: border-box;
   min-height: 48px;
   padding: var(--mc-ui-space-1) var(--mc-ui-space-3);
@@ -355,14 +356,33 @@
   height: calc(16px * var(--mc-text-scale));
 }
 
-/* It takes what the rest leaves, so that a long update message is cut and pushes nothing. */
-.mc-app-bar-end {
+/* After "‹ Problems": the problem's name, pills and star, from the workspace (WorkspaceBar.tsx). */
+.mc-app-bar-problem {
   display: flex;
   flex: 1 1 0;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--mc-ui-space-2);
+  min-width: 14em;
+}
+
+/* It takes what the rest leaves, so that a long update message is cut and pushes nothing. */
+.mc-app-bar-end {
+  display: flex;
+  flex: 0 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mc-ui-space-1) var(--mc-ui-space-2);
   min-width: 0;
+}
+
+/* The timer, Reset, Run and Submit, from the workspace. */
+.mc-app-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mc-ui-space-1) 6px;
 }
 
 .mc-app-bar-settings {

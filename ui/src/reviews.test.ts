@@ -1,6 +1,15 @@
 import { expect, test } from "vitest";
 import { mockReview } from "./api/mockReviews";
-import { dayLabel, daysAgo, formatDay, joined, type Review, solvedLine } from "./reviews";
+import {
+  dayLabel,
+  daysAgo,
+  formatDay,
+  formatWeekdayDay,
+  joined,
+  type Review,
+  solvedLine,
+  thenLine,
+} from "./reviews";
 
 /** Tuesday 1 December 2026, at noon where the tests run. */
 const NOW = new Date(2026, 11, 1, 12);
@@ -19,6 +28,20 @@ test("a list says how soon a day is, from late to a date", () => {
 test("a day is written without its year in this one", () => {
   expect(formatDay("2026-12-22", NOW)).toBe("22 December");
   expect(formatDay("2027-01-04", NOW)).toBe("4 January 2027");
+});
+
+test("the result panel's day has its weekday, and no comma when it has its year", () => {
+  expect(formatWeekdayDay("2026-12-18", NOW)).toBe("Friday 18 December");
+  expect(formatWeekdayDay("2027-01-17", NOW)).toBe("Sunday 17 January 2027");
+});
+
+test("what follows the day is the steps still to come, or mastered after the last", () => {
+  const at = (step: number | null, by_hand = false) => ({ ...mockReview(0), step, by_hand });
+  expect(thenLine(at(0))).toBe("Then on day 3, 7 and 30.");
+  expect(thenLine(at(2))).toBe("Then on day 30.");
+  expect(thenLine(at(3))).toBe("Pass it and it is mastered.");
+  expect(thenLine(at(null))).toBeNull();
+  expect(thenLine(at(1, true))).toBeNull();
 });
 
 test("days ago are calendar days where the user is, not spans of 24 hours", () => {

@@ -127,7 +127,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
   comes from; `GET /api/sets/{id}` reads one, its sections in order, each problem with its
   `position` (from 0), title, difficulty, status and star, and the counts. There is no route that
   makes, changes or deletes a set.
-- `GET /api/problems/{slug}`: `statement`, `hints` and `solution` are the pack's Markdown unchanged,
+- `GET /api/problems/{slug}`: `case_count` is how many cases a Submit checks, the examples and the
+  hidden cases together; the user's own are not in it. `statement`, `hints` and `solution` are the pack's Markdown unchanged,
   and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
   `morecode://` alike, behind the token, with nothing more to fetch.

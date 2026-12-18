@@ -75,6 +75,12 @@ const console = () => screen.getByRole("region", { name: "Console" });
 const said = (text: string) => waitFor(() => expect(console().textContent).toContain(text));
 const dateLine = () => document.querySelector(".mc-review-date-text")?.textContent ?? null;
 const submissions = () => screen.getByRole("tabpanel", { name: "Submissions" });
+const problemSide = () => within(screen.getByRole("region", { name: "Problem" }));
+/** The select that says when it comes back, and picks a new date. */
+const when = () =>
+  screen.getByRole("combobox", { name: "When it comes back" }) as HTMLSelectElement;
+const choose = (value: string) =>
+  act(async () => void fireEvent.change(when(), { target: { value } }));
 
 async function submit(right = RIGHT) {
   await write(right);
@@ -106,7 +112,9 @@ test("three due: Home's first step names them in order, Start opens the first, a
   expect(code()).toBe(await starter(mock, "two-sum"));
   expect(bar()).toMatch(/^Review\. Solved (\d+ days ago|yesterday)\.$/);
   await submit();
-  expect(dateLine()).toMatch(/^Comes back in 7 days, on /);
+  expect(dateLine()).toMatch(
+    /^Comes back for review in 7 days, [A-Z][a-z]+ \d+ [A-Z][a-z]+\. Then on day 30\.$/,
+  );
   await said("2 more to review today");
 
   await click(button(`Next: ${LONGEST}`));
@@ -309,7 +317,8 @@ test("a hint, the solution or older code opened before Accepted sends it back to
       await click(screen.getByRole("tab", { name: "Hints" }));
       await click(screen.getByText("Hint 1"));
     } else if (open === "solution") {
-      await click(screen.getByRole("tab", { name: "Solution" }));
+      await click(screen.getByRole("tab", { name: "Hints" }));
+      await click(problemSide().getByText("Solution"));
     } else {
       await openSubmissions();
       within(submissions()).getByRole("note");
@@ -320,7 +329,11 @@ test("a hint, the solution or older code opened before Accepted sends it back to
     }
     await waitFor(() => expect(mock.requests).toContain("POST /api/reviews/two-sum/opened"));
     await submit();
-    expect(dateLine()).toMatch(new RegExp(`^Comes back tomorrow, on .*: ${why}\\.$`));
+    expect(dateLine()).toMatch(
+      new RegExp(
+        `^Comes back for review tomorrow, [A-Z][a-z]+ \\d+ [A-Z][a-z]+, because ${why}\\.`,
+      ),
+    );
   }
 });
 
@@ -329,9 +342,9 @@ test("after Accepted, opening a hint or the solution changes nothing and is not 
   show("/problems/two-sum", mock);
   await page(TWO);
   await submit();
-  expect(dateLine()).toMatch(/^Comes back in 7 days/);
-  await click(screen.getByRole("tab", { name: "Solution" }));
+  expect(dateLine()).toMatch(/^Comes back for review in 7 days/);
   await click(screen.getByRole("tab", { name: "Hints" }));
+  await click(problemSide().getByText("Solution"));
   await click(screen.getByText("Hint 1"));
   expect(mock.requests).not.toContain("POST /api/reviews/two-sum/opened");
   expect(mock.data.reviews.get("two-sum")?.struggles).toEqual([]);
@@ -348,32 +361,47 @@ test("a first solve notes a hint too, and says when the problem comes back", asy
     expect(mock.requests).toContain("POST /api/reviews/longest-substring/opened"),
   );
   await submit();
-  expect(dateLine()).toMatch(/^Comes back tomorrow, on .*: a hint was opened\.$/);
+  expect(dateLine()).toMatch(
+    /^Comes back for review tomorrow, [A-Z][a-z]+ \d+ [A-Z][a-z]+, because a hint was opened\./,
+  );
 });
 
-test("Change sets each of its dates", async () => {
+test("the select sets each of its dates", async () => {
   const mock = withReviews({ "two-sum": 0 });
   show("/problems/two-sum", mock);
   await page(TWO);
   await submit();
-  const pick = async (label: string) => {
-    await click(button("Change when it comes back"));
-    await click(screen.getByRole("menuitem", { name: label }));
-  };
+  // The app's own date is the one the select shows, named when it is none of the three.
+  expect(when().selectedOptions[0]?.textContent).toBe("In 7 days");
+  expect([...when().options].map((option) => option.textContent)).toEqual([
+    "In 7 days",
+    "Tomorrow",
+    "In 3 days",
+    "Don't review",
+  ]);
   const expected = [
-    ["Tomorrow", /^Comes back tomorrow, on /],
-    ["In 3 days", /^Comes back in 3 days, on /],
-    ["In 7 days", /^Comes back in 7 days, on /],
-    ["In 21 days", /^Comes back in 21 days, on /],
-    ["Never", /^It does not come back: you chose never\.$/],
-    ["The app's choice", /^Comes back in 7 days, on /],
+    ["1d", "Tomorrow", /^Comes back for review tomorrow, [A-Z][a-z]+ \d+ [A-Z][a-z]+\.$/],
+    ["3d", "In 3 days", /^Comes back for review in 3 days, /],
+    ["never", "Don't review", /^It does not come back for review: you chose Don't review\.$/],
+    ["auto", "In 7 days", /^Comes back for review in 7 days, .* Then on day 30\.$/],
   ] as const;
-  for (const [label, line] of expected) {
-    await pick(label);
+  for (const [value, label, line] of expected) {
+    await choose(value);
     await waitFor(() => expect(dateLine()).toMatch(line));
+    if (value !== "auto") expect(when().selectedOptions[0]?.textContent).toBe(label);
     const review = mock.data.reviews.get("two-sum");
-    expect(review?.by_hand).toBe(label !== "The app's choice");
+    expect(review?.by_hand).toBe(value !== "auto");
   }
+});
+
+test("a problem passed at the last step is mastered, and says so", async () => {
+  const mock = withReviews({ "two-sum": 0 });
+  mock.data.reviews.set("two-sum", { ...mockReview(0), step: 3 });
+  show("/problems/two-sum", mock);
+  await page(TWO);
+  await submit();
+  expect(dateLine()).toBe("Mastered. It does not come back for review.");
+  expect(when().selectedOptions[0]?.textContent).toBe("Mastered");
 });
 
 test("a refused date goes back, with why", async () => {
@@ -384,10 +412,9 @@ test("a refused date goes back, with why", async () => {
   const before = dateLine();
   let answer: (response: Response) => void = () => {};
   mock.on("PUT /api/reviews/{slug}", () => new Promise((resolve) => (answer = resolve)));
-  await click(button("Change when it comes back"));
-  await click(screen.getByRole("menuitem", { name: "In 7 days" }));
+  await choose("3d");
   // At once, before the server answers.
-  expect(dateLine()).toMatch(/^Comes back in 7 days/);
+  expect(dateLine()).toMatch(/^Comes back for review in 3 days/);
   await act(async () => answer(refuse(422, "invalid_review_date", "not that day")));
   await waitFor(() => expect(dateLine()).toBe(before));
   expect(screen.getByRole("alert").textContent).toBe("Could not change the date: not that day");
@@ -425,19 +452,15 @@ test("with topics hidden, a due problem hides its topics again, and shows them o
   expect(topics(LONGEST)).toBe("Sliding Window");
   await go("/problems/two-sum");
   await page(TWO);
-  expect(screen.getByRole("tabpanel", { name: "Question" }).textContent).toContain("Topic hidden");
+  expect(screen.getByRole("banner").textContent).toContain("Topic hidden");
   await submit();
-  await waitFor(() =>
-    expect(screen.getByRole("tabpanel", { name: "Question" }).textContent).toContain(
-      "Arrays & Hashing",
-    ),
-  );
+  await waitFor(() => expect(screen.getByRole("banner").textContent).toContain("Arrays & Hashing"));
   await go("/problems");
   await list();
   await waitFor(() => expect(topics(TWO)).toBe("Arrays & Hashing"));
 });
 
-test("the review step, the notice and Change work with the keyboard and are named", async () => {
+test("the review step, the notice and the date select are named", async () => {
   const mock = withReviews({ "two-sum": 0 });
   mock.data.submissions.unshift(submission(1, "two-sum", 0));
   show("/today", mock);
@@ -450,25 +473,9 @@ test("the review step, the notice and Change work with the keyboard and are name
   await openSubmissions();
   expect(within(submissions()).getByRole("note").textContent).toContain("day 1");
   await submit();
-  const change = button("Change when it comes back");
-  expect(change.getAttribute("aria-haspopup")).toBe("menu");
-  change.focus();
-  await act(async () => void fireEvent.keyDown(change, { key: "ArrowDown" }));
-  const items = screen.getAllByRole("menuitem");
-  expect(items.map((item) => item.textContent)).toEqual([
-    "Tomorrow",
-    "In 3 days",
-    "In 7 days",
-    "In 21 days",
-    "Never",
-    "The app's choice",
-  ]);
-  expect(document.activeElement).toBe(items[0]);
-  await act(async () => void fireEvent.keyDown(items[0] as Element, { key: "ArrowDown" }));
-  expect(document.activeElement).toBe(items[1]);
-  await act(async () => void fireEvent.keyDown(items[1] as Element, { key: "Escape" }));
-  expect(screen.queryByRole("menu")).toBeNull();
-  expect(document.activeElement).toBe(change);
+  // A native select: the keyboard and the screen reader have it as they have every select.
+  expect(when().tagName).toBe("SELECT");
+  expect(when().labels?.length ?? 0).toBe(0);
   // The sentence is a status region, read out when it changes.
   expect(document.querySelector(".mc-review-date-text")?.getAttribute("role")).toBe("status");
 });

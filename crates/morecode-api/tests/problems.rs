@@ -80,6 +80,13 @@ async fn a_problem_is_read_whole_and_an_unknown_one_is_404() {
     assert_eq!(problem["limits"]["memory_mb"], 256);
     assert_eq!(problem["hints"].as_array().unwrap().len(), 3);
     assert_eq!(problem["examples"].as_array().unwrap().len(), 3);
+    // A Submit checks every case of the pack, the examples among them.
+    let cases = fs::read_dir(starter_pack().join("problems/two-sum/tests"))
+        .unwrap()
+        .filter(|entry| entry.as_ref().unwrap().path().extension() == Some("json".as_ref()))
+        .count();
+    assert!(cases > 3);
+    assert_eq!(problem["case_count"], cases);
     assert!(problem["starter"].as_str().unwrap().contains("twoSum"));
     for field in ["statement", "solution"] {
         assert!(!problem[field].as_str().unwrap().is_empty());

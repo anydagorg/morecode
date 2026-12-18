@@ -691,7 +691,7 @@ test("a reset drops the kept places, the problem as it was left and the drafts' 
 test("the Settings page keeps a problem's timer held, as any other screen does", async () => {
   // A problem, then Settings: the timer is held for the problem, not dropped.
   const { router } = open(createMockApi(), "/problems/two-sum");
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await act(async () => void router.navigate("/settings"));
   await loaded();
   expect(screen.getByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();

@@ -32,7 +32,7 @@ const view = () => {
 };
 
 async function opened(hasRow = true) {
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => view());
   if (hasRow) await waitFor(() => expect(document.querySelector(".mc-ws-set")).toBeTruthy());
 }
@@ -362,7 +362,7 @@ test("a Submit started before moving on finishes and is shown on the way back", 
   await arrived(LONGEST);
   const region = screen.getByRole("region", { name: "Console" });
   await waitFor(() => expect(region.textContent).toContain("Accepted"));
-  expect(region.textContent).toContain("Submit · 3 of 3 cases correct");
+  expect(region.textContent).toContain("3 of 3 cases passed");
   expect(document.querySelector(".mc-ws-console-open")).toBeTruthy();
 }, 30_000);
 
@@ -372,7 +372,7 @@ test("Accepted offers the next unsolved problem round the set, and the count inc
   const region = screen.getByRole("region", { name: "Console" });
   await click(screen.getByRole("button", { name: "Submit" }));
   await waitFor(() => expect(region.textContent).toContain("Accepted"));
-  await waitFor(() => expect(region.textContent).toContain("Blind 75 · 2 of 3 solved"));
+  await waitFor(() => expect(region.textContent).toContain("Blind 75 2 of 3 solved"));
   expect(within(region).queryByRole("button", { name: "Next: Two Sum" })).toBeNull();
   const next = within(region).getByRole("button", { name: "Next: Merge k Sorted Lists" });
   await click(next);
@@ -380,14 +380,14 @@ test("Accepted offers the next unsolved problem round the set, and the count inc
   expect(at()).toBe("/problems/merge-k-sorted-lists?set=blind-75");
 });
 
-test("with every problem solved Accepted says so and offers no next; with no set it says nothing", async () => {
+test("with every problem solved Accepted says so and offers no next; with no set it says its topic", async () => {
   const allSolved = createMockApi();
   for (const problem of allSolved.data.problems) problem.status = "solved";
   const { at } = await openProblem("/problems/two-sum?set=blind-75", allSolved);
   await write(SOLUTION);
   let region = screen.getByRole("region", { name: "Console" });
   await click(screen.getByRole("button", { name: "Submit" }));
-  await waitFor(() => expect(region.textContent).toContain("Blind 75 · 3 of 3 solved"));
+  await waitFor(() => expect(region.textContent).toContain("Blind 75 3 of 3 solved"));
   expect(within(region).queryByRole("button", { name: /^Next:/ })).toBeNull();
   expect(within(region).queryByText(/Next:/)).toBeNull();
   expect(at()).toBe("/problems/two-sum?set=blind-75");
@@ -398,8 +398,8 @@ test("with every problem solved Accepted says so and offers no next; with no set
   region = screen.getByRole("region", { name: "Console" });
   await click(screen.getByRole("button", { name: "Submit" }));
   await waitFor(() => expect(region.textContent).toContain("Accepted"));
-  expect(within(region).queryByText(/solved/)).toBeNull();
-  expect(within(region).queryByRole("button", { name: /^Next:/ })).toBeNull();
+  // Opened from nowhere in particular, it is the problem's own topic that is worked through.
+  await waitFor(() => expect(region.textContent).toMatch(/Arrays & Hashing \d+ of \d+ solved/));
 }, 30_000);
 
 test("All problems is worked through like a set: Accepted counts it and offers the next", async () => {
@@ -408,7 +408,7 @@ test("All problems is worked through like a set: Accepted counts it and offers t
   await write(SOLUTION);
   const region = screen.getByRole("region", { name: "Console" });
   await click(screen.getByRole("button", { name: "Submit" }));
-  await waitFor(() => expect(region.textContent).toContain("All problems · 2 of 3 solved"));
+  await waitFor(() => expect(region.textContent).toContain("All problems 2 of 3 solved"));
   await click(within(region).getByRole("button", { name: `Next: ${MERGE}` }));
   await arrived(MERGE);
   expect(at()).toBe("/problems/merge-k-sorted-lists?set=");
