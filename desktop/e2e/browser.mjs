@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { chromium } from "playwright-core";
-import { serve, step } from "./support.mjs";
+import { serve, step, until } from "./support.mjs";
 
 const repo = resolve(import.meta.dirname, "../..");
 const executablePath = process.env.MORECODE_E2E_BROWSER || undefined;
@@ -80,6 +80,63 @@ try {
     assert.deepEqual(offsite, []);
   });
   console.log("\nStep 10 passed.");
+
+  // Issue #352: the data leaves the app, goes, and comes back, all from the Settings page.
+  await step("11. Export, reset and import, from the Settings page of a browser", async () => {
+    const draftCode = async () =>
+      (await (await page.request.get(`${origin}/api/drafts/two-sum`)).json()).code;
+    // The editor saves a moment after the last key.
+    await until("the draft to be saved", async () => (await draftCode()) === code);
+
+    await page.goto(`${origin}/#/settings`);
+    await page.getByRole("heading", { level: 1, name: "Settings" }).waitFor();
+    const main = page.getByRole("main");
+    const [download] = await Promise.all([
+      page.waitForEvent("download", { timeout: 15_000 }),
+      main.getByRole("button", { name: "Export…" }).click(),
+    ]).catch(async (failure) => {
+      throw new Error(
+        `Export gave no download (${failure.message}); the page is at ${page.url()} and says: ${(await main.textContent()).slice(0, 300)}`,
+      );
+    });
+    assert.match(download.suggestedFilename(), /^morecode-backup-\d{4}-\d{2}-\d{2}\.db$/);
+    const saved = await download.path();
+    assert(readFileSync(saved).subarray(0, 15).toString() === "SQLite format 3", "not a database");
+
+    // Reset asks for the word, and clears the draft.
+    await main.getByRole("button", { name: "Reset progress" }).click();
+    const reset = page.getByRole("dialog", { name: "Reset all progress?" });
+    const confirm = reset.getByRole("button", { name: "Reset progress" });
+    assert(await confirm.isDisabled(), "Reset can be pressed before the word is typed");
+    await reset.getByLabel("Type RESET to confirm").fill("RESET");
+    await confirm.click();
+    await main.getByRole("status").filter({ hasText: "All progress is cleared" }).waitFor();
+    assert.notEqual(await draftCode(), code, "the draft is still there after a reset");
+
+    // Import takes the exported file back.
+    await main.getByLabel("Backup file to import").setInputFiles(saved);
+    const replace = page.getByRole("dialog", { name: "Replace your progress with this file?" });
+    await replace.getByRole("button", { name: "Replace my progress" }).click();
+    await main.getByRole("status").filter({ hasText: "Imported" }).waitFor();
+    assert.equal(await draftCode(), code, "the draft did not come back");
+
+    // A file that is no backup is refused, and nothing changes.
+    await main.getByLabel("Backup file to import").setInputFiles({
+      name: "notes.db",
+      mimeType: "application/vnd.sqlite3",
+      buffer: Buffer.from("not a database"),
+    });
+    await replace.getByRole("button", { name: "Replace my progress" }).click();
+    // The question closes, and the page says what is wrong with the file.
+    await main
+      .getByRole("alert")
+      .filter({ hasText: /backup/i })
+      .waitFor();
+    assert.equal(await page.locator("dialog[open]").count(), 0, "the question stayed open");
+    assert.equal(await draftCode(), code, "a refused file changed the data");
+    assert.deepEqual(offsite, []);
+  });
+  console.log("\nStep 11 passed.");
 } finally {
   await browser?.close();
   await own?.stop();

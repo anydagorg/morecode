@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { App } from "../../App";
@@ -48,7 +48,12 @@ function fakeBridge(options: { settings?: Partial<UpdateSettings>; state?: Updat
       return settings;
     }),
   };
-  const bridge: DesktopBridge = { version: 2, appVersion: "0.2.0", updates };
+  const bridge: DesktopBridge = {
+    version: 3,
+    appVersion: "0.2.0",
+    data: { saveBackup: vi.fn(async () => ({ ok: false as const, reason: "cancelled" as const })) },
+    updates,
+  };
   return {
     bridge,
     updates,
@@ -60,7 +65,7 @@ function fakeBridge(options: { settings?: Partial<UpdateSettings>; state?: Updat
   };
 }
 
-const toggle = () => screen.getByRole<HTMLInputElement>("checkbox", { name: "Check for updates" });
+const toggle = () => screen.getByRole<HTMLInputElement>("switch", { name: "Look for updates" });
 const channel = (name: "Stable" | "Nightly") =>
   screen.getByRole<HTMLInputElement>("radio", { name: new RegExp(`^${name}`) });
 const checkNow = () => screen.getByRole<HTMLButtonElement>("button", { name: "Check now" });
@@ -70,7 +75,7 @@ function openSettings() {
   const router = createMemoryRouter(routes, { initialEntries: ["/settings"] });
   const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
   render(<App api={api} router={router} />);
-  return screen.findByRole("navigation", { name: "Settings sections" });
+  return screen.findByText("MoreCode 0.5.0");
 }
 
 afterEach(() => vi.unstubAllGlobals());
@@ -95,7 +100,7 @@ describe("each state has its line", () => {
     [
       "ready",
       { kind: "ready", version: "0.3.0" },
-      "MoreCode 0.3.0 is downloaded. Use Restart to update in the top bar.",
+      "MoreCode 0.3.0 is downloaded. Use Restart to update, at the foot of the sidebar.",
     ],
     ["installing", { kind: "installing", version: "0.3.0" }, "Installing MoreCode 0.3.0…"],
     [
@@ -150,9 +155,8 @@ test("shows the version running, and when it last checked", async () => {
   const { bridge } = fakeBridge();
   render(<Updates bridge={bridge} />);
   await screen.findByText("Up to date.");
-  expect(screen.getByText("0.2.0")).toBeTruthy();
-  expect(screen.getByText("Last checked")).toBeTruthy();
-  expect(screen.queryByText("Not yet")).toBeNull();
+  expect(screen.getByText(/^Version 0\.2\.0\. Last checked /)).toBeTruthy();
+  expect(screen.queryByText(/not yet/)).toBeNull();
 });
 
 test("the switch saves the change, and Check now is off once updates are off", async () => {
@@ -163,7 +167,9 @@ test("the switch saves the change, and Check now is off once updates are off", a
   fireEvent.click(toggle());
   await waitFor(() => expect(toggle().checked).toBe(false));
   expect(updates.setSettings).toHaveBeenCalledWith({ enabled: false });
-  expect(checkNow().disabled).toBe(true);
+  // Off, there is nothing to check and no channel to choose.
+  expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+  expect(screen.queryByRole("radiogroup", { name: "Channel" })).toBeNull();
 });
 
 test("the channel is saved as the radio is chosen", async () => {
@@ -174,9 +180,10 @@ test("the channel is saved as the radio is chosen", async () => {
   fireEvent.click(channel("Nightly"));
   await waitFor(() => expect(channel("Nightly").checked).toBe(true));
   expect(updates.setSettings).toHaveBeenCalledWith({ channel: "nightly" });
-  expect(screen.getByText("A build of develop each night; it can break.")).toBeTruthy();
   expect(
-    screen.getByText("Going back to Stable keeps this version until a stable one is newer."),
+    screen.getByText(
+      "A build of develop each night; it can break. Going back to Stable keeps this version until a stable one is newer.",
+    ),
   ).toBeTruthy();
 });
 
@@ -230,7 +237,7 @@ describe("Check now", () => {
     const off = fakeBridge({ settings: { enabled: false }, state: { kind: "disabled" } });
     const { unmount } = render(<Updates bridge={off.bridge} />);
     await screen.findByText("Updates are off. MoreCode does not go online for them.");
-    expect(checkNow().disabled).toBe(true);
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
     unmount();
 
     const unsupported = fakeBridge({ state: { kind: "unsupported", reason: "no pkexec" } });
@@ -277,16 +284,17 @@ test("leaving the screen stops listening to the shell", async () => {
 
 test("the Settings screen shows the section when there is a bridge", async () => {
   vi.stubGlobal("morecodeDesktop", fakeBridge().bridge);
-  const menu = await openSettings();
-  fireEvent.click(within(menu).getByRole("button", { name: /^Updates/ }));
-  expect(await screen.findByRole("checkbox", { name: "Check for updates" })).toBeTruthy();
+  await openSettings();
+  expect(await screen.findByRole("switch", { name: "Look for updates" })).toBeTruthy();
   expect(screen.getByRole("heading", { level: 2, name: "Updates" })).toBeTruthy();
+  expect(
+    screen.getByText("Asks GitHub for a newer version. Off, MoreCode never goes online."),
+  ).toBeTruthy();
 });
 
-test("with no bridge the Settings screen renders as before, with no Updates section", async () => {
-  const menu = await openSettings();
-  expect(within(menu).queryByRole("button", { name: /^Updates/ })).toBeNull();
+test("with no bridge the Settings screen has no Updates section", async () => {
+  await openSettings();
   expect(screen.queryByRole("heading", { level: 2, name: "Updates" })).toBeNull();
-  expect(screen.queryByRole("checkbox", { name: "Check for updates" })).toBeNull();
-  expect(screen.getByRole("heading", { level: 2, name: "Theme" })).toBeTruthy();
+  expect(screen.queryByRole("switch", { name: "Look for updates" })).toBeNull();
+  expect(screen.getByRole("heading", { level: 2, name: "Appearance" })).toBeTruthy();
 });

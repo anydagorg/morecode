@@ -1,7 +1,7 @@
 /*
- * The quick panel: what the Settings button opens, at the foot of the sidebar or in a problem's bar. The theme, the two text sizes and
- * hidden topics, which change at once as in the dialog, and "All settings", which opens the dialog
- * (SettingsDialog.tsx) for the rest. It is not modal: Escape, Tab past either end, a press elsewhere
+ * The quick panel: what the Settings button opens, at the foot of the sidebar or in a problem's bar.
+ * The theme, the two text sizes and hidden topics, which change at once as on the Settings page, and
+ * "All settings", which goes to the page (screens/Settings.tsx) for the rest. It is not modal: Escape, Tab past either end, a press elsewhere
  * and a resize close it. See docs/architecture/ui.md#the-quick-panel.
  */
 import { Minus, Plus } from "lucide-react";

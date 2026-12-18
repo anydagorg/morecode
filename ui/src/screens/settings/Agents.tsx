@@ -105,10 +105,10 @@ export function AgentsSection({ agents }: { agents: Agents }) {
   };
 
   return (
-    <section className="mc-settings-section" aria-labelledby="settings-agents">
-      <h2 id="settings-agents" tabIndex={-1}>
-        Agents
-      </h2>
+    <section className="mc-settings-sub" aria-labelledby="settings-agents">
+      <h3 id="settings-agents" tabIndex={-1} className="mc-settings-subheading">
+        Agents (MCP)
+      </h3>
       <p className="mc-agents-lead">
         An AI agent can use MoreCode through its MCP server, <code>morecode mcp</code>: copy its
         setup and run it in a terminal. What it solves shows in the app.
@@ -116,10 +116,10 @@ export function AgentsSection({ agents }: { agents: Agents }) {
 
       {agents.link && (
         <div className="mc-agents-link">
-          <h3 className="mc-settings-subhead">
+          <h4 className="mc-settings-subhead">
             <Link2 className="lucide" aria-hidden="true" />
             The <code>morecode</code> command
-          </h3>
+          </h4>
           <p>
             This app is an AppImage, so link it once as the <code>morecode</code> command that the
             setup runs. Keep the AppImage where it is; if you move it, link it again.

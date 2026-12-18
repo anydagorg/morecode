@@ -48,15 +48,11 @@ export function settingsChange(value: unknown): Change {
 }
 
 /**
- * Registers the handlers and sends the port's states to the window. A call is answered only when
- * it comes from the main frame of the window that `contents` gives, showing the app.
+ * A way to register a handler that answers a call only when it comes from the main frame of the
+ * window that `contents` gives, showing the app, and with as many arguments as the channel takes.
  */
-export function serveUpdates(
-  ipc: Handlers,
-  port: UpdatesPort,
-  contents: () => Contents | null,
-): void {
-  const answer = (channel: string, arity: number, reply: (argument: unknown) => unknown) => {
+export function answerer(ipc: Handlers, contents: () => Contents | null) {
+  return (channel: string, arity: number, reply: (argument: unknown) => unknown): void => {
     ipc.handle(channel, (call, ...args) => {
       const window = contents();
       const frame = call.senderFrame;
@@ -73,6 +69,15 @@ export function serveUpdates(
       return reply(args[0]);
     });
   };
+}
+
+/** Registers the handlers and sends the port's states to the window. */
+export function serveUpdates(
+  ipc: Handlers,
+  port: UpdatesPort,
+  contents: () => Contents | null,
+): void {
+  const answer = answerer(ipc, contents);
   answer(IPC.state, 0, () => port.state());
   answer(IPC.check, 0, () => port.check());
   answer(IPC.retry, 0, () => port.retry());

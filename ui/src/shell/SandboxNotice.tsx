@@ -2,7 +2,7 @@ import { ShieldAlert, X } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { SettingsLink } from "./SettingsDialog";
+import { SettingsLink } from "./SettingsLink";
 import "./SandboxNotice.css";
 
 type Level = Schemas["Machine"]["sandbox"]["level"];

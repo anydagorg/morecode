@@ -127,7 +127,7 @@ test("every item has its name as its tooltip, for the rail of icons", async () =
   );
 });
 
-test("Settings opens the quick panel beside the sidebar, and All settings the dialog", async () => {
+test("Settings opens the quick panel beside the sidebar, and All settings the page", async () => {
   open("/review");
   await screen.findByRole("heading", { level: 1, name: "Review" });
   await act(async () => fireEvent.click(sidebar().getByRole("button", { name: "Settings" })));
@@ -135,5 +135,5 @@ test("Settings opens the quick panel beside the sidebar, and All settings the di
   expect(panel.style.left).not.toBe("");
   expect(panel.style.bottom).not.toBe("");
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "All settings" })));
-  expect(await screen.findByRole("dialog", { name: "Settings" })).toBeTruthy();
+  expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
 });

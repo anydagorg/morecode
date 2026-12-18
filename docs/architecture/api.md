@@ -197,7 +197,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
 - `GET /api/machine`: what the machine has, `workers` and `memory_budget_mb`
-  ([what runs may take of it](core.md#limits)), the scheduler's `load` and the sandbox.
+  ([what runs may take of it](core.md#limits)), the scheduler's `load`, the sandbox and `data_dir`,
+  the folder that holds your data on the server's machine (`/data` in the Docker image), which
+  Settings says beside its backup and restore.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
 - `GET /api/stats`: the numbers of the [stats](core.md#stats): `solved` and `total` loaded

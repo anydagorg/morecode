@@ -12,9 +12,19 @@ import type { Api } from "../api/client";
 import { unwrap } from "../api/client";
 import { onPlaceChange, placeChanged } from "../screens/placeChange";
 import { listKey, problemsAddress, problemsParams, withoutView } from "../screens/practice/address";
-import { type PracticePlace, practicePlace, setPracticePlace } from "../screens/practice/place";
+import {
+  forgetPractice,
+  type PracticePlace,
+  practicePlace,
+  setPracticePlace,
+} from "../screens/practice/place";
 import { NO_FILTERS, parseFilters } from "../screens/problems/filters";
-import { lastOpened, type OpenedProblem, rememberOpened } from "../screens/problems/lastOpened";
+import {
+  forgetOpened,
+  lastOpened,
+  type OpenedProblem,
+  rememberOpened,
+} from "../screens/problems/lastOpened";
 
 /** The one key; the version is for a later shape to tell an older one apart. */
 export const KEPT_KEY = "morecode.places";
@@ -111,6 +121,21 @@ export function keepPlaces(api: Api): () => void {
     window.removeEventListener("pagehide", flush);
     document.removeEventListener("visibilitychange", hidden);
   };
+}
+
+/**
+ * Forgets the list's place and the open problem, in memory and in storage: the data they pointed
+ * into was cleared or replaced, and a problem opened from a filter that no longer holds it, or a
+ * scroll into a list that has changed, would lead nowhere.
+ */
+export function dropPlaces(api: Api): void {
+  forgetPractice(api);
+  forgetOpened(api);
+  try {
+    localStorage.removeItem(KEPT_KEY);
+  } catch {
+    // Nothing was kept.
+  }
 }
 
 const text = (value: unknown): value is string => typeof value === "string";

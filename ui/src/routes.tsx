@@ -7,8 +7,8 @@ import { RoadmapRedirect, WikiRedirect } from "./screens/learn/redirects";
 import { Problems } from "./screens/Problems";
 import { PracticeRedirect, ProblemRedirect, TodayRedirect } from "./screens/practice/redirects";
 import { Review } from "./screens/Review";
+import { Settings } from "./screens/Settings";
 import { Workspace } from "./screens/Workspace";
-import { SettingsAddress } from "./shell/SettingsDialog";
 import { Shell } from "./shell/Shell";
 import { StartPlace } from "./shell/StartPlace";
 import { EmptyState, ErrorState } from "./shell/states";
@@ -33,7 +33,7 @@ export const routes: RouteObject[] = [
       { path: "problems/:slug", element: <Workspace /> },
       { path: "learn", element: <Learn /> },
       { path: "learn/:topic/:part?", element: <Lesson /> },
-      { path: "settings", element: <SettingsAddress /> },
+      { path: "settings", element: <Settings /> },
       // The addresses of earlier versions: each goes to its place now.
       { path: "home", element: <TodayRedirect /> },
       { path: "progress", element: <TodayRedirect /> },

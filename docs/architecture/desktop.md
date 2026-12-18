@@ -27,6 +27,7 @@ The main process and one small preload, and the page has no Node. `src/main.ts` 
 | `window-state.ts`, `links.ts`, `paths.ts` | the window's place, which links leave, where things are |
 | `bridge.ts`, `preload.cts` | [the bridge](#the-bridge): its types and channels, and what the page gets |
 | `updates/ipc.ts`, `updates/port.ts` | the bridge's handlers, and the type of what answers them |
+| `backup.ts` | Export in Settings: the backup fetched from the server and written where the save dialog says |
 | `updates/settings.ts` | `updates.json`: the toggle and the channel, and `MORECODE_UPDATES=off` |
 | `updates/releases.ts` | which kind of install this is, and the channel rule over the release list |
 | `updates/state.ts` | the updater's state machine, `apply(machine, event)` |
@@ -77,7 +78,10 @@ after a change, `cp desktop/src/bridge.ts ui/src/shell/desktop.ts`. The design i
 A sandboxed preload cannot require a file of ours, so `preload.cts` repeats the channel names, typed
 as `bridge.ts` has them. The main process answers only the main frame of its own window on
 `morecode://app/`, and checks every argument. The updater answers them: `updates/updater.ts`, made
-by `main.ts` ([updates.md](updates.md)).
+by `main.ts` ([updates.md](updates.md)). `backup.ts` answers `data.saveBackup()`, the one thing
+the page cannot do for itself: it asks for a file with the system's save dialog, then writes the
+server's backup there ([updates.md](updates.md#the-bridge)). The smoke test stubs the dialog and
+checks the file.
 
 ### `morecode://`
 

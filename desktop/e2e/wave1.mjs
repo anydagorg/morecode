@@ -759,6 +759,47 @@ try {
     assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases passed`);
   });
 
+  // Issues #352 and #401: the data leaves the app, goes, and comes back, without a reload.
+  await step("Export through the save dialog, Reset, then Import brings it all back", async () => {
+    // Nobody can press the save dialog here: it names a file in the run's folder.
+    const saved = join(root, "exported.db");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, saved);
+    await page.evaluate(() => {
+      location.hash = "#/settings";
+    });
+    await page.getByRole("heading", { level: 1, name: "Settings" }).waitFor();
+    const main = page.getByRole("main");
+    const said = (text) => main.getByRole("status").filter({ hasText: text }).waitFor();
+    await main.getByRole("button", { name: "Export…" }).click();
+    await said(`Saved the backup to ${saved}.`);
+    assert.equal(readFileSync(saved).subarray(0, 15).toString(), "SQLite format 3");
+
+    await main.getByRole("button", { name: "Reset progress" }).click();
+    const reset = page.getByRole("dialog", { name: "Reset all progress?" });
+    await reset.getByLabel("Type RESET to confirm").fill("RESET");
+    await reset.getByRole("button", { name: "Reset progress" }).click();
+    await said("All progress is cleared");
+    assert.equal((await api(`/api/problems/${SLUG}`)).body.starred, false);
+    assert.notEqual((await api(`/api/drafts/${SLUG}`)).body.code.trim(), FIXED.trim());
+
+    await main.getByLabel("Backup file to import").setInputFiles(saved);
+    const replace = page.getByRole("dialog", { name: "Replace your progress with this file?" });
+    await replace.getByRole("button", { name: "Replace my progress" }).click();
+    await said("Imported exported.db");
+
+    // The screens show what came back: the star, the solved mark and the draft.
+    const row = await openProblem(TITLE);
+    assert.equal(await row.getByRole("img", { name: "Done" }).count(), 1);
+    assert.equal(
+      await row.getByRole("button", { name: `Star ${TITLE}` }).getAttribute("aria-pressed"),
+      "true",
+    );
+    await row.getByRole("link", { name: TITLE, exact: true }).click();
+    await until("the draft to come back", async () => (await editorCode()) === FIXED.trim());
+  });
+
   await step("Nothing left the machine, and closing the app stops its server", async () => {
     assert.deepEqual(offsite, []);
     await quit();

@@ -1103,6 +1103,7 @@ function machine(): Schemas["Machine"] {
     memory_budget_mb: 4096,
     load: { used_workers: 0, reserved_mb: 0, queued: 0, running: 0 },
     sandbox: sandbox("full"),
+    data_dir: "/home/you/.local/share/morecode",
   };
 }
 
@@ -1147,6 +1148,99 @@ function match(pattern: string, path: string): Record<string, string> | null {
     else if (part !== value) return null;
   }
   return params;
+}
+
+/** The version the mock says it is, by `GET /api/health`. */
+const MOCK_VERSION = "0.5.0";
+/** What `POST /api/restore` takes, as the server (`RESTORE_LIMIT`). */
+const RESTORE_LIMIT = 512 << 20;
+/** The first bytes of every SQLite file; the mock's backup is these and then its data as JSON. */
+const SQLITE_HEADER = "SQLite format 3\0";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** What a backup of the mock holds: everything of the user's, nothing the packs have. */
+interface MockBackup {
+  readonly morecode: number;
+  readonly problems: MockProblem[];
+  readonly drafts: [string, Schemas["Draft"]][];
+  readonly cases: [string, Schemas["TestCase"][]][];
+  readonly submissions: Schemas["Submission"][];
+  readonly reviews: [string, MockReview][];
+  readonly notRun: Schemas["NotRunDetail"][];
+  readonly read: [string, number | null][];
+  readonly settings: Schemas["Settings"];
+}
+
+/** The part of the mock's data a backup, a restore and a reset touch. */
+interface UserData {
+  problems: MockProblem[];
+  drafts: Map<string, Schemas["Draft"]>;
+  cases: Map<string, Schemas["TestCase"][]>;
+  submissions: Schemas["Submission"][];
+  reviews: Map<string, MockReview>;
+  notRun: Schemas["NotRunDetail"][];
+  wiki: MockPage[];
+  settings: Schemas["Settings"];
+}
+
+function backupOf(data: UserData): Uint8Array<ArrayBuffer> {
+  const kept: MockBackup = structuredClone({
+    morecode: 12,
+    problems: data.problems,
+    drafts: [...data.drafts],
+    cases: [...data.cases],
+    submissions: data.submissions,
+    reviews: [...data.reviews],
+    notRun: data.notRun,
+    read: data.wiki.map((page): [string, number | null] => [page.slug, page.read_at ?? null]),
+    settings: data.settings,
+  });
+  return encoder.encode(SQLITE_HEADER + JSON.stringify(kept));
+}
+
+/** A backup's data, `"newer"` for one a newer MoreCode made, or `null` for a file that is none. */
+function readBackup(bytes: Uint8Array): MockBackup | "newer" | null {
+  const text = decoder.decode(bytes);
+  if (!text.startsWith(SQLITE_HEADER)) return null;
+  try {
+    const kept = JSON.parse(text.slice(SQLITE_HEADER.length)) as MockBackup;
+    if (typeof kept.morecode !== "number" || !Array.isArray(kept.problems)) return null;
+    return kept.morecode > 12 ? "newer" : kept;
+  } catch {
+    return null;
+  }
+}
+
+/** The user's data as a backup has it; the packs' stay. */
+function putBack(data: UserData, kept: MockBackup): void {
+  data.problems.splice(0, data.problems.length, ...kept.problems);
+  data.drafts.clear();
+  for (const [slug, draft] of kept.drafts) data.drafts.set(slug, draft);
+  data.cases.clear();
+  for (const [slug, list] of kept.cases) data.cases.set(slug, list);
+  data.submissions.splice(0, data.submissions.length, ...kept.submissions);
+  data.reviews.clear();
+  for (const [slug, review] of kept.reviews) data.reviews.set(slug, review);
+  data.notRun.splice(0, data.notRun.length, ...kept.notRun);
+  const read = new Map(kept.read);
+  for (const page of data.wiki) page.read_at = read.get(page.slug) ?? null;
+  Object.assign(data.settings, kept.settings);
+}
+
+/** What Reset all progress does to the mock: every problem as on a first start; settings stay. */
+function clearProgress(data: UserData): void {
+  for (const problem of data.problems) {
+    problem.status = "todo";
+    problem.starred = false;
+    problem.best_runtime_ns = null;
+  }
+  data.drafts.clear();
+  data.cases.clear();
+  data.submissions.splice(0);
+  data.reviews.clear();
+  data.notRun.splice(0);
+  for (const page of data.wiki) page.read_at = null;
 }
 
 export function createMockApi(options: { progress?: DemoProgress } = {}) {
@@ -1656,6 +1750,84 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     ["GET /api/settings", () => json(data.settings)],
     ["PATCH /api/settings", (request) => updateSettings(data, request)],
     ["GET /api/machine", () => json(data.machine)],
+    [
+      "GET /api/health",
+      () =>
+        json({
+          status: "ok",
+          version: MOCK_VERSION,
+          problems: data.problems.length,
+        } satisfies Schemas["Health"]),
+    ],
+    [
+      "GET /api/backup",
+      () =>
+        new Response(backupOf(data), {
+          headers: {
+            "Content-Type": "application/vnd.sqlite3",
+            "Content-Disposition": 'attachment; filename="morecode-backup-2026-12-18.db"',
+          },
+        }),
+    ],
+    [
+      "POST /api/restore",
+      async (request) => {
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        if (bytes.length > RESTORE_LIMIT) {
+          return refuse(413, "too_large", `a backup is at most ${RESTORE_LIMIT >> 20} MiB`);
+        }
+        const kept = readBackup(bytes);
+        if (kept === "newer") {
+          return refuse(
+            422,
+            "backup_too_new",
+            "that backup is from a newer MoreCode (schema version 99; this one reads up to 12)",
+          );
+        }
+        if (!kept) {
+          return refuse(
+            422,
+            "not_a_backup",
+            "not a MoreCode backup: the file is damaged or is not a database",
+          );
+        }
+        const before = `/home/you/.local/share/morecode/backups/morecode-before-restore-2026-12-18-${String(now()).slice(-6)}.db`;
+        putBack(data, kept);
+        return json({
+          from_version: 12,
+          schema_version: 12,
+          rows: {
+            submissions: data.submissions.length,
+            drafts: data.drafts.size,
+            custom_cases: [...data.cases.values()].reduce((n, list) => n + list.length, 0),
+          },
+          before_restore: before,
+        } satisfies Schemas["RestoreAnswer"]);
+      },
+    ],
+    [
+      "POST /api/reset",
+      async (request) => {
+        const { confirm } = (await request.json().catch(() => ({}))) as { confirm?: string };
+        if (confirm !== "RESET") {
+          return refuse(
+            422,
+            "confirmation_required",
+            'send {"confirm": "RESET"} to clear all your progress',
+          );
+        }
+        const cleared = {
+          submissions: data.submissions.length,
+          drafts: data.drafts.size,
+          custom_cases: [...data.cases.values()].reduce((n, list) => n + list.length, 0),
+        };
+        clearProgress(data);
+        return json({
+          before_reset: `/home/you/.local/share/morecode/backups/morecode-before-reset-2026-12-18-${String(now()).slice(-6)}.db`,
+          cleared,
+        } satisfies Schemas["ResetAnswer"]);
+      },
+    ],
     ["GET /api/agents", () => json(data.agents)],
   ]);
   const requests: string[] = [];

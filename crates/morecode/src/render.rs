@@ -1488,13 +1488,15 @@ pub fn machine(machine: &Value) -> String {
     format!(
         "  {} cores · {} MB of memory\n  \
          up to {workers} run{} at once, in {} MB; a Submit runs alone\n  \
-         {} running, {} queued\n{}",
+         {} running, {} queued\n  \
+         your data is in {}\n{}",
         machine["cores"],
         machine["memory_mb"],
         if workers == 1 { "" } else { "s" },
         machine["memory_budget_mb"],
         load["running"],
         load["queued"],
+        text(&machine["data_dir"]),
         text(&machine["sandbox"]["report"]).trim_end(),
     )
 }
@@ -2173,12 +2175,13 @@ mod tests {
     #[test]
     fn the_machine_says_what_it_has_and_what_runs_may_take() {
         let answer = json!({"cores": 8, "memory_mb": 16384, "workers": 4, "memory_budget_mb": 4096,
-            "load": {"running": 1, "queued": 2}, "sandbox": {"report": "sandbox: full\n"}});
+            "load": {"running": 1, "queued": 2}, "data_dir": "/data",
+            "sandbox": {"report": "sandbox: full\n"}});
         assert_eq!(
             machine(&answer),
             "  8 cores · 16384 MB of memory\n  \
              up to 4 runs at once, in 4096 MB; a Submit runs alone\n  \
-             1 running, 2 queued\nsandbox: full"
+             1 running, 2 queued\n  your data is in /data\nsandbox: full"
         );
     }
 

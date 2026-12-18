@@ -20,7 +20,7 @@
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
 | `src/addresses.ts` | The [addresses](#addresses) of the places, the one source for a link to them |
 | `src/components/` | [Shared parts](#shared-parts) that several screens draw: the status dot and the review step |
-| `src/shell/` | The [sidebar](#the-sidebar), the problem's bar and its [update button](#the-update-button), the [settings dialog](#settings), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
+| `src/shell/` | The [sidebar](#the-sidebar), the problem's bar and its [update button](#the-update-button), the [Settings page](#settings), the [data change](#changing-all-the-data), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/topics/` | A topic's [drawing](#topic-icons), by name, and the open frame any other topic gets |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
@@ -47,7 +47,7 @@ screens. A link to a place uses the constant, never the string.
 | `#/learn` | [Learn](#learn), the learning path | Learn |
 | `#/learn/<topic>`, `#/learn/<topic>/<part>` | [a lesson](#a-lesson), at its overview or at another part | Learn, and the topic in the path |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
-| `#/settings` | the [settings dialog](#settings) over where you last were, or Today | none |
+| `#/settings`, `#/settings?section=agents\|machine\|practice\|text` | the [Settings page](#settings), with Advanced open at that part | none: the sidebar's Settings button has `aria-current` |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
 
 **Old addresses** (`screens/practice/redirects.tsx`) go to their new place with `replace`, so Back does
@@ -75,9 +75,8 @@ a slot for each, and the workspace fills them with `BarPortal` (`createPortal`, 
 `BarSlotsProvider` that wraps the app in `Shell.tsx`), so `Workspace.tsx` and `CodePane.tsx` keep
 the state they draw from. The bar wraps rather than clipping, and is one row at 1280 px with the
 timer running (`desktop/e2e/resize.mjs`). A problem has the design's 14 px text like every other
-screen. Settings is not a
-screen: its button opens the [quick panel](#the-quick-panel), whose **All settings** opens a
-[dialog](#settings) over the screen you are on.
+screen. Settings is a screen, [a page](#settings); its button opens the [quick panel](#the-quick-panel)
+first, whose **All settings** goes to the page.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -88,13 +87,12 @@ and keeps that if the request fails; `reload` shows the loading state.
 ### What may scroll
 
 **The document never scrolls.** The app is as high as the window, the sidebar (or a problem's bar)
-stays in view, and what does not fit scrolls in a box beside it, or in the [settings dialog](#settings)
-over it:
+stays in view, and what does not fit scrolls in a box beside it:
 
 | Screen | What scrolls |
 |---|---|
 | An empty or error state | `.mc-main`, the box around every screen |
-| The settings dialog | its menu (`.mc-settings-menu`) and the section beside it (`.mc-settings-pane`) |
+| Settings | the page (`.mc-page`) |
 | The jump box | its results (`.mc-jump-list`) |
 | The sidebar | itself (`.mc-sidebar`), when the window is too low for the learning path |
 | Home | the screen (`.mc-home`) |
@@ -531,7 +529,7 @@ about a whole list. The app never says "blind mode".
 - **When a Submit is accepted** (`onSolved` in `workspace/runs.ts`), the page shows the topics at once
   and the list, if it is open, asks again: a run can end after the user has gone back to it.
 - **When the switch is pressed** (`onBlindChange` in `blind.ts`), the screen behind the settings
-  follows at once: the list and an open problem with its place in the set. Of the
+  follows at once (the quick panel is over it, or, on the page, nothing is): the list and an open problem with its place in the set. Of the
   problem only `topics_hidden` is read again, so the editor, the tab and a run stay. Hiding also
   closes the wiki beside it, and hides again what Show had brought back.
 - **The sidebar's learning path**, Learn and a lesson's own pages are about topics, not about a
@@ -547,8 +545,7 @@ The app opens on [Today](#home). With the setting `remember_place` on, which is 
 place [Problems](#problems) in the sidebar remembers is also kept across a restart, and the sidebar
 leads to it again. The setting is the server's, like the others (`GET`/`PATCH /api/settings`,
 `morecode config set remember_place off`, the MCP tool `update_settings`), and the switch is **Open
-where you left off** in [Settings](#settings), Practice (that section's name and words are left
-for [#401](https://github.com/anydagorg/morecode/issues/401)). The place itself is the browser's: it is in
+where you left off** in [Settings](#settings), Advanced, Topics and where you start. The place itself is the browser's: it is in
 `localStorage` under one key, `morecode.places`, as the split sizes and the theme are, so the server
 never sees it and the CLI and MCP have nothing to keep. All of it is in `shell/keptPlaces.ts`.
 
@@ -1047,8 +1044,7 @@ timer as it was, still running.
 any added later) pauses it, and back on the same problem the time is still paused and does not resume by
 itself. The list of problems and another problem reset it, from wherever they are reached. A
 countdown at zero is kept the same way, and still asks what to do when the reader is back. The
-[settings dialog](#settings) and the wiki panel that a problem may show are not screens: the timer
-goes on.
+wiki panel that a problem may show is not a screen: the timer goes on. [Settings](#settings) is one, so the timer pauses there.
 
 Learn and a lesson say that they hold a time: `wiki/WikiTimer.tsx` shows above the page, on the
 accent's soft background, `Timer paused at 12:34.` with **Back to <problem title>**, which leads to
@@ -1197,76 +1193,83 @@ with no label, so a heading, a pill, a row or a link keeps the accessible name i
 
 ## Settings
 
-A modal dialog over the screen you are on (`shell/SettingsDialog.tsx`), with `screens/Settings.tsx`
-in it. The screen stays mounted and dimmed behind it: nothing is loaded again or reset, a run goes
-on, and so does [the timer](#the-timer). Only the [topics switch](#hidden-topics) changes what it
-shows. It reads `GET /api/machine` and `GET /api/agents` each time it opens; the theme
-and the text sizes are already in use by then. There is no setting for how many runs go at once or
-how much memory they take: the server picks both ([core.md](core.md#limits)). Changes apply and are
-saved at once, so there is no Save or Cancel.
+A page, `#/settings` (`screens/Settings.tsx`), in `.mc-page` like Review: the title **Settings**, then
+sections one under another, no menu. It reads `GET /api/machine` and `GET /api/health` each time it
+opens, each on its own, so that one failing leaves the rest; the theme and the text sizes are
+already in use by then. There is no setting for how many runs go at once or how much memory they
+take: the server picks both ([core.md](core.md#limits)). Changes apply and are saved at once, so
+there is no Save or Cancel. The old dialog is gone: a link to a part of Settings is an address,
+`settingsAt(part)` (`/settings?section=<part>`, built by `shell/SettingsLink.tsx`), which opens
+Advanced and scrolls to that part, whose heading takes the focus.
 
-- **Sections.** A menu on the left (`Settings sections`) shows one section at a time: Appearance
-  (the theme and the text size), Practice, Agents, Updates (the desktop app's only) and This
-  machine. It opens at Appearance. The menu's current item has `aria-current`.
-- **Size.** 960 px wide and 760 px high, both at most the window less a margin, the same for every
-  section so that the menu does not move. At 760 px and below it fills the window and the menu goes
-  above the section, two items to a row. The title and the close button stay in view; the section
-  scrolls under them.
-- **Opening.** The quick panel's **All settings** and links (`SettingsLink`, which names a section:
-  the sandbox notice's opens at This machine, the list's "Change in Settings" at Practice) open it
-  without changing the address or the history. A link opens the section that holds the one it
-  names, and that section's heading takes the focus. `#/settings` still works: it replaces itself
-  with where you last were, or the list, and opens the dialog over it.
-- **Closing.** The close button, Escape, or a press outside it. A press that began inside, such as a
-  drag of the code's slider past the edge, does not close it. The focus goes back to what opened it.
-  The dialog is not a place in the history: the browser's Back and Forward move the screen behind
-  it, and it stays open.
-- **Modal.** It is an HTML `<dialog>` opened with `showModal()`: the focus goes into it, Tab goes
-  round inside it, and nothing behind it can be clicked or read by a screen reader.
-- **Shortcuts.** While it is open the app's shortcuts do nothing: Ctrl+Enter, Ctrl+Shift+Enter,
-  Ctrl+S, Alt+W, `/` and the arrows of the lists. The [text size](#text-sizes) keys go on working,
-  and their note shows over the dialog. A shortcut caught on the window or the document is attached
-  with `listenKeys` (`shell/shortcuts.ts`), which keeps it quiet while a modal dialog is open:
-  **a new one uses it too.**
-
-- **Theme**, in Appearance. The cards are `system` and each folder in `themes/`, each with a small
-  picture of the app drawn in that theme's own colours (`settings/ThemeLook.tsx`); Follow the system
-  shows Paper and Paper dark side by side. A pick applies at once and is saved with
-  `PATCH /api/settings`; if the server refuses it, the previous theme comes back and the refusal is
-  shown (`useThemePick`, `settings/hooks.ts`, which the quick panel uses too).
-- **Text size** (`settings/TextSize.tsx`), in Appearance. The app's text as five buttons, the code
-  as a slider and the status line's − and +, a preview of both, one line on the keys, and **Back to
-  the default sizes**. A change applies at once and is saved ([Text sizes](#text-sizes)). The button
-  pressed stays under the pointer while the section around it grows.
-- **Practice** (`settings/Practice.tsx`). Two switches. **Hide topics until a problem is solved**
-  ([what it does](#hidden-topics)), and under it **Open where you left off** ([what it does](#where-you-left-off)),
-  with the note "After a restart, each tab opens where you left it: the list's set and filters, the
-  roadmap's topic, the problem you had open." Like the theme, each changes at once and goes back,
-  with the reason, if the server does not save it (`useBlindSwitch` and `useRememberPlaceSwitch`,
-  `settings/hooks.ts`; the quick panel uses the first only). The menu's note for the section is
-  "Hidden topics, where you left off".
-- **Agents** (`settings/Agents.tsx`). How to add MoreCode's MCP server to an agent, from
-  `GET /api/agents` ([cli-mcp.md](cli-mcp.md#adding-it-to-an-agent)): a tab each for Claude Code,
-  OpenCode and Other (the arrow keys move between them), each step under what it is for, with
-  **Copy**. Copy writes the text to the clipboard and says Copied; where the clipboard refuses, it
-  selects the text and says to press Ctrl+C. When the server runs from an AppImage (`link`), the two
-  commands that link it as `morecode` come first, copied together. Then the
-  [last use by an agent](cli-mcp.md#the-last-use-by-an-agent): "Last used by an agent 5 minutes
-  ago, claude-code, calling list_problems.", or "No agent has used MoreCode yet." It adds nothing
-  to an agent and makes no link: both are copied and run by hand.
-- **This machine.** Cores, memory and the scheduler's load as three tiles, each saying when a cgroup
-  limits it; the sandbox level as a badge (Full, Container or Degraded) with a line on what it
-  means, its layers, and `report` under "Full report".
+- **Appearance** (`settings/Appearance.tsx`). The theme as a segmented control, **Light | Dark |
+  System** (System follows the computer; the design's two choices plus the one that M14 keeps), and
+  **Editor font size**, 12, 13, 14 or 16 px. Both apply at once and are saved with `PATCH
+  /api/settings`; if the server refuses, the previous value comes back with the refusal
+  (`useThemePick`, `settings/hooks.ts`, which the quick panel uses too).
+- **Your progress** (`settings/Progress.tsx`, with `settings/backup.ts`). Three rows. **Export…**
+  saves everything to a file: in a browser the answer of `GET /api/backup` is downloaded under its
+  `Content-Disposition` name (`morecode-backup-<date>.db`); in the desktop app `data.saveBackup()`
+  opens the system's save dialog ([updates.md](updates.md#the-bridge)), and a cancelled dialog says
+  nothing. **Import…** picks a file (`Backup file to import`, over 512 MiB it is refused before
+  it is sent), asks "Replace your progress with this file?", then `POST /api/restore` with the file
+  as the body. **Reset progress** asks for the word RESET to be typed, then `POST /api/reset`.
+  Both questions are modal dialogs (`settings/Confirm.tsx`: Escape and Cancel close them, a press
+  outside does not). The server takes a backup of what was there before either, and the page names
+  its file and says Import takes it back. A 409 `runs_active` leaves the question open with "Try
+  again", as there is no route to stop runs from here; `not_a_backup`, `backup_too_new` and
+  `too_large` say what is wrong with the file. Under the rows, "Your data is in <folder>" (the
+  machine's `data_dir`, "inside the container" in Docker). What follows a change is
+  [below](#changing-all-the-data).
 - **Updates** (`settings/Updates.tsx`), only with the [desktop bridge](desktop.md#the-bridge)
-  (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. It shows the version
-  running (`appVersion`), when it last checked, and one line on what the shell is doing (its state,
-  or why updates are unavailable). The check toggle and the channel (Stable or Nightly) call
-  `setSettings` and show what the shell answers. With `forcedOff` (`MORECODE_UPDATES=off`) the toggle
-  reads off and cannot be changed, and says why. **Check now** calls `check()` and shows its answer,
-  or why the check failed, and is off unless the state allows a check. The section subscribes to
-  `onState` while it is shown, and stops when another is picked or the dialog closes.
+  (`useDesktop()`); in a browser, Docker or `dev:mock` there is no section. [updates.md](updates.md#the-bridge)
+  describes its rows: the switch, the channel, the version and **Check now**. It subscribes to
+  `onState` while it is shown.
+- **Advanced** (`settings/Advanced.tsx`), a fold, closed unless a link names a part. It reads
+  `GET /api/settings` and `GET /api/agents` only when it opens, and holds:
+  - **Topics and where you start** (`settings/Practice.tsx`): **Hide topics until a problem is
+    solved** ([what it does](#hidden-topics)) and **Open where you left off** ([what it does](#where-you-left-off)),
+    "After a restart, Problems opens where you left it: its filters and scroll, and the problem you
+    had open." Each changes at once and goes back, with the reason, if the server does not save it
+    (`useBlindSwitch` and `useRememberPlaceSwitch`, `settings/hooks.ts`).
+  - **Text size** (`settings/TextSize.tsx`): the app's text as five buttons, the code as a slider and
+    the status line's − and +, a preview, and **Back to the default sizes** ([Text sizes](#text-sizes)).
+  - **Agents (MCP)** (`settings/Agents.tsx`): how to add MoreCode's MCP server to an agent, from
+    `GET /api/agents` ([cli-mcp.md](cli-mcp.md#adding-it-to-an-agent)): a tab each for Claude Code,
+    OpenCode and Other (the arrow keys move between them), each step under what it is for, with
+    **Copy**. Copy writes the text to the clipboard and says Copied; where the clipboard refuses, it
+    selects the text and says to press Ctrl+C. When the server runs from an AppImage (`link`), the
+    two commands that link it as `morecode` come first, copied together. Then the
+    [last use by an agent](cli-mcp.md#the-last-use-by-an-agent). It adds nothing to an agent and
+    makes no link: both are copied and run by hand.
+  - **This machine** (`settings/MachineSection.tsx`): cores, memory and the scheduler's load as three
+    tiles, each saying when a cgroup limits it; the sandbox level as a badge (Full, Container or
+    Degraded) with a line on what it means, its layers, and `report` under "Full report".
+- **About** (`settings/About.tsx`): the version the server runs, from `GET /api/health`.
 
-Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
+The page is not modal, so the app's shortcuts work on it, unless a question (a `<dialog>` opened
+with `showModal()`) is open: then the focus stays inside it, nothing behind can be pressed, and
+every shortcut attached with `listenKeys` (`shell/shortcuts.ts`) is quiet. **A new one uses it
+too.** The [text size](#text-sizes) keys go on working. Its styles are in `screens/Settings.css`, with
+`--mc-*` variables only; the segmented control's track is `paper100`, so on Paper dark it is darker
+than the page's card, as the sidebar's is.
+
+### Changing all the data
+
+Import and Reset replace what the server holds, and the UI keeps some of it itself.
+`shell/dataChange.tsx` (`useDataChange`) does the whole thing around the request:
+
+1. The drafts stop sending first (`holdDrafts`): a save on its way could land after the change and
+   write the old code back. If the request fails they are released and go on.
+2. After it succeeds, the drafts and their `localStorage` copies are dropped (`discardDrafts`), the
+   solve timer is forgotten, the [kept places](#where-you-left-off) are dropped (`dropPlaces`), and
+   the workspace's caches are cleared: the problem as it was left (`forgetPlace`: its tab, hints
+   and cursor), the runs and the custom cases.
+3. The theme, the text sizes and the setting for where you left off are read again from `GET
+   /api/settings` (an import can bring others in, so `setChoice` and `setSizes`, not `adopt`).
+4. The data version goes up (`DataVersionProvider`, `useDataVersion`): the Settings content and the
+   sidebar are keyed on it, so they read again and the page keeps only what it said about the change.
+   Every other screen reads its data when it opens.
 
 ### The quick panel
 
@@ -1278,8 +1281,7 @@ whether it is open (`aria-expanded`).
 - **What it holds.** The theme, as a chip for each choice with a round swatch of its colours; the
   app's text, a step smaller or larger (90% to 150%); the code, with the status line's
   [− and +](#text-sizes); **Hide topics until solved**, which can be pressed once the setting is
-  read; and **All settings**, which closes it and opens the [dialog](#settings), whose focus then
-  goes back to the Settings button. Each change applies at once and is saved, as in the dialog, with
+  read; and **All settings**, which closes it and goes to the [page](#settings). Each change applies at once and is saved, as on the page, with
   the same hooks, and a refusal shows in the panel.
 - **Opening and closing.** The focus goes to the theme in use. Escape (which nothing behind it
   gets), Tab past either end, a press anywhere else, the button again, and a resize close it.
@@ -1298,8 +1300,8 @@ included (90, 100, 110, 125 or 150). `theme/sizes.ts` has the values; the server
   editor and its status line (`data-zoom="code"`), the app's text anywhere else. With the pointer
   out of the window the focus decides. The new size shows for a moment over what changed. They are
   caught on the window, so the browser's own zoom, which would enlarge both, is not reached; the
-  desktop window has none ([desktop.md](desktop.md#the-window)). They work with the
-  [settings dialog](#settings) open.
+  desktop window has none ([desktop.md](desktop.md#the-window)). They work on the
+  [Settings page](#settings) too.
 - **Saving** (`shell/sizeSaver.ts`). One `PATCH /api/settings` 300 ms after the last change, and at
   once as the page closes. What the server does not take stays on screen and is sent again with the
   next change; Settings says why. As with the theme, a copy in `localStorage` spares the next start
@@ -1350,7 +1352,9 @@ test fails when it is stale. `openapi-typescript` needs the TypeScript 5 compile
 TypeScript 7 does not have, so `codegen/` pins its own TypeScript 5 and lockfile.
 
 `docs/api/openapi.json` is generated by the server ([`api.md`](api.md#one-declaration)).
-`src/api/mock.ts` is a `fetch` that answers the routes the screens use: tests pass
+`src/api/mock.ts` is a `fetch` that answers the routes the screens use (including `GET /api/backup`,
+`POST /api/restore` and `POST /api/reset`, which keep a copy of its data in memory, so that Export, Import
+and Reset work in `dev:mock`): tests pass
 `createMockApi().fetch` to `createApi`, and `npm run dev:mock` runs the app against it
 (`src/api/mockReviews.ts` has the review queue and the code that was never run, with its days
 counted from a fixed `TODAY` in tests and from today in the dev server, where the first problem

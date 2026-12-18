@@ -42,6 +42,11 @@ impl Stores {
         })
     }
 
+    /// The folder that holds the data.
+    pub(crate) fn root(&self) -> &Path {
+        self.dir.root()
+    }
+
     /// Runs `work` on a connection no one else is using. Blocks.
     pub(crate) fn with<T>(&self, work: impl FnOnce(&Store) -> T) -> Result<T, StoreError> {
         let idle = self.lock().pop();

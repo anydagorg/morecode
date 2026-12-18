@@ -18,7 +18,7 @@ test("there is no bridge in a browser or with the mock API, and the app renders"
 });
 
 test("gives the shell's bridge only in the version this UI knows", () => {
-  const bridge = { version: 2, appVersion: "9.8.7" } as DesktopBridge;
+  const bridge = { version: 3, appVersion: "9.8.7" } as DesktopBridge;
   vi.stubGlobal("morecodeDesktop", bridge);
   expect(useDesktop()).toBe(bridge);
   vi.stubGlobal("morecodeDesktop", { ...bridge, version: 1 });

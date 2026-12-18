@@ -16,6 +16,8 @@ export interface SaveState {
 /** Quiet time after a keystroke before the draft is sent. */
 export const SAVE_DELAY = 500;
 export const RETRY_DELAYS = [1000, 2000, 4000, 8000];
+/** Where `localStorage` keeps what the server does not have yet, one key per problem. */
+const BACKUP_PREFIX = "morecode.draft.";
 /** A request with no answer is given up, so that the next one can go. */
 const TIMEOUT = 15_000;
 
@@ -47,6 +49,8 @@ export class DraftSaver {
   private inFlight: Change | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private failures = 0;
+  /** While the server's data is replaced or cleared nothing is sent (`hold`). */
+  private held = false;
   private state: SaveState = { status: "saved" };
   private latest = "";
   private readonly listeners = new Set<() => void>();
@@ -56,7 +60,7 @@ export class DraftSaver {
     private readonly api: Api,
     private readonly slug: string,
   ) {
-    this.key = `morecode.draft.${slug}`;
+    this.key = `${BACKUP_PREFIX}${slug}`;
   }
 
   readonly subscribe = (listener: () => void) => {
@@ -130,12 +134,48 @@ export class DraftSaver {
     void this.flush();
   }
 
+  /**
+   * Stops sending, and resolves once the request on its way has ended: from then on the server's
+   * data can be replaced without a save of the old draft landing after it. What is waiting stays,
+   * for `release` (the replacing failed) or `discard` (it did not).
+   */
+  hold(): Promise<void> {
+    this.held = true;
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    return this.settled();
+  }
+
+  /** Sends again what is waiting, after a `hold` that the server's data did not change under. */
+  release(): void {
+    if (!this.held) return;
+    this.held = false;
+    if (this.waiting()) this.schedule(0);
+  }
+
+  /**
+   * Forgets everything that was waiting, and the copy of it in storage: the server's data has been
+   * replaced, and an old draft sent now would put itself back. Ends the `hold`.
+   */
+  discard(): void {
+    clearTimeout(this.timer);
+    this.timer = undefined;
+    this.change = null;
+    this.before = null;
+    this.base = null;
+    this.sent = null;
+    this.failures = 0;
+    this.held = false;
+    this.removeBackup();
+    this.set({ status: "saved" });
+  }
+
   /** Sends what is waiting now. `keepalive` lets the request outlive a closing page. */
   flush(keepalive = false): Promise<void> {
     clearTimeout(this.timer);
     this.timer = undefined;
     const next = this.before ?? this.change;
-    if (!this.sending && next) {
+    if (!this.held && !this.sending && next) {
       this.inFlight = next;
       this.sending = this.send(next, keepalive);
     }
@@ -271,6 +311,34 @@ function retriable(error: unknown): boolean {
 }
 
 const savers = new WeakMap<Api, Map<string, DraftSaver>>();
+
+/**
+ * Before the server's data is replaced or cleared: no saver sends anything, and the requests on
+ * their way have ended. Returns what undoes it, for when the data was not replaced after all.
+ */
+export async function holdDrafts(api: Api): Promise<() => void> {
+  const all = [...(savers.get(api)?.values() ?? [])];
+  await Promise.all(all.map((saver) => saver.hold()));
+  return () => {
+    for (const saver of all) saver.release();
+  };
+}
+
+/**
+ * After the server's data was replaced or cleared: every saver forgets what it was to send, and
+ * the copies in storage go, also those of problems no saver exists for yet (a window closed on
+ * unsent code).
+ */
+export function discardDrafts(api: Api): void {
+  for (const saver of savers.get(api)?.values() ?? []) saver.discard();
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(BACKUP_PREFIX)) localStorage.removeItem(key);
+    }
+  } catch {
+    // Storage blocked: there is no copy.
+  }
+}
 
 /** One saver per problem for as long as the page lives, whether or not it is on screen. */
 export function draftSaver(api: Api, slug: string): DraftSaver {

@@ -22,6 +22,7 @@ describe("the UI's copy of the bridge", () => {
 const MEMBERS = Object.keys({
   version: 0,
   appVersion: 0,
+  data: 0,
   updates: 0,
 } satisfies Record<keyof DesktopBridge, 0>);
 const METHODS = Object.keys({
@@ -33,6 +34,10 @@ const METHODS = Object.keys({
   settings: 0,
   setSettings: 0,
 } satisfies Record<keyof DesktopBridge["updates"], 0>);
+const DATA_METHODS = Object.keys({ saveBackup: 0 } satisfies Record<
+  keyof DesktopBridge["data"],
+  0
+>);
 
 /** Runs the preload as a sandbox would: only Electron can be required. */
 function preload() {
@@ -64,7 +69,8 @@ describe("the preload", () => {
     expect(Object.keys(bridge).sort()).toEqual([...MEMBERS].sort());
     expect(Object.keys(bridge.updates).sort()).toEqual([...METHODS].sort());
     for (const method of Object.values(bridge.updates)) expect(typeof method).toBe("function");
-    expect(bridge.version).toBe(2);
+    expect(Object.keys(bridge.data).sort()).toEqual([...DATA_METHODS].sort());
+    expect(bridge.version).toBe(3);
     expect(bridge.appVersion).toBe("9.8.7");
   });
 
@@ -78,6 +84,12 @@ describe("the preload", () => {
     }
     await bridge.updates.setSettings({ channel: "nightly" });
     expect(ipcRenderer.invoke).toHaveBeenLastCalledWith(IPC.setSettings, { channel: "nightly" });
+  });
+
+  it("asks the backup on its own channel and passes on nothing", async () => {
+    const { bridge, ipcRenderer } = preload();
+    await (bridge.data.saveBackup as (extra: unknown) => unknown)("extra");
+    expect(ipcRenderer.invoke).toHaveBeenLastCalledWith(IPC.saveBackup);
   });
 
   it("gives a listener each state, not the event, until it is stopped", () => {

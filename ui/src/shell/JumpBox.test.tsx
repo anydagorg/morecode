@@ -211,14 +211,11 @@ test("a hidden topic is not shown on a row", async () => {
   expect(within(option).queryByText("Sliding Window")).toBeNull();
 });
 
-test("Ctrl K stays quiet while Settings is open", async () => {
-  open("/review");
-  await screen.findByRole("heading", { level: 1, name: "Review" });
-  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Settings" })));
-  await act(async () =>
-    fireEvent.click(await screen.findByRole("button", { name: "All settings" })),
-  );
-  await screen.findByRole("dialog", { name: "Settings" });
+test("Ctrl K stays quiet while a question of Settings is open", async () => {
+  open("/settings");
+  await screen.findByRole("heading", { level: 2, name: "About" });
+  await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reset progress" })));
+  await screen.findByRole("dialog", { name: "Reset all progress?" });
   await act(async () => void fireEvent.keyDown(document.body, { key: "k", ctrlKey: true }));
   expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
 });

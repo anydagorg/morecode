@@ -1,5 +1,5 @@
 /*
- * What the settings dialog and the quick panel (shell/QuickSettings.tsx) both change, the same way:
+ * What the Settings page and the quick panel (shell/QuickSettings.tsx) both change, the same way:
  * at once, saved, and back with the reason if the server does not keep it.
  */
 import { useRef, useState } from "react";

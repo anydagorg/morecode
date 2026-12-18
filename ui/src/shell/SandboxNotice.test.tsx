@@ -49,7 +49,7 @@ test("a degraded sandbox is said on the Problems screen, with what a run can rea
   expect(region.textContent).toContain("reach local sockets");
   // A link to the report, not the report itself.
   const link = screen.getByRole("link", { name: "See the sandbox report in Settings" });
-  expect(link.getAttribute("href")).toBe("/settings");
+  expect(link.getAttribute("href")).toBe("/settings?section=machine");
 });
 
 test("a degraded sandbox is said on the problem page, beside Run and Submit", async () => {
@@ -113,18 +113,14 @@ test("it follows you from the Problems screen to the problem until it is dismiss
   expect(screen.getAllByRole("region", { name: "Sandbox warning" })).toHaveLength(1);
 });
 
-test("the link opens Settings at This machine, over the screen it is on", async () => {
+test("the link opens Settings at This machine, with the report", async () => {
   const { router } = await problems("degraded");
   await shown();
   const link = screen.getByRole("link", { name: "See the sandbox report in Settings" });
   await act(async () => fireEvent.click(link));
-  const heading = await screen.findByRole("heading", { level: 2, name: "This machine" });
+  const heading = await screen.findByRole("heading", { level: 3, name: "This machine" });
   await waitFor(() => expect(document.activeElement).toBe(heading));
-  expect(screen.getByRole("dialog", { name: "Settings" }).contains(heading)).toBe(true);
   expect(screen.getByText("Full report")).toBeTruthy();
-  expect(router.state.location.pathname).toBe("/problems");
-
-  await act(async () => fireEvent.keyDown(heading, { key: "Escape" }));
+  expect(router.state.location.pathname).toBe("/settings");
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(link);
 });
