@@ -11,6 +11,7 @@ import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { listKey } from "./practice/address";
 import { listScroll, rememberPractice } from "./practice/place";
+import { countLine } from "./problems/count";
 import {
   DIFFICULTIES,
   type Difficulty,
@@ -85,12 +86,6 @@ export function Problems() {
   return <ProblemsScreen loaded={problems} listed={sets} blind={blind} onStale={refresh} />;
 }
 
-/** What the list says under it while topics are hidden: their order would give them away. */
-const EASIEST_FIRST = "easiest first";
-
-/** "1 problem", "12 problems". */
-const problemsCount = (n: number) => `${n} ${n === 1 ? "problem" : "problems"}`;
-
 function ProblemsScreen({
   loaded,
   listed,
@@ -164,7 +159,13 @@ function ProblemsScreen({
     if (filters.topic) names.add(filters.topic);
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [loaded, filters.topic]);
-  const solved = useMemo(() => loaded.filter((one) => one.status === "solved").length, [loaded]);
+  // The one count, above the list (B6): what is shown, how many of the set or the path are solved,
+  // and the order the list keeps.
+  const solved = useMemo(
+    () => shown.filter((one) => one.problem.status === "solved").length,
+    [shown],
+  );
+  const count = countLine(found.length, shown.length, solved, filters.starred, blind);
   // The problem left half done, marked Open: the last one opened, while it is not solved.
   const opened = useLastOpened(api);
   const openSlug = useMemo(
@@ -198,8 +199,8 @@ function ProblemsScreen({
       <div className="mc-problems-inner">
         <div className="mc-problems-head">
           <h1 className="mc-page-title">Problems</h1>
-          <p className="mc-problems-sub">
-            {problemsCount(loaded.length)} · {solved} solved
+          <p className="mc-problems-sub" role="status">
+            {count}
           </p>
         </div>
         <div className="mc-filters">
@@ -357,11 +358,6 @@ function ProblemsScreen({
                   </button>
                 </div>
               ))}
-            <p className="mc-count" role="status">
-              {filters.starred
-                ? `${found.length} starred`
-                : `${found.length === shown.length ? problemsCount(found.length) : `${found.length} of ${problemsCount(shown.length)}`}, ${blind ? EASIEST_FIRST : "in learning-path order"}`}
-            </p>
           </>
         )}
       </div>

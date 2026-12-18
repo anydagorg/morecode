@@ -197,11 +197,11 @@ test("with reviews due: the date, Today, Start review, the numbers and the table
     .getAllByRole("listitem")
     .map((one) => one.textContent);
   expect(items).toEqual([
-    "6-day streak. Review 1 problem today to keep it.",
-    "23 of 150 solved",
+    "6-day streak. One review today keeps it.",
+    "3 due today",
     // Two with a day (one due, one coming; the one told never to come back is not in review).
     "4 in review",
-    "1 mastered",
+    "23 of 150 solved · 1 mastered",
   ]);
 
   // Due for review · 3 · about 25 min, with View queue.
@@ -213,22 +213,26 @@ test("with reviews due: the date, Today, Start review, the numbers and the table
     "/review",
   );
 
-  const rows = within(within(section).getByRole("table")).getAllByRole("row").slice(1);
+  // Three columns: the title, its topic and Review. The step, difficulty and last solved are on
+  // the Review screen.
+  const table = within(section).getByRole("table");
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((one) => one.textContent),
+  ).toEqual(["Problem", "Topic", "Review"]);
+  const rows = within(table).getAllByRole("row").slice(1);
   expect(rows).toHaveLength(3);
-  const first = within(rows[0] as HTMLElement);
-  expect(first.getByRole("link", { name: "Group Anagrams" })).toBeTruthy();
-  expect(first.getByText("Hash maps")).toBeTruthy();
-  expect(first.getByText("Medium")).toBeTruthy();
-  expect(first.getByRole("img", { name: "Day 3 review, step 2 of 4" })).toBeTruthy();
-  expect(first.getByText("Yesterday")).toBeTruthy();
-  expect(within(rows[1] as HTMLElement).getByText("3 days ago")).toBeTruthy();
   expect(
-    within(rows[1] as HTMLElement).getByRole("img", { name: "Day 1 review, step 1 of 4" }),
-  ).toBeTruthy();
-  expect(within(rows[2] as HTMLElement).getByText("Today")).toBeTruthy();
-  expect(
-    within(rows[2] as HTMLElement).getByRole("img", { name: "Day 30 review, step 4 of 4" }),
-  ).toBeTruthy();
+    rows.map((row) => [...row.querySelectorAll("td")].map((cell) => cell.textContent)),
+  ).toEqual([
+    ["Group Anagrams", "Hash maps", "Review"],
+    ["Two Sum", "Arrays", "Review"],
+    ["Top K Frequent", "Hash maps", "Review"],
+  ]);
+  expect(within(table).queryByRole("img")).toBeNull();
+  expect(within(table).queryByText("Medium")).toBeNull();
+  expect(within(table).queryByText("Yesterday")).toBeNull();
 
   // Start review opens the first as a review.
   await click(screen.getByRole("link", { name: "Start review" }));
@@ -286,28 +290,40 @@ test("nothing due: the empty state with Find a problem, no Start review, and the
   const { where } = show(mock);
   await ready();
   expect(screen.queryByRole("link", { name: "Start review" })).toBeNull();
+  // Pick up has the action: Find a problem is not a primary button.
+  expect(main().getByRole("link", { name: "Find a problem" }).className).not.toContain("primary");
   expect(
     main().getByText("Nothing to review today. Solve a new problem and it comes back tomorrow."),
   ).toBeTruthy();
   expect(main().queryByRole("table")).toBeNull();
   const numbers = main().getByRole("list", { name: "Your numbers" });
   expect(numbers.textContent).toContain("2-day streak. Solve a problem today to keep it.");
+  expect(numbers.textContent).toContain("0 due today");
   expect(numbers.textContent).toContain("1 in review");
   await click(main().getByRole("link", { name: "Find a problem" }));
   expect(where()).toBe("/problems");
 });
 
-test("a fresh store: no streak, nothing solved, and the first topic to start", async () => {
+/** The primary buttons on the page: Start review, or Pick up's main one, never both. */
+const primaries = () =>
+  [...(screen.getByRole("main") as HTMLElement).querySelectorAll(".mc-button-primary")].map(
+    (one) => one.textContent,
+  );
+
+const lessonOf = (title: string, minutes = 4): Topic["lesson"] => ({
+  minutes,
+  read: false,
+  parts: [
+    { slug: title.toLowerCase(), title, overview: true, minutes, read: false, read_at: null },
+  ],
+});
+
+test("a fresh store: no streak, nothing solved, and Start here with the first lesson to read", async () => {
   const first = topic(1, "Arrays", {
+    group: "Foundations",
     problems: [problem("two-sum", false), problem("valid-anagram", false)],
     total: 2,
-    lesson: {
-      minutes: 4,
-      read: false,
-      parts: [
-        { slug: "arrays", title: "Arrays", overview: true, minutes: 4, read: false, read_at: null },
-      ],
-    },
+    lesson: lessonOf("Arrays"),
   });
   const mock = serve(createMockApi(), {
     reviews: reviews([]),
@@ -315,25 +331,140 @@ test("a fresh store: no streak, nothing solved, and the first topic to start", a
     today: totals({ solved: 0 }),
     path: path([first, topic(2, "Two Pointers")], "arrays"),
   });
-  show(mock);
+  const { where } = show(mock);
   await ready();
   const numbers = main().getByRole("list", { name: "Your numbers" });
   expect(
     within(numbers)
       .getAllByRole("listitem")
       .map((one) => one.textContent),
-  ).toEqual(["Start a streak today.", "0 of 150 solved", "0 in review", "0 mastered"]);
+  ).toEqual([
+    "Start a streak today.",
+    "0 due today",
+    "0 in review",
+    "0 of 150 solved · 0 mastered",
+  ]);
+  // Nothing read or solved: the card is headed Start here, with the topic's group and read time.
+  expect(main().queryByRole("heading", { name: "Pick up where you left off" })).toBeNull();
   const pick = main()
-    .getByRole("heading", { name: "Pick up where you left off" })
+    .getByRole("heading", { name: "Start here" })
     .closest("section") as HTMLElement;
   expect(pick.textContent).toContain("Arrays");
-  expect(pick.textContent).toContain("Topic 1 of 2 · lesson not read · 0 of 2 problems solved");
-  expect(within(pick).getByRole("link", { name: "Solve Two sum" }).getAttribute("href")).toBe(
-    "/problems/two-sum",
-  );
-  // Nothing started yet: Progress by topic has nothing to list, and says so.
-  expect(main().getByText("Topics you start show up here.")).toBeTruthy();
+  expect(pick.textContent).toContain("Topic 1 of 2 · Foundations · 4 min read");
+  // Its one button reads the lesson; the problem comes after.
+  expect(within(pick).queryByRole("link", { name: /^Solve / })).toBeNull();
+  expect(within(pick).queryByRole("link", { name: "Open lesson" })).toBeNull();
+  const read = within(pick).getByRole("link", { name: "Read Arrays" });
+  expect(read.getAttribute("href")).toBe("/learn/arrays");
+  expect(primaries()).toEqual(["Read Arrays"]);
   expect(main().queryByText("Best: 0 days")).toBeNull();
+  await click(read);
+  expect(where()).toBe("/learn/arrays");
+});
+
+test("Start here for a topic with no problems has no progress bar, and with no lesson offers its problem", async () => {
+  const bare = topic(1, "Big-O", { group: "Foundations", lesson: lessonOf("Big-O", 2) });
+  const mock = serve(createMockApi(), {
+    reviews: reviews([]),
+    activity: activity([]),
+    today: totals(),
+    path: path([bare], "big-o"),
+  });
+  show(mock);
+  await ready();
+  let pick = main().getByRole("heading", { name: "Start here" }).closest("section") as HTMLElement;
+  // Not "0 of 0 problems solved", and no empty track.
+  expect(pick.textContent).toContain("Topic 1 of 1 · Foundations · 2 min read");
+  expect(pick.textContent).not.toContain("problems solved");
+  expect(within(pick).queryByRole("progressbar")).toBeNull();
+  expect(within(pick).getByRole("link", { name: "Read Big-O" })).toBeTruthy();
+
+  // A topic of a pack with no lesson: the first problem is the way in, and is the primary.
+  document.body.innerHTML = "";
+  const unread = topic(1, "Mine", {
+    problems: [problem("two-sum", false)],
+    total: 1,
+  });
+  serve(mock, { path: path([unread], "mine") });
+  show(mock);
+  await ready();
+  pick = (await screen.findByRole("heading", { name: "Start here" })).closest(
+    "section",
+  ) as HTMLElement;
+  expect(within(pick).getByRole("progressbar")).toBeTruthy();
+  expect(within(pick).getByRole("link", { name: "Solve Two sum" })).toBeTruthy();
+  expect(primaries()).toEqual(["Solve Two sum"]);
+});
+
+test("each state has one primary button: a first start, nothing due, and something due", async () => {
+  const current = topic(2, "Two Pointers", {
+    state: "in_progress",
+    problems: [problem("a", true), problem("b", false)],
+    solved: 1,
+    total: 2,
+    lesson: lessonOf("Two Pointers"),
+  });
+  const half = path([topic(1, "Arrays", { state: "done" }), current], "two-pointers");
+
+  // Nothing due: Pick up's Solve is the one primary, and Find a problem is a plain button.
+  const none = serve(createMockApi(), {
+    reviews: reviews([]),
+    activity: activity([]),
+    today: totals(),
+    path: half,
+  });
+  show(none);
+  await ready();
+  expect(primaries()).toEqual(["Solve B"]);
+  expect(main().getByRole("link", { name: "Find a problem" }).className).not.toContain("primary");
+
+  // Something due: Start review is the one primary, and Pick up keeps its plain Solve button.
+  document.body.innerHTML = "";
+  serve(none, { reviews: reviews([due("Two Sum")]) });
+  show(none);
+  await ready();
+  expect(await screen.findByRole("link", { name: "Solve B" })).toBeTruthy();
+  expect(primaries()).toEqual(["Start review"]);
+});
+
+test("the tile on Pick up is the topic's own drawing, not the braces", async () => {
+  const mock = serve(createMockApi(), {
+    reviews: reviews([]),
+    activity: activity([]),
+    today: totals(),
+    path: path([topic(1, "Stack", { lesson: lessonOf("Stack") })], "stack"),
+  });
+  show(mock);
+  await ready();
+  const tile = document.querySelector(".mc-today-tile") as HTMLElement;
+  expect(tile.querySelector("svg.mc-topic-icon")).not.toBeNull();
+  expect(tile.querySelector(".lucide-braces")).toBeNull();
+});
+
+test("Today has no Progress by topic: the learning path is shown on Learn and in the sidebar", async () => {
+  const started = Array.from({ length: 3 }, (_, index) =>
+    topic(index + 1, `Topic ${index + 1}`, {
+      state: "in_progress",
+      solved: 1,
+      total: 3,
+      problems: [problem(`p${index + 1}`, true)],
+    }),
+  );
+  const mock = serve(createMockApi(), {
+    reviews: reviews([], {
+      coming: started.map((one) =>
+        due(`p${one.number}`, { state: "coming", days: 2 }, { slug: `p${one.number}` }),
+      ),
+    }),
+    activity: activity([]),
+    today: totals(),
+    path: path(started, "topic-1"),
+  });
+  show(mock);
+  await ready();
+  expect(main().queryByRole("heading", { name: "Progress by topic" })).toBeNull();
+  expect(main().queryByRole("link", { name: "All topics" })).toBeNull();
+  expect(main().queryByText("Topics you start show up here.")).toBeNull();
 });
 
 test("Pick up where you left off: the current topic, its bar, the lesson and its next problem", async () => {
@@ -434,52 +565,6 @@ test("a topic whose problems are all solved has no Solve button, and a path that
   expect(await screen.findByText("Every topic on the path is done.")).toBeTruthy();
 });
 
-test("Progress by topic: six topics that were started, the latest first, with All topics", async () => {
-  const started = Array.from({ length: 8 }, (_, index) =>
-    topic(index + 1, `Topic ${index + 1}`, {
-      state: "in_progress",
-      solved: index + 1,
-      total: 15,
-      problems: [problem(`p${index + 1}`, true)],
-    }),
-  );
-  const mock = serve(createMockApi(), {
-    // The solves, most recent last: topic 8 is the latest, then 7.
-    reviews: reviews([], {
-      coming: started.map((one, index) =>
-        due(
-          `p${one.number}`,
-          { state: "coming", days: 2, solved_at: at(20 - index) },
-          { slug: `p${one.number}` },
-        ),
-      ),
-    }),
-    activity: activity([]),
-    today: totals(),
-    path: path([...started, topic(9, "Topic 9")], "topic-1"),
-  });
-  const { where } = show(mock);
-  await ready();
-  const section = main()
-    .getByRole("heading", { level: 2, name: "Progress by topic" })
-    .closest("section") as HTMLElement;
-  const rows = within(section).getAllByRole("listitem");
-  expect(rows.map((one) => one.textContent)).toEqual([
-    "Topic 88/15",
-    "Topic 77/15",
-    "Topic 66/15",
-    "Topic 55/15",
-    "Topic 44/15",
-    "Topic 33/15",
-  ]);
-  const bar = within(rows[0] as HTMLElement).getByRole("progressbar", {
-    name: "Topic 8: problems solved",
-  });
-  expect(bar.getAttribute("aria-valuenow")).toBe("8");
-  await click(within(section).getByRole("link", { name: "All topics" }));
-  expect(where()).toBe("/learn");
-});
-
 test("This week: seven days, Monday to today, and the best streak", async () => {
   const mock = serve(createMockApi(), {
     reviews: reviews([]),
@@ -527,7 +612,7 @@ test("a part that fails says so with Try again, and the rest still shows", async
   mock.on("GET /api/path", () =>
     failing
       ? refuse(500, "internal_error", "the path is broken")
-      : json(path([topic(1, "Arrays")], "arrays")),
+      : json(path([topic(1, "Arrays", { state: "in_progress" })], "arrays")),
   );
   show(mock);
   await ready();
@@ -540,6 +625,7 @@ test("a part that fails says so with Try again, and the rest still shows", async
   failing = false;
   await click(within(alert).getByRole("button", { name: "Try again" }));
   await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  // Nothing is started, so the card is Start here.
   expect(await screen.findByRole("heading", { name: "Pick up where you left off" })).toBeTruthy();
 });
 
@@ -658,4 +744,32 @@ test("with topics hidden, Continue does not give the problem's topic away", asyn
   // Nor its lesson: Open lesson, if there is one, is the path's current topic's.
   const lesson = within(pick).queryByRole("link", { name: "Open lesson" });
   expect(lesson?.getAttribute("href")).not.toBe("/learn/sliding-window");
+});
+
+test("Continue has the topic's own drawing, the open frame while topics are hidden, and one primary button", async () => {
+  const mock = createMockApi();
+  const { router } = show(mock, "/problems/longest-substring");
+  await screen.findByRole("heading", { level: 1, name: LONGEST, hidden: true });
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+  const pick = pickUp();
+  await within(pick).findByText(`Continue ${LONGEST}`);
+  const tile = pick.querySelector(".mc-today-tile") as HTMLElement;
+  expect(tile.querySelector("svg.mc-topic-icon")).not.toBeNull();
+  expect(tile.querySelector(".lucide-braces")).toBeNull();
+  // With nothing due, Continue is the one primary.
+  const primaries = () => [...screen.getByRole("main").querySelectorAll(".mc-button-primary")];
+  expect(primaries().map((one) => one.textContent)).toEqual(["Continue"]);
+});
+
+test("Continue is an ordinary button while Start review is the screen's primary", async () => {
+  const mock = createMockApi();
+  mock.on("GET /api/reviews", () => json(reviews([due("Two Sum")])));
+  const { router } = show(mock, "/problems/longest-substring");
+  await screen.findByRole("heading", { level: 1, name: LONGEST, hidden: true });
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+  await within(pickUp()).findByText(`Continue ${LONGEST}`);
+  const primaries = [...screen.getByRole("main").querySelectorAll(".mc-button-primary")];
+  expect(primaries.map((one) => one.textContent)).toEqual(["Start review"]);
 });

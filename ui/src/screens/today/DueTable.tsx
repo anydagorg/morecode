@@ -1,15 +1,17 @@
 import { CalendarCheck } from "lucide-react";
 import { Link } from "react-router";
 import { PROBLEMS, REVIEW } from "../../addresses";
-import { ReviewStep, reviewStepOf } from "../../components/ReviewStep";
 import { problemPath } from "../problems/ProblemTable";
-import { aboutMinutes, lastSolved, type Review } from "./model";
-import { DifficultyPill, TopicPill } from "./Pill";
+import { aboutMinutes, type Review } from "./model";
+import { TopicPill } from "./Pill";
 
 /** Where a review opens: the problem as a review, whose arrows go along the problems due. */
 export const reviewPath = (slug: string) => problemPath(slug, { from: "review" });
 
-/** The problems due today with their step, and "View queue"; or the empty state. */
+/**
+ * The problems due today, each a title, its topic and Review (the Review screen has the rest), and
+ * "View queue"; or the empty state, whose button is not a primary one: Pick up has the action.
+ */
 export function DueForReview({
   due,
   estimateSeconds,
@@ -34,28 +36,22 @@ export function DueForReview({
         <div className="mc-today-empty">
           <CalendarCheck className="lucide" aria-hidden="true" />
           <p>Nothing to review today. Solve a new problem and it comes back tomorrow.</p>
-          <Link className="mc-button mc-button-primary" to={PROBLEMS}>
+          <Link className="mc-button" to={PROBLEMS}>
             Find a problem
           </Link>
         </div>
       ) : (
         <table className="mc-today-table">
-          <thead>
+          <thead className="mc-sr-only">
             <tr>
               <th scope="col">Problem</th>
               <th scope="col">Topic</th>
-              <th scope="col">Difficulty</th>
-              <th scope="col">Step</th>
-              <th scope="col">Last solved</th>
-              <th scope="col">
-                <span className="mc-sr-only">Review</span>
-              </th>
+              <th scope="col">Review</th>
             </tr>
           </thead>
           <tbody>
             {due.map((one) => {
               const { problem } = one;
-              const step = reviewStepOf(one.step);
               // While topics are hidden, nothing on a problem says what it is about.
               const topic = problem.topics_hidden ? undefined : problem.topics[0];
               const to = reviewPath(problem.slug);
@@ -67,11 +63,6 @@ export function DueForReview({
                     </Link>
                   </td>
                   <td>{topic && <TopicPill name={topic} />}</td>
-                  <td>
-                    <DifficultyPill difficulty={problem.difficulty} />
-                  </td>
-                  <td>{step !== null && <ReviewStep step={step} />}</td>
-                  <td className="mc-today-when">{lastSolved(one.solved_at)}</td>
                   <td className="mc-today-action">
                     <Link
                       className="mc-button mc-today-small"

@@ -380,7 +380,7 @@ try {
     await launch({ args: argsFor(spare.profile), env: { ...env, MORECODE_HOME: spare.home } });
     await quit();
     budget("cold start to Home", await launch(), 1500);
-    // A first start: no streak and nothing in review, and the path's first topic to pick up.
+    // A first start: no streak and nothing in review, and Start here with the path's first topic.
     const main = page.getByRole("main");
     await main.getByText("Start a streak today.").waitFor();
     assert.equal(
@@ -388,7 +388,9 @@ try {
       4,
     );
     await main.getByText("Nothing to review today.").waitFor();
-    await main.getByText(/^Topic 1 of \d+ · lesson not read · 0 of \d+ problems solved$/).waitFor();
+    await main.getByRole("heading", { name: "Start here" }).waitFor();
+    await main.getByText(/^Topic 1 of \d+ · .+ · \d+ min read$/).waitFor();
+    await main.getByRole("link", { name: /^Read / }).waitFor();
     if (packaged) {
       const server = readlinkSync(`/proc/${serverInfo().pid}/exe`);
       assert.equal(server, realpathSync(binary), "the server is not the package's own");
@@ -409,7 +411,7 @@ try {
   await step("Learn: the path, and Sliding Window's lesson read to its end", async () => {
     await sidebar("Learn").click();
     const main = page.getByRole("main");
-    await main.getByRole("heading", { level: 1, name: "Learning path" }).waitFor();
+    await main.getByRole("heading", { level: 1, name: "Learn" }).waitFor();
     const path = (await api("/api/path")).body;
     assert(path.total > 0, "the bundled packs have no learning path");
     await until(
@@ -419,7 +421,7 @@ try {
     const topic = path.topics.find((one) => one.name === "Sliding Window");
     assert(topic && topic.lesson.parts.length > 0, "Sliding Window has no lesson");
     await main
-      .getByRole("link", { name: new RegExp(`^${topic.number}\\. Sliding Window`) })
+      .getByRole("link", { name: new RegExp(`\\b${topic.number}\\. Sliding Window`) })
       .click();
     await main.getByRole("heading", { level: 1, name: "Sliding Window" }).waitFor();
     assert.equal(await page.evaluate(() => location.hash), `#/learn/${topic.slug}`);
@@ -470,7 +472,7 @@ try {
     const search = page.getByRole("searchbox", { name: "Search problems" });
     const times = await search.evaluate(async (box) => {
       const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set;
-      const count = document.querySelector(".mc-count");
+      const count = document.querySelector(".mc-problems-sub");
       const type = (value) => {
         set.call(box, value);
         box.dispatchEvent(new Event("input", { bubbles: true }));
@@ -522,10 +524,10 @@ try {
     // Checked before the topic: the topic alone can give the same rows with the difficulty ignored,
     // as the starter pack's only Sliding Window problem is Medium.
     assert(MEDIUM > 0 && MEDIUM < PROBLEMS.size, `${MEDIUM} of the packs' problems are Medium`);
-    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems, in learning-path order`;
+    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems · 0 solved · in learning-path order`;
     await until(
       `the count to say "${mediums}"`,
-      async () => (await page.locator(".mc-count").textContent()) === mediums,
+      async () => (await page.locator(".mc-problems-sub").textContent()) === mediums,
     );
     await page.getByRole("combobox", { name: "Topic" }).selectOption("Sliding Window");
     assert.equal(await difficulty.inputValue(), "medium");

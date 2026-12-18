@@ -42,12 +42,13 @@ const row = (name: string) => {
   if (!link) throw new Error(`no row for ${name}`);
   return link;
 };
-const chip = (name: string) => row(name).querySelector(".mc-learn-chip")?.textContent;
+/** The state a row's dot says; the row has no chip to say it again. */
+const state = (name: string) => within(row(name)).getByRole("img").getAttribute("aria-label");
 const readButton = () => screen.getByRole("button", { name: "Read" });
 
 test("Learn lists every topic of the path under its group, each row to its lesson", async () => {
   open("/learn");
-  await heading("Learning path");
+  await heading("Learn");
   expect(
     main().getByText(
       "20 topics, in order. For each one, read the lesson, then solve its problems.",
@@ -82,9 +83,12 @@ test("Learn lists every topic of the path under its group, each row to its lesso
   expect(row("Two Pointers").querySelector(".mc-learn-name")?.textContent).toBe("4. Two Pointers");
 
   // The server's current topic is the first in progress (M10).
-  expect(chip("Arrays & Hashing")).toBe("In progress");
+  expect(state("Arrays & Hashing")).toBe("In progress");
   expect(row("Arrays & Hashing").getAttribute("aria-current")).toBe("step");
-  expect(chip("Big-O")).toBe("Not started");
+  expect(state("Big-O")).toBe("Not started");
+  // The dot says the state once: no chip repeats it in words.
+  expect(document.querySelector(".mc-learn-chip")).toBeNull();
+  expect(row("Big-O").textContent).not.toMatch(/Not started|In progress|Done/);
   expect(main().getAllByRole("link", { current: "step" })).toHaveLength(1);
 });
 
@@ -214,8 +218,8 @@ test("Read marks every part of the lesson, and the topic's state follows on Lear
   expect(main().queryByRole("link", { name: /^Solve / })).toBeNull();
 
   await act(() => router.navigate("/learn"));
-  await heading("Learning path");
-  expect(chip("Arrays & Hashing")).toBe("Done");
+  await heading("Learn");
+  expect(state("Arrays & Hashing")).toBe("Done");
   expect(main().getByText("1 of 20 topics done")).toBeTruthy();
 
   // Pressed again, it takes the marks away.
@@ -254,8 +258,8 @@ test("a lesson with no problem is done once it is read", async () => {
   await click(readButton());
   await waitFor(() => expect(sideDot("Big-O")).toBe("Done"));
   await act(() => router.navigate("/learn"));
-  await heading("Learning path");
-  expect(chip("Big-O")).toBe("Done");
+  await heading("Learn");
+  expect(state("Big-O")).toBe("Done");
 });
 
 test("a refused mark says so and leaves the lesson as it was", async () => {

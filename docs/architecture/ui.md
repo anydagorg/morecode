@@ -348,7 +348,7 @@ announces a change.
 | Route | For |
 |---|---|
 | `GET /api/reviews` | the problems due (`today`), what is in review (`today` and `coming` that are due or coming, not `never`), what is mastered, each problem's last solve |
-| `GET /api/path` | Pick up (the `current` topic), Progress by topic |
+| `GET /api/path` | Pick up and Start here (the `current` topic, its group and read time) |
 | `GET /api/problems/<slug>`, `GET /api/drafts/<slug>` | Pick up's problem [left half done](#problems), when there is one |
 | `GET /api/activity?weeks=1` | the seven days of This week, and the streak (`current`, `longest`, `today_done`) |
 | `GET /api/today` | the solved and total counts (summed over its areas) and the time estimate of the review step |
@@ -360,51 +360,65 @@ From the top:
   as the [Review screen](#reviews) does: the bar says "‹ Review", and the arrows go along the due problems. No
   button when nothing is due.
 - **One line of numbers**, a list named "Your numbers", with a rule under it: the flame and "**6-day
-  streak**. Review 1 problem today to keep it." ("Solve a problem today to keep it." with nothing due,
-  "Done for today." once something is done, "Start a streak today." at 0), "**23** of 150 solved",
-  "**13** in review" and "**6** mastered" in the Easy text colour. While any of the three routes
+  streak**. One review today keeps it." ("Solve a problem today to keep it." with nothing due,
+  "Done for today." once something is done, "Start a streak today." at 0), "**3** due today",
+  "**13** in review" (every problem with a day, so it is read beside the day's count) and "**23** of
+  150 solved · **6** mastered", the last item in the Easy text colour. While any of the three routes
   loads, or after one fails, the line says so in its place.
 - **Due for review** with its count and "about 25 min" (the server's estimate, left out without one),
-  **View queue** (to `#/review`) and a table: Problem (a link), Topic pill (the main topic, left out
-  while topics are [hidden](#hidden-topics); a switch in the quick settings over Today reads the
-  reviews again, as `onBlindChange` asks), Difficulty pill, Step (the [review step](#shared-parts),
-  named "Day 3 review, step 2 of 4"), Last solved ("Today", "Yesterday", "3 days ago") and a small
-  **Review** button. The problem and the button open the problem as a review, as Start review does. With nothing due: "Nothing
-  to review today. Solve a new problem and it comes back tomorrow." and **Find a problem**. The table is
-  `today.length` of the reviews, at most five as the server says, as the sidebar's badge counts.
-- **Pick up where you left off**, a callout. With a problem [left half done](#problems) (B2;
-  `today/halfDone.ts` reads it, `GET /api/problems/<slug>` and `GET /api/drafts/<slug>`, each time
-  Today opens): "Continue <title>", then its difficulty, its main topic (left out while its topics are
-  [hidden](#hidden-topics)), "your draft from Tuesday is kept" when it has a saved draft (the day is
-  `savedDay` in `today/words.ts`: today, yesterday, the weekday within a week, then the date) and
-  "12:31 on its clock" while the [timer](#the-timer) holds it, no bar, and **Open lesson** (its
-  topic's lesson; the path's current one while its topics are hidden; none for a topic with no
-  lesson) beside **Continue** (primary, named "Continue <title>"), which opens it at the address it
-  was left at. While that is read the section says so. Otherwise the path's current topic, "Topic 4 of 20 · lesson read ·
-  2 of 5 problems solved" (the lesson part says "lesson not read" or "1 of 3 lesson parts read", and
-  is left out for a topic with no lesson), a 4 px bar of its share solved, **Open lesson** and
-  **Solve <next problem>** (primary), the first problem of the topic in its order that is not
-  solved; with every problem solved there is no Solve button. Open lesson is the topic's
+  **View queue** (to `#/review`) and a list of three columns, one row for each problem due: the
+  title (a link), its Topic pill (the main topic, left out while topics are [hidden](#hidden-topics);
+  a switch in the quick settings over Today reads the reviews again, as `onBlindChange` asks) and a
+  small **Review** button. The step, the difficulty and when it was last solved are the Review
+  screen's, not repeated here (B6). The table has its header for a screen reader only. The problem
+  and the button open the problem as a review, as Start review does. With nothing due: "Nothing to
+  review today. Solve a new problem and it comes back tomorrow." and **Find a problem**, an ordinary
+  button, as Pick up has the action. The table is `today.length` of the reviews, at most five as the
+  server says, as the sidebar's badge counts.
+- **Pick up where you left off**, a callout (`today/PickUp.tsx`). With a problem [left half done](#problems)
+  (B2; `today/halfDone.ts` reads it, `GET /api/problems/<slug>` and `GET /api/drafts/<slug>`, each
+  time Today opens): "Continue <title>", then its difficulty, its main topic (left out while its
+  topics are [hidden](#hidden-topics)), "your draft from Tuesday is kept" when it has a saved draft
+  (the day is `savedDay` in `today/words.ts`: today, yesterday, the weekday within a week, then the
+  date) and "12:31 on its clock" while the [timer](#the-timer) holds it, no bar, and **Open lesson**
+  (its topic's lesson; the path's current one while its topics are hidden; none for a topic with no
+  lesson) beside **Continue** (named "Continue <title>"), which opens it at the address it was left
+  at. While that is read the section says so. Otherwise the path's current topic, "Topic 4 of 20 ·
+  lesson read · 2 of 5 problems solved" (the lesson part says "lesson not read" or "1 of 3 lesson
+  parts read", and is left out for a topic with no lesson; the problems part for a topic with none),
+  a 4 px bar of its share solved (not drawn for a topic with no problems), **Open lesson** and
+  **Solve <next problem>**, the first problem of the topic in its order that is not solved; with
+  every problem solved there is no Solve button. Open lesson is the topic's
   [lesson](#a-lesson), `#/learn/<topic>` (`lessonPath`), and is left out for a topic with no
-  lesson. With every topic done it says so and offers **Browse problems**. When no
-  pack has a path the section is left out.
-- **Progress by topic** and **All topics** (to `#/learn`): six topics that were started (in progress
-  or done), the most recent first, in two columns of a name, a 4 px bar and "8/15". A topic's moment is
-  the latest lesson page read or problem solved in it (`started` in `model.ts`; a solve's moment is
-  the review's `solved_at`, and a topic with no moment keeps the path's order). Nothing started says
-  so.
+  lesson. The 36 px tile holds the topic's own drawing, [`TopicIcon`](#topic-icons) at 20 px (the
+  open frame for a half-done problem whose topic is hidden). With
+  every topic done it says so and offers **Browse problems**. When no pack has a path the section is
+  left out.
+  - **The card's states** are `PickUpState` in `today/model.ts` (`pickUpState`: `start`, `next` and
+    `done`, from the path) and Continue (from `useHalfDone`, which comes first). Each makes a `Card`
+    of its own heading, tile, words and buttons (`pathCard` and `continueCard` in `PickUp.tsx`),
+    which one layout draws; a new state is one more builder.
+  - **Start here** is `start`, a first start: every topic of the path is not started
+    (`firstStart`), nothing read or solved. The card is headed "Start here", says "Topic 1 of 20 ·
+    Foundations · 2 min read" (the topic's `group` and the lesson's `minutes`, each left out when it
+    has none) and has one button, a primary **Read <topic>** to its lesson. A topic with no lesson
+    gets **Solve <first problem>** in its place.
+  - **One primary button** on the page: Start review while something is due. `Today` passes
+    `primary={false}` to the card then, so its Solve or Continue is an ordinary button; with
+    nothing due the card's one main button (Read, Solve, Continue, Browse problems) is the primary.
 - **This week** and "Best: 11 days" (the streak's `longest`, which the server counts over every day,
   and left out at 0): seven 24 px squares, Monday to Sunday, labelled with the day's letter. A day
   with anything done is the action colour; today is white with a dashed border and "Today" in bold,
   and the action colour once something is done; a day missed, or still to come, is quiet. The list
   is named "This week, day by day" and each day says its state to a screen reader ("Monday: done",
   "Thursday, today: nothing yet", "Friday: to come").
-- **Small windows.** The page is a size container: under 700 px the topics and This week take turns,
-  and under 560 px the topics are one column and the table drops its Topic and Last solved columns.
+- **Small windows.** The page is a size container: under 560 px the table drops its Topic column.
   Under 900 px the sidebar is the rail ([the sidebar](#the-sidebar)).
 
-The 16-week heat map and the area cards are gone, with their tests. `screens/Today.test.tsx` holds the
-states (reviews due, nothing due, a fresh store, Pick up, Progress by topic, the week, a part failing),
+The 16-week heat map, the area cards and Progress by topic are gone, with their tests: the learning
+path is on Learn and in the sidebar. `screens/Today.test.tsx` holds the states (reviews due, nothing
+due, a first start, Pick up, one primary button in each state, the tile's drawing, the week, a part
+failing),
 `screens/today/model.test.ts` the rules. `npm run dev:mock` shows it with the mock's routes
 (`api/mockHome.ts` serves activity, whose `longest` counts every day, and `GET /api/today`).
 
@@ -438,9 +452,11 @@ included: change them together.
 - **Empty.** With Starred only and nothing starred: "No starred problems yet. Star a problem to find
   it here later." Otherwise "No problems match these filters." with **Clear filters**. A set that
   cannot be read shows the reason with **Try again** and **Show all problems**.
-- **The count** under the list, a `role="status"`: "150 problems, in learning-path order", "12 of
-  150 problems, in learning-path order" while filtered, "12 starred" with Starred only. While topics
-  are [hidden](#hidden-topics) the order word is "easiest first".
+- **The count**, said once (B6), in the line under the title, a `role="status"` (`problems/count.ts`,
+  `countLine`): "150 problems · 9 solved · in learning-path order", "12 of 150 problems · 9 solved ·
+  …" while filtered, "12 starred · 9 solved · …" with Starred only. "Solved" counts what the set and
+  the order give (the picked set's problems, or all), not what the filters keep. While topics are
+  [hidden](#hidden-topics) the order word is "easiest first". Nothing counts under the list.
 - **Addresses** (`practice/address.ts`, the one place that writes and reads them):
   `problemsParams` writes `#/problems?set=blind-75&text=sum&difficulty=easy&topic=Trees&status=unsolved&starred=true`,
   the set first, then the filters, named like the route's parameters (`difficulty` more than once is
@@ -515,9 +531,15 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
 - **The Review screen** (`screens/Review.tsx`, its parts in `screens/review/`), `#/review`
   (docs/design/mvp.md, "Review"), reads `GET /api/reviews` when it opens and again when the hidden
   topics switch (`onBlindChange`), waiting for a save in flight (`blindSettled`), and draws, from
-  the top: the title with **Start review · 4** (primary, a link; none when nothing is due), the
-  explanation, **How it works** (a callout: Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered, the
-  last in the Easy colours), the tabs, and **Coming up**. The page scrolls (`.mc-page`).
+  the top: the title with **Start review · 4** (primary, a link; none when nothing is due),
+  **How it works ›**, and the tabs. The page scrolls (`.mc-page`).
+  - **How it works** is a button (`aria-expanded`) under the title; open, it shows the explanation
+    and a callout of the steps (Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered, the last in the
+    Easy colours, a list named "The steps"). It is open on a first visit and folded once a first
+    review is done (`firstReviewDone` in `screens/review/queue.ts`: a problem past Day 1, that is a
+    `step` of 1 or more, or one mastered; a problem missed goes back to Day 1 and cannot be told
+    from a first solve, which the queue does not say). The reader's own choice holds for as long
+    as the screen is open.
   - **The tabs** are a `tablist` of **Due today**, **Upcoming** and **Mastered**, each with its
     count in the muted colour, over one `tabpanel` named by the current tab. The arrow keys, Home and
     End move between them (the tab in focus is the one with `tabindex=0`).
@@ -532,9 +554,6 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     `ifPassedLabel` says "Back in 3 days", "Back in 7 days" or "Back in 30 days" for `next_step`,
     and **Mastered** for `mastered` and for `null`: a mastered problem that was given a date by hand
     has neither `step` nor `if_passed`. A mastered problem set to Never is in no tab.
-  - **Coming up** (`comingUp` in `screens/review/queue.ts`) is the next five days from tomorrow that
-    have reviews, each with "3 problems"; what is late or due and waiting for another day is on
-    Upcoming only. It is left out when there are none.
   - **Empty.** Due today says "Nothing to review today. Solve a new problem and it comes back
     tomorrow." with **Find a problem** (to Problems); the other two tabs say what they will hold.
   - **Start review and each row's Review** open the problem with `?from=review`, where the
@@ -559,7 +578,7 @@ about a whole list. The app never says "blind mode".
 
 - **The list.** A hidden row has no topic, in its tooltip and accessible name either. The topic filter
   goes, and a `topic` in the address is ignored. One line says "Topics are hidden." with a link to
-  Settings, and the count under the list says "easiest first".
+  Settings, and the count line says "easiest first".
 - **The order.** The learning path groups problems by topic, which would give them away, so the list
   asks for `sort=path` as ever (the server sends it whatever the setting says) and puts it in order
   itself while topics are hidden: `inListOrder(list, members, hidden)` in `problems/filters.ts`,
@@ -1129,16 +1148,15 @@ held time is Continue, Back to <title> or Back, not Problems.
 lesson ask of the path (`usePath`, `lessonOf`, `partPath`, `groupsOf`, `nextUnsolved`, with property
 tests); the server decides every state, and nothing here counts one.
 
-- **The head**: **Learning path**, "20 topics, in order. For each one, read the lesson, then solve its
+- **The head**: **Learn** (B7; "Learning path" stays the label of the sidebar's list), "20 topics, in order. For each one, read the lesson, then solve its
   problems.", and a 240 px bar in the action colour with "3 of 20 topics done" (`done` of `total`).
 - **The groups**: the path's topics in its order, cut into runs of the same `group` (`groupsOf`), each
   a heading in the label style over a list; a path without groups is one list with no heading.
 - **A row** (40 px, a link to the topic's [lesson](#a-lesson)): the 22 px numbered
-  [status dot](#shared-parts), hidden from a screen reader as the chip says the state; "4. " for a
-  screen reader and the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
+  [status dot](#shared-parts), whose accessible name is the state (B6: the row has no chip to say it
+  again); "4. " for a screen reader and the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
   is `aria-current="step"`); "8 min read" (nothing for a topic with no page); a 60 px bar in the
-  progress colour with "2 of 5 solved", or "No problems"; and the 86 px chip: Done (the success
-  colours), In progress (the warning ones) or Not started.
+  progress colour with "2 of 5 solved", or "No problems".
 - No path (none in any pack) is an empty state; a failed read, an error with Try again. The
   [paused timer](#the-timer) shows above it all.
 
@@ -1269,7 +1287,8 @@ or adding a topic:
 
 The icon is decoration, always with the name and never instead of it: every one is `aria-hidden`
 with no label, so a heading, a pill, a row or a link keeps the accessible name it had. It is
-15 px beside a name in the problem list and the problem page's pills.
+15 px beside a name in the problem list and the problem page's pills, and 20 px in the 36 px tile of
+Today's Pick up and Start here.
 
 ## Settings
 

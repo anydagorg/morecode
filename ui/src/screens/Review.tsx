@@ -1,4 +1,4 @@
-import { Play } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
 import { type KeyboardEvent, useCallback, useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { PROBLEMS } from "../addresses";
@@ -17,18 +17,14 @@ import { useLoad } from "../shell/useLoad";
 import { DIFFICULTIES } from "./problems/filters";
 import { problemPath } from "./problems/ProblemTable";
 import {
-  comingUp,
+  firstReviewDone,
   ifPassedLabel,
   inTab,
   lastSolvedLabel,
-  problemCount,
   TABS,
   type Tab,
 } from "./review/queue";
 import "./review/review.css";
-
-/** How many days "Coming up" lists. */
-const COMING_DAYS = 5;
 
 /** The problem's main topic, or none while topics are hidden until a problem is solved. */
 function TopicPill({ review }: { review: ReviewOf }) {
@@ -154,48 +150,53 @@ function Table({ reviews, tab }: { reviews: readonly ReviewOf[]; tab: Tab }) {
 
 const STAGES = ["Solved", "Day 1", "Day 3", "Day 7", "Day 30"] as const;
 
-/** "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered". */
-function HowItWorks() {
+/**
+ * What a review is, behind "How it works": the rule in words, then "Solved → Day 1 → Day 3 → Day 7 →
+ * Day 30 → Mastered". It is open until a first review is done, as it is read once, and folds after.
+ */
+function HowItWorks({ open, onToggle }: { open: boolean; onToggle: () => void }) {
+  const id = useId();
   return (
-    <section className="mc-rv-how" aria-labelledby="mc-rv-how">
-      <h2 id="mc-rv-how">How it works</h2>
-      <ol className="mc-rv-stages">
-        {STAGES.map((stage) => (
-          <li key={stage}>
-            <span className="mc-rv-stage">{stage}</span>
-            <span className="mc-rv-arrow" aria-hidden="true">
-              →
-            </span>
-          </li>
-        ))}
-        <li>
-          <span className="mc-rv-stage mc-rv-stage-done">Mastered</span>
-        </li>
-      </ol>
-    </section>
-  );
-}
-
-function ComingUp({ coming }: { coming: readonly ReviewOf[] }) {
-  const days = comingUp(coming, COMING_DAYS);
-  if (days.length === 0) return null;
-  return (
-    <section className="mc-rv-coming" aria-labelledby="mc-rv-coming">
-      <h2 id="mc-rv-coming">Coming up</h2>
-      <ul>
-        {days.map(({ day, days: away, problems }) => (
-          <li key={day}>
-            <span>{dayLabel(away, day)}</span>
-            <span className="mc-rv-muted">{problemCount(problems)}</span>
-          </li>
-        ))}
-      </ul>
+    <section className="mc-rv-how">
+      <button
+        type="button"
+        className="mc-rv-how-toggle"
+        aria-expanded={open}
+        aria-controls={id}
+        onClick={onToggle}
+      >
+        How it works
+        <ChevronRight className="lucide" aria-hidden="true" />
+      </button>
+      {open && (
+        <div id={id}>
+          <p className="mc-rv-intro">
+            Solve each problem again without looking at your old code. Pass and it moves to the next
+            step. Miss and it starts again from day 1. Your old code stays hidden until you submit.
+          </p>
+          <ol className="mc-rv-stages" aria-label="The steps">
+            {STAGES.map((stage) => (
+              <li key={stage}>
+                <span className="mc-rv-stage">{stage}</span>
+                <span className="mc-rv-arrow" aria-hidden="true">
+                  →
+                </span>
+              </li>
+            ))}
+            <li>
+              <span className="mc-rv-stage mc-rv-stage-done">Mastered</span>
+            </li>
+          </ol>
+        </div>
+      )}
     </section>
   );
 }
 
 function Queue({ reviews }: { reviews: Reviews }) {
   const [tab, setTab] = useState<Tab>("due");
+  // Open for a first visit; folded once a review is done. The reader's own choice is kept after.
+  const [how, setHow] = useState(() => !firstReviewDone(reviews));
   const id = useId();
   const tabs = useRef<HTMLDivElement>(null);
   const due = reviews.today;
@@ -231,11 +232,7 @@ function Queue({ reviews }: { reviews: Reviews }) {
           </Link>
         )}
       </header>
-      <p className="mc-rv-intro">
-        Solve each problem again without looking at your old code. Pass and it moves to the next
-        step. Miss and it starts again from day 1. Your old code stays hidden until you submit.
-      </p>
-      <HowItWorks />
+      <HowItWorks open={how} onToggle={() => setHow((was) => !was)} />
       <div className="mc-rv-tabs" role="tablist" aria-label="Reviews" ref={tabs} onKeyDown={move}>
         {TABS.map(({ id: one, label }) => (
           <button
@@ -261,7 +258,6 @@ function Queue({ reviews }: { reviews: Reviews }) {
       >
         <Table reviews={inTab(reviews, tab)} tab={tab} />
       </div>
-      <ComingUp coming={reviews.coming} />
     </>
   );
 }

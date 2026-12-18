@@ -8,11 +8,9 @@ import { readReviews } from "../reviews";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { DueForReview, reviewPath } from "./today/DueTable";
-import { started } from "./today/model";
 import { Numbers } from "./today/Numbers";
 import { PickUp } from "./today/PickUp";
 import { ThisWeek } from "./today/ThisWeek";
-import { TopicProgress } from "./today/TopicProgress";
 import { todayHeading } from "./today/words";
 import "./today/today.css";
 
@@ -33,8 +31,9 @@ function Waiting({
 
 /**
  * `#/today`, where the app opens (docs/design/mvp.md, "Today"): the date, Today and Start review;
- * one line of numbers; the problems due; where the learning path stands; the topics started and
- * this week. The reviews, the path, the activity and the totals load apart, so one failing still
+ * one line of numbers; the problems due; where the learning path stands (or Start here, on a first
+ * start); and this week. The one primary button is Start review while something is due, else Pick
+ * up's. The reviews, the path, the activity and the totals load apart, so one failing still
  * shows the rest; all are read each time the screen opens, and the reviews again when the topics are
  * hidden or shown over it (each problem says whether its topics are hidden).
  */
@@ -122,27 +121,16 @@ export function Today() {
         )}
 
         {path.status === "ready" ? (
-          <PickUp path={path.data} />
+          <PickUp path={path.data} primary={first === undefined} />
         ) : (
           <Waiting what="your path" load={path} />
         )}
 
-        <div className="mc-today-columns">
-          {path.status === "ready" ? (
-            <TopicProgress
-              topics={started(
-                path.data,
-                // Without the reviews, the topics keep the path's order.
-                reviews.status === "ready" ? reviews.data : { today: [], coming: [], mastered: [] },
-              )}
-            />
-          ) : null}
-          {activity.status === "ready" ? (
-            <ThisWeek days={activity.data.days} streak={activity.data.streak} />
-          ) : (
-            <Waiting what="this week" load={activity} />
-          )}
-        </div>
+        {activity.status === "ready" ? (
+          <ThisWeek days={activity.data.days} streak={activity.data.streak} />
+        ) : (
+          <Waiting what="this week" load={activity} />
+        )}
       </div>
     </div>
   );
