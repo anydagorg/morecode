@@ -111,7 +111,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `lesson.read` is true when there is a page and every page is read; a topic with no page has
   `minutes: 0`. `state` is `done` when the lesson is read and every problem solved, `in_progress`
   when either has started and it is not done, else `not_started`. `current` is the `slug` of the
-  first topic in progress, else the first not started; `null` when all are done. With no path in
+  topic in progress worked on last (a lesson part read, or a Run, a Submit or a draft saved of one
+  of its problems; [core.md](core.md#the-current-topic)), else the first not started; `null` when
+  all are done. With no path in
   any pack it is `{topics: [], current: null, done: 0, total: 0}`. (Until 0.5.0 it also had
   `roadmap`, the file's id, for the roadmap routes, which are gone.) Everything is
   sent whatever the setting `blind` says, as `GET /api/problems` does: a problem's

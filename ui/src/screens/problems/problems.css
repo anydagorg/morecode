@@ -221,7 +221,8 @@
   text-decoration: none;
 }
 
-/* The problem left half done: its row tinted in the chrome's colour, and the Open mark. */
+/* The problem left half done: its row tinted in the chrome's colour, and the Open mark (an
+ * `ActionPill`). */
 .mc-row.mc-row-open td {
   background: var(--mc-color-paper100);
 }
@@ -232,19 +233,6 @@
   max-width: calc(100% - 64px * var(--mc-text-scale));
   overflow: hidden;
   text-overflow: ellipsis;
-  vertical-align: middle;
-}
-
-.mc-open-mark {
-  display: inline-block;
-  margin-left: 10px;
-  padding: 1px 7px;
-  border-radius: 4px;
-  background: var(--mc-color-action-fill);
-  color: var(--mc-color-action-text);
-  font-size: calc(12.5px * var(--mc-text-scale));
-  font-weight: 600;
-  line-height: 1.4;
   vertical-align: middle;
 }
 

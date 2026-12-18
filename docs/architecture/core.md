@@ -335,7 +335,8 @@ review is not one) and its `steps`, in this order, each **left out when there is
    (`Catalog::path`), in its order, that has problems left (`solved` fewer than its problems, so a
    topic with no problem is passed over), with its counts and its **first lesson**: the first page
    of the topic in the wiki's order, its overview and then its pages by `order`. Finishing a topic
-   moves on to the next one. With no path there is no step.
+   moves on to the next one. With no path there is no step. This is not the path's
+   [current topic](#the-current-topic): the UI's Pick up reads that from `GET /api/path`.
 
 The **usual time** of a difficulty is the median of the timed accepted Submits of its problems
 (`progress::usual_times`, pure like `count_stats`, over the stats' rows); a difficulty with none
@@ -392,6 +393,26 @@ a page is marked, with its `slug` and `read_at` (milliseconds, from the store's 
   also gives the table's `rows` count (`lesson_reads`).
 
 #357's case studies build on this table, and so does the activity of Home.
+
+### The current topic
+
+The [learning path](catalog.md#the-learning-path)'s current topic (`LearningPath::current`, what
+`GET /api/path` gives as `current`; B14) is the topic in progress that was worked on last, else the
+first not started, else none. `Catalog::path` gives each topic its `worked_at`, the latest of:
+
+- **a part of its lesson marked read**: the part's `read_at` ([lesson read marks](#lesson-read-marks)),
+  so marking a part that is marked already changes nothing, and unmarking it takes its time away;
+- **a Run or a Submit of one of its problems**: the problem's latest `submissions.created_at`;
+- **a draft of one of its problems saved**: its `drafts.updated_at`, in the editor's language
+  (`progress::LANGUAGE`).
+
+The last two are `Store::worked_on`, the same reading [Today's Continue](#today) makes. A problem
+in several topics counts for its **main topic only** (the first of its `topics`), the one whose
+problems it is listed under and whose state it moves ([catalog.md](catalog.md#the-learning-path)):
+a draft of 3Sum (Two Pointers, then Arrays & Hashing) works on Two Pointers. Done topics are never
+current however late they were worked on, and a tie goes to the first on the path.
+`current_topic(&[(state, worked_at)])` is the rule, pure, with a property test; the route reads
+`current` from the core and does not count it again.
 
 ### Test cases
 

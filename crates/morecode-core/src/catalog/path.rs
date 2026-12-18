@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use morecode_judge::pack::{ROADMAPS_DIR, Roadmap, RoadmapFile};
 
 use super::{Catalog, ProblemSummary, SearchQuery, Status};
+use crate::progress::LANGUAGE;
 use crate::store::{Store, StoreError};
 
 /// A pack's path the catalog lists.
@@ -95,16 +96,24 @@ impl TopicState {
     }
 }
 
-/// The index of the current topic: the first in progress, else the first not started; `None` when
-/// every topic is done (or there is none).
-pub fn current_topic(states: &[TopicState]) -> Option<usize> {
-    states
+/// The index of the current topic, from each topic's state and when it was last worked on
+/// ([`PathTopic::worked_at`]), in the path's order: the topic in progress worked on last, else the
+/// first not started; `None` when every topic is done (or there is none) (B14).
+///
+/// Of topics in progress worked on at the same moment, the first on the path is current; one in
+/// progress that was never worked on (its work since deleted) comes after every one that was.
+pub fn current_topic(topics: &[(TopicState, Option<i64>)]) -> Option<usize> {
+    topics
         .iter()
-        .position(|state| *state == TopicState::InProgress)
+        .enumerate()
+        .filter(|(_, (state, _))| *state == TopicState::InProgress)
+        // The latest, and the first on the path of those worked on at the same moment.
+        .max_by(|(a, (_, a_at)), (b, (_, b_at))| a_at.cmp(b_at).then_with(|| b.cmp(a)))
+        .map(|(at, _)| at)
         .or_else(|| {
-            states
+            topics
                 .iter()
-                .position(|state| *state == TopicState::NotStarted)
+                .position(|(state, _)| *state == TopicState::NotStarted)
         })
 }
 
@@ -160,14 +169,18 @@ pub struct PathTopic {
     pub problems: Vec<ProblemSummary>,
     pub solved: usize,
     pub state: TopicState,
+    /// When it was last worked on, in milliseconds since the Unix epoch: the latest of a part of its
+    /// lesson marked read, and a Run or Submit of one of `problems` or a draft of one saved. A
+    /// problem counts for its main topic only, as it does in `state`. `None` when nothing was.
+    pub worked_at: Option<i64>,
 }
 
 /// The learning path with the user's progress.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LearningPath {
     pub topics: Vec<PathTopic>,
-    /// Where the user is: the first topic in progress, else the first not started, as an index of
-    /// `topics`; `None` when every topic is done.
+    /// Where the user is, as an index of `topics` ([`current_topic`]): the topic in progress worked
+    /// on last, else the first not started; `None` when every topic is done.
     pub current: Option<usize>,
 }
 
@@ -243,6 +256,11 @@ impl Catalog {
         let path = &listed.path;
         let slugs = unique_slugs(path.topics.iter().map(|t| t.name.as_str()));
         let reads = store.lesson_reads()?;
+        let worked: BTreeMap<String, i64> = store
+            .worked_on(LANGUAGE)?
+            .into_iter()
+            .map(|one| (one.slug.clone(), one.last_at()))
+            .collect();
         let mut by_topic: BTreeMap<String, Vec<ProblemSummary>> = BTreeMap::new();
         for problem in store.search_problems(&SearchQuery::default(), None)? {
             if let Some(main) = problem.topics.first().cloned() {
@@ -276,6 +294,12 @@ impl Catalog {
                 .count();
             let started = problems.iter().filter(|p| p.status != Status::Todo).count();
             let state = TopicState::of(lesson.parts.len(), read, problems.len(), solved, started);
+            let worked_at = lesson
+                .parts
+                .iter()
+                .filter_map(|part| part.read_at)
+                .chain(problems.iter().filter_map(|p| worked.get(&p.slug).copied()))
+                .max();
             let builds_on = topic
                 .after
                 .iter()
@@ -298,9 +322,11 @@ impl Catalog {
                 problems,
                 solved,
                 state,
+                worked_at,
             });
         }
-        let states: Vec<TopicState> = topics.iter().map(|t| t.state).collect();
+        let states: Vec<(TopicState, Option<i64>)> =
+            topics.iter().map(|t| (t.state, t.worked_at)).collect();
         Ok(LearningPath {
             current: current_topic(&states),
             topics,
@@ -341,13 +367,49 @@ mod tests {
     }
 
     #[test]
-    fn the_current_topic_is_the_first_in_progress_else_the_first_not_started() {
+    fn the_current_topic_is_the_one_in_progress_worked_on_last_else_the_first_not_started() {
         use TopicState::*;
         assert_eq!(current_topic(&[]), None);
-        assert_eq!(current_topic(&[Done, Done]), None);
-        assert_eq!(current_topic(&[Done, NotStarted, NotStarted]), Some(1));
-        assert_eq!(current_topic(&[Done, NotStarted, InProgress]), Some(2));
-        assert_eq!(current_topic(&[InProgress, InProgress]), Some(0));
+        assert_eq!(current_topic(&[(Done, Some(5)), (Done, None)]), None);
+        assert_eq!(
+            current_topic(&[(Done, Some(9)), (NotStarted, None), (NotStarted, None)]),
+            Some(1)
+        );
+        assert_eq!(
+            current_topic(&[(Done, Some(9)), (NotStarted, None), (InProgress, Some(1))]),
+            Some(2)
+        );
+        // Of two in progress, the one worked on last, wherever it is on the path.
+        assert_eq!(
+            current_topic(&[(InProgress, Some(1)), (InProgress, Some(2))]),
+            Some(1)
+        );
+        assert_eq!(
+            current_topic(&[(InProgress, Some(3)), (InProgress, Some(2))]),
+            Some(0)
+        );
+        // A done topic worked on later does not count.
+        assert_eq!(
+            current_topic(&[(InProgress, Some(1)), (Done, Some(7))]),
+            Some(0)
+        );
+        // At the same moment, the first on the path; never worked on comes last.
+        assert_eq!(
+            current_topic(&[
+                (NotStarted, None),
+                (InProgress, Some(4)),
+                (InProgress, Some(4))
+            ]),
+            Some(1)
+        );
+        assert_eq!(
+            current_topic(&[(InProgress, None), (InProgress, Some(0))]),
+            Some(1)
+        );
+        assert_eq!(
+            current_topic(&[(InProgress, None), (InProgress, None)]),
+            Some(0)
+        );
     }
 
     #[test]
@@ -407,22 +469,31 @@ mod tests {
             }
         }
 
-        /// The current topic is in progress or not started, and no earlier topic is in progress;
-        /// it is none exactly when every topic is done.
+        /// Whenever a topic is in progress, the current topic is in progress and none in progress
+        /// was worked on later (nor at the same moment and earlier on the path); else it is the
+        /// first not started, and none exactly when every topic is done.
         #[test]
-        fn the_current_topic_is_the_first_one_not_done_that_is_started_first(
-            states in proptest::collection::vec(state(), 0..20)
+        fn the_current_topic_is_the_one_in_progress_worked_on_last(
+            topics in proptest::collection::vec((state(), proptest::option::of(0_i64..6)), 0..20)
         ) {
-            match current_topic(&states) {
+            let states: Vec<TopicState> = topics.iter().map(|(state, _)| *state).collect();
+            match current_topic(&topics) {
                 None => prop_assert!(states.iter().all(|s| *s == TopicState::Done)),
-                Some(at) => {
-                    prop_assert_ne!(states[at], TopicState::Done);
-                    if states[at] == TopicState::NotStarted {
-                        prop_assert!(!states.contains(&TopicState::InProgress));
-                        prop_assert!(states[..at].iter().all(|s| *s == TopicState::Done));
-                    } else {
-                        prop_assert!(!states[..at].contains(&TopicState::InProgress));
+                Some(at) if states.contains(&TopicState::InProgress) => {
+                    let (state, worked_at) = topics[at];
+                    prop_assert_eq!(state, TopicState::InProgress);
+                    for (other, (state, other_at)) in topics.iter().enumerate() {
+                        if *state == TopicState::InProgress {
+                            prop_assert!(*other_at <= worked_at);
+                            if other < at {
+                                prop_assert!(*other_at < worked_at);
+                            }
+                        }
                     }
+                }
+                Some(at) => {
+                    prop_assert_eq!(states[at], TopicState::NotStarted);
+                    prop_assert!(states[..at].iter().all(|s| *s == TopicState::Done));
                 }
             }
         }

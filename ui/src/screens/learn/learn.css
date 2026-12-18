@@ -103,9 +103,13 @@
   flex: none;
 }
 
-.mc-learn-name {
+/* The name, and after it the current topic's Continue (an `ActionPill`; B14). */
+.mc-learn-title {
   flex: 1 1 200px;
   min-width: 0;
+}
+
+.mc-learn-name {
   font-weight: 500;
 }
 
