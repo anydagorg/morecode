@@ -107,6 +107,15 @@ impl Home {
         self
     }
 
+    /// Adds the checkout's NeetCode roadmap and lessons, in a user pack with no problems of its own,
+    /// so the learning path is the shipped one over the starter pack's problems.
+    fn with_the_neetcode_path(self) -> Self {
+        let home = self.with_the_neetcode_roadmap();
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/neetcode-150/wiki");
+        copy_dir(&shipped, &home.path().join("packs/learn/wiki"));
+        home
+    }
+
     fn path(&self) -> &Path {
         self.dir.path()
     }
@@ -297,7 +306,7 @@ fn the_roadmap_is_listed_and_printed_layer_by_layer() {
 
     contains(
         &home.ok(&["roadmap"]),
-        &["neetcode", "NeetCode Roadmap", "18 topics"],
+        &["neetcode", "NeetCode Roadmap", "20 topics"],
     );
     let shown = home.ok(&["roadmap", "neetcode"]);
     contains(
@@ -315,9 +324,109 @@ fn the_roadmap_is_listed_and_printed_layer_by_layer() {
     assert!(shown.find("layer 0").unwrap() < shown.find("layer 7").unwrap());
 
     let json = home.json(&["roadmap", "neetcode"]);
-    assert_eq!(json["topics"].as_array().unwrap().len(), 18);
+    assert_eq!(json["topics"].as_array().unwrap().len(), 20);
     assert_eq!(home.json(&["roadmap"])[0]["id"], "neetcode");
     contains(&home.refused(&["roadmap", "nowhere"]), &["nowhere"]);
+}
+
+#[test]
+fn the_path_lists_the_topics_in_their_groups_and_follows_reading_and_solving() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_path();
+    // A topic's line, not the title's, which names the current one too.
+    let row = |shown: &str, topic: &str| -> String {
+        let found = shown
+            .lines()
+            .find(|l| l.contains(topic) && !l.contains("Learning path"));
+        found.expect(topic).to_owned()
+    };
+
+    // A fresh store: 20 topics in seven groups, none started, the first one current.
+    let shown = home.ok(&["path"]);
+    contains(
+        &shown,
+        &["Learning path: 0 of 20 topics done, now 1. Big-O"],
+    );
+    let groups = [
+        "Foundations",
+        "Core patterns",
+        "Data structures",
+        "Search and graphs",
+        "Ranges and choices",
+        "Dynamic programming",
+        "Extras",
+    ];
+    contains(&shown, &groups);
+    let at: Vec<usize> = groups.iter().map(|g| shown.find(g).unwrap()).collect();
+    assert!(at.is_sorted(), "{shown}");
+    assert_eq!(
+        shown.lines().filter(|l| l.contains(". ")).count(),
+        // The title, which names the current topic, and the 20 topics.
+        21,
+        "{shown}"
+    );
+    let big_o = row(&shown, "1. Big-O");
+    assert!(
+        big_o.starts_with("  ▶") && big_o.contains("not started") && big_o.contains("no problems"),
+        "{big_o:?}"
+    );
+    let arrays = shown
+        .lines()
+        .find(|l| l.contains("3. Arrays & Hashing"))
+        .unwrap();
+    assert!(
+        arrays.starts_with("  ·") && arrays.ends_with("0/3 solved"),
+        "{arrays:?}"
+    );
+
+    // Reading Big-O's one page makes it done, and Python for interviews the current topic.
+    contains(&home.ok(&["wiki", "read", "big-o"]), &["marked big-o read"]);
+    let shown = home.ok(&["path"]);
+    contains(
+        &shown,
+        &["1 of 20 topics done, now 2. Python for interviews"],
+    );
+    let big_o = row(&shown, "1. Big-O");
+    assert!(
+        big_o.starts_with("  ✓") && big_o.contains("lesson read"),
+        "{big_o:?}"
+    );
+
+    // Solving a problem of a topic starts it, and it is then the current topic.
+    let file = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &file]);
+    let shown = home.ok(&["path"]);
+    let arrays = row(&shown, "3. Arrays & Hashing");
+    assert!(
+        arrays.starts_with("  ▶")
+            && arrays.contains("in progress")
+            && arrays.ends_with("1/3 solved"),
+        "{arrays:?}"
+    );
+
+    let json = home.json(&["path"]);
+    assert_eq!(json["current"], "arrays-and-hashing");
+    assert_eq!(json["done"], 1);
+    assert_eq!(json["topics"].as_array().unwrap().len(), 20);
+
+    // The problems list in the same order.
+    let listed = home.json(&["problems", "--sort", "path"]);
+    let on_the_path: Vec<&str> = json["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|t| t["problems"].as_array().unwrap())
+        .map(|p| p["slug"].as_str().unwrap())
+        .collect();
+    let listed: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed, on_the_path);
 }
 
 #[test]

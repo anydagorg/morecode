@@ -452,22 +452,27 @@ function setRoutes(
   ];
 }
 
-/** `packs/neetcode-150/roadmaps/neetcode.toml`: each topic, then the ones it comes after. */
+/**
+ * `packs/neetcode-150/roadmaps/neetcode.toml`: each topic, then the ones it comes after, in the
+ * file's order (the learning path's; a test holds this list to the file).
+ */
 const NEETCODE: readonly (readonly [string, ...string[]])[] = [
+  ["Big-O"],
+  ["Python for interviews"],
   ["Arrays & Hashing"],
   ["Two Pointers", "Arrays & Hashing"],
+  ["Sliding Window", "Two Pointers"],
   ["Stack", "Arrays & Hashing"],
   ["Binary Search", "Two Pointers"],
-  ["Sliding Window", "Two Pointers"],
   ["Linked List", "Two Pointers"],
   ["Trees", "Binary Search", "Linked List"],
   ["Tries", "Trees"],
   ["Heap / Priority Queue", "Trees"],
   ["Backtracking", "Trees"],
+  ["Graphs", "Backtracking"],
+  ["Advanced Graphs", "Heap / Priority Queue", "Graphs"],
   ["Intervals", "Heap / Priority Queue"],
   ["Greedy", "Heap / Priority Queue"],
-  ["Advanced Graphs", "Heap / Priority Queue", "Graphs"],
-  ["Graphs", "Backtracking"],
   ["1-D Dynamic Programming", "Backtracking"],
   ["2-D Dynamic Programming", "Graphs", "1-D Dynamic Programming"],
   ["Bit Manipulation", "1-D Dynamic Programming"],

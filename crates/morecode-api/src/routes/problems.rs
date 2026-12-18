@@ -90,6 +90,9 @@ pub(crate) enum Sort {
     Difficulty,
     /// The set's order; needs `set`.
     Set,
+    /// The learning path's order: topic by topic as `GET /api/path` has them, each topic's problems
+    /// in the pack's order, those of no topic of the path last.
+    Path,
 }
 
 /// Every filter must pass; one left out filters nothing. Repeat a key to allow any of several.
@@ -107,7 +110,9 @@ pub(crate) struct Search {
     /// Only the problems of this set, by id.
     set: Option<String>,
     /// The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest
-    /// first, then by title, because a set and a pack group problems by topic.
+    /// first, then by title, because a set and a pack group problems by topic. `path` asks for the
+    /// learning path's order, which groups them by topic too, and is given even while `blind` is
+    /// on.
     #[param(inline)]
     sort: Option<Sort>,
 }
@@ -140,6 +145,7 @@ impl Search {
             Some(Sort::Difficulty) if blind => store::Sort::Easiest,
             Some(Sort::Difficulty) => store::Sort::Difficulty,
             Some(Sort::Set) => store::Sort::Set,
+            Some(Sort::Path) => store::Sort::Path,
             None => default_sort(blind, search.set.is_some()),
         };
         Ok(SearchQuery {

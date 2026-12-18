@@ -207,6 +207,10 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let roadmap = client.get(&path(&["roadmaps", &id]), &query)?;
             session.show(&roadmap, render::roadmap);
         }
+        Command::Path => {
+            let path = client.get(&path(&["path"]), &[])?;
+            session.show(&path, render::path);
+        }
         Command::Star { slug } => {
             let star = client.put(&path(&["stars", &slug]), None)?;
             session.show(&star, |_| format!("starred {slug}"));

@@ -1,0 +1,408 @@
+//! The learning path: the topics of the first roadmap in the file's order, each with its lesson
+//! (the topic's wiki pages), its problems and where the user is on both.
+
+use std::collections::{BTreeMap, HashSet};
+
+use super::{Catalog, ProblemSummary, SearchQuery, Status};
+use crate::store::{Store, StoreError};
+
+/// Words read in a minute: a lesson's read time is its word count over this.
+pub const WORDS_PER_MINUTE: usize = 200;
+
+/// How far the user is on a topic: its lesson and its problems (M10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopicState {
+    /// Neither the lesson nor a problem has been started.
+    NotStarted,
+    /// Something is started and the topic is not done.
+    InProgress,
+    /// The lesson is read and every problem is solved.
+    Done,
+}
+
+impl TopicState {
+    /// The state of a topic with `parts` lesson pages, `read` of them marked read, and `problems`
+    /// problems, `solved` of them solved and `started` of them not untouched (attempted or
+    /// solved).
+    ///
+    /// - It is **done** when it has a lesson or a problem, every page is read and every problem is
+    ///   solved. A topic with no lesson has nothing to read, and one with no problem nothing to
+    ///   solve; one with neither is never done.
+    /// - It is **in progress** when it is not done and a page is read or a problem is started.
+    /// - Otherwise it is **not started**.
+    pub fn of(parts: usize, read: usize, problems: usize, solved: usize, started: usize) -> Self {
+        let has_something = parts + problems > 0;
+        if has_something && read == parts && solved == problems {
+            Self::Done
+        } else if read > 0 || started > 0 {
+            Self::InProgress
+        } else {
+            Self::NotStarted
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::NotStarted => "not_started",
+            Self::InProgress => "in_progress",
+            Self::Done => "done",
+        }
+    }
+}
+
+/// The index of the current topic: the first in progress, else the first not started; `None` when
+/// every topic is done (or there is none).
+pub fn current_topic(states: &[TopicState]) -> Option<usize> {
+    states
+        .iter()
+        .position(|state| *state == TopicState::InProgress)
+        .or_else(|| {
+            states
+                .iter()
+                .position(|state| *state == TopicState::NotStarted)
+        })
+}
+
+/// A topic another comes after.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TopicRef {
+    pub number: u32,
+    pub slug: String,
+    pub name: String,
+}
+
+/// One page of a lesson.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    /// The wiki page's slug.
+    pub slug: String,
+    pub title: String,
+    /// The topic's overview, which comes first.
+    pub overview: bool,
+    /// Its read time in minutes, at least 1.
+    pub minutes: u32,
+    /// When the page was marked read, in milliseconds since the Unix epoch.
+    pub read_at: Option<i64>,
+}
+
+/// A topic's lesson: its wiki pages.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Lesson {
+    /// The topic's overview, then its other pages by their `order`; empty for a topic with no
+    /// page.
+    pub parts: Vec<Part>,
+    /// The read time of all of it in minutes: its words over [`WORDS_PER_MINUTE`], at least 1;
+    /// 0 without a page.
+    pub minutes: u32,
+    /// There is a page and every page is marked read.
+    pub read: bool,
+}
+
+/// A topic of the path.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PathTopic {
+    /// Its place on the path, from 1.
+    pub number: u32,
+    /// What the address of its lesson has: its name as a slug, unique on the path.
+    pub slug: String,
+    pub name: String,
+    /// The heading it is under; `None` when the roadmap has no groups.
+    pub group: Option<String>,
+    /// The topics it comes after, in the order the roadmap names them.
+    pub builds_on: Vec<TopicRef>,
+    pub lesson: Lesson,
+    /// Every loaded problem whose main topic this is, in pack order, with the user's status.
+    pub problems: Vec<ProblemSummary>,
+    pub solved: usize,
+    pub state: TopicState,
+}
+
+/// The learning path with the user's progress.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LearningPath {
+    /// The roadmap it is made from.
+    pub roadmap: String,
+    pub topics: Vec<PathTopic>,
+    /// Where the user is: the first topic in progress, else the first not started, as an index of
+    /// `topics`; `None` when every topic is done.
+    pub current: Option<usize>,
+}
+
+/// `Heap / Priority Queue` as `heap-priority-queue`, `Math & Geometry` as `math-and-geometry`.
+pub fn topic_slug(name: &str) -> String {
+    let mut slug = String::new();
+    let mut gap = false;
+    for ch in name
+        .replace('&', " and ")
+        .chars()
+        .flat_map(char::to_lowercase)
+    {
+        if ch.is_alphanumeric() {
+            if gap && !slug.is_empty() {
+                slug.push('-');
+            }
+            gap = false;
+            slug.push(ch);
+        } else {
+            gap = true;
+        }
+    }
+    if slug.is_empty() {
+        slug.push_str("topic");
+    }
+    slug
+}
+
+/// A topic's slug for each name, each one different: a repeat gets `-2`, `-3`, …
+fn unique_slugs<'a>(names: impl Iterator<Item = &'a str>) -> Vec<String> {
+    let mut taken = HashSet::new();
+    names
+        .map(|name| {
+            let base = topic_slug(name);
+            let mut slug = base.clone();
+            let mut n = 2;
+            while !taken.insert(slug.clone()) {
+                slug = format!("{base}-{n}");
+                n += 1;
+            }
+            slug
+        })
+        .collect()
+}
+
+/// The minutes `words` take to read, at least 1.
+fn minutes(words: usize) -> u32 {
+    u32::try_from(words.div_ceil(WORDS_PER_MINUTE).max(1)).unwrap_or(u32::MAX)
+}
+
+impl Catalog {
+    /// The id of the roadmap the learning path is made from: the first one listed. `None` when no
+    /// pack has a roadmap.
+    pub fn path_roadmap(&self) -> Option<&str> {
+        self.roadmaps.first().map(|listed| listed.id.as_str())
+    }
+
+    /// Where a problem with this main topic comes on the learning path: the topic's index in the
+    /// roadmap's file. A topic the path does not have comes after all of those that it does.
+    pub(super) fn path_place(&self, main_topic: Option<&str>) -> usize {
+        let Some(listed) = self.roadmaps.first() else {
+            return usize::MAX;
+        };
+        main_topic
+            .and_then(|main| listed.roadmap.topics.iter().position(|t| t.name == main))
+            .unwrap_or(usize::MAX)
+    }
+
+    /// The learning path: the topics of the first roadmap in the file's order (which the roadmap's
+    /// check holds to be the order of its `after`), each with its lesson, its problems and the
+    /// user's progress. Empty when no pack has a roadmap.
+    pub fn path(&self, store: &Store) -> Result<LearningPath, StoreError> {
+        let Some(listed) = self.roadmaps.first() else {
+            return Ok(LearningPath {
+                roadmap: String::new(),
+                topics: Vec::new(),
+                current: None,
+            });
+        };
+        let roadmap = &listed.roadmap;
+        let slugs = unique_slugs(roadmap.topics.iter().map(|t| t.name.as_str()));
+        let reads = store.lesson_reads()?;
+        let mut by_topic: BTreeMap<String, Vec<ProblemSummary>> = BTreeMap::new();
+        for problem in store.search_problems(&SearchQuery::default(), None)? {
+            if let Some(main) = problem.topics.first().cloned() {
+                by_topic.entry(main).or_default().push(problem);
+            }
+        }
+        let mut topics = Vec::with_capacity(roadmap.topics.len());
+        for (at, topic) in roadmap.topics.iter().enumerate() {
+            let parts: Vec<Part> = self
+                .wiki
+                .of_topic(&topic.name)
+                .map(|page| Part {
+                    slug: page.summary.slug.clone(),
+                    title: page.summary.title.clone(),
+                    overview: page.summary.overview.is_some(),
+                    minutes: minutes(page.words),
+                    read_at: reads.get(&page.summary.slug).copied(),
+                })
+                .collect();
+            let words: usize = self.wiki.of_topic(&topic.name).map(|page| page.words).sum();
+            let read = parts.iter().filter(|part| part.read_at.is_some()).count();
+            let lesson = Lesson {
+                minutes: if parts.is_empty() { 0 } else { minutes(words) },
+                read: !parts.is_empty() && read == parts.len(),
+                parts,
+            };
+            let problems = by_topic.remove(&topic.name).unwrap_or_default();
+            let solved = problems
+                .iter()
+                .filter(|p| p.status == Status::Solved)
+                .count();
+            let started = problems.iter().filter(|p| p.status != Status::Todo).count();
+            let state = TopicState::of(lesson.parts.len(), read, problems.len(), solved, started);
+            let builds_on = topic
+                .after
+                .iter()
+                .filter_map(|before| {
+                    let place = roadmap.topics.iter().position(|t| &t.name == before)?;
+                    Some(TopicRef {
+                        number: place as u32 + 1,
+                        slug: slugs[place].clone(),
+                        name: before.clone(),
+                    })
+                })
+                .collect();
+            topics.push(PathTopic {
+                number: at as u32 + 1,
+                slug: slugs[at].clone(),
+                name: topic.name.clone(),
+                group: topic.group.clone(),
+                builds_on,
+                lesson,
+                problems,
+                solved,
+                state,
+            });
+        }
+        let states: Vec<TopicState> = topics.iter().map(|t| t.state).collect();
+        Ok(LearningPath {
+            roadmap: listed.id.clone(),
+            current: current_topic(&states),
+            topics,
+        })
+    }
+
+    /// `problems` in the learning path's order: topic by topic, a topic's own order kept, and the
+    /// problems of no topic of the path last. The sort is stable.
+    pub(super) fn sort_by_path(&self, problems: &mut [ProblemSummary]) {
+        problems.sort_by_key(|problem| self.path_place(problem.topics.first().map(String::as_str)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    #[test]
+    fn a_topic_is_done_when_its_lesson_is_read_and_every_problem_is_solved() {
+        use TopicState::*;
+        // A lesson and problems.
+        assert_eq!(TopicState::of(2, 0, 3, 0, 0), NotStarted);
+        assert_eq!(TopicState::of(2, 1, 3, 0, 0), InProgress);
+        assert_eq!(TopicState::of(2, 0, 3, 0, 1), InProgress);
+        assert_eq!(TopicState::of(2, 2, 3, 2, 3), InProgress);
+        assert_eq!(TopicState::of(2, 2, 3, 3, 3), Done);
+        assert_eq!(TopicState::of(2, 1, 3, 3, 3), InProgress);
+        // A lesson and no problems (Big-O).
+        assert_eq!(TopicState::of(1, 0, 0, 0, 0), NotStarted);
+        assert_eq!(TopicState::of(1, 1, 0, 0, 0), Done);
+        // Problems and no lesson.
+        assert_eq!(TopicState::of(0, 0, 2, 1, 2), InProgress);
+        assert_eq!(TopicState::of(0, 0, 2, 2, 2), Done);
+        // Nothing at all is never done.
+        assert_eq!(TopicState::of(0, 0, 0, 0, 0), NotStarted);
+    }
+
+    #[test]
+    fn the_current_topic_is_the_first_in_progress_else_the_first_not_started() {
+        use TopicState::*;
+        assert_eq!(current_topic(&[]), None);
+        assert_eq!(current_topic(&[Done, Done]), None);
+        assert_eq!(current_topic(&[Done, NotStarted, NotStarted]), Some(1));
+        assert_eq!(current_topic(&[Done, NotStarted, InProgress]), Some(2));
+        assert_eq!(current_topic(&[InProgress, InProgress]), Some(0));
+    }
+
+    #[test]
+    fn a_name_becomes_a_slug() {
+        assert_eq!(topic_slug("Heap / Priority Queue"), "heap-priority-queue");
+        assert_eq!(topic_slug("Math & Geometry"), "math-and-geometry");
+        assert_eq!(
+            topic_slug("1-D Dynamic Programming"),
+            "1-d-dynamic-programming"
+        );
+        assert_eq!(topic_slug("Big-O"), "big-o");
+        assert_eq!(topic_slug(" ?! "), "topic");
+        assert_eq!(
+            unique_slugs(["A b", "a-b", "A  B"].into_iter()),
+            ["a-b", "a-b-2", "a-b-3"]
+        );
+    }
+
+    #[test]
+    fn a_read_time_is_the_words_over_two_hundred_a_minute_and_at_least_one() {
+        assert_eq!(minutes(0), 1);
+        assert_eq!(minutes(1), 1);
+        assert_eq!(minutes(200), 1);
+        assert_eq!(minutes(201), 2);
+        assert_eq!(minutes(1500), 8);
+    }
+
+    fn state() -> impl Strategy<Value = TopicState> {
+        prop_oneof![
+            Just(TopicState::NotStarted),
+            Just(TopicState::InProgress),
+            Just(TopicState::Done)
+        ]
+    }
+
+    proptest! {
+        /// The state follows its counts, whatever they are.
+        #[test]
+        fn a_state_follows_its_counts(
+            parts in 0_usize..6,
+            problems in 0_usize..8,
+            read in 0_usize..6,
+            solved in 0_usize..8,
+            extra_started in 0_usize..8,
+        ) {
+            let read = read.min(parts);
+            let solved = solved.min(problems);
+            let started = (solved + extra_started).min(problems);
+            let state = TopicState::of(parts, read, problems, solved, started);
+            let everything = parts + problems > 0 && read == parts && solved == problems;
+            prop_assert_eq!(state == TopicState::Done, everything);
+            if state == TopicState::NotStarted {
+                prop_assert!(read == 0 && started == 0);
+            }
+            if state == TopicState::InProgress {
+                prop_assert!(!everything && (read > 0 || started > 0));
+            }
+        }
+
+        /// The current topic is in progress or not started, and no earlier topic is in progress;
+        /// it is none exactly when every topic is done.
+        #[test]
+        fn the_current_topic_is_the_first_one_not_done_that_is_started_first(
+            states in proptest::collection::vec(state(), 0..20)
+        ) {
+            match current_topic(&states) {
+                None => prop_assert!(states.iter().all(|s| *s == TopicState::Done)),
+                Some(at) => {
+                    prop_assert_ne!(states[at], TopicState::Done);
+                    if states[at] == TopicState::NotStarted {
+                        prop_assert!(!states.contains(&TopicState::InProgress));
+                        prop_assert!(states[..at].iter().all(|s| *s == TopicState::Done));
+                    } else {
+                        prop_assert!(!states[..at].contains(&TopicState::InProgress));
+                    }
+                }
+            }
+        }
+
+        /// Slugs are unique, and each is made of lowercase letters, digits and dashes only.
+        #[test]
+        fn slugs_are_unique_and_plain(names in proptest::collection::vec("[ -~]{0,12}", 0..12)) {
+            let slugs = unique_slugs(names.iter().map(String::as_str));
+            let distinct: HashSet<&String> = slugs.iter().collect();
+            prop_assert_eq!(distinct.len(), slugs.len());
+            for slug in &slugs {
+                prop_assert!(!slug.is_empty());
+                prop_assert!(slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'));
+                prop_assert!(!slug.starts_with('-') && !slug.ends_with('-') && !slug.contains("--"));
+            }
+        }
+    }
+}

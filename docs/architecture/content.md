@@ -74,17 +74,19 @@ The pack ships the two [sets](#setsidtoml) it is built around, `sets/blind-75.to
 `sets/neetcode-150.toml`, which include the starter pack's problems. Each has one section per
 roadmap topic that is the main topic of one of its problems, in the roadmap's order (by layer, then
 the file's order, as [`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml)
-lays them out), and within a section the order of NeetCode's list (`.problemSiteData.json` at the
-pinned commit).
+lays them out: the order of its [learning path](catalog.md#the-learning-path) within a layer, so
+Sliding Window comes before Binary Search, and Graphs before Intervals), and within a section the
+order of NeetCode's list (`.problemSiteData.json` at the pinned commit).
 **A new problem of the pack is added to its sets and to `pack.toml`'s `problems`**;
 `crates/morecode-core/tests/bundled_sets.rs` fails until it is.
 
 #### Its wiki
 
-`packs/neetcode-150/wiki/` explains the roadmap's 18 topics. Each has an overview, and a
-[page](#wiki-pages) for each of its techniques. Sliding Window, Trees and 1-D Dynamic Programming were
-written first and are the pattern for the others. Two general pages, `big-o` and
-`python-for-interviews`, have no topic.
+`packs/neetcode-150/wiki/` explains the roadmap's 20 topics. Each has an overview, and the 18 that
+have problems a [page](#wiki-pages) for each of its techniques. Sliding Window, Trees and 1-D Dynamic
+Programming were written first and are the pattern for the others. The two general pages, `big-o` and
+`python-for-interviews`, are the overviews of the topics Big-O and Python for interviews: lessons
+with no problems, the first group of the learning path.
 
 An overview's `problems` are the bundled problems whose main topic it is (the starter pack's
 included), from easiest to hardest, so a new problem of a topic is added to that list by hand, and to
@@ -824,7 +826,8 @@ overview = "Both ends close in"
 - `title` and `topics` are required; `topics` may be empty. Unknown keys are errors.
 - **A page belongs to the first of its `topics`**, as a problem does to its [main topic](#topics): it
   is listed there once, and is [related reading](catalog.md#the-wiki) for the others too. A page with
-  none is listed under "Basics", before every topic.
+  none is listed under "Basics", before every topic. (The bundled pack has none: its two general
+  pages are the overviews of topics of the learning path.)
 - **`overview`** is not empty, on one line, needs a topic and has no `order` beside it. The wiki's
   home shows the line.
 - **`order`** is a whole number from 0, the lowest first. It places the page among those its own pack
@@ -1001,12 +1004,21 @@ after = ["Arrays & Hashing"]
 | `[[topics]]` | at least one | the topics; their order is the order within a layer |
 | `name` | yes | the topic exactly as problems' `topics` name it; unique in the roadmap |
 | `after` | no | the topics to know first: names of this roadmap, each once |
+| `group` | no | the heading the topic has on the [learning path](catalog.md#the-learning-path) (`Core patterns`) |
 
 The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
 in the problems of any pack, each under its [main topic](#topics). A topic with no problem is
-allowed.
+allowed: it is a lesson on its own, as Big-O is.
 
-`packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 18 topics and 21 edges.
+**The file's order is the learning path's order**, so `pack::validate` also refuses a roadmap that
+lists a topic before one it comes after (`topic `a` is listed before `b`, which it comes after`).
+**Groups** are all or none: either every topic has a `group` or none does (a roadmap with none is
+one unnamed group), and the topics of a group follow each other in the file. A group is only a name
+(`Foundations`, `Core patterns`, `Data structures`, `Search and graphs`, `Ranges and choices`,
+`Dynamic programming`, `Extras` in the bundled pack); its order is the order of its first topic.
+
+`packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 20 topics (18 with problems, and
+Big-O and Python for interviews, which are lessons only) in seven groups, and 21 edges.
 
 ### Validation
 

@@ -471,6 +471,30 @@
         }
       }
     },
+    "/api/path": {
+      "get": {
+        "tags": [
+          "path"
+        ],
+        "summary": "See the learning path: its topics in order, with each lesson, its problems and your progress",
+        "operationId": "getPath",
+        "responses": {
+          "200": {
+            "description": "The learning path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Path"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/pick": {
       "get": {
         "tags": [
@@ -630,7 +654,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest\nfirst, then by title, because a set and a pack group problems by topic.",
+            "description": "The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest\nfirst, then by title, because a set and a pack group problems by topic. `path` asks for the\nlearning path's order, which groups them by topic too, and is given even while `blind` is\non.",
             "required": false,
             "schema": {
               "type": "string",
@@ -638,7 +662,8 @@
                 "pack",
                 "title",
                 "difficulty",
-                "set"
+                "set",
+                "path"
               ]
             }
           }
@@ -2714,6 +2739,49 @@
           }
         }
       },
+      "LessonPart": {
+        "type": "object",
+        "description": "One page of a lesson: a wiki page.",
+        "required": [
+          "slug",
+          "title",
+          "overview",
+          "minutes",
+          "read",
+          "read_at"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its read time in minutes: its words over 200 a minute, at least 1.",
+            "minimum": 0
+          },
+          "overview": {
+            "type": "boolean",
+            "description": "It is the topic's overview. It comes first."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "The page is marked read."
+          },
+          "read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was marked read, in milliseconds since the Unix epoch; null when it is not."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The wiki page's slug: `GET /api/wiki/{slug}` reads it, and `PUT /api/wiki/{slug}/read`\nmarks it read."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
       "LessonRead": {
         "type": "object",
         "description": "Whether a wiki page is marked read, and since when.",
@@ -3197,6 +3265,203 @@
           "type": {
             "type": "string",
             "description": "As Python writes it: `list[int]`, `TreeNode`."
+          }
+        }
+      },
+      "Path": {
+        "type": "object",
+        "description": "The learning path.",
+        "required": [
+          "roadmap",
+          "topics",
+          "current",
+          "done",
+          "total"
+        ],
+        "properties": {
+          "current": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `slug` of the current topic: the first topic in progress, else the first not started;\nnull when every topic is done, or there is none."
+          },
+          "done": {
+            "type": "integer",
+            "description": "How many topics are done.",
+            "minimum": 0
+          },
+          "roadmap": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The roadmap it is made of (the first one the packs have, as `GET /api/roadmaps` lists\nthem); null when no pack has one, and then there is no topic."
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathItem"
+            },
+            "description": "The topics in the order to learn them, the roadmap file's order."
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many topics there are.",
+            "minimum": 0
+          }
+        }
+      },
+      "PathItem": {
+        "type": "object",
+        "description": "A topic of the path.",
+        "required": [
+          "number",
+          "slug",
+          "name",
+          "group",
+          "builds_on",
+          "lesson",
+          "problems",
+          "solved",
+          "total",
+          "state"
+        ],
+        "properties": {
+          "builds_on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathTopicRef"
+            },
+            "description": "The topics it comes after, all of them before it on the path."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The heading it is listed under (`Core patterns`); null when the roadmap has no groups.\nThe topics of a group are next to each other."
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/PathLesson"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place on the path, from 1.",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathProblem"
+            },
+            "description": "Every problem whose main topic (the first of its `topics`) this is, in pack order. A\nproblem is on one topic at most."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The topic's name as a slug, unique on the path: the address of its lesson."
+          },
+          "solved": {
+            "type": "integer",
+            "description": "How many of `problems` are solved.",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/TopicState"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many problems there are: the length of `problems`.",
+            "minimum": 0
+          }
+        }
+      },
+      "PathLesson": {
+        "type": "object",
+        "description": "A topic's lesson: its wiki pages.",
+        "required": [
+          "parts",
+          "minutes",
+          "read"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The read time of the whole lesson in minutes: all its words over 200 a minute, at least 1;\n0 when there is no page.",
+            "minimum": 0
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonPart"
+            },
+            "description": "The topic's overview, then its other pages by their `order`. Empty for a topic with no\npage."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "The lesson has a page and every page is marked read."
+          }
+        }
+      },
+      "PathProblem": {
+        "type": "object",
+        "description": "A problem of a topic, with the user's status.",
+        "required": [
+          "slug",
+          "title",
+          "difficulty",
+          "status",
+          "solved",
+          "topics_hidden"
+        ],
+        "properties": {
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "solved": {
+            "type": "boolean",
+            "description": "`status` is `solved`."
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topics_hidden": {
+            "type": "boolean",
+            "description": "The user hides topics until a problem is solved (the setting `blind`), and this one is\nnot: it is listed under its topic all the same, so a door that hides topics does not show\nit here, or names no topic beside it (the rule of `topics_hidden` in `GET /api/problems`)."
+          }
+        }
+      },
+      "PathTopicRef": {
+        "type": "object",
+        "description": "A topic that another comes after.",
+        "required": [
+          "number",
+          "slug",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place on the path, from 1.",
+            "minimum": 0
+          },
+          "slug": {
+            "type": "string"
           }
         }
       },
@@ -5415,6 +5680,15 @@
             "description": "Until subjects ship there is one: Algorithms, made of every installed problem."
           }
         }
+      },
+      "TopicState": {
+        "type": "string",
+        "description": "How far the user is on a topic. A topic is `done` when its lesson is read (every page of it\nmarked read) and every problem is solved; `in_progress` when it is not done and a page is read\nor a problem is started; `not_started` otherwise.",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "done"
+        ]
       },
       "Value": {},
       "Verdict": {

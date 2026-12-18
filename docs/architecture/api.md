@@ -82,8 +82,42 @@ at `/api/openapi.json`. What is worth saying beyond it:
   problems, in its order unless `sort` says otherwise; `sort=set` without `set` is 400
   `invalid_query`. `topic` finds a problem under any of its `topics`, whose first is the
   [main one](content.md#topics).
-- `topics_hidden`, on a problem of `GET /api/problems`, `GET /api/problems/{slug}` and
-  `GET /api/sets/{id}`, says whether to [hide its topics](catalog.md#hidden-topics). `topics`, `wiki`
+  `sort=path` lists them in the [learning path's](catalog.md#the-learning-path) order.
+- `GET /api/path`: the [learning path](catalog.md#the-learning-path), in one answer for the
+  sidebar, Learn, a lesson, Today and Problems:
+
+  ```
+  { "roadmap": "neetcode" | null,
+    "topics": [ {
+        "number": 4, "slug": "two-pointers", "name": "Two Pointers",
+        "group": "Core patterns" | null,
+        "builds_on": [ { "number": 3, "slug": "arrays-and-hashing", "name": "Arrays & Hashing" } ],
+        "lesson": { "minutes": 8, "read": false,
+                    "parts": [ { "slug": "two-pointers", "title": "Two pointers", "overview": true,
+                                 "minutes": 3, "read": false, "read_at": null } ] },
+        "problems": [ { "slug": "valid-palindrome", "title": "Valid Palindrome",
+                        "difficulty": "easy", "status": "todo", "solved": false,
+                        "topics_hidden": false } ],
+        "solved": 0, "total": 6,
+        "state": "not_started" | "in_progress" | "done" } ],
+    "current": "two-pointers" | null,
+    "done": 3, "total": 20 }
+  ```
+
+  The topics come in the order to learn them, which is the file's: `number` is the place, from 1,
+  and a topic's `builds_on` are all before it. The topics of a `group` are next to each other, and
+  `group` is `null` on every topic of a roadmap with none. `lesson.parts` are wiki pages (`GET
+  /api/wiki/{slug}` reads one, `PUT /api/wiki/{slug}/read` marks it); the overview comes first;
+  `lesson.read` is true when there is a page and every page is read; a topic with no page has
+  `minutes: 0`. `state` is `done` when the lesson is read and every problem solved, `in_progress`
+  when either has started and it is not done, else `not_started`. `current` is the `slug` of the
+  first topic in progress, else the first not started; `null` when all are done. With no roadmap in
+  any pack it is `{roadmap: null, topics: [], current: null, done: 0, total: 0}`. Everything is
+  sent whatever the setting `blind` says, as `GET /api/problems` does: a problem's
+  `topics_hidden` says that being listed under its topic gives the topic away, and a door that
+  hides topics does not show it there.
+- `topics_hidden`, on a problem of `GET /api/problems`, `GET /api/problems/{slug}`,
+  `GET /api/sets/{id}` and `GET /api/path`, says whether to [hide its topics](catalog.md#hidden-topics). `topics`, `wiki`
   and a set's sections are sent as ever: the client leaves them out. While the setting `blind` is on,
   `GET /api/problems` and `GET /api/progress` list the easiest first, then by title, unless `sort`
   says otherwise (`sort=difficulty` then breaks its ties by title too, not by the pack's order).

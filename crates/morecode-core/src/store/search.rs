@@ -25,6 +25,10 @@ text_enum! {
         Easiest => "easiest",
         /// The order of the set the query filters by; display order without one.
         Set => "set",
+        /// The learning path's: topic by topic as the path has them, each topic's problems in
+        /// display order, those of no topic of the path last. [`Catalog::search`](crate::catalog::Catalog::search)
+        /// does it; the store alone gives display order.
+        Path => "path",
     }
 }
 
@@ -115,7 +119,7 @@ fn search_sql(sort: Sort) -> String {
     const DISPLAY: &str = "p.pack, p.position, p.slug";
     match sort {
         // A set's order is not in the database for a pack's set: sorted once read.
-        Sort::Pack | Sort::Set => format!("{SEARCH}{DISPLAY}"),
+        Sort::Pack | Sort::Set | Sort::Path => format!("{SEARCH}{DISPLAY}"),
         Sort::Title => format!("{SEARCH}p.title_folded, {DISPLAY}"),
         Sort::Difficulty => format!("{SEARCH}{DIFFICULTY}, {DISPLAY}"),
         Sort::Easiest => format!("{SEARCH}{DIFFICULTY}, p.title_folded, p.slug"),

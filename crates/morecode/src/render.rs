@@ -620,6 +620,83 @@ pub fn roadmap(roadmap: &Value) -> String {
     shown
 }
 
+/// The learning path: the topics in order, under their group's heading, with a `✓` on a topic
+/// that is done and a `▶` on the current one.
+pub fn path(path: &Value) -> String {
+    let current = path["current"].as_str();
+    let rows: Vec<_> = items(&path["topics"])
+        .map(|topic| {
+            let mark = if topic["state"] == "done" {
+                "✓"
+            } else if Some(text(&topic["slug"])) == current {
+                "▶"
+            } else {
+                "·"
+            };
+            let state = match text(&topic["state"]) {
+                "done" => "done",
+                "in_progress" => "in progress",
+                _ => "not started",
+            };
+            let lesson = &topic["lesson"];
+            let parts = items(&lesson["parts"]).count();
+            let read = items(&lesson["parts"])
+                .filter(|part| part["read"] == true)
+                .count();
+            let lesson_state = match (parts, read) {
+                (0, _) => "no lesson".to_owned(),
+                (_, 0) => "lesson not read".to_owned(),
+                _ if lesson["read"] == true => "lesson read".to_owned(),
+                _ => format!("lesson {read}/{parts} read"),
+            };
+            let minutes = if parts == 0 {
+                String::new()
+            } else {
+                format!("{} min", lesson["minutes"])
+            };
+            let problems = match topic["total"].as_u64() {
+                Some(0) | None => "no problems".to_owned(),
+                Some(total) => format!("{}/{total} solved", topic["solved"]),
+            };
+            vec![
+                mark.to_owned(),
+                format!("{}. {}", topic["number"], text(&topic["name"])),
+                state.to_owned(),
+                lesson_state,
+                minutes,
+                problems,
+            ]
+        })
+        .collect();
+    let mut shown = match path["total"].as_u64() {
+        Some(0) | None => return "  there is no learning path: no pack has a roadmap".to_owned(),
+        Some(total) => format!("  Learning path: {} of {total} topics done", path["done"]),
+    };
+    if let Some(current) = items(&path["topics"]).find(|t| Some(text(&t["slug"])) == current) {
+        let _ = write!(
+            shown,
+            ", now {}. {}",
+            current["number"],
+            text(&current["name"])
+        );
+    }
+    let mut group: Option<Option<&str>> = None;
+    for (topic, line) in items(&path["topics"]).zip(table(&rows).lines()) {
+        let this = topic["group"].as_str();
+        if group != Some(this) {
+            group = Some(this);
+            if let Some(name) = this {
+                let _ = write!(shown, "\n\n  {name}");
+            } else {
+                // No group is named: one list, under the heading.
+                shown.push('\n');
+            }
+        }
+        let _ = write!(shown, "\n{line}");
+    }
+    shown
+}
+
 /// `nums: list[int], target: int`.
 fn parameters(params: &Value) -> Vec<String> {
     items(params)
@@ -1711,6 +1788,57 @@ mod tests {
              layer 1\n  \
              ·  Two Pointers      1/4\n  \
              ·  Stack             0/0"
+        );
+    }
+
+    #[test]
+    fn the_path_reads_group_by_group_with_the_current_topic_marked() {
+        let topic = |number: u64,
+                     name: &str,
+                     group: Value,
+                     state: &str,
+                     parts: &[bool],
+                     solved: u64,
+                     total: u64| {
+            let read = !parts.is_empty() && parts.iter().all(|&r| r);
+            json!({"number": number, "slug": name.to_lowercase(), "name": name, "group": group,
+                   "state": state, "solved": solved, "total": total,
+                   "lesson": {"read": read, "minutes": 8,
+                              "parts": parts.iter().map(|&r| json!({"read": r})).collect::<Vec<_>>()}})
+        };
+        let found = json!({"done": 1, "total": 4, "current": "trees", "topics": [
+            topic(1, "Big-O", json!("Foundations"), "done", &[true], 0, 0),
+            topic(2, "Trees", json!("Data structures"), "in_progress", &[true, false], 1, 5),
+            topic(3, "Tries", json!("Data structures"), "not_started", &[false], 0, 3),
+            topic(4, "Notes", json!("Extras"), "not_started", &[], 0, 2),
+        ]});
+        assert_eq!(
+            path(&found),
+            "  Learning path: 1 of 4 topics done, now 2. Trees\n\n  \
+             Foundations\n  \
+             ✓  1. Big-O  done         lesson read      8 min  no problems\n\n  \
+             Data structures\n  \
+             ▶  2. Trees  in progress  lesson 1/2 read  8 min  1/5 solved\n  \
+             ·  3. Tries  not started  lesson not read  8 min  0/3 solved\n\n  \
+             Extras\n  \
+             ·  4. Notes  not started  no lesson               0/2 solved"
+        );
+    }
+
+    #[test]
+    fn a_path_without_groups_has_no_headings_and_without_topics_says_so() {
+        let found = json!({"done": 0, "total": 1, "current": "a", "topics": [
+            {"number": 1, "slug": "a", "name": "A", "group": null, "state": "not_started",
+             "solved": 0, "total": 0, "lesson": {"read": false, "minutes": 0, "parts": []}}]});
+        let shown = path(&found);
+        assert!(
+            shown.starts_with("  Learning path: 0 of 1 topics done, now 1. A\n\n"),
+            "{shown}"
+        );
+        assert_eq!(shown.lines().count(), 3);
+        assert_eq!(
+            path(&json!({"roadmap": null, "topics": [], "current": null, "done": 0, "total": 0})),
+            "  there is no learning path: no pack has a roadmap"
         );
     }
 
