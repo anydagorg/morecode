@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { TODAY } from "../../addresses";
+import { REVIEW, TODAY } from "../../addresses";
 import { type Api, type Schemas, unwrap } from "../../api/client";
 import { blindSettled, onBlindChange, orderHidden } from "../../blind";
 import { PROBLEMS, problemsAddress, topicAddress, withoutView } from "../practice/address";
@@ -64,6 +64,8 @@ interface Read {
   readonly roadmap?: Roadmap;
   /** The wiki page's title; its address when it could not be read. */
   readonly wikiTitle?: string;
+  /** The problems due today, in the order the Review screen has them. */
+  readonly due?: readonly SetNeighbor[];
 }
 
 const NO_SET = "\0none";
@@ -106,7 +108,10 @@ export function nextUnsolved(
 }
 
 /** What the way back leads to for a way back only, and the words the row says. */
-function wayBack(origin: Origin, wikiTitle: string | undefined): ProblemSetNav {
+function wayBack(
+  origin: Exclude<Origin, { from: "roadmap" } | { from: "review" }>,
+  wikiTitle: string | undefined,
+): ProblemSetNav {
   const none = { origin: true, steps: null, progress: null } as const;
   switch (origin.from) {
     // Progress was a screen of an older version; Today holds what it said.
@@ -114,15 +119,6 @@ function wayBack(origin: Origin, wikiTitle: string | undefined): ProblemSetNav {
       return {
         ...none,
         title: "Today",
-        backTitle: "Back to Today",
-        back: { pathname: TODAY, search: "" },
-      };
-    // Started from a step on Today, which is where it leads back to.
-    case "review":
-      return {
-        ...none,
-        title: "Today",
-        kind: "review",
         backTitle: "Back to Today",
         back: { pathname: TODAY, search: "" },
       };
@@ -136,9 +132,44 @@ function wayBack(origin: Origin, wikiTitle: string | undefined): ProblemSetNav {
         back: { pathname: wikiPath(origin.page), search: "" },
       };
     }
-    case "roadmap":
-      throw new Error("A roadmap topic has an order of its own");
   }
+}
+
+/**
+ * The due problems read again after this one's review was accepted, which took it off the list: it
+ * keeps its place among them, so that its arrows still lead to the problems on either side that are
+ * still due, and none to one that is not. `before` is the list as it was read the last time; a
+ * problem that was not in it (opened when no longer due) is not put back.
+ */
+export function keepPlace(
+  before: readonly SetNeighbor[] | undefined,
+  due: readonly SetNeighbor[],
+  slug: string,
+): readonly SetNeighbor[] {
+  const at = before?.findIndex((problem) => problem.slug === slug) ?? -1;
+  const here = before?.[at];
+  if (!before || !here || due.some((problem) => problem.slug === slug)) return due;
+  const still = new Set(due.map((problem) => problem.slug));
+  // As many of the due problems as were before it the last time.
+  const ahead = before.slice(0, at).filter((problem) => still.has(problem.slug)).length;
+  return [...due.slice(0, ahead), here, ...due.slice(ahead)];
+}
+
+/**
+ * A review, started from the Review screen: the due problems in the order it shows them, so the
+ * arrows go along them, and the way back is the screen. Without the queue (it could not be read, or
+ * the problem was not in it when it was opened) there is the way back only.
+ */
+function fromReview(due: readonly SetNeighbor[] | undefined, slug: string): ProblemSetNav {
+  const at = due?.findIndex((problem) => problem.slug === slug) ?? -1;
+  return {
+    origin: true,
+    title: "Review",
+    backTitle: "Back to Review",
+    back: { pathname: REVIEW, search: "" },
+    steps: due && at >= 0 ? stepsAt(due, at) : null,
+    progress: null,
+  };
 }
 
 /** A roadmap topic: its problems in the order the topic panel shows, and its counts. */
@@ -177,8 +208,9 @@ function fromRoadmap(
 /**
  * Where the problem was opened from, read when the address has `set` or an origin (`from`): the
  * title, the order (for a set or All problems the list's, through its `inListOrder`, so both
- * follow the same rule, also while topics are hidden; for a roadmap topic, the topic panel's), the arrows and the Accepted
- * progress. The wiki, Progress and a review have no order and give the way back only. A set that
+ * follow the same rule, also while topics are hidden; for a roadmap topic, the topic panel's), the
+ * arrows and the Accepted progress. The wiki and Progress have no order and give the way back only;
+ * a review's is the due list. A set that
  * does not exist or does not hold this problem gives no row and no error. `setParam` is null when
  * the address has no `set` at all, and empty for All problems; a set takes the place of an origin.
  */
@@ -207,7 +239,13 @@ export function useProblemSetNav(
     latest.current += 1;
     const mine = latest.current;
     const show = (next: Omit<Read, "key">) => {
-      if (mine === latest.current) setRead({ key, ...next });
+      if (mine !== latest.current) return;
+      setRead((before) => {
+        if (!next.due) return { key, ...next };
+        // Read again after an accepted review: this problem keeps its place on the list.
+        const due = keepPlace(before.key === key ? before.due : undefined, next.due, slug);
+        return { key, ...next, due };
+      });
     };
     const fail = () => {
       if (mine !== latest.current) return;
@@ -229,6 +267,10 @@ export function useProblemSetNav(
           // A page that cannot be read still leads back to where it was opened.
           return { wikiTitle: page.title };
         }
+        if (from?.from === "review") {
+          const { today } = unwrap(await api.client.GET("/api/reviews"));
+          return { due: today.map(({ problem: { slug, title } }) => ({ slug, title })) };
+        }
         return {};
       }
       await blindSettled(api);
@@ -245,8 +287,10 @@ export function useProblemSetNav(
       const problems = set.sections.flatMap((section) => section.problems);
       return { set, all, hidden: await orderHidden(api, problems) };
     };
+    // What cannot be read keeps what was read before; with nothing before, a review keeps its way
+    // back (`fromReview` with no list), as a wiki page does.
     load().then(show, () => (from?.from === "wiki" ? show({}) : fail()));
-  }, [api, setParam, from, key, version]);
+  }, [api, setParam, from, key, slug, version]);
 
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
   useEffect(() => onBlindChange(api, refresh), [api, refresh]);
@@ -259,6 +303,7 @@ export function useProblemSetNav(
       if (from.from === "roadmap") {
         return ready.roadmap ? fromRoadmap(ready.roadmap, from, slug) : null;
       }
+      if (from.from === "review") return fromReview(ready.due, slug);
       return wayBack(from, ready.wikiTitle);
     }
     const { all } = ready;
