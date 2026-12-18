@@ -346,9 +346,9 @@ From the top:
   2 of 5 problems solved" (the lesson part says "lesson not read" or "1 of 3 lesson parts read", and
   is left out for a topic with no lesson), a 4 px bar of its share solved, **Open lesson** and
   **Solve <next problem>** (primary), the first problem of the topic in its order that is not
-  solved; with every problem solved there is no Solve button. Until the lesson has its own screen
-  ([#399](https://github.com/anydagorg/morecode/issues/399)) Open lesson is the lesson's first wiki
-  page, as the sidebar's. With every topic done it says so and offers **Browse problems**. With no
+  solved; with every problem solved there is no Solve button. Open lesson is the topic's
+  [lesson](#a-lesson), `#/learn/<topic>` (`lessonPath`), and is left out for a topic with no
+  lesson. With every topic done it says so and offers **Browse problems**. With no
   roadmap the section is left out.
 - **Progress by topic** and **All topics** (to `#/learn`): six topics that were started (in progress
   or done), the most recent first, in two columns of a name, a 4 px bar and "8/15". A topic's moment is

@@ -50,6 +50,9 @@ test("a week is Monday to Sunday, today in its place, and no day after it is don
           if (one.ahead) expect(one.done || one.day !== null).toBe(false);
           // Each day listed is where its own weekday puts it.
           if (one.day) expect(weekdayOf(one.day.date)).toBe(at);
+          // Every day from Monday to today that the server listed is shown, none is lost.
+          if (!one.ahead) expect(one.day !== null).toBe(today - at < length);
+          if (one.day) expect(one.done).toBe(one.day.solved > 0);
         });
       },
     ),

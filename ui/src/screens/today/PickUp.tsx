@@ -1,8 +1,7 @@
 import { Braces } from "lucide-react";
 import { Link } from "react-router";
-import { PROBLEMS } from "../../addresses";
+import { lessonPath, PROBLEMS } from "../../addresses";
 import { problemPath } from "../problems/ProblemTable";
-import { wikiPath } from "../wiki/links";
 import { currentTopic, lessonWords, nextProblem, type Path, share } from "./model";
 
 /**
@@ -33,7 +32,6 @@ export function PickUp({ path }: { path: Path }) {
     );
   }
   const next = nextProblem(topic);
-  const first = topic.lesson.parts[0];
   const words = [
     `Topic ${topic.number} of ${path.total}`,
     lessonWords(topic),
@@ -61,9 +59,8 @@ export function PickUp({ path }: { path: Path }) {
           </div>
         </div>
         <div className="mc-today-pick-buttons">
-          {first && (
-            // Until the lesson has its screen (#399), a lesson is its first wiki page.
-            <Link className="mc-button" to={wikiPath(first.slug)}>
+          {topic.lesson.parts.length > 0 && (
+            <Link className="mc-button" to={lessonPath(topic.slug)}>
               Open lesson
             </Link>
           )}

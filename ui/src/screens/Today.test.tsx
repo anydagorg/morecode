@@ -326,7 +326,7 @@ test("Pick up where you left off: the current topic, its bar, the lesson and its
       read: true,
       parts: [
         {
-          slug: "hash-maps",
+          slug: "hash-map-basics",
           title: "Hash maps",
           overview: true,
           minutes: 3,
@@ -367,8 +367,9 @@ test("Pick up where you left off: the current topic, its bar, the lesson and its
   const bar = within(pick).getByRole("progressbar", { name: "Hash maps: problems solved" });
   expect(bar.getAttribute("aria-valuenow")).toBe("2");
   expect(bar.getAttribute("aria-valuemax")).toBe("5");
+  // The lesson's own screen (`/learn/<topic>`, at its overview), not its first wiki page.
   expect(within(pick).getByRole("link", { name: "Open lesson" }).getAttribute("href")).toBe(
-    "/wiki/hash-maps",
+    "/learn/hash-maps",
   );
   await click(within(pick).getByRole("link", { name: "Solve Valid sudoku" }));
   expect(where()).toBe("/problems/valid-sudoku");

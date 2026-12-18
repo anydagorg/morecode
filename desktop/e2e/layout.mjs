@@ -261,7 +261,7 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
     const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
     const { origin } = new URL(address);
     await page.goto(address);
-    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page.goto(`${origin}/#/problems`);
     await page.locator(".mc-row").first().waitFor();
     const dialog = page.getByRole("dialog", { name: "Search problems" });
