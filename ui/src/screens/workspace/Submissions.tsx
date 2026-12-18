@@ -365,7 +365,7 @@ export function Submissions({
       {warn && (
         <p className="mc-review-warning" role="note">
           <TriangleAlert className="lucide mc-review-warning-icon" aria-hidden="true" />
-          Opening older code now brings this problem back in 3 days.
+          Opening older code now sends this problem back to day 1.
         </p>
       )}
       {list.length === 0 ? (

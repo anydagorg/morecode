@@ -21,7 +21,7 @@ desktop`, into `desktop/out/`):
 - [ ] The ten steps of [the plan's script](plan.md#wave-1-is-done-when-this-passes-it-is-the-end-to-end-test),
       by hand, offline.
 - [ ] The Roadmap opens, and a topic shows its progress.
-- [ ] A problem set shows its progress, and a list of your own can be made.
+- [ ] A pack's problem set shows its progress.
 - [ ] A wiki page opens from a problem.
 - [ ] A design problem can be submitted and is Accepted.
 - [ ] For 0.2.0, the install block of the notes tells 0.1.x users to install it by hand once, as

@@ -37,7 +37,7 @@ async fn backup(server: &Server) -> Vec<u8> {
     answer.bytes
 }
 
-/// What the person sees: stars, settings, the draft and the sets.
+/// What the person sees: stars, settings and the draft.
 async fn seen(server: &Server) -> Value {
     let problems = server.read("/api/problems?starred=true").await;
     let starred: Vec<&str> = problems
@@ -46,19 +46,10 @@ async fn seen(server: &Server) -> Value {
         .iter()
         .map(|p| p["slug"].as_str().unwrap())
         .collect();
-    let sets = server.read("/api/sets").await;
-    let own: Vec<Value> = sets
-        .as_array()
-        .unwrap()
-        .iter()
-        .filter(|set| set["pack"].is_null())
-        .map(|set| set["title"].clone())
-        .collect();
     json!({
         "starred": starred,
         "settings": server.read("/api/settings").await,
         "draft": server.read("/api/drafts/two-sum").await["code"],
-        "sets": own,
     })
 }
 
@@ -90,7 +81,6 @@ async fn a_backup_restores_over_changes_and_search_still_works() {
             Some(json!({"theme": "paper-dark"})),
         )
         .await;
-    server.post("/api/sets", json!({"title": "After"})).await;
     assert_ne!(seen(&server).await, at_backup);
 
     let answer = restore(&server, bytes).await;

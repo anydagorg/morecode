@@ -239,22 +239,6 @@ test("the topic's previous and next pages stay in the panel", async () => {
   expect(at()).toBe("/practice/longest-substring");
 });
 
-test("an open popover takes Escape before the panel", async () => {
-  await open();
-  await altW();
-  await pageTitle("Sliding window");
-
-  await click(screen.getByRole("button", { name: "Save to a problem set" }));
-  const dialog = await screen.findByRole("dialog", { name: "Save to a problem set" });
-  expect(dialog).toBeTruthy();
-  await act(async () => void fireEvent.keyDown(dialog, { key: "Escape" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(panel()).toBeTruthy();
-
-  await key("Escape");
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
-});
-
 test("a wiki link with a section scrolls and focuses the heading inside the panel, not the window", async () => {
   const mock = createMockApi();
   const detail = await (await mock.fetch(new Request("http://mock/api/problems/two-sum"))).json();

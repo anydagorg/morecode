@@ -238,33 +238,21 @@ while the setting is on, every list is `Easiest` first unless another order is a
 
 ### Sets
 
-Lists of problems: the ones packs ship ([`sets/<id>.toml`](content.md#setsidtoml)), which are
-read-only, and the user's own, which are in the [store](core.md#tables).
+Lists of problems the packs ship ([`sets/<id>.toml`](content.md#setsidtoml)), read-only.
 
 **A pack's sets** load with their pack and are resolved after every pack has, so one may name
 problems of several. `Catalog::pack_sets()` lists them in the packs' load order, then by id;
 `Catalog::pack_set(id)` finds one. An id is unique across packs: the first pack to have it wins. A
 slug no pack has is left out. Both are diagnostics, never errors; a section left empty stays.
 
-**`morecode_core::sets`** is what the doors use, over both kinds:
+**`morecode_core::sets`** is what the doors use:
 
 | Function | What |
 |---|---|
-| `list` | every set with its counts: the packs', then the user's, oldest first |
+| `list` | every set with its counts, in the packs' load order |
 | `view` | one set: its sections in order, each problem with its title, difficulty, status, star and `position`; the counts (total, solved, attempted, and total and solved per difficulty) |
-| `create`, `update`, `delete` | a set of the user's; `update` renames, describes or both |
-| `add`, `remove`, `move_to` | its problems: add appends (one it holds stays put), move takes the new position from 0, past the end being the end |
 
-- A user's set is `my-<number>`, a form [no pack may use](content.md#setsidtoml), so the two kinds
-  never collide, whatever pack is added later. A number is never given twice.
-- Writing to a pack's set is `SetError::ReadOnly`, here, so every door refuses it with one message.
-- A user's set keeps a problem that leaves its pack, as progress does: `view` lists it under
-  `missing` with its position, leaves it out of the counts, and it can be removed or moved. A
-  problem that comes back is listed again. Adding needs a problem some pack has now.
-- A title is trimmed, on one line and not empty.
-
-`tests/sets.rs` covers both kinds, with a property test holding the user's sets to a model list
-under any adds, removes and moves.
+`tests/sets.rs` covers the packs' sets.
 
 ### Reading a problem
 

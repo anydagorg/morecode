@@ -56,8 +56,8 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
 | `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at`. `agent_last_use` is `{client, tool, at}`, the [last use by an agent](cli-mcp.md#the-last-use-by-an-agent) (`record_agent_use`, `last_agent_use`): only the latest, each name cut to 100 characters without control characters |
-| `sets` | user | `id` (only grows), `title`, `description`, `created_at`: the user's own [sets](catalog.md#sets); the packs' are files |
-| `set_items` | user | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set |
+| `sets` | user (legacy) | `id` (only grows), `title`, `description`, `created_at`: the removed lists feature of 0.4, kept by migration 3; nothing in this build reads or writes it, and backups copy it so going back to 0.4 loses nothing |
+| `set_items` | user (legacy) | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set; kept and copied as `sets` is |
 | `review_dates` | user | `id`, `slug`, `choice` (`day`/`never`/`auto`), `day` (`YYYY-MM-DD` where the user is; only with `day`), `set_at`: each choice [made by hand](#a-date-set-by-hand), one row each |
 | `attempt_events` | user | `id`, `slug`, `what` (`review_started`/`hint`/`solution`/`submission`: what was started or opened), `made_at` (only with `submission`: when the code that was opened was recorded), `at` |
 | `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
@@ -117,7 +117,8 @@ a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `R
 `PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
 the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
 user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
-it; version 3 adds `sets` and `set_items`; version 4 adds `submissions.solve_time_seconds`, which
+it; version 3 adds `sets` and `set_items`, kept though nothing reads or writes them now; version 4
+adds `submissions.solve_time_seconds`, which
 stays `NULL` for a submission recorded before it and for every submission that is not an accepted
 Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the index
 `submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit; version 6 adds
@@ -201,9 +202,9 @@ problem of a pack this machine does not have is restored by its slug, as the sto
 anyway. The user's own packs in `packs/` are files, and are not in a backup.
 
 `tests/restore.rs` covers a restore over changes, the copy taken before, another connection, a
-daily copy and a whole `morecode.db`, every older schema version, a newer one, and what is not a
-backup (empty, random, truncated, damaged, another program's, other columns), with nothing changed
-after a refusal.
+daily copy and a whole `morecode.db`, the legacy `sets` rows, every older schema version, a newer
+one, and what is not a backup (empty, random, truncated, damaged, another program's, other columns),
+with nothing changed after a refusal.
 
 ### Resetting all progress
 
@@ -457,17 +458,36 @@ steps and limits are its constants. The SQL is in `store/reviews.rs` and `store/
 
 ### The steps
 
+The steps are `rule::STEPS = [1, 3, 7, 30]` days: **Day 1, Day 3, Day 7, Day 30**, then the
+problem is **mastered**. A problem is on the step of the review it waits for, counted from 0: after
+its first solve it is on Day 1 (step 0).
+
 | | Solved cleanly | Struggled |
 |---|---|---|
-| First solve | back in 7 days | back in 3 days |
-| Each review after it | 21, then 60, then 150 days, then finished | back in 3 days, and from there 7, 21, 60, 150 again |
+| First solve | back on day 1 | back on day 1 |
+| A review at Day 1, 3 or 7 | the next step: back in 3, 7 or 30 days | back on day 1 |
+| A review at Day 30 | **mastered** | back on day 1 |
+
+So a run of clean reviews goes 1, 3, 7, 30, mastered. A first solve starts at Day 1 whether it was a
+struggle or not.
 
 - A **solve** is an accepted Submit, and only the first of a calendar day [where the user
   is](#time). What is submitted later that day changes nothing.
 - A clean solve **before its date** keeps the step: the same gap starts again from that day. A
   struggle is one at any time.
-- A **finished** problem has no date. Solved cleanly again it stays finished; a struggle brings it
-  back in 3 days.
+- A **mastered** problem (`Standing::Finished`) has no date and no step. Solved cleanly again it
+  stays mastered, on the day it first was (`mastered_on`); a struggle brings it back on day 1.
+- Reviews are worked out from the history each time, so a store from 0.4 (steps of 3, 7, 21, 60 and
+  150 days) needs no migration: its problems take the new steps by themselves, and none comes back
+  further than 30 days after its last solve, unless the user chose the date.
+
+What the rule says of a problem (`Review`) includes, for the Review screen and the result panel:
+
+| | |
+|---|---|
+| `step` | 0 to 3 (Day 1 to Day 30), the review it waits for; `None` before the first solve and once mastered |
+| `if_passed` | what a clean review at that step gives: `Days(3)`, `Days(7)`, `Days(30)` or `Mastered`; `Some` exactly when `step` is |
+| `mastered_on` | the day it was mastered, while it is; a struggle takes it away |
 
 A solve is a **struggle** when, in the attempt that ended in it, any of these happened:
 
@@ -500,8 +520,9 @@ already solved today, which would stay due whatever was submitted.
 `reviews::queue` gives two lists, each the longest overdue first, then by difficulty and title.
 `today` is what is due, at most five less the reviews done today (solves of a problem that was due);
 `coming` is everything else that has a date, with what is due and waits for another day first. A
-problem whose day has come can be reviewed whether it is among the five or not. One that left its
-pack is in neither list, and is back with its date when the pack is.
+problem whose day has come can be reviewed whether it is among the five or not. `mastered` is the
+mastered problems, which have no date: the last to be mastered first, then by title. One that left its
+pack is in no list, and is back with its date when the pack is.
 
 It reads `submits_by_slug` alone of the submissions, never the code or the cases beside it (a test
 checks the query plan), and `tests/reviews_performance.rs` holds its time with 152 solved problems

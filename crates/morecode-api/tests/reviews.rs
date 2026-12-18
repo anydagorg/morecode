@@ -83,19 +83,29 @@ async fn a_solved_problem_comes_back_is_started_once_and_its_code_is_kept() {
     let server = &world.server;
     let before = world.review().await;
     assert_eq!(before["state"], "unsolved");
-    for field in ["day", "days", "step", "started_at", "solved_at"] {
+    for field in [
+        "day",
+        "days",
+        "step",
+        "if_passed",
+        "mastered_on",
+        "started_at",
+        "solved_at",
+    ] {
         assert!(before[field].is_null(), "{field}: {before}");
     }
     assert_eq!(
         server.read("/api/reviews").await,
-        json!({"today": [], "coming": []})
+        json!({"today": [], "coming": [], "mastered": []})
     );
 
     world.submit(TWO_SUM).await;
     let solved = world.review().await;
     assert_eq!(solved["state"], "coming");
-    assert_eq!(solved["day"], "2026-12-17");
-    assert_eq!((&solved["days"], &solved["step"]), (&json!(7), &json!(7)));
+    assert_eq!(solved["day"], "2026-12-11");
+    assert_eq!((&solved["days"], &solved["step"]), (&json!(1), &json!(0)));
+    assert_eq!(solved["if_passed"], json!({"kind": "next_step", "days": 3}));
+    assert!(solved["mastered_on"].is_null());
     assert_eq!(solved["by_hand"], false);
     assert_eq!(solved["struggles"], json!([]));
     assert_eq!(solved["solved_at"], START + 1000);
@@ -110,7 +120,10 @@ async fn a_solved_problem_comes_back_is_started_once_and_its_code_is_kept() {
         .unwrap();
     assert_eq!(&solved["problem"], two_sum);
     let all = server.read("/api/reviews").await;
-    assert_eq!(all, json!({"today": [], "coming": [solved]}));
+    assert_eq!(
+        all,
+        json!({"today": [], "coming": [solved], "mastered": []})
+    );
 
     world.draft(json!({"code": "half an idea"})).await;
     let early = world.start().await;
@@ -120,7 +133,7 @@ async fn a_solved_problem_comes_back_is_started_once_and_its_code_is_kept() {
     );
     assert_eq!(early["draft"]["code"], "half an idea");
 
-    world.clock.advance_days(8);
+    world.clock.advance_days(2);
     let late = server.read("/api/reviews").await;
     assert_eq!(late["today"][0]["state"], "due");
     assert_eq!(late["today"][0]["days"], -1);
@@ -147,7 +160,9 @@ async fn a_solved_problem_comes_back_is_started_once_and_its_code_is_kept() {
         (&json!(false), &json!("new"))
     );
     world.submit(TWO_SUM).await;
-    assert_eq!(world.review().await["days"], 21);
+    let after = world.review().await;
+    assert_eq!((&after["days"], &after["step"]), (&json!(3), &json!(1)));
+    assert_eq!(after["if_passed"], json!({"kind": "next_step", "days": 7}));
 }
 
 #[tokio::test]
@@ -162,9 +177,9 @@ async fn what_was_opened_is_noted_and_a_struggle_says_why() {
     world.submit(TWO_SUM).await;
     let solved = world.review().await;
     assert_eq!(solved["struggles"], json!(["hint", "failed_submits"]));
-    assert_eq!((&solved["days"], &solved["step"]), (&json!(3), &json!(3)));
+    assert_eq!((&solved["days"], &solved["step"]), (&json!(1), &json!(0)));
 
-    world.clock.advance_days(3);
+    world.clock.advance_days(1);
     world.start().await;
     assert_eq!(
         world
@@ -189,6 +204,45 @@ async fn what_was_opened_is_noted_and_a_struggle_says_why() {
 }
 
 #[tokio::test]
+async fn clean_reviews_go_day_1_3_7_30_and_then_the_problem_is_mastered_and_listed_so() {
+    let Some(world) = World::new() else { return };
+    let server = &world.server;
+    let mut seen = Vec::new();
+    for _ in 0..4 {
+        world.submit(TWO_SUM).await;
+        let review = world.review().await;
+        seen.push((
+            review["step"].as_i64().unwrap(),
+            review["days"].as_i64().unwrap(),
+            review["if_passed"].clone(),
+        ));
+        world.clock.advance_days(review["days"].as_i64().unwrap());
+    }
+    assert_eq!(
+        seen,
+        [
+            (0, 1, json!({"kind": "next_step", "days": 3})),
+            (1, 3, json!({"kind": "next_step", "days": 7})),
+            (2, 7, json!({"kind": "next_step", "days": 30})),
+            (3, 30, json!({"kind": "mastered"})),
+        ]
+    );
+    world.submit(TWO_SUM).await;
+    let mastered = world.review().await;
+    assert_eq!(mastered["state"], "finished");
+    assert_eq!(mastered["mastered_on"], "2027-01-20");
+    for field in ["step", "if_passed", "day", "days"] {
+        assert!(mastered[field].is_null(), "{field}: {mastered}");
+    }
+    // The list gives it among the mastered, and in neither of the other lists.
+    world.clock.advance_days(100);
+    let all = server.read("/api/reviews").await;
+    assert_eq!(all["mastered"].as_array().unwrap().len(), 1);
+    assert_eq!(all["mastered"][0]["mastered_on"], "2027-01-20");
+    assert_eq!((&all["today"], &all["coming"]), (&json!([]), &json!([])));
+}
+
+#[tokio::test]
 async fn a_date_is_set_by_hand_and_taken_back() {
     let Some(world) = World::new() else { return };
     let put = async |slug: &str, date: &str| {
@@ -205,7 +259,7 @@ async fn a_date_is_set_by_hand_and_taken_back() {
     let set = world.set("3d").await;
     assert_eq!(
         (&set["days"], &set["step"], &set["by_hand"]),
-        (&json!(3), &json!(7), &json!(true))
+        (&json!(3), &json!(0), &json!(true))
     );
     assert_eq!(world.set("2027-01-04").await["day"], "2027-01-04");
     let never = world.set("never").await;
@@ -213,7 +267,7 @@ async fn a_date_is_set_by_hand_and_taken_back() {
         (&never["state"], &never["day"]),
         (&json!("never"), &Value::Null)
     );
-    assert_eq!(world.set("auto").await["days"], 7);
+    assert_eq!(world.set("auto").await["days"], 1);
     let wrong = put("two-sum", "2026-01-01").await;
     assert_eq!(
         (wrong.status.as_u16(), wrong.code().as_str()),

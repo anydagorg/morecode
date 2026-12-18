@@ -75,7 +75,7 @@
           "data"
         ],
         "summary": "Download a backup of all your data",
-        "description": "Progress, history, drafts, stars, your cases and sets, review dates and settings, as one SQLite database file: the same kind of copy as the daily one in `backups/`, without the index the packs rebuild. The server goes on working while it is taken.",
+        "description": "Progress, history, drafts, stars, your cases, review dates and settings, as one SQLite database file: the same kind of copy as the daily one in `backups/`, without the index the packs rebuild. The server goes on working while it is taken.",
         "operationId": "backUp",
         "responses": {
           "200": {
@@ -1008,7 +1008,7 @@
         "tags": [
           "reviews"
         ],
-        "summary": "List what to review today, and every coming date",
+        "summary": "List what to review today, every coming date, and what is mastered",
         "operationId": "listReviews",
         "responses": {
           "200": {
@@ -1363,11 +1363,11 @@
         "tags": [
           "sets"
         ],
-        "summary": "List the problem sets, the packs' and yours, with your progress",
+        "summary": "List the problem sets with your progress",
         "operationId": "listSets",
         "responses": {
           "200": {
-            "description": "The packs' sets, then yours",
+            "description": "The packs' sets",
             "content": {
               "application/json": {
                 "schema": {
@@ -1375,38 +1375,6 @@
                   "items": {
                     "$ref": "#/components/schemas/SetSummary"
                   }
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Make a set of your own",
-        "operationId": "createSet",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewSet"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "The new, empty set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
                 }
               }
             }
@@ -1434,205 +1402,6 @@
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "The set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Delete one of your sets",
-        "operationId": "deleteSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Deleted"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Rename or describe one of your sets",
-        "operationId": "updateSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/api/sets/{id}/problems/{slug}": {
-      "put": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Add a problem to the end of one of your sets",
-        "operationId": "addToSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Take a problem out of one of your sets",
-        "operationId": "removeFromSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Move a problem within one of your sets",
-        "operationId": "moveInSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetMove"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "The set",
@@ -2906,6 +2675,46 @@
           }
         }
       },
+      "IfPassed": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "days",
+              "kind"
+            ],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "description": "How many days the next step waits: 3, 7 or 30.",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "next_step"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mastered"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What passing the review a problem is on gives it, tagged by `kind`: `next_step`, which comes\nback after `days`, or `mastered`."
+      },
       "LastUse": {
         "type": "object",
         "description": "The last call of a tool by an agent.",
@@ -3126,23 +2935,6 @@
           }
         }
       },
-      "MissingProblem": {
-        "type": "object",
-        "description": "A problem of one of your sets that no pack has now.",
-        "required": [
-          "position",
-          "slug"
-        ],
-        "properties": {
-          "position": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "slug": {
-            "type": "string"
-          }
-        }
-      },
       "Mode": {
         "type": "string",
         "enum": [
@@ -3257,21 +3049,6 @@
             "minimum": 0
           },
           "slug": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "NewSet": {
-        "type": "object",
-        "required": [
-          "title"
-        ],
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "title": {
             "type": "string"
           }
         },
@@ -4071,16 +3848,9 @@
           {
             "type": "object",
             "required": [
-              "sections",
-              "missing"
+              "sections"
             ],
             "properties": {
-              "missing": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/MissingProblem"
-                }
-              },
               "sections": {
                 "type": "array",
                 "items": {
@@ -4288,6 +4058,8 @@
           "day",
           "days",
           "step",
+          "if_passed",
+          "mastered_on",
           "by_hand",
           "started_at",
           "solved_at",
@@ -4313,6 +4085,24 @@
             ],
             "format": "int64",
             "description": "How many days from today that is; negative when it is late."
+          },
+          "if_passed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IfPassed",
+                "description": "What passing the review gives: the days until the next step, or mastered. `null` exactly\nwhen `step` is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mastered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The day it was mastered, as `2027-01-04`; `null` unless it is."
           },
           "problem": {
             "$ref": "#/components/schemas/ProblemSummary"
@@ -4351,7 +4141,8 @@
               "null"
             ],
             "format": "int32",
-            "description": "The step it is on, as how many days that one waits: 3, 7, 21, 60 or 150. `null` before the\nfirst solve and past the last step. A date set by hand does not change it.",
+            "description": "The step it is on: 0 to 3 for Day 1, Day 3, Day 7 and Day 30, the days it waits before it\ncomes back. `null` before the first solve and once it is mastered. A date set by hand does\nnot change it.",
+            "maximum": 3,
             "minimum": 0
           },
           "struggles": {
@@ -4359,7 +4150,7 @@
             "items": {
               "$ref": "#/components/schemas/Struggle"
             },
-            "description": "Why that solve was a struggle, which brings the problem back in 3 days; empty for a clean\none."
+            "description": "Why that solve was a struggle, which brings the problem back at day 1; empty for a clean\none."
           }
         }
       },
@@ -4379,7 +4170,7 @@
       },
       "ReviewState": {
         "type": "string",
-        "description": "Where a problem stands: `unsolved` has no date yet, `coming` comes back on a later day, `due` is\none whose day has come, `finished` was solved cleanly at the last step, and `never` was told\nnot to come back.",
+        "description": "Where a problem stands: `unsolved` has no date yet, `coming` comes back on a later day, `due` is\none whose day has come, `finished` is mastered (solved cleanly at the last step, Day 30), and\n`never` was told not to come back.",
         "enum": [
           "unsolved",
           "coming",
@@ -4415,10 +4206,11 @@
       },
       "Reviews": {
         "type": "object",
-        "description": "Every problem that has a date. Both lists go by day, the longest overdue first, then by\ndifficulty and title, and `coming` goes on where `today` ends.",
+        "description": "Every problem that has a date, and the mastered ones. `today` and `coming` go by day, the longest\noverdue first, then by difficulty and title, and `coming` goes on where `today` ends.",
         "required": [
           "today",
-          "coming"
+          "coming",
+          "mastered"
         ],
         "properties": {
           "coming": {
@@ -4427,6 +4219,13 @@
               "$ref": "#/components/schemas/Review"
             },
             "description": "Every other one. Those that are due and wait for another day are first."
+          },
+          "mastered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "description": "The mastered problems, which have no date: the last to be mastered first, then by title.\nEach has `mastered_on`."
           },
           "today": {
             "type": "array",
@@ -4907,7 +4706,7 @@
       },
       "SetCounts": {
         "type": "object",
-        "description": "A set's progress, over the problems a pack has now.",
+        "description": "A set's progress.",
         "required": [
           "total",
           "solved",
@@ -4961,20 +4760,6 @@
           }
         ]
       },
-      "SetMove": {
-        "type": "object",
-        "required": [
-          "position"
-        ],
-        "properties": {
-          "position": {
-            "type": "integer",
-            "description": "Where it goes, counted from 0; past the end is the end.",
-            "minimum": 0
-          }
-        },
-        "additionalProperties": false
-      },
       "SetSection": {
         "type": "object",
         "required": [
@@ -5015,14 +4800,11 @@
           },
           "id": {
             "type": "string",
-            "description": "A pack's set is named by its file (`blind-75`), one of yours `my-<number>`."
+            "description": "A pack's set is named by its file (`blind-75`)."
           },
           "pack": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The pack it comes from, which makes it read-only; null for one of yours."
+            "type": "string",
+            "description": "The pack it comes from."
           },
           "title": {
             "type": "string"
@@ -5046,25 +4828,6 @@
             "minimum": 0
           }
         }
-      },
-      "SetUpdate": {
-        "type": "object",
-        "description": "What is left out stays as it is.",
-        "properties": {
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "additionalProperties": false
       },
       "Settings": {
         "type": "object",

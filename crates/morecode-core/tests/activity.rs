@@ -128,14 +128,14 @@ fn a_solve_a_review_and_a_lesson_read_count_one_each_on_the_same_day() {
     let world = World::new();
     world.solve("alpha");
     assert_eq!(world.today(), counts(1, 0, 0));
-    // A clean first solve comes back after 7 days.
-    world.clock.advance(7 * DAY);
+    // A first solve comes back the next day.
+    world.clock.advance(DAY);
     world.solve("alpha");
     world.solve("beta");
     world.read("two-pointers");
     assert_eq!(world.today(), counts(1, 1, 1));
     let before = world.counts();
-    assert_eq!(before[before.len() - 8], counts(1, 0, 0));
+    assert_eq!(before[before.len() - 2], counts(1, 0, 0));
 }
 
 #[test]
@@ -145,7 +145,11 @@ fn a_second_accepted_submit_that_was_not_due_counts_nothing() {
     // The same day: only the first one of a day counts.
     world.solve("alpha");
     assert_eq!(world.today(), counts(1, 0, 0));
-    // The next day, long before it is due.
+    // The next day it is due: a review done.
+    world.clock.advance(DAY);
+    world.solve("alpha");
+    assert_eq!(world.today(), counts(0, 1, 0));
+    // The day after, long before it is due again (in 3 days).
     world.clock.advance(DAY);
     world.solve("alpha");
     assert_eq!(world.today(), Counts::default());

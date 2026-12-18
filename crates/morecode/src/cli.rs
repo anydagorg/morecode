@@ -112,7 +112,8 @@ pub enum Command {
         #[arg(long)]
         limit: Option<u32>,
     },
-    /// See what to review today and what comes next, or when one problem comes back.
+    /// See what to review today (day 1, 3, 7 and 30 after a solve), what comes next and what is
+    /// mastered, or when one problem comes back.
     #[command(args_conflicts_with_subcommands = true)]
     Review {
         /// Only this problem.
@@ -138,9 +139,9 @@ pub enum Command {
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=53))]
         weeks: Option<u32>,
     },
-    /// List the problem sets, the packs' and yours, with your progress.
+    /// List the problem sets with your progress.
     Sets,
-    /// Read a set, or make and change your own.
+    /// Read a set.
     #[command(subcommand)]
     Set(SetCommand),
     /// List the roadmaps, or see one's topics, layer by layer, and your progress on each. A problem
@@ -162,8 +163,8 @@ pub enum Command {
     /// Read or change the settings.
     #[command(subcommand)]
     Config(Config),
-    /// Save a backup of all your data: progress, history, drafts, stars, your cases and sets,
-    /// review dates and settings. The server goes on working while it is taken.
+    /// Save a backup of all your data: progress, history, drafts, stars, your cases, review
+    /// dates and settings. The server goes on working while it is taken.
     Backup {
         /// The file, or `-` for standard output; `morecode-backup-YYYY-MM-DD.db` in this
         /// directory when left out.
@@ -335,35 +336,6 @@ pub enum SetCommand {
         /// Show the topics, even the hidden ones, and the set's sections and order.
         #[arg(long)]
         topics: bool,
-    },
-    /// Make a set of your own.
-    New {
-        title: String,
-        #[arg(long)]
-        description: Option<String>,
-    },
-    /// Rename or describe one of your sets.
-    Rename {
-        id: String,
-        /// The new title.
-        #[arg(required_unless_present = "description")]
-        title: Option<String>,
-        #[arg(long)]
-        description: Option<String>,
-    },
-    /// Delete one of your sets.
-    Delete { id: String },
-    /// Add a problem to the end of one of your sets.
-    Add { id: String, slug: String },
-    /// Take a problem out of one of your sets.
-    Remove { id: String, slug: String },
-    /// Move a problem within one of your sets.
-    Move {
-        id: String,
-        slug: String,
-        /// The number it gets, as `set show` counts from 1.
-        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
-        position: u32,
     },
 }
 

@@ -116,7 +116,7 @@ async fn a_packs_set_is_read_with_progress_and_cannot_be_changed() {
     assert_eq!(two_sum["difficulty"], "easy");
     assert!(two_sum["title"].is_string());
     assert_eq!(set["sections"][1]["problems"][0]["starred"], true);
-    assert_eq!(set["missing"], json!([]));
+    assert!(set.get("missing").is_none());
     assert_eq!(set["counts"]["total"], 3);
     assert_eq!(set["counts"]["solved"], 1);
     assert_eq!(set["counts"]["easy"], json!({"total": 2, "solved": 1}));
@@ -147,126 +147,53 @@ async fn a_packs_set_is_read_with_progress_and_cannot_be_changed() {
         assert_eq!(refused.code(), "unknown_set", "{path}");
     }
 
-    for (method, path, body) in [
+    for (method, path, body, status, code) in [
+        (
+            Method::POST,
+            "/api/sets",
+            Some(json!({"title": "Mine"})),
+            StatusCode::METHOD_NOT_ALLOWED,
+            "method_not_allowed",
+        ),
         (
             Method::PATCH,
             "/api/sets/fixture",
             Some(json!({"title": "Mine"})),
+            StatusCode::METHOD_NOT_ALLOWED,
+            "method_not_allowed",
         ),
-        (Method::DELETE, "/api/sets/fixture", None),
+        (
+            Method::DELETE,
+            "/api/sets/fixture",
+            None,
+            StatusCode::METHOD_NOT_ALLOWED,
+            "method_not_allowed",
+        ),
         (
             Method::PUT,
             "/api/sets/fixture/problems/climbing-stairs",
             None,
+            StatusCode::NOT_FOUND,
+            "unknown_route",
         ),
         (
             Method::PATCH,
             "/api/sets/fixture/problems/mine",
             Some(json!({"position": 2})),
-        ),
-        (Method::DELETE, "/api/sets/fixture/problems/mine", None),
-    ] {
-        let refused = server.request(method.clone(), path, body).await;
-        assert_eq!(
-            refused.status,
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "{method} {path}: {}",
-            refused.text
-        );
-        assert_eq!(refused.code(), "set_read_only", "{method} {path}");
-        assert!(refused.text.contains("read-only"), "{}", refused.text);
-    }
-    assert_eq!(server.read("/api/sets/fixture").await, set);
-}
-
-#[tokio::test]
-async fn your_own_set_is_made_filled_ordered_and_survives_a_restart() {
-    let Some(server) = server() else { return };
-    let made = server
-        .post("/api/sets", json!({"title": "Redo on Friday"}))
-        .await;
-    assert_eq!(made.status, StatusCode::CREATED, "{}", made.text);
-    let made = made.json();
-    assert_eq!(made["id"], "my-1");
-    assert_eq!(made["pack"], Value::Null);
-    assert_eq!(made["description"], "");
-    assert_eq!(made["sections"], json!([{"title": null, "problems": []}]));
-
-    for slug in ["two-sum", "3sum", "climbing-stairs", "two-sum"] {
-        let added = server
-            .request(
-                Method::PUT,
-                &format!("/api/sets/my-1/problems/{slug}"),
-                None,
-            )
-            .await;
-        assert_eq!(added.status, StatusCode::OK, "{}", added.text);
-    }
-    let moved = server
-        .request(
-            Method::PATCH,
-            "/api/sets/my-1/problems/climbing-stairs",
-            Some(json!({"position": 0})),
-        )
-        .await;
-    assert_eq!(slugs(&moved.json()), ["climbing-stairs", "two-sum", "3sum"]);
-    let removed = server
-        .request(Method::DELETE, "/api/sets/my-1/problems/two-sum", None)
-        .await;
-    assert_eq!(slugs(&removed.json()), ["climbing-stairs", "3sum"]);
-    let renamed = server
-        .request(
-            Method::PATCH,
-            "/api/sets/my-1",
-            Some(json!({"title": "Friday", "description": "twice wrong"})),
-        )
-        .await;
-    assert_eq!(renamed.status, StatusCode::OK, "{}", renamed.text);
-
-    for (method, path, body, status, code) in [
-        (
-            Method::PUT,
-            "/api/sets/my-1/problems/nope",
-            None,
             StatusCode::NOT_FOUND,
-            "unknown_problem",
+            "unknown_route",
         ),
         (
             Method::DELETE,
-            "/api/sets/my-1/problems/two-sum",
+            "/api/sets/fixture/problems/mine",
             None,
             StatusCode::NOT_FOUND,
-            "not_in_set",
-        ),
-        (
-            Method::POST,
-            "/api/sets",
-            Some(json!({"title": "  "})),
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "invalid_set",
-        ),
-        (
-            Method::PUT,
-            "/api/sets/my-2/problems/two-sum",
-            None,
-            StatusCode::NOT_FOUND,
-            "unknown_set",
+            "unknown_route",
         ),
     ] {
         let refused = server.request(method.clone(), path, body).await;
         assert_eq!(refused.status, status, "{method} {path}: {}", refused.text);
         assert_eq!(refused.code(), code, "{method} {path}");
     }
-
-    let server = server.restart();
-    let set = server.read("/api/sets/my-1").await;
-    assert_eq!(set["title"], "Friday");
-    assert_eq!(set["description"], "twice wrong");
-    assert_eq!(slugs(&set), ["climbing-stairs", "3sum"]);
-    let found = server.read("/api/problems?set=my-1").await;
-    assert_eq!(listed(&found), ["climbing-stairs", "3sum"]);
-
-    let deleted = server.request(Method::DELETE, "/api/sets/my-1", None).await;
-    assert_eq!(deleted.status, StatusCode::NO_CONTENT);
-    assert_eq!(of(&server.read("/api/sets").await, "my-1"), None);
+    assert_eq!(server.read("/api/sets/fixture").await, set);
 }

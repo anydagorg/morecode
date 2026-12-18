@@ -464,7 +464,7 @@ impl Catalog {
     }
 
     /// The problems that pass `query`, with the user's progress on each. A `set` filter names a
-    /// pack's set or one of the user's.
+    /// pack's set.
     pub fn search(
         &self,
         store: &Store,
@@ -472,7 +472,8 @@ impl Catalog {
     ) -> Result<Vec<ProblemSummary>, CatalogError> {
         let within = match &query.set {
             Some(id) => Some(
-                crate::sets::slugs(self, store, id)?
+                self.pack_set(id)
+                    .map(|set| set.slugs().map(str::to_owned).collect::<Vec<_>>())
                     .ok_or_else(|| CatalogError::UnknownSet(id.clone()))?,
             ),
             None => None,

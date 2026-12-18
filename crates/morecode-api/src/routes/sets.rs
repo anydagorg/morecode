@@ -1,15 +1,13 @@
-//! Problem sets: reading them all, and making and changing the user's own. A pack's set is
-//! read-only, which `morecode_core::sets` enforces for every door.
+//! Problem sets: the packs' sets, read-only.
 
 use axum::Json;
 use axum::extract::State;
-use axum::http::StatusCode;
 use morecode_core::sets;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use utoipa::ToSchema;
 
 use super::problems::ProblemSummary;
-use crate::error::{ApiError, ApiJson, ApiPath, Failures};
+use crate::error::{ApiError, ApiPath, Failures};
 use crate::state::AppState;
 
 /// How many of a set's problems of one difficulty there are, and how many are solved.
@@ -28,7 +26,7 @@ impl From<sets::Tally> for SetTally {
     }
 }
 
-/// A set's progress, over the problems a pack has now.
+/// A set's progress.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct SetCounts {
     total: usize,
@@ -55,11 +53,10 @@ impl From<sets::Counts> for SetCounts {
 
 #[derive(Serialize, ToSchema)]
 pub(crate) struct SetSummary {
-    /// A pack's set is named by its file (`blind-75`), one of yours `my-<number>`.
+    /// A pack's set is named by its file (`blind-75`).
     id: String,
-    /// The pack it comes from, which makes it read-only; null for one of yours.
-    #[schema(required = true)]
-    pack: Option<String>,
+    /// The pack it comes from.
+    pack: String,
     title: String,
     description: String,
     counts: SetCounts,
@@ -93,20 +90,12 @@ pub(crate) struct SetSection {
     problems: Vec<SetEntry>,
 }
 
-/// A problem of one of your sets that no pack has now.
-#[derive(Serialize, ToSchema)]
-pub(crate) struct MissingProblem {
-    position: usize,
-    slug: String,
-}
-
 #[derive(Serialize, ToSchema)]
 pub(crate) struct ProblemSet {
     #[serde(flatten)]
     summary: SetSummary,
     /// The problems in the set's order.
     sections: Vec<SetSection>,
-    missing: Vec<MissingProblem>,
 }
 
 impl From<sets::View> for ProblemSet {
@@ -128,39 +117,8 @@ impl From<sets::View> for ProblemSet {
                         .collect(),
                 })
                 .collect(),
-            missing: of
-                .missing
-                .into_iter()
-                .map(|missing| MissingProblem {
-                    position: missing.position,
-                    slug: missing.slug,
-                })
-                .collect(),
         }
     }
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct NewSet {
-    title: String,
-    #[serde(default)]
-    description: String,
-}
-
-/// What is left out stays as it is.
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SetUpdate {
-    title: Option<String>,
-    description: Option<String>,
-}
-
-#[derive(Deserialize, ToSchema)]
-#[serde(deny_unknown_fields)]
-pub(crate) struct SetMove {
-    /// Where it goes, counted from 0; past the end is the end.
-    position: usize,
 }
 
 /// Runs `work` with the catalog and a store connection.
@@ -183,8 +141,8 @@ async fn with<T: Send + 'static>(
 
 #[utoipa::path(
     get, path = "/api/sets", operation_id = "listSets", tag = "sets",
-    summary = "List the problem sets, the packs' and yours, with your progress",
-    responses((status = 200, description = "The packs' sets, then yours", body = Vec<SetSummary>), Failures),
+    summary = "List the problem sets with your progress",
+    responses((status = 200, description = "The packs' sets", body = Vec<SetSummary>), Failures),
 )]
 pub(crate) async fn list(State(state): State<AppState>) -> Result<Json<Vec<SetSummary>>, ApiError> {
     let found = with(state, sets::list).await?;
@@ -202,117 +160,5 @@ pub(crate) async fn get_one(
     ApiPath(id): ApiPath<String>,
 ) -> Result<Json<ProblemSet>, ApiError> {
     let view = with(state, move |catalog, store| sets::view(catalog, store, &id)).await?;
-    Ok(Json(view.into()))
-}
-
-#[utoipa::path(
-    post, path = "/api/sets", operation_id = "createSet", tag = "sets",
-    summary = "Make a set of your own",
-    request_body = NewSet,
-    responses((status = 201, description = "The new, empty set", body = ProblemSet), Failures),
-)]
-pub(crate) async fn create(
-    State(state): State<AppState>,
-    ApiJson(new): ApiJson<NewSet>,
-) -> Result<(StatusCode, Json<ProblemSet>), ApiError> {
-    let view = with(state, move |catalog, store| {
-        sets::create(catalog, store, &new.title, &new.description)
-    })
-    .await?;
-    Ok((StatusCode::CREATED, Json(view.into())))
-}
-
-#[utoipa::path(
-    patch, path = "/api/sets/{id}", operation_id = "updateSet", tag = "sets",
-    summary = "Rename or describe one of your sets",
-    params(("id" = String, Path)),
-    request_body = SetUpdate,
-    responses((status = 200, description = "The set", body = ProblemSet), Failures),
-)]
-pub(crate) async fn update(
-    State(state): State<AppState>,
-    ApiPath(id): ApiPath<String>,
-    ApiJson(update): ApiJson<SetUpdate>,
-) -> Result<Json<ProblemSet>, ApiError> {
-    let view = with(state, move |catalog, store| {
-        sets::update(
-            catalog,
-            store,
-            &id,
-            update.title.as_deref(),
-            update.description.as_deref(),
-        )
-    })
-    .await?;
-    Ok(Json(view.into()))
-}
-
-#[utoipa::path(
-    delete, path = "/api/sets/{id}", operation_id = "deleteSet", tag = "sets",
-    summary = "Delete one of your sets",
-    params(("id" = String, Path)),
-    responses((status = 204, description = "Deleted"), Failures),
-)]
-pub(crate) async fn delete(
-    State(state): State<AppState>,
-    ApiPath(id): ApiPath<String>,
-) -> Result<StatusCode, ApiError> {
-    with(state, move |catalog, store| {
-        sets::delete(catalog, store, &id)
-    })
-    .await?;
-    Ok(StatusCode::NO_CONTENT)
-}
-
-#[utoipa::path(
-    put, path = "/api/sets/{id}/problems/{slug}", operation_id = "addToSet", tag = "sets",
-    summary = "Add a problem to the end of one of your sets",
-    params(("id" = String, Path), ("slug" = String, Path)),
-    responses((status = 200, description = "The set", body = ProblemSet), Failures),
-)]
-pub(crate) async fn add(
-    State(state): State<AppState>,
-    ApiPath((id, slug)): ApiPath<(String, String)>,
-) -> Result<Json<ProblemSet>, ApiError> {
-    let view = with(state, move |catalog, store| {
-        sets::add(catalog, store, &id, &slug)
-    })
-    .await?;
-    Ok(Json(view.into()))
-}
-
-#[utoipa::path(
-    patch, path = "/api/sets/{id}/problems/{slug}", operation_id = "moveInSet", tag = "sets",
-    summary = "Move a problem within one of your sets",
-    params(("id" = String, Path), ("slug" = String, Path)),
-    request_body = SetMove,
-    responses((status = 200, description = "The set", body = ProblemSet), Failures),
-)]
-pub(crate) async fn move_one(
-    State(state): State<AppState>,
-    ApiPath((id, slug)): ApiPath<(String, String)>,
-    ApiJson(to): ApiJson<SetMove>,
-) -> Result<Json<ProblemSet>, ApiError> {
-    let view = with(state, move |catalog, store| {
-        sets::move_to(catalog, store, &id, &slug, to.position)
-    })
-    .await?;
-    Ok(Json(view.into()))
-}
-
-#[utoipa::path(
-    delete, path = "/api/sets/{id}/problems/{slug}", operation_id = "removeFromSet", tag = "sets",
-    summary = "Take a problem out of one of your sets",
-    params(("id" = String, Path), ("slug" = String, Path)),
-    responses((status = 200, description = "The set", body = ProblemSet), Failures),
-)]
-pub(crate) async fn remove(
-    State(state): State<AppState>,
-    ApiPath((id, slug)): ApiPath<(String, String)>,
-) -> Result<Json<ProblemSet>, ApiError> {
-    let view = with(state, move |catalog, store| {
-        sets::remove(catalog, store, &id, &slug)
-    })
-    .await?;
     Ok(Json(view.into()))
 }

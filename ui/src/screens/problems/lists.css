@@ -1,40 +1,4 @@
-/* Problem sets and your lists. Colours come from the theme, as everywhere (see shell.css). */
-
-.mc-popover {
-  position: fixed;
-  z-index: var(--mc-ui-layer-popover);
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: var(--mc-ui-space-1);
-  width: min(calc(280px * var(--mc-text-scale)), calc(100vw - 16px));
-  max-width: calc(100vw - 16px);
-  max-height: 45vh;
-  overflow: auto;
-  padding: var(--mc-ui-space-2);
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-surface);
-  background: var(--mc-color-card);
-  box-shadow: var(--mc-ui-elevation-overlay);
-}
-
-.mc-list-error {
-  color: var(--mc-color-dangerText);
-}
-
-.mc-popover-note {
-  margin: 0;
-  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
-  color: var(--mc-color-slate);
-}
-
-.mc-popover-title {
-  margin: 0;
-  padding: var(--mc-ui-space-1) var(--mc-ui-space-2) 0;
-  color: var(--mc-color-ink);
-  font-size: var(--mc-ui-text-sm);
-  font-weight: var(--mc-ui-weight-strong);
-}
+/* Problem sets. Colours come from the theme, as everywhere (see shell.css). */
 
 .mc-set-picker {
   position: relative;
@@ -132,8 +96,7 @@
   color: var(--mc-color-accent);
 }
 
-.mc-set-option-check .lucide,
-.mc-set-new .lucide {
+.mc-set-option-check .lucide {
   width: calc(14px * var(--mc-text-scale));
   height: calc(14px * var(--mc-text-scale));
 }
@@ -167,75 +130,11 @@
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
+
 @media (max-width: 400px) {
   .mc-set-bar {
     display: none;
   }
-}
-
-.mc-popover-list,
-.mc-popover-new {
-  display: flex;
-  align-items: center;
-  gap: var(--mc-ui-space-2);
-  min-height: var(--mc-ui-control-md);
-  padding: 0 var(--mc-ui-space-2);
-  border-radius: var(--mc-ui-radius-control);
-  cursor: pointer;
-}
-
-.mc-popover-new {
-  border: 0;
-  background: none;
-  text-align: left;
-}
-
-.mc-popover-list:hover,
-.mc-popover-new:hover {
-  background: var(--mc-color-paper100);
-}
-
-.mc-popover-list span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.mc-popover-new .lucide {
-  width: calc(15px * var(--mc-text-scale));
-  height: calc(15px * var(--mc-text-scale));
-}
-
-.mc-list-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-}
-
-.mc-list-form input {
-  min-width: 0;
-  min-height: var(--mc-ui-control-md);
-  padding: var(--mc-ui-space-1) 10px;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-control);
-  background: var(--mc-color-card);
-}
-
-.mc-popover .mc-list-form input {
-  flex: 1 1 100%;
-}
-
-.mc-set-menu .mc-list-form {
-  padding: 2px;
-}
-
-.mc-set-menu .mc-list-form input {
-  flex: 1 1 100%;
-}
-
-.mc-popover .mc-list-error {
-  margin: 0;
-  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
 }
 
 .mc-set {
@@ -277,73 +176,8 @@
   flex: 1;
 }
 
-.mc-set-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.mc-set-action .lucide {
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-}
-
-.mc-set-danger {
-  border-color: var(--mc-color-dangerBorder);
-  color: var(--mc-color-dangerText);
-}
-
-.mc-set-note,
-.mc-set .mc-list-error {
-  margin: 0;
-}
-
 .mc-set-note {
+  margin: 0;
   color: var(--mc-color-slate);
   font-size: var(--mc-ui-text-sm);
-}
-
-.mc-set-missing {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--mc-ui-space-1) var(--mc-ui-space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mc-set-missing li {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.mc-icon-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--mc-ui-control-sm);
-  height: var(--mc-ui-control-sm);
-  padding: 0;
-  border: 0;
-  border-radius: var(--mc-ui-radius-control);
-  background: none;
-  color: var(--mc-color-muted);
-  cursor: pointer;
-}
-
-.mc-icon-button:hover {
-  background: var(--mc-color-paper200);
-  color: var(--mc-color-ink);
-}
-
-.mc-icon-button .lucide {
-  width: calc(15px * var(--mc-text-scale));
-  height: calc(15px * var(--mc-text-scale));
-}
-
-.mc-icon-button[aria-disabled="true"] {
-  opacity: 0.35;
-  cursor: default;
 }

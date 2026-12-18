@@ -57,8 +57,6 @@ their answers into text. `--help` on any command lists its arguments.
 | `today` | `GET /api/today` |
 | `activity [--weeks N]` | `GET /api/activity` |
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
-| `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
-| `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
 | `roadmap [id] [--set <set id>]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
 | `path` | `GET /api/path` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
@@ -111,8 +109,7 @@ their answers into text. `--help` on any command lists its arguments.
   each tab opening where you left it ([ui.md](ui.md#where-you-left-off)); it is on until set.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
-- A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from
-  0). `set rename` needs a title, `--description` or both.
+- A set's problems are numbered from 1 too (the API's `position` is from 0).
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
   terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
   id, for `cancel`.
@@ -128,9 +125,12 @@ their answers into text. `--help` on any command lists its arguments.
   together, newest first; the latter are marked `Not run`, and `--not-run` with their number prints
   one. With `--json` the two routes' answers are one list in the same order, where each piece of code
   that was never run has `"not_run": true`: the two count their ids apart.
-- `review` prints [what to review today](core.md#what-is-for-today), then what comes next: a date as
-  `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date. `review <slug>` says when
-  one problem comes back and why. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
+- `review` prints [what to review today](core.md#what-is-for-today), then what comes next, then what
+  is mastered. Each review has its step (`Day 1`, `Day 3`, `Day 7` or `Day 30`), a date as
+  `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date, and `if you pass: back
+  in 3 days` (or `mastered`); a mastered problem has `mastered 17 December 2026`. `review <slug>`
+  says when one problem comes back and why, with its step and what a pass gives, or that it is
+  mastered since a day. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
   `auto`.
 - `show --hints`, `show --solution`, `history --id` and `history --not-run` also send `POST
   /api/reviews/{slug}/opened`, with `--json` too: what you read here counts [as it does in the
@@ -160,8 +160,7 @@ their answers into text. `--help` on any command lists its arguments.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
-  prints the value alone, and `cancel`, `case rm` and `set delete`, whose routes answer nothing, print
-  `null`.
+  prints the value alone, and `cancel` and `case rm`, whose routes answer nothing, print `null`.
 
 | Exit code | When |
 |---|---|
@@ -179,13 +178,11 @@ server marks [`topics_hidden`](catalog.md#hidden-topics), and what names them (`
 - the wiki pages of `show` and `get_problem`, and a `wiki:` link in the statement, which becomes
   `[topic hidden]`;
 - a set's section titles and its order: `set show` and `get_set` give one list, easiest first. The
-  numbers in a pack's set go too, as they tell which problems are side by side; in your own they
-  stay, as `set move` takes them.
+  numbers in a set go too, as they tell which problems are side by side.
 
 `--topics`, or `show_topics` over MCP, gives everything. `--json` is the route's answer, so it has the
-topics, with `topics_hidden` beside them. The MCP tools that change a set, and those of the reviews,
-leave hidden topics out of their answers too, and the server's instructions tell an agent not to name
-one.
+topics, with `topics_hidden` beside them. The MCP tools of the reviews leave hidden topics out of
+their answers too, and the server's instructions tell an agent not to name one.
 
 ### `lint`
 
@@ -286,8 +283,6 @@ another.
 | `get_path` | | `GET /api/path` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
-| `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
-| `add_to_set`, `remove_from_set`, `move_in_set` | `id`, `slug`, and `position` to move | `/api/sets/{id}/problems/{slug}` |
 | `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`] to update | `/api/settings` |
 | `get_machine` | | `GET /api/machine` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
@@ -320,8 +315,7 @@ The setup has no tool: an agent that could call one is already set up. So the fe
   `{code, message}`. A route that answers nothing gives `{"cancelled": id}` or `{"deleted": id}`.
 - **Cases are counted from 0**, as the API counts them (the CLI shows them from 1): the `index` of
   `run_code`, `submit_solution` and `get_submission`, `finished.failed_case`, the server's messages,
-  and the `index` that `add_test_case` takes. So are a set's: the `position` of `get_set` and of
-  `move_in_set`.
+  and the `index` that `add_test_case` takes. So are a set's: the `position` of `get_set`.
 - `run_code` and `submit_solution` wait for the verdict and answer `{id, total, skipped, cases,
   finished}`. A Run lists every case; a Submit only those that did not pass. A case that passed
   keeps `index`, `name`, `verdict`, `time_ns` and what it printed, there and in `get_submission`.

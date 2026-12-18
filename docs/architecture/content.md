@@ -956,8 +956,7 @@ A pack made elsewhere may write the files any way it likes; the app reads only t
 ### `sets/<id>.toml`
 
 A problem set the pack ships, read-only in the app: a list of problems to work through, such as the
-Blind 75. `sets/` is optional. The file's name without `.toml` is the set's `id`, a slug; the form
-`my-<number>` is refused, since it names the user's own sets.
+Blind 75. `sets/` is optional. The file's name without `.toml` is the set's `id`, a slug.
 
 ```toml
 title = "Blind 75"
@@ -1069,7 +1068,7 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 | `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers`, `reading_order` |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
-| `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |
+| `ProblemSet`, `SetSection` | a [set file](#setsidtoml), as `Pack::sets` holds it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
 | `Visual`, `Picture` and their parts, `read_visual`, `visual_references`, `replace_visuals`, `MAX_VISUAL_BYTES` | the [visuals](#visuals) of a page: one parsed and checked, those a page shows, and the page with words in their place |
