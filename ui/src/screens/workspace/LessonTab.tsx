@@ -17,7 +17,7 @@ import "../learn/learn.css";
 
 type Problem = Schemas["ProblemDetail"];
 
-function Lesson({ topic, onChange }: { topic: Topic; onChange: () => void }) {
+function Lesson({ topic, onChange }: { topic: Topic; onChange: () => Promise<void> }) {
   const [shown, setShown] = useState<string>();
   const box = useRef<HTMLDivElement>(null);
   const part = partOf(topic, shown) ?? topic.lesson.parts[0];
@@ -47,7 +47,7 @@ function Lesson({ topic, onChange }: { topic: Topic; onChange: () => void }) {
       />
       <LessonPart key={part.slug} slug={part.slug} />
       <div className="mc-ws-lesson-end">
-        <LessonRead key={String(topic.lesson.read)} topic={topic} onChange={onChange} />
+        <LessonRead topic={topic} onChange={onChange} />
       </div>
     </div>
   );

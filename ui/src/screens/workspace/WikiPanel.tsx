@@ -37,7 +37,7 @@ function readsOf(api: Api) {
 /** What Escape belongs to before the panel: a dialog, a tooltip, the lint panel. */
 const ESCAPE_TAKEN = '[role="dialog"], [role="tooltip"], .cm-panel, .cm-tooltip';
 
-/** The page the panel shows, read with the Wiki screen's hook and drawn with its page view. */
+/** The page the panel shows, read and drawn as a page in no lesson is (`WikiArticle`). */
 function PanelPage({
   page,
   scrollRoot,

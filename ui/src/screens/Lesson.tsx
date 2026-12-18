@@ -136,7 +136,7 @@ function End({
   path: Path;
   topic: Topic;
   part: Part | undefined;
-  onChange: () => void;
+  onChange: () => Promise<void>;
 }) {
   const previous = previousTopic(path.topics, topic.slug);
   const next = nextUnsolved(topic);
@@ -151,7 +151,7 @@ function End({
         <span />
       )}
       <span className="mc-lesson-end-right">
-        <LessonRead key={String(topic.lesson.read)} topic={topic} onChange={onChange} />
+        <LessonRead topic={topic} onChange={onChange} />
         {next && (
           <Link className="mc-button mc-button-primary" to={opened(next, part)}>
             Solve {next.title}
@@ -171,7 +171,7 @@ function LessonScreen({
   path: Path;
   topic: Topic;
   part: Part | undefined;
-  onChange: () => void;
+  onChange: () => Promise<void>;
 }) {
   const { hash, key } = useLocation();
   const address = useCallback(

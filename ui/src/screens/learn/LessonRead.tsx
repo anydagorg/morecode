@@ -14,10 +14,17 @@ const readOn = (parts: Topic["lesson"]["parts"]) =>
  * **Read**, at the end of a lesson: marks every part of it read (`PUT /api/wiki/{slug}/read` for
  * each), so that the lesson is read (M10), and shows a tick once it is; pressed again, it takes
  * every mark away. Read marks stay the wiki pages' own. It shows what the server answered: after
- * the requests, `onChange` reads the path again, and the parent mounts it afresh with what it
- * says (key it by the lesson's `read`); the sidebar is told too. A refusal is said beside it.
+ * the requests the sidebar is told, and `onChange` reads the path again; the button stays busy
+ * until that read has settled, so it is never pressed on a state that is gone. A refusal is said
+ * beside it and stays when the lesson's state changes with it (a part unmarked, another not).
  */
-export function LessonRead({ topic, onChange }: { topic: Topic; onChange: () => void }) {
+export function LessonRead({
+  topic,
+  onChange,
+}: {
+  topic: Topic;
+  onChange: () => Promise<void> | void;
+}) {
   const api = useApi();
   const { parts, read } = topic.lesson;
   const [busy, setBusy] = useState(false);
@@ -44,9 +51,9 @@ export function LessonRead({ topic, onChange }: { topic: Topic; onChange: () => 
       const why = failed.reason instanceof Error ? failed.reason.message : String(failed.reason);
       setError(`Could not ${read ? "unmark" : "mark"} the lesson: ${why}`);
     }
-    setBusy(false);
-    onChange();
     pathChanged();
+    await onChange();
+    setBusy(false);
   }
 
   const title = read

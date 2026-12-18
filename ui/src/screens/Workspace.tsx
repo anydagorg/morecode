@@ -101,7 +101,7 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const result = useLoad(load);
   const title = result.status === "ready" ? result.data.problem.title : undefined;
 
-  // The Wiki screen's paused bar and the Practice tab name the problem they lead back to.
+  // The paused bar of Learn and a lesson, and the Practice tab, name the problem they lead back to.
   useEffect(() => {
     if (title === undefined) return;
     timer.setTitle(slug, title);

@@ -1024,10 +1024,12 @@ other part at its own (`partPath`). From the top:
 - **Read** (`LessonRead.tsx`): read marks stay [the pages' own](core.md#lesson-read-marks), so it
   sends `PUT /api/wiki/{slug}/read` for each part not read yet, and the lesson is read when all are
   (M10). It is `aria-pressed`, with a tick once read and "Read on 16 December. Press to mark it
-  unread." in its tooltip; pressed again, it sends `DELETE` for each. It then reads the path again,
-  and says so to the sidebar (`pathChanged`), whose dot changes without a move; it is mounted afresh
-  from what the server answers, so it never shows a mark that failed. A refusal is said beside it,
-  and a part that was marked stays marked.
+  unread." in its tooltip; pressed again, it sends `DELETE` for each. It then says so to the sidebar
+  (`pathChanged`), whose dot changes without a move, and reads the path again, staying busy until
+  that read settles (`useLoad`'s `refresh` settles with its load), so it shows only what the server
+  answered and is never pressed on a state that is gone. A refusal is said beside it, and stays when
+  the lesson's state changes all the same (one part unmarked, another refused); a part that was
+  marked stays marked.
 - **Links** go straight to the lesson that shows the page: the screen gives `WikiLink` the path's
   addresses (`WikiAddressProvider`), so `wiki:fixed-window#traps` is `#/learn/sliding-window/fixed-window#traps`.
 - **Addresses that lead elsewhere** (`replace`, so Back does not bounce): an address whose part is the

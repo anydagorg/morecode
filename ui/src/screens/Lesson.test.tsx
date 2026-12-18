@@ -215,6 +215,54 @@ test("a refused mark says so and leaves the lesson as it was", async () => {
   expect(readButton().hasAttribute("disabled")).toBe(false);
 });
 
+test("a refused unmark of one part says so, though the lesson is no longer read", async () => {
+  const mock = createMockApi();
+  const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
+  for (const slug of ["sliding-window", "fixed-window", "variable-window"]) {
+    await api.client.PUT("/api/wiki/{slug}/read", { params: { path: { slug } } });
+  }
+  mock.on("DELETE /api/wiki/{slug}/read", (_request, { slug = "" }) => {
+    if (slug === "variable-window") return refuse(500, "internal", "the disk is full");
+    const page = mock.data.wiki.find((one) => one.slug === slug);
+    if (page) page.read_at = null;
+    return Response.json({ slug, read: false, read_at: null });
+  });
+  open("/learn/sliding-window", mock);
+  await heading("Sliding Window");
+  expect(readButton().getAttribute("aria-pressed")).toBe("true");
+  await click(readButton());
+  // Two parts are unmarked, so the lesson is not read; the third's refusal is still said.
+  await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("false"));
+  expect(screen.getByRole("alert").textContent).toContain("the disk is full");
+  expect(readButton().hasAttribute("disabled")).toBe(false);
+});
+
+test("Read stays busy until the path is read again", async () => {
+  const mock = createMockApi();
+  let hold: Promise<void> | null = null;
+  let release = () => {};
+  const fetch: typeof mock.fetch = async (request) => {
+    if (hold && request.method === "GET" && new URL(request.url).pathname === "/api/path") {
+      await hold;
+    }
+    return mock.fetch(request);
+  };
+  open("/learn/big-o", { ...mock, fetch });
+  await heading("Big-O");
+  hold = new Promise<void>((done) => {
+    release = done;
+  });
+  await click(readButton());
+  await waitFor(() => expect(mock.requests).toContain("PUT /api/wiki/big-o/read"));
+  // The mark is made, but what the path says of it is not known yet: no second press.
+  expect(readButton().hasAttribute("disabled")).toBe(true);
+  expect(readButton().getAttribute("aria-pressed")).toBe("false");
+  hold = null;
+  await act(async () => release());
+  await waitFor(() => expect(readButton().getAttribute("aria-pressed")).toBe("true"));
+  expect(readButton().hasAttribute("disabled")).toBe(false);
+});
+
 test("a paragraph that starts with Key idea is a callout", async () => {
   open("/learn/two-pointers");
   const idea = await screen.findByText("Each step rules out one end for good.", { exact: false });
