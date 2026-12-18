@@ -110,6 +110,17 @@ export function start(state: TimerState, now: number): TimerState {
   return { ...state, phase: "running", elapsedMs: 0, startedAt: now, pausedFrom: null };
 }
 
+/**
+ * The first change to the code of the problem on screen starts a timer that has not been started:
+ * one that runs, is paused (by hand, or held while another screen is open), stopped at zero or at an
+ * Accepted submission is left as it is, so that pausing by hand is respected. After a Reset of the
+ * timer, which empties it, the next change starts it again.
+ */
+export function typed(state: TimerState, slug: string, now: number): TimerState {
+  if (state.phase !== "idle" || state.screen !== "problem" || state.slug !== slug) return state;
+  return start(state, now);
+}
+
 export function pause(state: TimerState, now: number): TimerState {
   if (state.phase !== "running") return state;
   return { ...state, phase: "paused", elapsedMs: elapsedAt(state, now), startedAt: null };
@@ -219,6 +230,11 @@ export class SolveTimer {
 
   start(): void {
     this.set(start(this.state, this.now()));
+  }
+
+  /** The code of the problem `slug` changed; see `typed`. */
+  typed(slug: string): void {
+    this.set(typed(this.state, slug, this.now()));
   }
 
   pause(): void {

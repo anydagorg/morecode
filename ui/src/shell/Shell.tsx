@@ -5,6 +5,7 @@ import { useApi } from "../api/context";
 import { PROBLEM_PATH } from "../screens/practice/address";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
+import { setTimerOnTyping } from "../timerOnTyping";
 import { DataVersionProvider, useDataVersion } from "./dataChange";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useHistoryNavigation } from "./historyNavigation";
@@ -32,6 +33,7 @@ function useSavedTheme() {
         adopt(settings.theme);
         adoptSizes(sizesOf(settings));
         setRememberPlace(api, settings.remember_place);
+        setTimerOnTyping(api, settings.timer_on_typing);
       })
       .catch(() => {});
     return () => controller.abort();

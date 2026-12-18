@@ -927,7 +927,7 @@ function updateSettings(
     if (update.theme != null && !["system", "paper", "paper-dark"].includes(update.theme)) {
       return refuse(422, "invalid_theme", `There is no theme called ${update.theme}.`);
     }
-    const { code_size_px, app_text_percent, blind, remember_place } = update;
+    const { code_size_px, app_text_percent, blind, remember_place, timer_on_typing } = update;
     if (code_size_px != null && (code_size_px < 10 || code_size_px > 28)) {
       return refuse(422, "invalid_code_size_px", "code_size_px must be from 10 to 28");
     }
@@ -943,6 +943,7 @@ function updateSettings(
     if (update.theme != null) data.settings.theme = update.theme;
     if (blind != null) data.settings.blind = blind;
     if (remember_place != null) data.settings.remember_place = remember_place;
+    if (timer_on_typing != null) data.settings.timer_on_typing = timer_on_typing;
     return json(data.settings);
   });
 }
@@ -1069,6 +1070,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       app_text_percent: 100,
       blind: false,
       remember_place: true,
+      timer_on_typing: true,
     } as Schemas["Settings"],
     machine: machine(),
     agents: agents(),
