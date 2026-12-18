@@ -1,12 +1,15 @@
 /*
  * `#/learn`: Learn, the learning path's screen (M9, M10, B6, B7; docs/design/mvp.md, "Learn";
  * docs/architecture/ui.md, "Learn"). Every topic of `GET /api/path` in its order, under the group
- * the pack gives it, each a row to its lesson with its status dot, its read time and its problems solved. The dot says
- * the state, once. Topics have no number: the order is a suggestion (B13).
+ * the pack gives it, each a row to its lesson with its status dot, its read time and its problems
+ * solved. The dot says the state, once. Topics have no number: the order is a suggestion (B13). The
+ * current topic, the one in progress worked on last (B14), has the row's fill, its name in 600 and a
+ * Continue pill.
  */
 import { BookOpen } from "lucide-react";
 import { Link } from "react-router";
 import { lessonPath } from "../addresses";
+import { ActionPill } from "../components/ActionPill";
 import { StatusDot } from "../components/StatusDot";
 import { STATUS_OF } from "../shell/learningPath";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
@@ -38,7 +41,10 @@ function Row({ topic, current }: { topic: Topic; current: boolean }) {
         <span className="mc-learn-dot">
           <StatusDot status={STATUS_OF[state]} />
         </span>
-        <span className="mc-learn-name">{topic.name}</span>
+        <span className="mc-learn-title">
+          <span className="mc-learn-name">{topic.name}</span>
+          {current && <ActionPill>Continue</ActionPill>}
+        </span>
         <span className="mc-learn-time">
           {lesson.minutes > 0 ? `${lesson.minutes} min read` : ""}
         </span>

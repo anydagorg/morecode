@@ -155,6 +155,58 @@ async fn reading_and_solving_move_a_topic_to_done_and_the_current_topic_on() {
 }
 
 #[tokio::test]
+async fn the_current_topic_is_the_one_in_progress_worked_on_last() {
+    let Some(server) = with_the_neetcode_path() else {
+        return;
+    };
+    // Times are milliseconds: a pause between steps keeps them apart.
+    let pause = || tokio::time::sleep(std::time::Duration::from_millis(5));
+    let path = server.read("/api/path").await;
+    let parts: Vec<String> = topic(&path, "two-pointers")["lesson"]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["slug"].as_str().unwrap().to_owned())
+        .collect();
+    assert!(parts.len() > 1, "{parts:?}");
+
+    // Two Pointers in progress by a lesson part read.
+    let read = |slug: &str| format!("/api/wiki/{slug}/read");
+    let answer = server.request(Method::PUT, &read(&parts[0]), None).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    assert_eq!(server.read("/api/path").await["current"], "two-pointers");
+
+    // A Submit to a Trees problem, wrong as it is: Trees is current, though it comes later.
+    pause().await;
+    let finished = server
+        .finish("/api/submissions", "maximum-depth-of-binary-tree", TWO_SUM)
+        .await;
+    assert_ne!(finished["verdict"], "accepted", "{finished}");
+    let path = server.read("/api/path").await;
+    assert_eq!(topic(&path, "trees")["state"], "in_progress");
+    assert_eq!(topic(&path, "two-pointers")["state"], "in_progress");
+    assert_eq!(path["current"], "trees");
+
+    // A part of Two Pointers read afterwards makes it current again.
+    pause().await;
+    let answer = server.request(Method::PUT, &read(&parts[1]), None).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    assert_eq!(server.read("/api/path").await["current"], "two-pointers");
+
+    // And a draft saved on the Trees problem, Trees again.
+    pause().await;
+    let saved = server
+        .request(
+            Method::PUT,
+            "/api/drafts/maximum-depth-of-binary-tree",
+            Some(json!({"code": "class Solution: pass"})),
+        )
+        .await;
+    assert!(saved.status.is_success(), "{}", saved.text);
+    assert_eq!(server.read("/api/path").await["current"], "trees");
+}
+
+#[tokio::test]
 async fn without_a_path_file_the_path_is_empty() {
     let Some(server) = server() else {
         return;

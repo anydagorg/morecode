@@ -1,4 +1,7 @@
-/* The status dot and the review step (docs/design/mvp.md, "Two indicators"). Theme variables only. */
+/*
+ * The status dot, the review step (docs/design/mvp.md, "Two indicators") and the action pill.
+ * Theme variables only.
+ */
 
 .mc-dot {
   display: inline-grid;
@@ -64,4 +67,19 @@
 .mc-step-name {
   color: var(--mc-color-slate);
   font-size: calc(13px * var(--mc-text-scale));
+}
+
+/* The pill after a name: the half-done problem's Open, the current topic's Continue. */
+.mc-action-pill {
+  display: inline-block;
+  margin-left: 10px;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  vertical-align: middle;
 }

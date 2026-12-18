@@ -13,6 +13,7 @@ import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { PROBLEMS } from "../../addresses";
 import type { Schemas } from "../../api/client";
+import { ActionPill } from "../../components/ActionPill";
 import { StatusDot } from "../../components/StatusDot";
 import { useTheme } from "../../theme/ThemeProvider";
 import { DIFFICULTIES, type Status } from "./filters";
@@ -125,11 +126,7 @@ const Row = memo(function Row({ problem, setId, position, line, onStar, onOpen, 
 
 /** The mark on the row of the problem left half done (docs/architecture/ui.md, "Problems"). */
 function OpenMark() {
-  return (
-    <span className="mc-open-mark" title="Left half done: open it to go on">
-      Open
-    </span>
-  );
+  return <ActionPill title="Left half done: open it to go on">Open</ActionPill>;
 }
 
 function Spacer({ height, columns }: { height: number; columns: number }) {
