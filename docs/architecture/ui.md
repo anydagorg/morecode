@@ -419,9 +419,8 @@ search](catalog.md#search) rules, text included: change them together.
   (`GET /api/pick`). It is off when none is left.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message.
-- **Keys:** `/` focuses the search, and so does the sidebar's Search problems; Up and Down move the
-  focus through the rows' titles (Up from the first goes back to the search); Enter opens the
-  focused row, or the first one from the search.
+- **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from
+  the first goes back to the search); Enter opens the focused row, or the first one from the search.
 - A click anywhere else on a row opens `#/problems/<slug>`.
 
 ### Reviews
