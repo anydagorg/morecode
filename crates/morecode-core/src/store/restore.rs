@@ -47,11 +47,11 @@ pub struct Restored {
 }
 
 /// A user table and its columns, in order.
-type Table = (String, Vec<String>);
+pub(super) type Table = (String, Vec<String>);
 
 /// The user tables of [`LATEST_VERSION`] and their columns, from the migrations themselves. The
 /// foreign keys are checked once all are filled, so their order does not matter.
-fn user_tables() -> Result<Vec<Table>> {
+pub(super) fn user_tables() -> Result<Vec<Table>> {
     let conn = Connection::open_in_memory()?;
     migrations::migrate(&conn, Path::new(":memory:"))?;
     tables_of(&conn, "main")
@@ -152,7 +152,7 @@ fn prepare(path: &Path, expected: &[Table]) -> Result<i64> {
     Ok(found)
 }
 
-fn quoted(name: &str) -> String {
+pub(super) fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('"', "\"\""))
 }
 
@@ -198,7 +198,7 @@ impl Store {
     }
 
     fn replace_tables(&self, tables: &[Table], from_version: i64) -> Result<Restored> {
-        let (tx, before_restore) = self.copy_then_lock()?;
+        let (tx, before_restore) = self.copy_then_lock("before-restore")?;
         let replaced = replace_in(tx, tables);
         match replaced {
             Ok(rows) => Ok(Restored {
@@ -216,10 +216,11 @@ impl Store {
 }
 
 impl Store {
-    /// Copy the data as it is, then take the write lock. A backup cannot read the database while
-    /// its own connection holds that lock, so the copy comes first; if another connection wrote
-    /// in between, the copy is taken again, so it always holds what the restore replaces.
-    fn copy_then_lock(&self) -> Result<(Transaction<'_>, PathBuf)> {
+    /// Copy the data as it is, to `backups/morecode-<what>-<UTC date>-<HHMMSS>.db`, then take the
+    /// write lock. A backup cannot read the database while its own connection holds that lock, so
+    /// the copy comes first; if another connection wrote in between, the copy is taken again, so
+    /// it always holds what the caller replaces or clears.
+    pub(super) fn copy_then_lock(&self, what: &str) -> Result<(Transaction<'_>, PathBuf)> {
         let data_version = || -> Result<i64> {
             Ok(self
                 .conn
@@ -228,7 +229,7 @@ impl Store {
         let mut tries = 0;
         loop {
             let seen = data_version()?;
-            let copy = fresh_copy(&self.conn, &self.dir, "before-restore", self.now_ms())?;
+            let copy = fresh_copy(&self.conn, &self.dir, what, self.now_ms())?;
             let locked = Transaction::new_unchecked(&self.conn, TransactionBehavior::Immediate)
                 .map_err(StoreError::from)
                 .and_then(|tx| Ok((data_version()? == seen, tx)));

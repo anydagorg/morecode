@@ -221,6 +221,10 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let restored = client.restore(prepared.backup())?;
             session.show(&restored, |it| render::restored(&file, it));
         }
+        Command::Reset { .. } => {
+            let reset = client.reset()?;
+            session.show(&reset, render::reset);
+        }
         Command::Machine => {
             let machine = client.get(&path(&["machine"]), &[])?;
             session.show(&machine, render::machine);
@@ -335,6 +339,7 @@ impl Prepared {
                 }
                 prepared.backup = Some(bytes(file)?);
             }
+            Command::Reset { yes: false } => confirm_reset()?,
             _ => {}
         }
         Ok(prepared)
@@ -388,6 +393,33 @@ fn confirm_restore(stdin_is_backup: bool) -> Result<(), Failure> {
     match answer.trim().to_lowercase().as_str() {
         "y" | "yes" => Ok(()),
         _ => Err(Failure::Local("nothing was restored".to_owned())),
+    }
+}
+
+/// Asks on the terminal to type `RESET` before all the progress is cleared. Without a terminal to
+/// ask on, the answer is no.
+fn confirm_reset() -> Result<(), Failure> {
+    if !io::stdin().is_terminal() {
+        return Err(Failure::Local(
+            "a reset clears all your progress, and standard input is not a terminal to ask on; \
+             add --yes to go on"
+                .to_owned(),
+        ));
+    }
+    let _ = write!(
+        io::stderr(),
+        "This clears all your solutions, submissions, drafts, reviews and dates, stars, cases and \
+         read marks. Your settings stay, and your data as it is now is copied first. \
+         Type RESET to go on: "
+    );
+    let mut answer = String::new();
+    io::stdin()
+        .read_line(&mut answer)
+        .map_err(|error| Failure::Local(format!("cannot read the answer: {error}")))?;
+    if answer.trim() == "RESET" {
+        Ok(())
+    } else {
+        Err(Failure::Local("nothing was reset".to_owned()))
     }
 }
 

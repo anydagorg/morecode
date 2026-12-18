@@ -1,4 +1,4 @@
-//! `GET /api/backup` and `POST /api/restore`.
+//! `GET /api/backup`, `POST /api/restore` and `POST /api/reset`.
 
 mod common;
 
@@ -193,10 +193,129 @@ async fn a_restore_waits_for_no_run() {
     assert_eq!(restore(&server, bytes).await.status, StatusCode::OK);
 }
 
+async fn reset(server: &Server, body: Value) -> Answer {
+    server.post("/api/reset", body).await
+}
+
 #[tokio::test]
-async fn both_need_the_token() {
+async fn a_reset_clears_the_progress_keeps_the_settings_and_its_copy_restores() {
     let Some(server) = server() else { return };
-    for (method, path) in [(Method::GET, "/api/backup"), (Method::POST, "/api/restore")] {
+    let put = |path: &'static str, body: Option<Value>| server.request(Method::PUT, path, body);
+    put("/api/stars/two-sum", None).await;
+    put("/api/drafts/two-sum", Some(json!({"code": "first"}))).await;
+    server
+        .request(
+            Method::PATCH,
+            "/api/settings",
+            Some(json!({"theme": "paper"})),
+        )
+        .await;
+    server.post("/api/sets", json!({"title": "Mine"})).await;
+    let before = seen(&server).await;
+    assert_eq!(before["starred"], json!(["two-sum"]));
+
+    let answer = reset(&server, json!({"confirm": "RESET"})).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let body = answer.json();
+    assert_eq!(body["cleared"]["drafts"], 1);
+    assert_eq!(body["cleared"]["progress"], 1);
+    assert!(body["cleared"].get("settings").is_none(), "{body}");
+    let copy = body["before_reset"].as_str().unwrap().to_owned();
+    assert!(copy.contains("/backups/morecode-before-reset-"), "{body}");
+
+    let after = seen(&server).await;
+    assert_eq!(after["starred"], json!([]));
+    assert_ne!(after["draft"], "first");
+    assert!(
+        after["draft"].as_str().unwrap().contains("twoSum"),
+        "the starter"
+    );
+    assert_eq!(after["settings"], before["settings"]);
+    assert_eq!(after["sets"], before["sets"]);
+
+    let restored = restore(&server, std::fs::read(&copy).unwrap()).await;
+    assert_eq!(restored.status, StatusCode::OK, "{}", restored.text);
+    assert_eq!(seen(&server).await, before);
+}
+
+#[tokio::test]
+async fn a_reset_without_the_confirmation_changes_nothing() {
+    let Some(server) = server() else { return };
+    server
+        .request(Method::PUT, "/api/stars/two-sum", None)
+        .await;
+    let before = seen(&server).await;
+    for body in [
+        json!({}),
+        json!({"confirm": ""}),
+        json!({"confirm": "reset"}),
+        json!({"confirm": "yes"}),
+    ] {
+        let answer = reset(&server, body.clone()).await;
+        assert_eq!(
+            answer.status,
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "{body}: {}",
+            answer.text
+        );
+        assert_eq!(answer.code(), "confirmation_required", "{body}");
+    }
+    let answer = reset(&server, json!({"confirm": "RESET", "other": 1})).await;
+    assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(answer.code(), "invalid_body");
+    assert_eq!(seen(&server).await, before);
+    // No copy was taken: there is no `backups/` with a `before-reset` file in it.
+    let copies = std::fs::read_dir(server.data.path().join("backups")).map_or(0, |entries| {
+        entries
+            .filter(|entry| {
+                entry
+                    .as_ref()
+                    .unwrap()
+                    .file_name()
+                    .to_string_lossy()
+                    .contains("before-reset")
+            })
+            .count()
+    });
+    assert_eq!(copies, 0);
+}
+
+#[tokio::test]
+async fn a_reset_waits_for_no_run() {
+    let Some(server) = server() else { return };
+    server
+        .request(Method::PUT, "/api/stars/two-sum", None)
+        .await;
+    let id = server.queue("/api/runs", "two-sum", ASLEEP).await;
+    let answer = reset(&server, json!({"confirm": "RESET"})).await;
+    assert_eq!(answer.status, StatusCode::CONFLICT, "{}", answer.text);
+    assert_eq!(answer.code(), "runs_active");
+    assert_eq!(
+        server.read("/api/problems?starred=true").await[0]["slug"],
+        "two-sum"
+    );
+    server
+        .request(Method::DELETE, &format!("/api/runs/{id}"), None)
+        .await;
+    server.events(id).await;
+    for _ in 0..500 {
+        if !server.state.is_busy() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let answer = reset(&server, json!({"confirm": "RESET"})).await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+}
+
+#[tokio::test]
+async fn all_need_the_token() {
+    let Some(server) = server() else { return };
+    for (method, path) in [
+        (Method::GET, "/api/backup"),
+        (Method::POST, "/api/restore"),
+        (Method::POST, "/api/reset"),
+    ] {
         let request = Request::builder()
             .method(method)
             .uri(path)
