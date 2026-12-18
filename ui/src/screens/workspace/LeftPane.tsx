@@ -225,7 +225,7 @@ function Panel({
 }
 
 /**
- * The row above the tabs: where the problem was opened from (a set, a roadmap topic, the wiki, ...),
+ * The row above the tabs: where the problem was opened from (a set, a review, a lesson, ...),
  * and, where that has an order, the arrows around "n of m".
  */
 function SetRow({ nav, onNavigate }: { nav: ProblemSetNav; onNavigate: (slug: string) => void }) {

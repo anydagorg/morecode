@@ -131,7 +131,7 @@
 }
 
 .mc-jump-difficulty-medium {
-  background: var(--mc-color-warningSoft);
+  background: var(--mc-color-difficulty-medium);
   color: var(--mc-color-warningText);
 }
 

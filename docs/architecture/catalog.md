@@ -100,13 +100,12 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
 - **The index's order** is the order to read the pages in, and the same in the app, the API, the CLI
   and MCP. It is worked out after every pack has loaded, so it does not matter which pack has what:
   1. the pages about no topic;
-  2. the topics of the [roadmaps](#roadmaps), in the order the roadmaps are listed, a topic counting
-     in the first that has it. A roadmap's topics come in its file's order, which the roadmap's
-     check holds to be one where each is after those it builds on (`Roadmap::reading_order`, which
-     also puts a topic after its prerequisites, is that order for a roadmap that passes). This is
-     one line through the graph, where `Catalog::roadmap` gives it by layer, and for the first
-     roadmap it is [the learning path](#the-learning-path)'s;
-  3. the topics in no roadmap, by name ignoring case. Without any roadmap that is all of them.
+  2. the topics of the packs' [path files](#path-files), in the order the files are listed, a topic
+     counting in the first that has it. A file's topics come in its order, which its check holds
+     to be one where each is after those it builds on (`Roadmap::reading_order`, which also puts a
+     topic after its prerequisites, is that order for a file that passes). For the first file it is
+     [the learning path](#the-learning-path)'s;
+  3. the topics in no path file, by name ignoring case. Without any, that is all of them.
 
   Within a topic, its overview, then the other pages that belong to it: pack by pack in load order, and in a pack by `order`, those without one after, then by
   title ignoring case and slug. A pack's `order` so never moves a page in among another pack's.
@@ -125,38 +124,26 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
   topic](content.md#topics) first, starting with the overview, then those that explain it too, then
   the others, each group in the index's order.
 
-### Roadmaps
+### Path files
 
-A pack's [`roadmaps/`](content.md#roadmaps) are topic graphs. The valid ones load with the pack and
-are kept in memory; the index holds nothing of them. An id is unique across packs, like a slug: the
-first pack to have it wins, and the other is a diagnostic. So is a roadmap that is broken (a cycle,
-an unknown prerequisite, a repeated name, …), which is left out while the rest of its pack loads.
+A pack's [`roadmaps/`](content.md#roadmaps) are graphs of topics, each after the ones it builds on,
+in the order to learn them; the first one the packs have is [the learning path](#the-learning-path).
+The valid ones load with the pack and are kept in memory; the index holds nothing of them. An id is
+unique across packs, like a slug: the first pack to have it wins, and the other is a diagnostic. So
+is a file that is broken (a cycle, an unknown prerequisite, a repeated name, a topic listed before
+one it comes after, split groups, …), which is left out while the rest of its pack loads.
 
-`Catalog::roadmaps()` lists them in the order the packs loaded: id, pack, title, description and
-the number of topics. `Catalog::roadmap(&store, id)` lays one out, so that every door draws and
-prints the same shape:
-
-- Each topic has a `layer`, the length of the longest path to it from a topic with no
-  prerequisites, and a `position` in that layer, from 0, in the file's order. Topics come by layer,
-  then position; `edges` are (prerequisite, topic) pairs.
-- A topic's problems are every loaded problem, of any pack, whose [main topic](content.md#topics) (the
-  first of its `topics`) it is, named exactly, in `Sort::Pack` order, with the user's status on each.
-  A problem is therefore under one topic at most, and solving it moves one count. One whose main
-  topic is not in the roadmap is not on it, whatever its other topics.
-- It counts them: `total`, `solved`, `attempted` (submitted, not solved), and `total` and `solved`
-  per difficulty. It is `done` when it has at least one problem and all are solved.
-
-The [topic filter](#search) is wider: it finds a problem under any of its topics, so it can list more
-than a topic counts here.
-
-Nothing is locked: a topic is open whatever its prerequisites.
+Until 0.5.0 each was also a Roadmap, laid out by layer (`GET /api/roadmaps`, `morecode roadmap`,
+`get_roadmap`); the Roadmap screen went with the MVP redesign and its routes with #402. The
+directory keeps its name, so a pack made for an earlier version loads as it did.
 
 ### The learning path
 
-`Catalog::path(&store)` (`src/catalog/path.rs`) is the first roadmap the packs have, as a path to
-walk: its topics **in the file's order**, which the roadmap's check holds to be an order where none
-comes before one it builds on, each with the `group` the file gives it. It answers `GET
-/api/path`, `morecode path` and `get_path`. With no roadmap it is empty.
+`Catalog::path(&store)` (`src/catalog/path.rs`) is the first [path file](#path-files) the packs
+have, as a path to walk: its topics **in the file's order**, which the file's check holds to be an
+order where none comes before one it builds on, each with the `group` the file gives it. It answers
+`GET /api/path`, `morecode path` and `get_path`, and Today's next topic. With no path file it is
+empty.
 
 - **A topic** has its `number` (from 1, its place in the file), a `slug` made from its name
   (`Heap / Priority Queue` is `heap-priority-queue`, `Math & Geometry` is `math-and-geometry`; a
@@ -170,9 +157,12 @@ comes before one it builds on, each with the `group` the file gives it. It answe
   counted at load, as what has a letter or a digit in it in the page's Markdown, code included. **The
   lesson is read when it has a page and every page is marked read.** A topic with no page has no read
   time (0), and is not read.
-- **Its problems** are those of [the roadmap's topic view](#roadmaps): every loaded problem whose
-  main topic it is, in pack order, with the user's status. A topic with a lesson only (Big-O) has
-  none.
+- **Its problems** are every loaded problem, of any pack, whose [main topic](content.md#topics)
+  (the first of its `topics`) it is, named exactly, in pack order, with the user's status. A
+  problem is therefore under one topic at most, and solving it moves one count; one whose main topic
+  is not on the path is on no topic. The [topic filter](#search) is wider: it finds a problem under
+  any of its topics. A topic with a lesson only (Big-O) has none. Nothing is locked: a topic is open
+  whatever it builds on.
 - **Its state** (`TopicState::of`) is `done` when the topic has a lesson or a problem, every page is
   read and every problem solved: a topic with no lesson has nothing to read, one with no problem
   nothing to solve, and one with neither is never done. It is `in_progress` when it is not done and

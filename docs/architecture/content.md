@@ -392,7 +392,7 @@ checker kind: `kind = "exact"` with `tolerance = 0.5` is an error.
 approaches, or of a second method it needs. Their order is kept and shown everywhere. A topic named
 twice is an error; a problem may have none. The bundled packs use NeetCode's roadmap names.
 
-- The [roadmap](catalog.md#roadmaps) lists and counts a problem under its main topic only.
+- The [learning path](catalog.md#the-learning-path) lists and counts a problem under its main topic only.
 - The topic filter finds it under any of them.
 - Its [related reading](catalog.md#the-wiki) has the pages of its main topic first.
 
@@ -982,7 +982,7 @@ pack has loaded: a slug no pack has is a diagnostic and is left out.
 ### Roadmaps
 
 `roadmaps/<id>.toml` is a graph of topics, optional like the directory itself. The id is the file's
-name, a slug, and unique across packs ([catalog](catalog.md#roadmaps)). `pack::validate` checks each
+name, a slug, and unique across packs ([catalog](catalog.md#path-files)). `pack::validate` checks each
 file.
 
 ```toml

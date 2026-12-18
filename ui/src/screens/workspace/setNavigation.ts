@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { REVIEW, TODAY } from "../../addresses";
 import { type Api, type Schemas, unwrap } from "../../api/client";
 import { blindSettled, onBlindChange, orderHidden } from "../../blind";
-import { PROBLEMS, problemsAddress, topicAddress, withoutView } from "../practice/address";
+import { PROBLEMS, problemsAddress, withoutView } from "../practice/address";
 import { practicePlace } from "../practice/place";
 import { index, inListOrder } from "../problems/filters";
 import { type Origin, originQuery } from "../problems/origin";
@@ -10,7 +10,6 @@ import { fetchSet, type ProblemSet } from "../problems/sets";
 import { wikiPath } from "../wiki/links";
 
 type Problem = Schemas["ProblemSummary"];
-type Roadmap = Schemas["Roadmap"];
 
 export interface SetNeighbor {
   readonly slug: string;
@@ -30,12 +29,12 @@ export interface SetSteps {
 
 /**
  * Where the problem was opened from, for the row above the tabs and the result after Accepted: a
- * set, a roadmap topic, or a way back only (the wiki, Progress, a review), which has no order.
+ * set, a review's due problems, or a way back only (a lesson, Progress), which has no order.
  */
 export interface ProblemSetNav {
   /** The set's name, "All problems", the topic's name, or the screen it leads back to. */
   readonly title: string;
-  /** Said after the title, in the row, when the title alone does not say what it is: "roadmap". */
+  /** Said after the title, in the row, when the title alone does not say what it is: "lesson". */
   readonly kind?: string;
   /** Opened from something other than a set: the way back then shows its arrow. */
   readonly origin: boolean;
@@ -61,7 +60,6 @@ interface Read {
   readonly all?: readonly Problem[];
   /** Topics are hidden: the order is not the path's. */
   readonly hidden?: boolean;
-  readonly roadmap?: Roadmap;
   /** The wiki page's title; its address when it could not be read. */
   readonly wikiTitle?: string;
   /** The problems due today, in the order the Review screen has them. */
@@ -109,7 +107,7 @@ export function nextUnsolved(
 
 /** What the way back leads to for a way back only, and the words the row says. */
 function wayBack(
-  origin: Exclude<Origin, { from: "roadmap" } | { from: "review" }>,
+  origin: Exclude<Origin, { from: "review" }>,
   wikiTitle: string | undefined,
 ): ProblemSetNav {
   const none = { origin: true, steps: null, progress: null } as const;
@@ -172,44 +170,10 @@ function fromReview(due: readonly SetNeighbor[] | undefined, slug: string): Prob
   };
 }
 
-/** A roadmap topic: its problems in the order the topic panel shows, and its counts. */
-function fromRoadmap(
-  roadmap: Roadmap,
-  origin: Extract<Origin, { from: "roadmap" }>,
-  slug: string,
-): ProblemSetNav | null {
-  const topic = roadmap.topics.find((one) => one.name === origin.topic);
-  if (!topic) return null;
-  const at = topic.problems.findIndex((problem) => problem.slug === slug);
-  // The Roadmap view is gone: the way back is the list at the topic, within the set.
-  const back = topicAddress(topic.name, origin.set);
-  const shared = {
-    origin: true,
-    title: topic.name,
-    // Counted within a set, the row says which: "Sliding Window · Blind 75 roadmap".
-    kind: roadmap.set ? `${roadmap.set.title} roadmap` : "roadmap",
-    backTitle: `Back to the problems, at ${topic.name}`,
-    back,
-  };
-  // A problem the topic no longer lists (its main topic changed) keeps the way back, with no order.
-  if (at < 0) return { ...shared, steps: null, progress: null };
-  return {
-    ...shared,
-    steps: stepsAt(topic.problems, at),
-    progress: {
-      title: topic.name,
-      solved: topic.solved,
-      total: topic.total,
-      next: nextUnsolved(topic.problems, at),
-    },
-  };
-}
-
 /**
  * Where the problem was opened from, read when the address has `set` or an origin (`from`): the
  * title, the order (for a set or All problems the list's, through its `inListOrder`, so both
- * follow the same rule, also while topics are hidden; for a roadmap topic, the topic panel's), the
- * arrows and the Accepted progress. The wiki and Progress have no order and give the way back only;
+ * follow the same rule, also while topics are hidden), the arrows and the Accepted progress. The wiki and Progress have no order and give the way back only;
  * a review's is the due list. A set that
  * does not exist or does not hold this problem gives no row and no error. `setParam` is null when
  * the address has no `set` at all, and empty for All problems; a set takes the place of an origin.
@@ -253,14 +217,6 @@ export function useProblemSetNav(
     };
     const load = async (): Promise<Omit<Read, "key">> => {
       if (setParam === null) {
-        if (from?.from === "roadmap") {
-          await blindSettled(api);
-          const params = {
-            path: { id: from.roadmap },
-            query: from.set ? { set: from.set } : {},
-          };
-          return { roadmap: unwrap(await api.client.GET("/api/roadmaps/{id}", { params })) };
-        }
         if (from?.from === "wiki") {
           const params = { path: { slug: from.page } };
           const page = await api.client.GET("/api/wiki/{slug}", { params }).then(unwrap);
@@ -300,9 +256,6 @@ export function useProblemSetNav(
     if (key === NO_SET || !ready) return null;
     if (setParam === null) {
       if (!from) return null;
-      if (from.from === "roadmap") {
-        return ready.roadmap ? fromRoadmap(ready.roadmap, from, slug) : null;
-      }
       if (from.from === "review") return fromReview(ready.due, slug);
       return wayBack(from, ready.wikiTitle);
     }

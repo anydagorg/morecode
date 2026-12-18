@@ -31,7 +31,7 @@ step by step. It is free and open source, and there is no account to make.
 ## Who it is for
 
 - **You are preparing for interviews in Python** and want a plan to follow, not only a pile of
-  problems. The roadmap says what to learn first, and Blind 75 and NeetCode 150 are ready as lists.
+  problems. The learning path says what to learn first, and Blind 75 and NeetCode 150 are ready as lists.
 - **You want to practise anywhere.** On a train or with the Wi-Fi off, everything still works: the
   problems, the judge, the hints, the solutions and the wiki are on your disk. The app goes online
   only to look for a newer version of itself, and you can turn that off.
@@ -100,7 +100,7 @@ NeetCode 150.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/problems-dark.png">
-    <img src="docs/assets/problems.png" alt="The problem list showing Blind 75, 30 of 75 solved, with the problems grouped by topic and each one marked solved, attempted or not started">
+    <img src="docs/assets/problems.png" alt="Problems with the Set filter on Blind 75: one list in the learning path's order, each problem marked solved or not started, with its topics, its difficulty and a star, and the filters for topic, difficulty, status and Starred only">
   </picture>
 </p>
 
@@ -121,27 +121,27 @@ Your code runs in a sandbox with no network, within the memory its problem allow
 
 ### Know what to learn next
 
-The learning path in the sidebar puts the topics in order, from arrays to dynamic programming, and
-marks each one done, in progress or not started. Select one for its problems. Nothing is locked:
-start wherever you like.
+Learn puts the topics in order, in seven groups from the foundations to dynamic programming. Each
+has a lesson to read, then its problems, and is done when both are. The sidebar keeps the topics
+around the one you are on. Nothing is locked: start wherever you like.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/roadmap-dark.png">
-    <img src="docs/assets/roadmap.png" alt="The roadmap: 18 topics joined by the order to learn them in, each with a progress bar. Arrays and Hashing, Two Pointers and Stack are done, and a panel lists the problems and the reading of Sliding Window">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/learn-dark.png">
+    <img src="docs/assets/learn.png" alt="Learn: the learning path's topics in their groups, each with its reading time, its problems solved and its state. Arrays and Hashing, Two Pointers and Stack are done, and Sliding Window, the current topic, is in progress">
   </picture>
 </p>
 
 ### Understand the technique, not only the answer
 
-The wiki has short pages for every topic on the roadmap, one for each technique: when to reach for
+Every topic has a lesson: an overview, then a short page for each technique, with when to reach for
 it, a template to start from, and problems that use it. Its animations go one step at a time, with the line of code
 that each step runs.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wiki-dark.gif">
-    <img src="docs/assets/wiki.gif" alt="The wiki page Variable window, stepping through an animation that finds the longest stretch of abcbad with no repeated letter, with the matching lines of code marked at each step">
+    <img src="docs/assets/wiki.gif" alt="Sliding Window's lesson at its part Variable window, stepping through an animation that finds the longest stretch of abcbad with no repeated letter, with the matching lines of code marked at each step">
   </picture>
 </p>
 

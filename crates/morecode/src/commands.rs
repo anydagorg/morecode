@@ -198,15 +198,6 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&found, render::sets);
         }
         Command::Set(command) => sets(&session, command)?,
-        Command::Roadmap { id: None, .. } => {
-            let roadmaps = client.get(&path(&["roadmaps"]), &[])?;
-            session.show(&roadmaps, render::roadmaps);
-        }
-        Command::Roadmap { id: Some(id), set } => {
-            let query: Vec<(&str, &str)> = set.iter().map(|set| ("set", set.as_str())).collect();
-            let roadmap = client.get(&path(&["roadmaps", &id]), &query)?;
-            session.show(&roadmap, render::roadmap);
-        }
         Command::Path => {
             let path = client.get(&path(&["path"]), &[])?;
             session.show(&path, render::path);

@@ -66,6 +66,9 @@ const SOLVED = [
   ["Heap / Priority Queue", 1, 0.05, 0.05],
 ];
 
+/** The topics whose lessons are read: with all their problems solved, the first three are Done. */
+const READ = ["Arrays & Hashing", "Two Pointers", "Stack", "Sliding Window", "Binary Search"];
+
 const STARRED = ["longest-substring", "lru-cache", "3sum", "trapping-rain-water", "car-fleet"];
 
 /** The problem of the pictures. Its first try forgets that the window's start never goes back. */
@@ -159,9 +162,7 @@ function history() {
     ["starter", "neetcode-150"]
       .map((name) => join(repo, "packs", name, "problems", slug, "reference.py"))
       .find(existsSync);
-  const topics = new Map(
-    cli(["roadmap", "neetcode"]).topics.map((topic) => [topic.name, topic.problems]),
-  );
+  const topics = new Map(cli(["path"]).topics.map((topic) => [topic.name, topic.problems]));
   const skip = new Set([PROBLEM, ...FAILED.map(([slug]) => slug)]);
   const entries = FAILED.map(([slug, days, code]) => ({ slug, days, code }));
   for (const [topic, count, from, to] of SOLVED) {
@@ -198,6 +199,9 @@ async function seed() {
       console.log(`  ${slug}: ${verdict}`);
     }
     for (const slug of STARRED) cli(["star", slug]);
+    for (const topic of cli(["path"]).topics.filter(({ name }) => READ.includes(name))) {
+      for (const part of topic.lesson?.parts ?? []) cli(["wiki", "read", part.slug]);
+    }
   } finally {
     await server.stop();
   }
@@ -298,6 +302,13 @@ async function pictures(context, origin) {
     await page.mouse.wheel(0, 36 * 16);
     await page.mouse.move(640, 8);
     await shoot(page, "problems");
+    await page.close();
+  }
+
+  if (wanted("learn")) {
+    const page = await open("/learn");
+    await page.locator(".mc-learn-list a").first().waitFor();
+    await shoot(page, "learn");
     await page.close();
   }
 

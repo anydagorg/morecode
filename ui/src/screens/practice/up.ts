@@ -8,13 +8,11 @@
  *   the bare set             → nothing
  *
  * Where a problem was opened from is `problemUp`: the place as it was left when the problem came
- * from the list (`?set=`), or its topic for a problem opened from a roadmap topic by an older
- * version, and `placeAt` when it came from anywhere else (a wiki page, Home, a review), which needs
- * the problem's topic and the set.
+ * from the list (`?set=`), and `placeAt` when it came from anywhere else (a lesson, Today, a review,
+ * an older version's Roadmap), which needs the problem's topic and the set.
  */
 import { NO_FILTERS, parseFilters } from "../problems/filters";
-import { readOrigin } from "../problems/origin";
-import { problemsParams, topicAddress } from "./address";
+import { problemsParams } from "./address";
 
 /** The query of a list address without the `?`. */
 const text = (params: URLSearchParams): string => params.toString();
@@ -54,22 +52,12 @@ export function placeAt(place: string, topic: string, holdsProblem: boolean): st
 }
 
 /**
- * Where a problem opened from the list leads up to, or `null` for one opened from elsewhere (a
- * wiki page, a review, Home), or when the place is not the one it came from. `problem` is the
+ * Where a problem opened from the list (`?set=…`) leads up to: the place, when it is that set's,
+ * with the search, the filters and the topic as they were. `null` for one opened from elsewhere (a
+ * lesson, a review, Today), or when the place is not the one it came from. `problem` is the
  * problem's query, `place` the list's.
- *
- * - From the list, `?set=…`: the place, when it is that set's. It has the search, the filters and
- *   the topic as they were.
- * - From a roadmap topic, `?from=roadmap&roadmap=…&topic=…`, which only an older version wrote:
- *   the place when it is at that topic within the same set, otherwise the list at that topic,
- *   within the set it was counted in (`in=`).
  */
 export function problemUp(problem: string, place: string): string | null {
-  const query = new URLSearchParams(problem);
-  const set = query.get("set");
-  if (set !== null) return set === setOf(place) ? place : null;
-  const origin = readOrigin(query);
-  if (origin?.from !== "roadmap") return null;
-  const same = topicOf(place) === origin.topic && setOf(place) === (origin.set ?? "");
-  return same ? place : topicAddress(origin.topic, origin.set).search.replace(/^\?/, "");
+  const set = new URLSearchParams(problem).get("set");
+  return set !== null && set === setOf(place) ? place : null;
 }

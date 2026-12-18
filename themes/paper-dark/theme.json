@@ -43,6 +43,7 @@
     "action": { "fill": "#4CB386", "hover": "#5FC394", "text": "#10201A" },
     "callout": { "fill": "#272623", "border": "#3A3833" },
     "step": { "current": "#9BE0BD", "future": "#4F4C46" },
+    "difficulty": { "medium": "#3A2C14" },
 
     "mutedBorder": "#3E3B36",
 

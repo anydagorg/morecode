@@ -131,7 +131,7 @@ pub(crate) struct PathItem {
     /// The topic's name as a slug, unique on the path: the address of its lesson.
     slug: String,
     name: String,
-    /// The heading it is listed under (`Core patterns`); null when the roadmap has no groups.
+    /// The heading it is listed under (`Core patterns`); null when the path has no groups.
     /// The topics of a group are next to each other.
     #[schema(required = true)]
     group: Option<String>,
@@ -183,11 +183,8 @@ impl From<PathTopic> for PathItem {
 /// The learning path.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct Path {
-    /// The roadmap it is made of (the first one the packs have, as `GET /api/roadmaps` lists
-    /// them); null when no pack has one, and then there is no topic.
-    #[schema(required = true)]
-    roadmap: Option<String>,
-    /// The topics in the order to learn them, the roadmap file's order.
+    /// The topics in the order to learn them, as the pack lists them. Empty when no pack has a
+    /// path.
     topics: Vec<PathItem>,
     /// The `slug` of the current topic: the first topic in progress, else the first not started;
     /// null when every topic is done, or there is none.
@@ -206,7 +203,6 @@ impl From<LearningPath> for Path {
         let done = states.iter().filter(|s| **s == CoreState::Done).count();
         let total = of.topics.len();
         Self {
-            roadmap: Some(of.roadmap).filter(|id| !id.is_empty()),
             topics: of.topics.into_iter().map(Into::into).collect(),
             current,
             done,

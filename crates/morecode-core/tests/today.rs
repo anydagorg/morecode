@@ -172,17 +172,14 @@ fn a_new_data_directory_has_only_the_first_topic_with_its_first_lesson() {
     assert_eq!(world.steps(), ["next_topic"]);
     let next = world.next().unwrap();
     // `Prologue` has no problem, so there is nothing left in it.
-    assert_eq!(
-        (next.roadmap.as_str(), next.topic.as_str()),
-        ("path", "Alpha")
-    );
+    assert_eq!(next.topic, "Alpha");
     assert_eq!((next.solved, next.total), (0, 2));
     // The overview comes first, then the pages by `order`.
     assert_eq!(next.lesson.unwrap().slug, "alpha");
 }
 
 #[test]
-fn without_a_roadmap_or_a_lesson_the_step_is_left_out_or_has_none() {
+fn without_a_path_or_a_lesson_the_step_is_left_out_or_has_none() {
     let world = World::new();
     std::fs::remove_file(
         world

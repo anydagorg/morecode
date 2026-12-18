@@ -93,9 +93,9 @@ impl Home {
         }
     }
 
-    /// Adds the checkout's NeetCode roadmap, in a user pack with no problems of its own. Before
-    /// the first command, which starts the server.
-    fn with_the_neetcode_roadmap(self) -> Self {
+    /// Adds the checkout's NeetCode path, with no lessons, in a user pack with no problems of its
+    /// own. Before the first command, which starts the server.
+    fn with_the_neetcode_topics(self) -> Self {
         let pack = self.path().join("packs/learn");
         std::fs::create_dir_all(pack.join("problems")).unwrap();
         std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
@@ -107,10 +107,10 @@ impl Home {
         self
     }
 
-    /// Adds the checkout's NeetCode roadmap and lessons, in a user pack with no problems of its own,
+    /// Adds the checkout's NeetCode path and lessons, in a user pack with no problems of its own,
     /// so the learning path is the shipped one over the starter pack's problems.
     fn with_the_neetcode_path(self) -> Self {
-        let home = self.with_the_neetcode_roadmap();
+        let home = self.with_the_neetcode_topics();
         let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/neetcode-150/wiki");
         copy_dir(&shipped, &home.path().join("packs/learn/wiki"));
         home
@@ -306,38 +306,6 @@ fn problems_are_filtered_listed_and_shown() {
 }
 
 #[test]
-fn the_roadmap_is_listed_and_printed_layer_by_layer() {
-    if !has_runtime() {
-        return;
-    }
-    let home = Home::new().with_the_neetcode_roadmap();
-
-    contains(
-        &home.ok(&["roadmap"]),
-        &["neetcode", "NeetCode Roadmap", "20 topics"],
-    );
-    let shown = home.ok(&["roadmap", "neetcode"]);
-    contains(
-        &shown,
-        &["layer 0", "Arrays & Hashing", "layer 7", "Math & Geometry"],
-    );
-    let arrays = shown
-        .lines()
-        .find(|l| l.contains("Arrays & Hashing"))
-        .unwrap();
-    assert!(
-        arrays.starts_with("  ·") && arrays.ends_with("0/3"),
-        "{arrays:?}"
-    );
-    assert!(shown.find("layer 0").unwrap() < shown.find("layer 7").unwrap());
-
-    let json = home.json(&["roadmap", "neetcode"]);
-    assert_eq!(json["topics"].as_array().unwrap().len(), 20);
-    assert_eq!(home.json(&["roadmap"])[0]["id"], "neetcode");
-    contains(&home.refused(&["roadmap", "nowhere"]), &["nowhere"]);
-}
-
-#[test]
 fn the_path_lists_the_topics_in_their_groups_and_follows_reading_and_solving() {
     if !has_runtime() {
         return;
@@ -438,66 +406,20 @@ fn the_path_lists_the_topics_in_their_groups_and_follows_reading_and_solving() {
 }
 
 #[test]
-fn the_roadmap_counts_within_a_set_when_asked() {
-    if !has_runtime() {
-        return;
-    }
-    let home = Home::new().with_the_neetcode_roadmap();
-    let sets = home.path().join("packs/learn/sets");
-    std::fs::create_dir_all(&sets).unwrap();
-    std::fs::write(
-        sets.join("two-of-them.toml"),
-        "title = \"Two of them\"\ndescription = \"\"\nproblems = [\"two-sum\", \"3sum\"]\n",
-    )
-    .unwrap();
-    let all = home.json(&["roadmap", "neetcode"]);
-    assert_eq!(all["set"], Value::Null);
-
-    let within = home.json(&["roadmap", "neetcode", "--set", "two-of-them"]);
-    assert_eq!(
-        within["set"],
-        json!({"id": "two-of-them", "title": "Two of them", "unplaced": 0})
-    );
-    let total = |roadmap: &Value, name: &str| {
-        let topic = roadmap["topics"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|t| t["name"] == name)
-            .unwrap();
-        topic["total"].as_u64().unwrap()
-    };
-    assert_eq!(total(&all, "Arrays & Hashing"), 3);
-    assert_eq!(total(&within, "Arrays & Hashing"), 1);
-    assert_eq!(total(&within, "Two Pointers"), 1);
-    assert_eq!(total(&within, "Stack"), 0);
-
-    let shown = home.ok(&["roadmap", "neetcode", "--set", "two-of-them"]);
-    contains(&shown, &["NeetCode Roadmap, within Two of them"]);
-    let arrays = shown
-        .lines()
-        .find(|l| l.contains("Arrays & Hashing"))
-        .unwrap();
-    assert!(arrays.ends_with("0/1"), "{arrays:?}");
-    contains(
-        &home.refused(&["roadmap", "neetcode", "--set", "nope"]),
-        &["nope"],
-    );
-    // A set is a way to read one roadmap, not the list of them.
-    home.refused(&["roadmap", "--set", "two-of-them"]);
-}
-
-#[test]
 fn a_problem_of_two_topics_keeps_their_order_and_counts_under_the_first() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new().with_the_neetcode_roadmap();
+    let home = Home::new().with_the_neetcode_topics();
     let arrays = "Arrays & Hashing";
     let total = |topic: &str| -> u64 {
-        let shown = home.ok(&["roadmap", "neetcode"]);
-        let line = shown.lines().find(|l| l.contains(topic)).expect(topic);
-        line.rsplit('/').next().unwrap().parse().unwrap()
+        let path = home.json(&["path"]);
+        let found = path["topics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == topic);
+        found.expect(topic)["total"].as_u64().unwrap()
     };
     let before = (total("Trees"), total(arrays));
     home.ok(&["new", "two-ways", "--topic", "Trees", "--topic", arrays]);
@@ -906,7 +828,7 @@ fn today_shows_the_steps_in_order_and_the_json_is_the_routes() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new().with_the_neetcode_roadmap();
+    let home = Home::new().with_the_neetcode_topics();
     let empty = home.json(&["today"]);
     let area = &empty["areas"][0];
     assert_eq!(

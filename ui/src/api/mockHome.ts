@@ -32,10 +32,8 @@ export interface HomeData {
 export interface HomeSources {
   /** What is due for review today, as `GET /api/reviews` lists it. */
   reviews: () => readonly Schemas["Review"][];
-  /** The roadmap's topics in their reading order. */
-  topics: () => readonly Schemas["RoadmapTopic"][];
-  /** The roadmap's id. */
-  roadmap: string;
+  /** The learning path's topics, in its order. */
+  topics: () => readonly Schemas["PathItem"][];
   /** The first lesson of a topic. */
   lesson: (topic: string) => Schemas["WikiPageSummary"] | null;
 }
@@ -141,7 +139,6 @@ export function mockHome(data: HomeData, sources: HomeSources): [string, MockHan
       steps.push({
         kind: "next_topic",
         topic: next.name,
-        roadmap: sources.roadmap,
         solved: next.solved,
         total: next.total,
         lesson: sources.lesson(next.name),

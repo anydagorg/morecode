@@ -142,7 +142,7 @@ a.mc-button:not(.mc-button-primary) {
   white-space: nowrap;
 }
 
-/* The problem's main topic: `topics[0]`, the one the roadmap counts it under. */
+/* The problem's main topic: `topics[0]`, the one the learning path counts it under. */
 .mc-pill-main {
   background: var(--mc-color-accentSoft);
   color: var(--mc-color-accent);
@@ -225,30 +225,5 @@ a.mc-button:not(.mc-button-primary) {
 @media (prefers-reduced-motion: reduce) {
   .mc-spin {
     animation: none;
-  }
-}
-
-/* The app's smallest window, with the update button and the text at 150%: the five tabs still fit. */
-@media (max-width: 900px) {
-  .mc-topbar {
-    gap: var(--mc-ui-space-1) var(--mc-ui-space-2);
-    padding: var(--mc-ui-space-2);
-  }
-
-  .mc-brand {
-    gap: var(--mc-ui-space-1);
-  }
-
-  .mc-nav > a {
-    gap: 4px;
-    padding: var(--mc-ui-space-1) 6px;
-  }
-}
-
-/* A phone: the name and Settings on one row, the tabs under them. */
-@media (max-width: 560px) {
-  .mc-nav {
-    order: 1;
-    width: 100%;
   }
 }

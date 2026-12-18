@@ -13,7 +13,6 @@
 mod hash;
 mod locations;
 mod path;
-mod roadmap;
 mod scaffold;
 mod sets;
 mod wiki;
@@ -36,7 +35,6 @@ pub use path::{
     LearningPath, Lesson, Part, PathTopic, TopicRef, TopicState, WORDS_PER_MINUTE, current_topic,
     topic_slug,
 };
-pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, SetView, Tally, TopicView, Within};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 pub use sets::PackSet;
 
@@ -185,7 +183,8 @@ struct ReadPack {
     links: Vec<wiki::ProblemLink>,
     /// The valid sets, with every problem they name, known or not.
     sets: Vec<pack::ProblemSet>,
-    roadmaps: Vec<pack::RoadmapFile>,
+    /// Its learning paths, from `roadmaps/`.
+    paths: Vec<pack::RoadmapFile>,
     diagnostics: Vec<pack::Diagnostic>,
 }
 
@@ -199,7 +198,7 @@ impl ReadPack {
             pages: Vec::new(),
             links: Vec::new(),
             sets: Vec::new(),
-            roadmaps: Vec::new(),
+            paths: Vec::new(),
             diagnostics: Vec::new(),
         };
         let loaded = match depth {
@@ -218,7 +217,7 @@ impl ReadPack {
                     .collect();
                 read.pages = pack.wiki.into_iter().map(Into::into).collect();
                 read.sets = pack.sets;
-                read.roadmaps = pack.roadmaps;
+                read.paths = pack.roadmaps;
                 read.diagnostics = diagnostics;
             }
             Err(diagnostics) => read.diagnostics = diagnostics,
@@ -266,8 +265,9 @@ pub struct Catalog {
     wiki: wiki::Wiki,
     /// The packs' sets, resolved against `slugs`.
     sets: Vec<PackSet>,
-    /// The listed roadmaps, in the order their packs were loaded.
-    roadmaps: Vec<roadmap::Listed>,
+    /// The packs' learning paths (their `roadmaps/` files), in the order the packs were loaded:
+    /// the first is the path.
+    paths: Vec<path::Listed>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -280,7 +280,7 @@ impl Catalog {
             slugs: BTreeMap::new(),
             wiki: wiki::Wiki::default(),
             sets: Vec::new(),
-            roadmaps: Vec::new(),
+            paths: Vec::new(),
             diagnostics: Vec::new(),
         };
         catalog.reload(store)?;
@@ -321,7 +321,7 @@ impl Catalog {
         let mut taken_by: BTreeMap<&str, &str> = BTreeMap::new();
         let mut rows = Vec::new();
         let mut kept = Vec::new();
-        let mut roadmaps = Vec::new();
+        let mut paths = Vec::new();
         for pack in &packs {
             let mut report = |path: PathBuf, reason: String| {
                 diagnostics.push(Diagnostic {
@@ -345,7 +345,7 @@ impl Catalog {
             for found in &pack.diagnostics {
                 report(found.path.clone(), found.reason.clone());
             }
-            roadmap::list(&mut roadmaps, &pack.name, &pack.roadmaps, &mut report);
+            path::list(&mut paths, &pack.name, &pack.paths, &mut report);
             for (position, problem) in (0..).zip(&pack.problems) {
                 if let Some(owner) = taken_by.get(problem.slug.as_str()) {
                     report(
@@ -385,7 +385,7 @@ impl Catalog {
                 links: &pack.links,
             })
             .collect();
-        let topic_order: Vec<&str> = roadmaps.iter().flat_map(roadmap::Listed::topics).collect();
+        let topic_order: Vec<&str> = paths.iter().flat_map(path::Listed::topics).collect();
         let (wiki, found) = wiki::Wiki::gather(&sources, &slugs, &topic_order);
         diagnostics.extend(found);
         // Pack by pack, as they were loaded; what is not about one pack comes first.
@@ -411,7 +411,7 @@ impl Catalog {
         self.slugs = slugs;
         self.wiki = wiki;
         self.sets = sets;
-        self.roadmaps = roadmaps;
+        self.paths = paths;
         self.diagnostics = diagnostics;
         Ok(Reload {
             read,
@@ -514,7 +514,7 @@ impl Catalog {
     }
 
     /// The wiki pages whose topic and title pass `text`, by the rules of [`SearchQuery::text`]:
-    /// those about no topic, then topic by topic in the roadmaps' order, each topic's overview
+    /// those about no topic, then topic by topic in the learning paths' order, each topic's overview
     /// first.
     pub fn wiki(&self, store: &Store, text: Option<&str>) -> Result<Vec<WikiSummary>, StoreError> {
         store.search_wiki(text)

@@ -20,7 +20,7 @@ desktop`, into `desktop/out/`):
 
 - [ ] The ten steps of [the plan's script](plan.md#wave-1-is-done-when-this-passes-it-is-the-end-to-end-test),
       by hand, offline.
-- [ ] The Roadmap opens, and a topic shows its progress.
+- [ ] Learn opens, and a topic's lesson shows its progress.
 - [ ] A pack's problem set shows its progress.
 - [ ] A wiki page opens from a problem.
 - [ ] A design problem can be submitted and is Accepted.

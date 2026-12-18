@@ -298,16 +298,6 @@ struct Slug {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct RoadmapId {
-    /// The roadmap, as `list_roadmaps` names it, such as `neetcode`.
-    id: String,
-    /// Count only the problems of this set, as `list_sets` names it, such as `blind-75`: each
-    /// topic's problems, `solved` and `total` are within it. Left out, they are of every problem.
-    set: Option<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 struct Read {
     /// The problem, such as `two-sum`.
     slug: String,
@@ -444,7 +434,7 @@ struct SettingsUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
     blind: Option<bool>,
     /// Open the app where the user left off after a restart: the list's set and filters, the
-    /// roadmap's topic and the open problem. Off, it keeps none and opens on the list.
+    /// lesson and the open problem. Off, it keeps none and opens on the list.
     #[serde(skip_serializing_if = "Option::is_none")]
     remember_place: Option<bool>,
 }
@@ -969,7 +959,7 @@ impl Server {
                        Algorithms), as a list of steps in the order to do them, each left out when \
                        there is none: `review`, the problems due today with the time they take; \
                        `continue`, the unsolved problem last worked on, with its draft and usual \
-                       time; `next_topic`, the first topic of the roadmap with problems left, with \
+                       time; `next_topic`, the first topic of the learning path with problems left, with \
                        its first lesson (a wiki page to read first). Also solved of the total and \
                        solved this week. A field with no value, such as a time before any solve \
                        was timed, is left out.",
@@ -1001,35 +991,6 @@ impl Server {
                 .map(|weeks| ("weeks", weeks.as_str()))
                 .collect();
             client.get(&path(&["activity"]), &query)
-        })
-        .await
-    }
-
-    #[tool(
-        description = "List the roadmaps: graphs of topics, each after the ones it builds on.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn list_roadmaps(&self) -> CallToolResult {
-        call(|client| client.get(&path(&["roadmaps"]), &[])).await
-    }
-
-    #[tool(
-        description = "See a roadmap: its topics by layer, the edges from each prerequisite, and \
-                       for each topic the user's solved and attempted counts, whether it is done \
-                       and its problems with their status. A problem is under its main topic \
-                       only. Every topic is open, whatever its prerequisites. With `set`, the \
-                       counts and problems are within that set, a topic it has none of stays \
-                       with a total of 0, and `set.unplaced` says how many of its problems are \
-                       on no topic of the roadmap.",
-        annotations(read_only_hint = true, open_world_hint = false)
-    )]
-    async fn get_roadmap(
-        &self,
-        Parameters(RoadmapId { id, set }): Parameters<RoadmapId>,
-    ) -> CallToolResult {
-        call(move |client| {
-            let query: Vec<(&str, &str)> = set.iter().map(|set| ("set", set.as_str())).collect();
-            client.get(&path(&["roadmaps", &id]), &query)
         })
         .await
     }

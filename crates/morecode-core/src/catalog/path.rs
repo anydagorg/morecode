@@ -1,10 +1,55 @@
-//! The learning path: the topics of the first roadmap in the file's order, each with its lesson
-//! (the topic's wiki pages), its problems and where the user is on both.
+//! The learning path: the topics of the first path a pack has (a file of its `roadmaps/`), in the
+//! file's order, each with its lesson (the topic's wiki pages), its problems and where the user is
+//! on both.
 
 use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
+
+use morecode_judge::pack::{ROADMAPS_DIR, Roadmap, RoadmapFile};
 
 use super::{Catalog, ProblemSummary, SearchQuery, Status};
 use crate::store::{Store, StoreError};
+
+/// A pack's path the catalog lists.
+#[derive(Debug)]
+pub(super) struct Listed {
+    id: String,
+    pack: String,
+    path: Roadmap,
+}
+
+impl Listed {
+    /// Its topics, in the order to read them.
+    pub(super) fn topics(&self) -> Vec<&str> {
+        self.path.reading_order()
+    }
+}
+
+/// Adds the paths of the pack `pack` to `listed`. An id is unique across packs: one an earlier pack
+/// took is reported and left out.
+pub(super) fn list(
+    listed: &mut Vec<Listed>,
+    pack: &str,
+    files: &[RoadmapFile],
+    report: &mut impl FnMut(PathBuf, String),
+) {
+    for file in files {
+        match listed.iter().find(|l| l.id == file.id) {
+            Some(owner) => report(
+                Path::new(ROADMAPS_DIR).join(format!("{}.toml", file.id)),
+                format!(
+                    "skipped: the pack `{}` already has a roadmap `{}`",
+                    owner.pack, file.id
+                ),
+            ),
+            None => listed.push(Listed {
+                id: file.id.clone(),
+                pack: pack.to_owned(),
+                path: file.roadmap.clone(),
+            }),
+        }
+    }
+}
 
 /// Words read in a minute: a lesson's read time is its word count over this.
 pub const WORDS_PER_MINUTE: usize = 200;
@@ -106,9 +151,9 @@ pub struct PathTopic {
     /// What the address of its lesson has: its name as a slug, unique on the path.
     pub slug: String,
     pub name: String,
-    /// The heading it is under; `None` when the roadmap has no groups.
+    /// The heading it is under; `None` when the path has no groups.
     pub group: Option<String>,
-    /// The topics it comes after, in the order the roadmap names them.
+    /// The topics it comes after, in the order the path's file names them.
     pub builds_on: Vec<TopicRef>,
     pub lesson: Lesson,
     /// Every loaded problem whose main topic this is, in pack order, with the user's status.
@@ -120,8 +165,6 @@ pub struct PathTopic {
 /// The learning path with the user's progress.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LearningPath {
-    /// The roadmap it is made from.
-    pub roadmap: String,
     pub topics: Vec<PathTopic>,
     /// Where the user is: the first topic in progress, else the first not started, as an index of
     /// `topics`; `None` when every topic is done.
@@ -176,36 +219,29 @@ fn minutes(words: usize) -> u32 {
 }
 
 impl Catalog {
-    /// The id of the roadmap the learning path is made from: the first one listed. `None` when no
-    /// pack has a roadmap.
-    pub fn path_roadmap(&self) -> Option<&str> {
-        self.roadmaps.first().map(|listed| listed.id.as_str())
-    }
-
     /// Where a problem with this main topic comes on the learning path: the topic's index in the
-    /// roadmap's file. A topic the path does not have comes after all of those that it does.
+    /// path's file. A topic the path does not have comes after all of those that it does.
     pub(super) fn path_place(&self, main_topic: Option<&str>) -> usize {
-        let Some(listed) = self.roadmaps.first() else {
+        let Some(listed) = self.paths.first() else {
             return usize::MAX;
         };
         main_topic
-            .and_then(|main| listed.roadmap.topics.iter().position(|t| t.name == main))
+            .and_then(|main| listed.path.topics.iter().position(|t| t.name == main))
             .unwrap_or(usize::MAX)
     }
 
-    /// The learning path: the topics of the first roadmap in the file's order (which the roadmap's
-    /// check holds to be the order of its `after`), each with its lesson, its problems and the
-    /// user's progress. Empty when no pack has a roadmap.
+    /// The learning path: the topics of the first path in the file's order (which the file's check
+    /// holds to be the order of its `after`), each with its lesson, its problems and the user's
+    /// progress. Empty when no pack has a path.
     pub fn path(&self, store: &Store) -> Result<LearningPath, StoreError> {
-        let Some(listed) = self.roadmaps.first() else {
+        let Some(listed) = self.paths.first() else {
             return Ok(LearningPath {
-                roadmap: String::new(),
                 topics: Vec::new(),
                 current: None,
             });
         };
-        let roadmap = &listed.roadmap;
-        let slugs = unique_slugs(roadmap.topics.iter().map(|t| t.name.as_str()));
+        let path = &listed.path;
+        let slugs = unique_slugs(path.topics.iter().map(|t| t.name.as_str()));
         let reads = store.lesson_reads()?;
         let mut by_topic: BTreeMap<String, Vec<ProblemSummary>> = BTreeMap::new();
         for problem in store.search_problems(&SearchQuery::default(), None)? {
@@ -213,8 +249,8 @@ impl Catalog {
                 by_topic.entry(main).or_default().push(problem);
             }
         }
-        let mut topics = Vec::with_capacity(roadmap.topics.len());
-        for (at, topic) in roadmap.topics.iter().enumerate() {
+        let mut topics = Vec::with_capacity(path.topics.len());
+        for (at, topic) in path.topics.iter().enumerate() {
             let parts: Vec<Part> = self
                 .wiki
                 .of_topic(&topic.name)
@@ -244,7 +280,7 @@ impl Catalog {
                 .after
                 .iter()
                 .filter_map(|before| {
-                    let place = roadmap.topics.iter().position(|t| &t.name == before)?;
+                    let place = path.topics.iter().position(|t| &t.name == before)?;
                     Some(TopicRef {
                         number: place as u32 + 1,
                         slug: slugs[place].clone(),
@@ -266,7 +302,6 @@ impl Catalog {
         }
         let states: Vec<TopicState> = topics.iter().map(|t| t.state).collect();
         Ok(LearningPath {
-            roadmap: listed.id.clone(),
             current: current_topic(&states),
             topics,
         })

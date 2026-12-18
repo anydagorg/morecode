@@ -188,7 +188,7 @@ const FRAME: ReactElement = (
   </>
 );
 
-/** The names a drawing is made for, for a test to hold against the bundled roadmap. */
+/** The names a drawing is made for, for a test to hold against the bundled learning path. */
 export const TOPIC_ICON_NAMES: readonly string[] = [...DRAWINGS.keys()];
 
 /** Whether a topic has a drawing; anything else, a user's pack included, gets the open frame. */
@@ -207,26 +207,18 @@ export const grown = (size: number): CSSProperties => ({
 export const TopicIcon = memo(function TopicIcon({
   topic,
   size = 24,
-  x,
-  y,
   className,
 }: {
   readonly topic: string;
   readonly size?: number;
-  /** For a drawing inside another SVG (the roadmap's nodes); left out in the page. */
-  readonly x?: number;
-  readonly y?: number;
   readonly className?: string;
 }) {
   return (
     <svg
       className={className === undefined ? "mc-topic-icon" : `mc-topic-icon ${className}`}
-      x={x}
-      y={y}
       width={size}
       height={size}
-      // Inside another SVG it has that one's scale.
-      style={x === undefined ? grown(size) : undefined}
+      style={grown(size)}
       viewBox="0 0 24 24"
       aria-hidden="true"
       focusable="false"

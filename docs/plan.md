@@ -75,9 +75,9 @@ scripts/                checks.sh, fetch-runtime, release helpers
    AppImage, .deb and Docker. Ended with a local test of the script below; no release.
 2. **Learn** (done): the roadmap graph, problem sets, wiki, design-problem format, bulk import.
    Ended with a local test of the wave 1 and wave 2 features and the first release, `v0.1.0`.
-3. **Update** (this milestone): the desktop app updates itself, on a Stable or Nightly channel (D13),
+3. **Update** (done): the desktop app updates itself, on a Stable or Nightly channel (D13),
    and nightly prereleases of `develop`. Ships in `0.2.0`; users of 0.1.x install it by hand once.
-4. **MVP redesign** (0.5.0): the learn, solve, review loop above, in the new design.
+4. **MVP redesign** (done, 0.5.0): the learn, solve, review loop above, in the new design.
 5. **Author**: the problem editor, generators, pack import and export, the theme editor.
 6. **Share**: more languages, self-hosting with accounts, multiplayer, the AnyDag module.
 

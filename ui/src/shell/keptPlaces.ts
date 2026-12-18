@@ -300,12 +300,8 @@ export async function restorePlaces(api: Api, signal: AbortSignal): Promise<void
 }
 
 async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void> {
-  const [sets, roadmaps] = await Promise.all([
-    api.client.GET("/api/sets", { signal }).then(unwrap),
-    api.client.GET("/api/roadmaps", { signal }).then(unwrap),
-  ]);
+  const sets = await api.client.GET("/api/sets", { signal }).then(unwrap);
   const setIds = new Set(sets.map((one) => one.id));
-  const roadmapIds = new Set(roadmaps.map((one) => one.id));
 
   const params = new URLSearchParams(kept.practice.search);
   // An empty set is the whole list, as a problem opened from it has (`?set=`).
@@ -323,17 +319,11 @@ async function restore(api: Api, kept: Kept, signal: AbortSignal): Promise<void>
   if (kept.opened) {
     const query = new URLSearchParams(kept.opened.search);
     const openedSet = query.get("set") || null;
-    // A problem opened from a roadmap topic (an older version's origin) needs its roadmap still.
-    const from = query.get("from") === "roadmap" ? query.get("roadmap") : null;
     const found = await api.client.GET("/api/problems/{slug}", {
       params: { path: { slug: kept.opened.slug } },
       signal,
     });
-    if (
-      found.response.ok &&
-      (openedSet === null || setIds.has(openedSet)) &&
-      (from === null || roadmapIds.has(from))
-    ) {
+    if (found.response.ok && (openedSet === null || setIds.has(openedSet))) {
       opened = kept.opened;
     }
   }

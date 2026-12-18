@@ -70,11 +70,9 @@ pub(crate) struct ContinueStep {
     usual_seconds: Option<u64>,
 }
 
-/// The first topic of the first roadmap, in its reading order, that has problems left.
+/// The first topic of the learning path, in its order, that has problems left.
 #[derive(Serialize, ToSchema)]
 pub(crate) struct NextTopicStep {
-    /// The roadmap's id, for `GET /api/roadmaps/{id}`.
-    roadmap: String,
     topic: String,
     /// Problems solved, counted under their main topic.
     solved: usize,
@@ -99,7 +97,6 @@ impl Step {
                 usual_seconds: step.usual_seconds,
             }),
             CoreStep::NextTopic(step) => Self::NextTopic(NextTopicStep {
-                roadmap: step.roadmap,
                 topic: step.topic,
                 solved: step.solved,
                 total: step.total,

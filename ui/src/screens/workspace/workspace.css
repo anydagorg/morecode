@@ -110,7 +110,7 @@
   text-decoration: underline;
 }
 
-/* An origin other than a set: "← Sliding Window · roadmap". The kind is not cut; the name is. */
+/* An origin other than a set: "← Variable window · lesson". The kind is not cut; the name is. */
 .mc-ws-set-origin {
   display: inline-flex;
   flex: 0 1 auto;
@@ -258,13 +258,6 @@
   font-size: var(--mc-ui-text-title);
   line-height: var(--mc-ui-leading-title);
   font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-ws-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--mc-ui-space-1);
-  margin: 0 0 var(--mc-ui-space-3);
 }
 
 /* The button takes the pill's line, not more: what a press hits is made larger around it. */

@@ -44,19 +44,5 @@ export function withoutView(search: string | URLSearchParams): URLSearchParams {
 /** What identifies a list to scroll back to: its query, as it is written. */
 export const listKey = (search: string): string => withoutView(search).toString();
 
-/** The list at a topic, within a set (none is All problems): a section of the set, or the filter. */
-export function topicAddress(topic: string, set?: string) {
-  const params = new URLSearchParams();
-  if (set) params.set("set", set);
-  params.set("topic", topic);
-  return problemsAddress(params);
-}
-
-/** The same, as the one string a link takes. */
-export function topicPath(topic: string, set?: string): string {
-  const { pathname, search } = topicAddress(topic, set);
-  return `${pathname}${search}`;
-}
-
 /** A problem's pathname; the slug is the first group. */
 export const PROBLEM_PATH = /^\/problems\/([^/]+)\/?$/;

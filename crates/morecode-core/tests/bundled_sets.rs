@@ -8,6 +8,7 @@ use std::path::Path;
 
 use catalog_common::World;
 use morecode_core::catalog::{Catalog, PackDirs, ProblemSummary, SearchQuery, Sort};
+use morecode_judge::pack::Roadmap;
 
 /// The starter pack's problems that are not of the NeetCode 150.
 const NOT_NEETCODE: [&str; 2] = ["remove-duplicates-from-sorted-array", "sort-colors"];
@@ -54,7 +55,7 @@ fn the_wiki_lists_the_topics_in_the_learning_paths_order() {
 }
 
 #[test]
-fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
+fn the_blind_75_and_neetcode_150_are_whole_and_in_the_topic_graphs_order() {
     let world = World::new();
     let dirs = PackDirs {
         bundled: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")),
@@ -67,21 +68,32 @@ fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
     let all = world.search(&catalog, &SearchQuery::default());
     let problems: BTreeMap<&str, &ProblemSummary> =
         all.iter().map(|p| (p.slug.as_str(), p)).collect();
-    let roadmap = catalog.roadmap(&world.store, "neetcode").unwrap().unwrap();
+    let path = catalog.path(&world.store).unwrap();
     let blind = catalog.pack_set("blind-75").expect("the Blind 75");
     let neetcode = catalog.pack_set("neetcode-150").expect("the NeetCode 150");
+    // The sets follow NeetCode's graph of topics, layer by layer (each topic after the ones it
+    // builds on), which is not quite the path's order. The app lists a set in the path's order.
+    let file = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packs/neetcode-150/roadmaps/neetcode.toml");
+    let graph = Roadmap::parse(&std::fs::read_to_string(file).unwrap()).unwrap();
+    let layers = graph.layers().unwrap();
+    let mut by_layer: Vec<(u32, &str)> = layers
+        .iter()
+        .zip(&graph.topics)
+        .map(|(&layer, topic)| (layer, topic.name.as_str()))
+        .collect();
+    by_layer.sort_by_key(|&(layer, _)| layer);
 
-    // One section per roadmap topic the set has a problem of, in the roadmap's order.
+    // One section per topic of the path the set has a problem of, layer by layer.
     for set in [blind, neetcode] {
         let titles: Vec<&str> = set
             .sections
             .iter()
             .map(|section| section.title.as_deref().expect("a section title"))
             .collect();
-        let in_order: Vec<&str> = roadmap
-            .topics
+        let in_order: Vec<&str> = by_layer
             .iter()
-            .map(|topic| topic.name.as_str())
+            .map(|&(_, name)| name)
             .filter(|name| titles.contains(name))
             .collect();
         assert_eq!(titles, in_order, "{}", set.id);
@@ -97,14 +109,21 @@ fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
         }
     }
 
-    // The roadmap counts under each topic what NeetCode lists there, whatever other topics the
+    // The path has under each topic what NeetCode lists there, whatever other topics the
     // problems have.
     // (Big-O and Python for interviews have a lesson and no problems, so no section.)
-    let with_problems = roadmap
+    let with_problems: Vec<_> = path
         .topics
         .iter()
-        .filter(|topic| !topic.problems.is_empty());
-    for (topic, section) in with_problems.zip(&neetcode.sections) {
+        .filter(|topic| !topic.problems.is_empty())
+        .collect();
+    assert_eq!(with_problems.len(), neetcode.sections.len());
+    for section in &neetcode.sections {
+        let title = section.title.as_deref();
+        let topic = with_problems
+            .iter()
+            .find(|topic| Some(topic.name.as_str()) == title)
+            .expect("a topic of the path");
         let counted: BTreeSet<&str> = topic
             .problems
             .iter()

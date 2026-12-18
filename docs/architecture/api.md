@@ -87,8 +87,7 @@ at `/api/openapi.json`. What is worth saying beyond it:
   sidebar, Learn, a lesson, Today and Problems:
 
   ```
-  { "roadmap": "neetcode" | null,
-    "topics": [ {
+  { "topics": [ {
         "number": 4, "slug": "two-pointers", "name": "Two Pointers",
         "group": "Core patterns" | null,
         "builds_on": [ { "number": 3, "slug": "arrays-and-hashing", "name": "Arrays & Hashing" } ],
@@ -104,15 +103,17 @@ at `/api/openapi.json`. What is worth saying beyond it:
     "done": 3, "total": 20 }
   ```
 
-  The topics come in the order to learn them, which is the file's: `number` is the place, from 1,
-  and a topic's `builds_on` are all before it. The topics of a `group` are next to each other, and
-  `group` is `null` on every topic of a roadmap with none. `lesson.parts` are wiki pages (`GET
+  The topics come in the order to learn them, which is the file's (the first of the packs'
+  `roadmaps/`): `number` is the place, from 1, and a topic's `builds_on` are all before it. The
+  topics of a `group` are next to each other, and `group` is `null` on every topic of a path with
+  none. `lesson.parts` are wiki pages (`GET
   /api/wiki/{slug}` reads one, `PUT /api/wiki/{slug}/read` marks it); the overview comes first;
   `lesson.read` is true when there is a page and every page is read; a topic with no page has
   `minutes: 0`. `state` is `done` when the lesson is read and every problem solved, `in_progress`
   when either has started and it is not done, else `not_started`. `current` is the `slug` of the
-  first topic in progress, else the first not started; `null` when all are done. With no roadmap in
-  any pack it is `{roadmap: null, topics: [], current: null, done: 0, total: 0}`. Everything is
+  first topic in progress, else the first not started; `null` when all are done. With no path in
+  any pack it is `{topics: [], current: null, done: 0, total: 0}`. (Until 0.5.0 it also had
+  `roadmap`, the file's id, for the roadmap routes, which are gone.) Everything is
   sent whatever the setting `blind` says, as `GET /api/problems` does: a problem's
   `topics_hidden` says that being listed under its topic gives the topic away, and a door that
   hides topics does not show it there.
@@ -132,17 +133,6 @@ at `/api/openapi.json`. What is worth saying beyond it:
   and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
   `morecode://` alike, behind the token, with nothing more to fetch.
-- `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
-  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and `problems`
-  (those whose main topic it is), and `edges` as `{from, to}` topic names, `from` the prerequisite.
-  An id no pack has is 404 `unknown_roadmap`. `?set=<set id>` (any id `GET /api/sets` lists; left
-  out or empty is every problem) counts the roadmap within that set:
-  each topic's `problems`, `total`, `solved`, `attempted` and `by_difficulty` are of the set's
-  problems only, in the topic's own order and not the set's. A topic the set has none of stays, with
-  `total: 0`, and the layers, positions and `edges` are the roadmap's. The answer then has
-  `set: {id, title, unplaced}`, `unplaced` being how many of the set's problems have a main topic
-  that the roadmap has no topic for, so they are on no count; without `set` it is `null` and the
-  answer is what it always was. An unknown set is 404 `unknown_set`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it, the main topic's first.
@@ -212,8 +202,9 @@ at `/api/openapi.json`. What is worth saying beyond it:
   solved, total, solved_this_week, steps}]}`, with one area, `algorithms`. Each step is tagged by
   its `kind`, in this order and each left out when there is none: `review` (`problems`, the
   `today` list of `GET /api/reviews`, and `estimate_seconds`), `continue` (`problem`,
-  `draft_saved_at`, `last_worked_at` in milliseconds, `usual_seconds`) and `next_topic` (`roadmap`,
-  `topic`, `solved`, `total` and `lesson`, a wiki page summary). A field with no value
+  `draft_saved_at`, `last_worked_at` in milliseconds, `usual_seconds`) and `next_topic` (`topic`,
+  the first of the learning path with problems left, `solved`, `total` and `lesson`, a wiki page
+  summary). A field with no value
   (`estimate_seconds`, `draft_saved_at`, `usual_seconds`, `lesson`) is left out, not `null`.
 - `GET /api/activity?weeks=16`: what was done on each day, and the streak, [as the core
   says](core.md#activity). `weeks` is 1 to 53 (16 when left out; anything else is 422

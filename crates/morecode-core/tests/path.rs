@@ -1,5 +1,6 @@
-//! The learning path: the first roadmap's topics in the file's order, each with its lesson and
-//! problems, their states, the current topic, and the problem list in path order.
+//! The learning path: the topics of the first file of the packs' `roadmaps/` in the file's order,
+//! each with its lesson and problems, their states, the current topic, and the problem list in path
+//! order; and which files load.
 
 mod catalog_common;
 
@@ -9,6 +10,7 @@ use catalog_common::{Spec, World, spec, write, write_pack};
 use morecode_core::catalog::{
     Catalog, Difficulty, PackDirs, SearchQuery, Sort, Status, TopicState,
 };
+use morecode_judge::pack;
 use proptest::prelude::*;
 
 fn of(slug: &str, topics: &[&str]) -> Spec {
@@ -18,9 +20,14 @@ fn of(slug: &str, topics: &[&str]) -> Spec {
     }
 }
 
-/// A roadmap whose topics are `(name, after, group)`, in the order given.
-fn roadmap(pack: &Path, topics: &[(&str, &[&str], Option<&str>)]) {
-    let mut text = "title = \"Path\"\ndescription = \"Of topics.\"\n".to_owned();
+/// A path whose topics are `(name, after, group)`, in the order given.
+fn path_file(pack: &Path, topics: &[(&str, &[&str], Option<&str>)]) {
+    named_path(pack, "path", topics);
+}
+
+/// The same, in `roadmaps/<id>.toml`.
+fn named_path(pack: &Path, id: &str, topics: &[(&str, &[&str], Option<&str>)]) {
+    let mut text = format!("title = \"{id}\"\ndescription = \"Of topics.\"\n");
     for (name, after, group) in topics {
         let after = serde_json::to_string(after).unwrap();
         text.push_str(&format!(
@@ -30,7 +37,22 @@ fn roadmap(pack: &Path, topics: &[(&str, &[&str], Option<&str>)]) {
             text.push_str(&format!("group = \"{group}\"\n"));
         }
     }
-    write(pack.join("roadmaps/path.toml"), &text);
+    write(pack.join(format!("roadmaps/{id}.toml")), &text);
+}
+
+/// The names of the path's topics.
+fn names(catalog: &Catalog, world: &World) -> Vec<String> {
+    let path = catalog.path(&world.store).unwrap();
+    path.topics.into_iter().map(|t| t.name).collect()
+}
+
+/// The diagnostics as `path: reason`.
+fn reasons(catalog: &Catalog) -> Vec<String> {
+    catalog
+        .diagnostics()
+        .iter()
+        .map(|d| format!("{}: {}", d.path.display(), d.reason))
+        .collect()
 }
 
 /// A wiki page of `topic` with `words` words; an overview when `order` is `None`.
@@ -63,7 +85,7 @@ fn world() -> (World, Catalog, PathBuf) {
             of("a3", &["Beta"]),
         ],
     );
-    roadmap(
+    path_file(
         &pack,
         &[
             ("Alpha", &[], Some("One")),
@@ -81,11 +103,10 @@ fn world() -> (World, Catalog, PathBuf) {
 }
 
 #[test]
-fn the_path_is_the_roadmaps_topics_in_the_files_order() {
+fn the_path_is_the_files_topics_in_its_order() {
     let (world, catalog, _) = world();
     let path = catalog.path(&world.store).unwrap();
 
-    assert_eq!(path.roadmap, "path");
     let names: Vec<_> = path.topics.iter().map(|t| t.name.as_str()).collect();
     assert_eq!(names, ["Alpha", "Beta", "Gamma"]);
     let numbers: Vec<_> = path.topics.iter().map(|t| t.number).collect();
@@ -260,26 +281,24 @@ fn the_path_follows_a_reload_of_the_pack() {
 }
 
 #[test]
-fn a_roadmap_with_no_groups_is_one_unnamed_group_and_none_is_an_empty_path() {
+fn a_path_with_no_groups_is_one_unnamed_group_and_none_is_an_empty_path() {
     let world = World::new();
     let pack = write_pack(&world.user(), "mine", &[of("one", &["Math"])]);
     let empty = world.load();
     assert!(empty.path(&world.store).unwrap().topics.is_empty());
     assert_eq!(empty.path(&world.store).unwrap().current, None);
-    assert_eq!(empty.path_roadmap(), None);
 
-    roadmap(&pack, &[("Math", &[], None), ("Trees", &["Math"], None)]);
+    path_file(&pack, &[("Math", &[], None), ("Trees", &["Math"], None)]);
     let catalog = world.load();
     let path = catalog.path(&world.store).unwrap();
     assert!(path.topics.iter().all(|t| t.group.is_none()));
     assert_eq!(path.topics.len(), 2);
     // Without a lesson, a topic with no problem is never done; this one has a problem.
     assert_eq!(path.current, Some(0));
-    assert_eq!(catalog.path_roadmap(), Some("path"));
 }
 
 #[test]
-fn a_roadmap_out_of_order_or_with_split_groups_is_left_out_with_a_reason() {
+fn a_path_out_of_order_or_with_split_groups_is_left_out_with_a_reason() {
     let world = World::new();
     let pack = write_pack(&world.user(), "mine", &[of("one", &["Math"])]);
     write(
@@ -298,12 +317,8 @@ fn a_roadmap_out_of_order_or_with_split_groups_is_left_out_with_a_reason() {
          [[topics]]\nname = \"b\"\n",
     );
     let catalog = world.load();
-    assert!(catalog.roadmaps().is_empty());
-    let reasons: Vec<String> = catalog
-        .diagnostics()
-        .iter()
-        .map(|d| format!("{}: {}", d.path.display(), d.reason))
-        .collect();
+    assert!(names(&catalog, &world).is_empty());
+    let reasons = reasons(&catalog);
     assert_eq!(reasons.len(), 3, "{reasons:#?}");
     assert!(
         reasons
@@ -423,6 +438,79 @@ proptest! {
     }
 }
 
+#[test]
+fn a_broken_path_is_a_diagnostic_and_the_rest_loads() {
+    let world = World::new();
+    let pack = write_pack(&world.user(), "mine", &[spec("one", "One")]);
+    named_path(&pack, "cycle", &[("a", &["b"], None), ("b", &["a"], None)]);
+    named_path(&pack, "good", &[("Math", &[], None)]);
+    named_path(&pack, "stranger", &[("a", &["z"], None)]);
+    named_path(&pack, "twice", &[("a", &[], None), ("a", &[], None)]);
+    write(pack.join("roadmaps/garbled.toml"), "title = ");
+    write(pack.join("roadmaps/notes.txt"), "not a path");
+
+    let catalog = world.load();
+
+    assert_eq!(names(&catalog, &world), ["Math"]);
+    assert!(catalog.contains("one"));
+    let reasons = reasons(&catalog);
+    assert_eq!(reasons.len(), 5, "{reasons:#?}");
+    for (at, says) in [
+        ("cycle.toml", "form a cycle"),
+        ("garbled.toml", "line 1"),
+        ("notes.txt", "one file per roadmap"),
+        ("stranger.toml", "`z`, which is not a topic"),
+        ("twice.toml", "`a` is listed twice"),
+    ] {
+        assert!(
+            reasons
+                .iter()
+                .any(|r| r.starts_with(&format!("roadmaps/{at}: ")) && r.contains(says)),
+            "{at}: {reasons:#?}"
+        );
+    }
+    // `pack check` finds the same.
+    assert_eq!(pack::validate(&pack).len(), 5);
+}
+
+#[test]
+fn an_id_belongs_to_the_first_pack_that_has_it_and_the_first_file_is_the_path() {
+    let world = World::new();
+    let first = write_pack(&world.user(), "a-pack", &[spec("one", "One")]);
+    let second = write_pack(&world.user(), "b-pack", &[spec("two", "Two")]);
+    named_path(&first, "map", &[("Math", &[], None)]);
+    named_path(&second, "map", &[("Trees", &[], None)]);
+    named_path(&second, "other", &[("Graphs", &[], None)]);
+
+    let catalog = world.load();
+
+    assert_eq!(names(&catalog, &world), ["Math"]);
+    assert_eq!(
+        reasons(&catalog),
+        ["roadmaps/map.toml: skipped: the pack `a-pack` already has a roadmap `map`"]
+    );
+}
+
+#[test]
+fn a_reload_reads_a_changed_path() {
+    let world = World::new();
+    let pack = write_pack(&world.user(), "mine", &[spec("one", "One")]);
+    let mut catalog = world.load();
+    assert!(names(&catalog, &world).is_empty());
+
+    path_file(&pack, &[("Math", &[], None)]);
+    assert_eq!(catalog.reload(&world.store).unwrap().read.len(), 1);
+    assert_eq!(names(&catalog, &world), ["Math"]);
+
+    path_file(&pack, &[("Math", &[], None), ("Trees", &["Math"], None)]);
+    catalog.reload(&world.store).unwrap();
+    assert_eq!(names(&catalog, &world), ["Math", "Trees"]);
+
+    std::fs::remove_dir_all(pack.join("roadmaps")).unwrap();
+    catalog.reload(&world.store).unwrap();
+    assert!(names(&catalog, &world).is_empty());
+}
+
 /// The checkout's `packs/`.
 fn shipped() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")
@@ -439,7 +527,6 @@ fn the_shipped_path_has_20_topics_in_seven_groups_in_order() {
     assert_eq!(catalog.diagnostics(), []);
     let path = catalog.path(&world.store).unwrap();
 
-    assert_eq!(path.roadmap, "neetcode");
     assert_eq!(path.topics.len(), 20);
     let mut groups: Vec<(&str, Vec<&str>)> = Vec::new();
     for topic in &path.topics {

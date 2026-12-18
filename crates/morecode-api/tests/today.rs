@@ -1,5 +1,5 @@
 //! `GET /api/today`: the steps of the one area, over the starter pack's problems and the NeetCode
-//! roadmap, with a clock that the tests move.
+//! path, with a clock that the tests move.
 
 mod common;
 
@@ -16,7 +16,7 @@ const DAY: i64 = 86_400_000;
 /// Thursday 10 December 2026, at noon UTC.
 const START: i64 = 1_796_860_800_000 + DAY / 2;
 
-/// A user pack with the NeetCode roadmap and one wiki page for its first topic.
+/// A user pack with the NeetCode path and one wiki page for its first topic.
 fn learn(data: &Path) {
     let pack = DataDir::new(data).packs_dir().join("learn");
     fs::create_dir_all(pack.join("problems")).unwrap();
@@ -68,7 +68,6 @@ async fn a_new_data_directory_has_the_first_topic_and_nothing_else() {
     );
     assert_eq!(kinds(area), ["next_topic"]);
     let next = &area["steps"][0];
-    assert_eq!(next["roadmap"], "neetcode");
     assert_eq!(next["topic"], "Arrays & Hashing");
     assert_eq!((&next["solved"], &next["total"]), (&json!(0), &json!(3)));
     assert_eq!(next["lesson"]["slug"], "hashing");

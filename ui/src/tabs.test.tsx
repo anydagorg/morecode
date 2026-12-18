@@ -133,7 +133,7 @@ test("a problem opened from a wiki page goes up to the list's place at its topic
   expect(at()).toBe("/problems?topic=Linked+List");
 });
 
-test("a problem opened from a roadmap topic by an older version goes up to the list at that topic", async () => {
+test("a problem opened from an older version's Roadmap topic goes up to its topic, as one from elsewhere", async () => {
   const { at } = start(
     "/problems/longest-substring?from=roadmap&roadmap=neetcode&topic=Sliding+Window",
   );
