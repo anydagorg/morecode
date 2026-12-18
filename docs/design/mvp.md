@@ -81,7 +81,7 @@ Replaces the top bar on every screen but the workspace, which keeps its own bar 
 fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px apart.
 
 1. The brand: a 22px Ink tile with white code chevrons, then "MoreCode" (14px, 700).
-2. **Search problems**, a button styled as an item, with `Ctrl K` in mono at its right. It opens the
+2. **Search**, a button styled as an item, with `Ctrl K` in mono at its right. It opens the
    jump box (M11).
 3. **Home** (`/today`), **Review** (`/review`) with the number due on an Action badge (12px, 600,
    white, radius 4, padding 0 6px; no badge at 0), **Problems** (`/problems`), **Learn** (`/learn`),
@@ -95,7 +95,7 @@ fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px
 Under 900px of window width it folds to a 56px rail of icons with their names as tooltips; the
 path hides. The window never scrolls (the e2e resizes every screen).
 
-**The jump box (M11, B9).** Ctrl K from anywhere, or Search problems: a dialog with one input, the
+**The jump box (M11, B9).** Ctrl K from anywhere, or Search: a dialog with one input, the
 names matching what is typed (start of a word first), arrows to move, Enter to open, Escape to
 close. Lessons come first, under a **Lessons** heading, then the problems under **Problems**; the
 arrows move through both as one list. A lesson is a topic with a lesson to read ("Lesson · 9 min");

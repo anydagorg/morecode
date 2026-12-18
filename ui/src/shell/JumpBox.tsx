@@ -1,7 +1,7 @@
 /*
  * The jump box (M11, B9; docs/design/mvp.md, "The jump box"; docs/architecture/ui.md, "The jump
  * box"): a dialog with one combobox that searches names, opened by Ctrl K anywhere (the editor
- * included) and by Search problems in the sidebar or its rail. Lessons and their parts come
+ * included) and by Search in the sidebar or its rail. Lessons and their parts come
  * first, under a Lessons heading, then the problems under Problems; an exact name comes first in
  * each, then word starts. The arrows move through both as one list, Enter opens the lesson, the
  * lesson at that part or `/problems/<slug>`, and Escape or a press outside closes it and gives
@@ -280,7 +280,7 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     <dialog
       ref={dialog}
       className="mc-jump"
-      aria-label="Search problems"
+      aria-label="Search"
       tabIndex={-1}
       onCancel={(event) => {
         event.preventDefault();
@@ -305,7 +305,7 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
           className="mc-jump-input"
           type="text"
           role="combobox"
-          aria-label="Search problems"
+          aria-label="Search"
           aria-expanded={results.length > 0}
           aria-haspopup="listbox"
           aria-autocomplete="list"

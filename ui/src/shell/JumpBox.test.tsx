@@ -18,7 +18,7 @@ function open(path = "/today", mock: Mock = createMockApi()) {
   return { mock, router };
 }
 
-const jumpButton = () => screen.getByRole("button", { name: "Search problems" });
+const jumpButton = () => screen.getByRole("button", { name: "Search" });
 const press = (
   key: string,
   more: KeyboardEventInit = {},
@@ -44,7 +44,7 @@ function editor() {
   return found;
 }
 
-test("Search problems in the sidebar opens the dialog, a combobox and a listbox, and Escape gives focus back", async () => {
+test("Search in the sidebar opens the dialog, a combobox and a listbox, and Escape gives focus back", async () => {
   const { router } = open("/review");
   await screen.findByRole("heading", { level: 1, name: "Review" });
   const button = jumpButton();
@@ -55,8 +55,8 @@ test("Search problems in the sidebar opens the dialog, a combobox and a listbox,
   button.focus();
   fireEvent.click(button);
 
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
-  const input = within(dialog).getByRole("combobox", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
+  const input = within(dialog).getByRole("combobox", { name: "Search" });
   expect(document.activeElement).toBe(input);
   expect(input.getAttribute("aria-expanded")).toBe("true");
   expect(input.getAttribute("aria-haspopup")).toBe("listbox");
@@ -70,7 +70,7 @@ test("Search problems in the sidebar opens the dialog, a combobox and a listbox,
   expect(router.state.location.pathname).toBe("/review");
 
   await press("Escape", {}, input);
-  expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
   expect(document.activeElement).toBe(button);
 });
 
@@ -87,7 +87,7 @@ test("typing finds names with word starts first; the arrows move and Enter opens
   await screen.findByRole("heading", { level: 1, name: "Today" });
   fireEvent.click(jumpButton());
 
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   const input = within(dialog).getByRole("combobox");
   await within(dialog).findAllByRole("option");
   fireEvent.change(input, { target: { value: "sum" } });
@@ -126,14 +126,14 @@ test("typing finds names with word starts first; the arrows move and Enter opens
   await waitFor(() =>
     expect(router.state.location.pathname).toBe("/problems/subarray-sum-equals-k"),
   );
-  expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
 });
 
 test("Enter opens the first match when nothing was moved", async () => {
   const { router } = open("/today");
   await screen.findByRole("heading", { level: 1, name: "Today" });
   fireEvent.click(jumpButton());
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   const input = within(dialog).getByRole("combobox");
   await within(dialog).findAllByRole("option");
   fireEvent.change(input, { target: { value: "two sum" } });
@@ -153,19 +153,19 @@ test("Ctrl K opens it from anywhere, in the editor too, and the editor is left a
     passed = fireEvent.keyDown(view.contentDOM, { key: "k", code: "KeyK", ctrlKey: true });
   });
   expect(passed).toBe(false);
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   const input = within(dialog).getByRole("combobox");
   expect(document.activeElement).toBe(input);
   expect(view.state.doc.toString()).toBe(before);
   await within(dialog).findAllByRole("option");
 
   await press("Escape", {}, input);
-  expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
   expect(view.dom.contains(document.activeElement)).toBe(true);
   expect(router.state.location.pathname).toBe("/problems/longest-substring");
 
   await act(async () => void fireEvent.keyDown(document.body, { key: "K", metaKey: true }));
-  expect(await screen.findByRole("dialog", { name: "Search problems" })).toBeTruthy();
+  expect(await screen.findByRole("dialog", { name: "Search" })).toBeTruthy();
 });
 
 test("a press outside closes it and gives focus back; one that began inside does not", async () => {
@@ -174,18 +174,18 @@ test("a press outside closes it and gives focus back; one that began inside does
   const button = jumpButton();
   button.focus();
   fireEvent.click(button);
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   await within(dialog).findAllByRole("option");
   await act(async () => {
     fireEvent.pointerDown(dialog);
     fireEvent.pointerUp(dialog);
     fireEvent.click(dialog);
   });
-  expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
   expect(document.activeElement).toBe(button);
 
   fireEvent.click(button);
-  const again = await screen.findByRole("dialog", { name: "Search problems" });
+  const again = await screen.findByRole("dialog", { name: "Search" });
   await within(again).findAllByRole("option");
   const option = within(again).getAllByRole("option")[0] as HTMLElement;
   await act(async () => {
@@ -193,7 +193,7 @@ test("a press outside closes it and gives focus back; one that began inside does
     fireEvent.pointerUp(again);
     fireEvent.click(again);
   });
-  expect(screen.getByRole("dialog", { name: "Search problems" })).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "Search" })).toBeTruthy();
 });
 
 test("a hidden topic is not shown on a row", async () => {
@@ -202,7 +202,7 @@ test("a hidden topic is not shown on a row", async () => {
   open("/today", mock);
   await screen.findByRole("heading", { level: 1, name: "Today" });
   fireEvent.click(jumpButton());
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   const input = within(dialog).getByRole("combobox");
   await within(dialog).findAllByRole("option");
   fireEvent.change(input, { target: { value: "longest" } });
@@ -217,14 +217,14 @@ test("Ctrl K stays quiet while a question of Settings is open", async () => {
   await act(async () => fireEvent.click(screen.getByRole("button", { name: "Reset progress" })));
   await screen.findByRole("dialog", { name: "Reset all progress?" });
   await act(async () => void fireEvent.keyDown(document.body, { key: "k", ctrlKey: true }));
-  expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
 });
 
 test("Ctrl K in the open box keeps it, selects what was typed, and the browser does not get it", async () => {
   open("/review");
   await screen.findByRole("heading", { level: 1, name: "Review" });
   await press("k", { ctrlKey: true }, document.body);
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   const input = within(dialog).getByRole("combobox") as HTMLInputElement;
   fireEvent.change(input, { target: { value: "two" } });
   let passed = true;
@@ -232,7 +232,7 @@ test("Ctrl K in the open box keeps it, selects what was typed, and the browser d
     passed = fireEvent.keyDown(input, { key: "k", ctrlKey: true });
   });
   expect(passed).toBe(false);
-  expect(screen.getByRole("dialog", { name: "Search problems" })).toBe(dialog);
+  expect(screen.getByRole("dialog", { name: "Search" })).toBe(dialog);
   expect(document.activeElement).toBe(input);
   expect([input.selectionStart, input.selectionEnd]).toEqual([0, 3]);
 });
@@ -241,7 +241,7 @@ test("with nothing matching, the combobox is collapsed and the box says so", asy
   open("/review");
   await screen.findByRole("heading", { level: 1, name: "Review" });
   fireEvent.click(jumpButton());
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   const input = within(dialog).getByRole("combobox");
   await within(dialog).findAllByRole("option");
   expect(within(dialog).getByRole("status").textContent).toBe("3 results");
@@ -253,7 +253,7 @@ test("with nothing matching, the combobox is collapsed and the box says so", asy
   expect(within(dialog).getByRole("status").textContent).toBe("Nothing matches.");
   // Enter with nothing to open does nothing.
   await press("Enter", {}, input);
-  expect(screen.getByRole("dialog", { name: "Search problems" })).toBe(dialog);
+  expect(screen.getByRole("dialog", { name: "Search" })).toBe(dialog);
 
   fireEvent.change(input, { target: { value: "two sum" } });
   expect(input.getAttribute("aria-expanded")).toBe("true");
@@ -287,7 +287,7 @@ async function typed(text: string, mock: Mock = createMockApi()) {
   const opened = open("/today", mock);
   await screen.findByRole("heading", { level: 1, name: "Today" });
   fireEvent.click(jumpButton());
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   const input = within(dialog).getByRole("combobox");
   await within(dialog).findAllByRole("option");
   fireEvent.change(input, { target: { value: text } });
@@ -333,10 +333,10 @@ test("Enter on a lesson opens it, and on a part opens the lesson at that part", 
   const { router, dialog, input } = await typed("window", mock);
   await press("Enter", {}, input);
   await waitFor(() => expect(router.state.location.pathname).toBe("/learn/sliding-window"));
-  expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
+  expect(screen.queryByRole("dialog", { name: "Search" })).toBeNull();
 
   fireEvent.click(jumpButton());
-  const again = await screen.findByRole("dialog", { name: "Search problems" });
+  const again = await screen.findByRole("dialog", { name: "Search" });
   const field = within(again).getByRole("combobox");
   await within(again).findAllByRole("option");
   fireEvent.change(field, { target: { value: "deque" } });
@@ -406,7 +406,7 @@ test("when the path cannot be read the problems are still there, with no Lessons
   render(<App api={createApi({ baseUrl: "http://mock", fetch })} router={router} />);
   await screen.findByRole("heading", { level: 1, name: "Review" });
   fireEvent.click(jumpButton());
-  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const dialog = await screen.findByRole("dialog", { name: "Search" });
   await within(dialog).findAllByRole("option");
   fireEvent.change(within(dialog).getByRole("combobox"), { target: { value: "two" } });
   expect(within(dialog).queryByText("Lessons")).toBeNull();

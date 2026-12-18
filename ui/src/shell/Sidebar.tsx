@@ -1,6 +1,6 @@
 /*
  * The sidebar (M2, M3; docs/design/mvp.md, "The sidebar"; docs/architecture/ui.md, "The sidebar"):
- * on every screen but a problem, which has its own bar (`WorkspaceBar`). The brand, Search problems,
+ * on every screen but a problem, which has its own bar (`WorkspaceBar`). The brand, Search,
  * the four places, the learning path, and at the foot the update button and Settings. Under 900 px
  * of window it is a rail of icons, each with its name as its tooltip and its accessible name.
  */
@@ -86,12 +86,12 @@ export function Sidebar() {
       <button
         type="button"
         className="mc-side-item mc-side-search"
-        title="Search problems"
+        title="Search"
         aria-keyshortcuts="Control+K"
         onClick={(event) => jump.open(event.currentTarget)}
       >
         <Search aria-hidden="true" />
-        <span className="mc-side-text">Search problems</span>
+        <span className="mc-side-text">Search</span>
         <span className="mc-side-kbd" aria-hidden="true">
           Ctrl K
         </span>

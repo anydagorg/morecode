@@ -147,7 +147,7 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 
 - **The brand**, the mark on its tile and "MoreCode", a link to Today (`Brand`, which the workspace
   bar shows too).
-- **Search problems**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
+- **Search**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
   it opens the [jump box](#the-jump-box), and no longer navigates to the list. In the rail it is the
   search icon alone, its shortcut hidden and its name kept as its tooltip.
 - **The places**: Home (`#/today`), Review with a **due badge**, Problems and Learn, each with its
@@ -187,7 +187,7 @@ window never scrolls at 800 px.
 
 `shell/JumpBox.tsx`, with its matching and the lists it keeps in `shell/jump.ts` (M11, B9; the
 design is in `docs/design/mvp.md`, "The jump box"). Ctrl K (or Cmd K) anywhere, the editor included,
-or Search problems in the sidebar and its rail, opens a modal `<dialog>` named "Search problems" over
+or Search in the sidebar and its rail, opens a modal `<dialog>` named "Search" over
 the screen you are on: one combobox, then a listbox of lessons and problem names. The key is caught on the window
 before anything else sees it, so CodeMirror does not take it, and `listenKeys` makes it quiet while
 another modal dialog is open. Escape, the dialog's cancel and a press that began and ended outside
@@ -485,7 +485,7 @@ included: change them together.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message. The star in a
   problem's bar is the same state, so a star changes on the row and in the workspace.
-- **Keys:** `/` focuses the search (the sidebar's Search problems opens [the jump
+- **Keys:** `/` focuses the search (the sidebar's Search opens [the jump
   box](#the-jump-box) instead); Up and Down move the focus through the rows' titles (Up from the
   first goes back to the search); Enter opens the focused row, or the first one from the search.
 - **Pick one** is no longer on the screen. `GET /api/pick`, `morecode pick` and the MCP tool stay.

@@ -126,13 +126,13 @@ const SCREENS = [
     "/problems",
     async (page) => {
       await page.locator(".mc-row").first().waitFor();
-      await page.getByRole("button", { name: "Search problems" }).click();
-      const dialog = page.getByRole("dialog", { name: "Search problems" });
+      await page.getByRole("button", { name: "Search", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Search", exact: true });
       await dialog.waitFor();
-      await dialog.getByRole("combobox", { name: "Search problems" }).waitFor();
+      await dialog.getByRole("combobox", { name: "Search", exact: true }).waitFor();
       await dialog.getByRole("option").first().waitFor();
       // With a word that lessons, their parts and problems all have: both groups, at every size.
-      await dialog.getByRole("combobox", { name: "Search problems" }).fill("window");
+      await dialog.getByRole("combobox", { name: "Search", exact: true }).fill("window");
       await dialog.getByText("Lessons", { exact: true }).waitFor();
       await dialog.getByText("Problems", { exact: true }).waitFor();
     },
@@ -268,7 +268,7 @@ await step("The window never scrolls, in a browser", async () => {
   }
 });
 
-await step("The jump box opens from Ctrl K and Search problems, in the editor too", async () => {
+await step("The jump box opens from Ctrl K and Search, in the editor too", async () => {
   const { address, stop } = await serve();
   let browser = null;
   try {
@@ -281,9 +281,9 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
     await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page.goto(`${origin}/#/problems`);
     await page.locator(".mc-row").first().waitFor();
-    const dialog = page.getByRole("dialog", { name: "Search problems" });
-    const box = dialog.getByRole("combobox", { name: "Search problems" });
-    const button = page.getByRole("button", { name: "Search problems" });
+    const dialog = page.getByRole("dialog", { name: "Search", exact: true });
+    const box = dialog.getByRole("combobox", { name: "Search", exact: true });
+    const button = page.getByRole("button", { name: "Search", exact: true });
 
     // From the sidebar button, at the width where it has its name.
     await button.click();
