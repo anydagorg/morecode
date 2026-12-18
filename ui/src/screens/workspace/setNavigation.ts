@@ -11,6 +11,7 @@ import { wikiPath } from "../wiki/links";
 
 type Problem = Schemas["ProblemSummary"];
 type Roadmap = Schemas["Roadmap"];
+type Reviews = Schemas["Reviews"];
 
 export interface SetNeighbor {
   readonly slug: string;
@@ -62,6 +63,8 @@ interface Read {
   /** Topics are hidden: the order is not the set's own. */
   readonly hidden?: boolean;
   readonly roadmap?: Roadmap;
+  /** The review queue, read for the titles of the problems a review goes through. */
+  readonly reviews?: Reviews;
   /** The wiki page's title; its address when it could not be read. */
   readonly wikiTitle?: string;
 }
@@ -106,7 +109,12 @@ export function nextUnsolved(
 }
 
 /** What the way back leads to for a way back only, and the words the row says. */
-function wayBack(origin: Origin, wikiTitle: string | undefined): ProblemSetNav {
+function wayBack(
+  origin: Origin,
+  slug: string,
+  wikiTitle: string | undefined,
+  reviews: Reviews | undefined,
+): ProblemSetNav {
   const none = { origin: true, steps: null, progress: null } as const;
   switch (origin.from) {
     // Progress was a screen of an older version; Today holds what it said.
@@ -117,15 +125,29 @@ function wayBack(origin: Origin, wikiTitle: string | undefined): ProblemSetNav {
         backTitle: "Back to Today",
         back: { pathname: TODAY, search: "" },
       };
-    // Started from a step on Today, which is where it leads back to.
-    case "review":
+    // Started from Today, which is where it leads back to. Start review sends the queue: the
+    // problems due, in order, which the arrows walk. A review opened without one has no order.
+    case "review": {
+      const titles = new Map(
+        [...(reviews?.today ?? []), ...(reviews?.coming ?? []), ...(reviews?.mastered ?? [])].map(
+          ({ problem }) => [problem.slug, problem.title] as const,
+        ),
+      );
+      // A problem that is gone from the packs is skipped, as the sets do.
+      const ordered = (origin.queue ?? []).flatMap((one) => {
+        const title = titles.get(one);
+        return title === undefined ? [] : [{ slug: one, title }];
+      });
+      const at = ordered.findIndex((one) => one.slug === slug);
       return {
         ...none,
         title: "Today",
         kind: "review",
         backTitle: "Back to Today",
         back: { pathname: TODAY, search: "" },
+        steps: at < 0 ? null : stepsAt(ordered, at),
       };
+    }
     case "wiki": {
       const title = wikiTitle ?? origin.page;
       return {
@@ -178,7 +200,8 @@ function fromRoadmap(
  * Where the problem was opened from, read when the address has `set` or an origin (`from`): the
  * title, the order (for a set through the table's `inSet`, so both follow the same rule, also
  * while topics are hidden; for a roadmap topic, the topic panel's), the arrows and the Accepted
- * progress. The wiki, Progress and a review have no order and give the way back only. A set that
+ * progress. The wiki and Progress have no order and give the way back only, and so does a review
+ * opened without its queue; one with it (`from=review&queue=…`) has the arrows. A set that
  * does not exist or does not hold this problem gives no row and no error. `setParam` is null when
  * the address has no `set` at all, and empty for All problems; a set takes the place of an origin.
  */
@@ -229,6 +252,9 @@ export function useProblemSetNav(
           // A page that cannot be read still leads back to where it was opened.
           return { wikiTitle: page.title };
         }
+        if (from?.from === "review" && from.queue) {
+          return { reviews: unwrap(await api.client.GET("/api/reviews")) };
+        }
         return {};
       }
       await blindSettled(api);
@@ -240,7 +266,8 @@ export function useProblemSetNav(
       const problems = set.sections.flatMap((section) => section.problems);
       return { set, hidden: await orderHidden(api, problems) };
     };
-    load().then(show, () => (from?.from === "wiki" ? show({}) : fail()));
+    // A wiki page or a review queue that cannot be read still leads back to where it was opened.
+    load().then(show, () => (from?.from === "wiki" || from?.from === "review" ? show({}) : fail()));
   }, [api, setParam, from, key, version]);
 
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
@@ -254,7 +281,7 @@ export function useProblemSetNav(
       if (from.from === "roadmap") {
         return ready.roadmap ? fromRoadmap(ready.roadmap, from, slug) : null;
       }
-      return wayBack(from, ready.wikiTitle);
+      return wayBack(from, slug, ready.wikiTitle, ready.reviews);
     }
     const all = setParam === "" ? ready.all : undefined;
     const set = setParam === "" ? undefined : ready.set;

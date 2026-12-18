@@ -70,29 +70,33 @@ const done = (counts: Counts | undefined) =>
 export function mockHome(data: HomeData, sources: HomeSources): [string, MockHandler][] {
   /** Today, as a number of days since the epoch. */
   const today = () => dayOf(DEV ? Date.now() : TODAY);
+  /** The day `at` back from today (0 is today), as the server's `Day`. */
+  const dayAt = (found: Map<number, Counts>, back: number): Schemas["Day"] => {
+    const day = today() - back;
+    return { date: isoOf(day), solved: 0, reviewed: 0, read: 0, ...found.get(day) };
+  };
   const activity = (weeks: number): Schemas["Activity"] => {
     const found = perDay(data);
-    const days = Array.from({ length: weeks * 7 }, (_, at): Schemas["Day"] => {
-      const day = today() - weeks * 7 + 1 + at;
-      return { date: isoOf(day), solved: 0, reviewed: 0, read: 0, ...found.get(day) };
-    });
+    const days = Array.from({ length: weeks * 7 }, (_, at) => dayAt(found, weeks * 7 - 1 - at));
+    // The streak counts every day there is, not only those listed (`longest` is the longest ever).
+    const every = Array.from({ length: 53 * 7 }, (_, at) => dayAt(found, 53 * 7 - 1 - at));
     let current = 0;
-    let at = days.length - 1;
+    let at = every.length - 1;
     // Nothing yet today does not break a run that reached yesterday.
-    if (done(days[at]) === 0) at -= 1;
-    while (at >= 0 && done(days[at]) > 0) {
+    if (done(every[at]) === 0) at -= 1;
+    while (at >= 0 && done(every[at]) > 0) {
       current += 1;
       at -= 1;
     }
     let longest = 0;
     let run = 0;
-    for (const day of days) {
+    for (const day of every) {
       run = done(day) > 0 ? run + 1 : 0;
       longest = Math.max(longest, run);
     }
     return {
       days,
-      streak: { current, longest, today_done: done(days.at(-1)) > 0 },
+      streak: { current, longest, today_done: done(every.at(-1)) > 0 },
     };
   };
 

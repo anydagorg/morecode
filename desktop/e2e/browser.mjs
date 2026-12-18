@@ -42,9 +42,9 @@ try {
     await page.goto(address);
     // The token became a cookie, and left the address.
     assert(!page.url().includes("token="), page.url());
-    // The app opens on Home.
-    await page.getByRole("heading", { name: "Home" }).waitFor();
-    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    // The app opens on Today.
+    await page.getByRole("heading", { name: "Today" }).waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("link", { name: "Problems" })

@@ -23,7 +23,7 @@ const theme = () => document.documentElement.dataset.theme;
 test("opens on Today, beside the sidebar", () => {
   const { router } = open();
   expect(screen.getByRole("link", { name: "MoreCode" })).toBeTruthy();
-  expect(heading()).toBe("Home");
+  expect(heading()).toBe("Today");
   expect(router.state.location.pathname).toBe("/today");
   const current = screen.getByRole("link", { current: "page" });
   expect(current.textContent).toBe("Home");
@@ -44,7 +44,7 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
     ["Review", "/review", "Review"],
     ["Learn", "/learn", "Wiki"],
     ["Problems", "/problems", "Problems"],
-    ["Home", "/today", "Home"],
+    ["Home", "/today", "Today"],
   ] as const) {
     fireEvent.click(within(nav).getByRole("link", { name }));
     expect(router.state.location.pathname).toBe(path);
@@ -120,7 +120,7 @@ test("keeps working when the server refuses", async () => {
   open("/", mock);
   await waitFor(() => expect(answer).toHaveBeenCalled());
   expect(theme()).toBe("paper");
-  expect(heading()).toBe("Home");
+  expect(heading()).toBe("Today");
 });
 
 test("a screen that throws leaves the sidebar, and navigating away recovers", () => {

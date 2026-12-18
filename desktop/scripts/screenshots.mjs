@@ -284,7 +284,7 @@ async function pictures(context, origin) {
 
   if (wanted("home")) {
     const page = await open("/today");
-    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page.locator(".mc-spin").first().waitFor({ state: "detached" });
     await shoot(page, "home");
     await page.close();

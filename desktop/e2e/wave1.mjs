@@ -147,9 +147,9 @@ async function launch(on = { args, env }) {
   return performance.now() - started;
 }
 
-/** Home has its card, and nothing is loading. */
+/** Today has its due table, and nothing is loading. */
 async function homeShown(on) {
-  await on.getByRole("heading", { name: "Algorithms" }).waitFor();
+  await on.getByRole("heading", { name: "Due for review" }).waitFor();
   await on.locator(".mc-spin").first().waitFor({ state: "detached" });
 }
 
@@ -357,10 +357,15 @@ try {
     await launch({ args: argsFor(spare.profile), env: { ...env, MORECODE_HOME: spare.home } });
     await quit();
     budget("cold start to Home", await launch(), 1500);
-    // A first start: the strip has no numbers yet, and the one step is the roadmap's first topic.
-    await page.getByText("No streak yet").waitFor();
-    assert.equal(await page.getByRole("main").getByRole("listitem").count(), 1);
-    await page.getByText(/^Start the roadmap: /).waitFor();
+    // A first start: no streak and nothing in review, and the path's first topic to pick up.
+    const main = page.getByRole("main");
+    await main.getByText("Start a streak today.").waitFor();
+    assert.equal(
+      await main.getByRole("list", { name: "Your numbers" }).getByRole("listitem").count(),
+      4,
+    );
+    await main.getByText("Nothing to review today.").waitFor();
+    await main.getByText(/^Topic 1 of \d+ · lesson not read · 0 of \d+ problems solved$/).waitFor();
     if (packaged) {
       const server = readlinkSync(`/proc/${serverInfo().pid}/exe`);
       assert.equal(server, realpathSync(binary), "the server is not the package's own");

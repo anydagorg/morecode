@@ -31,7 +31,7 @@ function start(path: string, mock: Mock = createMockApi()) {
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
 const press = (name: "Home" | "Problems" | "Learn") => click(nav().getByRole("link", { name }));
-const onToday = () => screen.findByRole("heading", { level: 1, name: "Home" });
+const onToday = () => screen.findByRole("heading", { level: 1, name: "Today" });
 const onList = () => screen.findByRole("table");
 const onProblem = () => screen.findByRole("heading", { level: 1, hidden: true, name: /./ });
 const kept = () => localStorage.getItem(KEPT_KEY);

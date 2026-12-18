@@ -24,7 +24,7 @@ test("Review has the number due today on a badge, and none at 0", async () => {
   const mock = createMockApi();
   mock.data.reviews.clear();
   open("/today", mock);
-  await screen.findByRole("heading", { level: 1, name: "Home" });
+  await screen.findByRole("heading", { level: 1, name: "Today" });
   await act(async () => {});
   expect(review().querySelector(".mc-side-badge")).toBeNull();
   expect(review().textContent).toBe("Review");
@@ -113,7 +113,7 @@ test("a lesson read makes its topic done, and the path moves on past it", async 
 
 test("every item has its name as its tooltip, for the rail of icons", async () => {
   open("/today");
-  await screen.findByRole("heading", { level: 1, name: "Home" });
+  await screen.findByRole("heading", { level: 1, name: "Today" });
   for (const name of ["Home", "Review", "Problems", "Learn"]) {
     expect(
       sidebar()

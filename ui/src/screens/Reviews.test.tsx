@@ -67,9 +67,14 @@ const list = () => screen.findByRole("table");
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
-const start = (title: string) => screen.queryByRole("button", { name: `Start: ${title}` });
-const step = (title: string) => start(title)?.closest("li") ?? null;
-const home = () => screen.findByRole("heading", { level: 2, name: "Algorithms" });
+const startReview = () => screen.queryByRole("link", { name: "Start review" });
+/** Today, with the problems due read. */
+const today = () => screen.findByRole("heading", { level: 2, name: "Due for review" });
+const dueRows = () =>
+  within(screen.getByRole("table"))
+    .getAllByRole("link", { name: /^(?!Review )/ })
+    .map((one) => one.textContent);
+const steps = () => document.querySelector(".mc-ws-set-steps")?.textContent ?? null;
 const bar = () => document.querySelector(".mc-review-bar")?.textContent ?? null;
 const console = () => screen.getByRole("region", { name: "Console" });
 const said = (text: string) => waitFor(() => expect(console().textContent).toContain(text));
@@ -88,19 +93,18 @@ async function openSubmissions() {
   await waitFor(() => within(submissions()).getByRole("table"));
 }
 
-test("three due: Home's first step names them in order, Start opens the first, and Accepted leads on", async () => {
+test("three due: Today lists them in order, Start review opens the first, the arrows go along them, and Accepted leads on", async () => {
   const mock = withReviews({ "merge-k-sorted-lists": 0, "longest-substring": 0, "two-sum": -1 });
   const { go } = show("/today", mock);
-  await home();
-  const found = await waitFor(() => step(TWO) ?? Promise.reject(new Error("no review step")));
-  expect(found.textContent).toContain("Review 3 problems");
-  expect(found.textContent).toContain(`${TWO}, ${LONGEST}, ${MERGE}`);
+  await today();
+  expect(dueRows()).toEqual([TWO, LONGEST, MERGE]);
 
-  await click(within(found).getByRole("button", { name: `Start: ${TWO}` }));
+  await click(startReview() as HTMLElement);
   await page(TWO);
-  // Opened from Home: the way back to it, and no arrows of its own.
+  // Opened from Today: the way back to it, and the arrows along the problems due.
   expect(document.querySelector(".mc-ws-set")?.textContent).toContain("· review");
-  expect(document.querySelector(".mc-ws-set-steps")).toBeNull();
+  await waitFor(() => expect(steps()).toContain("1 of 3"));
+  expect(screen.getByRole("button", { name: `Next: ${LONGEST} (Alt+N)` })).toBeTruthy();
   expect(code()).toBe(await starter(mock, "two-sum"));
   expect(bar()).toMatch(/^Review\. Solved (\d+ days ago|yesterday)\.$/);
   await submit();
@@ -109,6 +113,8 @@ test("three due: Home's first step names them in order, Start opens the first, a
 
   await click(button(`Next: ${LONGEST}`));
   await page(LONGEST);
+  // The queue goes along: the second of the three, with the first behind it.
+  await waitFor(() => expect(steps()).toContain("2 of 3"));
   expect(code()).toBe(await starter(mock, "longest-substring"));
   await submit();
   await said("1 more to review today");
@@ -120,20 +126,20 @@ test("three due: Home's first step names them in order, Start opens the first, a
   expect(within(console()).queryByRole("button", { name: /^Next: / })).toBeNull();
 
   await go("/today");
-  await home();
-  expect(start(TWO)).toBeNull();
-  expect(screen.queryByText(/^Review \d+ problems?$/)).toBeNull();
-  // Nor does the list show a card for them, as it did before Home.
+  await today();
+  expect(startReview()).toBeNull();
+  expect(screen.getByText(/^Nothing to review today\./)).toBeTruthy();
+  // Nor does the list show a card for them, as it did before Today.
   await go("/problems");
   await list();
   expect(document.querySelector(".mc-review-card")).toBeNull();
 });
 
-test("with nothing due Home has no review step, and a failed read of the reviews leaves the list as it is", async () => {
+test("with nothing due Today has no Start review, and a failed read of the reviews leaves the list as it is", async () => {
   show("/today", withReviews({ "two-sum": 4 }));
-  await home();
-  expect(start(TWO)).toBeNull();
-  expect(screen.queryByText(/^Review \d+ problems?$/)).toBeNull();
+  await today();
+  expect(startReview()).toBeNull();
+  expect(screen.getByText(/^Nothing to review today\./)).toBeTruthy();
 
   document.body.innerHTML = "";
   const mock = withReviews({ "two-sum": 0 });
@@ -409,10 +415,9 @@ test("the review step, the notice and Change work with the keyboard and are name
   const mock = withReviews({ "two-sum": 0 });
   mock.data.submissions.unshift(submission(1, "two-sum", 0));
   show("/today", mock);
-  const begin = await screen.findByRole("button", { name: `Start: ${TWO}` });
-  expect(begin.getAttribute("aria-describedby")).toBeTruthy();
+  const begin = await screen.findByRole("link", { name: "Start review" });
   begin.focus();
-  await act(async () => void fireEvent.keyDown(begin, { key: "Enter" }));
+  expect(document.activeElement).toBe(begin);
   await click(begin);
   await page(TWO);
   await openSubmissions();
