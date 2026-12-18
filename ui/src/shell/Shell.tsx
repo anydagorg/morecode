@@ -8,6 +8,7 @@ import { useTheme } from "../theme/ThemeProvider";
 import { DataVersionProvider, useDataVersion } from "./dataChange";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useHistoryNavigation } from "./historyNavigation";
+import { JumpBoxProvider } from "./JumpBox";
 import { keepPlaces, restorePlaces, setRememberPlace, startedPlaces } from "./keptPlaces";
 import { SandboxNoticeProvider } from "./SandboxNotice";
 import { Sidebar } from "./Sidebar";
@@ -82,16 +83,18 @@ export function Shell() {
       <SandboxNoticeProvider>
         <TextSizeProvider>
           <DataVersionProvider>
-            <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
-              {problem ? <WorkspaceBar /> : <SidebarAgain />}
-              <main className="mc-main">
-                <ErrorBoundary resetKey={pathname}>
-                  <Suspense fallback={<Loading />}>
-                    <Outlet />
-                  </Suspense>
-                </ErrorBoundary>
-              </main>
-            </div>
+            <JumpBoxProvider>
+              <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
+                {problem ? <WorkspaceBar /> : <SidebarAgain />}
+                <main className="mc-main">
+                  <ErrorBoundary resetKey={pathname}>
+                    <Suspense fallback={<Loading />}>
+                      <Outlet />
+                    </Suspense>
+                  </ErrorBoundary>
+                </main>
+              </div>
+            </JumpBoxProvider>
           </DataVersionProvider>
         </TextSizeProvider>
       </SandboxNoticeProvider>

@@ -6,11 +6,11 @@
  */
 import { BookOpen, House, List, RotateCcw, Search } from "lucide-react";
 import type { ReactNode } from "react";
-import { Link, NavLink, useLocation, useNavigate } from "react-router";
-import { LEARN, PROBLEMS, REVIEW, TODAY } from "../addresses";
+import { Link, NavLink, useLocation } from "react-router";
+import { LEARN, REVIEW, TODAY } from "../addresses";
 import { useApi } from "../api/context";
 import { StatusDot } from "../components/StatusDot";
-import { FOCUS_SEARCH } from "../screens/practice/address";
+import { useJumpBox } from "./JumpBox";
 import { useDueCount, useLearningPath } from "./learningPath";
 import { Mark } from "./Mark";
 import { usePracticeTab } from "./practiceTab";
@@ -75,7 +75,7 @@ const atLesson = (pathname: string, to: string) => pathname === to || pathname.s
 
 export function Sidebar() {
   const api = useApi();
-  const navigate = useNavigate();
+  const jump = useJumpBox();
   const { pathname } = useLocation();
   const problems = usePracticeTab();
   const due = useDueCount(api, pathname);
@@ -87,10 +87,14 @@ export function Sidebar() {
         type="button"
         className="mc-side-item mc-side-search"
         title="Search problems"
-        onClick={() => void navigate(PROBLEMS, { state: FOCUS_SEARCH })}
+        aria-keyshortcuts="Control+K"
+        onClick={(event) => jump.open(event.currentTarget)}
       >
         <Search aria-hidden="true" />
         <span className="mc-side-text">Search problems</span>
+        <span className="mc-side-kbd" aria-hidden="true">
+          Ctrl K
+        </span>
       </button>
       <div className="mc-side-places">
         <Item to={TODAY} icon={<House aria-hidden="true" />} name="Home" />

@@ -53,12 +53,13 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
   }
 });
 
-test("Search problems opens the list with its search field focused", async () => {
+test("Search problems opens the jump box, and stays on the screen behind it", async () => {
   const { router } = open("/review");
   fireEvent.click(screen.getByRole("button", { name: "Search problems" }));
-  expect(router.state.location.pathname).toBe("/problems");
-  const search = await screen.findByRole("searchbox", { name: "Search problems" });
-  await waitFor(() => expect(document.activeElement).toBe(search));
+  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const input = within(dialog).getByRole("combobox", { name: "Search problems" });
+  await waitFor(() => expect(document.activeElement).toBe(input));
+  expect(router.state.location.pathname).toBe("/review");
 });
 
 test("a problem has its own bar, which leads back to the problems", async () => {

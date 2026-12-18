@@ -90,6 +90,7 @@ stays in view, and what does not fit scrolls in a box beside it:
 |---|---|
 | An empty or error state | `.mc-main`, the box around every screen |
 | Settings | the page (`.mc-page`) |
+| The jump box | its results (`.mc-jump-list`) |
 | The sidebar | itself (`.mc-sidebar`), when the window is too low for the learning path |
 | Home | the screen (`.mc-home`) |
 | Review | the page (`.mc-page`) |
@@ -142,10 +143,9 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 
 - **The brand**, the mark on its tile and "MoreCode", a link to Today (`Brand`, which the workspace
   bar shows too).
-- **Search problems**, a button. For now it goes to `#/problems` and focuses the list's search: it
-  navigates with the state `FOCUS_SEARCH` (`practice/address.ts`), which `Practice` reads once for
-  each navigation (`asksForSearch`), so Back does not focus it again. The jump box that will take
-  its place is [#395](https://github.com/anydagorg/morecode/issues/395); there is no Ctrl K yet.
+- **Search problems**, a button with `Ctrl K` in mono at its right (`aria-keyshortcuts="Control+K"`);
+  it opens the [jump box](#the-jump-box), and no longer navigates to the list. In the rail it is the
+  search icon alone, its shortcut hidden and its name kept as its tooltip.
 - **The places**: Home (`#/today`), Review with a **due badge**, Problems and Learn, each with its
   Lucide icon. The lit one has `aria-current="page"`: Learn on `#/learn`, on every lesson and on a
   wiki page in none,
@@ -178,6 +178,52 @@ icons alone, each name kept for a screen reader (`.mc-side-text`) and in its too
 learning path left out and the badge over its icon. `shell/Sidebar.test.tsx` holds the badge, the
 path, the tooltips and the quick panel; `desktop/e2e/layout.mjs` holds the rail's width and that the
 window never scrolls at 800 px.
+
+## The jump box
+
+`shell/JumpBox.tsx`, with its matching and the list it keeps in `shell/jump.ts` (M11; the design is
+in `docs/design/mvp.md`, "The jump box"). Ctrl K (or Cmd K) anywhere, the editor included, or Search
+problems in the sidebar and its rail, opens a modal `<dialog>` named "Search problems" over the
+screen you are on: one combobox, then a listbox of problem names. The key is caught on the window
+before anything else sees it, so CodeMirror does not take it, and `listenKeys` makes it quiet while
+another modal dialog is open. Escape, the dialog's cancel and a press that began and ended outside
+close it and give the focus back to what had it (the sidebar button, or the editor); Tab stays in the
+field, a press that began inside does not close it, and Ctrl K again keeps it open with what was typed
+selected.
+
+- **The names** come from `GET /api/problems` (no new route, command or tool: `docs/parity.json`'s
+  `problems` entry names the jump box), in the server's own order (easiest first while topics are
+  hidden). What the dialog read last is kept for the `Api` client (`cachedProblems`,
+  `rememberProblems`), and the next time it opens it shows that at once while it reads the problems
+  again behind it. Problems does not leave its list there: it reads them in path order, which
+  groups them by topic. The server's `topics_hidden` is honoured: no Topic pill when a problem's
+  topics are hidden. Switching the hidden topics drops the kept list (`onBlindChange`), and the
+  dialog's read waits for a switch still being saved (`blindSettled`), so a topic never shows from
+  a list read before it.
+- **Matching** (`jumpResults`) folds case and accents as the list's search does (`nameOf`). With
+  nothing typed it shows the first eight problems in the server's order. Otherwise a title matches
+  when it is the name typed exactly, when every word typed starts a word of it, or when the title
+  holds the text as typed; an exact name comes first, then word starts, then the titles that only
+  hold the text, each group in the server's order, at most eight. Names only: Problems keeps its own
+  search.
+- **Each row** is an `option`: a 16 px [status dot](#shared-parts) (`StatusDot`, done for solved),
+  the name (cut with the whole of it in its tooltip), its Difficulty pill in that difficulty's
+  colours and its main topic's pill in the accent's soft colours. The active row is marked
+  `aria-selected` and the combobox names it with `aria-activedescendant`; Up and Down move and wrap,
+  and keep it in view in `.mc-jump-list`, which scrolls by itself and is positioned for it. The
+  active row is kept by its slug, so the fresh list coming in does not move it. Enter or a click
+  opens `/problems/<slug>`. With nothing matching, the combobox is collapsed (`aria-expanded`), the
+  listbox hidden, and the status says why; otherwise the status, for a screen reader alone, says
+  how many match.
+- **The dialog** is on `--mc-color-card` over `--mc-color-scrim` with the modal elevation and the
+  outline's hairline, so Paper dark, where the card is darker than the chrome, still separates from
+  the screen behind. Its pills use the success, warning, danger and accent colours of [the
+  themes](#themes); no colour is written outside them.
+
+`shell/JumpBox.test.tsx` covers the keyboard, the pointer, the editor (Ctrl K there leaves the code
+as it was) and the hidden topics; `shell/jump.test.ts` holds the matching with a property test.
+`desktop/e2e/layout.mjs` walks the dialog open at every size and text size, and checks Ctrl K in the
+editor and the sidebar button, the rail at 800 px included.
 
 ## Shared parts
 
@@ -407,10 +453,9 @@ included: change them together.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message. The star in a
   problem's bar is the same state, so a star changes on the row and in the workspace.
-- **Keys:** `/` focuses the search, and so does the sidebar's Search problems until [the jump
-  box](https://github.com/anydagorg/morecode/issues/395) takes its place; Up and Down move the
-  focus through the rows' titles (Up from the first goes back to the search); Enter opens the
-  focused row, or the first one from the search.
+- **Keys:** `/` focuses the search (the sidebar's Search problems opens [the jump
+  box](#the-jump-box) instead); Up and Down move the focus through the rows' titles (Up from the
+  first goes back to the search); Enter opens the focused row, or the first one from the search.
 - **Pick one** is no longer on the screen. `GET /api/pick`, `morecode pick` and the MCP tool stay.
 
 ### Reviews
