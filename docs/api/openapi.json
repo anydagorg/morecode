@@ -3213,7 +3213,7 @@
               "string",
               "null"
             ],
-            "description": "The `slug` of the current topic: the first topic in progress, else the first not started;\nnull when every topic is done, or there is none."
+            "description": "The `slug` of the current topic: the topic in progress that was worked on last, else the\nfirst not started in the path's order; null when every topic is done, or there is none.\nA topic is worked on when a part of its lesson is marked read, or one of its `problems` is\nrun or submitted or has its draft saved; the first on the path wins a tie."
           },
           "done": {
             "type": "integer",

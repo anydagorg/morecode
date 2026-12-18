@@ -773,3 +773,27 @@ test("Continue is an ordinary button while Start review is the screen's primary"
   const primaries = [...screen.getByRole("main").querySelectorAll(".mc-button-primary")];
   expect(primaries.map((one) => one.textContent)).toEqual(["Start review"]);
 });
+
+test("Pick up follows the server's current topic, the one worked on last, after a half-done problem", async () => {
+  const mock = createMockApi();
+  // Two Sum (Arrays & Hashing) is solved and Longest Substring (Sliding Window) attempted; a part
+  // of Sliding Window read last makes it the current topic, though it comes later on the path.
+  const path = (await (
+    await mock.fetch(new Request("http://mock/api/path"))
+  ).json()) as Schemas["Path"];
+  const part = path.topics.find((one) => one.slug === "sliding-window")?.lesson.parts[0]?.slug;
+  if (!part) throw new Error("Sliding Window has no lesson");
+  await mock.fetch(new Request(`http://mock/api/wiki/${part}/read`, { method: "PUT" }));
+  const { router } = show(mock);
+  await ready();
+  const lesson = () => within(pickUp()).findByRole("link", { name: "Open lesson" });
+  expect((await lesson()).getAttribute("href")).toBe("/learn/sliding-window");
+  expect(within(pickUp()).getByText("Sliding Window")).toBeTruthy();
+
+  // A problem left half done still comes first.
+  await act(async () => void (await router.navigate("/problems/merge-k-sorted-lists")));
+  await screen.findByRole("heading", { level: 1, name: "Merge k Sorted Lists", hidden: true });
+  await act(async () => void (await router.navigate("/today")));
+  await ready();
+  expect(await within(pickUp()).findByText("Continue Merge k Sorted Lists")).toBeTruthy();
+});

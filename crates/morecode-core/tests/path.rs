@@ -4,12 +4,15 @@
 
 mod catalog_common;
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use catalog_common::{Spec, World, spec, write, write_pack};
 use morecode_core::catalog::{
     Catalog, Difficulty, PackDirs, SearchQuery, Sort, Status, TopicState,
 };
+use morecode_core::store::ManualClock;
 use morecode_judge::pack;
 use proptest::prelude::*;
 
@@ -73,7 +76,17 @@ fn page(pack: &Path, slug: &str, topic: &str, order: Option<u32>, words: usize) 
 /// Three topics in two groups: Alpha a lesson only, Beta a lesson of three pages and problems,
 /// Gamma problems only. Beta's pages are named so that their `order` is not their name's.
 fn world() -> (World, Catalog, PathBuf) {
-    let world = World::new();
+    in_world(World::new())
+}
+
+/// The same world, on a clock that moves only when told to.
+fn clocked() -> (World, Catalog, Arc<ManualClock>) {
+    let clock = Arc::new(ManualClock::new(1_000));
+    let (world, catalog, _) = in_world(World::with_clock(clock.clone()));
+    (world, catalog, clock)
+}
+
+fn in_world(world: World) -> (World, Catalog, PathBuf) {
     let pack = write_pack(
         &world.user(),
         "mine",
@@ -266,6 +279,78 @@ fn the_current_topic_is_the_first_started_even_after_one_not_started() {
     assert_eq!(path.current, Some(2));
 }
 
+/// The current topic's index, its name.
+fn current(catalog: &Catalog, world: &World) -> Option<String> {
+    let path = catalog.path(&world.store).unwrap();
+    path.current.map(|at| path.topics[at].name.clone())
+}
+
+#[test]
+fn the_current_topic_is_the_one_in_progress_worked_on_last() {
+    let (world, catalog, clock) = clocked();
+    // Nothing in progress: the first not started.
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Alpha"));
+
+    // Beta in progress by a page read; a Submit to a Gamma problem afterwards makes Gamma current,
+    // though Beta comes first on the path.
+    world.store.mark_lesson_read("beta-z").unwrap();
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Beta"));
+    clock.advance(10);
+    world.submit("b1", false);
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Gamma"));
+
+    // A part of Beta's lesson read afterwards makes Beta current again.
+    clock.advance(10);
+    world.store.mark_lesson_read("beta-a").unwrap();
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Beta"));
+    let path = catalog.path(&world.store).unwrap();
+    assert_eq!(path.topics[1].worked_at, Some(1_020));
+    assert_eq!(path.topics[2].worked_at, Some(1_010));
+
+    // A draft saved is work too.
+    clock.advance(10);
+    world.store.save_draft("b1", "python", "x").unwrap();
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Gamma"));
+
+    // `a2` is on Gamma as well, but counts for its main topic only: its draft works on Beta.
+    clock.advance(10);
+    world.store.save_draft("a2", "python", "y").unwrap();
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Beta"));
+    let path = catalog.path(&world.store).unwrap();
+    assert_eq!(path.topics[2].worked_at, Some(1_030));
+
+    // A draft in another language is not the editor's, and marking a page that is marked keeps
+    // the day it was first set: neither moves the current topic.
+    clock.advance(10);
+    world.store.save_draft("b1", "rust", "z").unwrap();
+    world.store.mark_lesson_read("beta-a").unwrap();
+    world.submit("b1", false);
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Gamma"));
+    clock.advance(10);
+    world.store.mark_lesson_read("beta-a").unwrap();
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Gamma"));
+
+    // A topic done is never current, however late it was worked on.
+    clock.advance(10);
+    world.submit("b1", true);
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Beta"));
+    for slug in ["alpha", "beta"] {
+        world.store.mark_lesson_read(slug).unwrap();
+    }
+    for slug in ["a1", "a2", "a3"] {
+        world.submit(slug, true);
+    }
+    assert_eq!(current(&catalog, &world), None);
+}
+
+#[test]
+fn of_topics_worked_on_at_the_same_moment_the_first_on_the_path_is_current() {
+    let (world, catalog, _) = clocked();
+    world.submit("b1", false);
+    world.store.mark_lesson_read("beta").unwrap();
+    assert_eq!(current(&catalog, &world).as_deref(), Some("Beta"));
+}
+
 #[test]
 fn the_path_follows_a_reload_of_the_pack() {
     let (world, mut catalog, pack) = world();
@@ -418,7 +503,8 @@ proptest! {
             prop_assert_eq!(topic.lesson.read, parts > 0 && read == parts);
         }
         let states: Vec<_> = path.topics.iter().map(|t| t.state).collect();
-        prop_assert_eq!(path.current, morecode_core::catalog::current_topic(&states));
+        let worked: Vec<_> = path.topics.iter().map(|t| (t.state, t.worked_at)).collect();
+        prop_assert_eq!(path.current, morecode_core::catalog::current_topic(&worked));
         if let Some(at) = path.current {
             prop_assert_ne!(states[at], TopicState::Done);
         } else {
@@ -625,4 +711,83 @@ fn the_shipped_path_has_20_topics_in_seven_groups_in_order() {
         .flat_map(|t| t.problems.iter().map(|p| p.slug.as_str()))
         .collect();
     assert_eq!(listed, on_the_path);
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(32))]
+
+    /// Whatever is read, run, submitted and saved, and in whatever order: whenever a topic is in
+    /// progress, the current topic is in progress and no topic in progress was worked on later.
+    /// Each topic's `worked_at` is the latest of what was done on it.
+    #[test]
+    fn the_current_topic_was_worked_on_last(
+        events in proptest::collection::vec((0_u8..3, 0_usize..5, 0_i64..3), 0..14),
+    ) {
+        let (world, catalog, clock) = clocked();
+        let problems = ["a1", "a2", "a3", "b1", "x"];
+        let pages = ["alpha", "beta", "beta-z", "beta-a", "beta"];
+        let topic_of = |slug: &str| match slug {
+            "a1" | "a2" | "a3" | "beta" | "beta-z" | "beta-a" => Some("Beta"),
+            "b1" => Some("Gamma"),
+            "alpha" => Some("Alpha"),
+            _ => None,
+        };
+        let mut first_read: BTreeMap<&str, i64> = BTreeMap::new();
+        let mut last: BTreeMap<&str, i64> = BTreeMap::new();
+        for (what, which, gap) in events {
+            clock.advance(gap);
+            let now = clock_now(&clock);
+            let slug = match what {
+                0 => {
+                    let page = pages[which];
+                    world.store.mark_lesson_read(page).unwrap();
+                    first_read.entry(page).or_insert(now);
+                    continue;
+                }
+                1 => {
+                    world.submit(problems[which], which % 2 == 0);
+                    problems[which]
+                }
+                _ => {
+                    world.store.save_draft(problems[which], "python", "code").unwrap();
+                    problems[which]
+                }
+            };
+            last.insert(slug, now);
+        }
+        let mut expected: BTreeMap<&str, i64> = BTreeMap::new();
+        for (slug, at) in first_read.iter().chain(&last) {
+            if let Some(topic) = topic_of(slug) {
+                let entry = expected.entry(topic).or_insert(*at);
+                *entry = (*entry).max(*at);
+            }
+        }
+
+        let path = catalog.path(&world.store).unwrap();
+        for topic in &path.topics {
+            prop_assert_eq!(topic.worked_at, expected.get(topic.name.as_str()).copied());
+        }
+        let in_progress: Vec<_> = path
+            .topics
+            .iter()
+            .filter(|t| t.state == TopicState::InProgress)
+            .collect();
+        match path.current {
+            Some(at) if !in_progress.is_empty() => {
+                let current = &path.topics[at];
+                prop_assert_eq!(current.state, TopicState::InProgress);
+                prop_assert!(in_progress.iter().all(|t| t.worked_at <= current.worked_at));
+            }
+            Some(at) => {
+                prop_assert_eq!(path.topics[at].state, TopicState::NotStarted);
+                prop_assert!(path.topics[..at].iter().all(|t| t.state == TopicState::Done));
+            }
+            None => prop_assert!(path.topics.iter().all(|t| t.state == TopicState::Done)),
+        }
+    }
+}
+
+fn clock_now(clock: &ManualClock) -> i64 {
+    use morecode_core::store::Clock;
+    clock.now_ms()
 }
