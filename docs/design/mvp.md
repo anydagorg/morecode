@@ -193,14 +193,20 @@ are lessons in Foundations.
 
 The workspace keeps everything it does today (ruff, find and replace, resizable panes, the diff,
 the timer). What changes:
-- The top bar: Chrome fill, 48px, a Chrome line under it. At the left "‹ Problems" (back to the
-  list with its filters), "/", the name (600), its Difficulty and Topic pills, and the star (amber
+- The top bar: Chrome fill, 48px, a Chrome line under it. At the left the problem's one back,
+  named after where it was opened from: "‹ Fixed window · lesson" (the part of the lesson it came
+  from), "‹ Review", or "‹ Problems" (the list with its filters, also for a problem opened from
+  nowhere), then "/", the name (600), its Difficulty and Topic pills, and the star (amber
   when starred). At the right the timer in a mono pill (Not started colours; after an accepted
-  Submit, Easy colours with a tick and the time it took), **Reset**, **Run** (an outlined play icon)
+  Submit, Easy colours with a tick and the time it took; it starts on the first change to the code,
+  and its time is then in the accent colour while it runs), **Reset**, **Run** (an outlined play icon)
   and **Submit** (primary).
 - The left pane's tabs: **Question**, **Hints**, **Lesson** (the topic's lesson), **Submissions**.
-- Under the statement, a Callout link: "Stuck? Reread **Hash maps: When to reach for it**", to the
-  lesson's part or heading that fits.
+- Under the statement, a Callout: "Stuck? Reread **Hash maps: When to reach for it**". It opens
+  the Lesson tab at that part, beside the code, and the problem is not left. The Question tab has
+  no list of related reading.
+- Under the bar, a row only where what the problem was opened from has an order: the arrows and
+  "3 of 6" of a set or the review queue. A lesson part has none, and no row.
 - Under the editor, a status line (12.5px, Muted): "Python 3 · Line 7, column 41 · Spaces: 4" and
   "Saved" at the right.
 - The bottom pane's tabs **Test cases** and **Result**. Test cases: Case 1, Case 2… as tabs, a dashed
@@ -216,7 +222,8 @@ The Result tab opens:
 - A row with a Chrome line border and a blue review icon: "Comes back for review **tomorrow**,
   Friday 18 December. Then on day 3, 7 and 30." and a select: Tomorrow, In 3 days, Don't review.
 - "**Hash maps** 3 of 5 solved" and "**Streak** 7 days, up from 6".
-- **Next: <next unsolved problem of the topic>** (primary) and **Back to Today**.
+- **Next: <next unsolved problem of the topic>** (primary) and the bar's back again, "‹ Back to
+  Fixed window", "‹ Back to Review" or "‹ Back to Problems", not Back to Today.
 
 No Copy streak card.
 
@@ -234,5 +241,6 @@ title and a 13px Muted line at the left, the control at the right.
 - **Updates** (D13): **Look for updates**, a switch, "Asks GitHub for a newer version. Off,
   MoreCode never goes online." The channel goes under it when on.
 - **Advanced**, folded: the agents (MCP) set-up, this machine, hide topics until solved, open where
-  you left off, the other text sizes.
+  you left off, **Start the timer when I type** (on; "The first change to the code starts it. The play
+  button still starts it, and a timer you paused stays paused."), the other text sizes.
 - **About**: "MoreCode 0.5.0" and "Progress is saved on this computer only. Nothing is sent anywhere."

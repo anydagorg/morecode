@@ -156,7 +156,9 @@ The same pages open beside a problem, so you can read without leaving your code.
 
 ### Watch yourself get faster
 
-Start the timer, as a stopwatch or a countdown, and an Accepted submission records how long you took.
+The timer starts on your first keystroke (or from its play button), as a stopwatch or a countdown, and an
+Accepted submission records how long you took. Turn that off in Settings if you would rather start it
+yourself.
 Come back to the problem next week and compare. Every submission is kept with its code, its CPU time
 and its memory.
 

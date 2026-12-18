@@ -81,7 +81,8 @@ const pills = () =>
   Array.from(document.querySelectorAll(".mc-bar-pills .mc-pill"), (pill) =>
     pill.textContent?.trim(),
   );
-const reading = () => screen.queryByRole("navigation", { name: "Related reading" });
+/** Stuck? Reread names the topic's lesson, so it is not there while the topics are hidden. */
+const stuck = () => screen.queryByRole("button", { name: /^Stuck\? Reread/ });
 const wiki = () => screen.queryByRole("region", { name: "Reading" });
 
 /** The screen beside the sidebar, which is about topics and not about a problem. */
@@ -145,7 +146,7 @@ test("a list whose settings cannot be read still hides what the server says to h
 test("a problem says that its topic is hidden, with no page about it, not even by Alt+W", async () => {
   await openProblem();
   expect(pills()).toEqual(["Medium", "Topic hiddenShow"]);
-  expect(reading()).toBeNull();
+  expect(stuck()).toBeNull();
   // The mock's statement links to a wiki page.
   expect(question().textContent).toContain("[topic hidden]");
   expectNoSecret(question());
@@ -166,9 +167,7 @@ test("Show brings the topics, the reading and Alt+W back for this visit, and no 
   await click(screen.getByRole("button", { name: "Show the topic" }));
   expect(pills()).toEqual(["Medium", "Sliding Window"]);
   expect(document.activeElement?.className).toBe("mc-bar-pills");
-  expect(
-    within(reading() as HTMLElement).getByRole("link", { name: "Sliding window" }),
-  ).toBeTruthy();
+  expect(stuck()?.textContent).toContain("Sliding window");
   expect(question().textContent).not.toContain("[topic hidden]");
   await altW();
   expect(wiki()).toBeTruthy();
@@ -208,7 +207,7 @@ test("an accepted Submit shows the topics at once, on the page and in the list",
   await submit(RIGHT);
   await answered("Accepted");
   expect(pills()).toEqual(["Medium", "Sliding Window"]);
-  expect(reading()).toBeTruthy();
+  expect(stuck()).toBeTruthy();
   expect(reads()).toHaveLength(before);
 
   await go("/problems");
@@ -218,12 +217,12 @@ test("an accepted Submit shows the topics at once, on the page and in the list",
 });
 
 test.each([
-  ["a pack's set with sections", "blind-75", "Blind 75"],
-  ["a pack's set without sections", "every", "Friday"],
-  ["all problems", "", "All problems"],
+  ["a pack's set with sections", "blind-75"],
+  ["a pack's set without sections", "every"],
+  ["all problems", ""],
 ])(
   "%s: the arrows, the count and Next go easiest first, and solving moves none",
-  async (_, set, name) => {
+  async (_, set) => {
     const mock = hidden();
     for (const problem of mock.data.problems) problem.status = "todo";
     const shown = await openProblem(mock, `/problems/two-sum?set=${set}`, TWO);
@@ -246,13 +245,13 @@ test.each([
     const next = (title: string) => screen.queryByRole("button", { name: `Next: ${title}` });
     let solved = 1;
 
-    expect((await row())?.textContent).toBe(`${name}1 of 3`);
+    expect((await row())?.textContent).toBe("1 of 3");
     expect(arrows()).toEqual(["Previous: this is the first problem", `Next: ${LONGEST}`]);
     expectNoSecret((await row()) as Element);
     await solve();
     await click(next(LONGEST) as Element);
     await problemPage(LONGEST);
-    expect((await row())?.textContent).toBe(`${name}2 of 3`);
+    expect((await row())?.textContent).toBe("2 of 3");
     expect(arrows()).toEqual([`Previous: ${TWO}`, `Next: ${MERGE}`]);
     expectNoSecret((await row()) as Element);
     expectNoSecret(question());
@@ -262,14 +261,14 @@ test.each([
       async () => void fireEvent.keyDown(document.body, { key: "n", code: "KeyN", altKey: true }),
     );
     await problemPage(MERGE);
-    expect((await row())?.textContent).toBe(`${name}3 of 3`);
+    expect((await row())?.textContent).toBe("3 of 3");
     expect(arrows()).toEqual([`Previous: ${LONGEST}`, "Next: this is the last problem"]);
     solved = 2;
     await solve();
     expect(next(TWO)).toBeNull();
     await click(next(LONGEST) as Element);
     await problemPage(LONGEST);
-    expect((await row())?.textContent).toBe(`${name}2 of 3`);
+    expect((await row())?.textContent).toBe("2 of 3");
     solved = 3;
     await solve();
     expect(screen.queryByRole("button", { name: /^Next: (?!.*Alt)/ })).toBeNull();
@@ -415,7 +414,7 @@ test("the problem follows the switch, and its code and tab come back", async () 
   await go("/problems/longest-substring?set=blind-75");
   await problemPage(LONGEST);
   await waitFor(() => expect(pills()).toEqual(["Medium", "Topic hiddenShow"]));
-  expect(reading()).toBeNull();
+  expect(stuck()).toBeNull();
   await screen.findByText("3 of 3");
   expectNoSecret(question());
   await waitFor(() => expect(editor().state.doc.toString()).toContain(type));

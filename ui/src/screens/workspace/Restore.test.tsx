@@ -310,6 +310,23 @@ test("restoring changes neither the history, nor the status, nor the timer", asy
   expect(mock.requests.filter((one) => /^POST \/api\/(runs|submissions)$/.test(one))).toEqual([]);
 });
 
+test("putting code back, and Undo, do not start a timer that has not been started", async () => {
+  const mock = createMockApi();
+  mock.data.drafts.set(SLUG, { code: DRAFT, saved_at: 1 });
+  mock.data.submissions.unshift(submission(5, { code: "return_to_me = 1\n" }));
+  await open(mock);
+  await openSubmission(5, "Submit");
+  await put();
+  expect(code()).toBe("return_to_me = 1\n");
+  expect(screen.getByRole("button", { name: "Start the timer" })).toBeTruthy();
+  await click(within(bar() as HTMLElement).getByRole("button", { name: /Undo/ }));
+  expect(code()).toBe(DRAFT);
+  expect(screen.getByRole("button", { name: "Start the timer" })).toBeTruthy();
+  // What the reader types is a change: it starts the timer.
+  await type("x = 1\n");
+  expect(screen.getByRole("button", { name: "Pause the timer" })).toBeTruthy();
+});
+
 test("leaving the problem drops the bar and Undo, and keeps the restored draft", async () => {
   const mock = createMockApi();
   const old = "return_to_me = 1\n";

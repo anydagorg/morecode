@@ -110,7 +110,7 @@ test("three due: Today lists them in order, Start review opens the first, and Ac
   await waitFor(() =>
     expect(document.querySelector(".mc-ws-set-count")?.textContent).toBe("1 of 3"),
   );
-  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("Review");
+  expect(document.querySelector(".mc-app-bar-up")?.textContent).toBe("Review");
   expect(code()).toBe(await starter(mock, "two-sum"));
   expect(bar()).toMatch(/^Review\. Solved (\d+ days ago|yesterday)\.$/);
   await submit();
@@ -181,7 +181,7 @@ test("from the Review screen, the arrows go along what is still due as each revi
   // The last one: alone on the list, with no neighbour, and still the way back.
   await waitFor(() => expect(setCount()).toBe("1 of 1"));
   expect(arrow("Next")?.getAttribute("aria-disabled")).toBe("true");
-  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("Review");
+  expect(document.querySelector(".mc-app-bar-up")?.textContent).toBe("Review");
 });
 
 test("with nothing due Today has no Start review, and a failed read of the reviews leaves the list as it is", async () => {

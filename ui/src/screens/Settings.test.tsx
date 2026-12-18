@@ -131,6 +131,43 @@ test("Advanced holds the agents, this machine, the switches and the other text s
   await waitFor(() => expect(mock.data.settings.blind).toBe(true));
 });
 
+test("the timer's switch is on until turned off, and says what it does", async () => {
+  const { mock } = open();
+  await loaded();
+  await advanced();
+  expect(screen.getByRole("heading", { level: 3, name: "Timer" })).toBeTruthy();
+  const typing = screen.getByRole<HTMLInputElement>("switch", {
+    name: "Start the timer when I type",
+  });
+  expect(typing.checked).toBe(true);
+  expect(screen.getByText(/a timer you paused stays paused/)).toBeTruthy();
+
+  fireEvent.click(typing);
+  await waitFor(() => expect(mock.data.settings.timer_on_typing).toBe(false));
+  expect(typing.checked).toBe(false);
+  fireEvent.click(typing);
+  await waitFor(() => expect(mock.data.settings.timer_on_typing).toBe(true));
+});
+
+test("a timer switch the server does not keep goes back, with the reason", async () => {
+  const { mock } = open();
+  mock.on("PATCH /api/settings", () => refuse(500, "internal", "The disk is full."));
+  await loaded();
+  await advanced();
+  const typing = screen.getByRole<HTMLInputElement>("switch", {
+    name: "Start the timer when I type",
+  });
+  fireEvent.click(typing);
+  expect((await screen.findByRole("alert")).textContent).toContain("The disk is full.");
+  expect(typing.checked).toBe(true);
+});
+
+test("a link opens Advanced at the timer", async () => {
+  open(createMockApi(), "/settings?section=timer");
+  await screen.findByRole("heading", { level: 3, name: "Timer" });
+  await waitFor(() => expect(document.activeElement?.id).toBe("settings-timer"));
+});
+
 test("a link opens Advanced at its part", async () => {
   open(createMockApi(), "/settings?section=machine");
   await screen.findByRole("heading", { level: 3, name: "This machine" });

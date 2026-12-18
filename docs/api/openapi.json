@@ -1376,7 +1376,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, the text sizes, whether topics are hidden or whether places are kept",
+        "summary": "Change the theme, the text sizes, whether topics are hidden, whether places are kept or whether the timer starts when you type",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -4531,7 +4531,8 @@
           "code_size_px",
           "app_text_percent",
           "blind",
-          "remember_place"
+          "remember_place",
+          "timer_on_typing"
         ],
         "properties": {
           "app_text_percent": {
@@ -4557,6 +4558,10 @@
           "theme": {
             "type": "string",
             "description": "`system`, or the name of a folder in `themes/`."
+          },
+          "timer_on_typing": {
+            "type": "boolean",
+            "description": "The solve timer starts on the first change to the code of a problem whose timer is not\nrunning or paused. The timer is the app's; with this off it starts only from its button."
           }
         }
       },
@@ -4597,6 +4602,12 @@
           "theme": {
             "type": [
               "string",
+              "null"
+            ]
+          },
+          "timer_on_typing": {
+            "type": [
+              "boolean",
               "null"
             ]
           }

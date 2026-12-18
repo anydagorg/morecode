@@ -12,7 +12,7 @@ import { customCases } from "./customCases";
 import { formatMemory, VERDICTS, verdictClass } from "./format";
 import { ReviewDate } from "./ReviewDate";
 import { busy, type CaseReport, type Finished, type RunSession, type RunState } from "./runs";
-import type { SetProgress } from "./setNavigation";
+import type { ProblemBack, SetProgress } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
@@ -244,6 +244,7 @@ function Result({
   onRetry,
   onHint,
   setProgress,
+  back,
   onNavigate,
   inReview,
 }: {
@@ -253,6 +254,7 @@ function Result({
   onRetry: () => void;
   onHint: () => void;
   setProgress?: SetProgress | null;
+  back?: ProblemBack | null;
   onNavigate?: (slug: string) => void;
   inReview: boolean;
 }) {
@@ -288,6 +290,7 @@ function Result({
             solve={run.finished?.submission ?? null}
             inReview={inReview}
             setProgress={setProgress}
+            back={back}
             onNavigate={onNavigate}
           />
         </>
@@ -323,6 +326,7 @@ export function Console({
   onRetry,
   onHint,
   setProgress,
+  back,
   onNavigate,
   inReview = false,
 }: {
@@ -335,6 +339,8 @@ export function Console({
   /** Shows the problem's first hint. */
   onHint: () => void;
   setProgress?: SetProgress | null;
+  /** Where the Accepted result leads back to. */
+  back?: ProblemBack | null;
   onNavigate?: (slug: string) => void;
   /** It was opened for a review. */
   inReview?: boolean;
@@ -406,6 +412,7 @@ export function Console({
           onRetry={onRetry}
           onHint={onHint}
           setProgress={setProgress}
+          back={back}
           onNavigate={onNavigate}
           inReview={inReview}
         />

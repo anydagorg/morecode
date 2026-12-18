@@ -1,4 +1,4 @@
-import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Video } from "lucide-react";
+import { ChevronLeft, ChevronRight, Video } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -7,18 +7,15 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
 import { listenKeys } from "../../shell/shortcuts";
-import { wikiPath } from "../wiki/links";
-import { WikiLink } from "../wiki/WikiLink";
-import { LessonTab } from "./LessonTab";
+import { type AskedPart, LessonTab } from "./LessonTab";
 import { Markdown } from "./Markdown";
 import { type ProblemPlace, placeOf } from "./place";
 import { restoreScroll } from "./restoreScroll";
 import { Submissions } from "./Submissions";
-import type { ProblemSetNav } from "./setNavigation";
+import type { ProblemSetNav, SetSteps } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
@@ -68,54 +65,42 @@ function VideoLink({ url, title }: { url: string; title: string }) {
   );
 }
 
-/** The wiki pages of the problem's topics, its main one first, and those that walk through it. */
-function RelatedReading({ pages }: { pages: Problem["wiki"] }) {
-  if (pages.length === 0) return null;
-  return (
-    <nav className="mc-ws-reading" aria-labelledby="mc-ws-reading">
-      <h2 id="mc-ws-reading">Related reading</h2>
-      <ul>
-        {pages.map((page) => (
-          <li key={page.slug}>
-            <BookOpen aria-hidden="true" />
-            <WikiLink slug={page.slug}>{page.title}</WikiLink>
-          </li>
-        ))}
-      </ul>
-    </nav>
-  );
-}
-
 interface HiddenTopics {
   /** Says that the topics are hidden, in their place, and nothing that names them. */
   readonly topicsHidden: boolean;
   readonly onShowTopics: () => void;
 }
 
-/** Under the statement: the way to the topic's lesson, for a reader who is stuck. */
-function Stuck({ pages }: { pages: Problem["wiki"] }) {
+/**
+ * Under the statement: the way to the topic's lesson, for a reader who is stuck. It opens the Lesson
+ * tab at the part it names, beside the code; the problem is not left.
+ */
+function Stuck({ pages, onReread }: { pages: Problem["wiki"]; onReread: (part: string) => void }) {
   const [page] = pages;
   if (!page) return null;
   return (
-    <Link className="mc-callout mc-ws-stuck" to={wikiPath(page.slug)}>
+    <button type="button" className="mc-callout mc-ws-stuck" onClick={() => onReread(page.slug)}>
       <span className="mc-ws-stuck-mark" aria-hidden="true">
         {"{ }"}
       </span>
       <span>
         Stuck? Reread <strong>{page.title}</strong>
       </span>
-    </Link>
+    </button>
   );
 }
 
-function Question({ problem, topicsHidden }: { problem: Problem } & HiddenTopics) {
+function Question({
+  problem,
+  topicsHidden,
+  onReread,
+}: { problem: Problem; onReread: (part: string) => void } & HiddenTopics) {
   return (
     <>
       <h1 className="mc-ws-title">{problem.title}</h1>
       <Markdown text={problem.statement} images={problem.images} wikiHidden={topicsHidden} />
       {problem.video && <VideoLink url={problem.video} title={problem.title} />}
-      {!topicsHidden && <Stuck pages={problem.wiki} />}
-      {!topicsHidden && <RelatedReading pages={problem.wiki} />}
+      {!topicsHidden && <Stuck pages={problem.wiki} onReread={onReread} />}
     </>
   );
 }
@@ -225,61 +210,49 @@ function Panel({
 }
 
 /**
- * The row above the tabs: where the problem was opened from (a set, a review, a lesson, ...),
- * and, where that has an order, the arrows around "n of m".
+ * The row above the tabs, only where what the problem was opened from has an order (a set, the
+ * review queue): the arrows around "n of m". The way back is in the bar.
  */
-function SetRow({ nav, onNavigate }: { nav: ProblemSetNav; onNavigate: (slug: string) => void }) {
-  const { steps } = nav;
-  const previous = steps?.previous
+function SetRow({ steps, onNavigate }: { steps: SetSteps; onNavigate: (slug: string) => void }) {
+  const previous = steps.previous
     ? `Previous: ${steps.previous.title} (Alt+P)`
     : "Previous: this is the first problem (Alt+P)";
-  const next = steps?.next
+  const next = steps.next
     ? `Next: ${steps.next.title} (Alt+N)`
     : "Next: this is the last problem (Alt+N)";
   return (
     <div className="mc-ws-set">
-      <Link
-        className={nav.origin ? "mc-ws-set-link mc-ws-set-origin" : "mc-ws-set-link"}
-        to={nav.back}
-        title={nav.backTitle}
-      >
-        {nav.origin && <ArrowLeft aria-hidden="true" />}
-        <span className="mc-ws-set-name">{nav.title}</span>
-      </Link>
-      {nav.kind !== undefined && <span className="mc-ws-set-kind">· {nav.kind}</span>}
-      {steps && (
-        <span className="mc-ws-set-steps">
-          <button
-            type="button"
-            className="mc-ws-set-arrow"
-            aria-label={previous}
-            title={previous}
-            aria-keyshortcuts="Alt+P"
-            aria-disabled={!steps.previous}
-            onClick={() => {
-              if (steps.previous) onNavigate(steps.previous.slug);
-            }}
-          >
-            <ChevronLeft aria-hidden="true" />
-          </button>
-          <span className="mc-ws-set-count">
-            {steps.position} of {steps.total}
-          </span>
-          <button
-            type="button"
-            className="mc-ws-set-arrow"
-            aria-label={next}
-            title={next}
-            aria-keyshortcuts="Alt+N"
-            aria-disabled={!steps.next}
-            onClick={() => {
-              if (steps.next) onNavigate(steps.next.slug);
-            }}
-          >
-            <ChevronRight aria-hidden="true" />
-          </button>
+      <span className="mc-ws-set-steps">
+        <button
+          type="button"
+          className="mc-ws-set-arrow"
+          aria-label={previous}
+          title={previous}
+          aria-keyshortcuts="Alt+P"
+          aria-disabled={!steps.previous}
+          onClick={() => {
+            if (steps.previous) onNavigate(steps.previous.slug);
+          }}
+        >
+          <ChevronLeft aria-hidden="true" />
+        </button>
+        <span className="mc-ws-set-count">
+          {steps.position} of {steps.total}
         </span>
-      )}
+        <button
+          type="button"
+          className="mc-ws-set-arrow"
+          aria-label={next}
+          title={next}
+          aria-keyshortcuts="Alt+N"
+          aria-disabled={!steps.next}
+          onClick={() => {
+            if (steps.next) onNavigate(steps.next.slug);
+          }}
+        >
+          <ChevronRight aria-hidden="true" />
+        </button>
+      </span>
     </div>
   );
 }
@@ -309,6 +282,14 @@ export function LeftPane({
   const opened = useRef(onOpened);
   opened.current = onOpened;
   const setTab = (next: Tab) => setShown(next);
+  /** The part Stuck asked to reread; a new `at` each time, so that the same one opens again. */
+  const [lessonPart, setLessonPart] = useState<AskedPart>();
+  const reread = (part: string) => {
+    setLessonPart((last) => ({ slug: part, at: (last?.at ?? 0) + 1 }));
+    setTab("lesson");
+    // Also brings it into view where the two sides are one column.
+    tabs.current?.querySelector<HTMLElement>("#mc-tab-lesson")?.focus();
+  };
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
     place.tab = tab;
@@ -358,7 +339,7 @@ export function LeftPane({
 
   return (
     <section className="mc-ws-left" aria-label="Problem">
-      {nav && onNavigate && <SetRow nav={nav} onNavigate={onNavigate} />}
+      {nav?.steps && onNavigate && <SetRow steps={nav.steps} onNavigate={onNavigate} />}
       <div className="mc-ws-tabs" role="tablist" aria-label="Problem" ref={tabs} onKeyDown={move}>
         {TABS.map(({ id, label }) => (
           <button
@@ -377,7 +358,7 @@ export function LeftPane({
       </div>
       {TABS.map(({ id }) => (
         <Panel key={id} id={id} active={tab === id} place={place}>
-          {id === "question" && <Question problem={problem} {...topics} />}
+          {id === "question" && <Question problem={problem} onReread={reread} {...topics} />}
           {id === "hints" && (
             <Hints
               hints={problem.hints}
@@ -389,7 +370,9 @@ export function LeftPane({
               onSolution={() => onOpened?.({ what: "solution" })}
             />
           )}
-          {id === "lesson" && <LessonTab problem={problem} active={tab === id} {...topics} />}
+          {id === "lesson" && (
+            <LessonTab problem={problem} active={tab === id} part={lessonPart} {...topics} />
+          )}
           {id === "submissions" && (
             <Submissions
               problem={problem}

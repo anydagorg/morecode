@@ -369,7 +369,8 @@ test("the sidebar's topics lead to their lessons, and the open one is marked", a
 test("a problem's Lesson tab shows its topic's lesson, with its parts and Read", async () => {
   const { mock } = open("/problems/longest-substring");
   await heading(LONGEST);
-  expect(mock.requests).not.toContain("GET /api/path");
+  // The path is read once for the problem: its links write lesson addresses, and the tab shows it.
+  await waitFor(() => expect(mock.requests).toContain("GET /api/path"));
   await click(screen.getByRole("tab", { name: "Lesson" }));
   const panel = within(screen.getByRole("tabpanel"));
   expect(await panel.findByRole("heading", { level: 2, name: "Sliding Window" })).toBeTruthy();

@@ -21,6 +21,7 @@ import {
   type TimerScreenAddress,
   type TimerState,
   tick,
+  typed,
   visit,
 } from "./solveTimer";
 
@@ -238,4 +239,94 @@ test("the store moves on with an injected clock", () => {
   expect(timer.submitSeconds()).toBe(3);
   timer.accept("a", 3);
   expect(timer.snapshot().phase).toBe("accepted");
+});
+
+test("typing starts a timer that has not been started, on its own problem only", () => {
+  const state = typed(opened(1_000), "a", 1_000);
+  expect(state.phase).toBe("running");
+  expect(shownSeconds(tick(state, 4_000))).toBe(3);
+  // A countdown starts from its full length, as when started by hand.
+  const counting = typed(countdown(2, 0), "a", 0);
+  expect(counting.phase).toBe("running");
+  expect(shownSeconds(tick(counting, 10_000))).toBe(110);
+
+  const idle = opened(0);
+  // Not the problem on screen, and not a problem at all.
+  expect(typed(idle, "b", 0)).toBe(idle);
+  const nothing = initial();
+  expect(typed(nothing, "a", 0)).toBe(nothing);
+  expect(typed(visit(idle, AWAY, 0), "a", 0).phase).toBe("idle");
+  expect(typed(visit(idle, LIST, 0), "a", 0).phase).toBe("idle");
+});
+
+test("typing leaves a timer that runs, is paused, ended or accepted as it is", () => {
+  const running = tick(start(opened(0), 0), 5_000);
+  expect(typed(running, "a", 9_000)).toBe(running);
+
+  const paused = pause(running, 5_000);
+  expect(typed(paused, "a", 9_000)).toBe(paused);
+  // Held while another screen is open, and back again: still paused.
+  const back = visit(visit(running, AWAY, 5_000), A, 6_000);
+  expect(back.phase).toBe("paused");
+  expect(typed(back, "a", 9_000)).toBe(back);
+
+  const zero = tick(start(countdown(1), 0), 90_000);
+  expect(zero.phase).toBe("zero");
+  expect(typed(zero, "a", 99_000)).toBe(zero);
+
+  const accepted = accept(running, "a", 5);
+  expect(accepted.phase).toBe("accepted");
+  expect(typed(accepted, "a", 99_000)).toBe(accepted);
+
+  // A reset by hand empties it: the next change starts it.
+  expect(typed(reset(paused), "a", 9_000).phase).toBe("running");
+});
+
+test("whatever came before, typing never changes a timer that is not idle", () => {
+  const moves = fc.constantFrom(
+    "start",
+    "pause",
+    "tick",
+    "reset",
+    "typed",
+    "away",
+    "back",
+    "accept",
+  );
+  fc.assert(
+    fc.property(fc.array(moves, { maxLength: 30 }), (path) => {
+      let state = opened(0);
+      let now = 0;
+      for (const move of path) {
+        now += 1_500;
+        if (move === "typed") {
+          const next = typed(state, "a", now);
+          if (state.phase !== "idle" || state.screen !== "problem") expect(next).toBe(state);
+          else expect(next.phase).toBe("running");
+          state = next;
+        } else if (move === "start") state = start(state, now);
+        else if (move === "pause") state = pause(state, now);
+        else if (move === "tick") state = tick(state, now);
+        else if (move === "reset") state = reset(state);
+        else if (move === "away") state = visit(state, AWAY, now);
+        else if (move === "back") state = visit(state, A, now);
+        else state = accept(state, "a", 7);
+      }
+      // However it got here, only a running timer counts; typing was never what stopped one.
+      expect(["idle", "running", "paused", "zero", "accepted"]).toContain(state.phase);
+    }),
+  );
+});
+
+test("the store starts on typing with an injected clock", () => {
+  let now = 0;
+  const timer = new SolveTimer(() => now);
+  timer.visit(A);
+  timer.typed("a");
+  now = 3_000;
+  timer.tick();
+  expect(shownSeconds(timer.snapshot())).toBe(3);
+  timer.pause();
+  timer.typed("a");
+  expect(timer.snapshot().phase).toBe("paused");
 });
