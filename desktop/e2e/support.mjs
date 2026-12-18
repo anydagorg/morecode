@@ -1,9 +1,9 @@
 /* What the end-to-end scripts share: waiting, budgets, the steps' log, a server and an MCP client. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as sleep } from "node:timers/promises";
 
@@ -56,13 +56,31 @@ export async function step(name, body) {
   console.log(`  ok (${((performance.now() - started) / 1000).toFixed(1)} s)`);
 }
 
-/** A `morecode serve` of its own, and the address it printed. */
-export async function serve() {
+/**
+ * The bundled packs and the sample System design pack (`testdata/dev-packs/`) in one directory, for
+ * `MORECODE_PACKS`: a release binary loads no development pack, so a run that needs the second
+ * subject installs it as a pack of its own, the way a user's would be. `remove` deletes the links.
+ */
+export function withSystemDesign() {
+  const repo = resolve(import.meta.dirname, "../..");
+  const dir = mkdtempSync(join(tmpdir(), "morecode-e2e-packs-"));
+  for (const entry of readdirSync(join(repo, "packs"), { withFileTypes: true })) {
+    if (entry.isDirectory()) symlinkSync(join(repo, "packs", entry.name), join(dir, entry.name));
+  }
+  symlinkSync(join(repo, "testdata/dev-packs/system-design"), join(dir, "system-design"));
+  return { dir, remove: () => rmSync(dir, { recursive: true, force: true }) };
+}
+
+/**
+ * A `morecode serve` of its own, and the address it printed. `env` is added to its environment:
+ * `MORECODE_PACKS`, to give it the packs it is to load.
+ */
+export async function serve(env = {}) {
   const binary = process.env.MORECODE_BIN;
   assert(binary, "set MORECODE_E2E_URL, or MORECODE_BIN to start a server");
   const home = mkdtempSync(join(tmpdir(), "morecode-e2e-serve-"));
   const server = spawn(binary, ["serve"], {
-    env: { ...process.env, MORECODE_HOME: home },
+    env: { ...process.env, ...env, MORECODE_HOME: home },
     stdio: ["ignore", "pipe", "inherit"],
   });
   const stop = async () => {
