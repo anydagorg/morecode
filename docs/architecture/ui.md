@@ -1116,7 +1116,8 @@ Import and Reset replace what the server holds, and the UI keeps some of it itse
    write the old code back. If the request fails they are released and go on.
 2. After it succeeds, the drafts and their `localStorage` copies are dropped (`discardDrafts`), the
    solve timer is forgotten, the [kept places](#where-you-left-off) are dropped (`dropPlaces`), and
-   the run and custom-case caches of the workspace are cleared.
+   the workspace's caches are cleared: the problem as it was left (`forgetPlace`: its tab, hints
+   and cursor), the runs and the custom cases.
 3. The theme, the text sizes and the setting for where you left off are read again from `GET
    /api/settings` (an import can bring others in, so `setChoice` and `setSizes`, not `adopt`).
 4. The data version goes up (`DataVersionProvider`, `useDataVersion`): the Settings content and the

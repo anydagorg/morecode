@@ -312,7 +312,7 @@
         "tags": [
           "machine"
         ],
-        "summary": "See the machine's resources, limits and sandbox layers",
+        "summary": "See the machine's resources, limits and sandbox layers, and where the data is",
         "operationId": "getMachine",
         "responses": {
           "200": {

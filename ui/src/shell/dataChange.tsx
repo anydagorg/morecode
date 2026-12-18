@@ -3,8 +3,9 @@
  * holds of its own has to go with it, or it writes the old data back or shows places that are
  * gone. `useDataChange` does the whole thing around the request: the drafts stop sending first
  * (a save on its way could land after the change), and once the server has changed, the drafts and
- * their copies in storage, the solve timer and the kept places are dropped, the theme, the text
- * sizes and the setting for where you left off are read again, and the sidebar is asked again.
+ * their copies in storage, the solve timer, the kept places and the problem as it was left are
+ * dropped, the theme, the text sizes and the setting for where you left off are read again, and
+ * the sidebar is asked again.
  * Every other screen reads its data when it opens. See docs/architecture/ui.md#changing-all-the-data.
  */
 import { createContext, type ReactNode, useCallback, useContext, useMemo, useReducer } from "react";
@@ -12,6 +13,7 @@ import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { customCases } from "../screens/workspace/customCases";
 import { discardDrafts, holdDrafts } from "../screens/workspace/drafts";
+import { forgetPlace } from "../screens/workspace/place";
 import { runSession } from "../screens/workspace/runs";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
@@ -57,6 +59,7 @@ export function useDataChange(): <T>(request: () => Promise<T>) => Promise<T> {
       discardDrafts(api);
       timer.forget();
       dropPlaces(api);
+      forgetPlace(api);
       runSession.clear(api);
       customCases.clear(api);
       try {

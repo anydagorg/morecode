@@ -1132,8 +1132,8 @@ impl Server {
 
     #[tool(
         description = "See the machine: cores, memory, how much runs may take of them (a Submit \
-                       always runs alone), what is running now and which sandbox layers protect \
-                       it.",
+                       always runs alone), what is running now, which sandbox layers protect \
+                       it, and the folder that holds the user's data (`data_dir`).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_machine(&self) -> CallToolResult {

@@ -8,6 +8,7 @@ import { routes } from "../routes";
 import type { DesktopBridge, SaveBackupResult } from "../shell/desktop";
 import { formatMb } from "./Settings";
 import { draftSaver, SAVE_DELAY } from "./workspace/drafts";
+import { placeOf } from "./workspace/place";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -542,13 +543,71 @@ test("a draft save still to be sent is dropped by a reset, not put back after it
     await reset();
     await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
     // Nothing was sent, before or after the reset, and nothing of it is left.
-    expect(mock.requests.filter((request) => request === "PUT /api/drafts/{slug}")).toEqual([]);
+    expect(mock.requests.filter((request) => request === "PUT /api/drafts/two-sum")).toEqual([]);
     expect(mock.data.drafts.has("two-sum")).toBe(false);
     expect(saver.waiting()).toBe(false);
     expect(localStorage.getItem("morecode.draft.two-sum")).toBeNull();
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("a reset waits for a draft save on its way, and that save is cleared with the rest", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  try {
+    const { mock, api } = open();
+    await loaded();
+    let answer: () => void = () => {};
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+    mock.on("PUT /api/drafts/{slug}", async (request, { slug = "" }) => {
+      const { code } = (await request.json()) as { code: string };
+      await answered;
+      mock.data.drafts.set(slug, { code, saved_at: 99 });
+      return json({ code, saved_at: 99 });
+    });
+    const saver = draftSaver(api, "two-sum");
+    saver.open({ code: "old = 0\n", saved_at: 1 }, "");
+    saver.edit("on its way\n");
+    await act(async () => void (await vi.advanceTimersByTimeAsync(SAVE_DELAY + 10)));
+    expect(mock.requests).toContain("PUT /api/drafts/two-sum");
+
+    await click(button("Reset progress"));
+    fireEvent.change(within(resetDialog()).getByLabelText("Type RESET to confirm"), {
+      target: { value: "RESET" },
+    });
+    await click(within(resetDialog()).getByRole("button", { name: "Reset progress" }));
+    // The reset is not asked for while the save is on its way: it would land after it.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1_000)));
+    expect(mock.requests).not.toContain("POST /api/reset");
+
+    await act(async () => answer());
+    await screen.findByText(/^All progress is cleared/);
+    const order = mock.requests.filter((one) => one.includes("drafts") || one.includes("reset"));
+    expect(order).toEqual(["PUT /api/drafts/two-sum", "POST /api/reset"]);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(mock.data.drafts.has("two-sum")).toBe(false);
+    expect(mock.requests.filter((one) => one === "PUT /api/drafts/two-sum")).toHaveLength(1);
+    expect(localStorage.getItem("morecode.draft.two-sum")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a reset forgets the timer held for a problem, which starts at zero when it is opened again", async () => {
+  let now = 0;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const { router } = open(createMockApi(), "/problems/two-sum");
+  await click(await screen.findByRole("button", { name: "Start the timer" }));
+  now = 65_000;
+  await act(async () => void router.navigate("/settings"));
+  await loaded();
+  await reset();
+  await act(async () => void router.navigate("/problems/two-sum"));
+  const timer = await screen.findByRole("timer", { name: "Solve timer" });
+  expect(timer.textContent).toBe("00:00");
+  expect(screen.getByRole("button", { name: "Start the timer" })).toBeTruthy();
 });
 
 test("a reset that did not happen sends the held draft after all", async () => {
@@ -574,9 +633,12 @@ test("a reset that did not happen sends the held draft after all", async () => {
   }
 });
 
-test("a reset drops the kept places, the solve timer and the drafts' copies in storage", async () => {
-  const { mock, router } = open();
+test("a reset drops the kept places, the problem as it was left and the drafts' copies in storage", async () => {
+  const { mock, router, api } = open();
   await loaded();
+  const left = placeOf(api, "two-sum");
+  left.hints.add(0);
+  left.scroll.question = 300;
   localStorage.setItem(
     "morecode.places",
     JSON.stringify({
@@ -591,6 +653,11 @@ test("a reset drops the kept places, the solve timer and the drafts' copies in s
   localStorage.setItem("morecode.theme", "paper");
   await reset();
   expect(localStorage.getItem("morecode.draft.never-opened")).toBeNull();
+  // The problem opens afresh: no hint unfolded, at the top.
+  const fresh = placeOf(api, "two-sum");
+  expect(fresh).not.toBe(left);
+  expect(fresh.hints.size).toBe(0);
+  expect(fresh.scroll).toEqual({});
   // The places are written again from what is kept now, which is none.
   await waitFor(() => {
     const kept = localStorage.getItem("morecode.places");

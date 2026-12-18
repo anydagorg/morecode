@@ -38,3 +38,11 @@ export function placeOf(api: Api, slug: string): ProblemPlace {
   places.set(api, fresh);
   return fresh;
 }
+
+/**
+ * Forgets the problem as it was left: the data was cleared or replaced, and its hints unfolded, its
+ * tab and its cursor belong to a draft and a progress that are gone.
+ */
+export function forgetPlace(api: Api): void {
+  places.delete(api);
+}

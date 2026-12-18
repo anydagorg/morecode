@@ -65,7 +65,7 @@ pub(crate) struct Machine {
 
 #[utoipa::path(
     get, path = "/api/machine", operation_id = "getMachine", tag = "machine",
-    summary = "See the machine's resources, limits and sandbox layers",
+    summary = "See the machine's resources, limits and sandbox layers, and where the data is",
     responses((status = 200, description = "The machine", body = Machine), Failures),
 )]
 pub(crate) async fn get_machine(State(state): State<AppState>) -> Json<Machine> {

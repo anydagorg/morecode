@@ -191,7 +191,7 @@ pub enum Command {
         #[arg(long)]
         yes: bool,
     },
-    /// See the machine's resources, limits and sandbox layers.
+    /// See the machine's resources, limits and sandbox layers, and where the data is.
     Machine,
     /// Create a problem from a template, in your `local` pack.
     New {
