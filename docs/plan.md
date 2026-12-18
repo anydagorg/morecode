@@ -53,6 +53,27 @@ https://claude.ai/artifact/Fn2NMLU4RdqKLJ4i5Rwn6i.
 Stars (favorites) are kept. Out of the MVP: your own lists, the Roadmap graph, the full Settings
 page, the heat map and charts, email or push reminders.
 
+## The UI baseline (agreed 2026-12-18)
+
+Before new content and features, version 0.6.0 settles the screens 0.5.0 shipped: it takes out
+what the layouts before the redesign left behind, and what each screen repeats from another. The
+audit, with every fix shown before and after on the running app, is
+https://claude.ai/artifact/6BdP5rDkpJHio8W6g4Mkjv.
+
+| ID | Decision |
+|---|---|
+| B1 | Problems in the sidebar always opens the list, as it was left (set, filters, scroll). No sidebar item goes "one level up" or back to a problem. |
+| B2 | A problem left half done is easy to find again without a sidebar item of its own: its row on the list has an Open mark, it comes first in Ctrl K, and Today's Pick up offers "Continue <title>" with its kept draft and the time on its clock. |
+| B3 | A problem has one back, in its bar, named after where it was opened from: "‹ Fixed window · lesson", "‹ Review", or "‹ Problems". The row under the bar is only for an order (the arrows and "3 of 6" of a set or the review queue). After Accepted, the second button is that same back, not Back to Today. |
+| B4 | "Stuck? Reread" opens the Lesson tab at the part it names; the problem's Related reading is cut. Links write `/learn/…` addresses, not `/wiki/…`. |
+| B5 | A lesson part ends with "Next: <part> →"; the last part ends with Read and "Next topic: <topic> →". Read is offered on the last part only. |
+| B6 | Cut, as each is shown elsewhere: Today's Progress by topic; Today's due table down to the titles, their topic and Review; Review's Coming up, and How it works folded once a first review is done; Learn's status chip; the lesson's facts table, as one line under the title; the `{ }` tile, for the topic's own drawing; the Settings panel from the sidebar (the sidebar opens the page; the panel stays in the problem's bar) and its Code row; Problems' second count. |
+| B7 | One word for each thing: Today (the sidebar said Home); Learn for the topics screen's title; System, Paper, Paper dark for the theme, in that order, in the panel and on the page; "3 due today · 11 in review" before the streak's "One review today keeps it". |
+| B8 | The timer starts on the first change to the code, with a setting to turn that off. The play button stays. |
+| B9 | Ctrl K finds lessons and their parts too, under Lessons, above Problems. |
+| B10 | The logo is the mark alone, ink frame and accent dot, with no tile, in the sidebar and in the problem's bar: the app icon's drawing. |
+| B11 | Small faults: only the open topic is lit in the sidebar's path (the current one keeps its bold); one primary button on Today; a first start says "Start here" with "Read <topic>"; Hide topics sits under Appearance on the Settings page; the code left from the Practice tab, kept places' versions 1 and 2, `?from=progress`, the `#/home` and `#/practice` redirects and the mock's roadmap are removed. |
+
 ## Repository layout (target)
 
 ```
