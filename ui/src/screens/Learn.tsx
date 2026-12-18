@@ -7,8 +7,7 @@
 import { BookOpen } from "lucide-react";
 import { Link } from "react-router";
 import { lessonPath } from "../addresses";
-import { StatusDot } from "../components/StatusDot";
-import { STATUS_OF } from "../shell/learningPath";
+import { STATUS_OF, StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { groupsOf, percent, type Topic, usePath } from "./learn/path";
 import { WikiTimerBar } from "./wiki/WikiTimer";

@@ -72,8 +72,8 @@ solution in the editor, then:
 
 Stuck? Open a hint, one at a time, or the solution.
 
-**3. Follow the learning path.** Once Two Sum says **Accepted**, look at the sidebar's **Learning
-path**: Arrays & Hashing comes first, and each topic leads to the next.
+**3. Follow the learning path.** Once Two Sum says **Accepted**, open **Learn** in the sidebar:
+Arrays & Hashing comes first, and each topic leads to the next.
 
 ## What it does
 
@@ -122,8 +122,8 @@ Your code runs in a sandbox with no network, within the memory its problem allow
 ### Know what to learn next
 
 Learn puts the topics in order, in seven groups from the foundations to dynamic programming. Each
-has a lesson to read, then its problems, and is done when both are. The sidebar keeps the topics
-around the one you are on. Nothing is locked: start wherever you like.
+has a lesson to read, then its problems, and is done when both are. Nothing is locked: start
+wherever you like.
 
 <p align="center">
   <picture>

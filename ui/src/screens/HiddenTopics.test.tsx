@@ -312,13 +312,6 @@ test("a Submit accepted after the user went back to the list shows the topic the
   expect(topicsOf(MERGE)?.textContent).toBe("");
 });
 
-test("the sidebar's learning path is about topics, not about a problem, and hides none", async () => {
-  show("/problems", hidden());
-  const path = within(await screen.findByRole("region", { name: "Learning path" }));
-  expect(path.getByRole("link", { name: /Sliding Window/ })).toBeTruthy();
-  expectNoSecret(main());
-});
-
 const HIDE = "Hide topics until solved";
 /** The switch once the setting is read: until then it is there, and cannot be pressed. */
 const theSwitch = () =>

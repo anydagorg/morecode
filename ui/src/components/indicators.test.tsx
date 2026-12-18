@@ -10,7 +10,7 @@ import {
   stepLabel,
   stepName,
 } from "./ReviewStep";
-import { STATUS_NAMES, type Status, StatusDot } from "./StatusDot";
+import { STATUS_NAMES, STATUS_OF, type Status, StatusDot } from "./StatusDot";
 
 afterEach(cleanup);
 
@@ -106,4 +106,8 @@ describe("the review step", () => {
     expect(bars.map((bar) => bar.dataset.segment)).toEqual(["done", "current", "future", "future"]);
     expect(step.textContent).toBe(stepName(1));
   });
+});
+
+test("each state of the server has its dot", () => {
+  expect(STATUS_OF).toEqual({ done: "done", in_progress: "progress", not_started: "todo" });
 });
