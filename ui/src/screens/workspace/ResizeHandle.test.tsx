@@ -249,7 +249,7 @@ test("a problem has one on each boundary, and each keeps its own size", async ()
     await screen.findByRole("tablist", { name: "Problem" });
     await waitFor(() => expect(document.querySelector(".cm-editor")).not.toBeNull());
   };
-  const names = ["Resize the problem", "Resize the wiki", "Resize the console"] as const;
+  const names = ["Resize the problem", "Resize the reading panel", "Resize the console"] as const;
   await open();
   expect(names.map((name) => value(separator(name)))).toEqual([44, 58, 50]);
   // The wiki and the console are closed, so there is nothing to resize.

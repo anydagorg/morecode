@@ -664,7 +664,8 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   the console, with [a handle on each boundary](#the-panes). Below 760 px they stack and the screen
   scrolls.
 - **The wiki beside it** (`WikiPanel.tsx`): under the problem, in the problem's own column, a
-  **Wiki** panel with the page ([`WikiArticle`](#wiki-pages)), its own **Open the lesson** and
+  panel headed **Reading** (a region of that name, as the Related reading links open it; it holds one
+  page, where the Lesson tab holds the whole lesson) with the page ([`WikiArticle`](#wiki-pages)), its own **Open the lesson** and
   **Close**, and a page area that scrolls. **Related reading**, a [`wiki:` link](#wiki-pages) in the
   statement, hints or solution, and Alt+W open it (Alt+W at the page last read beside this problem,
   or at its first); Alt+W and Escape close it, after an open popover, dialog, tooltip or lint panel
@@ -1334,8 +1335,8 @@ for the [review step](#shared-parts)'s bars, which Paper keeps at the design's p
 dark draws apart (the current bar and the future one were 2.08:1; now 5.6:1, with the done bar 3.3:1
 from the future one and the current bar over 8:1 on every surface); and `color.difficulty.medium`,
 the Medium pill's fill everywhere it is drawn (Problems, Today, Review, Learn, the jump box and the
-workspace's bar), the design's `#F7ECDC` in Paper where the In progress pill keeps `warningSoft`
-(#402). Every theme defines the four (a test holds it), and `ui/scripts/themes.test.mjs` holds their contrast: the action's text on its fill and hover,
+workspace's bar), the design's `#F7ECDC` in Paper and `#3B2F24` in Paper dark, where the In progress pill keeps
+`warningSoft` (#402; a test holds that the two fills differ in every theme). Every theme defines the four (a test holds it), and `ui/scripts/themes.test.mjs` holds their contrast: the action's text on its fill and hover,
 the fill against the card, the chrome and the callout, and the text colours on each. `theme/vars.ts` flattens one onto `<html>` the way AnyDag does, as
 `--mc-*`: `color.successSoft` is `--mc-color-successSoft`, `ui.space.2` is `--mc-ui-space-2`, and
 the theme's own `var(--dag-…)` references are renamed. Components use only these variables.
