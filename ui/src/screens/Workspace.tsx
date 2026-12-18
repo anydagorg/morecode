@@ -1,15 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
-import { type Api, unwrap } from "../api/client";
+import { PROBLEMS } from "../addresses";
+import { type Api, type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange } from "../blind";
+import { noteOpened, type Review, readReview, reviewing } from "../reviews";
 import { useSolveTimer } from "../shell/SolveTimer";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { forgetProblem, namedProblem, visitedProblems } from "./problems/lastOpened";
+import { readOrigin } from "./problems/origin";
 import { problemPath } from "./problems/ProblemTable";
+import { BarProblem } from "./workspace/BarProblem";
 import { CodePane } from "./workspace/CodePane";
-import { draftSaver } from "./workspace/drafts";
+import { type DraftSaver, draftSaver } from "./workspace/drafts";
 import { placeOf } from "./workspace/place";
 import { ResizeHandle } from "./workspace/ResizeHandle";
 import type { RestoreRequest } from "./workspace/RestoreBar";
@@ -25,7 +29,7 @@ import "./workspace/console.css";
 export function Workspace() {
   const { slug } = useParams();
   // The route always has one; the old address without one is sent to the list.
-  if (!slug) return <Navigate to="/problems" replace />;
+  if (!slug) return <Navigate to={PROBLEMS} replace />;
   // Another problem starts afresh: its editor, its tabs and its timer.
   return <ProblemWorkspace key={slug} slug={slug} />;
 }
@@ -37,14 +41,19 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const { pathname, search } = useLocation();
   const query = new URLSearchParams(search);
   const setParam = query.has("set") ? (query.get("set") ?? "") : null;
-  const { nav, refresh: refreshSet } = useProblemSetNav(api, slug, setParam);
+  // A set takes the place of an origin; the same address gives the same origin, not a new object.
+  const origin = useMemo(
+    () => (setParam === null ? readOrigin(new URLSearchParams(search)) : null),
+    [search, setParam],
+  );
+  const { nav, refresh: refreshSet } = useProblemSetNav(api, slug, setParam, origin);
   const go = useCallback(
     (nextSlug: string) => {
       // The draft goes out before the next problem opens; the saver keeps it in memory too.
       void draftSaver(api, slug).flush();
-      void navigate(problemPath(nextSlug, setParam ?? ""));
+      void navigate(problemPath(nextSlug, setParam ?? origin ?? undefined));
     },
-    [api, slug, setParam, navigate],
+    [api, slug, setParam, origin, navigate],
   );
   /** How often a result asked for a hint, which the problem's side then shows. */
   const [hintAsked, setHintAsked] = useState(0);
@@ -52,7 +61,17 @@ function ProblemWorkspace({ slug }: { slug: string }) {
   const [topicsShown, setTopicsShown] = useState(false);
   const showTopics = useCallback(() => setTopicsShown(true), []);
   // From the first moment: a Submit of an earlier visit may be accepted before the problem is read.
-  useEffect(() => onSolved(api, (solved) => solved === slug && setTopicsShown(true)), [api, slug]);
+  /** A Submit of this problem was accepted on this visit: what is opened now changes nothing. */
+  const [solvedNow, setSolvedNow] = useState(false);
+  useEffect(
+    () =>
+      onSolved(api, (solved) => {
+        if (solved !== slug) return;
+        setTopicsShown(true);
+        setSolvedNow(true);
+      }),
+    [api, slug],
+  );
   const hiddenNow = useHiddenNow(api, slug, setTopicsShown);
   /** The submission whose code was asked back, for the editor's side. */
   const [restore, setRestore] = useState<RestoreRequest>();
@@ -67,18 +86,23 @@ function ProblemWorkspace({ slug }: { slug: string }) {
       // A save still on its way would otherwise be missed by the read of the draft.
       await Promise.all([saver.settled(), blindSettled(api)]);
       const options = { params: { path: { slug } }, signal };
-      const [problem, draft] = await Promise.all([
+      const [problem, draft, review] = await Promise.all([
         api.client.GET("/api/problems/{slug}", options).then(unwrap),
         api.client.GET("/api/drafts/{slug}", options).then(unwrap),
+        // Without it the problem opens as ever, with no review.
+        readReview(api, slug, signal).catch(() => null),
       ]);
-      return { problem, code: saver.open(draft, problem.starter) };
+      const code = saver.open(draft, problem.starter);
+      if (review?.state !== "due" || review.started_at !== null) return { problem, code, review };
+      const started = await startReview(api, saver, slug, problem.starter);
+      return { problem, ...(started ?? { code, review }) };
     },
     [api, slug],
   );
   const result = useLoad(load);
   const title = result.status === "ready" ? result.data.problem.title : undefined;
 
-  // The Wiki screen's paused bar and the Problems tab name the problem they lead back to.
+  // The paused bar of Learn and a lesson, and the Practice tab, name the problem they lead back to.
   useEffect(() => {
     if (title === undefined) return;
     timer.setTitle(slug, title);
@@ -117,17 +141,27 @@ function ProblemWorkspace({ slug }: { slug: string }) {
     );
   }
   if (result.status === "loading") return <Loading />;
-  const { problem, code } = result.data;
+  const { problem, code, review } = result.data;
+  // A hint, the solution or older code counts before a first solve, and in a review, until Accepted.
+  const noting = !solvedNow && (problem.status !== "solved" || reviewing(review));
+  const opened = (body: Schemas["Opened"]) => {
+    if (noting) noteOpened(api, slug, body);
+  };
+  const topicsHidden = (hiddenNow ?? problem.topics_hidden) && !topicsShown;
   return (
     <div className="mc-ws" ref={view}>
+      <BarProblem problem={problem} topicsHidden={topicsHidden} onShowTopics={showTopics} />
       <ProblemColumn
         problem={problem}
         hintAsked={hintAsked}
-        topicsHidden={(hiddenNow ?? problem.topics_hidden) && !topicsShown}
+        topicsHidden={topicsHidden}
         onShowTopics={showTopics}
         nav={nav}
         onNavigate={go}
         onRestore={restoreCode}
+        review={review}
+        reviewOpen={reviewing(review) && !solvedNow}
+        onOpened={opened}
       />
       <ResizeHandle
         pane="left"
@@ -145,9 +179,33 @@ function ProblemWorkspace({ slug }: { slug: string }) {
         nav={nav}
         onNavigate={go}
         onAccepted={refreshSet}
+        review={review}
       />
     </div>
   );
+}
+
+/**
+ * Starts the review of a problem that is due, which empties its editor once for each review. What
+ * the server does not have of the draft is sent first, so that it is the draft the server keeps as
+ * code that was never run; if it cannot be sent, nothing starts and the draft opens as it is. The
+ * code to open is then the server's answer. `null` when it did not start.
+ */
+async function startReview(
+  api: Api,
+  saver: DraftSaver,
+  slug: string,
+  starter: string,
+): Promise<{ code: string; review: Review } | null> {
+  if (!(await saver.sendAll())) return null;
+  try {
+    const answer = unwrap(
+      await api.client.POST("/api/reviews/{slug}/start", { params: { path: { slug } } }),
+    );
+    return { code: saver.open(answer.draft, starter), review: answer.review };
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -12,7 +12,7 @@
 
 mod hash;
 mod locations;
-mod roadmap;
+mod path;
 mod scaffold;
 mod sets;
 mod wiki;
@@ -31,7 +31,10 @@ use hash::Depth;
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status, WikiSummary};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
 pub use morecode_judge::pack::SetSection;
-pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, Tally, TopicView};
+pub use path::{
+    LearningPath, Lesson, Part, PathTopic, TopicRef, TopicState, WORDS_PER_MINUTE, current_topic,
+    topic_slug,
+};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 pub use sets::PackSet;
 
@@ -101,6 +104,8 @@ pub struct ProblemDetail {
     pub starter: String,
     /// The cases `meta.toml` names as examples, or the first three.
     pub examples: Vec<Example>,
+    /// How many cases a Submit checks: every case of the pack.
+    pub case_count: u32,
     /// The pack images the statement, hints and article show, by the path as written there.
     pub images: BTreeMap<String, pack::Image>,
     /// The wiki pages that explain one of its topics or name it, those of its main topic first.
@@ -178,7 +183,8 @@ struct ReadPack {
     links: Vec<wiki::ProblemLink>,
     /// The valid sets, with every problem they name, known or not.
     sets: Vec<pack::ProblemSet>,
-    roadmaps: Vec<pack::RoadmapFile>,
+    /// Its learning paths, from `roadmaps/`.
+    paths: Vec<pack::RoadmapFile>,
     diagnostics: Vec<pack::Diagnostic>,
 }
 
@@ -192,7 +198,7 @@ impl ReadPack {
             pages: Vec::new(),
             links: Vec::new(),
             sets: Vec::new(),
-            roadmaps: Vec::new(),
+            paths: Vec::new(),
             diagnostics: Vec::new(),
         };
         let loaded = match depth {
@@ -211,7 +217,7 @@ impl ReadPack {
                     .collect();
                 read.pages = pack.wiki.into_iter().map(Into::into).collect();
                 read.sets = pack.sets;
-                read.roadmaps = pack.roadmaps;
+                read.paths = pack.roadmaps;
                 read.diagnostics = diagnostics;
             }
             Err(diagnostics) => read.diagnostics = diagnostics,
@@ -259,8 +265,9 @@ pub struct Catalog {
     wiki: wiki::Wiki,
     /// The packs' sets, resolved against `slugs`.
     sets: Vec<PackSet>,
-    /// The listed roadmaps, in the order their packs were loaded.
-    roadmaps: Vec<roadmap::Listed>,
+    /// The packs' learning paths (their `roadmaps/` files), in the order the packs were loaded:
+    /// the first is the path.
+    paths: Vec<path::Listed>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -273,7 +280,7 @@ impl Catalog {
             slugs: BTreeMap::new(),
             wiki: wiki::Wiki::default(),
             sets: Vec::new(),
-            roadmaps: Vec::new(),
+            paths: Vec::new(),
             diagnostics: Vec::new(),
         };
         catalog.reload(store)?;
@@ -314,7 +321,7 @@ impl Catalog {
         let mut taken_by: BTreeMap<&str, &str> = BTreeMap::new();
         let mut rows = Vec::new();
         let mut kept = Vec::new();
-        let mut roadmaps = Vec::new();
+        let mut paths = Vec::new();
         for pack in &packs {
             let mut report = |path: PathBuf, reason: String| {
                 diagnostics.push(Diagnostic {
@@ -338,7 +345,7 @@ impl Catalog {
             for found in &pack.diagnostics {
                 report(found.path.clone(), found.reason.clone());
             }
-            roadmap::list(&mut roadmaps, &pack.name, &pack.roadmaps, &mut report);
+            path::list(&mut paths, &pack.name, &pack.paths, &mut report);
             for (position, problem) in (0..).zip(&pack.problems) {
                 if let Some(owner) = taken_by.get(problem.slug.as_str()) {
                     report(
@@ -378,7 +385,7 @@ impl Catalog {
                 links: &pack.links,
             })
             .collect();
-        let topic_order: Vec<&str> = roadmaps.iter().flat_map(roadmap::Listed::topics).collect();
+        let topic_order: Vec<&str> = paths.iter().flat_map(path::Listed::topics).collect();
         let (wiki, found) = wiki::Wiki::gather(&sources, &slugs, &topic_order);
         diagnostics.extend(found);
         // Pack by pack, as they were loaded; what is not about one pack comes first.
@@ -404,7 +411,7 @@ impl Catalog {
         self.slugs = slugs;
         self.wiki = wiki;
         self.sets = sets;
-        self.roadmaps = roadmaps;
+        self.paths = paths;
         self.diagnostics = diagnostics;
         Ok(Reload {
             read,
@@ -426,6 +433,11 @@ impl Catalog {
     /// Whether a pack has `slug`, as of the last load; no file is read.
     pub fn contains(&self, slug: &str) -> bool {
         self.slugs.contains_key(slug)
+    }
+
+    /// Whether a pack has the wiki page `slug`, as of the last load; no file is read.
+    pub fn has_wiki_page(&self, slug: &str) -> bool {
+        self.wiki.page(slug).is_some()
     }
 
     /// Every slug the last load listed, in order.
@@ -454,7 +466,7 @@ impl Catalog {
     }
 
     /// The problems that pass `query`, with the user's progress on each. A `set` filter names a
-    /// pack's set or one of the user's.
+    /// pack's set.
     pub fn search(
         &self,
         store: &Store,
@@ -462,12 +474,17 @@ impl Catalog {
     ) -> Result<Vec<ProblemSummary>, CatalogError> {
         let within = match &query.set {
             Some(id) => Some(
-                crate::sets::slugs(self, store, id)?
+                self.pack_set(id)
+                    .map(|set| set.slugs().map(str::to_owned).collect::<Vec<_>>())
                     .ok_or_else(|| CatalogError::UnknownSet(id.clone()))?,
             ),
             None => None,
         };
-        Ok(store.search_problems(query, within.as_deref())?)
+        let mut found = store.search_problems(query, within.as_deref())?;
+        if query.sort == Sort::Path {
+            self.sort_by_path(&mut found);
+        }
+        Ok(found)
     }
 
     /// One problem that passes `query` and is not solved; `None` when there is none. `choose` is
@@ -497,7 +514,7 @@ impl Catalog {
     }
 
     /// The wiki pages whose topic and title pass `text`, by the rules of [`SearchQuery::text`]:
-    /// those about no topic, then topic by topic in the roadmaps' order, each topic's overview
+    /// those about no topic, then topic by topic in the learning paths' order, each topic's overview
     /// first.
     pub fn wiki(&self, store: &Store, text: Option<&str>) -> Result<Vec<WikiSummary>, StoreError> {
         store.search_wiki(text)
@@ -596,6 +613,7 @@ impl Catalog {
                 .chain([&problem.solution]),
         );
         let wiki = self.wiki.about(&problem.slug, &problem.meta.topics);
+        let topics_hidden = HiddenTopics::read(store)?.hides(&problem.slug, status);
         Ok(Some(ProblemDetail {
             summary: ProblemSummary {
                 slug: problem.slug,
@@ -603,7 +621,7 @@ impl Catalog {
                 title: problem.meta.title,
                 difficulty: difficulty(problem.meta.difficulty),
                 topics: problem.meta.topics,
-                topics_hidden: HiddenTopics::read(store)?.hides(status),
+                topics_hidden,
                 status,
                 starred: progress.as_ref().is_some_and(|p| p.starred),
                 best_runtime_ns,
@@ -619,6 +637,7 @@ impl Catalog {
             solution: problem.solution,
             starter: problem.starter,
             examples,
+            case_count: u32::try_from(problem.cases.len()).unwrap_or(u32::MAX),
             images,
             wiki,
         }))

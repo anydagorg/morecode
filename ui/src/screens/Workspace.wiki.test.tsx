@@ -20,7 +20,7 @@ async function open(path = "/problems/longest-substring", mock = createMockApi()
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => view());
   const at = () => `${router.state.location.pathname}${router.state.location.hash}`;
   return { mock, api, router, at };
@@ -47,7 +47,7 @@ const key = (name: string, init: KeyboardEventInit = {}) =>
       void fireEvent.keyDown(document.activeElement ?? document.body, { key: name, ...init }),
   );
 const altW = () => key("w", { altKey: true, code: "KeyW" });
-const panel = () => screen.getByRole("region", { name: "Wiki" });
+const panel = () => screen.getByRole("region", { name: "Reading" });
 const pageTitle = (name: string) => within(panel()).findByRole("heading", { level: 1, name });
 
 test("opens under the problem, and keeps the editor, the console, the tabs and the timer", async () => {
@@ -63,9 +63,9 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   const timer = screen.getByRole("timer");
   const consoleBox = screen.getByRole("region", { name: "Console" });
   const consoleText = consoleBox.textContent;
-  await click(screen.getByRole("tab", { name: "Solution" }));
-  const solution = screen.getByRole("tab", { name: "Solution" });
-  expect(solution.getAttribute("aria-selected")).toBe("true");
+  await click(screen.getByRole("tab", { name: "Lesson" }));
+  const lesson = screen.getByRole("tab", { name: "Lesson" });
+  expect(lesson.getAttribute("aria-selected")).toBe("true");
   view().focus();
   const focus = document.activeElement;
 
@@ -84,12 +84,12 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   if (body) body.scrollTop = 123;
 
   // Resizing moves nothing else either.
-  const separator = screen.getByRole("separator", { name: "Resize the wiki" });
+  const separator = screen.getByRole("separator", { name: "Resize the reading panel" });
   await act(async () => fireEvent.keyDown(separator, { key: "ArrowUp" }));
   expect(separator.getAttribute("aria-valuenow")).toBe("60");
 
   await key("Escape");
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
 
   // The page and its place are kept while the problem is open.
   await altW();
@@ -102,8 +102,8 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   expect(screen.getByRole("timer")).toBe(timer);
   expect(screen.getByRole("region", { name: "Console" })).toBe(consoleBox);
   expect(consoleBox.textContent).toBe(consoleText);
-  expect(screen.getByRole("tab", { name: "Solution" })).toBe(solution);
-  expect(solution.getAttribute("aria-selected")).toBe("true");
+  expect(screen.getByRole("tab", { name: "Lesson" })).toBe(lesson);
+  expect(lesson.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(focus);
   expect(at()).toBe("/problems/longest-substring");
 });
@@ -114,22 +114,22 @@ test("Alt+W and Escape work from the editor and the panel, and give the focus ba
   const editor = document.activeElement;
 
   await altW();
-  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Wiki" }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Reading" }));
   await altW();
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
   expect(document.activeElement).toBe(editor);
 
   await altW();
-  screen.getByRole("button", { name: "Close the wiki" }).focus();
+  screen.getByRole("button", { name: "Close the reading panel" }).focus();
   await key("Escape");
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
   expect(document.activeElement).toBe(editor);
 
   // Escape from the editor closes it too.
   await altW();
   view().focus();
   await key("Escape");
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
   expect(document.activeElement).toBe(editor);
 });
 
@@ -188,7 +188,7 @@ test("Alt+W opens the problem's first page, then the last one read beside it, an
   const { router } = await open();
   const go = async (path: string) => {
     await act(async () => void router.navigate(path));
-    await screen.findByRole("tablist");
+    await screen.findByRole("tablist", { name: "Problem" });
     await waitFor(() => view());
   };
   await altW();
@@ -200,7 +200,7 @@ test("Alt+W opens the problem's first page, then the last one read beside it, an
   // This one has no page, so it opens no panel.
   await go("/problems/merge-k-sorted-lists");
   await altW();
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
 
   await go("/problems/two-sum");
   await altW();
@@ -209,6 +209,20 @@ test("Alt+W opens the problem's first page, then the last one read beside it, an
   await go("/problems/longest-substring");
   await altW();
   await pageTitle("Two pointers");
+});
+
+test("a page in the panel ends with Mark as read, and the mark is the page's own", async () => {
+  const { mock } = await open();
+  await altW();
+  await pageTitle("Sliding window");
+  await click(within(panel()).getByRole("button", { name: "Mark as read" }));
+  await within(panel()).findByRole("button", { name: /^Read on \d{1,2} \w+$/ });
+  expect(mock.requests).toContain("PUT /api/wiki/sliding-window/read");
+
+  // Another page of the panel is not read.
+  await click(within(panel()).getByRole("link", { name: "Variable window" }));
+  await pageTitle("Variable window");
+  expect(within(panel()).getByRole("button", { name: "Mark as read" })).toBeTruthy();
 });
 
 test("the topic's previous and next pages stay in the panel", async () => {
@@ -223,22 +237,6 @@ test("the topic's previous and next pages stay in the panel", async () => {
   await click(within(panel()).getByRole("link", { name: "Overview" }));
   await pageTitle("Sliding window");
   expect(at()).toBe("/problems/longest-substring");
-});
-
-test("an open popover takes Escape before the panel", async () => {
-  await open();
-  await altW();
-  await pageTitle("Sliding window");
-
-  await click(screen.getByRole("button", { name: "Save to a problem set" }));
-  const dialog = await screen.findByRole("dialog", { name: "Save to a problem set" });
-  expect(dialog).toBeTruthy();
-  await act(async () => void fireEvent.keyDown(dialog, { key: "Escape" }));
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-  expect(panel()).toBeTruthy();
-
-  await key("Escape");
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
 });
 
 test("a wiki link with a section scrolls and focuses the heading inside the panel, not the window", async () => {
@@ -259,9 +257,12 @@ test("a wiki link with a section scrolls and focuses the heading inside the pane
     name: "traps",
   });
   await click(panelLink);
-  const heading = within(await screen.findByRole("region", { name: "Wiki" })).getByRole("heading", {
-    name: "Traps",
-  });
+  const heading = within(await screen.findByRole("region", { name: "Reading" })).getByRole(
+    "heading",
+    {
+      name: "Traps",
+    },
+  );
   expect(document.activeElement).toBe(heading);
   expect(scrolled).not.toHaveBeenCalled();
   expect(at()).toBe("/problems/two-sum");

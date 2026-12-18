@@ -1,7 +1,7 @@
 +++
 title = "Big-O at a glance"
-topics = []
-order = 1
+topics = ["Big-O"]
+overview = "What the everyday operations cost"
 +++
 
 What the everyday Python operations cost, for lists of `n` items. Averages for `dict` and `set`.

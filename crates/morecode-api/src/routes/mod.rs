@@ -2,18 +2,22 @@
 //! server's router and the OpenAPI document from it, and `routes()` reads that document, so a
 //! listed route is a served one.
 
+mod activity;
+pub(crate) mod agents;
 mod cases;
+mod data;
 mod history;
 mod machine;
 mod meta;
+mod path;
 mod problems;
 mod progress;
 mod reviews;
-mod roadmaps;
 mod runs;
 mod sets;
 mod settings;
 mod solving;
+mod today;
 mod visuals;
 mod wiki;
 
@@ -47,6 +51,7 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(problems::check_pack))
         .routes(routes!(wiki::list))
         .routes(routes!(wiki::get_one))
+        .routes(routes!(wiki::mark_read, wiki::unmark_read))
         .routes(routes!(
             solving::get_draft,
             solving::save_draft,
@@ -70,14 +75,18 @@ pub(crate) fn router() -> OpenApiRouter<AppState> {
         .routes(routes!(cases::delete))
         .routes(routes!(progress::overview))
         .routes(routes!(progress::stats))
+        .routes(routes!(today::get_today))
+        .routes(routes!(activity::get_activity))
         .routes(routes!(progress::star, progress::unstar))
-        .routes(routes!(sets::list, sets::create))
-        .routes(routes!(sets::get_one, sets::update, sets::delete))
-        .routes(routes!(sets::add, sets::move_one, sets::remove))
-        .routes(routes!(roadmaps::list))
-        .routes(routes!(roadmaps::get_one))
+        .routes(routes!(sets::list))
+        .routes(routes!(sets::get_one))
+        .routes(routes!(path::get_path))
         .routes(routes!(settings::get_settings, settings::patch))
         .routes(routes!(machine::get_machine))
+        .routes(routes!(agents::get_agents))
+        .routes(routes!(data::back_up))
+        .routes(routes!(data::restore))
+        .routes(routes!(data::reset))
         .routes(routes!(meta::health))
         .routes(routes!(meta::openapi))
 }

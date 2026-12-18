@@ -11,8 +11,7 @@ use std::time::Duration;
 
 use morecode_core::store::{
     CaseOrigin, CaseResult, DataDir, Date, Difficulty, IndexProblem, LATEST_VERSION, ManualClock,
-    Mode, NewCustomCase, NewSubmission, Progress, SetChange, Status, Store, StoreError, StoredSet,
-    backup::KEEP_DAILY,
+    Mode, NewCustomCase, NewSubmission, Progress, Status, Store, StoreError, backup::KEEP_DAILY,
 };
 use proptest::prelude::*;
 use rusqlite::Connection;
@@ -130,10 +129,7 @@ fn fill(store: &Store) -> i64 {
         })
         .unwrap();
     store.set_setting("theme", "\"paper-dark\"").unwrap();
-    let set = store.create_set("Redo on Friday", "the hard ones").unwrap();
-    for slug in ["two-sum", "3sum"] {
-        store.add_set_item(set, slug).unwrap();
-    }
+    store.mark_lesson_read("big-o").unwrap();
     store
         .replace_index(&[problem(
             "two-sum",
@@ -154,7 +150,7 @@ struct UserData {
     draft: Option<morecode_core::store::Draft>,
     custom: Vec<morecode_core::store::CustomCase>,
     settings: Vec<(String, String)>,
-    sets: Vec<(StoredSet, Vec<String>)>,
+    lesson_reads: std::collections::BTreeMap<String, i64>,
 }
 
 fn user_data(store: &Store) -> UserData {
@@ -170,55 +166,8 @@ fn user_data(store: &Store) -> UserData {
         draft: store.draft("two-sum", "python").unwrap(),
         custom: store.custom_cases("two-sum").unwrap(),
         settings: store.settings().unwrap(),
-        sets: store
-            .user_sets()
-            .unwrap()
-            .into_iter()
-            .map(|set| {
-                let items = store.set_items(set.id).unwrap();
-                (set, items)
-            })
-            .collect(),
+        lesson_reads: store.lesson_reads().unwrap(),
     }
-}
-
-#[test]
-fn your_sets_survive_a_restart_and_deleting_one_takes_its_items() {
-    let (tmp, clock, store) = fresh();
-    let first = store.create_set("First", "").unwrap();
-    for slug in ["a", "b", "c"] {
-        assert_eq!(store.add_set_item(first, slug).unwrap(), SetChange::Done);
-    }
-    let second = store.create_set("Second", "words").unwrap();
-    store.add_set_item(second, "a").unwrap();
-    assert_eq!(store.move_set_item(first, "c", 0).unwrap(), SetChange::Done);
-    assert!(store.update_set(first, Some("Renamed"), None).unwrap());
-    drop(store);
-
-    let store = open_at(tmp.path(), &clock);
-    let titles: Vec<(String, String)> = store
-        .user_sets()
-        .unwrap()
-        .into_iter()
-        .map(|set| (set.title, set.description))
-        .collect();
-    assert_eq!(
-        titles,
-        [
-            ("Renamed".to_owned(), String::new()),
-            ("Second".to_owned(), "words".to_owned())
-        ]
-    );
-    assert_eq!(store.set_items(first).unwrap(), ["c", "a", "b"]);
-    assert_eq!(store.set_items(second).unwrap(), ["a"]);
-
-    assert!(store.delete_set(first).unwrap());
-    assert!(!store.delete_set(first).unwrap());
-    assert_eq!(store.set_items(first).unwrap(), Vec::<String>::new());
-    assert_eq!(store.set_items(second).unwrap(), ["a"]);
-    assert_eq!(store.add_set_item(first, "a").unwrap(), SetChange::NoSet);
-    // An id is never given again, so a stale one cannot name another set.
-    assert!(store.create_set("Third", "").unwrap() > second);
 }
 
 #[test]
@@ -625,6 +574,25 @@ fn settings_hold_one_value_per_key() {
     );
     assert!(store.delete_setting("theme").unwrap());
     assert!(!store.delete_setting("theme").unwrap());
+}
+
+#[test]
+fn the_app_opens_where_you_left_off_unless_told_not_to() {
+    let (_tmp, _clock, store) = fresh();
+    assert!(store.remember_place().unwrap(), "on by default");
+    for (value, on) in [
+        ("false", false),
+        ("true", true),
+        ("false", false),
+        // Not a switch: back to the default, not an error.
+        ("\"off\"", true),
+        ("0", true),
+    ] {
+        store
+            .set_setting(morecode_core::store::REMEMBER_PLACE_SETTING, value)
+            .unwrap();
+        assert_eq!(store.remember_place().unwrap(), on, "{value}");
+    }
 }
 
 #[test]

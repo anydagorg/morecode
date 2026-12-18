@@ -7,7 +7,7 @@ import { listenKeys } from "../../shell/shortcuts";
 import { wikiPath } from "../wiki/links";
 import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { type WikiOpener, WikiOpenProvider } from "../wiki/WikiLink";
-import { LeftPane } from "./LeftPane";
+import { LeftPane, type ReviewProps } from "./LeftPane";
 import { ResizeHandle } from "./ResizeHandle";
 import type { ProblemSetNav } from "./setNavigation";
 
@@ -37,7 +37,7 @@ function readsOf(api: Api) {
 /** What Escape belongs to before the panel: a dialog, a tooltip, the lint panel. */
 const ESCAPE_TAKEN = '[role="dialog"], [role="tooltip"], .cm-panel, .cm-tooltip';
 
-/** The page the panel shows, read with the Wiki screen's hook and drawn with its page view. */
+/** The page the panel shows, read and drawn as a page in no lesson is (`WikiArticle`). */
 function PanelPage({
   page,
   scrollRoot,
@@ -61,6 +61,9 @@ export function ProblemColumn({
   nav,
   onNavigate,
   onRestore,
+  review,
+  reviewOpen = false,
+  onOpened,
 }: {
   problem: Problem;
   /** Rises each time the first hint is asked for. */
@@ -72,7 +75,7 @@ export function ProblemColumn({
   onNavigate?: (slug: string) => void;
   /** Puts an old submission's code back in the editor. */
   onRestore: (code: string, createdAt: number) => void;
-}) {
+} & ReviewProps) {
   const api = useApi();
   const navigate = useNavigate();
   const [page, setPage] = useState<Page | null>(null);
@@ -178,10 +181,13 @@ export function ProblemColumn({
           nav={nav}
           onNavigate={onNavigate}
           onRestore={onRestore}
+          review={review}
+          reviewOpen={reviewOpen}
+          onOpened={onOpened}
         />
         <ResizeHandle
           pane="below"
-          label="Resize the wiki"
+          label="Resize the reading panel"
           variable="--ws-wiki"
           initial={58}
           storageKey="morecode.workspace.wiki"
@@ -196,13 +202,13 @@ export function ProblemColumn({
           <div className="mc-ws-wiki-bar">
             <h2 className="mc-ws-wiki-title" id="mc-ws-wiki-title" ref={heading} tabIndex={-1}>
               <BookOpen aria-hidden="true" />
-              Wiki
+              Reading
             </h2>
             <button
               type="button"
               className="mc-ws-wiki-icon"
-              aria-label="Open in Wiki"
-              title="Open in Wiki"
+              aria-label="Open the lesson"
+              title="Open the lesson"
               disabled={!page}
               onClick={() => page && void navigate(wikiPath(page.slug))}
             >
@@ -211,7 +217,7 @@ export function ProblemColumn({
             <button
               type="button"
               className="mc-ws-wiki-icon"
-              aria-label="Close the wiki"
+              aria-label="Close the reading panel"
               aria-keyshortcuts="Escape"
               title="Close (Esc)"
               onClick={close}

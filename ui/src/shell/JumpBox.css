@@ -1,0 +1,155 @@
+/*
+ * The jump box (M11; docs/design/mvp.md, "The jump box"): a modal dialog over the screen, with
+ * one combobox and the results that scroll in their own box. Theme variables only
+ * (scripts/check-colours.mjs).
+ */
+
+.mc-jump {
+  width: min(560px, 100% - 2 * var(--mc-ui-space-4));
+  max-width: none;
+  max-height: min(480px, 90vh - var(--mc-ui-space-4));
+  margin: 10vh auto auto;
+  padding: 0;
+  overflow: hidden;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  box-shadow: var(--mc-ui-elevation-modal);
+}
+
+.mc-jump[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+.mc-jump::backdrop {
+  background: var(--mc-color-scrim);
+}
+
+.mc-jump-field {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
+.mc-jump-field > .lucide {
+  position: absolute;
+  left: var(--mc-ui-space-3);
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  color: var(--mc-color-muted);
+  pointer-events: none;
+}
+
+.mc-jump-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(46px * var(--mc-text-scale));
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-3) var(--mc-ui-space-2)
+    calc(38px * var(--mc-text-scale));
+  border: 0;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  border-radius: var(--mc-ui-radius-surface) var(--mc-ui-radius-surface) 0 0;
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-lg);
+}
+
+.mc-jump-input::placeholder {
+  color: var(--mc-color-muted);
+}
+
+.mc-jump-input:focus-visible {
+  outline: var(--mc-ui-focus-width) solid var(--mc-color-accent);
+  outline-offset: calc(-1 * var(--mc-ui-focus-width));
+}
+
+/* Positioned, so the option text stays in the results' own box (docs/architecture/ui.md). */
+.mc-jump-list {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: var(--mc-ui-space-1);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.mc-jump-option {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  min-width: 0;
+  min-height: calc(38px * var(--mc-text-scale));
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  overflow: hidden;
+  border-radius: var(--mc-ui-radius-control);
+  cursor: pointer;
+}
+
+.mc-jump-option[aria-selected="true"] {
+  background: var(--mc-color-paper200);
+}
+
+.mc-jump-name {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.mc-jump-pills {
+  display: inline-flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--mc-ui-space-1);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.mc-jump-pill {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: calc(150px * var(--mc-text-scale));
+  padding: 1px 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 500;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-jump-difficulty-easy {
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+.mc-jump-difficulty-medium {
+  background: var(--mc-color-difficulty-medium);
+  color: var(--mc-color-warningText);
+}
+
+.mc-jump-difficulty-hard {
+  background: var(--mc-color-dangerSoft);
+  color: var(--mc-color-dangerText);
+}
+
+.mc-jump-topic {
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
+}
+
+.mc-jump-note {
+  margin: 0;
+  padding: var(--mc-ui-space-4);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-md);
+  line-height: var(--mc-ui-leading-md);
+  text-align: center;
+}

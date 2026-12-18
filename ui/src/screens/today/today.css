@@ -1,0 +1,433 @@
+/* The Today screen (docs/design/mvp.md, "Today"). Colours come from the theme only (scripts/check-colours.mjs). */
+
+/* The page is the theme's page surface (white in Paper) from `.mc-main`; this box scrolls itself. */
+.mc-today .mc-page-inner {
+  container-type: inline-size;
+}
+
+.mc-today-date {
+  margin: 0 0 4px;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-today-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-ui-space-2) var(--mc-ui-space-4);
+}
+
+.mc-today-start .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+  fill: currentColor;
+}
+
+/* The line of numbers, with a rule under it. */
+.mc-today-line {
+  margin-top: 14px;
+  padding-bottom: 14px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-today-line > .mc-state {
+  min-height: 0;
+  padding: var(--mc-ui-space-3);
+}
+
+.mc-today-numbers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-1) calc(20px * var(--mc-text-scale));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--mc-color-slate);
+}
+
+.mc-today-numbers b {
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+.mc-today-streak {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-today-flame {
+  flex: none;
+  color: var(--mc-color-warning);
+  fill: var(--mc-color-warning);
+}
+
+.mc-today-mastered {
+  color: var(--mc-color-successText);
+}
+
+.mc-today-mastered b {
+  color: inherit;
+}
+
+/* A section: its title, its count and its link on one line. */
+.mc-today-section,
+.mc-today-pick-section {
+  margin-top: calc(28px * var(--mc-text-scale));
+}
+
+.mc-today-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mc-ui-space-2);
+  margin-bottom: var(--mc-ui-space-2);
+}
+
+.mc-today-section-head h2,
+.mc-today-section-title {
+  margin: 0;
+  color: var(--mc-color-ink);
+  font-size: calc(16px * var(--mc-text-scale));
+  font-weight: 600;
+}
+
+.mc-today-section-title {
+  margin-bottom: var(--mc-ui-space-2);
+}
+
+.mc-today-count,
+.mc-today-best {
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-today-more {
+  margin-left: auto;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+  text-decoration: none;
+}
+
+.mc-today-more:hover {
+  color: var(--mc-color-ink);
+  text-decoration: underline;
+}
+
+.mc-today-best {
+  margin-left: auto;
+}
+
+/* Due for review: a table with no box, a rule above and between rows. */
+.mc-today-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.mc-today-table th {
+  color: var(--mc-color-muted);
+  font-size: calc(12px * var(--mc-text-scale));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-align: left;
+}
+
+.mc-today-table th,
+.mc-today-table td {
+  height: calc(40px * var(--mc-text-scale));
+  padding: 0 var(--mc-ui-space-2);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-today-table th:first-child,
+.mc-today-table td:first-child {
+  padding-left: 0;
+}
+
+.mc-today-table th:last-child,
+.mc-today-table td:last-child {
+  padding-right: 0;
+}
+
+.mc-today-table tbody tr:hover {
+  background: var(--mc-color-paper);
+}
+
+.mc-today-problem {
+  color: var(--mc-color-ink);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.mc-today-problem:hover {
+  text-decoration: underline;
+}
+
+.mc-today-when {
+  color: var(--mc-color-muted);
+  white-space: nowrap;
+}
+
+.mc-today-action {
+  text-align: right;
+}
+
+/* A button in a table row is 28 px high. */
+.mc-today-small {
+  min-height: calc(28px * var(--mc-text-scale));
+  padding: 0 10px;
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-today-pill {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mc-today-pill-topic {
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
+}
+
+.mc-today-pill-easy {
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+.mc-today-pill-medium {
+  background: var(--mc-color-difficulty-medium);
+  color: var(--mc-color-warningText);
+}
+
+.mc-today-pill-hard {
+  background: var(--mc-color-dangerSoft);
+  color: var(--mc-color-dangerText);
+}
+
+.mc-today-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--mc-ui-space-3);
+  padding-top: var(--mc-ui-space-3);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  color: var(--mc-color-slate);
+}
+
+.mc-today-empty p {
+  margin: 0;
+}
+
+.mc-today-empty .lucide {
+  color: var(--mc-color-muted);
+}
+
+/* Pick up where you left off: a callout row. */
+.mc-today-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-3) 14px;
+  padding: 12px 14px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
+  border-radius: 8px;
+  background: var(--mc-color-callout-fill);
+}
+
+.mc-today-tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(36px * var(--mc-text-scale));
+  height: calc(36px * var(--mc-text-scale));
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  border-radius: 8px;
+  background: var(--mc-color-card);
+  color: var(--mc-color-slate);
+}
+
+.mc-today-pick-text {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mc-today-pick-name,
+.mc-today-pick-line {
+  margin: 0;
+}
+
+.mc-today-pick-name {
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+.mc-today-pick-line {
+  color: var(--mc-color-slate);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-today-pick-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mc-ui-space-2);
+}
+
+/* A 4 px bar: the track, and the share in the progress colour (or the action's, in Pick up). */
+.mc-today-bar {
+  overflow: hidden;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mc-color-paper200);
+}
+
+.mc-today-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--mc-color-accent);
+}
+
+.mc-today-bar-action > i {
+  background: var(--mc-color-action-fill);
+}
+
+.mc-today-pick-text .mc-today-bar {
+  margin-top: 6px;
+}
+
+/* Progress by topic beside This week. */
+.mc-today-columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 calc(40px * var(--mc-text-scale));
+  align-items: start;
+}
+
+.mc-today-columns > .mc-state {
+  min-height: 0;
+}
+
+.mc-today-topics {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mc-ui-space-3) calc(28px * var(--mc-text-scale));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-today-topic {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas:
+    "name count"
+    "bar bar";
+  gap: 6px var(--mc-ui-space-2);
+}
+
+.mc-today-topic-name {
+  grid-area: name;
+  overflow: hidden;
+  color: var(--mc-color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-today-topic-count {
+  grid-area: count;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-today-topic .mc-today-bar {
+  grid-area: bar;
+}
+
+.mc-today-quiet {
+  margin: 0;
+  color: var(--mc-color-muted);
+}
+
+/* This week: seven squares, Monday to Sunday. */
+.mc-today-week {
+  display: flex;
+  gap: calc(10px * var(--mc-text-scale));
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-today-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: calc(24px * var(--mc-text-scale));
+}
+
+.mc-today-square {
+  box-sizing: border-box;
+  width: calc(24px * var(--mc-text-scale));
+  height: calc(24px * var(--mc-text-scale));
+  border-radius: 5px;
+  background: var(--mc-color-paper100);
+}
+
+.mc-today-day[data-state="ahead"] .mc-today-square {
+  opacity: 0.55;
+}
+
+.mc-today-day[data-done="true"] .mc-today-square {
+  background: var(--mc-color-action-fill);
+}
+
+.mc-today-day[data-state="today"] .mc-today-square {
+  border: 1.5px dashed var(--mc-color-action-fill);
+  background: var(--mc-color-card);
+}
+
+.mc-today-day[data-state="today"][data-done="true"] .mc-today-square {
+  background: var(--mc-color-action-fill);
+}
+
+.mc-today-letter {
+  color: var(--mc-color-muted);
+  font-size: calc(12px * var(--mc-text-scale));
+}
+
+.mc-today-day[data-state="today"] .mc-today-letter {
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+/* A narrow main column: the two parts take turns, and the table drops its quieter columns. */
+@container (max-width: 700px) {
+  .mc-today-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: calc(28px * var(--mc-text-scale)) 0;
+  }
+}
+
+@container (max-width: 560px) {
+  .mc-today-topics {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mc-today-table th:nth-child(2),
+  .mc-today-table td:nth-child(2),
+  .mc-today-table th:nth-child(5),
+  .mc-today-table td:nth-child(5) {
+    display: none;
+  }
+}

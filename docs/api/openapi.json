@@ -3,9 +3,110 @@
   "info": {
     "title": "MoreCode API",
     "description": "The one door into MoreCode: the UI, the CLI and the MCP server all use it. Every request needs the per-launch token, as `Authorization: Bearer <token>` (it is in `server.json` in the data directory) or as the cookie the browser gets from `/?token=<token>`. Every error is `{ code, message }`.",
-    "version": "0.4.0"
+    "version": "0.5.0"
   },
   "paths": {
+    "/api/activity": {
+      "get": {
+        "tags": [
+          "progress"
+        ],
+        "summary": "See what was done on each day, and the streak: problems solved, reviews done and lessons read",
+        "description": "One entry for each of the last `weeks` weeks' days, oldest first, with the three counts, then the streak. A day counts what was done in any area. Days are the user's local days, as the review dates are.",
+        "operationId": "getActivity",
+        "parameters": [
+          {
+            "name": "weeks",
+            "in": "query",
+            "description": "How many weeks, 1 to 53; 16 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 53,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The activity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Activity"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/agents": {
+      "get": {
+        "tags": [
+          "agents"
+        ],
+        "summary": "See how to set up an agent, and when one last used MoreCode",
+        "operationId": "getAgents",
+        "responses": {
+          "200": {
+            "description": "The setup and the last use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Agents"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/backup": {
+      "get": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Download a backup of all your data",
+        "description": "Progress, history, drafts, stars, your cases, review dates and settings, as one SQLite database file: the same kind of copy as the daily one in `backups/`, without the index the packs rebuild. The server goes on working while it is taken.",
+        "operationId": "backUp",
+        "responses": {
+          "200": {
+            "description": "The backup",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`attachment; filename=\"morecode-backup-YYYY-MM-DD.db\"`"
+              }
+            },
+            "content": {
+              "application/vnd.sqlite3": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "format": "int32",
+                    "minimum": 0
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/drafts/{slug}": {
       "get": {
         "tags": [
@@ -211,7 +312,7 @@
         "tags": [
           "machine"
         ],
-        "summary": "See the machine's resources, limits and sandbox layers",
+        "summary": "See the machine's resources, limits and sandbox layers, and where the data is",
         "operationId": "getMachine",
         "responses": {
           "200": {
@@ -360,6 +461,30 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PackReport"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/path": {
+      "get": {
+        "tags": [
+          "path"
+        ],
+        "summary": "See the learning path: its topics in order, with each lesson, its problems and your progress",
+        "operationId": "getPath",
+        "responses": {
+          "200": {
+            "description": "The learning path",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Path"
                 }
               }
             }
@@ -529,7 +654,7 @@
           {
             "name": "sort",
             "in": "query",
-            "description": "The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest\nfirst, then by title, because a set and a pack group problems by topic.",
+            "description": "The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest\nfirst, then by title, because a set and a pack group problems by topic. `path` asks for the\nlearning path's order, which groups them by topic too, and is given even while `blind` is\non.",
             "required": false,
             "schema": {
               "type": "string",
@@ -537,7 +662,8 @@
                 "pack",
                 "title",
                 "difficulty",
-                "set"
+                "set",
+                "path"
               ]
             }
           }
@@ -801,12 +927,88 @@
         }
       }
     },
+    "/api/reset": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Clear all your progress, after a backup",
+        "description": "Takes a copy of your data to `backups/morecode-before-reset-YYYY-MM-DD-HHMMSS.db` (a backup `POST /api/restore` takes, never deleted automatically), then clears every solution, submission, draft, review and date, star, case of your own, timer and read mark, and the code that was never run, in one transaction: the app is as on a first start with the same packs. Settings and your own sets stay. The body must be `{\"confirm\": \"RESET\"}`: without it (`confirmation_required`) or while a run or a submit is queued or running (`runs_active`), nothing is changed.",
+        "operationId": "resetProgress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was cleared, and where the copy went",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResetAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
+    "/api/restore": {
+      "post": {
+        "tags": [
+          "data"
+        ],
+        "summary": "Replace all your data with a backup",
+        "description": "The body is a backup file: one from `GET /api/backup`, a copy from `backups/`, or a whole `morecode.db`, up to 512 MiB. A backup of an older MoreCode is migrated. Every user table is replaced in one transaction, after a copy of the data as it was to `backups/morecode-before-restore-YYYY-MM-DD-HHMMSS.db`, which is never deleted automatically. Any refusal or failure changes nothing. Refused while a run or a submit is queued or running.",
+        "operationId": "restore",
+        "requestBody": {
+          "description": "The backup file",
+          "content": {
+            "application/vnd.sqlite3": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "What was restored",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RestoreAnswer"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/reviews": {
       "get": {
         "tags": [
           "reviews"
         ],
-        "summary": "List what to review today, and every coming date",
+        "summary": "List what to review today, every coming date, and what is mastered",
         "operationId": "listReviews",
         "responses": {
           "200": {
@@ -974,67 +1176,6 @@
         }
       }
     },
-    "/api/roadmaps": {
-      "get": {
-        "tags": [
-          "roadmaps"
-        ],
-        "summary": "List the roadmaps",
-        "operationId": "listRoadmaps",
-        "responses": {
-          "200": {
-            "description": "The packs' roadmaps",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/RoadmapSummary"
-                  }
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/api/roadmaps/{id}": {
-      "get": {
-        "tags": [
-          "roadmaps"
-        ],
-        "summary": "See a roadmap's topics and the progress on each",
-        "operationId": "getRoadmap",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The topic graph",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Roadmap"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
     "/api/runs": {
       "post": {
         "tags": [
@@ -1152,11 +1293,11 @@
         "tags": [
           "sets"
         ],
-        "summary": "List the problem sets, the packs' and yours, with your progress",
+        "summary": "List the problem sets with your progress",
         "operationId": "listSets",
         "responses": {
           "200": {
-            "description": "The packs' sets, then yours",
+            "description": "The packs' sets",
             "content": {
               "application/json": {
                 "schema": {
@@ -1164,38 +1305,6 @@
                   "items": {
                     "$ref": "#/components/schemas/SetSummary"
                   }
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "post": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Make a set of your own",
-        "operationId": "createSet",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/NewSet"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "201": {
-            "description": "The new, empty set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
                 }
               }
             }
@@ -1223,205 +1332,6 @@
             }
           }
         ],
-        "responses": {
-          "200": {
-            "description": "The set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Delete one of your sets",
-        "operationId": "deleteSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "Deleted"
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Rename or describe one of your sets",
-        "operationId": "updateSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetUpdate"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": "The set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      }
-    },
-    "/api/sets/{id}/problems/{slug}": {
-      "put": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Add a problem to the end of one of your sets",
-        "operationId": "addToSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "delete": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Take a problem out of one of your sets",
-        "operationId": "removeFromSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The set",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProblemSet"
-                }
-              }
-            }
-          },
-          "default": {
-            "$ref": "#/components/responses/Error"
-          }
-        }
-      },
-      "patch": {
-        "tags": [
-          "sets"
-        ],
-        "summary": "Move a problem within one of your sets",
-        "operationId": "moveInSet",
-        "parameters": [
-          {
-            "name": "id",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "slug",
-            "in": "path",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SetMove"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
           "200": {
             "description": "The set",
@@ -1466,7 +1376,7 @@
         "tags": [
           "settings"
         ],
-        "summary": "Change the theme, the text sizes or whether topics are hidden",
+        "summary": "Change the theme, the text sizes, whether topics are hidden or whether places are kept",
         "operationId": "updateSettings",
         "requestBody": {
           "content": {
@@ -1701,6 +1611,31 @@
         }
       }
     },
+    "/api/today": {
+      "get": {
+        "tags": [
+          "progress"
+        ],
+        "summary": "See what to do today in each area: reviews, the problem to continue, the next topic",
+        "description": "The steps of an area come in the order to do them, each left out when there is none. Days are the user's local days.",
+        "operationId": "getToday",
+        "responses": {
+          "200": {
+            "description": "Today's steps",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Today"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/wiki": {
       "get": {
         "tags": [
@@ -1721,7 +1656,7 @@
         ],
         "responses": {
           "200": {
-            "description": "The pages about no topic, then topic by topic in the roadmaps' order, each topic's overview first",
+            "description": "The pages about no topic, then topic by topic in the learning path's order, each topic's overview first",
             "content": {
               "application/json": {
                 "schema": {
@@ -1772,10 +1707,208 @@
           }
         }
       }
+    },
+    "/api/wiki/{slug}/read": {
+      "put": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Mark a wiki page read; one already marked keeps the day it was marked",
+        "operationId": "markWikiPageRead",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Marked read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonRead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "wiki"
+        ],
+        "summary": "Delete the read mark of a wiki page",
+        "operationId": "unmarkWikiPageRead",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Not marked read",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LessonRead"
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Activity": {
+        "type": "object",
+        "description": "The last weeks, a day at a time, and the streak.",
+        "required": [
+          "days",
+          "streak"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Day"
+            },
+            "description": "One for each day of the weeks asked for (7 a week), oldest first; the last one is today."
+          },
+          "streak": {
+            "$ref": "#/components/schemas/Streak"
+          }
+        }
+      },
+      "AgentId": {
+        "type": "string",
+        "description": "The agents that have their own tab; Other covers every other MCP client.",
+        "enum": [
+          "claude-code",
+          "opencode",
+          "other"
+        ]
+      },
+      "AgentSetup": {
+        "type": "object",
+        "description": "How to add MoreCode to one agent.",
+        "required": [
+          "agent",
+          "name",
+          "steps"
+        ],
+        "properties": {
+          "agent": {
+            "$ref": "#/components/schemas/AgentId"
+          },
+          "name": {
+            "type": "string",
+            "description": "As a person names it."
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SetupStep"
+            },
+            "description": "Any one of them is enough."
+          }
+        }
+      },
+      "Agents": {
+        "type": "object",
+        "required": [
+          "setup",
+          "last_use"
+        ],
+        "properties": {
+          "last_use": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LastUse",
+                "description": "`null` when no agent has used MoreCode yet."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "link": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Only when the server runs from an AppImage (`APPIMAGE` is set): the two commands that link\nit as `~/.local/bin/morecode`, which the setup runs, with the AppImage's own path."
+          },
+          "setup": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentSetup"
+            },
+            "description": "Claude Code, OpenCode and Other, in that order."
+          }
+        }
+      },
+      "Area": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "solved",
+          "total",
+          "solved_this_week",
+          "steps"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "solved": {
+            "type": "integer",
+            "description": "Its problems with an accepted Submit.",
+            "minimum": 0
+          },
+          "solved_this_week": {
+            "type": "integer",
+            "description": "Problems solved for the first time since Monday, where the user is. A review is not one.",
+            "minimum": 0
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Step"
+            },
+            "description": "In this order, each left out when there is none: `review`, `continue`, `next_topic`."
+          },
+          "total": {
+            "type": "integer",
+            "description": "All its problems.",
+            "minimum": 0
+          }
+        }
+      },
       "ArrayPicture": {
         "type": "object",
         "description": "Cells in a row, under a window and pointers.",
@@ -2017,6 +2150,41 @@
           }
         }
       },
+      "ContinueStep": {
+        "type": "object",
+        "description": "The problem last worked on and not solved: it has a draft or a Run or Submit.",
+        "required": [
+          "problem",
+          "last_worked_at"
+        ],
+        "properties": {
+          "draft_saved_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When its draft was saved, in milliseconds since the Unix epoch. Left out when it has none\nand was only submitted."
+          },
+          "last_worked_at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When it was last worked on, in milliseconds since the Unix epoch: the later of its draft\nand its last Run or Submit."
+          },
+          "problem": {
+            "$ref": "#/components/schemas/ProblemSummary"
+          },
+          "usual_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The usual (median) time of a solve at its difficulty, in seconds. Left out until one is\ntimed.",
+            "minimum": 0
+          }
+        }
+      },
       "CreatedProblem": {
         "type": "object",
         "required": [
@@ -2034,6 +2202,37 @@
           },
           "slug": {
             "type": "string"
+          }
+        }
+      },
+      "Day": {
+        "type": "object",
+        "description": "What was done on one day.",
+        "required": [
+          "date",
+          "solved",
+          "reviewed",
+          "read"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "description": "The user's local day, as `YYYY-MM-DD`."
+          },
+          "read": {
+            "type": "integer",
+            "description": "Lessons read: the lessons marked read that day.",
+            "minimum": 0
+          },
+          "reviewed": {
+            "type": "integer",
+            "description": "Reviews done: an accepted Submit of a problem that was due, as `GET /api/reviews` counts it.",
+            "minimum": 0
+          },
+          "solved": {
+            "type": "integer",
+            "description": "Problems solved: an accepted Submit of a problem not solved before.",
+            "minimum": 0
           }
         }
       },
@@ -2406,6 +2605,138 @@
           }
         }
       },
+      "IfPassed": {
+        "oneOf": [
+          {
+            "type": "object",
+            "required": [
+              "days",
+              "kind"
+            ],
+            "properties": {
+              "days": {
+                "type": "integer",
+                "format": "int32",
+                "description": "How many days the next step waits: 3, 7 or 30.",
+                "minimum": 0
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "next_step"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "mastered"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What passing the review a problem is on gives it, tagged by `kind`: `next_step`, which comes\nback after `days`, or `mastered`."
+      },
+      "LastUse": {
+        "type": "object",
+        "description": "The last call of a tool by an agent.",
+        "required": [
+          "client",
+          "tool",
+          "at"
+        ],
+        "properties": {
+          "at": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, in milliseconds since the Unix epoch."
+          },
+          "client": {
+            "type": "string",
+            "description": "The name the MCP client gave in its `initialize`, such as `claude-code`."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool it called, such as `list_problems`."
+          }
+        }
+      },
+      "LessonPart": {
+        "type": "object",
+        "description": "One page of a lesson: a wiki page.",
+        "required": [
+          "slug",
+          "title",
+          "overview",
+          "minutes",
+          "read",
+          "read_at"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its read time in minutes: its words over 200 a minute, at least 1.",
+            "minimum": 0
+          },
+          "overview": {
+            "type": "boolean",
+            "description": "It is the topic's overview. It comes first."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "The page is marked read."
+          },
+          "read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was marked read, in milliseconds since the Unix epoch; null when it is not."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The wiki page's slug: `GET /api/wiki/{slug}` reads it, and `PUT /api/wiki/{slug}/read`\nmarks it read."
+          },
+          "title": {
+            "type": "string"
+          }
+        }
+      },
+      "LessonRead": {
+        "type": "object",
+        "description": "Whether a wiki page is marked read, and since when.",
+        "required": [
+          "slug",
+          "read"
+        ],
+        "properties": {
+          "read": {
+            "type": "boolean",
+            "description": "Whether the page is marked read."
+          },
+          "read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was marked read, in milliseconds since the Unix epoch; null when it is not."
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
       "Lint": {
         "type": "object",
         "required": [
@@ -2461,7 +2792,8 @@
           "workers",
           "memory_budget_mb",
           "load",
-          "sandbox"
+          "sandbox",
+          "data_dir"
         ],
         "properties": {
           "cores": {
@@ -2471,6 +2803,10 @@
           },
           "cpu_limited_by_cgroup": {
             "type": "boolean"
+          },
+          "data_dir": {
+            "type": "string",
+            "description": "The folder that holds your data on the server's machine: the database, `backups/` and the\npacks you added. In the Docker image it is `/data`."
           },
           "load": {
             "$ref": "#/components/schemas/Load"
@@ -2531,23 +2867,6 @@
           "returns": {
             "type": "string",
             "description": "A type, or `None` for a method whose result is not checked."
-          }
-        }
-      },
-      "MissingProblem": {
-        "type": "object",
-        "description": "A problem of one of your sets that no pack has now.",
-        "required": [
-          "position",
-          "slug"
-        ],
-        "properties": {
-          "position": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "slug": {
-            "type": "string"
           }
         }
       },
@@ -2670,20 +2989,39 @@
         },
         "additionalProperties": false
       },
-      "NewSet": {
+      "NextTopicStep": {
         "type": "object",
+        "description": "The first topic of the learning path, in its order, that has problems left.",
         "required": [
-          "title"
+          "topic",
+          "solved",
+          "total"
         ],
         "properties": {
-          "description": {
+          "lesson": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WikiPageSummary",
+                "description": "The first lesson to read: the topic's overview, else its page with the lowest `order`. Left\nout when the topic has no page."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "solved": {
+            "type": "integer",
+            "description": "Problems solved, counted under their main topic.",
+            "minimum": 0
+          },
+          "topic": {
             "type": "string"
           },
-          "title": {
-            "type": "string"
+          "total": {
+            "type": "integer",
+            "minimum": 0
           }
-        },
-        "additionalProperties": false
+        }
       },
       "NotRun": {
         "type": "object",
@@ -2857,6 +3195,195 @@
           "type": {
             "type": "string",
             "description": "As Python writes it: `list[int]`, `TreeNode`."
+          }
+        }
+      },
+      "Path": {
+        "type": "object",
+        "description": "The learning path.",
+        "required": [
+          "topics",
+          "current",
+          "done",
+          "total"
+        ],
+        "properties": {
+          "current": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The `slug` of the current topic: the first topic in progress, else the first not started;\nnull when every topic is done, or there is none."
+          },
+          "done": {
+            "type": "integer",
+            "description": "How many topics are done.",
+            "minimum": 0
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathItem"
+            },
+            "description": "The topics in the order to learn them, as the pack lists them. Empty when no pack has a\npath."
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many topics there are.",
+            "minimum": 0
+          }
+        }
+      },
+      "PathItem": {
+        "type": "object",
+        "description": "A topic of the path.",
+        "required": [
+          "number",
+          "slug",
+          "name",
+          "group",
+          "builds_on",
+          "lesson",
+          "problems",
+          "solved",
+          "total",
+          "state"
+        ],
+        "properties": {
+          "builds_on": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathTopicRef"
+            },
+            "description": "The topics it comes after, all of them before it on the path."
+          },
+          "group": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The heading it is listed under (`Core patterns`); null when the path has no groups.\nThe topics of a group are next to each other."
+          },
+          "lesson": {
+            "$ref": "#/components/schemas/PathLesson"
+          },
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place on the path, from 1.",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PathProblem"
+            },
+            "description": "Every problem whose main topic (the first of its `topics`) this is, in pack order. A\nproblem is on one topic at most."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The topic's name as a slug, unique on the path: the address of its lesson."
+          },
+          "solved": {
+            "type": "integer",
+            "description": "How many of `problems` are solved.",
+            "minimum": 0
+          },
+          "state": {
+            "$ref": "#/components/schemas/TopicState"
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many problems there are: the length of `problems`.",
+            "minimum": 0
+          }
+        }
+      },
+      "PathLesson": {
+        "type": "object",
+        "description": "A topic's lesson: its wiki pages.",
+        "required": [
+          "parts",
+          "minutes",
+          "read"
+        ],
+        "properties": {
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The read time of the whole lesson in minutes: all its words over 200 a minute, at least 1;\n0 when there is no page.",
+            "minimum": 0
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LessonPart"
+            },
+            "description": "The topic's overview, then its other pages by their `order`. Empty for a topic with no\npage."
+          },
+          "read": {
+            "type": "boolean",
+            "description": "The lesson has a page and every page is marked read."
+          }
+        }
+      },
+      "PathProblem": {
+        "type": "object",
+        "description": "A problem of a topic, with the user's status.",
+        "required": [
+          "slug",
+          "title",
+          "difficulty",
+          "status",
+          "solved",
+          "topics_hidden"
+        ],
+        "properties": {
+          "difficulty": {
+            "$ref": "#/components/schemas/Difficulty"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "solved": {
+            "type": "boolean",
+            "description": "`status` is `solved`."
+          },
+          "status": {
+            "$ref": "#/components/schemas/Status"
+          },
+          "title": {
+            "type": "string"
+          },
+          "topics_hidden": {
+            "type": "boolean",
+            "description": "The user hides topics until a problem is solved (the setting `blind`), and this one is\nnot: it is listed under its topic all the same, so a door that hides topics does not show\nit here, or names no topic beside it (the rule of `topics_hidden` in `GET /api/problems`)."
+          }
+        }
+      },
+      "PathTopicRef": {
+        "type": "object",
+        "description": "A topic that another comes after.",
+        "required": [
+          "number",
+          "slug",
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its place on the path, from 1.",
+            "minimum": 0
+          },
+          "slug": {
+            "type": "string"
           }
         }
       },
@@ -3067,10 +3594,17 @@
               "solution",
               "starter",
               "examples",
+              "case_count",
               "images",
               "wiki"
             ],
             "properties": {
+              "case_count": {
+                "type": "integer",
+                "format": "int32",
+                "description": "How many cases a Submit checks: every case of the problem. A Run checks the examples and\nthe user's own cases.",
+                "minimum": 0
+              },
               "checker": {
                 "$ref": "#/components/schemas/Checker"
               },
@@ -3243,16 +3777,9 @@
           {
             "type": "object",
             "required": [
-              "sections",
-              "missing"
+              "sections"
             ],
             "properties": {
-              "missing": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/MissingProblem"
-                }
-              },
               "sections": {
                 "type": "array",
                 "items": {
@@ -3376,6 +3903,81 @@
           }
         }
       },
+      "ResetAnswer": {
+        "type": "object",
+        "description": "What a reset did.",
+        "required": [
+          "before_reset",
+          "cleared"
+        ],
+        "properties": {
+          "before_reset": {
+            "type": "string",
+            "description": "Where the data as it was just before the reset was copied, on the server's machine. It is a\nbackup: `POST /api/restore` takes it."
+          },
+          "cleared": {
+            "type": "object",
+            "description": "How many rows were removed from each table that was cleared, by table.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "ResetRequest": {
+        "type": "object",
+        "description": "What to send to reset all progress.",
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "description": "Must be `RESET`: without it, nothing is changed."
+          }
+        },
+        "additionalProperties": false
+      },
+      "RestoreAnswer": {
+        "type": "object",
+        "description": "What a restore did.",
+        "required": [
+          "from_version",
+          "schema_version",
+          "rows",
+          "before_restore"
+        ],
+        "properties": {
+          "before_restore": {
+            "type": "string",
+            "description": "Where the data as it was just before the restore was copied, on the server's machine."
+          },
+          "from_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The schema version the backup was at. It was migrated to `schema_version`."
+          },
+          "rows": {
+            "type": "object",
+            "description": "How many rows each user table holds now, by table.",
+            "additionalProperties": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            },
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "schema_version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The schema version of the data now."
+          }
+        }
+      },
       "Review": {
         "type": "object",
         "description": "When a problem comes back. Days are calendar days where the user is.",
@@ -3385,6 +3987,8 @@
           "day",
           "days",
           "step",
+          "if_passed",
+          "mastered_on",
           "by_hand",
           "started_at",
           "solved_at",
@@ -3410,6 +4014,24 @@
             ],
             "format": "int64",
             "description": "How many days from today that is; negative when it is late."
+          },
+          "if_passed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IfPassed",
+                "description": "What passing the review gives: the days until the next step, or mastered. `null` exactly\nwhen `step` is."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mastered_on": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The day it was mastered, as `2027-01-04`; `null` unless it is."
           },
           "problem": {
             "$ref": "#/components/schemas/ProblemSummary"
@@ -3448,7 +4070,8 @@
               "null"
             ],
             "format": "int32",
-            "description": "The step it is on, as how many days that one waits: 3, 7, 21, 60 or 150. `null` before the\nfirst solve and past the last step. A date set by hand does not change it.",
+            "description": "The step it is on: 0 to 3 for Day 1, Day 3, Day 7 and Day 30, the days it waits before it\ncomes back. `null` before the first solve and once it is mastered. A date set by hand does\nnot change it.",
+            "maximum": 3,
             "minimum": 0
           },
           "struggles": {
@@ -3456,7 +4079,7 @@
             "items": {
               "$ref": "#/components/schemas/Struggle"
             },
-            "description": "Why that solve was a struggle, which brings the problem back in 3 days; empty for a clean\none."
+            "description": "Why that solve was a struggle, which brings the problem back at day 1; empty for a clean\none."
           }
         }
       },
@@ -3476,7 +4099,7 @@
       },
       "ReviewState": {
         "type": "string",
-        "description": "Where a problem stands: `unsolved` has no date yet, `coming` comes back on a later day, `due` is\none whose day has come, `finished` was solved cleanly at the last step, and `never` was told\nnot to come back.",
+        "description": "Where a problem stands: `unsolved` has no date yet, `coming` comes back on a later day, `due` is\none whose day has come, `finished` is mastered (solved cleanly at the last step, Day 30), and\n`never` was told not to come back.",
         "enum": [
           "unsolved",
           "coming",
@@ -3485,12 +4108,38 @@
           "never"
         ]
       },
+      "ReviewStep": {
+        "type": "object",
+        "description": "The problems to review today, as `GET /api/reviews` lists them in `today`.",
+        "required": [
+          "problems"
+        ],
+        "properties": {
+          "estimate_seconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How long they take, in seconds: for each, the usual time of a solve at its difficulty.\nLeft out until every difficulty among them has a timed solve.",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "description": "In the review queue's order. Never empty."
+          }
+        }
+      },
       "Reviews": {
         "type": "object",
-        "description": "Every problem that has a date. Both lists go by day, the longest overdue first, then by\ndifficulty and title, and `coming` goes on where `today` ends.",
+        "description": "Every problem that has a date, and the mastered ones. `today` and `coming` go by day, the longest\noverdue first, then by difficulty and title, and `coming` goes on where `today` ends.",
         "required": [
           "today",
-          "coming"
+          "coming",
+          "mastered"
         ],
         "properties": {
           "coming": {
@@ -3500,212 +4149,19 @@
             },
             "description": "Every other one. Those that are due and wait for another day are first."
           },
+          "mastered": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Review"
+            },
+            "description": "The mastered problems, which have no date: the last to be mastered first, then by title.\nEach has `mastered_on`."
+          },
           "today": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/Review"
             },
             "description": "What to review today: at most five, less the reviews already done today."
-          }
-        }
-      },
-      "Roadmap": {
-        "type": "object",
-        "required": [
-          "id",
-          "pack",
-          "title",
-          "description",
-          "topics",
-          "edges"
-        ],
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "edges": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RoadmapEdge"
-            }
-          },
-          "id": {
-            "type": "string"
-          },
-          "pack": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "topics": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RoadmapTopic"
-            },
-            "description": "By layer, then position."
-          }
-        }
-      },
-      "RoadmapByDifficulty": {
-        "type": "object",
-        "required": [
-          "easy",
-          "medium",
-          "hard"
-        ],
-        "properties": {
-          "easy": {
-            "$ref": "#/components/schemas/RoadmapTally"
-          },
-          "hard": {
-            "$ref": "#/components/schemas/RoadmapTally"
-          },
-          "medium": {
-            "$ref": "#/components/schemas/RoadmapTally"
-          }
-        }
-      },
-      "RoadmapEdge": {
-        "type": "object",
-        "description": "A prerequisite and a topic that comes after it, by name.",
-        "required": [
-          "from",
-          "to"
-        ],
-        "properties": {
-          "from": {
-            "type": "string"
-          },
-          "to": {
-            "type": "string"
-          }
-        }
-      },
-      "RoadmapProblem": {
-        "type": "object",
-        "required": [
-          "slug",
-          "title",
-          "difficulty",
-          "status"
-        ],
-        "properties": {
-          "difficulty": {
-            "$ref": "#/components/schemas/Difficulty"
-          },
-          "slug": {
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/Status"
-          },
-          "title": {
-            "type": "string"
-          }
-        }
-      },
-      "RoadmapSummary": {
-        "type": "object",
-        "required": [
-          "id",
-          "pack",
-          "title",
-          "description",
-          "topics"
-        ],
-        "properties": {
-          "description": {
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "pack": {
-            "type": "string"
-          },
-          "title": {
-            "type": "string"
-          },
-          "topics": {
-            "type": "integer",
-            "description": "How many topics it has.",
-            "minimum": 0
-          }
-        }
-      },
-      "RoadmapTally": {
-        "type": "object",
-        "required": [
-          "total",
-          "solved"
-        ],
-        "properties": {
-          "solved": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "total": {
-            "type": "integer",
-            "minimum": 0
-          }
-        }
-      },
-      "RoadmapTopic": {
-        "type": "object",
-        "required": [
-          "name",
-          "layer",
-          "position",
-          "total",
-          "solved",
-          "attempted",
-          "by_difficulty",
-          "done",
-          "problems"
-        ],
-        "properties": {
-          "attempted": {
-            "type": "integer",
-            "description": "Submitted and not solved yet.",
-            "minimum": 0
-          },
-          "by_difficulty": {
-            "$ref": "#/components/schemas/RoadmapByDifficulty"
-          },
-          "done": {
-            "type": "boolean",
-            "description": "Every problem is solved, and there is at least one. Topics after one that is not done are\nopen all the same."
-          },
-          "layer": {
-            "type": "integer",
-            "format": "int32",
-            "description": "The length of the longest path to it from a topic with no prerequisites.",
-            "minimum": 0
-          },
-          "name": {
-            "type": "string"
-          },
-          "position": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Its place in the layer, from 0.",
-            "minimum": 0
-          },
-          "problems": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/RoadmapProblem"
-            },
-            "description": "Every problem whose main topic (the first of its `topics`) this is, by pack and then the\npack's order. The counts are of these; the `topic` filter of `GET /api/problems` also finds\nthe problems that have it as another topic."
-          },
-          "solved": {
-            "type": "integer",
-            "minimum": 0
-          },
-          "total": {
-            "type": "integer",
-            "minimum": 0
           }
         }
       },
@@ -3945,7 +4401,7 @@
       },
       "SetCounts": {
         "type": "object",
-        "description": "A set's progress, over the problems a pack has now.",
+        "description": "A set's progress.",
         "required": [
           "total",
           "solved",
@@ -3999,20 +4455,6 @@
           }
         ]
       },
-      "SetMove": {
-        "type": "object",
-        "required": [
-          "position"
-        ],
-        "properties": {
-          "position": {
-            "type": "integer",
-            "description": "Where it goes, counted from 0; past the end is the end.",
-            "minimum": 0
-          }
-        },
-        "additionalProperties": false
-      },
       "SetSection": {
         "type": "object",
         "required": [
@@ -4053,14 +4495,11 @@
           },
           "id": {
             "type": "string",
-            "description": "A pack's set is named by its file (`blind-75`), one of yours `my-<number>`."
+            "description": "A pack's set is named by its file (`blind-75`)."
           },
           "pack": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The pack it comes from, which makes it read-only; null for one of yours."
+            "type": "string",
+            "description": "The pack it comes from."
           },
           "title": {
             "type": "string"
@@ -4085,32 +4524,14 @@
           }
         }
       },
-      "SetUpdate": {
-        "type": "object",
-        "description": "What is left out stays as it is.",
-        "properties": {
-          "description": {
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "title": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
       "Settings": {
         "type": "object",
         "required": [
           "theme",
           "code_size_px",
           "app_text_percent",
-          "blind"
+          "blind",
+          "remember_place"
         ],
         "properties": {
           "app_text_percent": {
@@ -4128,6 +4549,10 @@
             "format": "int32",
             "description": "The size of the text in the code editor, and of nothing else.",
             "minimum": 0
+          },
+          "remember_place": {
+            "type": "boolean",
+            "description": "After a restart, each screen opens where it was left: the list's set and filters, the\nlesson, the open problem. The places are kept by the app, in the browser; with this off it\nkeeps none."
           },
           "theme": {
             "type": "string",
@@ -4163,6 +4588,12 @@
             "description": "From 10 to 28.",
             "minimum": 0
           },
+          "remember_place": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
           "theme": {
             "type": [
               "string",
@@ -4171,6 +4602,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "SetupStep": {
+        "type": "object",
+        "description": "One thing to copy.",
+        "required": [
+          "what",
+          "kind",
+          "text"
+        ],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/StepKind"
+          },
+          "text": {
+            "type": "string",
+            "description": "The command or the JSON, as it is copied."
+          },
+          "what": {
+            "type": "string",
+            "description": "What it is for, in a sentence; names in backticks are code."
+          }
+        }
       },
       "Signature": {
         "type": "object",
@@ -4484,6 +4937,108 @@
           "attempted",
           "solved"
         ]
+      },
+      "Step": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReviewStep"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "review"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ContinueStep"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "continue"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/NextTopicStep"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "kind"
+                ],
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "next_topic"
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        ],
+        "description": "One thing to do, tagged by its `kind`."
+      },
+      "StepKind": {
+        "type": "string",
+        "enum": [
+          "command",
+          "json"
+        ]
+      },
+      "Streak": {
+        "type": "object",
+        "description": "The run of days with at least one thing done.",
+        "required": [
+          "current",
+          "longest",
+          "today_done"
+        ],
+        "properties": {
+          "current": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The days of the run that reaches today, or yesterday while today has nothing yet: one more\ntoday keeps it until midnight. 0 when it reached neither.",
+            "minimum": 0
+          },
+          "longest": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The longest run there ever was, counted over every day, not only those listed. Never less\nthan `current`.",
+            "minimum": 0
+          },
+          "today_done": {
+            "type": "boolean",
+            "description": "Something was done today."
+          }
+        }
       },
       "Struggle": {
         "type": "string",
@@ -4805,6 +5360,31 @@
           }
         }
       },
+      "Today": {
+        "type": "object",
+        "description": "What to do today in every area.",
+        "required": [
+          "areas"
+        ],
+        "properties": {
+          "areas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Area"
+            },
+            "description": "Until subjects ship there is one: Algorithms, made of every installed problem."
+          }
+        }
+      },
+      "TopicState": {
+        "type": "string",
+        "description": "How far the user is on a topic. A topic is `done` when its lesson is read (every page of it\nmarked read) and every problem is solved; `in_progress` when it is not done and a page is read\nor a problem is started; `not_started` otherwise.",
+        "enum": [
+          "not_started",
+          "in_progress",
+          "done"
+        ]
+      },
       "Value": {},
       "Verdict": {
         "type": "string",
@@ -5030,7 +5610,8 @@
           "slug",
           "pack",
           "title",
-          "topics"
+          "topics",
+          "read"
         ],
         "properties": {
           "overview": {
@@ -5042,6 +5623,18 @@
           },
           "pack": {
             "type": "string"
+          },
+          "read": {
+            "type": "boolean",
+            "description": "Whether the user marked the page read."
+          },
+          "read_at": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When it was marked read, in milliseconds since the Unix epoch; null when it is not."
           },
           "slug": {
             "type": "string"

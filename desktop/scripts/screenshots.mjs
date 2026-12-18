@@ -4,7 +4,7 @@
  *
  *   (cd ui && npm ci && npm run build) && cargo build --release --locked -p morecode
  *   npm run screenshots --prefix desktop
- *   npm run screenshots --prefix desktop -- --only roadmap,wiki   # some of them
+ *   npm run screenshots --prefix desktop -- --only problems,wiki   # some of them
  *   npm run screenshots --prefix desktop -- --keep                # on the data of the last time
  *
  * It starts `morecode serve` on a data folder of its own, `.dev-home/screenshots/`, emptied first,
@@ -60,10 +60,14 @@ const SOLVED = [
   ["Sliding Window", 4, 23, 12],
   ["Binary Search", 5, 20, 15],
   ["Linked List", 7, 14, 9],
-  ["Trees", 6, 8, 3],
-  ["Tries", 1, 2, 2],
-  ["Heap / Priority Queue", 1, 2, 2],
+  // The last days are one solve each, to today: Home shows a streak.
+  ["Trees", 6, 7, 2],
+  ["Tries", 1, 1, 1],
+  ["Heap / Priority Queue", 1, 0.05, 0.05],
 ];
+
+/** The topics whose lessons are read: with all their problems solved, the first three are Done. */
+const READ = ["Arrays & Hashing", "Two Pointers", "Stack", "Sliding Window", "Binary Search"];
 
 const STARRED = ["longest-substring", "lru-cache", "3sum", "trapping-rain-water", "car-fleet"];
 
@@ -158,9 +162,7 @@ function history() {
     ["starter", "neetcode-150"]
       .map((name) => join(repo, "packs", name, "problems", slug, "reference.py"))
       .find(existsSync);
-  const topics = new Map(
-    cli(["roadmap", "neetcode"]).topics.map((topic) => [topic.name, topic.problems]),
-  );
+  const topics = new Map(cli(["path"]).topics.map((topic) => [topic.name, topic.problems]));
   const skip = new Set([PROBLEM, ...FAILED.map(([slug]) => slug)]);
   const entries = FAILED.map(([slug, days, code]) => ({ slug, days, code }));
   for (const [topic, count, from, to] of SOLVED) {
@@ -197,6 +199,9 @@ async function seed() {
       console.log(`  ${slug}: ${verdict}`);
     }
     for (const slug of STARRED) cli(["star", slug]);
+    for (const topic of cli(["path"]).topics.filter(({ name }) => READ.includes(name))) {
+      for (const part of topic.lesson?.parts ?? []) cli(["wiki", "read", part.slug]);
+    }
   } finally {
     await server.stop();
   }
@@ -281,6 +286,14 @@ async function pictures(context, origin) {
     return page;
   };
 
+  if (wanted("home")) {
+    const page = await open("/today");
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
+    await page.locator(".mc-spin").first().waitFor({ state: "detached" });
+    await shoot(page, "home");
+    await page.close();
+  }
+
   if (wanted("problems")) {
     const page = await open("/problems?set=blind-75");
     await page.locator(".mc-row").first().waitFor();
@@ -292,10 +305,10 @@ async function pictures(context, origin) {
     await page.close();
   }
 
-  if (wanted("roadmap")) {
-    const page = await open("/roadmap/neetcode?topic=Sliding%20Window");
-    await page.getByRole("link", { name: /^Sliding Window,/ }).waitFor();
-    await shoot(page, "roadmap");
+  if (wanted("learn")) {
+    const page = await open("/learn");
+    await page.locator(".mc-learn-list a").first().waitFor();
+    await shoot(page, "learn");
     await page.close();
   }
 

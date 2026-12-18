@@ -2,7 +2,7 @@
   "features": [
     {
       "id": "problems",
-      "what": "List, search and filter problems",
+      "what": "List, search and filter problems, and jump to one by name in the app",
       "status": "done",
       "rest": ["GET /api/problems"],
       "cli": ["problems"],
@@ -102,7 +102,7 @@
     },
     {
       "id": "reviews",
-      "what": "See which solved problems come back today and later, change a date, and start a review with an empty editor",
+      "what": "See which solved problems come back today and later (day 1, 3, 7 and 30, then mastered) and which are mastered, with each one's step and what a pass gives, change a date, and start a review with an empty editor",
       "status": "done",
       "rest": [
         "GET /api/reviews",
@@ -143,12 +143,28 @@
       "mcp": ["get_stats"]
     },
     {
-      "id": "roadmap",
-      "what": "See a topic graph and the progress on each topic",
+      "id": "today",
+      "what": "See what to do today in each area: the reviews due, the problem to continue and the next topic with its first lesson",
       "status": "done",
-      "rest": ["GET /api/roadmaps", "GET /api/roadmaps/{id}"],
-      "cli": ["roadmap"],
-      "mcp": ["list_roadmaps", "get_roadmap"]
+      "rest": ["GET /api/today"],
+      "cli": ["today"],
+      "mcp": ["get_today"]
+    },
+    {
+      "id": "activity",
+      "what": "See what was done on each day of the last weeks (problems solved, reviews done, lessons read) and the streak",
+      "status": "done",
+      "rest": ["GET /api/activity"],
+      "cli": ["activity"],
+      "mcp": ["get_activity"]
+    },
+    {
+      "id": "path",
+      "what": "See the learning path: the topics in order and in groups, with each lesson, its problems and your progress",
+      "status": "done",
+      "rest": ["GET /api/path"],
+      "cli": ["path"],
+      "mcp": ["get_path"]
     },
     {
       "id": "stars",
@@ -167,49 +183,44 @@
       "mcp": ["list_sets", "get_set"]
     },
     {
-      "id": "own-sets",
-      "what": "Make, rename, describe and delete your own sets, and add, move and remove their problems",
-      "status": "done",
-      "rest": [
-        "POST /api/sets",
-        "PATCH /api/sets/{id}",
-        "DELETE /api/sets/{id}",
-        "PUT /api/sets/{id}/problems/{slug}",
-        "PATCH /api/sets/{id}/problems/{slug}",
-        "DELETE /api/sets/{id}/problems/{slug}"
-      ],
-      "cli": [
-        "set new",
-        "set rename",
-        "set delete",
-        "set add",
-        "set move",
-        "set remove"
-      ],
-      "mcp": [
-        "create_set",
-        "update_set",
-        "delete_set",
-        "add_to_set",
-        "move_in_set",
-        "remove_from_set"
-      ]
-    },
-    {
       "id": "settings",
-      "what": "Read and change the theme, the text sizes and whether topics are hidden until a problem is solved",
+      "what": "Read and change the theme, the text sizes, whether topics are hidden until a problem is solved and whether the app opens where you left off",
       "status": "done",
       "rest": ["GET /api/settings", "PATCH /api/settings"],
       "cli": ["config get", "config set"],
       "mcp": ["get_settings", "update_settings"]
     },
     {
+      "id": "backup",
+      "what": "Back up all your data to a file, and replace it with a backup",
+      "status": "done",
+      "rest": ["GET /api/backup", "POST /api/restore"],
+      "cli": ["backup", "restore"],
+      "mcp": ["create_backup", "restore_backup"]
+    },
+    {
+      "id": "reset",
+      "what": "Clear all your progress, after a backup of it is taken",
+      "status": "done",
+      "rest": ["POST /api/reset"],
+      "cli": ["reset"],
+      "mcp": ["reset_progress"]
+    },
+    {
       "id": "machine",
-      "what": "See the machine's resources, limits and sandbox layers",
+      "what": "See the machine's resources, limits and sandbox layers, and where the data is",
       "status": "done",
       "rest": ["GET /api/machine"],
       "cli": ["machine"],
       "mcp": ["get_machine"]
+    },
+    {
+      "id": "agents",
+      "what": "See how to set up an agent with MoreCode's MCP server, and when one last used it",
+      "status": "done",
+      "rest": ["GET /api/agents"],
+      "cli": ["mcp setup"],
+      "mcp": []
     },
     {
       "id": "new-problem",
@@ -242,6 +253,21 @@
       "rest": ["GET /api/wiki/{slug}"],
       "cli": ["wiki"],
       "mcp": ["get_wiki_page"]
+    },
+    {
+      "id": "wiki-read",
+      "what": "Mark a wiki page read, or take the mark away; the page lists and the page itself say whether they are read, and when. A lesson's Read marks each of its pages, and the path counts the lesson read when all are",
+      "status": "done",
+      "rest": ["PUT /api/wiki/{slug}/read", "DELETE /api/wiki/{slug}/read"],
+      "cli": ["wiki read"],
+      "mcp": ["mark_read"]
+    }
+  ],
+  "no_mcp": [
+    {
+      "id": "agents",
+      "what": "See how to set up an agent, and when one last used MoreCode",
+      "why": "An agent that could call such a tool is already set up. The last use is recorded from the calls of the other tools."
     }
   ],
   "desktop_only": [

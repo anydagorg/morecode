@@ -25,6 +25,10 @@ text_enum! {
         Easiest => "easiest",
         /// The order of the set the query filters by; display order without one.
         Set => "set",
+        /// The learning path's: topic by topic as the path has them, each topic's problems in
+        /// display order, those of no topic of the path last. [`Catalog::search`](crate::catalog::Catalog::search)
+        /// does it; the store alone gives display order.
+        Path => "path",
     }
 }
 
@@ -115,7 +119,7 @@ fn search_sql(sort: Sort) -> String {
     const DISPLAY: &str = "p.pack, p.position, p.slug";
     match sort {
         // A set's order is not in the database for a pack's set: sorted once read.
-        Sort::Pack | Sort::Set => format!("{SEARCH}{DISPLAY}"),
+        Sort::Pack | Sort::Set | Sort::Path => format!("{SEARCH}{DISPLAY}"),
         Sort::Title => format!("{SEARCH}p.title_folded, {DISPLAY}"),
         Sort::Difficulty => format!("{SEARCH}{DIFFICULTY}, {DISPLAY}"),
         Sort::Easiest => format!("{SEARCH}{DIFFICULTY}, p.title_folded, p.slug"),
@@ -128,15 +132,16 @@ fn json_set<'a>(values: impl Iterator<Item = &'a str>) -> Option<String> {
     (!values.is_empty()).then(|| serde_json::Value::from(values).to_string())
 }
 
-fn summary_from_row(row: &Row<'_>, hidden: HiddenTopics) -> rusqlite::Result<ProblemSummary> {
+fn summary_from_row(row: &Row<'_>, hidden: &HiddenTopics) -> rusqlite::Result<ProblemSummary> {
     let status = row.get(5)?;
+    let slug: String = row.get(0)?;
     Ok(ProblemSummary {
-        slug: row.get(0)?,
+        topics_hidden: hidden.hides(&slug, status),
+        slug,
         pack: row.get(1)?,
         title: row.get(2)?,
         difficulty: row.get(3)?,
         topics: topics_from_column(row, 4)?,
-        topics_hidden: hidden.hides(status),
         status,
         starred: row.get(6)?,
         best_runtime_ns: row.get(7)?,
@@ -165,7 +170,7 @@ impl Store {
                     ":starred": query.starred,
                     ":within": within.map(|slugs| serde_json::json!(slugs).to_string()),
                 },
-                |row| summary_from_row(row, hidden),
+                |row| summary_from_row(row, &hidden),
             )?
             .collect::<rusqlite::Result<_>>()?;
         if let (Sort::Set, Some(slugs)) = (query.sort, within) {

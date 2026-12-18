@@ -1,0 +1,259 @@
+/*
+ * `#/learn/<topic>` and `#/learn/<topic>/<part>`: a topic's lesson (M8; docs/design/mvp.md, "A
+ * lesson"; docs/architecture/ui.md, "A lesson"). The topic's wiki pages are its parts, the overview
+ * first; the page shown is the part the address names. Around it, what `GET /api/path` says of the
+ * topic: its place, read time, the topics it builds on, its problems, and the way on.
+ */
+import { FileQuestion } from "lucide-react";
+import { Fragment, useCallback } from "react";
+import { Link, Navigate, useLocation, useParams } from "react-router";
+import { LEARN, lessonPath } from "../addresses";
+import { StatusDot } from "../components/StatusDot";
+import { EmptyState, ErrorState, Loading } from "../shell/states";
+import { LessonPart, PartLinks } from "./learn/LessonParts";
+import { LessonRead } from "./learn/LessonRead";
+import {
+  lessonOf,
+  nextUnsolved,
+  type Part,
+  type Path,
+  partOf,
+  previousTopic,
+  shownProblems,
+  type Topic,
+  usePath,
+} from "./learn/path";
+import { DIFFICULTIES } from "./problems/filters";
+import { problemPath } from "./problems/ProblemTable";
+import { WikiAddressProvider } from "./wiki/WikiLink";
+import { WikiTimerBar } from "./wiki/WikiTimer";
+import "./problems/problems.css";
+import "./wiki/wiki.css";
+import "./workspace/workspace.css";
+import "./learn/learn.css";
+
+type Problem = Topic["problems"][number];
+
+/** A problem opened from the lesson comes back to the part it was opened from. */
+const opened = (problem: Problem, part: Part | undefined) =>
+  problemPath(problem.slug, part ? { from: "wiki", page: part.slug } : undefined);
+
+export function Difficulty({ of }: { of: Problem["difficulty"] }) {
+  return (
+    <span className="mc-learn-difficulty" data-difficulty={of}>
+      {DIFFICULTIES[of]}
+    </span>
+  );
+}
+
+function Facts({ path, topic }: { path: Path; topic: Topic }) {
+  const { lesson, builds_on, solved, total } = topic;
+  return (
+    <dl className="mc-lesson-facts">
+      <div>
+        <dt>Topic</dt>
+        <dd>
+          {topic.number} of {path.total}
+          {topic.group !== null && ` · ${topic.group}`}
+        </dd>
+      </div>
+      <div>
+        <dt>Read time</dt>
+        <dd>{lesson.minutes > 0 ? `${lesson.minutes} min` : "No lesson yet"}</dd>
+      </div>
+      <div>
+        <dt>Builds on</dt>
+        <dd>
+          {builds_on.length === 0
+            ? "Nothing: it is a place to start"
+            : builds_on.map((before, at) => (
+                <Fragment key={before.slug}>
+                  {at > 0 && ", "}
+                  <Link to={lessonPath(before.slug)}>{before.name}</Link>
+                </Fragment>
+              ))}
+        </dd>
+      </div>
+      <div>
+        <dt>Problems</dt>
+        <dd>
+          {total > 0 ? (
+            <>
+              <strong className="mc-lesson-solved">{solved}</strong> of {total} solved
+            </>
+          ) : (
+            "None: this topic is a lesson to read"
+          )}
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
+function Practice({ topic, part }: { topic: Topic; part: Part | undefined }) {
+  if (topic.total === 0) return null;
+  const shown = shownProblems(topic);
+  const hidden = topic.total - shown.length;
+  return (
+    <section className="mc-lesson-practice" aria-labelledby="mc-lesson-practice">
+      <div className="mc-lesson-practice-head">
+        <h2 id="mc-lesson-practice">Practice this topic</h2>
+        <span>
+          {topic.solved} of {topic.total} solved
+        </span>
+      </div>
+      <ul>
+        {shown.map((problem) => (
+          <li key={problem.slug}>
+            <Link className="mc-lesson-problem" to={opened(problem, part)}>
+              <StatusDot
+                status={
+                  problem.solved ? "done" : problem.status === "attempted" ? "progress" : "todo"
+                }
+              />
+              <span className="mc-lesson-problem-name">{problem.title}</span>
+              <Difficulty of={problem.difficulty} />
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {hidden > 0 && (
+        <p className="mc-lesson-hidden">
+          {hidden === 1 ? "1 more is" : `${hidden} more are`} not listed while topics are hidden.
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** The end of the lesson: the topic before it, Read, and the problem to solve next. */
+function End({
+  path,
+  topic,
+  part,
+  onChange,
+}: {
+  path: Path;
+  topic: Topic;
+  part: Part | undefined;
+  onChange: () => Promise<void>;
+}) {
+  const previous = previousTopic(path.topics, topic.slug);
+  const next = nextUnsolved(topic);
+  return (
+    <nav className="mc-lesson-end" aria-label="Lesson">
+      {previous ? (
+        <Link className="mc-button" to={lessonPath(previous.slug)} rel="prev">
+          <span aria-hidden="true">←</span>
+          {previous.name}
+        </Link>
+      ) : (
+        <span />
+      )}
+      <span className="mc-lesson-end-right">
+        <LessonRead topic={topic} onChange={onChange} />
+        {next && (
+          <Link className="mc-button mc-button-primary" to={opened(next, part)}>
+            Solve {next.title}
+          </Link>
+        )}
+      </span>
+    </nav>
+  );
+}
+
+function LessonScreen({
+  path,
+  topic,
+  part,
+  onChange,
+}: {
+  path: Path;
+  topic: Topic;
+  part: Part | undefined;
+  onChange: () => Promise<void>;
+}) {
+  const { hash, key } = useLocation();
+  const address = useCallback(
+    (slug: string) => lessonOf(path.topics, slug)?.address ?? null,
+    [path.topics],
+  );
+  return (
+    <WikiAddressProvider address={address}>
+      <div className="mc-page mc-lesson">
+        <div className="mc-page-inner mc-lesson-inner">
+          <WikiTimerBar />
+          <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
+            <Link to={LEARN}>Learning path</Link>
+            <span aria-hidden="true"> / </span>
+            <span aria-current="page">{topic.name}</span>
+          </nav>
+          <header className="mc-lesson-head">
+            <span className="mc-lesson-tile" aria-hidden="true">
+              {"{ }"}
+            </span>
+            <h1 className="mc-lesson-title">{topic.name}</h1>
+            <Facts path={path} topic={topic} />
+            {part && <PartLinks topic={topic} current={part} />}
+          </header>
+          {part ? (
+            <LessonPart key={part.slug} slug={part.slug} hash={hash} nonce={key} />
+          ) : (
+            <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
+          )}
+          <Practice topic={topic} part={part} />
+          <End path={path} topic={topic} part={part} onChange={onChange} />
+        </div>
+      </div>
+    </WikiAddressProvider>
+  );
+}
+
+export function Lesson() {
+  const params = useParams();
+  const { hash } = useLocation();
+  const result = usePath();
+  if (result.status === "loading") {
+    return (
+      <>
+        <h1 className="mc-sr-only">Lesson</h1>
+        <Loading label="Opening the lesson…" />
+      </>
+    );
+  }
+  if (result.status === "error") {
+    return (
+      <ErrorState title="Could not open the lesson" error={result.error} onRetry={result.reload} />
+    );
+  }
+  const path = result.data;
+  const topic = path.topics.find((one) => one.slug === params.topic);
+  if (!topic) {
+    return (
+      <EmptyState icon={FileQuestion} title="No such topic">
+        <p>
+          The learning path has no topic called “{params.topic}”.{" "}
+          <Link to={LEARN}>See them all</Link>.
+        </p>
+      </EmptyState>
+    );
+  }
+  const part = partOf(topic, params.part);
+  // The first part's address is the lesson's own, and a page of another lesson goes to it.
+  if (params.part !== undefined && (!part || part === topic.lesson.parts[0])) {
+    const elsewhere = lessonOf(path.topics, params.part);
+    return (
+      <Navigate to={{ pathname: elsewhere?.address ?? lessonPath(topic.slug), hash }} replace />
+    );
+  }
+  return (
+    // Another topic or part is another page: it starts at its top.
+    <LessonScreen
+      key={`${topic.slug}/${part?.slug ?? ""}`}
+      path={path}
+      topic={topic}
+      part={part}
+      onChange={result.refresh}
+    />
+  );
+}

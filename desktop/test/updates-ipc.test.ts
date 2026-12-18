@@ -5,7 +5,9 @@ import { IPC, type UpdateState } from "../src/bridge.ts";
 import { type Call, serveUpdates, settingsChange } from "../src/updates/ipc.ts";
 import { notBuiltYet, type UpdatesPort } from "../src/updates/port.ts";
 
-const CALLED = Object.values(IPC).filter((channel) => channel !== IPC.changed);
+const CALLED = Object.values(IPC).filter(
+  (channel) => channel.startsWith("updates:") && channel !== IPC.changed,
+);
 
 function served(port: UpdatesPort = notBuiltYet()) {
   const handlers = new Map<string, (call: Call, ...args: unknown[]) => unknown>();

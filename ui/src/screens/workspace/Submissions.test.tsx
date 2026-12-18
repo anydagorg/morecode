@@ -63,7 +63,7 @@ function seedTimes(
 async function open(mock = createMockApi()) {
   const router = createMemoryRouter(routes, { initialEntries: [`/problems/${LONGEST}`] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await waitFor(() => document.querySelector(".cm-editor"));
   return { mock, router };
 }

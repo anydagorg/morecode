@@ -7,8 +7,11 @@ use std::path::{self, Path};
 use std::process::ExitCode;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use morecode::cli::{Case, Command, Config, Draft, Filters, Listing, Pack, Review, SetCommand};
+use morecode::cli::{
+    Case, Command, Config, Draft, Filters, Listing, Mcp, Pack, Review, SetCommand, WikiCommand,
+};
 use morecode::client::{self, Client, Judged, Judging, path};
+use morecode::files;
 use morecode::topics;
 use serde_json::{Map, Value, json};
 
@@ -105,7 +108,7 @@ fn argument(name: &str, text: &str) -> Result<Value, Failure> {
         .map_err(|error| Failure::Local(format!("{name} is not valid JSON: {error}")))
 }
 
-/// Does what a command other than `serve`, `doctor` and `mcp` asks.
+/// Does what a command other than `serve`, `doctor` and `mcp` (with no subcommand) asks.
 pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
     // Read before connecting, so a wrong argument starts nothing.
     let prepared = Prepared::of(&command)?;
@@ -115,8 +118,16 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
     };
     let client = &session.client;
     match command {
-        Command::Serve { .. } | Command::Doctor | Command::Mcp => {
+        Command::Serve { .. } | Command::Doctor | Command::Mcp { command: None } => {
             unreachable!("main handles these")
+        }
+        Command::Mcp {
+            command: Some(Mcp::Setup { agent }),
+        } => {
+            let agents = client.get(&path(&["agents"]), &[])?;
+            session.show(&agents, |it| {
+                render::agents(it, agent.map(|agent| agent.id()), now_ms())
+            });
         }
         Command::Problems(listing) => problems(&session, listing)?,
         Command::Pick(filters) => {
@@ -169,18 +180,27 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             let stats = client.get(&path(&["stats"]), &[])?;
             session.show(&stats, render::stats);
         }
+        Command::Today => {
+            let today = client.get(&path(&["today"]), &[])?;
+            session.show(&today, |it| render::today(it, now_ms()));
+        }
+        Command::Activity { weeks } => {
+            let weeks = weeks.map(|weeks| weeks.to_string());
+            let query: Vec<(&str, &str)> = weeks
+                .iter()
+                .map(|weeks| ("weeks", weeks.as_str()))
+                .collect();
+            let found = client.get(&path(&["activity"]), &query)?;
+            session.show(&found, render::activity);
+        }
         Command::Sets => {
             let found = client.get(&path(&["sets"]), &[])?;
             session.show(&found, render::sets);
         }
         Command::Set(command) => sets(&session, command)?,
-        Command::Roadmap { id: None } => {
-            let roadmaps = client.get(&path(&["roadmaps"]), &[])?;
-            session.show(&roadmaps, render::roadmaps);
-        }
-        Command::Roadmap { id: Some(id) } => {
-            let roadmap = client.get(&path(&["roadmaps", &id]), &[])?;
-            session.show(&roadmap, render::roadmap);
+        Command::Path => {
+            let path = client.get(&path(&["path"]), &[])?;
+            session.show(&path, render::path);
         }
         Command::Star { slug } => {
             let star = client.put(&path(&["stars", &slug]), None)?;
@@ -191,11 +211,34 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             session.show(&star, |_| format!("unstarred {slug}"));
         }
         Command::Config(command) => config(&session, command)?,
+        Command::Backup { file, force } => backup(&session, file.as_deref(), force)?,
+        Command::Restore { file, .. } => {
+            let restored = client.restore(prepared.backup())?;
+            session.show(&restored, |it| render::restored(&file, it));
+        }
+        Command::Reset { .. } => {
+            let reset = client.reset()?;
+            session.show(&reset, render::reset);
+        }
         Command::Machine => {
             let machine = client.get(&path(&["machine"]), &[])?;
             session.show(&machine, render::machine);
         }
-        Command::Wiki { slug: None, text } => {
+        Command::Wiki {
+            command: Some(WikiCommand::Read { slug, undo }),
+            ..
+        } => {
+            let route = path(&["wiki", &slug, "read"]);
+            let answer = if undo {
+                client.delete(&route)?
+            } else {
+                client.put(&route, None)?
+            };
+            session.show(&answer, render::lesson_read);
+        }
+        Command::Wiki {
+            slug: None, text, ..
+        } => {
             let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
             let pages = client.get(&path(&["wiki"]), &query)?;
             session.show(&pages, render::wiki);
@@ -204,7 +247,7 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
             slug: Some(slug), ..
         } => {
             let page = client.get(&path(&["wiki", &slug]), &[])?;
-            session.show(&page, render::wiki_page);
+            session.show(&page, |it| render::wiki_page(it, now_ms()));
         }
         Command::New {
             slug,
@@ -242,11 +285,12 @@ pub fn execute(command: Command, json: bool) -> Result<ExitCode, Failure> {
     Ok(ExitCode::SUCCESS)
 }
 
-/// What a command reads from this side: its code file, or the JSON of a case.
+/// What a command reads from this side: its code file, the JSON of a case, or a backup.
 #[derive(Default)]
 struct Prepared {
     code: Option<String>,
     case: Option<Value>,
+    backup: Option<Vec<u8>>,
 }
 
 impl Prepared {
@@ -274,6 +318,23 @@ impl Prepared {
                 }
                 prepared.case = Some(case.into());
             }
+            Command::Backup {
+                file: Some(file),
+                force: false,
+            } if file != Path::new("-") && file.exists() => {
+                return Err(Failure::Local(format!(
+                    "{} is there already; add --force to replace it",
+                    file.display()
+                )));
+            }
+            Command::Restore { file, yes } => {
+                let stdin = file == Path::new("-");
+                if !yes {
+                    confirm_restore(stdin)?;
+                }
+                prepared.backup = Some(bytes(file)?);
+            }
+            Command::Reset { yes: false } => confirm_reset()?,
             _ => {}
         }
         Ok(prepared)
@@ -282,6 +343,108 @@ impl Prepared {
     fn code(self) -> String {
         self.code.expect("read for every command that takes code")
     }
+
+    fn backup(self) -> Vec<u8> {
+        self.backup.expect("read for restore")
+    }
+}
+
+/// The bytes of a file, or of stdin for `-`.
+fn bytes(file: &Path) -> Result<Vec<u8>, Failure> {
+    let read = if file == Path::new("-") {
+        let mut bytes = Vec::new();
+        io::stdin().read_to_end(&mut bytes).map(|_| bytes)
+    } else {
+        std::fs::read(file)
+    };
+    read.map_err(|error| Failure::Local(format!("cannot read {}: {error}", file.display())))
+}
+
+/// Asks on the terminal whether to replace all the data. Without one to ask on, or when stdin is
+/// the backup, the answer is no.
+fn confirm_restore(stdin_is_backup: bool) -> Result<(), Failure> {
+    let refused = |why: &str| {
+        Failure::Local(format!(
+            "a restore replaces all your data, and {why}; add --yes to go on"
+        ))
+    };
+    if stdin_is_backup {
+        return Err(refused(
+            "the backup comes on standard input, so there is no asking",
+        ));
+    }
+    if !io::stdin().is_terminal() {
+        return Err(refused("standard input is not a terminal to ask on"));
+    }
+    let _ = write!(
+        io::stderr(),
+        "This replaces all your progress, history, drafts, stars, cases, review dates and \
+         settings with the backup's. Your data as it is now is copied first. Go on? [y/N] "
+    );
+    let mut answer = String::new();
+    io::stdin()
+        .read_line(&mut answer)
+        .map_err(|error| Failure::Local(format!("cannot read the answer: {error}")))?;
+    match answer.trim().to_lowercase().as_str() {
+        "y" | "yes" => Ok(()),
+        _ => Err(Failure::Local("nothing was restored".to_owned())),
+    }
+}
+
+/// Asks on the terminal to type `RESET` before all the progress is cleared. Without a terminal to
+/// ask on, the answer is no.
+fn confirm_reset() -> Result<(), Failure> {
+    if !io::stdin().is_terminal() {
+        return Err(Failure::Local(
+            "a reset clears all your progress, and standard input is not a terminal to ask on; \
+             add --yes to go on"
+                .to_owned(),
+        ));
+    }
+    let _ = write!(
+        io::stderr(),
+        "This clears all your solutions, submissions, drafts, reviews and dates, stars, cases and \
+         read marks. Your settings stay, and your data as it is now is copied first. \
+         Type RESET to go on: "
+    );
+    let mut answer = String::new();
+    io::stdin()
+        .read_line(&mut answer)
+        .map_err(|error| Failure::Local(format!("cannot read the answer: {error}")))?;
+    if answer.trim() == "RESET" {
+        Ok(())
+    } else {
+        Err(Failure::Local("nothing was reset".to_owned()))
+    }
+}
+
+/// Writes a backup to `file` (stdout for `-`), or to the name the server gives it here.
+fn backup(session: &Session, file: Option<&Path>, force: bool) -> Result<(), Failure> {
+    let backup = session.client.backup()?;
+    if file == Some(Path::new("-")) {
+        let mut stdout = io::stdout().lock();
+        return stdout
+            .write_all(&backup.bytes)
+            .and_then(|()| stdout.flush())
+            .map_err(|error| Failure::Local(format!("cannot write the backup: {error}")));
+    }
+    let file = file.map_or_else(|| Path::new(&backup.name).to_owned(), Path::to_owned);
+    files::write_new(&file, &backup.bytes, force).map_err(|error| match error.kind() {
+        io::ErrorKind::AlreadyExists => Failure::Local(format!(
+            "{} is there already; add --force to replace it",
+            file.display()
+        )),
+        _ => Failure::Local(format!("cannot write {}: {error}", file.display())),
+    })?;
+    let written = json!({"path": file.display().to_string(), "bytes": backup.bytes.len()});
+    session.show(&written, |_| {
+        format!(
+            "backed up your data to {} ({})",
+            file.display(),
+            render::megabytes(backup.bytes.len() as u64)
+        )
+    });
+    Ok(())
 }
 
 /// The query of `filters`, whose topics the server calls `topics`.
@@ -329,52 +492,6 @@ fn sets(session: &Session, command: SetCommand) -> Result<(), Failure> {
         SetCommand::Show { id, topics } => {
             let set = topics::read_set(client, &id, topics || session.json)?;
             session.show(&set, |it| render::set(it, topics));
-        }
-        SetCommand::New { title, description } => {
-            let mut new = Map::new();
-            new.insert("title".into(), title.into());
-            if let Some(description) = description {
-                new.insert("description".into(), description.into());
-            }
-            let set = client.post(&path(&["sets"]), &new.into())?;
-            session.show(&set, |it| {
-                format!("made the set {}", it["id"].as_str().unwrap_or_default())
-            });
-        }
-        SetCommand::Rename {
-            id,
-            title,
-            description,
-        } => {
-            let mut change = Map::new();
-            if let Some(title) = title {
-                change.insert("title".into(), title.into());
-            }
-            if let Some(description) = description {
-                change.insert("description".into(), description.into());
-            }
-            let set = client.patch(&path(&["sets", &id]), &change.into())?;
-            session.show(&set, |_| format!("changed {id}"));
-        }
-        SetCommand::Delete { id } => {
-            client.delete(&path(&["sets", &id]))?;
-            session.show(&Value::Null, |_| format!("deleted {id}"));
-        }
-        SetCommand::Add { id, slug } => {
-            let set = client.put(&path(&["sets", &id, "problems", &slug]), None)?;
-            session.show(&set, |_| format!("{slug} is in {id}"));
-        }
-        SetCommand::Remove { id, slug } => {
-            let set = client.delete(&path(&["sets", &id, "problems", &slug]))?;
-            session.show(&set, |_| format!("took {slug} out of {id}"));
-        }
-        SetCommand::Move { id, slug, position } => {
-            // The server counts from 0; a person, and this command, from 1.
-            let set = client.patch(
-                &path(&["sets", &id, "problems", &slug]),
-                &json!({"position": position - 1}),
-            )?;
-            session.show(&set, |it| render::set(it, false));
         }
     }
     Ok(())
@@ -695,8 +812,8 @@ fn config(session: &Session, command: Config) -> Result<(), Failure> {
         Config::Set { key, value } => {
             // The server says what is allowed; a theme is a name even when it reads as JSON.
             let value = match (key.as_str(), value.as_str()) {
-                ("blind", "on") => Value::Bool(true),
-                ("blind", "off") => Value::Bool(false),
+                ("blind" | "remember_place", "on") => Value::Bool(true),
+                ("blind" | "remember_place", "off") => Value::Bool(false),
                 ("theme", _) => Value::String(value),
                 _ => serde_json::from_str(&value).unwrap_or(Value::String(value)),
             };

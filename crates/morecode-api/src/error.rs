@@ -9,6 +9,7 @@ use axum::extract::{FromRequest, FromRequestParts, OptionalFromRequest, Request}
 use axum::http::request::Parts;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use morecode_core::activity::ActivityError;
 use morecode_core::catalog::CatalogError;
 use morecode_core::progress::CaseError;
 use morecode_core::reviews::ReviewError;
@@ -101,6 +102,8 @@ impl From<StoreError> for ApiError {
     fn from(error: StoreError) -> Self {
         match error {
             StoreError::Invalid { .. } => Self::refused("invalid_value", error.to_string()),
+            StoreError::NotABackup { .. } => Self::refused("not_a_backup", error.to_string()),
+            StoreError::BackupTooNew { .. } => Self::refused("backup_too_new", error.to_string()),
             other => Self::internal(other),
         }
     }
@@ -129,10 +132,6 @@ impl From<SetError> for ApiError {
         match error {
             SetError::Store(error) => error.into(),
             SetError::Unknown(_) => Self::not_found("unknown_set", message),
-            SetError::ReadOnly { .. } => Self::refused("set_read_only", message),
-            SetError::UnknownProblem(_) => Self::not_found("unknown_problem", message),
-            SetError::NotInSet { .. } => Self::not_found("not_in_set", message),
-            SetError::Invalid(_) => Self::refused("invalid_set", message),
         }
     }
 }
@@ -161,6 +160,15 @@ impl From<ReviewError> for ApiError {
             ReviewError::InvalidDate(_) => Self::refused("invalid_review_date", message),
             ReviewError::UnknownSubmission { .. } => Self::not_found("unknown_submission", message),
             ReviewError::UnknownNotRun { .. } => Self::not_found("unknown_not_run", message),
+        }
+    }
+}
+
+impl From<ActivityError> for ApiError {
+    fn from(error: ActivityError) -> Self {
+        match error {
+            ActivityError::Store(error) => error.into(),
+            weeks @ ActivityError::Weeks(_) => Self::refused("invalid_weeks", weeks.to_string()),
         }
     }
 }

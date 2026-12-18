@@ -1,0 +1,490 @@
+/*
+ * Learn and a lesson (docs/design/mvp.md, "Learn" and "A lesson"). Every colour comes from a theme:
+ * only `--mc-*` variables here (scripts/check-colours.mjs).
+ */
+
+/* A thin bar of a share, on the rule's colour: blue for problems, green for topics done. */
+.mc-share {
+  display: inline-block;
+  flex: none;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mc-color-outlineSoft);
+  overflow: hidden;
+  vertical-align: middle;
+}
+
+.mc-share > span {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+}
+
+.mc-share-progress {
+  width: 60px;
+}
+
+.mc-share-progress > span {
+  background: var(--mc-color-accent);
+}
+
+.mc-share-action {
+  width: min(240px, 100%);
+}
+
+.mc-share-action > span {
+  background: var(--mc-color-action-fill);
+}
+
+/* Learn */
+
+.mc-learn-head {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 28px;
+}
+
+.mc-learn-lede {
+  margin: 0;
+  color: var(--mc-color-slate);
+  font-size: calc(14px * var(--mc-text-scale));
+  line-height: 1.55;
+}
+
+.mc-learn-done {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-learn-group + .mc-learn-group {
+  margin-top: 24px;
+}
+
+.mc-learn-label {
+  margin: 0;
+  padding: 0 8px 4px;
+  color: var(--mc-color-muted);
+  font-size: calc(12px * var(--mc-text-scale));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.mc-learn-list {
+  margin: 0;
+  padding: 0;
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  list-style: none;
+}
+
+.mc-learn-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  min-height: calc(40px * var(--mc-text-scale));
+  padding: 4px 8px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  color: var(--mc-color-ink);
+  text-decoration: none;
+}
+
+.mc-learn-row:hover,
+.mc-learn-row[data-current] {
+  background: var(--mc-color-paper);
+}
+
+.mc-learn-dot {
+  display: inline-flex;
+  flex: none;
+}
+
+.mc-learn-name {
+  flex: 1 1 200px;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.mc-learn-row[data-current] .mc-learn-name {
+  font-weight: 600;
+}
+
+.mc-learn-time,
+.mc-learn-solved {
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-learn-time {
+  width: calc(96px * var(--mc-text-scale));
+}
+
+.mc-learn-solved {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: calc(170px * var(--mc-text-scale));
+  white-space: nowrap;
+}
+
+/* A pill (docs/design/mvp.md, "Components"): a topic's state, a problem's difficulty. */
+.mc-learn-chip,
+.mc-learn-difficulty {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 7px;
+  border-radius: 4px;
+  background: var(--mc-color-paper100);
+  color: var(--mc-color-slate);
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mc-learn-chip {
+  width: calc(86px * var(--mc-text-scale));
+}
+
+.mc-learn-chip[data-state="done"],
+.mc-learn-difficulty[data-difficulty="easy"] {
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+/* In progress and Medium share their ink, not their fill (docs/design/mvp.md, "The look"). */
+.mc-learn-chip[data-state="in_progress"] {
+  background: var(--mc-color-warningSoft);
+  color: var(--mc-color-warningText);
+}
+
+.mc-learn-difficulty[data-difficulty="medium"] {
+  background: var(--mc-color-difficulty-medium);
+  color: var(--mc-color-warningText);
+}
+
+.mc-learn-difficulty[data-difficulty="hard"] {
+  background: var(--mc-color-dangerSoft);
+  color: var(--mc-color-dangerText);
+}
+
+/* A lesson: at most 760 px of it. */
+
+.mc-lesson-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  max-width: calc(760px + 96px);
+  overflow-wrap: anywhere;
+}
+
+/* The paused timer, above it all, in the column. */
+.mc-page-inner > .mc-wiki-timer {
+  border: var(--mc-metric-line-hair) solid var(--mc-color-accent);
+  border-radius: 8px;
+}
+
+.mc-learn .mc-wiki-timer {
+  margin-bottom: 20px;
+}
+
+.mc-lesson-crumbs {
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-lesson-crumbs a {
+  color: inherit;
+}
+
+.mc-lesson-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.mc-lesson-tile {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(44px * var(--mc-text-scale));
+  height: calc(44px * var(--mc-text-scale));
+  border: var(--mc-metric-line-hair) solid var(--mc-color-mutedBorder);
+  border-radius: 8px;
+  background: var(--mc-color-paper100);
+  font-family: var(--mc-font-mono);
+  font-size: calc(16px * var(--mc-text-scale));
+}
+
+.mc-lesson-title {
+  margin: 0;
+  color: var(--mc-color-ink);
+  font-size: calc(32px * var(--mc-text-scale));
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.2;
+}
+
+.mc-lesson-facts {
+  align-self: stretch;
+  margin: 0;
+  padding-bottom: 10px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  font-size: calc(14px * var(--mc-text-scale));
+}
+
+.mc-lesson-facts > div {
+  display: flex;
+  align-items: baseline;
+  gap: 0 8px;
+  padding: 5px 0;
+  min-height: calc(30px * var(--mc-text-scale));
+}
+
+.mc-lesson-facts dt {
+  flex: none;
+  width: calc(140px * var(--mc-text-scale));
+  color: var(--mc-color-muted);
+}
+
+.mc-lesson-facts dd {
+  min-width: 0;
+  margin: 0;
+}
+
+.mc-lesson-facts a {
+  color: inherit;
+}
+
+.mc-lesson-solved {
+  color: var(--mc-color-successText);
+  font-weight: 600;
+}
+
+/* The row of parts, as the design's tabs (`.tb`). */
+.mc-lesson-parts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.mc-lesson-part {
+  display: inline-flex;
+  align-items: center;
+  min-height: calc(32px * var(--mc-text-scale));
+  padding: 0 10px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: 6px;
+  background: var(--mc-color-card);
+  color: var(--mc-color-muted);
+  font-size: calc(14px * var(--mc-text-scale));
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mc-lesson-part:hover {
+  background: var(--mc-color-paper);
+}
+
+.mc-lesson-part:is([aria-current="page"], [aria-pressed="true"]) {
+  border-color: var(--mc-color-mutedBorder);
+  background: var(--mc-color-paper100);
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+/* The page: 15 px at a line of 1.7, headings 20 px. A visual keeps its own sizes. */
+.mc-lesson-body {
+  font-size: calc(15px * var(--mc-text-scale));
+  line-height: 1.7;
+}
+
+.mc-lesson-body .mc-md :is(h2, h3) {
+  margin: 1.4em 0 0.5em;
+  color: var(--mc-color-ink);
+  font-size: calc(20px * var(--mc-text-scale));
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.mc-lesson-body .mc-md h3 {
+  font-size: calc(17px * var(--mc-text-scale));
+}
+
+.mc-lesson-body .mc-md pre {
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  border-radius: 8px;
+  background: var(--mc-color-paper);
+  font-size: calc(13px * var(--mc-text-scale));
+  line-height: 1.7;
+}
+
+.mc-lesson-none {
+  margin: 0;
+  color: var(--mc-color-slate);
+}
+
+.mc-lesson-practice-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+
+.mc-lesson-practice-head h2 {
+  margin: 0;
+  color: var(--mc-color-ink);
+  font-size: calc(16px * var(--mc-text-scale));
+  font-weight: 600;
+}
+
+.mc-lesson-practice-head span,
+.mc-lesson-hidden {
+  color: var(--mc-color-muted);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+.mc-lesson-practice ul {
+  margin: 0;
+  padding: 0;
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  list-style: none;
+}
+
+.mc-lesson-problem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: calc(36px * var(--mc-text-scale));
+  padding: 4px 8px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+  color: var(--mc-color-ink);
+  text-decoration: none;
+}
+
+.mc-lesson-problem:hover {
+  background: var(--mc-color-paper);
+}
+
+.mc-lesson-problem-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+}
+
+.mc-lesson-hidden {
+  margin: 8px 0 0;
+}
+
+/* The end: the topic before at the left; Read and Solve at the right. */
+.mc-lesson-end {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mc-lesson-end-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.mc-lesson-read {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px 10px;
+}
+
+.mc-lesson-read-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mc-lesson-read-button[aria-pressed="true"] {
+  border-color: var(--mc-color-successBorder);
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+.mc-lesson-read-button .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+}
+
+.mc-lesson-read-button:disabled {
+  cursor: progress;
+}
+
+.mc-lesson-read-error {
+  color: var(--mc-color-dangerText);
+  font-size: calc(13px * var(--mc-text-scale));
+}
+
+/* The Lesson tab beside a problem: the same parts, in the pane's own size. */
+.mc-ws-lesson {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-3);
+}
+
+.mc-ws-lesson-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.mc-ws-lesson-title {
+  margin: 0;
+  font-size: var(--mc-ui-text-xl);
+  line-height: var(--mc-ui-leading-xl);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-ws-lesson-head a {
+  font-size: var(--mc-ui-text-md);
+}
+
+.mc-ws-lesson .mc-lesson-part {
+  min-height: var(--mc-ui-control-md);
+  font-size: var(--mc-ui-text-md);
+}
+
+.mc-ws-lesson-end {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--mc-ui-space-3);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
+}
+
+.mc-ws-lesson-hidden {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+}
+
+/* A narrow window: the path and the lesson keep their width for the text. */
+@media (max-width: 759px) {
+  .mc-learn > .mc-page-inner,
+  .mc-page-inner.mc-lesson-inner {
+    padding: 24px 20px;
+  }
+}

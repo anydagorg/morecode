@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { REVIEW, TODAY } from "../../addresses";
 import { type Api, type Schemas, unwrap } from "../../api/client";
 import { blindSettled, onBlindChange, orderHidden } from "../../blind";
-import { index, inSet } from "../problems/filters";
-import { listView } from "../problems/listView";
+import { PROBLEMS, problemsAddress, withoutView } from "../practice/address";
+import { practicePlace } from "../practice/place";
+import { index, inListOrder } from "../problems/filters";
+import { type Origin, originQuery } from "../problems/origin";
 import { fetchSet, type ProblemSet } from "../problems/sets";
+import { wikiPath } from "../wiki/links";
 
 type Problem = Schemas["ProblemSummary"];
 
@@ -12,53 +16,85 @@ export interface SetNeighbor {
   readonly title: string;
 }
 
-export type SetProgress = ProblemSetNav["progress"];
+export type SetProgress = NonNullable<ProblemSetNav["progress"]>;
 
-/** The problem's place in its set, the row above the tabs and the result after Accepted. */
-export interface ProblemSetNav {
-  /** The set's name, or "All problems". */
-  readonly title: string;
-  /** The list this set's link goes back to, where it was left when it was this set. */
-  readonly listTo: { readonly pathname: string; readonly search: string };
+/** The arrows around "n of m". */
+export interface SetSteps {
   /** From 1. */
   readonly position: number;
   readonly total: number;
   readonly previous: SetNeighbor | undefined;
   readonly next: SetNeighbor | undefined;
-  /** The set's progress, or that of all problems, for the Accepted result. */
+}
+
+/**
+ * Where the problem was opened from, for the row above the tabs and the result after Accepted: a
+ * set, a review's due problems, or a way back only (a lesson, Progress), which has no order.
+ */
+export interface ProblemSetNav {
+  /** The set's name, "All problems", the topic's name, or the screen it leads back to. */
+  readonly title: string;
+  /** Said after the title, in the row, when the title alone does not say what it is: "lesson". */
+  readonly kind?: string;
+  /** Opened from something other than a set: the way back then shows its arrow. */
+  readonly origin: boolean;
+  /** What the way back says when it is pointed at. */
+  readonly backTitle: string;
+  /** Where the way back goes: the list, where it was left when it was this set, or the origin. */
+  readonly back: { readonly pathname: string; readonly search: string };
+  /** The arrows; null where the origin has no order of its own. */
+  readonly steps: SetSteps | null;
+  /** The origin's progress, for the Accepted result; null where it has none. */
   readonly progress: {
     readonly title: string;
     readonly solved: number;
     readonly total: number;
-    /** The next problem after this one that is not solved, round the end of the set. */
+    /** The next problem after this one that is not solved, round the end of the order. */
     readonly next: SetNeighbor | undefined;
-  };
+  } | null;
 }
 
 interface Read {
   readonly key: string;
   readonly set?: ProblemSet;
   readonly all?: readonly Problem[];
-  /** Topics are hidden: the order is not the set's own. */
+  /** Topics are hidden: the order is not the path's. */
   readonly hidden?: boolean;
+  /** The wiki page's title; its address when it could not be read. */
+  readonly wikiTitle?: string;
+  /** The problems due today, in the order the Review screen has them. */
+  readonly due?: readonly SetNeighbor[];
 }
 
 const NO_SET = "\0none";
 const ALL = "\0all";
 
-function listPath(setId: string): { pathname: string; search: string } {
-  const last = listView();
-  const lastSet = new URLSearchParams(last.search).get("set") ?? "";
-  if (last.pathname === "/problems" && lastSet === setId) {
-    return { pathname: last.pathname, search: last.search };
-  }
+/** The list of a set: as it was left, when that was this set, else the set with no filters. */
+function listPath(api: Api, setId: string): { pathname: string; search: string } {
+  const params = withoutView(practicePlace(api).search);
+  if ((params.get("set") ?? "") === setId) return problemsAddress(params);
   return {
-    pathname: "/problems",
+    pathname: PROBLEMS,
     search: setId === "" ? "" : `?set=${encodeURIComponent(setId)}`,
   };
 }
 
-function nextUnsolved(ordered: readonly Problem[], at: number): SetNeighbor | undefined {
+/** The arrows at `at` in an order: the neighbours, and the place. Previous then Next comes back. */
+export function stepsAt(ordered: readonly SetNeighbor[], at: number): SetSteps {
+  const neighbor = (problem: SetNeighbor | undefined) =>
+    problem ? { slug: problem.slug, title: problem.title } : undefined;
+  return {
+    position: at + 1,
+    total: ordered.length,
+    previous: neighbor(ordered[at - 1]),
+    next: neighbor(ordered[at + 1]),
+  };
+}
+
+export function nextUnsolved(
+  ordered: readonly (SetNeighbor & { readonly status: string })[],
+  at: number,
+): SetNeighbor | undefined {
   if (at < 0) return undefined;
   for (let step = 1; step < ordered.length; step += 1) {
     const candidate = ordered[(at + step) % ordered.length];
@@ -69,58 +105,169 @@ function nextUnsolved(ordered: readonly Problem[], at: number): SetNeighbor | un
   return undefined;
 }
 
+/** What the way back leads to for a way back only, and the words the row says. */
+function wayBack(
+  origin: Exclude<Origin, { from: "review" }>,
+  wikiTitle: string | undefined,
+): ProblemSetNav {
+  const none = { origin: true, steps: null, progress: null } as const;
+  switch (origin.from) {
+    // Progress was a screen of an older version; Today holds what it said.
+    case "progress":
+      return {
+        ...none,
+        title: "Today",
+        backTitle: "Back to Today",
+        back: { pathname: TODAY, search: "" },
+      };
+    case "wiki": {
+      const title = wikiTitle ?? origin.page;
+      return {
+        ...none,
+        title,
+        kind: "lesson",
+        backTitle: `Back to the lesson, at ${title}`,
+        back: { pathname: wikiPath(origin.page), search: "" },
+      };
+    }
+  }
+}
+
 /**
- * The problem's set, read when the address has `set`: its title, its order (through the table's
- * `inSet`, so both follow the same rule, also while topics are hidden), the arrows and the
- * Accepted progress. A set that does not exist or does not hold this problem gives no row and no
- * error. `setParam` is null when the address has no `set` at all, and empty for All problems.
+ * The due problems read again after this one's review was accepted, which took it off the list: it
+ * keeps its place among them, so that its arrows still lead to the problems on either side that are
+ * still due, and none to one that is not. `before` is the list as it was read the last time; a
+ * problem that was not in it (opened when no longer due) is not put back.
  */
-export function useProblemSetNav(api: Api, slug: string, setParam: string | null) {
-  const key = setParam === null ? NO_SET : setParam === "" ? ALL : setParam;
+export function keepPlace(
+  before: readonly SetNeighbor[] | undefined,
+  due: readonly SetNeighbor[],
+  slug: string,
+): readonly SetNeighbor[] {
+  const at = before?.findIndex((problem) => problem.slug === slug) ?? -1;
+  const here = before?.[at];
+  if (!before || !here || due.some((problem) => problem.slug === slug)) return due;
+  const still = new Set(due.map((problem) => problem.slug));
+  // As many of the due problems as were before it the last time.
+  const ahead = before.slice(0, at).filter((problem) => still.has(problem.slug)).length;
+  return [...due.slice(0, ahead), here, ...due.slice(ahead)];
+}
+
+/**
+ * A review, started from the Review screen: the due problems in the order it shows them, so the
+ * arrows go along them, and the way back is the screen. Without the queue (it could not be read, or
+ * the problem was not in it when it was opened) there is the way back only.
+ */
+function fromReview(due: readonly SetNeighbor[] | undefined, slug: string): ProblemSetNav {
+  const at = due?.findIndex((problem) => problem.slug === slug) ?? -1;
+  return {
+    origin: true,
+    title: "Review",
+    backTitle: "Back to Review",
+    back: { pathname: REVIEW, search: "" },
+    steps: due && at >= 0 ? stepsAt(due, at) : null,
+    progress: null,
+  };
+}
+
+/**
+ * Where the problem was opened from, read when the address has `set` or an origin (`from`): the
+ * title, the order (for a set or All problems the list's, through its `inListOrder`, so both
+ * follow the same rule, also while topics are hidden), the arrows and the Accepted progress. The wiki and Progress have no order and give the way back only;
+ * a review's is the due list. A set that
+ * does not exist or does not hold this problem gives no row and no error. `setParam` is null when
+ * the address has no `set` at all, and empty for All problems; a set takes the place of an origin.
+ */
+export function useProblemSetNav(
+  api: Api,
+  slug: string,
+  setParam: string | null,
+  origin: Origin | null = null,
+) {
+  const from = setParam === null ? origin : null;
+  const key =
+    setParam !== null
+      ? setParam === ""
+        ? ALL
+        : setParam
+      : from
+        ? `\0${originQuery(from)}`
+        : NO_SET;
   const [read, setRead] = useState<Read>({ key: "" });
   const [version, setVersion] = useState(0);
   const latest = useRef(0);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `version` asks for the read again.
   useEffect(() => {
-    if (setParam === null) return;
+    if (key === NO_SET) return;
     latest.current += 1;
     const mine = latest.current;
     const show = (next: Omit<Read, "key">) => {
-      if (mine === latest.current) setRead({ key, ...next });
+      if (mine !== latest.current) return;
+      setRead((before) => {
+        if (!next.due) return { key, ...next };
+        // Read again after an accepted review: this problem keeps its place on the list.
+        const due = keepPlace(before.key === key ? before.due : undefined, next.due, slug);
+        return { key, ...next, due };
+      });
     };
     const fail = () => {
       if (mine !== latest.current) return;
       setRead((before) => (before.key === key ? before : { key }));
     };
     const load = async (): Promise<Omit<Read, "key">> => {
+      if (setParam === null) {
+        if (from?.from === "wiki") {
+          const params = { path: { slug: from.page } };
+          const page = await api.client.GET("/api/wiki/{slug}", { params }).then(unwrap);
+          // A page that cannot be read still leads back to where it was opened.
+          return { wikiTitle: page.title };
+        }
+        if (from?.from === "review") {
+          const { today } = unwrap(await api.client.GET("/api/reviews"));
+          return { due: today.map(({ problem: { slug, title } }) => ({ slug, title })) };
+        }
+        return {};
+      }
       await blindSettled(api);
+      // The order of the list the problem was opened from: the learning path's, a set's problems
+      // in it too (docs/architecture/ui.md, "Problem sets").
+      const inPath = api.client
+        .GET("/api/problems", { params: { query: { sort: "path" } } })
+        .then(unwrap);
       if (setParam === "") {
-        const all = unwrap(await api.client.GET("/api/problems"));
+        const all = await inPath;
         return { all, hidden: await orderHidden(api, all) };
       }
-      const set = await fetchSet(api, setParam);
+      const [set, all] = await Promise.all([fetchSet(api, setParam), inPath]);
       const problems = set.sections.flatMap((section) => section.problems);
-      return { set, hidden: await orderHidden(api, problems) };
+      return { set, all, hidden: await orderHidden(api, problems) };
     };
-    load().then(show, fail);
-  }, [api, setParam, key, version]);
+    // What cannot be read keeps what was read before; with nothing before, a review keeps its way
+    // back (`fromReview` with no list), as a wiki page does.
+    load().then(show, () => (from?.from === "wiki" ? show({}) : fail()));
+  }, [api, setParam, from, key, slug, version]);
 
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
   useEffect(() => onBlindChange(api, refresh), [api, refresh]);
   const ready = read.key === key ? read : undefined;
 
   const nav = useMemo((): ProblemSetNav | null => {
-    if (setParam === null || !ready) return null;
-    const all = setParam === "" ? ready.all : undefined;
+    if (key === NO_SET || !ready) return null;
+    if (setParam === null) {
+      if (!from) return null;
+      if (from.from === "review") return fromReview(ready.due, slug);
+      return wayBack(from, ready.wikiTitle);
+    }
+    const { all } = ready;
     const set = setParam === "" ? undefined : ready.set;
-    if (!all && !set) return null;
-    const entries = set ? set.sections.flatMap((section) => section.problems) : [];
-    const ordered: Problem[] = inSet(
-      (all ?? entries).map(index),
-      set ? entries.map((entry) => entry.slug) : null,
-      ready.hidden === true,
-    ).map((entry) => entry.problem);
+    if (!all || (setParam !== "" && !set)) return null;
+    const members = set
+      ? new Set(set.sections.flatMap((section) => section.problems.map((one) => one.slug)))
+      : null;
+    const ordered: Problem[] = inListOrder(all.map(index), members, ready.hidden === true).map(
+      (entry) => entry.problem,
+    );
     const at = ordered.findIndex((problem) => problem.slug === slug);
     if (at < 0) return null;
     const title = set ? set.title : "All problems";
@@ -128,15 +275,12 @@ export function useProblemSetNav(api: Api, slug: string, setParam: string | null
       solved: ordered.filter((problem) => problem.status === "solved").length,
       total: ordered.length,
     };
-    const before = ordered[at - 1];
-    const after = ordered[at + 1];
     return {
       title,
-      listTo: listPath(setParam),
-      position: at + 1,
-      total: ordered.length,
-      previous: before ? { slug: before.slug, title: before.title } : undefined,
-      next: after ? { slug: after.slug, title: after.title } : undefined,
+      origin: false,
+      backTitle: title,
+      back: listPath(api, setParam),
+      steps: stepsAt(ordered, at),
       progress: {
         title,
         solved: counts.solved,
@@ -144,7 +288,7 @@ export function useProblemSetNav(api: Api, slug: string, setParam: string | null
         next: nextUnsolved(ordered, at),
       },
     };
-  }, [ready, setParam, slug]);
+  }, [api, ready, setParam, from, slug, key]);
 
   return { nav, refresh };
 }

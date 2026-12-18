@@ -27,6 +27,7 @@ The main process and one small preload, and the page has no Node. `src/main.ts` 
 | `window-state.ts`, `links.ts`, `paths.ts` | the window's place, which links leave, where things are |
 | `bridge.ts`, `preload.cts` | [the bridge](#the-bridge): its types and channels, and what the page gets |
 | `updates/ipc.ts`, `updates/port.ts` | the bridge's handlers, and the type of what answers them |
+| `backup.ts` | Export in Settings: the backup fetched from the server and written where the save dialog says |
 | `updates/settings.ts` | `updates.json`: the toggle and the channel, and `MORECODE_UPDATES=off` |
 | `updates/releases.ts` | which kind of install this is, and the channel rule over the release list |
 | `updates/state.ts` | the updater's state machine, `apply(machine, event)` |
@@ -77,7 +78,10 @@ after a change, `cp desktop/src/bridge.ts ui/src/shell/desktop.ts`. The design i
 A sandboxed preload cannot require a file of ours, so `preload.cts` repeats the channel names, typed
 as `bridge.ts` has them. The main process answers only the main frame of its own window on
 `morecode://app/`, and checks every argument. The updater answers them: `updates/updater.ts`, made
-by `main.ts` ([updates.md](updates.md)).
+by `main.ts` ([updates.md](updates.md)). `backup.ts` answers `data.saveBackup()`, the one thing
+the page cannot do for itself: it asks for a file with the system's save dialog, then writes the
+server's backup there ([updates.md](updates.md#the-bridge)). The smoke test stubs the dialog and
+checks the file.
 
 ### `morecode://`
 
@@ -424,7 +428,13 @@ new at each start; a script reads it from `/data/server.json` (`docker exec <con
 on the network reach the port too: the token is all that stands in the way.
 
 **Data** is in `/data` (`MORECODE_HOME`). A named volume gets the right owner by itself; a bind
-mounted folder must belong to uid 10001.
+mounted folder must belong to uid 10001. A backup comes out and goes back through the CLI, as a
+file in `/data` that `docker cp` moves: `docker exec <c> morecode backup /data/backup.db --force`,
+then `docker cp <c>:/data/backup.db .`; and `docker cp backup.db <c>:/data/backup.db`, then
+`docker exec -u root <c> chown morecode: /data/backup.db` (`docker cp` keeps the host's uid and
+mode, and the backup is `0600`, so the server's user could not read it), then
+`docker exec <c> morecode restore /data/backup.db --yes`. A shell that keeps bytes as they are can
+pipe them instead, with `backup -` and `docker exec -i … restore - --yes`.
 
 **Days** are the container's, UTC unless you say where you are, as in `-e TZ=Europe/Paris`. A review
 [comes back](core.md#reviews) at midnight there.
@@ -453,8 +463,16 @@ holds none of them. They come from Docker's default set, so:
 container on a network that reaches nothing you mind, if that matters.
 
 `docker/smoke.sh <image>` starts an image on an empty volume and checks all of this, a Two Sum
-submission and a restart included; `docker/test-sandbox.sh <image>` runs the judge's tests and its
-hostile corpus inside it. Both also take `CONTAINER_ENGINE=podman`.
+submission included, and that the history outlives a restart and a new container on the same volume
+(the README's update); `docker/test-sandbox.sh <image>` runs the judge's tests and its hostile corpus
+inside it. Both also take `CONTAINER_ENGINE=podman`. CI runs both on amd64 and on a native arm64
+runner, the image a Mac's Docker Desktop runs; under QEMU's user-mode emulation of arm64 a run fails
+with `Function not implemented`, so emulation is no test of it.
+
+The README's Docker steps for macOS and Windows were followed on Windows 11 Enterprise, build 26300
+(an evaluation copy in a KVM virtual machine) with Docker Desktop 4.103.0, its WSL 2 back end and
+its defaults: Docker Desktop asks for `wsl --install` on a new Windows, and its sign-in can be
+skipped. They are not yet tried on a Mac (#346).
 
 ## The `package` workflow
 

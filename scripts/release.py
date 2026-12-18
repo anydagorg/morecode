@@ -318,11 +318,14 @@ def install_notes(version: str) -> str:
     )
     # A nightly has no Docker image, as RELEASING.md says.
     docker = "" if NIGHTLY.fullmatch(version) else f"""
-**Docker**, in a browser and with no desktop app:
+**macOS and Windows**, with [Docker Desktop](https://www.docker.com/products/docker-desktop/), and
+any Linux in a browser with no desktop app:
 
 ```sh
-docker run -p 127.0.0.1:4400:4400 -v morecode:/data {IMAGE}:{version}
+docker run -d --name morecode -p 127.0.0.1:4400:4400 -v morecode:/data {IMAGE}:{version}
 ```
+
+then open the last address that `docker logs morecode` prints, token included.
 """
     return f"""## Install
 

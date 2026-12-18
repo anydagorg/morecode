@@ -120,6 +120,14 @@ export function reset(state: TimerState): TimerState {
   return { ...state, phase: "idle", elapsedMs: 0, startedAt: null, pausedFrom: null };
 }
 
+/**
+ * Nothing is being timed any more, and no problem is held for the reader's return: the data the
+ * time belonged to was cleared or replaced. The screen stays what it is.
+ */
+export function forget(state: TimerState): TimerState {
+  return { ...reset(state), slug: null, title: null, pausedFrom: null };
+}
+
 export function setMode(state: TimerState, mode: TimerMode): TimerState {
   if (state.mode === mode) return state;
   return reset({ ...state, mode });
@@ -167,8 +175,8 @@ export type TimerScreenAddress =
 
 /**
  * What a move between screens does: the list and another problem reset the timer, and any other
- * screen holds it, paused or at zero, until the reader is back on the same problem. Neither the
- * settings dialog nor the wiki panel inside a problem is a screen, so neither comes here.
+ * screen holds it, paused or at zero, until the reader is back on the same problem. The wiki panel
+ * inside a problem is not a screen, so it does not come here.
  */
 export function visit(state: TimerState, next: TimerScreenAddress, now: number): TimerState {
   if (next.kind === "problem") {
@@ -192,7 +200,7 @@ export function visit(state: TimerState, next: TimerScreenAddress, now: number):
   return { ...reset(state), screen: "list", slug: null, title: null, pausedFrom: null };
 }
 
-/** The loaded problem's title, for the Wiki screen's paused bar. */
+/** The loaded problem's title, for the paused bar of Learn and a lesson. */
 export function setTitle(state: TimerState, slug: string, title: string): TimerState {
   if (state.slug !== slug && state.pausedFrom !== slug) return state;
   if (state.title === title) return state;
@@ -223,6 +231,11 @@ export class SolveTimer {
 
   tick(): void {
     this.set(tick(this.state, this.now()));
+  }
+
+  /** Drops the timer and the problem it was held for (`forget`). */
+  forget(): void {
+    this.set(forget(this.state));
   }
 
   setMode(mode: TimerMode): void {

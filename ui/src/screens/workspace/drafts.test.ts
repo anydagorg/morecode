@@ -14,6 +14,8 @@ afterEach(() => vi.useRealTimers());
 function server() {
   const mock = createMockApi();
   const state = { down: false, latency: 100, inFlight: 0, most: 0, clock: 0 };
+  /** What `keep_current` kept, oldest first. */
+  const kept: string[] = [];
   const slow =
     (apply: (request: Request) => Promise<Response> | Response) => async (request: Request) => {
       state.inFlight += 1;
@@ -26,7 +28,12 @@ function server() {
   mock.on(
     "PUT /api/drafts/{slug}",
     slow(async (request) => {
-      const { code } = (await request.json()) as { code: string };
+      const { code, keep_current } = (await request.json()) as {
+        code: string;
+        keep_current?: boolean;
+      };
+      const before = mock.data.drafts.get(SLUG)?.code;
+      if (keep_current && before !== undefined && before !== code) kept.push(before);
       state.clock += 1;
       mock.data.drafts.set(SLUG, { code, saved_at: state.clock });
       return json(mock.data.drafts.get(SLUG));
@@ -40,16 +47,17 @@ function server() {
     }),
   );
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
-  return { mock, api, state };
+  return { mock, api, state, kept };
 }
 
 type Step =
-  | { readonly do: "type"; readonly code: string }
+  | { readonly do: "type" | "restore"; readonly code: string }
   | { readonly do: "reset" | "flush" | "fail" | "recover" }
   | { readonly do: "wait"; readonly ms: number };
 
 const step: fc.Arbitrary<Step> = fc.oneof(
   { weight: 4, arbitrary: fc.record({ do: fc.constant("type" as const), code: fc.string() }) },
+  fc.record({ do: fc.constant("restore" as const), code: fc.string() }),
   fc.record({ do: fc.constantFrom("reset" as const, "flush" as const) }),
   fc.record({ do: fc.constantFrom("fail" as const, "recover" as const) }),
   {
@@ -70,6 +78,9 @@ test("whatever is typed, reset or lost, the server ends with the last code", asy
         if (next.do === "type") {
           shown = next.code;
           saver.edit(next.code);
+        } else if (next.do === "restore") {
+          shown = next.code;
+          saver.restore(next.code);
         } else if (next.do === "reset") {
           shown = null;
           saver.reset();
@@ -88,6 +99,57 @@ test("whatever is typed, reset or lost, the server ends with the last code", asy
       expect(state.most).toBeLessThanOrEqual(1);
     }),
   );
+});
+
+test("code put back is sent at once, after what was typed, and keeps the draft it replaces", async () => {
+  const { mock, api, kept } = server();
+  mock.data.drafts.set(SLUG, { code: "saved", saved_at: 1 });
+  const saver = new DraftSaver(api, SLUG);
+  saver.open({ code: "saved", saved_at: 1 }, STARTER);
+  saver.edit("typed");
+  // Put back before the typing was sent: what was typed goes first, so it is the one kept.
+  saver.restore("old");
+  saver.edit("old");
+  expect(saver.waiting()).toBe(true);
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(mock.requests).toEqual(["PUT /api/drafts/two-sum", "PUT /api/drafts/two-sum"]);
+  expect(mock.data.drafts.get(SLUG)?.code).toBe("old");
+  expect(kept).toEqual(["typed"]);
+  expect(saver.waiting()).toBe(false);
+  expect(saver.snapshot().status).toBe("saved");
+});
+
+test("typing over code put back before it is sent still keeps the draft it replaces", async () => {
+  const { mock, api, kept, state } = server();
+  mock.data.drafts.set(SLUG, { code: "saved", saved_at: 1 });
+  state.down = true;
+  const saver = new DraftSaver(api, SLUG);
+  saver.open({ code: "saved", saved_at: 1 }, STARTER);
+  saver.restore("old");
+  await vi.advanceTimersByTimeAsync(200);
+  saver.edit("old, then typed");
+  state.down = false;
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(mock.data.drafts.get(SLUG)?.code).toBe("old, then typed");
+  expect(kept).toEqual(["saved"]);
+});
+
+test("sends everything that waits, and says whether the server has it all", async () => {
+  const { mock, api, state } = server();
+  const saver = new DraftSaver(api, SLUG);
+  saver.edit("a");
+  saver.restore("b");
+  const all = saver.sendAll();
+  await vi.advanceTimersByTimeAsync(1000);
+  await expect(all).resolves.toBe(true);
+  expect(mock.data.drafts.get(SLUG)?.code).toBe("b");
+
+  state.down = true;
+  saver.edit("c");
+  const none = saver.sendAll();
+  await vi.advanceTimersByTimeAsync(200);
+  await expect(none).resolves.toBe(false);
+  expect(saver.waiting()).toBe(true);
 });
 
 test("waits for the typing to stop before sending", async () => {

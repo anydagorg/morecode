@@ -19,7 +19,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tokio::sync::oneshot;
 
-use crate::client::{self, Client, Judging, path};
+use crate::client::{self, Caller, Client, Judging, path};
+use crate::files;
 use crate::topics;
 use crate::visuals::page_markdown;
 
@@ -48,12 +49,27 @@ pub fn serve() -> Result<(), Box<dyn Error>> {
     served
 }
 
+tokio::task_local! {
+    /// The MCP client and the tool of the call being answered, sent with each route it calls.
+    static CALLER: Caller;
+}
+
+/// The name of a client that gave none in its `initialize`.
+const UNNAMED: &str = "unknown";
+
+/// The caller of the tool call being answered, if any: a task spawned from it has none unless it
+/// is given it with [`CALLER`]'s `scope`.
+fn caller() -> Option<Caller> {
+    CALLER.try_with(Caller::clone).ok()
+}
+
 /// Runs `work` with the server, off the async runtime: the client blocks. Each call finds the
 /// server again, so one that was restarted (or stopped, and is started again) is no matter.
 async fn blocking<T: Send + 'static>(
     work: impl FnOnce(&Client) -> Result<T, client::Error> + Send + 'static,
 ) -> Result<T, client::Error> {
-    tokio::task::spawn_blocking(move || work(&Client::connect()?))
+    let caller = caller();
+    tokio::task::spawn_blocking(move || work(&Client::connect()?.with_caller(caller)))
         .await
         .unwrap_or_else(|panic| Err(client::Error::Unexpected(panic.to_string())))
 }
@@ -81,8 +97,7 @@ async fn call(
     reply(blocking(work).await)
 }
 
-/// One route's answer, without the topics of the problems in it that are hidden. A set keeps its own
-/// order, so this is for the user's own ones.
+/// One route's answer, without the topics of the problems in it that are hidden.
 async fn call_hiding(
     work: impl FnOnce(&Client) -> Result<Value, client::Error> + Send + 'static,
 ) -> CallToolResult {
@@ -104,12 +119,17 @@ async fn judge(
     context: RequestContext<RoleServer>,
 ) -> CallToolResult {
     let (queued, id) = oneshot::channel();
-    let mut judged = tokio::spawn(blocking(move |client| {
+    let work = blocking(move |client| {
         let started = |answer: &Value| {
             let _ = queued.send(answer["id"].as_u64());
         };
         client.judge(judging, &slug, &code, elapsed_seconds, started, |_| {})
-    }));
+    });
+    // A task of its own, so it goes on while the cancellation is watched: it keeps the caller.
+    let mut judged = match caller() {
+        Some(caller) => tokio::spawn(CALLER.scope(caller, work)),
+        None => tokio::spawn(work),
+    };
     let judged = tokio::select! {
         judged = &mut judged => judged,
         () = context.ct.cancelled() => {
@@ -155,6 +175,8 @@ enum Sort {
     Difficulty,
     /// The order of `set`.
     Set,
+    /// The learning path's order, as `get_path` has the topics.
+    Path,
 }
 
 /// An enum above as the query writes it.
@@ -260,16 +282,18 @@ struct Page {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct Slug {
-    /// The problem, such as `two-sum`.
+struct MarkRead {
+    /// The wiki page, such as `sliding-window`.
     slug: String,
+    /// `false` takes the page's read mark away; `true` when left out.
+    read: Option<bool>,
 }
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct RoadmapId {
-    /// The roadmap, as `list_roadmaps` names it, such as `neetcode`.
-    id: String,
+struct Slug {
+    /// The problem, such as `two-sum`.
+    slug: String,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -323,6 +347,13 @@ struct Code {
 struct Run {
     /// The `id` a run answers with.
     id: u64,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ActivityWeeks {
+    /// How many weeks back, 1 to 53; 16 when left out.
+    weeks: Option<u32>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -402,6 +433,10 @@ struct SettingsUpdate {
     /// line and these tools.
     #[serde(skip_serializing_if = "Option::is_none")]
     blind: Option<bool>,
+    /// Open the app where the user left off after a restart: the list's set and filters, the
+    /// lesson and the open problem. Off, it keeps none and opens on the list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remember_place: Option<bool>,
 }
 
 #[derive(Deserialize, Serialize, JsonSchema)]
@@ -422,6 +457,20 @@ struct NewProblem {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct BackupFile {
+    /// The backup file; a relative path is taken from where this MCP server runs.
+    path: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ResetConfirmation {
+    /// Must be exactly `RESET`; anything else changes nothing.
+    confirm: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct Pack {
     /// The pack's directory; a relative one is taken from where this MCP server runs.
     path: String,
@@ -429,60 +478,13 @@ struct Pack {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct SetId {
-    /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
-    id: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 struct ReadSet {
-    /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
+    /// The `id` in `list_sets`, such as `blind-75`.
     id: String,
-    /// Include the hidden topics, and the set's own sections, order and positions, which give
-    /// them away: ask only when wanted.
+    /// Include the hidden topics, and the set's sections, order and positions, which give them
+    /// away: ask only when wanted.
     #[serde(default)]
     show_topics: bool,
-}
-
-#[derive(Deserialize, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct NewSet {
-    title: String,
-    /// Empty when left out.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SetUpdate {
-    /// One of the user's sets, such as `my-1`.
-    id: String,
-    /// The new title; left out, it stays.
-    title: Option<String>,
-    /// The new description; left out, it stays.
-    description: Option<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SetProblem {
-    /// One of the user's sets, such as `my-1`.
-    id: String,
-    /// The problem, such as `two-sum`.
-    slug: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SetMove {
-    /// One of the user's sets, such as `my-1`.
-    id: String,
-    /// A problem of the set.
-    slug: String,
-    /// Where it goes, counted from 0 as `get_set` reports; past the end is the end.
-    position: u32,
 }
 
 struct Server;
@@ -608,6 +610,32 @@ impl Server {
                 fields.insert("markdown".to_owned(), markdown.into());
             }
             Ok(page)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "Mark a wiki page read, as the Mark as read button at the end of a lesson \
+                       does. A page that is marked keeps the day it was marked. With `read: false`, take the mark away. The answer \
+                       says whether the page is read and, if it is, `read_at`. The pages say \
+                       whether they are read in `list_wiki_pages` and `get_wiki_page`.",
+        annotations(
+            destructive_hint = false,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn mark_read(
+        &self,
+        Parameters(MarkRead { slug, read }): Parameters<MarkRead>,
+    ) -> CallToolResult {
+        call(move |client| {
+            let route = path(&["wiki", &slug, "read"]);
+            if read.unwrap_or(true) {
+                client.put(&route, None)
+            } else {
+                client.delete(&route)
+            }
         })
         .await
     }
@@ -784,13 +812,18 @@ impl Server {
     }
 
     #[tool(
-        description = "See when solved problems come back for review: `today`, what to review \
-                       today in order (at most five a day), and `coming`, every other date, \
-                       soonest first. Each has its `problem`, `day`, `days` from today (negative \
-                       when late), `step` (how many days it waits: 3, 7, 21, 60 or 150), \
-                       `solved_at` and `solve_time_seconds` of the last solve, and `struggles`, \
-                       why that one was not clean. With `slug`, one problem's, whose `state` is \
-                       `unsolved`, `coming`, `due`, `finished` or `never`.",
+        description = "See when solved problems come back for review: on day 1, 3, 7 and 30, \
+                       then they are mastered. `today` is what to review today in order (at most \
+                       five a day), `coming` every other date, soonest first, and `mastered` the \
+                       mastered problems, the last to be mastered first. Each has its `problem`, \
+                       `day`, `days` from today (negative when late), `step` (0 to 3: Day 1, \
+                       Day 3, Day 7 or Day 30, the review it is on; none once mastered), \
+                       `if_passed` (what passing it gives: `{\"kind\": \"next_step\", \"days\": 3}` \
+                       or `{\"kind\": \"mastered\"}`), `mastered_on`, `solved_at` and \
+                       `solve_time_seconds` of the last solve, and `struggles`, why that one was \
+                       not clean: a struggle sends it back to day 1. With `slug`, one problem's, \
+                       whose `state` is `unsolved`, `coming`, `due`, `finished` (mastered) or \
+                       `never`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_reviews(
@@ -922,25 +955,63 @@ impl Server {
     }
 
     #[tool(
-        description = "List the roadmaps: graphs of topics, each after the ones it builds on.",
+        description = "See what to work on today, for each area (until subjects ship there is one, \
+                       Algorithms), as a list of steps in the order to do them, each left out when \
+                       there is none: `review`, the problems due today with the time they take; \
+                       `continue`, the unsolved problem last worked on, with its draft and usual \
+                       time; `next_topic`, the first topic of the learning path with problems left, with \
+                       its first lesson (a wiki page to read first). Also solved of the total and \
+                       solved this week. A field with no value, such as a time before any solve \
+                       was timed, is left out.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn list_roadmaps(&self) -> CallToolResult {
-        call(|client| client.get(&path(&["roadmaps"]), &[])).await
+    async fn get_today(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["today"]), &[])).await
     }
 
     #[tool(
-        description = "See a roadmap: its topics by layer, the edges from each prerequisite, and \
-                       for each topic the user's solved and attempted counts, whether it is done \
-                       and its problems with their status. A problem is under its main topic \
-                       only. Every topic is open, whatever its prerequisites.",
+        description = "See what was done on each day of the last `weeks` weeks (1 to 53; 16 when \
+                       left out), and the streak. `days` has one entry for each day, oldest \
+                       first and ending today, with `solved` (problems solved for the first \
+                       time), `reviewed` (reviews done: a problem that was due, solved again) \
+                       and `read` (lessons marked read), in every area, on the user's local \
+                       days. `streak` has `current` (days in a row with something done; it \
+                       still counts today if it reached yesterday, so one more today keeps \
+                       it), `longest` (over all the days there are) and `today_done`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_roadmap(
+    async fn get_activity(
         &self,
-        Parameters(RoadmapId { id }): Parameters<RoadmapId>,
+        Parameters(ActivityWeeks { weeks }): Parameters<ActivityWeeks>,
     ) -> CallToolResult {
-        call(move |client| client.get(&path(&["roadmaps", &id]), &[])).await
+        call(move |client| {
+            let weeks = weeks.map(|weeks| weeks.to_string());
+            let query: Vec<(&str, &str)> = weeks
+                .iter()
+                .map(|weeks| ("weeks", weeks.as_str()))
+                .collect();
+            client.get(&path(&["activity"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "See the learning path: the pack's topics in the order to learn them, in \
+                       groups (`group`, null when the pack has none). For each topic: its `number`, \
+                       `slug`, `name`, `builds_on` (the topics it comes after), its lesson (the \
+                       wiki pages as `parts`, the overview first, each with its slug, `read` and \
+                       `read_at`; `minutes` to read all of it; `read` once every page is read), \
+                       its `problems` in order with `status`, `solved` and `topics_hidden` (do \
+                       not tell the user which topic such a problem is on, unless asked), the \
+                       `solved` and `total` counts and its `state`: `done` (lesson read and \
+                       every problem solved), `in_progress` (either started) or `not_started`. `current` is the \
+                       slug of the first topic in progress, else the first not started; null when \
+                       all are done. A page is marked read with `mark_read`. `list_problems` \
+                       with `sort` `path` lists the problems in this order.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_path(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["path"]), &[])).await
     }
 
     #[tool(
@@ -968,8 +1039,8 @@ impl Server {
     }
 
     #[tool(
-        description = "List the problem sets (lists such as the Blind 75, and the user's own) \
-                       with progress on each. A set with a `pack` is read-only.",
+        description = "List the problem sets (lists such as the Blind 75 and the NeetCode 150) \
+                       with progress on each. A set's `pack` names the pack it comes from.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_sets(&self) -> CallToolResult {
@@ -980,8 +1051,8 @@ impl Server {
         description = "Read one set: its problems in order, in `sections`, each with its \
                        `position` (from 0), difficulty, status and star, and the counts. While \
                        the user hides topics (the setting `blind`) it is one section, the \
-                       easiest first, without section titles, topics that are hidden or, in a \
-                       pack's set, positions, unless `show_topics`.",
+                       easiest first, without section titles, positions or hidden topics, \
+                       unless `show_topics`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_set(&self, Parameters(read): Parameters<ReadSet>) -> CallToolResult {
@@ -996,96 +1067,9 @@ impl Server {
     }
 
     #[tool(
-        description = "Make an empty problem set of the user's own, to add problems to.",
-        annotations(destructive_hint = false, open_world_hint = false)
-    )]
-    async fn create_set(&self, Parameters(new): Parameters<NewSet>) -> CallToolResult {
-        call(move |client| client.post(&path(&["sets"]), &json!(new))).await
-    }
-
-    #[tool(
-        description = "Rename or describe one of the user's sets.",
-        annotations(
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn update_set(&self, Parameters(update): Parameters<SetUpdate>) -> CallToolResult {
-        let mut body = Map::new();
-        body.extend(update.title.map(|it| ("title".to_owned(), it.into())));
-        body.extend(
-            update
-                .description
-                .map(|it| ("description".to_owned(), it.into())),
-        );
-        let id = update.id;
-        call_hiding(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
-    }
-
-    #[tool(
-        description = "Delete one of the user's sets. The problems keep their progress.",
-        annotations(destructive_hint = true, open_world_hint = false)
-    )]
-    async fn delete_set(&self, Parameters(SetId { id }): Parameters<SetId>) -> CallToolResult {
-        call(move |client| {
-            client.delete(&path(&["sets", &id]))?;
-            Ok(json!({"deleted": id}))
-        })
-        .await
-    }
-
-    #[tool(
-        description = "Add a problem to the end of one of the user's sets; one it already holds \
-                       stays where it is.",
-        annotations(
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn add_to_set(
-        &self,
-        Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
-    ) -> CallToolResult {
-        call_hiding(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
-    }
-
-    #[tool(
-        description = "Take a problem out of one of the user's sets.",
-        annotations(destructive_hint = true, open_world_hint = false)
-    )]
-    async fn remove_from_set(
-        &self,
-        Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
-    ) -> CallToolResult {
-        call_hiding(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
-    }
-
-    #[tool(
-        description = "Move a problem within one of the user's sets.",
-        annotations(
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn move_in_set(
-        &self,
-        Parameters(SetMove { id, slug, position }): Parameters<SetMove>,
-    ) -> CallToolResult {
-        call_hiding(move |client| {
-            client.patch(
-                &path(&["sets", &id, "problems", &slug]),
-                &json!({"position": position}),
-            )
-        })
-        .await
-    }
-
-    #[tool(
-        description = "Read the settings: the theme, the text sizes and `blind`, whether a problem's \
-                       topics are hidden until it is solved.",
+        description = "Read the settings: the theme, the text sizes, `blind`, whether a problem's \
+                       topics are hidden until it is solved, and `remember_place`, whether the app \
+                       opens where the user left off.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_settings(&self) -> CallToolResult {
@@ -1109,8 +1093,8 @@ impl Server {
 
     #[tool(
         description = "See the machine: cores, memory, how much runs may take of them (a Submit \
-                       always runs alone), what is running now and which sandbox layers protect \
-                       it.",
+                       always runs alone), what is running now, which sandbox layers protect \
+                       it, and the folder that holds the user's data (`data_dir`).",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_machine(&self) -> CallToolResult {
@@ -1124,6 +1108,103 @@ impl Server {
     )]
     async fn create_problem(&self, Parameters(new): Parameters<NewProblem>) -> CallToolResult {
         call(move |client| client.post(&path(&["problems"]), &json!(new))).await
+    }
+
+    #[tool(
+        description = "Save a backup of all the user's data (progress, history, drafts, stars, \
+                       their cases, review dates and settings) to a new file, never over one \
+                       that exists. `restore_backup` puts it back.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn create_backup(&self, Parameters(file): Parameters<BackupFile>) -> CallToolResult {
+        let Ok(target) = path::absolute(&file.path) else {
+            return refusal("invalid_argument", "`path` is not a usable file name");
+        };
+        let backup = match blocking(|client| client.backup()).await {
+            Ok(backup) => backup,
+            Err(error) => return refusal(error.code(), &error),
+        };
+        let size = backup.bytes.len();
+        let written = tokio::task::spawn_blocking({
+            let target = target.clone();
+            move || files::write_new(&target, &backup.bytes, false)
+        })
+        .await;
+        match written {
+            Ok(Ok(())) => answer(&json!({"path": target.display().to_string(), "bytes": size})),
+            Ok(Err(error)) if error.kind() == std::io::ErrorKind::AlreadyExists => refusal(
+                "file_exists",
+                format!("{} is there already; choose another name", target.display()),
+            ),
+            Ok(Err(error)) => refusal(
+                "invalid_argument",
+                format!("cannot write {}: {error}", target.display()),
+            ),
+            Err(panic) => refusal("unexpected_response", panic),
+        }
+    }
+
+    #[tool(
+        description = "Replace ALL the user's data (progress, history, drafts, stars, their cases, \
+                       review dates and settings) with a backup file's: one `create_backup` or \
+                       `morecode backup` wrote, a copy from the data directory's `backups/`, or a \
+                       whole `morecode.db`. Do it only when the user asks. Their data as it was \
+                       is copied first; the answer says where. Refused while a run or a submit is \
+                       queued or running.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true,
+            open_world_hint = false
+        )
+    )]
+    async fn restore_backup(&self, Parameters(file): Parameters<BackupFile>) -> CallToolResult {
+        let Ok(source) = path::absolute(&file.path) else {
+            return refusal("invalid_argument", "`path` is not a usable file name");
+        };
+        let read = tokio::task::spawn_blocking({
+            let source = source.clone();
+            move || std::fs::read(source)
+        })
+        .await;
+        let bytes = match read {
+            Ok(Ok(bytes)) => bytes,
+            Ok(Err(error)) => {
+                return refusal(
+                    "invalid_argument",
+                    format!("cannot read {}: {error}", source.display()),
+                );
+            }
+            Err(panic) => return refusal("unexpected_response", panic),
+        };
+        call(move |client| client.restore(bytes)).await
+    }
+
+    #[tool(
+        description = "Clear ALL the user's progress: every solution, submission, draft, review \
+                       and date, star, case of their own, timer and read mark, as on a first \
+                       start with the same packs. Their settings and own sets stay. Do it only \
+                       when the user asks, and pass `confirm: \"RESET\"`. Their data as it was is \
+                       copied first to a backup that `restore_backup` takes; the answer says \
+                       where. Refused without the confirmation, and while a run or a submit is \
+                       queued or running.",
+        annotations(
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = false,
+            open_world_hint = false
+        )
+    )]
+    async fn reset_progress(
+        &self,
+        Parameters(reset): Parameters<ResetConfirmation>,
+    ) -> CallToolResult {
+        call(move |client| client.post(&path(&["reset"]), &json!({"confirm": reset.confirm}))).await
     }
 
     #[tool(
@@ -1154,9 +1235,29 @@ impl Server {
                     names (or, for a design problem, the class with its constructor and the \
                     `design` methods, which each case calls in sequence; for a round trip, the \
                     class with both methods). A run's cases are counted from 0. Lists of problems \
-                    to work through are sets: `list_sets`, `get_set`, and the user's own ones. \
+                    to work through are sets: `list_sets` and `get_set`. \
                     Solved problems come back for review: `list_reviews` says which today. \
                     `pick_problem` picks an unsolved one at random. Never name the topics of a \
                     problem whose `topics_hidden` is true, unless the user asks."
 )]
-impl rmcp::ServerHandler for Server {}
+impl rmcp::ServerHandler for Server {
+    /// The router's own call, with the client's name and the tool kept for every route it calls.
+    async fn call_tool(
+        &self,
+        request: rmcp::model::CallToolRequestParams,
+        context: RequestContext<RoleServer>,
+    ) -> Result<rmcp::model::CallToolResponse, rmcp::ErrorData> {
+        let client = context
+            .peer
+            .peer_info()
+            .map(|info| info.client_info.name.clone())
+            .filter(|name| !name.trim().is_empty())
+            .unwrap_or_else(|| UNNAMED.to_owned());
+        let caller = Caller {
+            client,
+            tool: request.name.clone().into_owned(),
+        };
+        let call = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
+        CALLER.scope(caller, Self::tool_router().call(call)).await
+    }
+}

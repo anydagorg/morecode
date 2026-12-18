@@ -83,7 +83,8 @@ test("keeps the keys from the browser's zoom, and leaves the others alone", asyn
   // `fireEvent` answers false for an event whose default was prevented.
   expect(press("+")).toBe(false);
   expect(press("-")).toBe(false);
-  expect(press("k")).toBe(true);
+  // Ctrl K is the jump box's, not the text size's.
+  expect(press("u")).toBe(true);
   expect(press("8", { code: "Digit8" })).toBe(true);
   fireEvent.keyDown(document.body, { key: "+" });
   press("+", { altKey: true });
@@ -102,7 +103,7 @@ test("Ctrl and the wheel change it too: a notch is a step, and so is enough of a
   // Alone, the wheel scrolls.
   expect(fireEvent.wheel(code, { deltaY: -120 })).toBe(true);
   expect(codeSize()).toBe("13px");
-  fireEvent.wheel(element(".mc-topbar"), { deltaY: -120, ctrlKey: true });
+  fireEvent.wheel(element(".mc-app-bar"), { deltaY: -120, ctrlKey: true });
   expect([codeSize(), scale()]).toEqual(["13px", "1.1"]);
 });
 

@@ -19,7 +19,8 @@ pub struct Roadmap {
     pub title: String,
     /// A sentence about it.
     pub description: String,
-    /// The topics; their order is the order within a layer.
+    /// The topics, in the order to learn them: the learning path's order, and the order within a
+    /// layer. None comes before a topic it comes after.
     pub topics: Vec<RoadmapTopic>,
 }
 
@@ -32,6 +33,10 @@ pub struct RoadmapTopic {
     /// The names of the topics to know first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub after: Vec<String>,
+    /// The group of the learning path it is in (`Core patterns`). Either every topic has one or
+    /// none does, and the topics of one group follow each other in the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
 }
 
 /// A valid roadmap of a pack.
@@ -51,6 +56,16 @@ impl Roadmap {
 
     /// Every rule this roadmap breaks, as reasons; empty when it is valid.
     pub fn errors(&self) -> Vec<String> {
+        let mut errors = self.graph_errors();
+        // The path's rules say little about a graph that is broken already.
+        if errors.is_empty() {
+            errors.extend(self.path_errors());
+        }
+        errors
+    }
+
+    /// The rules of the graph itself: names, prerequisites and no cycle.
+    fn graph_errors(&self) -> Vec<String> {
         let mut errors = Vec::new();
         if self.title.trim().is_empty() {
             errors.push("title is empty".to_owned());
@@ -81,6 +96,54 @@ impl Roadmap {
         // With a repeated name, which topic a prerequisite means is anyone's guess.
         if !repeated && let Err(cycle) = self.layers() {
             errors.push(format!("the topics form a cycle: {}", cycle.join(" → ")));
+        }
+        errors
+    }
+
+    /// The rules of the learning path the file's order makes: no topic is listed before one it
+    /// comes after, and the groups are all or none, each in one run. The graph is valid.
+    fn path_errors(&self) -> Vec<String> {
+        let mut errors = Vec::new();
+        for (i, topic) in self.topics.iter().enumerate() {
+            for before in &topic.after {
+                if self.topics[i..].iter().any(|t| &t.name == before) {
+                    errors.push(format!(
+                        "topic `{}` is listed before `{before}`, which it comes after: list the \
+                         topics in the order to learn them",
+                        topic.name
+                    ));
+                }
+            }
+        }
+        let grouped = self.topics.iter().filter(|t| t.group.is_some()).count();
+        for topic in &self.topics {
+            if topic.group.as_deref().is_some_and(|g| g.trim().is_empty()) {
+                errors.push(format!("topic `{}` has an empty group", topic.name));
+            }
+        }
+        if grouped != 0 && grouped != self.topics.len() {
+            errors.push(
+                "some topics have a `group` and some do not: give all of them one".to_owned(),
+            );
+        } else {
+            let mut closed: Vec<&str> = Vec::new();
+            let mut open: Option<&str> = None;
+            for topic in &self.topics {
+                let group = topic.group.as_deref();
+                if group != open {
+                    if let Some(group) = group
+                        && closed.contains(&group)
+                    {
+                        errors.push(format!(
+                            "group `{group}` is split: its topics must follow each other \
+                             (`{}` comes after another group started)",
+                            topic.name
+                        ));
+                    }
+                    closed.extend(open);
+                    open = group;
+                }
+            }
         }
         errors
     }
@@ -245,6 +308,7 @@ mod tests {
                 .map(|(name, after)| RoadmapTopic {
                     name: (*name).into(),
                     after: after.iter().map(|&a| a.into()).collect(),
+                    group: None,
                 })
                 .collect(),
         }
@@ -259,7 +323,7 @@ mod tests {
             ("c", &["b"]),
             ("e", &[]),
         ]);
-        assert!(map.errors().is_empty());
+        assert!(map.graph_errors().is_empty());
         assert_eq!(map.layers(), Ok(vec![3, 0, 1, 2, 0]));
     }
 
@@ -302,6 +366,62 @@ mod tests {
         assert_eq!(reasons(&[(" ", &[])]), ["a topic has an empty name"]);
     }
 
+    fn grouped(topics: &[(&str, &[&str], Option<&str>)]) -> Roadmap {
+        let mut map = roadmap(&topics.iter().map(|(n, a, _)| (*n, *a)).collect::<Vec<_>>());
+        for (topic, (_, _, group)) in map.topics.iter_mut().zip(topics) {
+            topic.group = group.map(str::to_owned);
+        }
+        map
+    }
+
+    #[test]
+    fn a_topic_listed_before_one_it_comes_after_says_so() {
+        let map = roadmap(&[("a", &["b"]), ("b", &[])]);
+        assert_eq!(
+            map.errors(),
+            [
+                "topic `a` is listed before `b`, which it comes after: list the topics in the order \
+              to learn them"
+            ]
+        );
+        assert!(roadmap(&[("b", &[]), ("a", &["b"])]).errors().is_empty());
+    }
+
+    #[test]
+    fn groups_are_all_or_none_and_each_is_one_run() {
+        let ok = grouped(&[
+            ("a", &[], Some("One")),
+            ("b", &["a"], Some("One")),
+            ("c", &["b"], Some("Two")),
+        ]);
+        assert!(ok.errors().is_empty());
+        assert!(
+            grouped(&[("a", &[], None), ("b", &["a"], None)])
+                .errors()
+                .is_empty()
+        );
+        assert_eq!(
+            grouped(&[("a", &[], Some("One")), ("b", &["a"], None)]).errors(),
+            ["some topics have a `group` and some do not: give all of them one"]
+        );
+        assert_eq!(
+            grouped(&[
+                ("a", &[], Some("One")),
+                ("b", &["a"], Some("Two")),
+                ("c", &["b"], Some("One")),
+            ])
+            .errors(),
+            [
+                "group `One` is split: its topics must follow each other (`c` comes after another \
+              group started)"
+            ]
+        );
+        assert_eq!(
+            grouped(&[("a", &[], Some(" "))]).errors(),
+            ["topic `a` has an empty group"]
+        );
+    }
+
     /// A graph with no cycle: each topic may come after any of lower rank, and the file lists
     /// them in an order that has nothing to do with the rank.
     fn acyclic() -> impl Strategy<Value = Roadmap> {
@@ -322,6 +442,7 @@ mod tests {
                             .filter(|before| edges[rank * n + before])
                             .map(|before| format!("t{before}"))
                             .collect(),
+                        group: None,
                     })
                     .collect();
                 Roadmap {
@@ -335,7 +456,7 @@ mod tests {
     proptest! {
         #[test]
         fn every_layer_is_above_its_prerequisites(map in acyclic()) {
-            prop_assert!(map.errors().is_empty());
+            prop_assert!(map.graph_errors().is_empty());
             let layers = map.layers().unwrap();
             let layer_of = |name: &str| {
                 layers[map.topics.iter().position(|t| t.name == name).unwrap()]
@@ -361,6 +482,25 @@ mod tests {
                         && topic.after.iter().all(|before| order[..at].contains(&before.as_str()))
                 });
                 prop_assert_eq!(Some(*name), ready.map(|topic| topic.name.as_str()));
+            }
+        }
+
+        /// The file's order is valid exactly when no topic is listed before one it comes after.
+        #[test]
+        fn the_file_is_in_order_when_no_topic_comes_before_a_prerequisite(map in acyclic()) {
+            let in_order = map.topics.iter().enumerate().all(|(at, topic)| {
+                topic.after.iter().all(|before| {
+                    map.topics[..at].iter().any(|t| &t.name == before)
+                })
+            });
+            prop_assert_eq!(map.errors().is_empty(), in_order, "{:?}", map.errors());
+            if !in_order {
+                // Reading them in the order of the graph is then what the path would be.
+                let mut ordered = map.clone();
+                let names: Vec<String> =
+                    map.reading_order().iter().map(|n| (*n).to_owned()).collect();
+                ordered.topics.sort_by_key(|t| names.iter().position(|n| n == &t.name));
+                prop_assert!(ordered.errors().is_empty());
             }
         }
 

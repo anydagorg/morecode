@@ -1,6 +1,9 @@
 /*
  * Wave 1 is done when this passes: steps 1 to 9 of the script in docs/plan.md, on the built app,
- * with no network. `scripts/e2e.sh` builds it and runs this in a network namespace that has only
+ * with no network. Between them it goes round the loop of the MVP redesign (0.5.0): learn a topic
+ * (Learn, a lesson marked Read), solve its problem (the date it comes back), review it (Review, on
+ * the day after, which the data is moved to), with Today, Starred only and Settings' reset and
+ * import on the way. `scripts/e2e.sh` builds it and runs this in a network namespace that has only
  * loopback; run alone, it needs a machine that is offline, and one of:
  *
  * - `MORECODE_BIN`, a release binary with `runtime/` and `packs/` beside it, as a package has them:
@@ -28,6 +31,7 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { _electron } from "playwright-core";
 import { budget, Mcp, measured, median, online, step, until } from "./support.mjs";
 
@@ -133,7 +137,7 @@ let app = null;
 let page = null;
 let data = home;
 
-/** Starts the app and says how long it took to show the problem list. */
+/** Starts the app and says how long it took to show Home, which it opens on. */
 async function launch(on = { args, env }) {
   const started = performance.now();
   data = on.env.MORECODE_HOME;
@@ -143,11 +147,17 @@ async function launch(on = { args, env }) {
   page.on("request", (request) => {
     if (!/^(morecode|data|blob):/.test(request.url())) offsite.push(request.url());
   });
-  await problemsShown(page);
+  await homeShown(page);
   return performance.now() - started;
 }
 
-/** The Problems screen has its rows, and nothing is loading. */
+/** Today has its due table, and nothing is loading. */
+async function homeShown(on) {
+  await on.getByRole("heading", { name: "Due for review" }).waitFor();
+  await on.locator(".mc-spin").first().waitFor({ state: "detached" });
+}
+
+/** Problems has its rows, and nothing is loading. */
 async function problemsShown(on) {
   await on.getByRole("heading", { name: "Problems" }).first().waitFor();
   await on.locator(".mc-row").first().waitFor();
@@ -274,6 +284,13 @@ const selection = () => page.evaluate(() => getSelection().toString());
 
 const consoleRegion = () => page.getByRole("region", { name: "Console" });
 const caseTab = (name) => page.getByRole("tab", { name });
+/** The sentence that says when the problem comes back for review, in the console's result. */
+const reviewDate = (pattern) =>
+  consoleRegion().getByRole("status").filter({ hasText: pattern }).waitFor();
+
+/** A tab of the Test cases tab: an example, a case of one's own, or the one that adds a case. */
+const tryTab = (name) =>
+  page.getByRole("tablist", { name: "Cases to try" }).getByRole("tab", { name });
 /** The value under a heading (`Input`, `Your output`, `Expected`) of the case shown. */
 const caseValue = async (label) =>
   (
@@ -283,10 +300,12 @@ const caseValue = async (label) =>
       .textContent()
   ).trim();
 
-async function showResult() {
-  const result = page.getByRole("button", { name: "Result", exact: true });
-  if ((await result.getAttribute("aria-pressed")) !== "true") await result.click();
+/** Opens a tab of the console, unless it is the one shown: pressing that one folds the console. */
+async function showConsole(name) {
+  const tab = consoleRegion().getByRole("tab", { name, exact: true });
+  if ((await tab.getAttribute("aria-selected")) !== "true") await tab.click();
 }
+const showResult = () => showConsole("Result");
 
 /** The summary of a finished run: kind, cases, runtime, memory and the rest. */
 async function finished(verdict) {
@@ -297,13 +316,47 @@ async function finished(verdict) {
     async () => (await consoleRegion().getAttribute("aria-busy")) === "false",
   );
   const summary = await shown.locator("xpath=following-sibling::span[1]").textContent();
-  assert.match(summary, / of \d+ cases? correct/);
-  return summary.split(" · ");
+  // A Run says "Run · 2 of 5 cases correct · …"; an accepted Submit "5 of 5 cases passed · solved in …".
+  assert.match(summary, / of \d+ cases? (correct|passed)/);
+  return summary.includes(" passed") ? ["Submit", ...summary.split(" · ")] : summary.split(" · ");
+}
+
+/** A link of the sidebar: Home, Review, Problems, Learn. */
+const sidebar = (name) =>
+  page.getByRole("navigation", { name: "Main" }).getByRole("link", { name, exact: true });
+
+/** The list with no search, filter or set, through the Problems link. */
+async function openList() {
+  const tab = sidebar("Problems");
+  const hash = () => page.evaluate(() => location.hash);
+  /*
+   * The tab leads a step at a time, also after a restart (#364): from Home or another screen to
+   * where you were, perhaps the problem you had open; from a problem one level up, to the place
+   * as it was left; on a list, to the whole set (the topic goes first, then the search and the
+   * filters); and with none it stays (#384). Each press waits for the address to change, so that
+   * the next one is not pressed on the screen being left.
+   */
+  for (let press = 0; (await hash()) !== "#/problems"; press += 1) {
+    assert(press < 5, `the Problems link did not lead to the list: ${await hash()}`);
+    const before = await hash();
+    await tab.click();
+    await until("the tab to lead on", async () => (await hash()) !== before);
+  }
+  // The address changes a moment before the screen does: a search typed in between would be
+  // written with the filters it is leaving.
+  const filters = page.locator(".mc-filters");
+  await until("the list to show no filters", async () =>
+    filters.evaluate(
+      (bar) =>
+        !bar.querySelector("[aria-pressed=true]") &&
+        [...bar.querySelectorAll("select")].every((one) => one.value === ""),
+    ),
+  );
+  await problemsShown(page);
 }
 
 async function openProblem(title) {
-  await page.getByRole("link", { name: "Problems" }).first().click();
-  await problemsShown(page);
+  await openList();
   await page.getByRole("searchbox", { name: "Search problems" }).fill(title);
   const row = page.locator(".mc-row", {
     has: page.getByRole("link", { name: title, exact: true }),
@@ -324,7 +377,16 @@ try {
      */
     await launch({ args: argsFor(spare.profile), env: { ...env, MORECODE_HOME: spare.home } });
     await quit();
-    budget("cold start to the problem list", await launch(), 1500);
+    budget("cold start to Home", await launch(), 1500);
+    // A first start: no streak and nothing in review, and the path's first topic to pick up.
+    const main = page.getByRole("main");
+    await main.getByText("Start a streak today.").waitFor();
+    assert.equal(
+      await main.getByRole("list", { name: "Your numbers" }).getByRole("listitem").count(),
+      4,
+    );
+    await main.getByText("Nothing to review today.").waitFor();
+    await main.getByText(/^Topic 1 of \d+ · lesson not read · 0 of \d+ problems solved$/).waitFor();
     if (packaged) {
       const server = readlinkSync(`/proc/${serverInfo().pid}/exe`);
       assert.equal(server, realpathSync(binary), "the server is not the package's own");
@@ -342,7 +404,52 @@ try {
     assert(!reached, "the app reached the network");
   });
 
+  await step("Learn: the path, and Sliding Window's lesson read to its end", async () => {
+    await sidebar("Learn").click();
+    const main = page.getByRole("main");
+    await main.getByRole("heading", { level: 1, name: "Learning path" }).waitFor();
+    const path = (await api("/api/path")).body;
+    assert(path.total > 0, "the bundled packs have no learning path");
+    await until(
+      "every topic of the path",
+      async () => (await main.locator(".mc-learn-list").getByRole("link").count()) === path.total,
+    );
+    const topic = path.topics.find((one) => one.name === "Sliding Window");
+    assert(topic && topic.lesson.parts.length > 0, "Sliding Window has no lesson");
+    await main
+      .getByRole("link", { name: new RegExp(`^${topic.number}\\. Sliding Window`) })
+      .click();
+    await main.getByRole("heading", { level: 1, name: "Sliding Window" }).waitFor();
+    assert.equal(await page.evaluate(() => location.hash), `#/learn/${topic.slug}`);
+    const read = main.getByRole("navigation", { name: "Lesson" }).getByRole("button", {
+      name: "Read",
+    });
+    await read.click();
+    await until(
+      "the lesson to be read",
+      async () => (await read.getAttribute("aria-pressed")) === "true",
+    );
+    const after = (await api("/api/path")).body.topics.find((one) => one.slug === topic.slug);
+    assert.equal(after.lesson.read, true);
+    assert.equal(after.state, "in_progress");
+
+    // Today picks up where the path is: the topic whose lesson was read.
+    await sidebar("Home").click();
+    await homeShown(page);
+    await page
+      .getByRole("main")
+      .getByText(
+        new RegExp(
+          `^Topic ${topic.number} of ${path.total} · lesson read · 0 of \\d+ problems solved$`,
+        ),
+      )
+      .waitFor();
+  });
+
   await step("2. Filter Medium and Sliding Window, open Longest Substring, star it", async () => {
+    // From Today the list is one press away.
+    await sidebar("Problems").click();
+    await problemsShown(page);
     // A keystroke in the search, over the whole list: typing and erasing.
     const search = page.getByRole("searchbox", { name: "Search problems" });
     const times = await search.evaluate(async (box) => {
@@ -394,20 +501,18 @@ try {
     budget("search keystroke (median)", median(times), 16);
 
     await search.fill("");
-    await page.getByRole("button", { name: "Medium", exact: true }).click();
+    const difficulty = page.getByRole("combobox", { name: "Difficulty" });
+    await difficulty.selectOption("medium");
     // Checked before the topic: the topic alone can give the same rows with the difficulty ignored,
     // as the starter pack's only Sliding Window problem is Medium.
     assert(MEDIUM > 0 && MEDIUM < PROBLEMS.size, `${MEDIUM} of the packs' problems are Medium`);
-    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems`;
+    const mediums = `${MEDIUM} of ${PROBLEMS.size} problems, in learning-path order`;
     await until(
       `the count to say "${mediums}"`,
       async () => (await page.locator(".mc-count").textContent()) === mediums,
     );
     await page.getByRole("combobox", { name: "Topic" }).selectOption("Sliding Window");
-    assert.equal(
-      await page.getByRole("button", { name: "Medium", exact: true }).getAttribute("aria-pressed"),
-      "true",
-    );
+    assert.equal(await difficulty.inputValue(), "medium");
     const hash = decodeURIComponent(await page.evaluate(() => location.hash));
     assert.match(hash, /difficulty=medium/);
     assert.match(hash, /topic=Sliding[ +]Window/);
@@ -483,13 +588,15 @@ try {
     assert.equal(await caseValue("Expected"), "3");
     await page.getByRole("button", { name: "Keep as test case" }).click();
     await page.getByText("Kept in your test cases. Run includes it.").waitFor();
-    await page.getByRole("button", { name: "Test cases (1)" }).click();
+    await showConsole("Test cases");
+    await tryTab(`Case ${examples + 1} (yours)`).waitFor();
 
     // A case of one's own, for the bug the examples miss.
+    await tryTab("Add case").click();
     await page.locator('textarea[name="s"]').fill('"abba"');
     await page.locator('textarea[name="expected"]').fill("2");
     await page.getByRole("button", { name: "Add case" }).click();
-    await page.getByRole("button", { name: "Test cases (2)" }).waitFor();
+    await tryTab(`Case ${examples + 2} (yours)`).waitFor();
 
     await write(WINDOW_GOES_BACK);
     await editor().press("Control+Enter");
@@ -515,7 +622,7 @@ try {
     console.log(`  ${summary.join(" · ")}`);
     const [kind, cases] = summary;
     assert.equal(kind, "Submit");
-    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases correct`);
+    assert.equal(cases, `${PACK_CASES} of ${PACK_CASES} cases passed`);
     // The card under the verdict has both, next to the reference solution's.
     const card = consoleRegion().getByRole("figure", {
       name: "Your solution against the reference solution",
@@ -524,8 +631,13 @@ try {
     console.log(`  ${compared}`);
     assert.match(compared, /^CPU time[\d.]+× the referenceYours\d+(\.\d+)? (µs|ms|s)Reference/);
     assert.match(compared, /Memory.*Yours(< 0\.1|\d+(\.\d+)?) MBReference/);
+    // Solved for the first time: it comes back the next day, the first step of four.
+    await reviewDate(/^Comes back for review tomorrow, .*\. Then on day 3, 7 and 30\.$/);
     // The draft reaches the server before the app is closed.
-    await page.getByRole("status", { name: "Code saved" }).waitFor();
+    await page
+      .getByRole("status")
+      .filter({ hasText: /^Saved$/ })
+      .waitFor();
     await until("the server to have the draft", async () => {
       const draft = (await api(`/api/drafts/${SLUG}`)).body;
       return draft?.code?.trim() === FIXED.trim();
@@ -538,10 +650,13 @@ try {
     async () => {
       await quit();
       const took = await launch();
-      console.log(`  warm start to the problem list: ${took.toFixed(0)} ms`);
+      console.log(`  warm start to Home: ${took.toFixed(0)} ms`);
+      // Home is where the app opens; the Problems link still leads to the problem left open.
+      assert.equal(await page.evaluate(() => location.hash), "#/today");
+      await page.getByRole("link", { name: /^Home$/ }).waitFor();
 
       const row = await openProblem(TITLE);
-      assert.equal(await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).count(), 1);
+      assert.equal(await row.getByRole("img", { name: "Done" }).count(), 1);
       assert.equal(
         await row.getByRole("button", { name: `Star ${TITLE}` }).getAttribute("aria-pressed"),
         "true",
@@ -554,10 +669,17 @@ try {
         "true",
       );
       // The case kept from step 4's failing example, and the one added by hand.
-      await page.getByRole("button", { name: /^Test cases/ }).click();
-      const cases = page.getByRole("list", { name: "Your test cases" }).locator("code");
-      await until("both test cases", async () => (await cases.count()) === 2);
-      assert.deepEqual(await cases.allTextContents(), ['s = "pwwkew" → 3', 's = "abba" → 2']);
+      await showConsole("Test cases");
+      const mine = tryTab(/\(yours\)$/);
+      await until("both test cases", async () => (await mine.count()) === 2);
+      const shown = async () => [
+        await page.locator('textarea[name="s"]').inputValue(),
+        await page.locator('textarea[name="expected"]').inputValue(),
+      ];
+      await mine.nth(0).click();
+      assert.deepEqual(await shown(), ['"pwwkew"', "3"]);
+      await mine.nth(1).click();
+      assert.deepEqual(await shown(), ['"abba"', "2"]);
       await page.getByRole("tab", { name: "Submissions" }).click();
       const panel = page.getByRole("tabpanel", { name: "Submissions" });
       const opens = panel.getByRole("button", { name: /^Open (Run|Submit) \d+: / });
@@ -572,6 +694,27 @@ try {
       ]);
     },
   );
+
+  await step("Problems: Starred only lists the starred problem, and only it", async () => {
+    await openList();
+    const main = page.getByRole("main");
+    const rows = main.locator(".mc-row");
+    // The list draws its rows as GET /api/problems answers: wait for the whole of it.
+    await until("the whole list", async () => (await rows.count()) > 1);
+    const all = await rows.count();
+    const starred = main.getByRole("button", { name: "Starred only" });
+    await starred.click();
+    assert.equal(await starred.getAttribute("aria-pressed"), "true");
+    assert.match(await page.evaluate(() => location.hash), /starred/);
+    await until("one row", async () => (await rows.count()) === 1);
+    await rows.getByRole("link", { name: TITLE, exact: true }).waitFor();
+    await starred.click();
+    await until("every row again", async () => (await rows.count()) === all);
+    // The list reads the problems when it opens: left open, it would not see what the CLI and
+    // MCP steps change on the server.
+    await sidebar("Home").click();
+    await until("Home", async () => (await page.evaluate(() => location.hash)) === "#/today");
+  });
 
   await step("Budget: a Two Sum run", async () => {
     const times = await page.evaluate(async (code) => {
@@ -648,7 +791,7 @@ try {
         // The same server as the app's, so the app shows it solved.
         assert.equal(serverInfo()?.pid, server.pid);
         const row = await openProblem(chosen.title);
-        await row.locator(".mc-sr-only", { hasText: /^Solved$/ }).waitFor();
+        await row.getByRole("img", { name: "Done" }).waitFor();
       } finally {
         await mcp.close();
       }
@@ -695,7 +838,109 @@ try {
     // 409 if its time limit ended it first.
     assert([204, 409].includes(cancelled.status), JSON.stringify(cancelled));
     const [kind, cases] = await finished("Accepted");
-    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases correct`);
+    assert.equal(`${kind} · ${cases}`, `Submit · ${PACK_CASES} of ${PACK_CASES} cases passed`);
+  });
+
+  await step(
+    "Review: the solved problem comes back the next day, and passes its review",
+    async () => {
+      // Out of the workspace first: its bar has only "‹ Problems".
+      await openList();
+      await sidebar("Review").click();
+      let main = page.getByRole("main");
+      await main.getByRole("heading", { level: 1, name: "Review" }).waitFor();
+      await main.getByText(/^Nothing to review today\./).waitFor();
+      await main.getByRole("tab", { name: /^Upcoming/ }).click();
+      const coming = main.getByRole("tabpanel").getByRole("row", { name: new RegExp(TITLE) });
+      await coming.getByText("Tomorrow").waitFor();
+
+      // No clock can be moved here, so the day moves: with the app closed, this problem's past goes
+      // back a day, and its first solve was yesterday. The data is this run's own (`home`, in a
+      // folder of its own under the system's temporary one), never the user's.
+      await quit();
+      assert(home.startsWith(root), `${home} is not this run's data`);
+      const db = new DatabaseSync(join(home, "morecode.db"));
+      const DAY = 86_400_000;
+      try {
+        for (const sql of [
+          "UPDATE submissions SET created_at = created_at - ? WHERE slug = ?",
+          "UPDATE attempt_events SET at = at - ?1, made_at = made_at - ?1 WHERE slug = ?2",
+          "UPDATE review_dates SET set_at = set_at - ? WHERE slug = ?",
+          "UPDATE progress SET solved_at = solved_at - ? WHERE slug = ?",
+        ]) {
+          db.prepare(sql).run(DAY, SLUG);
+        }
+      } finally {
+        db.close();
+      }
+      await launch();
+
+      // Today has it due, and starts the review. The window is a new one, and so is its main.
+      main = page.getByRole("main");
+      const start = main.getByRole("link", { name: /^Start review/ });
+      await start.waitFor();
+      await main.getByRole("link", { name: TITLE, exact: true }).first().waitFor();
+      await start.click();
+      await page.getByRole("heading", { level: 1, name: TITLE }).waitFor();
+      assert.match(await page.evaluate(() => location.hash), /from=review/);
+      // A review starts on an empty editor: the old code stays hidden until the Submit.
+      await until("the editor to be emptied", async () => (await editorCode()) !== FIXED.trim());
+      await write(FIXED);
+      await page.getByRole("button", { name: "Submit", exact: true }).click();
+      await showResult();
+      await finished("Accepted");
+      // Passed cleanly: the next step, three days on.
+      await reviewDate(/^Comes back for review in 3 days, .*\. Then on day 7 and 30\.$/);
+
+      // Back the way it came, to a queue with nothing left in it, then Home says the same.
+      await page.getByRole("link", { name: "Review", exact: true }).click();
+      await main.getByRole("heading", { level: 1, name: "Review" }).waitFor();
+      await main.getByText(/^Nothing to review today\./).waitFor();
+      await sidebar("Home").click();
+      await homeShown(page);
+      await main.getByText("Nothing to review today.").waitFor();
+    },
+  );
+
+  // Issues #352 and #401: the data leaves the app, goes, and comes back, without a reload.
+  await step("Export through the save dialog, Reset, then Import brings it all back", async () => {
+    // Nobody can press the save dialog here: it names a file in the run's folder.
+    const saved = join(root, "exported.db");
+    await app.evaluate(({ dialog }, filePath) => {
+      dialog.showSaveDialog = async () => ({ canceled: false, filePath });
+    }, saved);
+    await page.evaluate(() => {
+      location.hash = "#/settings";
+    });
+    await page.getByRole("heading", { level: 1, name: "Settings" }).waitFor();
+    const main = page.getByRole("main");
+    const said = (text) => main.getByRole("status").filter({ hasText: text }).waitFor();
+    await main.getByRole("button", { name: "Export…" }).click();
+    await said(`Saved the backup to ${saved}.`);
+    assert.equal(readFileSync(saved).subarray(0, 15).toString(), "SQLite format 3");
+
+    await main.getByRole("button", { name: "Reset progress" }).click();
+    const reset = page.getByRole("dialog", { name: "Reset all progress?" });
+    await reset.getByLabel("Type RESET to confirm").fill("RESET");
+    await reset.getByRole("button", { name: "Reset progress" }).click();
+    await said("All progress is cleared");
+    assert.equal((await api(`/api/problems/${SLUG}`)).body.starred, false);
+    assert.notEqual((await api(`/api/drafts/${SLUG}`)).body.code.trim(), FIXED.trim());
+
+    await main.getByLabel("Backup file to import").setInputFiles(saved);
+    const replace = page.getByRole("dialog", { name: "Replace your progress with this file?" });
+    await replace.getByRole("button", { name: "Replace my progress" }).click();
+    await said("Imported exported.db");
+
+    // The screens show what came back: the star, the solved mark and the draft.
+    const row = await openProblem(TITLE);
+    assert.equal(await row.getByRole("img", { name: "Done" }).count(), 1);
+    assert.equal(
+      await row.getByRole("button", { name: `Star ${TITLE}` }).getAttribute("aria-pressed"),
+      "true",
+    );
+    await row.getByRole("link", { name: TITLE, exact: true }).click();
+    await until("the draft to come back", async () => (await editorCode()) === FIXED.trim());
   });
 
   await step("Nothing left the machine, and closing the app stops its server", async () => {

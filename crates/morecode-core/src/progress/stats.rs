@@ -71,6 +71,51 @@ pub struct Stats {
     pub topics: Vec<TopicStats>,
 }
 
+/// The usual (median) time of a timed solve for each difficulty, in whole seconds; `None` for a
+/// difficulty with no timed solve yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct UsualTimes {
+    pub easy: Option<u64>,
+    pub medium: Option<u64>,
+    pub hard: Option<u64>,
+}
+
+impl UsualTimes {
+    /// The usual time of `difficulty`.
+    pub fn of(&self, difficulty: Difficulty) -> Option<u64> {
+        match difficulty {
+            Difficulty::Easy => self.easy,
+            Difficulty::Medium => self.medium,
+            Difficulty::Hard => self.hard,
+        }
+    }
+}
+
+/// The median of every timed accepted Submit of the problems listed, by their difficulty. Pure,
+/// like [`count_stats`]: a solve of a problem that is not listed counts for nothing.
+pub fn usual_times(problems: &[StatsProblem], submissions: &[StatsSubmission]) -> UsualTimes {
+    let histories = histories(submissions);
+    let mut timed: [Vec<u64>; 3] = Default::default();
+    for problem in problems {
+        let Some(history) = histories.get(&problem.slug) else {
+            continue;
+        };
+        let at = match problem.difficulty {
+            Difficulty::Easy => 0,
+            Difficulty::Medium => 1,
+            Difficulty::Hard => 2,
+        };
+        timed[at].extend_from_slice(&history.timed);
+    }
+    let [mut easy, mut medium, mut hard] = timed;
+    let usual = |times: &mut Vec<u64>| median(times).map(|seconds| seconds.round() as u64);
+    UsualTimes {
+        easy: usual(&mut easy),
+        medium: usual(&mut medium),
+        hard: usual(&mut hard),
+    }
+}
+
 /// The stats of the store's history as it is now.
 pub fn stats(store: &Store) -> Result<Stats> {
     let StatsInput {

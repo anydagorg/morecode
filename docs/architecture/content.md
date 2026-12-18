@@ -74,17 +74,19 @@ The pack ships the two [sets](#setsidtoml) it is built around, `sets/blind-75.to
 `sets/neetcode-150.toml`, which include the starter pack's problems. Each has one section per
 roadmap topic that is the main topic of one of its problems, in the roadmap's order (by layer, then
 the file's order, as [`roadmaps/neetcode.toml`](../../packs/neetcode-150/roadmaps/neetcode.toml)
-lays them out), and within a section the order of NeetCode's list (`.problemSiteData.json` at the
-pinned commit).
+lays them out: the order of its [learning path](catalog.md#the-learning-path) within a layer, so
+Sliding Window comes before Binary Search, and Graphs before Intervals), and within a section the
+order of NeetCode's list (`.problemSiteData.json` at the pinned commit).
 **A new problem of the pack is added to its sets and to `pack.toml`'s `problems`**;
 `crates/morecode-core/tests/bundled_sets.rs` fails until it is.
 
 #### Its wiki
 
-`packs/neetcode-150/wiki/` explains the roadmap's 18 topics. Each has an overview, and a
-[page](#wiki-pages) for each of its techniques. Sliding Window, Trees and 1-D Dynamic Programming were
-written first and are the pattern for the others. Two general pages, `big-o` and
-`python-for-interviews`, have no topic.
+`packs/neetcode-150/wiki/` explains the roadmap's 20 topics. Each has an overview, and the 18 that
+have problems a [page](#wiki-pages) for each of its techniques. Sliding Window, Trees and 1-D Dynamic
+Programming were written first and are the pattern for the others. The two general pages, `big-o` and
+`python-for-interviews`, are the overviews of the topics Big-O and Python for interviews: lessons
+with no problems, the first group of the learning path.
 
 An overview's `problems` are the bundled problems whose main topic it is (the starter pack's
 included), from easiest to hardest, so a new problem of a topic is added to that list by hand, and to
@@ -390,7 +392,7 @@ checker kind: `kind = "exact"` with `tolerance = 0.5` is an error.
 approaches, or of a second method it needs. Their order is kept and shown everywhere. A topic named
 twice is an error; a problem may have none. The bundled packs use NeetCode's roadmap names.
 
-- The [roadmap](catalog.md#roadmaps) lists and counts a problem under its main topic only.
+- The [learning path](catalog.md#the-learning-path) lists and counts a problem under its main topic only.
 - The topic filter finds it under any of them.
 - Its [related reading](catalog.md#the-wiki) has the pages of its main topic first.
 
@@ -824,7 +826,8 @@ overview = "Both ends close in"
 - `title` and `topics` are required; `topics` may be empty. Unknown keys are errors.
 - **A page belongs to the first of its `topics`**, as a problem does to its [main topic](#topics): it
   is listed there once, and is [related reading](catalog.md#the-wiki) for the others too. A page with
-  none is listed under "Basics", before every topic.
+  none is listed under "Basics", before every topic. (The bundled pack has none: its two general
+  pages are the overviews of topics of the learning path.)
 - **`overview`** is not empty, on one line, needs a topic and has no `order` beside it. The wiki's
   home shows the line.
 - **`order`** is a whole number from 0, the lowest first. It places the page among those its own pack
@@ -953,8 +956,7 @@ A pack made elsewhere may write the files any way it likes; the app reads only t
 ### `sets/<id>.toml`
 
 A problem set the pack ships, read-only in the app: a list of problems to work through, such as the
-Blind 75. `sets/` is optional. The file's name without `.toml` is the set's `id`, a slug; the form
-`my-<number>` is refused, since it names the user's own sets.
+Blind 75. `sets/` is optional. The file's name without `.toml` is the set's `id`, a slug.
 
 ```toml
 title = "Blind 75"
@@ -980,7 +982,7 @@ pack has loaded: a slug no pack has is a diagnostic and is left out.
 ### Roadmaps
 
 `roadmaps/<id>.toml` is a graph of topics, optional like the directory itself. The id is the file's
-name, a slug, and unique across packs ([catalog](catalog.md#roadmaps)). `pack::validate` checks each
+name, a slug, and unique across packs ([catalog](catalog.md#path-files)). `pack::validate` checks each
 file.
 
 ```toml
@@ -1002,12 +1004,21 @@ after = ["Arrays & Hashing"]
 | `[[topics]]` | at least one | the topics; their order is the order within a layer |
 | `name` | yes | the topic exactly as problems' `topics` name it; unique in the roadmap |
 | `after` | no | the topics to know first: names of this roadmap, each once |
+| `group` | no | the heading the topic has on the [learning path](catalog.md#the-learning-path) (`Core patterns`) |
 
 The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
 in the problems of any pack, each under its [main topic](#topics). A topic with no problem is
-allowed.
+allowed: it is a lesson on its own, as Big-O is.
 
-`packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 18 topics and 21 edges.
+**The file's order is the learning path's order**, so `pack::validate` also refuses a roadmap that
+lists a topic before one it comes after (`topic `a` is listed before `b`, which it comes after`).
+**Groups** are all or none: either every topic has a `group` or none does (a roadmap with none is
+one unnamed group), and the topics of a group follow each other in the file. A group is only a name
+(`Foundations`, `Core patterns`, `Data structures`, `Search and graphs`, `Ranges and choices`,
+`Dynamic programming`, `Extras` in the bundled pack); its order is the order of its first topic.
+
+`packs/neetcode-150/roadmaps/neetcode.toml` is NeetCode's roadmap: 20 topics (18 with problems, and
+Big-O and Python for interviews, which are lessons only) in seven groups, and 21 edges.
 
 ### Validation
 
@@ -1057,7 +1068,7 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 | `Roadmap`, `RoadmapTopic`, `RoadmapFile` | a [roadmap](#roadmaps); `Roadmap::parse`, `errors`, `layers`, `reading_order` |
 | `Signature::decode_args`, `Signature::types` | a case's arguments read against the parameters (a `TreeNode in <param>` checked against its tree); every type of the signature |
 | `image_references`, `read_image`, `Image`, `MAX_IMAGE_BYTES` | the [images](#images) of a problem |
-| `ProblemSet`, `SetSection`, `is_own_set_id`, `OWN_SET_PREFIX` | a [set file](#setsidtoml), as `Pack::sets` holds it |
+| `ProblemSet`, `SetSection` | a [set file](#setsidtoml), as `Pack::sets` holds it |
 | `parse_hints`, `statement_errors`, `defines_method`, `defines_expected` | the Markdown and Python conventions; `Problem::derives_expected` says whether a case may come without an expected value |
 | `WikiPage`, `load_wiki`, `load_wiki_page`, `wiki_links`, `WIKI_SCHEME` | the [wiki pages](#wiki-pages): one parsed, a pack's or one read, and the `wiki:` links of any Markdown |
 | `Visual`, `Picture` and their parts, `read_visual`, `visual_references`, `replace_visuals`, `MAX_VISUAL_BYTES` | the [visuals](#visuals) of a page: one parsed and checked, those a page shows, and the page with words in their place |

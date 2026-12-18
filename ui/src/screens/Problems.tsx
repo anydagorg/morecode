@@ -1,39 +1,28 @@
-import { EyeOff, List, Search, Shuffle, Star } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation } from "react-router";
+import { EyeOff, List, Search, Star } from "lucide-react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
 import { SandboxNotice } from "../shell/SandboxNotice";
-import { SettingsLink } from "../shell/SettingsDialog";
+import { SettingsLink } from "../shell/SettingsLink";
 import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
+import { listKey } from "./practice/address";
+import { listScroll, rememberPractice } from "./practice/place";
 import {
   DIFFICULTIES,
   type Difficulty,
-  type Filters,
   index,
-  inSet,
+  inListOrder,
   NO_FILTERS,
-  STATUSES,
-  type Status,
+  STATUS_FILTERS,
+  type StatusFilter,
   search,
-  toggleDifficulty,
 } from "./problems/filters";
-import { ListsPopover } from "./problems/ListsPopover";
-import { listScroll, rememberList } from "./problems/listView";
-import { ProblemTable, type TableHandle } from "./problems/ProblemTable";
-import { SetHeader } from "./problems/SetHeader";
-import { SetMenu } from "./problems/SetMenu";
-import {
-  createList,
-  deleteList,
-  fetchSets,
-  removeFromList,
-  renameList,
-  type SetSummary,
-} from "./problems/sets";
+import { ProblemTable, problemPath, type TableHandle } from "./problems/ProblemTable";
+import { fetchSets, type SetSummary } from "./problems/sets";
 import { useSet } from "./problems/useSet";
 import { useStars } from "./problems/useStars";
 import { useUrlFilters } from "./problems/useUrlFilters";
@@ -42,6 +31,11 @@ import "./problems/problems.css";
 
 type Problem = Schemas["ProblemSummary"];
 
+/**
+ * `#/problems`: every problem in the learning path's order, with the search, the Set, Topic,
+ * Difficulty and Status filters and Starred only, all kept in the address (docs/architecture/ui.md,
+ * "Problems").
+ */
 export function Problems() {
   const api = useApi();
   const load = useCallback(
@@ -49,7 +43,9 @@ export function Problems() {
       // A switch still being saved would otherwise be missed by the read of the problems.
       await blindSettled(api);
       const [problems, sets] = await Promise.all([
-        api.client.GET("/api/problems", { signal }).then(unwrap),
+        api.client
+          .GET("/api/problems", { params: { query: { sort: "path" } }, signal })
+          .then(unwrap),
         fetchSets(api, signal),
       ]);
       return { problems, sets, blind: await orderHidden(api, problems, signal) };
@@ -85,20 +81,16 @@ export function Problems() {
     );
   }
   const { problems, sets, blind } = result.data;
-  return <ProblemList loaded={problems} listed={sets} blind={blind} onStale={refresh} />;
+  return <ProblemsScreen loaded={problems} listed={sets} blind={blind} onStale={refresh} />;
 }
 
-/** Said of a list whose order is not its own, because that would give topics away. */
-const EASIEST_FIRST = "Easiest first";
+/** What the list says under it while topics are hidden: their order would give them away. */
+const EASIEST_FIRST = "easiest first";
 
-/** The problem whose lists are being picked, and the button that asked. */
-interface Picking {
-  readonly slug: string;
-  readonly title: string;
-  readonly anchor: HTMLElement;
-}
+/** "1 problem", "12 problems". */
+const problemsCount = (n: number) => `${n} ${n === 1 ? "problem" : "problems"}`;
 
-function ProblemList({
+function ProblemsScreen({
   loaded,
   listed,
   blind,
@@ -112,33 +104,32 @@ function ProblemList({
   onStale: () => void;
 }) {
   const api = useApi();
+  const navigate = useNavigate();
   const [asked, setFilters] = useUrlFilters();
   // Nor is a topic a filter then, also when the address has one.
   const filters = useMemo(() => (blind ? { ...asked, topic: "" } : asked), [asked, blind]);
   const { stars, toggle, error } = useStars(api);
   const searchBox = useRef<HTMLInputElement>(null);
   const table = useRef<TableHandle>(null);
-  const [sets, setSets] = useState(listed);
   const picked = useSet(api, filters.set);
-  const { set, move, reload } = picked;
+  const { set, reload } = picked;
 
-  // The list as it was left, so the Problems tab and Back return to it.
-  const { pathname, search: params } = useLocation();
-  const [restoreScroll] = useState(() => listScroll(pathname, params));
+  // The place as it was left, so Problems in the sidebar and Back return to it: the address and
+  // the list's scroll.
+  const { search: query } = useLocation();
+  const key = listKey(query);
+  const restoreScroll = listScroll(api, key);
   const at = useRef(restoreScroll);
   const remember = useCallback(
     (scrollTop: number) => {
       at.current = scrollTop;
-      rememberList({ pathname, search: params, scrollTop });
+      rememberPractice(api, { list: { key, scrollTop } });
     },
-    [pathname, params],
+    [api, key],
   );
   useLayoutEffect(() => {
-    rememberList({ pathname, search: params, scrollTop: at.current });
-  }, [pathname, params]);
-  const [menuOpen, setMenuOpen] = useState(false);
-  const [picking, setPicking] = useState<Picking | null>(null);
-  const [removeError, setRemoveError] = useState<string>();
+    rememberPractice(api, { search: query, list: { key, scrollTop: at.current } });
+  }, [api, query, key]);
 
   const indexed = useMemo(() => loaded.map(index), [loaded]);
   const current = useMemo(
@@ -153,42 +144,32 @@ function ProblemList({
           }),
     [indexed, stars],
   );
-  const entries = useMemo(() => set?.sections.flatMap((section) => section.problems), [set]);
-  // What the filters search: every problem, or the picked set's.
+  const members = useMemo(
+    () =>
+      set
+        ? new Set(set.sections.flatMap((section) => section.problems.map((one) => one.slug)))
+        : null,
+    [set],
+  );
+  // What the filters search: every problem, or the picked set's, in the path's order.
   const shown = useMemo(
-    () => inSet(current, filters.set ? (entries ?? []).map((entry) => entry.slug) : null, blind),
-    [current, filters.set, entries, blind],
+    () => inListOrder(current, filters.set ? (members ?? new Set()) : null, blind),
+    [current, filters.set, members, blind],
   );
   const found = useMemo(() => search(shown, filters), [shown, filters]);
-  const sections = useMemo(
-    () =>
-      set &&
-      !blind &&
-      new Map(
-        set.sections.flatMap((section) =>
-          section.problems.map((problem) => [problem.slug, section] as const),
-        ),
-      ),
-    [set, blind],
-  );
-  const onMove = useMemo(
-    () =>
-      set?.pack === null && !blind
-        ? (slug: string, to: string) => {
-            const target = entries?.find((entry) => entry.slug === to);
-            if (target) move(slug, target.position);
-          }
-        : undefined,
-    [set, entries, move, blind],
-  );
   const topics = useMemo(() => {
     const names = new Set(loaded.flatMap((problem) => problem.topics));
     // A topic from the URL that no problem has still shows as what is selected.
     if (filters.topic) names.add(filters.topic);
     return [...names].sort((a, b) => a.localeCompare(b));
   }, [loaded, filters.topic]);
+  const solved = useMemo(() => loaded.filter((one) => one.status === "solved").length, [loaded]);
 
-  useListKeys(searchBox, table, found, !menuOpen);
+  const openFound = useCallback(
+    (slug: string) => void navigate(problemPath(slug, filters.set)),
+    [navigate, filters.set],
+  );
+  useListKeys(searchBox, table, found, openFound);
 
   // A Submit the user left behind was accepted: its topics are no longer hidden.
   useEffect(() => {
@@ -199,159 +180,136 @@ function ProblemList({
     });
   }, [api, blind, onStale, reload]);
 
-  const picker = usePick(filters, (slug) => table.current?.openRow(slug));
-  const nothingToPick = !found.some((problem) => problem.status !== "solved");
-
-  // A list was made or changed: the picker's names and the picked set may be out of date.
-  const refresh = useCallback(() => {
-    fetchSets(api).then(setSets, () => {});
-    reload();
-  }, [api, reload]);
-  const closeLists = useCallback(() => setPicking(null), []);
-  const openLists = useCallback(
-    ({ slug, title }: Problem, anchor: HTMLElement) =>
-      setPicking((before) => (before?.anchor === anchor ? null : { slug, title, anchor })),
-    [],
-  );
-
-  const create = async (title: string) => {
-    const made = await createList(api, title);
-    setSets(await fetchSets(api));
-    setFilters({ ...NO_FILTERS, set: made.id });
-  };
+  const clear = () => setFilters(NO_FILTERS);
+  // Starred only is why the list is empty when nothing is starred, in the set or out of it.
+  const noStars = filters.starred && !shown.some((one) => one.problem.starred);
+  const waiting = filters.set !== "" && !set && !picked.failure;
 
   return (
     <div className="mc-problems">
-      <h1 className="mc-sr-only">Problems</h1>
       <SandboxNotice />
-      <div className="mc-filters">
-        <SetMenu
-          sets={sets}
-          value={filters.set}
-          onChange={(id) => {
-            setRemoveError(undefined);
-            setFilters({ ...filters, set: id });
-          }}
-          onCreate={create}
-          onOpenChange={setMenuOpen}
-        />
-        <span className="mc-search">
-          <Search aria-hidden="true" />
-          <input
-            ref={searchBox}
-            type="search"
-            aria-label="Search problems"
-            aria-keyshortcuts="/"
-            placeholder="Search by name  ( / )"
-            autoComplete="off"
-            spellCheck={false}
-            value={filters.text}
-            onChange={(event) => setFilters({ ...filters, text: event.target.value })}
-          />
-        </span>
-        <button
-          type="button"
-          className="mc-chip mc-chip-star"
-          aria-pressed={filters.starred}
-          onClick={() => setFilters({ ...filters, starred: !filters.starred })}
-        >
-          <Star aria-hidden="true" />
-          Starred
-        </button>
-        {(Object.keys(DIFFICULTIES) as Difficulty[]).map((difficulty) => (
+      <div className="mc-problems-inner">
+        <div className="mc-problems-head">
+          <h1 className="mc-page-title">Problems</h1>
+          <p className="mc-problems-sub">
+            {problemsCount(loaded.length)} · {solved} solved
+          </p>
+        </div>
+        <div className="mc-filters">
+          <span className="mc-search">
+            <Search aria-hidden="true" />
+            <input
+              ref={searchBox}
+              type="search"
+              aria-label="Search problems"
+              aria-keyshortcuts="/"
+              placeholder="Search by name"
+              autoComplete="off"
+              spellCheck={false}
+              value={filters.text}
+              onChange={(event) => setFilters({ ...filters, text: event.target.value })}
+            />
+          </span>
+          {listed.length > 0 && (
+            <label className="mc-filter">
+              Set
+              <select
+                value={filters.set}
+                onChange={(event) => setFilters({ ...filters, set: event.target.value })}
+              >
+                <option value="">All</option>
+                {listed.map((one) => (
+                  <option key={one.id} value={one.id}>
+                    {one.title}
+                  </option>
+                ))}
+                {/* A set from the address that no pack has still shows as what is selected. */}
+                {filters.set && !listed.some((one) => one.id === filters.set) && (
+                  <option value={filters.set}>{filters.set}</option>
+                )}
+              </select>
+            </label>
+          )}
+          {!blind && (
+            <label className="mc-filter">
+              Topic
+              <select
+                value={filters.topic}
+                onChange={(event) => setFilters({ ...filters, topic: event.target.value })}
+              >
+                <option value="">All</option>
+                {topics.map((topic) => (
+                  <option key={topic} value={topic}>
+                    {topic}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          <label className="mc-filter">
+            Difficulty
+            <select
+              value={filters.difficulties.length > 1 ? "several" : (filters.difficulties[0] ?? "")}
+              onChange={(event) =>
+                setFilters({
+                  ...filters,
+                  difficulties: event.target.value ? [event.target.value as Difficulty] : [],
+                })
+              }
+            >
+              <option value="">Any</option>
+              {(Object.keys(DIFFICULTIES) as Difficulty[]).map((difficulty) => (
+                <option key={difficulty} value={difficulty}>
+                  {DIFFICULTIES[difficulty]}
+                </option>
+              ))}
+              {/* An address can name more than one: the select says so until another is chosen. */}
+              {filters.difficulties.length > 1 && (
+                <option value="several">
+                  {filters.difficulties.map((one) => DIFFICULTIES[one]).join(", ")}
+                </option>
+              )}
+            </select>
+          </label>
+          <label className="mc-filter">
+            Status
+            <select
+              value={filters.status}
+              onChange={(event) =>
+                setFilters({ ...filters, status: event.target.value as StatusFilter | "" })
+              }
+            >
+              <option value="">All</option>
+              {(Object.keys(STATUS_FILTERS) as StatusFilter[]).map((status) => (
+                <option key={status} value={status}>
+                  {STATUS_FILTERS[status]}
+                </option>
+              ))}
+            </select>
+          </label>
           <button
-            key={difficulty}
             type="button"
             className="mc-chip"
-            aria-pressed={filters.difficulties.includes(difficulty)}
-            onClick={() => setFilters(toggleDifficulty(filters, difficulty))}
+            aria-pressed={filters.starred}
+            onClick={() => setFilters({ ...filters, starred: !filters.starred })}
           >
-            {DIFFICULTIES[difficulty]}
+            <Star aria-hidden="true" />
+            Starred only
           </button>
-        ))}
-        {!blind && (
-          <select
-            aria-label="Topic"
-            value={filters.topic}
-            onChange={(event) => setFilters({ ...filters, topic: event.target.value })}
-          >
-            <option value="">All topics</option>
-            {topics.map((topic) => (
-              <option key={topic} value={topic}>
-                {topic}
-              </option>
-            ))}
-          </select>
+        </div>
+        {blind && (
+          <p className="mc-topics-hidden">
+            <EyeOff aria-hidden="true" />
+            Topics are hidden.
+            <SettingsLink section="practice">Change in Settings</SettingsLink>
+          </p>
         )}
-        <select
-          aria-label="Status"
-          value={filters.status}
-          onChange={(event) =>
-            setFilters({ ...filters, status: event.target.value as Status | "" })
-          }
-        >
-          <option value="">Any status</option>
-          {Object.entries(STATUSES).map(([status, label]) => (
-            <option key={status} value={status}>
-              {label}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          className="mc-chip"
-          // Not `disabled`: it can still be reached to read why.
-          aria-disabled={nothingToPick}
-          title={
-            nothingToPick && (set || !filters.set) ? "Every problem shown is solved" : undefined
-          }
-          onClick={() => {
-            if (!nothingToPick) void picker.pick();
-          }}
-        >
-          <Shuffle aria-hidden="true" />
-          Pick one
-        </button>
-      </div>
-      {blind && (
-        <p className="mc-topics-hidden">
-          <EyeOff aria-hidden="true" />
-          Topics are hidden.
-          <SettingsLink section="practice">Change in Settings</SettingsLink>
-        </p>
-      )}
-      {set && (
-        <SetHeader
-          key={set.id}
-          set={set}
-          order={blind ? EASIEST_FIRST : undefined}
-          onRename={async (title) => {
-            await renameList(api, set.id, title);
-            refresh();
-          }}
-          onDelete={async () => {
-            await deleteList(api, set.id);
-            setSets(await fetchSets(api));
-            setFilters({ ...filters, set: "" });
-          }}
-          onRemove={(slug) => {
-            setRemoveError(undefined);
-            removeFromList(api, set.id, slug).then(refresh, (failure: Error) =>
-              setRemoveError(`Could not remove ${slug}: ${failure.message}`),
-            );
-          }}
-        />
-      )}
-      {[error, picked.error, removeError, picker.error].map(
-        (message) =>
-          message && (
-            <p key={message} className="mc-problems-error" role="alert">
-              {message}
-            </p>
-          ),
-      )}
-      {filters.set && !set ? (
-        picked.failure ? (
+        {error && (
+          <p className="mc-problems-error" role="alert">
+            {error}
+          </p>
+        )}
+        {filters.set && !set && picked.failure ? (
           <div className="mc-no-match">
             <p role="alert">Could not open this set: {picked.failure.message}</p>
             <button type="button" className="mc-button" onClick={reload}>
@@ -365,94 +323,42 @@ function ProblemList({
               Show all problems
             </button>
           </div>
-        ) : (
+        ) : waiting ? (
           <Loading />
-        )
-      ) : (
-        <>
-          <ProblemTable
-            ref={table}
-            problems={found}
-            setId={filters.set}
-            scrollKey={filters}
-            restoreScroll={restoreScroll}
-            onScrollTop={remember}
-            onStar={toggle}
-            onLists={openLists}
-            sections={sections || undefined}
-            onMove={onMove}
-          />
-          {shown.length === 0 ? (
-            <div className="mc-no-match">
-              <p>
-                {set?.pack === null
-                  ? "This set is empty. Add problems to it with the Save button on a problem."
-                  : "This set has no problem to show."}
-              </p>
-              <button
-                type="button"
-                className="mc-button"
-                onClick={() => setFilters({ ...filters, set: "" })}
-              >
-                Show all problems
-              </button>
-            </div>
-          ) : (
-            found.length === 0 && (
-              <div className="mc-no-match">
-                <p>No problem matches these filters.</p>
-                <button
-                  type="button"
-                  className="mc-button"
-                  onClick={() => setFilters({ ...NO_FILTERS, set: filters.set })}
-                >
-                  Clear filters
-                </button>
-              </div>
-            )
-          )}
-          <div className="mc-count-line">
+        ) : (
+          <>
+            <ProblemTable
+              ref={table}
+              problems={found}
+              setId={filters.set}
+              scrollKey={filters}
+              restoreScroll={restoreScroll}
+              onScrollTop={remember}
+              onStar={toggle}
+            />
+            {found.length === 0 &&
+              (noStars ? (
+                <div className="mc-no-match">
+                  <p>No starred problems yet. Star a problem to find it here later.</p>
+                </div>
+              ) : (
+                <div className="mc-no-match">
+                  <p>No problems match these filters.</p>
+                  <button type="button" className="mc-button" onClick={clear}>
+                    Clear filters
+                  </button>
+                </div>
+              ))}
             <p className="mc-count" role="status">
-              {found.length} of {shown.length} problems
+              {filters.starred
+                ? `${found.length} starred`
+                : `${found.length === shown.length ? problemsCount(found.length) : `${found.length} of ${problemsCount(shown.length)}`}, ${blind ? EASIEST_FIRST : "in learning-path order"}`}
             </p>
-            {blind && !set && <span className="mc-list-order">{EASIEST_FIRST}</span>}
-          </div>
-        </>
-      )}
-      {picking && (
-        <ListsPopover key={picking.slug} {...picking} onClose={closeLists} onChanged={refresh} />
-      )}
+          </>
+        )}
+      </div>
     </div>
   );
-}
-
-/** Asks the server for an unsolved problem that passes `filters`, at random, and opens it. */
-function usePick(filters: Filters, open: (slug: string) => void) {
-  const api = useApi();
-  const [error, setError] = useState<string>();
-  const asking = useRef(false);
-  const pick = async () => {
-    if (asking.current) return;
-    asking.current = true;
-    setError(undefined);
-    const { set, text, difficulties, topic, status, starred } = filters;
-    const query = {
-      ...(set && { set }),
-      ...(text && { text }),
-      ...(topic && { topic: [topic] }),
-      ...(status && { status: [status] }),
-      ...(starred && { starred }),
-      difficulty: [...difficulties],
-    };
-    try {
-      open(unwrap(await api.client.GET("/api/pick", { params: { query } })).slug);
-    } catch (failure) {
-      const why = failure instanceof Error ? failure.message : String(failure);
-      setError(`Could not pick a problem: ${why}`);
-    }
-    asking.current = false;
-  };
-  return { pick, error };
 }
 
 /**
@@ -466,15 +372,13 @@ function useListKeys(
   searchBox: React.RefObject<HTMLInputElement | null>,
   table: React.RefObject<TableHandle | null>,
   found: readonly Problem[],
-  enabled: boolean,
+  open: (slug: string) => void,
 ) {
   useLayoutEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!enabled) return;
       if (event.defaultPrevented || event.isComposing) return;
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       const target = event.target as HTMLElement;
-      if (target.closest?.('[role="menu"]')) return;
       // Some layouts need Shift to type a slash.
       if (event.shiftKey && event.key !== "/") return;
       const inSearch = target === searchBox.current;
@@ -488,8 +392,8 @@ function useListKeys(
         searchBox.current?.select();
       } else if (event.key === "Enter" && inSearch) {
         const first = found[0];
-        if (first) table.current?.openRow(first.slug);
-      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (first) open(first.slug);
+      } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && table.current) {
         const focused = target.closest<HTMLElement>("[data-position]")?.dataset.position;
         const from = focused === undefined ? -1 : Number(focused);
         const to = event.key === "ArrowDown" ? from + 1 : from - 1;
@@ -499,5 +403,5 @@ function useListKeys(
       }
     };
     return listenKeys(onKey);
-  }, [searchBox, table, found, enabled]);
+  }, [searchBox, table, found, open]);
 }

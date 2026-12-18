@@ -634,8 +634,8 @@ fn problems() -> impl Strategy<Value = Vec<Generated>> {
     })
 }
 
-/// The sets of the search test: one a pack ships, and the user's first.
-const SETS: [&str; 2] = ["fixture", "my-1"];
+/// The set of the search test: one a pack ships.
+const SETS: [&str; 1] = ["fixture"];
 
 fn query() -> impl Strategy<Value = SearchQuery> {
     (
@@ -714,7 +714,6 @@ proptest! {
     fn a_search_returns_exactly_what_passes_every_filter(
         generated in problems(),
         shipped in members(),
-        own in members(),
         queries in prop::collection::vec(query(), 1..=24),
     ) {
         let world = World::new();
@@ -739,9 +738,9 @@ proptest! {
                 .filter_map(|&i| generated.get(i).map(|g| g.spec.slug.clone()))
                 .collect()
         };
-        // Each set also names a problem no pack has, which is never listed.
-        let in_sets = [slugs(&shipped), slugs(&own)];
-        let mut listed = in_sets[0].clone();
+        // The set also names a problem no pack has, which is never listed.
+        let set_slugs = slugs(&shipped);
+        let mut listed = set_slugs.clone();
         listed.push("gone".into());
         let pack = ["alpha", "beta"][generated[0].pack];
         write(
@@ -751,10 +750,6 @@ proptest! {
                 serde_json::to_string(&listed).unwrap()
             ),
         );
-        let number = world.store.create_set("Own", "").unwrap();
-        for slug in in_sets[1].iter().map(String::as_str).chain(["gone"]) {
-            world.store.add_set_item(number, slug).unwrap();
-        }
         let catalog = world.load();
         prop_assert_eq!(
             reasons(catalog.diagnostics()),
@@ -765,10 +760,7 @@ proptest! {
             let found = world.search(&catalog, &query);
 
             // Display order is pack by pack, each in the order its pack.toml lists.
-            let set: Option<&Vec<String>> = query
-                .set
-                .as_ref()
-                .map(|id| &in_sets[SETS.iter().position(|s| s == id).unwrap()]);
+            let set: Option<&Vec<String>> = query.set.as_ref().map(|_| &set_slugs);
             let mut expected: Vec<&Generated> = generated
                 .iter()
                 .filter(|g| passes(g, &query))
@@ -779,7 +771,8 @@ proptest! {
                 prop_assert!(found.iter().all(|p| set.contains(&p.slug)), "{:?}", query);
             }
             match query.sort {
-                Sort::Pack => {}
+                // These packs have no path, so no problem has a place on a path.
+                Sort::Pack | Sort::Path => {}
                 Sort::Set => {
                     if let Some(set) = set {
                         expected.sort_by_key(|g| set.iter().position(|s| *s == g.spec.slug));

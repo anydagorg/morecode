@@ -1,7 +1,7 @@
 +++
 title = "Python for interviews"
-topics = []
-order = 2
+topics = ["Python for interviews"]
+overview = "The standard library and the idioms that save code"
 +++
 
 The parts of the standard library and the idioms that save the most code. Costs are in

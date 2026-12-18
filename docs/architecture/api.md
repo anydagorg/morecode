@@ -59,11 +59,11 @@ Every refusal and failure is `{"code": "...", "message": "..."}`, the message wr
 | 400 | `invalid_body` (not JSON), `invalid_query` |
 | 401 | `unauthorized` |
 | 403 | `cross_origin` |
-| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `not_in_set`, `nothing_to_pick`, `unknown_route`, `not_found` |
+| 404 | `unknown_problem`, `unknown_page`, `unknown_run`, `unknown_submission`, `unknown_not_run`, `unknown_case`, `unknown_set`, `nothing_to_pick`, `unknown_route`, `not_found` |
 | 405 | `method_not_allowed` |
-| 409 | `slug_taken`, `run_finished` |
-| 413, 415 | `too_large` (bodies over 2 MiB), `not_json` |
-| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `set_read_only`, `invalid_set`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse) |
+| 409 | `slug_taken`, `run_finished`, `runs_active` (a restore or a reset while a run is queued or running) |
+| 413, 415 | `too_large` (bodies over 2 MiB; a backup over 512 MiB), `not_json` |
+| 422 | a refusal: `invalid_theme`, `invalid_code_size_px`, `invalid_app_text_percent`, `invalid_body` (wrong fields), `invalid_case`, `case_passed`, `case_without_input`, `invalid_slug`, `invalid_problem`, `pack_unloadable`, `problem_unloadable`, `page_unloadable`, `relative_path`, `no_such_directory`, `run_too_big`, `no_cases`, `invalid_value`, `not_solved`, `invalid_review_date`, `syntax_error` (format of code that does not parse), `not_a_backup`, `backup_too_new`, `confirmation_required` (a reset without `{"confirm": "RESET"}`) |
 | 500 | `internal_error` |
 | 503 | `shutting_down` |
 
@@ -82,26 +82,57 @@ at `/api/openapi.json`. What is worth saying beyond it:
   problems, in its order unless `sort` says otherwise; `sort=set` without `set` is 400
   `invalid_query`. `topic` finds a problem under any of its `topics`, whose first is the
   [main one](content.md#topics).
-- `topics_hidden`, on a problem of `GET /api/problems`, `GET /api/problems/{slug}` and
-  `GET /api/sets/{id}`, says whether to [hide its topics](catalog.md#hidden-topics). `topics`, `wiki`
+  `sort=path` lists them in the [learning path's](catalog.md#the-learning-path) order.
+- `GET /api/path`: the [learning path](catalog.md#the-learning-path), in one answer for the
+  sidebar, Learn, a lesson, Today and Problems:
+
+  ```
+  { "topics": [ {
+        "number": 4, "slug": "two-pointers", "name": "Two Pointers",
+        "group": "Core patterns" | null,
+        "builds_on": [ { "number": 3, "slug": "arrays-and-hashing", "name": "Arrays & Hashing" } ],
+        "lesson": { "minutes": 8, "read": false,
+                    "parts": [ { "slug": "two-pointers", "title": "Two pointers", "overview": true,
+                                 "minutes": 3, "read": false, "read_at": null } ] },
+        "problems": [ { "slug": "valid-palindrome", "title": "Valid Palindrome",
+                        "difficulty": "easy", "status": "todo", "solved": false,
+                        "topics_hidden": false } ],
+        "solved": 0, "total": 6,
+        "state": "not_started" | "in_progress" | "done" } ],
+    "current": "two-pointers" | null,
+    "done": 3, "total": 20 }
+  ```
+
+  The topics come in the order to learn them, which is the file's (the first of the packs'
+  `roadmaps/`): `number` is the place, from 1, and a topic's `builds_on` are all before it. The
+  topics of a `group` are next to each other, and `group` is `null` on every topic of a path with
+  none. `lesson.parts` are wiki pages (`GET
+  /api/wiki/{slug}` reads one, `PUT /api/wiki/{slug}/read` marks it); the overview comes first;
+  `lesson.read` is true when there is a page and every page is read; a topic with no page has
+  `minutes: 0`. `state` is `done` when the lesson is read and every problem solved, `in_progress`
+  when either has started and it is not done, else `not_started`. `current` is the `slug` of the
+  first topic in progress, else the first not started; `null` when all are done. With no path in
+  any pack it is `{topics: [], current: null, done: 0, total: 0}`. (Until 0.5.0 it also had
+  `roadmap`, the file's id, for the roadmap routes, which are gone.) Everything is
+  sent whatever the setting `blind` says, as `GET /api/problems` does: a problem's
+  `topics_hidden` says that being listed under its topic gives the topic away, and a door that
+  hides topics does not show it there.
+- `topics_hidden`, on a problem of `GET /api/problems`, `GET /api/problems/{slug}`,
+  `GET /api/sets/{id}` and `GET /api/path`, says whether to [hide its topics](catalog.md#hidden-topics). `topics`, `wiki`
   and a set's sections are sent as ever: the client leaves them out. While the setting `blind` is on,
   `GET /api/problems` and `GET /api/progress` list the easiest first, then by title, unless `sort`
   says otherwise (`sort=difficulty` then breaks its ties by title too, not by the pack's order).
 - `GET /api/pick`: one problem that is not solved, at random, as the list gives it. It takes the
   filters of `GET /api/problems`, without `sort`; 404 `nothing_to_pick` when none passes.
-- `/api/sets`: `GET` lists the sets with their counts, `POST` `{title, description?}` makes one of
-  your own (201). `GET`, `PATCH` `{title?, description?}` and `DELETE` (204) on `/api/sets/{id}`;
-  `PUT`, `PATCH` `{position}` (from 0) and `DELETE` on `/api/sets/{id}/problems/{slug}` add, move
-  and remove. Every write but delete answers the whole set. `pack` is `null` on your own sets; on a
-  set with a pack, every write is 422 `set_read_only`.
-- `GET /api/problems/{slug}`: `statement`, `hints` and `solution` are the pack's Markdown unchanged,
+- `/api/sets`: `GET` lists the packs' sets with their counts, each read-only with the `pack` it
+  comes from; `GET /api/sets/{id}` reads one, its sections in order, each problem with its
+  `position` (from 0), title, difficulty, status and star, and the counts. There is no route that
+  makes, changes or deletes a set.
+- `GET /api/problems/{slug}`: `case_count` is how many cases a Submit checks, the examples and the
+  hidden cases together; the user's own are not in it. `statement`, `hints` and `solution` are the pack's Markdown unchanged,
   and `images` maps each [pack image](content.md#images) they show, by the path as written, to a
   `data:` URL. Sending them inline needs no route for pack files, so they reach a browser and
   `morecode://` alike, behind the token, with nothing more to fetch.
-- `GET /api/roadmaps`, `GET /api/roadmaps/{id}`: the packs' [roadmaps](catalog.md#roadmaps). One
-  roadmap has its `topics` by `layer`, then `position`, each with its counts, `done` and `problems`
-  (those whose main topic it is), and `edges` as `{from, to}` topic names, `from` the prerequisite.
-  An id no pack has is 404 `unknown_roadmap`.
 - `POST /api/problems`: a [template](catalog.md#a-new-problem) in the user's `local` pack.
 - `GET /api/problems/{slug}`: `wiki` lists the [wiki pages](catalog.md#the-wiki) of its topics and
   those that name it, the main topic's first.
@@ -113,16 +144,52 @@ at `/api/openapi.json`. What is worth saying beyond it:
   line on the topic's overview page, and null on any other; a page belongs to the first of its
   `topics`. `visuals` has, by the path as written, each [visual](content.md#visuals) as `{visual}`,
   its data with what the pack left out filled in, or as `{error}`, why it cannot be shown. A
-  link to another page is `wiki:<slug>` in the Markdown, which the client resolves.
+  link to another page is `wiki:<slug>` in the Markdown, which the client resolves. Every page in
+  an answer (the list, the page, its `backlinks`, `previous` and `next`, a problem's `wiki`) has
+  `read`, and `read_at` (milliseconds since the Unix epoch) when it is [marked
+  read](core.md#lesson-read-marks), null when it is not.
+- `PUT /api/wiki/{slug}/read` marks a page read and `DELETE /api/wiki/{slug}/read` takes the mark
+  away; both answer `{slug, read, read_at}`. A page that is marked keeps the day it was first marked
+  when it is marked again, and unmarking a page that is not marked is no error. A slug that no pack
+  has as a wiki page, a problem's included, is 404 `unknown_page`; the mark of a page that has left
+  every pack stays, but cannot be reached until it is back.
 - `POST /api/problems/{slug}/cases`: `{input, expected?}` adds a case, `{submission, index}` keeps a
   failing one from a recorded run.
 - `PATCH /api/settings`: only the fields given; nothing is written if any is refused. `blind`
-  (`true` or `false`) is whether to [hide topics until a problem is solved](catalog.md#hidden-topics).
+  (`true` or `false`) is whether to [hide topics until a problem is solved](catalog.md#hidden-topics);
+  `remember_place` (`true` or `false`, `true` until set) is whether each tab opens where you left
+  it after a restart. The places themselves are the app's, kept in the browser
+  ([ui.md](ui.md#where-you-left-off)); the server keeps the switch only.
+- `GET /api/agents`: `setup`, how to add MoreCode to Claude Code, OpenCode and any other MCP client
+  (each `{agent, name, steps}`, a step `{what, kind, text}` with `kind` `command` or `json`);
+  `link`, only when `APPIMAGE` is set in the server's environment, the two commands that link the
+  AppImage as `~/.local/bin/morecode`, with its path quoted for the shell; and `last_use`,
+  `{client, tool, at}` or `null`. A call with `X-MoreCode-Client` (and `X-MoreCode-Tool`), as
+  `morecode mcp` sends them, is kept as the last use once it is past the token gate
+  ([cli-mcp.md](cli-mcp.md#the-last-use-by-an-agent)).
 - `POST /api/packs/check`: `path` is a directory on the server's machine, absolute.
+- `GET /api/backup`: all the user data as one SQLite file (`application/vnd.sqlite3`), named
+  `morecode-backup-<local date>.db` by its `Content-Disposition`. `POST /api/restore` takes such a
+  file as its body, raw, up to 512 MiB, and replaces all the user data with it
+  ([how](core.md#backing-up-and-restoring)); it answers `from_version`, `schema_version`, `rows` by
+  table and `before_restore`, the path of the copy taken before on the server's machine. A refusal
+  changes nothing.
+- `POST /api/reset`: the body is `{"confirm": "RESET"}`, and nothing else is accepted. It copies the
+  data to `backups/morecode-before-reset-…db` and clears all progress ([what stays and what
+  goes](core.md#resetting-all-progress)); it answers `{"before_reset": "<path of the copy on the
+  server's machine>", "cleared": {"<table>": <rows removed>, …}}`, and `POST /api/restore` takes
+  that copy. Without the confirmation it is `422 confirmation_required`; while a run or a submit is
+  queued or running it is `409 runs_active`. A refusal changes nothing, and takes no copy.
+- A restore and a reset check that no run is queued or running, and do their work, under the
+  write side of a lock (`App::when_idle`) that queueing a run takes the read side of: a run asked
+  for meanwhile waits for them and is queued on the new data, so none can start after the check
+  and record a submission on the data being replaced or cleared.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
 - `GET /api/machine`: what the machine has, `workers` and `memory_budget_mb`
-  ([what runs may take of it](core.md#limits)), the scheduler's `load` and the sandbox.
+  ([what runs may take of it](core.md#limits)), the scheduler's `load`, the sandbox and `data_dir`,
+  the folder that holds your data on the server's machine (`/data` in the Docker image), which
+  Settings says beside its backup and restore.
 - `GET /api/submissions/{id}`: a failing case's `message` is the one its `case` event carried; it is
   `null` for a case that passed or was recorded before messages were kept.
 - `GET /api/stats`: the numbers of the [stats](core.md#stats): `solved` and `total` loaded
@@ -131,18 +198,35 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `YYYY-MM-DD`) and `topics` (ranked first, weakest first, then the unranked by name: `name`,
   `total`, `solved`, `right_first_time`, `usual_time_seconds` as the median or `null`, `ranked`).
   A problem that left its pack counts only in the weeks, and an empty history answers zeros.
+- `GET /api/today`: what to do today, [as the core says](core.md#today): `{areas: [{id, name,
+  solved, total, solved_this_week, steps}]}`, with one area, `algorithms`. Each step is tagged by
+  its `kind`, in this order and each left out when there is none: `review` (`problems`, the
+  `today` list of `GET /api/reviews`, and `estimate_seconds`), `continue` (`problem`,
+  `draft_saved_at`, `last_worked_at` in milliseconds, `usual_seconds`) and `next_topic` (`topic`,
+  the first of the learning path with problems left, `solved`, `total` and `lesson`, a wiki page
+  summary). A field with no value
+  (`estimate_seconds`, `draft_saved_at`, `usual_seconds`, `lesson`) is left out, not `null`.
+- `GET /api/activity?weeks=16`: what was done on each day, and the streak, [as the core
+  says](core.md#activity). `weeks` is 1 to 53 (16 when left out; anything else is 422
+  `invalid_weeks`). The answer is `{days, streak}`: `days` has seven for each week, oldest first and
+  ending today, each `{date, solved, reviewed, read}` with `date` as `YYYY-MM-DD` on the user's local
+  calendar; `streak` is `{current, longest, today_done}`.
 - `GET /api/problems/{slug}/solve-times`: how long each accepted Submit of the problem took,
   oldest first: `times` is a list of `{submission, seconds, created_at}` and `best` is the smallest
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
-- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming}`, each in order.
-  `today` has at most five, less those done today, and `coming` goes on where it ends: what is due and
-  waits for another day, then every later date. A review has its `problem` as the list gives it, its
-  `state` (`unsolved`, `coming`, `due`, `finished`, `never`), the `day` and how many `days` from
-  today that is (negative when late), the `step` (3, 7, 21, 60 or 150), `by_hand`, `started_at`, and
-  the last solve that counted: `solved_at`, `solve_time_seconds` and why it was a struggle,
-  `struggles`. Days are the user's calendar days.
+- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming, mastered}`, each in
+  order. `today` has at most five, less those done today, and `coming` goes on where it ends: what is
+  due and waits for another day, then every later date. `mastered` is the mastered problems, the last
+  to be mastered first. A review has its `problem` as the list gives it, its `state` (`unsolved`,
+  `coming`, `due`, `finished` (mastered), `never`), the `day` and how many `days` from today that is
+  (negative when late), the `step` (0 to 3 for Day 1, Day 3, Day 7 and Day 30; `null` once
+  mastered), `if_passed` (what a pass gives: `{"kind": "next_step", "days": 3}`, with 3, 7 or 30, or
+  `{"kind": "mastered"}`; `null` when `step` is), `mastered_on` (a day; `null` unless mastered),
+  `by_hand`, `started_at`, and the last solve that counted: `solved_at`, `solve_time_seconds` and why
+  it was a struggle, `struggles`. Days are the user's calendar days. `GET /api/today` gives the same
+  reviews in its review step.
 - `GET /api/reviews/{slug}`: the same of one problem, solved or not, whatever its state. After an
   accepted Submit it says when the problem comes back. `PUT` `{date}` sets that
   [by hand](core.md#a-date-set-by-hand): `3d`, `2027-01-04`, `never` or `auto`. A problem not solved

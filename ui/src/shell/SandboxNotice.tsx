@@ -2,7 +2,7 @@ import { ShieldAlert, X } from "lucide-react";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useState } from "react";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { SettingsLink } from "./SettingsDialog";
+import { SettingsLink } from "./SettingsLink";
 import "./SandboxNotice.css";
 
 type Level = Schemas["Machine"]["sandbox"]["level"];
@@ -18,7 +18,7 @@ const NoticeContext = createContext<Notice>({ show: false, dismiss: () => {} });
 
 /**
  * Reads the sandbox level once, from `GET /api/machine`, and remembers a dismissal for as long as the
- * page lives: one dismissal covers the Problems screen and the workspace, and a reload asks again.
+ * page lives: one dismissal covers the Practice screen and the workspace, and a reload asks again.
  * Without an answer there is no notice, as the level is not known.
  */
 export function SandboxNoticeProvider({ children }: { children: ReactNode }) {

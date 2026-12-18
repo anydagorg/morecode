@@ -31,7 +31,7 @@ step by step. It is free and open source, and there is no account to make.
 ## Who it is for
 
 - **You are preparing for interviews in Python** and want a plan to follow, not only a pile of
-  problems. The roadmap says what to learn first, and Blind 75 and NeetCode 150 are ready as lists.
+  problems. The learning path says what to learn first, and Blind 75 and NeetCode 150 are ready as lists.
 - **You want to practise anywhere.** On a train or with the Wi-Fi off, everything still works: the
   problems, the judge, the hints, the solutions and the wiki are on your disk. The app goes online
   only to look for a newer version of itself, and you can turn that off.
@@ -41,9 +41,9 @@ step by step. It is free and open source, and there is no account to make.
   tool.
 
 It may not be for you yet if you use another language or another desktop: solutions are in **Python
-only**, and the desktop app is for **Linux only**. On another system you can try the
-[Docker image](#docker) in a browser, though it is only tested on Linux. There is no AI inside the
-app, no leaderboard, and no sync between machines.
+only**, and the desktop app is for **Linux only**. On Windows and macOS you can use the
+[Docker image](#docker) in a browser (not yet tried on a Mac). There is no AI inside the app, no
+leaderboard, and no sync between machines.
 
 ## Quick start
 
@@ -72,21 +72,35 @@ solution in the editor, then:
 
 Stuck? Open a hint, one at a time, or the solution.
 
-**3. Follow the roadmap.** Once Two Sum says **Accepted**, open **Roadmap**: Arrays & Hashing is at
-the top, and each topic leads to the next.
+**3. Follow the learning path.** Once Two Sum says **Accepted**, look at the sidebar's **Learning
+path**: Arrays & Hashing comes first, and each topic leads to the next.
 
 ## What it does
+
+### Start from today
+
+The app opens on Today: one line with your streak and your numbers (solved, in review, mastered),
+the problems due for review with their step, the topic of the learning path to pick up with its next
+problem, your progress by topic, and this week's seven days with your best streak. No daily goal: a
+day counts when you solve a problem, do a review or read a lesson.
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
+    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers, the problems due for review with their step, the topic to pick up with its next problem, progress by topic, and this week's seven days">
+  </picture>
+</p>
 
 ### Choose what to practise
 
 The NeetCode 150 and a few more, each with its statement, hints, test cases and a written solution.
 Search by name, or filter by difficulty, topic, status and stars. Work through Blind 75 or
-NeetCode 150, or make lists of your own.
+NeetCode 150.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/problems-dark.png">
-    <img src="docs/assets/problems.png" alt="The problem list showing Blind 75, 30 of 75 solved, with the problems grouped by topic and each one marked solved, attempted or not started">
+    <img src="docs/assets/problems.png" alt="Problems with the Set filter on Blind 75: one list in the learning path's order, each problem marked solved or not started, with its topics, its difficulty and a star, and the filters for topic, difficulty, status and Starred only">
   </picture>
 </p>
 
@@ -107,26 +121,27 @@ Your code runs in a sandbox with no network, within the memory its problem allow
 
 ### Know what to learn next
 
-The roadmap puts the topics in order, from arrays to dynamic programming, and shows how far you are in
-each. Select one for its problems and its reading. Nothing is locked: start wherever you like.
+Learn puts the topics in order, in seven groups from the foundations to dynamic programming. Each
+has a lesson to read, then its problems, and is done when both are. The sidebar keeps the topics
+around the one you are on. Nothing is locked: start wherever you like.
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/roadmap-dark.png">
-    <img src="docs/assets/roadmap.png" alt="The roadmap: 18 topics joined by the order to learn them in, each with a progress bar. Arrays and Hashing, Two Pointers and Stack are done, and a panel lists the problems and the reading of Sliding Window">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/learn-dark.png">
+    <img src="docs/assets/learn.png" alt="Learn: the learning path's topics in their groups, each with its reading time, its problems solved and its state. Arrays and Hashing, Two Pointers and Stack are done, and Sliding Window, the current topic, is in progress">
   </picture>
 </p>
 
 ### Understand the technique, not only the answer
 
-The wiki has short pages for every topic on the roadmap, one for each technique: when to reach for
+Every topic has a lesson: an overview, then a short page for each technique, with when to reach for
 it, a template to start from, and problems that use it. Its animations go one step at a time, with the line of code
 that each step runs.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/wiki-dark.gif">
-    <img src="docs/assets/wiki.gif" alt="The wiki page Variable window, stepping through an animation that finds the longest stretch of abcbad with no repeated letter, with the matching lines of code marked at each step">
+    <img src="docs/assets/wiki.gif" alt="Sliding Window's lesson at its part Variable window, stepping through an animation that finds the longest stretch of abcbad with no repeated letter, with the matching lines of code marked at each step">
   </picture>
 </p>
 
@@ -180,6 +195,9 @@ $ morecode solve-times longest-substring
 ```
 
 `morecode --help` lists the rest, and `--json` on any command gives the answer to a script.
+`morecode backup` saves all your progress to one file, and `morecode restore <file>` puts it back,
+on this machine or another; your data lives in `~/.local/share/morecode`. `morecode reset` clears
+all your progress after copying it to `backups/` there, where `morecode restore` finds it again.
 
 `morecode mcp` is an [MCP](https://modelcontextprotocol.io) server, so an agent can be your coach: it
 can pick your next problem, run your code and look at your history. It gets the hints and the solution
@@ -195,6 +213,9 @@ like this one ([more on adding it](docs/architecture/cli-mcp.md#adding-it-to-an-
 ```
 
 The .deb puts `morecode` on your `PATH`. With the AppImage, [link it once](#the-appimage).
+**Settings › Agents** in the app has the setup of Claude Code, OpenCode and other clients to copy
+(and, from the AppImage, the link commands), and says when an agent last used MoreCode;
+`morecode mcp setup` prints the same.
 
 ## Install
 
@@ -205,6 +226,7 @@ release has the same files for x86_64 (`amd64` for the .deb) and for arm64:
 |---|---|
 | Ubuntu, Debian and others with `apt` | [the .deb](#the-deb): `MoreCode-<version>-amd64.deb`, or `-arm64.deb` |
 | Any other Linux (Fedora, Arch, …) | [the AppImage](#the-appimage): `MoreCode-<version>-x86_64.AppImage`, or `-arm64.AppImage` |
+| macOS or Windows | [the Docker image](#docker), in a browser: there is no desktop app for them yet |
 | A browser, with no desktop app | [the Docker image](#docker) |
 
 To check what you downloaded, put `SHA256SUMS` in the same folder and run
@@ -273,22 +295,57 @@ the environment of an MCP client. On a machine with `apt`, the .deb needs no FUS
 
 ### Docker
 
-For a browser, with no desktop app:
+The way to run MoreCode on **macOS and Windows**, and on Linux in a browser with no desktop app. The
+app is the same; you open it in your browser. These steps are tried on Windows 11 with Docker
+Desktop, but not yet on a Mac. Native apps for macOS and Windows may come later.
 
-```sh
-docker pull ghcr.io/anydagorg/morecode:latest
-docker run -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:latest
-```
+1. Install [Docker Desktop](https://www.docker.com/products/docker-desktop/) (on Linux, Docker
+   Engine is enough) and open it. It asks you to sign in: **Skip** is fine, MoreCode needs no Docker
+   account. Docker Desktop must be open whenever you use MoreCode.
 
-Open the address it prints, token included (`docker logs <container>` shows it again). Your data is
-in the `morecode` volume. The image does not update itself: pull a newer one.
+   On Windows, if Docker Desktop says **WSL not installed**, open PowerShell as administrator
+   (right-click Start, **Terminal (Admin)**), run `wsl --install`, let Windows restart if it asks,
+   and open Docker Desktop again.
+2. In a terminal (Terminal on macOS, PowerShell on Windows), start MoreCode:
+
+   ```sh
+   docker run -d --name morecode -p 127.0.0.1:4400:4400 -v morecode:/data ghcr.io/anydagorg/morecode:latest
+   ```
+
+3. Get its address:
+
+   ```sh
+   docker logs morecode
+   ```
+
+   Open the address on the last `MoreCode is serving http://127.0.0.1:4400/?token=…` line in your
+   browser, token included. The token is new each time MoreCode starts. The first start downloads
+   the image and takes a minute; if there is no such line yet, wait a few seconds and run
+   `docker logs morecode` again.
+
+Your drafts, history and progress are in the `morecode` volume, not in the container, so they stay
+when you stop, update or remove the container. Every command here is the same in PowerShell, Terminal and any
+other shell.
+
+| To | Run |
+|---|---|
+| Stop it | `docker stop morecode` |
+| Start it again | `docker start morecode`, then `docker logs morecode` for the new address |
+| Update it, keeping your data | `docker pull ghcr.io/anydagorg/morecode:latest`, then `docker rm -f morecode`, then the `docker run` line of step 2 again |
+| Use the CLI | `docker exec morecode morecode problems`, and any other `morecode` command |
+| Back up your data to `morecode-backup.db` here | `docker exec morecode morecode backup /data/backup.db --force`, then `docker cp morecode:/data/backup.db morecode-backup.db` |
+| Restore it | `docker cp morecode-backup.db morecode:/data/backup.db`, then `docker exec -u root morecode chown morecode: /data/backup.db`, then `docker exec morecode morecode restore /data/backup.db --yes` |
+| Remove it | `docker rm -f morecode`, then `docker volume rm morecode`, which **deletes your data** |
+
+The image does not update itself. `docker exec morecode morecode doctor` says how submitted code is
+kept apart: in a container, each run gets a user of its own.
 
 More on what each package needs, and on how the image keeps submitted code apart, is in
 [`docs/architecture/desktop.md`](docs/architecture/desktop.md).
 
 ### Updates
 
-The desktop app updates itself. The top bar shows a dot when a newer version exists and downloads it
+The desktop app updates itself. The sidebar shows a dot when a newer version exists and downloads it
 in the background, and a **Restart to update** button once it is ready. For an AppImage the new file
 replaces the old one, and the `morecode` link keeps working (one run with `--appimage-extract-and-run`
 comes back the same way, unpacked, and leaves another ~590 MB in `/tmp`). For a .deb, the system's

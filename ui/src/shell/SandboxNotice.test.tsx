@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "../App";
@@ -28,7 +28,9 @@ async function open(
 const problems = (level: Schemas["Sandbox"]["level"] | "unknown") =>
   open("/problems", level, () => screen.findByRole("table"));
 const problem = (level: Schemas["Sandbox"]["level"] | "unknown") =>
-  open("/problems/longest-substring", level, () => screen.findByRole("tablist"));
+  open("/problems/longest-substring", level, () =>
+    screen.findByRole("tablist", { name: "Problem" }),
+  );
 
 const notice = () => screen.queryByRole("region", { name: "Sandbox warning" });
 const shown = () => screen.findByRole("region", { name: "Sandbox warning" });
@@ -47,15 +49,15 @@ test("a degraded sandbox is said on the Problems screen, with what a run can rea
   expect(region.textContent).toContain("reach local sockets");
   // A link to the report, not the report itself.
   const link = screen.getByRole("link", { name: "See the sandbox report in Settings" });
-  expect(link.getAttribute("href")).toBe("/settings");
+  expect(link.getAttribute("href")).toBe("/settings?section=machine");
 });
 
 test("a degraded sandbox is said on the problem page, beside Run and Submit", async () => {
   await problem("degraded");
   const region = await shown();
-  const bar = screen.getByRole("button", { name: "Submit" }).parentElement;
-  // Right under the buttons, and above the editor.
-  expect(bar?.nextElementSibling).toBe(region);
+  // Run and Submit are in the bar; the notice is the first thing in the code's pane, above the editor.
+  expect(within(screen.getByRole("banner")).getByRole("button", { name: "Submit" })).toBeTruthy();
+  expect(screen.getByRole("region", { name: "Solution" }).firstElementChild).toBe(region);
   const editor = document.querySelector(".cm-editor") as Node;
   expect(region.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 });
@@ -92,7 +94,7 @@ test("dismissing it removes it, and it stays away on the other screen", async ()
   expect(notice()).toBeNull();
 
   await act(async () => void (await router.navigate("/problems/longest-substring")));
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   await settled();
   expect(notice()).toBeNull();
 
@@ -106,23 +108,19 @@ test("it follows you from the Problems screen to the problem until it is dismiss
   const { router } = await problems("degraded");
   await shown();
   await act(async () => void (await router.navigate("/problems/longest-substring")));
-  await screen.findByRole("tablist");
+  await screen.findByRole("tablist", { name: "Problem" });
   expect(await shown()).toBeTruthy();
   expect(screen.getAllByRole("region", { name: "Sandbox warning" })).toHaveLength(1);
 });
 
-test("the link opens Settings at This machine, over the screen it is on", async () => {
+test("the link opens Settings at This machine, with the report", async () => {
   const { router } = await problems("degraded");
   await shown();
   const link = screen.getByRole("link", { name: "See the sandbox report in Settings" });
   await act(async () => fireEvent.click(link));
-  const heading = await screen.findByRole("heading", { level: 2, name: "This machine" });
+  const heading = await screen.findByRole("heading", { level: 3, name: "This machine" });
   await waitFor(() => expect(document.activeElement).toBe(heading));
-  expect(screen.getByRole("dialog", { name: "Settings" }).contains(heading)).toBe(true);
   expect(screen.getByText("Full report")).toBeTruthy();
-  expect(router.state.location.pathname).toBe("/problems");
-
-  await act(async () => fireEvent.keyDown(heading, { key: "Escape" }));
+  expect(router.state.location.pathname).toBe("/settings");
   expect(screen.queryByRole("dialog")).toBeNull();
-  expect(document.activeElement).toBe(link);
 });

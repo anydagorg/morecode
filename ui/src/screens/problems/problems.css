@@ -1,33 +1,52 @@
-/* The Problems screen. Colours come from the theme, as everywhere (see shell.css). */
+/* The Problems screen (docs/design/mvp.md, "Problems"). Colours come from the theme, as everywhere. */
 
-.mc-sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
+/* The window never scrolls: the page is as high as the pane, and only the table scrolls in it. */
 .mc-problems {
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  gap: var(--mc-ui-space-3);
   height: 100%;
-  padding: var(--mc-ui-space-3) var(--mc-ui-space-4) var(--mc-ui-space-2);
 }
 
+.mc-problems-inner {
+  box-sizing: border-box;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--mc-ui-space-3);
+  width: 100%;
+  min-height: 0;
+  max-width: calc(880px + 96px);
+  margin: 0 auto;
+  padding: 44px 48px 20px;
+}
+
+.mc-problems-head {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.mc-problems-sub {
+  margin: 0;
+  color: var(--mc-color-slate);
+}
+
+/* One row of filters, a rule under it. */
 .mc-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
+  gap: 8px 10px;
+  padding-bottom: 10px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
 }
 
 .mc-search {
   position: relative;
   display: flex;
-  flex: 1 1 calc(180px * var(--mc-text-scale));
+  flex: 1 1 calc(120px * var(--mc-text-scale));
+  max-width: calc(320px * var(--mc-text-scale));
   align-items: center;
 }
 
@@ -54,29 +73,45 @@
   padding-left: calc(32px * var(--mc-text-scale));
 }
 
+/* A select with its label before it: small, in the label's muted colour. */
+.mc-filter {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-md);
+}
+
+.mc-filter select {
+  max-width: calc(92px * var(--mc-text-scale));
+  padding: 0 6px;
+  color: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-md);
+}
+
+/* Starred only: a toggle, with the In progress fill when it is on. */
 .mc-chip {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-height: var(--mc-ui-control-md);
-  padding: 3px 10px;
+  padding: 0 10px;
   border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-pill);
+  border-radius: var(--mc-ui-radius-control);
   background: var(--mc-color-card);
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
+  color: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-md);
+  font-weight: 500;
   cursor: pointer;
 }
 
-.mc-chip[aria-pressed="true"] {
-  border-color: var(--mc-color-accent);
-  background: var(--mc-color-accentSoft);
-  color: var(--mc-color-ink);
+.mc-chip:hover {
+  background: var(--mc-color-paper100);
 }
 
-.mc-chip[aria-disabled="true"] {
-  opacity: 0.5;
-  cursor: default;
+.mc-chip[aria-pressed="true"] {
+  background: var(--mc-color-warningSoft);
+  color: var(--mc-color-warningText);
 }
 
 .mc-chip .lucide,
@@ -85,18 +120,17 @@
   height: calc(14px * var(--mc-text-scale));
 }
 
+.mc-chip .lucide {
+  color: var(--mc-color-warning);
+  fill: currentColor;
+}
+
 .mc-star .lucide {
   width: calc(17px * var(--mc-text-scale));
   height: calc(17px * var(--mc-text-scale));
+  color: var(--mc-color-externalBorder);
 }
 
-.mc-row td > .lucide {
-  display: block;
-  width: calc(16px * var(--mc-text-scale));
-  height: calc(16px * var(--mc-text-scale));
-}
-
-.mc-chip-star[aria-pressed="true"] .lucide,
 .mc-star[aria-pressed="true"] .lucide {
   color: var(--mc-color-warning);
   fill: currentColor;
@@ -113,7 +147,7 @@
 /* Fixed columns: which rows are drawn must not change their widths. */
 .mc-table {
   width: 100%;
-  min-width: calc(640px * var(--mc-text-scale));
+  min-width: calc(560px * var(--mc-text-scale));
   border-collapse: separate;
   border-spacing: 0;
   table-layout: fixed;
@@ -129,15 +163,17 @@
   white-space: nowrap;
 }
 
+/* The headers are in the label style. */
 .mc-table th {
   position: sticky;
   top: 0;
   z-index: 1;
-  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
   background: var(--mc-color-card);
-  color: var(--mc-color-slate);
+  color: var(--mc-color-muted);
   font-size: var(--mc-ui-text-sm);
-  font-weight: 500;
+  font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .mc-table td {
@@ -153,66 +189,21 @@
   padding: 0 2px;
 }
 
-.mc-table th.mc-col-star {
-  width: calc(36px * var(--mc-text-scale));
-}
-
-.mc-col-status {
-  width: calc(34px * var(--mc-text-scale));
-}
-
-.mc-col-difficulty {
-  width: calc(90px * var(--mc-text-scale));
-}
-
-.mc-col-topic {
-  width: 28%;
-}
-
-.mc-col-runtime {
-  width: calc(96px * var(--mc-text-scale));
-}
-
-.mc-col-lists {
+.mc-table th.mc-col-star,
+.mc-col-star {
   width: calc(40px * var(--mc-text-scale));
 }
 
-.mc-col-move {
-  width: calc(84px * var(--mc-text-scale));
+.mc-col-status {
+  width: calc(36px * var(--mc-text-scale));
 }
 
-.mc-table td.mc-col-lists,
-.mc-table td.mc-col-move {
-  padding: 0 var(--mc-ui-space-1);
+.mc-col-difficulty {
+  width: calc(100px * var(--mc-text-scale));
 }
 
-.mc-col-move > * {
-  vertical-align: middle;
-}
-
-/* On one line with the buttons: the table's other icons are blocks. */
-.mc-row td > .lucide.mc-grip {
-  display: inline-block;
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-  color: var(--mc-color-muted);
-  cursor: grab;
-}
-
-/* A section's title is a row like any other: the list's places are counted in rows. */
-.mc-table .mc-section th {
-  position: static;
-  background: var(--mc-color-paper100);
-  color: var(--mc-color-ink);
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-drop-above td {
-  box-shadow: inset 0 2px 0 var(--mc-color-accent);
-}
-
-.mc-drop-below td {
-  box-shadow: inset 0 -2px 0 var(--mc-color-accent);
+.mc-col-topic {
+  width: 30%;
 }
 
 .mc-row {
@@ -221,11 +212,12 @@
 
 .mc-row:hover td,
 .mc-row:focus-within td {
-  background: var(--mc-color-paper100);
+  background: var(--mc-color-paper);
 }
 
 .mc-title {
   color: var(--mc-color-ink);
+  font-weight: 500;
   text-decoration: none;
 }
 
@@ -233,13 +225,12 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: var(--mc-ui-control-md);
-  height: var(--mc-ui-control-md);
+  width: calc(32px * var(--mc-text-scale));
+  height: calc(32px * var(--mc-text-scale));
   padding: 0;
   border: 0;
   border-radius: var(--mc-ui-radius-control);
   background: none;
-  color: var(--mc-color-muted);
   cursor: pointer;
 }
 
@@ -247,6 +238,7 @@
   background: var(--mc-color-paper200);
 }
 
+/* The solved status as text, in the Wiki's list of a topic's problems. */
 .mc-status-solved {
   color: var(--mc-color-successText);
 }
@@ -271,27 +263,40 @@
   color: var(--mc-color-dangerText);
 }
 
-.mc-topics {
-  color: var(--mc-color-slate);
+/* A topic and a difficulty in a row: pills. */
+.mc-tag {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: 4px;
+  font-size: calc(12.5px * var(--mc-text-scale));
+  font-weight: 500;
+  line-height: 1.4;
+  vertical-align: middle;
 }
 
-/* One topic: its drawing and its name, on the row's single line. */
 .mc-topic-tag {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-right: 10px;
-  vertical-align: middle;
+  margin-right: 6px;
+  background: var(--mc-color-accentSoft);
+  color: var(--mc-color-accent);
 }
 
 .mc-topic-tag:last-child {
   margin-right: 0;
 }
 
-.mc-runtime {
-  font-family: var(--mc-font-mono);
-  font-size: var(--mc-ui-text-sm);
-  font-variant-numeric: tabular-nums;
+.mc-tag-easy {
+  background: var(--mc-color-successSoft);
+  color: var(--mc-color-successText);
+}
+
+.mc-tag-medium {
+  background: var(--mc-color-difficulty-medium);
+  color: var(--mc-color-warningText);
+}
+
+.mc-tag-hard {
+  background: var(--mc-color-dangerSoft);
+  color: var(--mc-color-dangerText);
 }
 
 .mc-no-match {
@@ -309,17 +314,9 @@
 }
 
 .mc-count,
-.mc-list-order,
 .mc-topics-hidden {
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
-}
-
-.mc-count-line {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--mc-ui-space-1) var(--mc-ui-space-3);
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-md);
 }
 
 /* Why the Topic column is empty. */

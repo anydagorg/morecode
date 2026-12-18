@@ -12,11 +12,13 @@
 //! | `not_run` | [`Store::not_run`], [`Store::not_run_of`], [`Store::save_draft_keeping`] |
 //! | `review_dates`, `attempt_events` | [`Store::review_history`], [`Store::review_histories`], [`Store::set_review_date`], [`Store::start_review`], [`Store::note_opened`] |
 //! | `custom_cases` | [`Store::add_custom_case`], [`Store::custom_cases`], [`Store::delete_custom_case`] |
-//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`] |
+//! | `settings` | [`Store::setting`], [`Store::settings`], [`Store::set_setting`], [`Store::set_settings`], [`Store::delete_setting`], [`Store::blind`], [`Store::remember_place`], [`Store::record_agent_use`], [`Store::last_agent_use`] |
 //! | `problems`, `problem_topics`, `problems_fts` (index) | [`Store::replace_index`], [`Store::problem`], [`Store::problems`], [`Store::search_titles`] |
 //! | `wiki_pages` (index) | [`Store::replace_wiki_index`], [`Store::search_wiki`] |
-//! | `sets`, `set_items` | [`Store::create_set`], [`Store::user_sets`], [`Store::user_set`], [`Store::update_set`], [`Store::delete_set`], [`Store::set_items`], [`Store::add_set_item`], [`Store::remove_set_item`], [`Store::move_set_item`] |
 //! | the index joined with `progress` and `submissions` | [`Catalog::search`](crate::catalog::Catalog::search) |
+//!
+//! The `sets` and `set_items` tables stay in the migrations (version 3) and in backups, so going
+//! back to 0.4 loses nothing; nothing in this build reads or writes them.
 //!
 //! The user tables are migrated ([`migrations`]); the index tables are recreated when missing
 //! (`index`); backups are in [`backup`]. See `docs/architecture/core.md`.
@@ -78,6 +80,7 @@ macro_rules! text_enum {
     };
 }
 
+mod agents;
 pub mod backup;
 mod blind;
 pub mod clock;
@@ -85,34 +88,40 @@ mod custom_cases;
 mod drafts;
 mod error;
 mod index;
+mod lesson_reads;
 pub mod migrations;
 mod not_run;
 mod paths;
+mod place;
 mod progress;
+mod reset;
+mod restore;
 mod reviews;
 mod search;
-mod sets;
 mod settings;
 mod stats;
 mod submissions;
 mod wiki;
 
+pub use agents::{AGENT_TEXT_LIMIT, AGENT_USE_SETTING, AgentUse};
 pub use blind::BLIND_SETTING;
 pub(crate) use blind::HiddenTopics;
 pub use clock::{Clock, Date, ManualClock, SystemClock};
 pub use custom_cases::{CaseOrigin, CustomCase, NewCustomCase};
-pub use drafts::Draft;
+pub use drafts::{Draft, Worked};
 pub use error::{Result, StoreError};
 pub use index::{Difficulty, IndexProblem};
 pub use migrations::LATEST_VERSION;
 pub use not_run::NotRun;
 pub use paths::DataDir;
+pub use place::REMEMBER_PLACE_SETTING;
 pub use progress::{Progress, Status};
+pub use reset::{KEPT as KEPT_ON_RESET, Reset};
+pub use restore::Restored;
 pub use reviews::{
     AttemptEvent, DateChoice, DateSet, Happened, Moment, ReviewHistory, StartedReview, Submitted,
 };
 pub use search::{ProblemSummary, SearchQuery, Sort};
-pub use sets::{SetChange, StoredSet};
 pub use stats::{StatsInput, StatsProblem, StatsSubmission};
 pub use submissions::{
     CaseResult, MAX_SOLVE_TIME_SECONDS, Mode, NewSubmission, SolveTime, Submission,

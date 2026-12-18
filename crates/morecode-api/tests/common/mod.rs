@@ -140,6 +140,15 @@ pub fn server_by(clock: Arc<dyn Clock>) -> Option<Server> {
     Some(open_by(machine, TempDir::new().unwrap(), judge()?, clock))
 }
 
+/// A fresh server whose store goes by `clock` and whose data directory `prepare` filled before the
+/// packs were read, or `None` (the test skipped) without the runtime.
+pub fn server_by_with(clock: Arc<dyn Clock>, prepare: impl FnOnce(&Path)) -> Option<Server> {
+    let judge = judge()?;
+    let data = TempDir::new().unwrap();
+    prepare(data.path());
+    Some(open_by(Machine::new([0, 1], 8192), data, judge, clock))
+}
+
 /// A fresh server, or `None` (the test skipped) without the runtime.
 pub fn server() -> Option<Server> {
     Some(open(TempDir::new().unwrap(), judge()?))
@@ -153,13 +162,40 @@ fn open_on(machine: Machine, data: TempDir, judge: Arc<Judge>) -> Server {
     open_by(machine, data, judge, Arc::new(SystemClock))
 }
 
+/// A fresh server that runs from the AppImage at `appimage`, as `$APPIMAGE` names it, or `None`
+/// (the test skipped) without the runtime.
+pub fn server_in_appimage(appimage: &Path) -> Option<Server> {
+    let machine = Machine::new([0, 1], 8192);
+    let clock = Arc::new(SystemClock);
+    let data = TempDir::new().unwrap();
+    Some(open_from(
+        machine,
+        data,
+        judge()?,
+        clock,
+        Some(appimage.to_owned()),
+    ))
+}
+
 fn open_by(machine: Machine, data: TempDir, judge: Arc<Judge>, clock: Arc<dyn Clock>) -> Server {
+    open_from(machine, data, judge, clock, None)
+}
+
+fn open_from(
+    machine: Machine,
+    data: TempDir,
+    judge: Arc<Judge>,
+    clock: Arc<dyn Clock>,
+    appimage: Option<PathBuf>,
+) -> Server {
     let dir = DataDir::new(data.path());
     let packs = PackDirs {
         bundled: Some(starter_only()),
         user: dir.packs_dir(),
     };
-    let state = AppState::with_clock(dir, packs, machine, judge, clock).unwrap();
+    let state = AppState::with_clock(dir, packs, machine, judge, clock)
+        .unwrap()
+        .with_appimage(appimage);
     let router = router(state.clone(), Token::fixed(TOKEN));
     Server {
         data,
@@ -185,6 +221,7 @@ pub struct Answer {
     pub status: StatusCode,
     pub headers: HeaderMap,
     pub text: String,
+    pub bytes: Vec<u8>,
 }
 
 impl Answer {
@@ -247,6 +284,7 @@ impl Server {
             status: parts.status,
             headers: parts.headers,
             text: String::from_utf8_lossy(&bytes).into_owned(),
+            bytes: bytes.to_vec(),
         }
     }
 

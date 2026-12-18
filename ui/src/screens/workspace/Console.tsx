@@ -4,17 +4,25 @@ import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
 import { formatTime } from "../../solveTimer";
 import { formatRuntime } from "../problems/ProblemTable";
+import { AfterSubmit } from "./AfterSubmit";
 import { CasesEditor } from "./CasesEditor";
 import { CaseView, isCustom } from "./CaseView";
 import { Comparison, Explanation, HintButton, isCompared, isCostly } from "./Comparison";
 import { customCases } from "./customCases";
 import { formatMemory, VERDICTS, verdictClass } from "./format";
+import { ReviewDate } from "./ReviewDate";
 import { busy, type CaseReport, type Finished, type RunSession, type RunState } from "./runs";
 import type { SetProgress } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
 export type ConsoleView = "result" | "cases";
+
+/** The bottom pane's tabs, in the design's order. */
+const TABS = [
+  { id: "cases", label: "Test cases" },
+  { id: "result", label: "Result" },
+] as const satisfies readonly { id: ConsoleView; label: string }[];
 
 const KINDS = { run: "Run", submit: "Submit" } as const;
 const count = (n: number) => `${n} ${n === 1 ? "case" : "cases"}`;
@@ -35,21 +43,31 @@ function Summary({ run }: { run: RunState }) {
   if (finished) {
     // Its card has the measures.
     const compared = isCompared(finished);
+    const solved = kind === "submit" && finished.verdict === "accepted";
     return (
       <>
-        <strong className={verdictClass(finished.verdict)}>{VERDICTS[finished.verdict]}</strong>
+        <strong className={`mc-run-verdict ${verdictClass(finished.verdict)}`}>
+          {VERDICTS[finished.verdict]}
+        </strong>
         <span>
-          {[
-            KINDS[kind],
-            `${finished.passed} of ${count(finished.total)} correct`,
-            !compared && finished.runtime_ns !== null && formatRuntime(finished.runtime_ns),
-            !compared &&
-              finished.verdict !== "syntax_error" &&
-              finished.memory_bytes !== null &&
-              formatMemory(finished.memory_bytes),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
+          {solved
+            ? [
+                `${finished.passed} of ${count(finished.total)} passed`,
+                run.solve && `solved in ${formatTime(run.solve.seconds)}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")
+            : [
+                KINDS[kind],
+                `${finished.passed} of ${count(finished.total)} correct`,
+                !compared && finished.runtime_ns !== null && formatRuntime(finished.runtime_ns),
+                !compared &&
+                  finished.verdict !== "syntax_error" &&
+                  finished.memory_bytes !== null &&
+                  formatMemory(finished.memory_bytes),
+              ]
+                .filter(Boolean)
+                .join(" · ")}
         </span>
       </>
     );
@@ -64,29 +82,20 @@ function Summary({ run }: { run: RunState }) {
   );
 }
 
-/** How an Accepted Submit's timer time reads, against the best the problem had before it. */
+/** How an Accepted Submit's time compares with the best the problem had before it. */
 function SolveTime({ run }: { run: RunState }) {
   if (run.kind !== "submit" || run.finished?.verdict !== "accepted") return null;
   const solve = run.solve;
   if (!solve) {
     return <p className="mc-run-time">The timer was not running, so no time was saved.</p>;
   }
-  const time = formatTime(solve.seconds);
   const best = solve.previousBest;
-  if (best === undefined) return <p className="mc-run-time">Solved in {time}.</p>;
-  if (best === null) return <p className="mc-run-time">Solved in {time}, your first time.</p>;
+  if (best === undefined) return null;
+  if (best === null) return <p className="mc-run-time">Your first timed solve.</p>;
   if (best > solve.seconds) {
-    return (
-      <p className="mc-run-time">
-        Solved in {time}, a new best (it was {formatTime(best)}).
-      </p>
-    );
+    return <p className="mc-run-time">A new best: it was {formatTime(best)}.</p>;
   }
-  return (
-    <p className="mc-run-time">
-      Solved in {time}. Your best is {formatTime(best)}.
-    </p>
-  );
+  return <p className="mc-run-time">Your best is {formatTime(best)}.</p>;
 }
 
 /** What is said about the run as a whole: why no case ran, and what is not in a case. */
@@ -225,34 +234,8 @@ function Cases({ problem, run }: { problem: Problem; run: RunState }) {
   );
 }
 
-/** After an accepted Submit in a set: its progress and the next problem that is not solved. */
-function AcceptedSet({
-  run,
-  progress,
-  onNavigate,
-}: {
-  run: RunState;
-  progress: SetProgress | null | undefined;
-  onNavigate: ((slug: string) => void) | undefined;
-}) {
-  if (run.kind !== "submit" || run.finished?.verdict !== "accepted" || !progress) return null;
-  return (
-    <div className="mc-run-set">
-      <span>
-        {progress.title} · {progress.solved} of {progress.total} solved
-      </span>
-      {progress.next && (
-        <button
-          type="button"
-          className="mc-button"
-          onClick={() => onNavigate?.(progress.next?.slug ?? "")}
-        >
-          Next: {progress.next.title}
-        </button>
-      )}
-    </div>
-  );
-}
+const accepted = (run: RunState) =>
+  run.phase === "finished" && run.kind === "submit" && run.finished?.verdict === "accepted";
 
 function Result({
   problem,
@@ -262,6 +245,7 @@ function Result({
   onHint,
   setProgress,
   onNavigate,
+  inReview,
 }: {
   problem: Problem;
   session: RunSession;
@@ -270,6 +254,7 @@ function Result({
   onHint: () => void;
   setProgress?: SetProgress | null;
   onNavigate?: (slug: string) => void;
+  inReview: boolean;
 }) {
   if (!run) {
     return <p className="mc-ws-empty">Run tries the examples and your test cases.</p>;
@@ -288,12 +273,23 @@ function Result({
         )}
       </div>
       <SolveTime run={run} />
-      <AcceptedSet run={run} progress={setProgress} onNavigate={onNavigate} />
       {isCompared(run.finished) && (
         <>
           <Explanation of={run.finished} />
           <Comparison of={run.finished} />
           {isCostly(run.finished) && problem.hints.length > 0 && <HintButton onHint={onHint} />}
+        </>
+      )}
+      {accepted(run) && (
+        <>
+          <ReviewDate slug={problem.slug} solve={run.finished?.submission ?? null} />
+          <AfterSubmit
+            slug={problem.slug}
+            solve={run.finished?.submission ?? null}
+            inReview={inReview}
+            setProgress={setProgress}
+            onNavigate={onNavigate}
+          />
         </>
       )}
       {run.error && (
@@ -328,6 +324,7 @@ export function Console({
   onHint,
   setProgress,
   onNavigate,
+  inReview = false,
 }: {
   problem: Problem;
   session: RunSession;
@@ -339,11 +336,23 @@ export function Console({
   onHint: () => void;
   setProgress?: SetProgress | null;
   onNavigate?: (slug: string) => void;
+  /** It was opened for a review. */
+  inReview?: boolean;
 }) {
   const api = useApi();
   const store = customCases(api, problem.slug);
-  const { cases } = useSyncExternalStore(store.subscribe, store.snapshot);
   const run = useSyncExternalStore(session.subscribe, session.snapshot);
+  const move = (event: React.KeyboardEvent) => {
+    const at = TABS.findIndex(({ id }) => id === view);
+    const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length];
+    if (!next) return;
+    if (next.id === "cases" && view !== "cases") void store.load();
+    onView(next.id);
+    document.getElementById(`mc-console-tab-${next.id}`)?.focus();
+  };
   const toggle = (next: ConsoleView) => {
     if (next === "cases" && view !== next) void store.load();
     onView(view === next ? null : next);
@@ -355,23 +364,21 @@ export function Console({
       aria-label="Console"
       aria-busy={busy(run)}
     >
-      <div className="mc-console-head">
-        <button
-          type="button"
-          className="mc-button"
-          aria-pressed={view === "result"}
-          onClick={() => toggle("result")}
-        >
-          Result
-        </button>
-        <button
-          type="button"
-          className="mc-button"
-          aria-pressed={view === "cases"}
-          onClick={() => toggle("cases")}
-        >
-          {cases?.length ? `Test cases (${cases.length})` : "Test cases"}
-        </button>
+      <div className="mc-console-head" role="tablist" aria-label="Console" onKeyDown={move}>
+        {TABS.map(({ id, label }) => (
+          <button
+            key={id}
+            type="button"
+            role="tab"
+            id={`mc-console-tab-${id}`}
+            aria-selected={view === id}
+            aria-controls={`mc-console-panel-${id}`}
+            tabIndex={view === id || (view === null && id === "cases") ? 0 : -1}
+            onClick={() => toggle(id)}
+          >
+            {label}
+          </button>
+        ))}
         <span className="mc-ws-gap" />
         {view && (
           <button
@@ -385,7 +392,13 @@ export function Console({
         )}
       </div>
       {/* Kept mounted, so that the case picked and a half-typed case are still there. */}
-      <div className="mc-console-body" hidden={view !== "result"}>
+      <div
+        className="mc-console-body"
+        id="mc-console-panel-result"
+        role="tabpanel"
+        aria-labelledby="mc-console-tab-result"
+        hidden={view !== "result"}
+      >
         <Result
           problem={problem}
           session={session}
@@ -394,9 +407,16 @@ export function Console({
           onHint={onHint}
           setProgress={setProgress}
           onNavigate={onNavigate}
+          inReview={inReview}
         />
       </div>
-      <div className="mc-console-body" hidden={view !== "cases"}>
+      <div
+        className="mc-console-body"
+        id="mc-console-panel-cases"
+        role="tabpanel"
+        aria-labelledby="mc-console-tab-cases"
+        hidden={view !== "cases"}
+      >
         <CasesEditor problem={problem} />
       </div>
     </section>

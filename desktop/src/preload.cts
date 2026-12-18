@@ -19,6 +19,7 @@ const channels: typeof IPC = {
   settings: "updates:settings",
   setSettings: "updates:set-settings",
   changed: "updates:changed",
+  saveBackup: "data:save-backup",
 };
 
 /** The main process gives the app's version as an argument (`webPreferences`). */
@@ -27,8 +28,11 @@ const appVersion =
   process.argv.find((arg) => arg.startsWith(versionArgument))?.slice(versionArgument.length) ?? "";
 
 const bridge: DesktopBridge = {
-  version: 2,
+  version: 3,
   appVersion,
+  data: {
+    saveBackup: () => ipcRenderer.invoke(channels.saveBackup),
+  },
   updates: {
     state: () => ipcRenderer.invoke(channels.state),
     onState: (listener) => {

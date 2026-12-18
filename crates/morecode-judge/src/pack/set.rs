@@ -45,16 +45,6 @@ struct Section {
     problems: Vec<String>,
 }
 
-/// Whether `id` has the form of the ids of the user's own sets (`my-7`), which a pack may
-/// therefore not use.
-pub fn is_own_set_id(id: &str) -> bool {
-    id.strip_prefix(OWN_SET_PREFIX)
-        .is_some_and(|number| !number.is_empty() && number.bytes().all(|b| b.is_ascii_digit()))
-}
-
-/// What the ids of the user's own sets start with, before their number.
-pub const OWN_SET_PREFIX: &str = "my-";
-
 impl ProblemSet {
     /// The set in `text`, the contents of `sets/<id>.toml`. Fails with a TOML error.
     pub(super) fn parse(id: &str, text: &str) -> Result<Self, toml::de::Error> {
@@ -98,11 +88,6 @@ impl ProblemSet {
                 "the file name is not a slug (lowercase letters, digits and single hyphens)"
                     .to_owned(),
             );
-        } else if is_own_set_id(&self.id) {
-            errors.push(format!(
-                "the id `{}` is kept for the user's own sets; rename the file",
-                self.id
-            ));
         }
         if self.title.trim().is_empty() {
             errors.push("title is empty".to_owned());
@@ -208,7 +193,6 @@ mod tests {
                 "not a slug",
             ),
             ("Bad", format!("{head}problems = [\"x\"]\n"), "file name"),
-            ("my-3", format!("{head}problems = [\"x\"]\n"), "own sets"),
         ] {
             let errors = check(id, &text);
             assert!(
@@ -216,7 +200,7 @@ mod tests {
                 "{id} {text:?}: {errors:?}"
             );
         }
-        // Only the exact form of an own set's id is kept.
-        assert!(check("my-favourites", &format!("{head}problems = [\"x\"]\n")).is_empty());
+        // Every slug is a valid set id, including one that looks like an old user set's.
+        assert!(check("my-3", &format!("{head}problems = [\"x\"]\n")).is_empty());
     }
 }

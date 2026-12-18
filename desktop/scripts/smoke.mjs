@@ -84,7 +84,7 @@ async function launch(environment = env) {
   const started = performance.now();
   const app = await _electron.launch({ executablePath: electron, args, env: environment });
   const page = await app.firstWindow();
-  await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await page.getByRole("heading", { name: "Today" }).first().waitFor();
   // Not just its heading: whatever it was loading has arrived.
   await page.locator(".mc-spin").first().waitFor({ state: "detached" });
   return { app, page, took: Math.round(performance.now() - started) };
@@ -110,7 +110,7 @@ async function bridged(page) {
     };
   });
   assert.deepEqual(seen.node, ["undefined", "undefined"]);
-  assert.equal(seen.version, 2);
+  assert.equal(seen.version, 3);
   assert.equal(seen.appVersion, version);
   assert.equal(seen.stop, "function");
   assert.equal(seen.malformed, "refused");
@@ -136,7 +136,7 @@ async function quit(app) {
   await closed;
 }
 
-/** A package as it is installed: its window opens on the problems, and its own server judges. */
+/** A package as it is installed: its window opens on Home, and its own server judges. */
 async function installed() {
   const own = { ...process.env, MORECODE_HOME: home };
   delete own.MORECODE_BIN;
@@ -144,7 +144,12 @@ async function installed() {
   await until("the window", () =>
     app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isVisible()),
   );
-  // The list is virtual and holds every bundled problem, so Two Sum is found by searching.
+  // It opens on Home; the list is one tab away. The list is virtual and holds every bundled
+  // problem, so Two Sum is found by searching.
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Problems" })
+    .click();
   await page.getByRole("searchbox", { name: "Search problems" }).fill("Two Sum");
   await page.getByRole("link", { name: "Two Sum", exact: true }).waitFor();
   const server = serverInfo();
@@ -183,7 +188,7 @@ async function lifecycle() {
   // Warm the caches, then measure.
   await quit((await launch()).app);
   const { app, page, took } = await launch();
-  console.log(`warm start to the problems screen: ${took} ms`);
+  console.log(`warm start to Home: ${took} ms`);
   // A package's test runs in a container on a virtual display: its time says nothing.
   assert(packaged || took < 1500, `the warm start took ${took} ms`);
   const first = serverInfo();
@@ -194,7 +199,7 @@ async function lifecycle() {
 
   await bridged(page);
   await page.reload();
-  await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await page.getByRole("heading", { name: "Today" }).first().waitFor();
   await bridged(page);
   console.log("the page has the bridge, before and after a reload, and no Node");
 
@@ -212,9 +217,12 @@ async function lifecycle() {
     }, set);
   assert.equal(await zoomFactor(1.5), 1.5);
   await page.reload();
-  await page.getByRole("heading", { name: "Problems" }).first().waitFor();
+  await page.getByRole("heading", { name: "Today" }).first().waitFor();
   assert.equal(await zoomFactor(), 1);
-  await page.getByRole("link", { name: "Problems", exact: true }).hover();
+  await page
+    .getByRole("navigation", { name: "Main" })
+    .getByRole("link", { name: "Problems" })
+    .hover();
   await page.keyboard.press("Control+=");
   const sized = () =>
     page.evaluate(async () => [
@@ -243,6 +251,30 @@ async function lifecycle() {
   assert(run.saved < 300, `saving a draft answered ${run.saved}`);
   assert.equal(run.queued, 202);
   assert.match(run.events, /event: finished/);
+
+  // Export: the save dialog (stubbed, as nobody can press it here) names a file, and the file is
+  // the server's backup. Cancelling writes nothing.
+  const backup = join(root, "exported.db");
+  const choose = (filePath) =>
+    app.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = async () => ({
+        canceled: path === null,
+        filePath: path ?? undefined,
+      });
+    }, filePath);
+  await choose(null);
+  assert.deepEqual(await page.evaluate(() => window.morecodeDesktop.data.saveBackup()), {
+    ok: false,
+    reason: "cancelled",
+  });
+  assert(!existsSync(backup), "a cancelled save wrote a file");
+  await choose(backup);
+  assert.deepEqual(await page.evaluate(() => window.morecodeDesktop.data.saveBackup()), {
+    ok: true,
+    path: backup,
+  });
+  assert.equal(readFileSync(backup).subarray(0, 15).toString(), "SQLite format 3");
+  console.log("Export asks the save dialog and writes the server's backup to the file it names");
 
   // Links leave for the browser; the window stays on the app.
   await app.evaluate(({ shell }) => {

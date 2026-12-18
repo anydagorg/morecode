@@ -40,7 +40,7 @@ fn write_placed(pack: &Path, slug: &str, title: &str, topic: &str, place: &str) 
     );
 }
 
-fn write_roadmap(pack: &Path, id: &str, topics: &[(&str, &[&str])]) {
+fn write_path(pack: &Path, id: &str, topics: &[(&str, &[&str])]) {
     let topics: String = topics
         .iter()
         .map(|(name, after)| format!("\n[[topics]]\nname = \"{name}\"\nafter = {after:?}\n"))
@@ -170,7 +170,7 @@ fn a_topics_pages_are_its_overview_then_by_their_order_then_by_title() {
     write_placed(&pack, "levels", "Level by level", "Trees", "order = 2");
     write_placed(&pack, "depth", "Depth-first", "Trees", "order = 1");
     write_placed(&pack, "trees", "Trees", "Trees", "overview = \"One root\"");
-    // No roadmap: topics by name, ignoring case, after the pages about none.
+    // No path: topics by name, ignoring case, after the pages about none.
     write_placed(&pack, "maths", "Maths", "math", "overview = \"Numbers\"");
     write_page(&pack, "zeros", "Zeros", &[], &[], "x");
     let catalog = world.load();
@@ -206,16 +206,16 @@ fn a_topics_pages_are_its_overview_then_by_their_order_then_by_title() {
 }
 
 #[test]
-fn the_topics_come_in_the_order_of_the_first_roadmap_that_has_them() {
+fn the_topics_come_in_the_order_of_the_first_path_that_has_them() {
     let world = World::new();
-    // The roadmaps are in other packs than the pages, and one loads after them.
+    // The paths are in other packs than the pages, and one loads after them.
     let first = write_pack(&world.bundled(), "starter", &[spec("first", "First")]);
-    write_roadmap(
+    write_path(
         &first,
         "main",
         &[
-            ("Trees", &["Stack"]),
             ("Stack", &[]),
+            ("Trees", &["Stack"]),
             ("Graphs", &["Trees"]),
         ],
     );
@@ -225,7 +225,7 @@ fn the_topics_come_in_the_order_of_the_first_roadmap_that_has_them() {
     }
     write_page(&pages, "both", "Both", &["Graphs", "Stack"], &[], "x");
     let last = write_pack(&world.user(), "z-map", &[spec("two", "Two")]);
-    write_roadmap(&last, "more", &[("Zigzags", &[]), ("Graphs", &[])]);
+    write_path(&last, "more", &[("Zigzags", &[]), ("Graphs", &[])]);
     let catalog = world.load();
     assert_eq!(catalog.diagnostics(), []);
 

@@ -1,13 +1,14 @@
 import type { Text } from "@codemirror/state";
-import { Check, CloudUpload, ListPlus, Play, RotateCcw, Star, WandSparkles } from "lucide-react";
+import { Play, RotateCcw, WandSparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
+import { type Review, reviewing } from "../../reviews";
 import { SandboxNotice } from "../../shell/SandboxNotice";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { listenKeys } from "../../shell/shortcuts";
-import { ListsPopover } from "../problems/ListsPopover";
-import { useStars } from "../problems/useStars";
+import { BarPortal } from "../../shell/WorkspaceBar";
+import { noteStreak } from "./afterSubmit";
 import { nodeClassesFor } from "./autocomplete";
 import { CodeEditor, type EditorHandle } from "./CodeEditor";
 import { Console, type ConsoleView } from "./Console";
@@ -17,6 +18,7 @@ import { draftSaver } from "./drafts";
 import { placeOf } from "./place";
 import { ResizeHandle } from "./ResizeHandle";
 import { RestoreBar, type RestoreRequest } from "./RestoreBar";
+import { ReviewBar } from "./ReviewBar";
 import { busy, type RunKind, runSession, type Solve } from "./runs";
 import type { ProblemSetNav } from "./setNavigation";
 import { Timer, TimerNotice } from "./Timer";
@@ -48,29 +50,6 @@ function useLint() {
   return { lint, error };
 }
 
-/** "Save to a problem set" in the header: the button and its popover. */
-function Lists({ slug, title }: { slug: string; title: string }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const close = useCallback(() => setAnchor(null), []);
-  return (
-    <>
-      <button
-        type="button"
-        className="mc-button mc-ws-save-set"
-        aria-label="Save to a problem set"
-        title="Save to a problem set"
-        aria-haspopup="dialog"
-        aria-expanded={anchor !== null}
-        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
-      >
-        <ListPlus aria-hidden="true" />
-        Save
-      </button>
-      {anchor && <ListsPopover slug={slug} title={title} anchor={anchor} onClose={close} />}
-    </>
-  );
-}
-
 /** The workspace's header, the editor under it and the console under that, with its handle. */
 export function CodePane({
   problem,
@@ -80,6 +59,7 @@ export function CodePane({
   nav,
   onNavigate,
   onAccepted,
+  review,
 }: {
   problem: Problem;
   code: string;
@@ -88,15 +68,17 @@ export function CodePane({
   nav?: ProblemSetNav | null;
   onNavigate?: (slug: string) => void;
   onAccepted?: () => void;
+  /** Its review when it was opened. */
+  review?: Review | null;
 }) {
+  // As it was when the problem was opened: a review solved on the way is still this one.
+  const [inReview] = useState(() => reviewing(review));
   const api = useApi();
   const timer = useSolveTimer();
   const editor = useRef<EditorHandle>(null);
   const place = placeOf(api, problem.slug);
   const saver = draftSaver(api, problem.slug);
   const save = useSyncExternalStore(saver.subscribe, saver.snapshot);
-  const { stars, toggle, error: starError } = useStars(api);
-  const starred = stars.get(problem.slug) ?? problem.starred;
   const { lint, error: lintError } = useLint();
   const [formatError, setFormatError] = useState<string>();
   const [confirming, setConfirming] = useState(false);
@@ -146,9 +128,11 @@ export function CodePane({
     const before = editor.current?.code();
     if (before === undefined) return;
     handledRestore.current = restore.at;
+    // The draft it replaces is kept by the server first, if it was never run.
+    saver.restore(restore.code);
     editor.current?.replace(restore.code);
     setRestored({ before, from: restore.createdAt, at: restore.at });
-  }, [restore]);
+  }, [restore, saver]);
 
   const undoRestore = () => {
     if (!restored) return;
@@ -167,10 +151,14 @@ export function CodePane({
       const code = editor.current?.code();
       if (code === undefined) return;
       setView("result");
+      // A key pressed while a run goes starts nothing, and must not note the streak again.
+      if (busy(session.snapshot())) return;
+      // The streak as it is before this Submit: the result says what it came to.
+      if (kind === "submit") noteStreak(api, problem.slug);
       // What the timer says at the press, not when the judge answers.
       void session.start(kind, code, kind === "submit" ? timer.submitSeconds() : undefined);
     },
-    [session, timer],
+    [api, problem.slug, session, timer],
   );
 
   // An Accepted Submit stops the timer at the time it was pressed, even if the judge took longer.
@@ -235,46 +223,15 @@ export function CodePane({
     if (save.status !== "saving") failed.current = save.status === "failed";
   }, [save.status]);
 
-  const error = starError ?? formatError ?? lintError;
+  const error = formatError ?? lintError;
 
   return (
     <section className="mc-ws-right" aria-label="Solution">
-      <div className="mc-ws-bar">
-        <button
-          type="button"
-          className="mc-button mc-ws-star"
-          aria-pressed={starred}
-          aria-label={`Star ${problem.title}`}
-          onClick={() => toggle({ ...problem, starred })}
-        >
-          <Star aria-hidden="true" />
-          <span className="mc-ws-star-word">Star</span>
-        </button>
-        <Lists slug={problem.slug} title={problem.title} />
-        <span
-          className={`mc-ws-save mc-ws-save-${save.status}`}
-          role="status"
-          title={save.status === "saved" ? "Code saved" : undefined}
-        >
-          {save.status === "saved" && (
-            <>
-              <Check aria-hidden="true" />
-              <span className="mc-sr-only">Code saved</span>
-            </>
-          )}
-          {save.status === "saving" && "Saving…"}
-          {save.status === "failed" && `Not saved: ${save.error}`}
-        </span>
-        {save.status === "failed" && (
-          <button type="button" className="mc-button" onClick={() => void saver.flush()}>
-            Retry now
-          </button>
-        )}
-        <span className="mc-ws-gap" />
+      <BarPortal side="actions">
         <Timer />
         {confirming ? (
           <>
-            <span>Replace your code with the starter code?</span>
+            <span className="mc-bar-confirm">Replace your code with the starter code?</span>
             <button type="button" className="mc-button mc-ws-danger" onClick={reset}>
               Reset code
             </button>
@@ -291,16 +248,6 @@ export function CodePane({
         <button
           type="button"
           className="mc-button"
-          aria-keyshortcuts="Control+S Meta+S"
-          title="Format (Ctrl+S)"
-          onClick={() => void format()}
-        >
-          <WandSparkles aria-hidden="true" />
-          Format
-        </button>
-        <button
-          type="button"
-          className="mc-button"
           disabled={running}
           aria-keyshortcuts="Control+Enter Meta+Enter"
           title="Run the examples and your test cases (Ctrl+Enter)"
@@ -311,18 +258,18 @@ export function CodePane({
         </button>
         <button
           type="button"
-          className="mc-button mc-ws-submit"
+          className="mc-button mc-button-primary mc-ws-submit"
           disabled={running}
           aria-keyshortcuts="Control+Shift+Enter Meta+Shift+Enter"
           title="Submit against every case (Ctrl+Shift+Enter)"
           onClick={() => start("submit")}
         >
-          <CloudUpload aria-hidden="true" />
           Submit
         </button>
-      </div>
+      </BarPortal>
       <TimerNotice />
       <SandboxNotice />
+      {inReview && review && <ReviewBar review={review} />}
       {restored && (
         <RestoreBar
           key={restored.at}
@@ -346,6 +293,34 @@ export function CodePane({
         onPlace={(next) => {
           place.editor = next;
         }}
+        status={
+          <>
+            <span className={`mc-ws-save mc-ws-save-${save.status}`} role="status">
+              {save.status === "saved" && "Saved"}
+              {save.status === "saving" && "Saving…"}
+              {save.status === "failed" && `Not saved: ${save.error}`}
+            </span>
+            {save.status === "failed" && (
+              <button
+                type="button"
+                className="mc-ws-status-button"
+                onClick={() => void saver.flush()}
+              >
+                Retry now
+              </button>
+            )}
+            <button
+              type="button"
+              className="mc-ws-status-button"
+              aria-keyshortcuts="Control+S Meta+S"
+              title="Format (Ctrl+S)"
+              onClick={() => void format()}
+            >
+              <WandSparkles aria-hidden="true" />
+              Format
+            </button>
+          </>
+        }
       />
       <ResizeHandle
         pane="below"
@@ -364,6 +339,7 @@ export function CodePane({
         onHint={onHint}
         setProgress={nav?.progress ?? null}
         onNavigate={onNavigate}
+        inReview={inReview}
       />
     </section>
   );

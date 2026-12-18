@@ -23,7 +23,8 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
   Each one is a GitHub prerelease versioned above the last stable, and only the last 7 are kept.
   A nightly is not a release in [RELEASING.md](../RELEASING.md)'s sense: no changelog section, no
   Docker image, and `latest` does not move.
-- **UI:** a button at the right end of the top bar, hidden until an update exists. The UI reaches the
+- **UI:** a button at the foot of the sidebar (on a problem, at the right end of its bar), hidden
+  until an update exists. The UI reaches the
   shell through a preload bridge. Where there is no bridge (a browser, Docker, `npm run dev:mock`),
   the button never renders.
 
@@ -39,7 +40,7 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
 | The .deb install | `desktop/src/updates/deb.ts` | `pkexec`, `apt-get` |
 | The bridge | `desktop/src/bridge.ts` (types, channel names), `desktop/src/preload.cts` | IPC only |
 | The UI's copy of the bridge | `ui/src/shell/desktop.ts`, with `useDesktop()` | the types, nothing of Electron |
-| The button | `ui/src/shell/UpdateButton.tsx`, in the top bar of `Shell.tsx` | the bridge's state |
+| The button | `ui/src/shell/UpdateButton.tsx`, in `Sidebar.tsx` and `WorkspaceBar.tsx` | the bridge's state |
 | The Settings section | `ui/src/screens/settings/Updates.tsx` | the bridge's settings |
 | The manifests | `scripts/release.py manifest` | the packages of one release |
 | The nightly builds | `.github/workflows/nightly-build.yml`, `scripts/release.py nightly …` | `develop`, the tags |
@@ -346,10 +347,19 @@ export type RestartResult =
   | { readonly ok: true }
   | { readonly ok: false; readonly reason: "busy" | "cancelled" | "failed"; readonly message: string };
 
+export type SaveBackupResult =
+  | { readonly ok: true; readonly path: string }
+  | { readonly ok: false; readonly reason: "cancelled" }
+  | { readonly ok: false; readonly reason: "failed"; readonly message: string };
+
 export interface DesktopBridge {
   /** Bumped when this interface changes; the UI uses only a version it knows. */
-  readonly version: 2;
+  readonly version: 3;
   readonly appVersion: string;
+  readonly data: {
+    /** Asks for a file with the system's save dialog, and writes the server's backup to it. */
+    saveBackup(): Promise<SaveBackupResult>;
+  };
   readonly updates: {
     state(): Promise<UpdateState>;
     /** Called with each new state; returns the function that stops it. */
@@ -372,7 +382,14 @@ declare global {
 - **IPC.** One `ipcMain.handle` per method (`updates:state`, `updates:check`, `updates:retry`,
   `updates:restart`, `updates:settings`, `updates:set-settings`). Each state change is sent to the
   window as `updates:changed`. A handler answers only the main window's main frame on
-  `morecode://app/`. It checks the argument's shape and refuses anything else.
+  `morecode://app/`. It checks the argument's shape and refuses anything else (`answerer` in
+  `updates/ipc.ts`, which the backup's handler uses too).
+- **Saving a backup** (`data:save-backup`, `desktop/src/backup.ts`). Settings' **Export…** in the
+  desktop app calls `data.saveBackup()`. The main process fetches `GET /api/backup` with the token
+  (the page has none), asks the system's save dialog for a place (`morecode-backup-<date>.db` in
+  Downloads to start with), and writes the bytes there. Cancelling the dialog writes nothing and
+  answers `cancelled`; any other failure answers `failed` with its words. The page cannot name the
+  path: a browser has no such dialog and downloads the same route's answer instead.
 - **The release page.** A 127 from `pkexec` gives the install error a `releasePage`: the release's
   page on GitHub, where the .deb can be downloaded by hand. No other install or download failure sets
   it. The UI offers it as a link that opens outside the app.
@@ -384,8 +401,9 @@ declare global {
 
 ## The UI
 
-**The button** is the last item of `.mc-topbar`, pushed to the right end. It renders nothing in
-`unsupported`, `disabled`, `idle` and `checking`.
+**The button** is at the foot of the sidebar, above Settings, and the last item of a problem's bar
+([ui.md](ui.md#the-update-button)). It renders nothing in `unsupported`, `disabled`, `idle` and
+`checking`.
 
 - `available`: a small dot on a download icon, with a tooltip and an accessible name, such as
   "MoreCode 0.2.1 is downloading".
@@ -400,19 +418,25 @@ declare global {
   at every width. A download error downloads again. An install error goes back to `ready`.
 
 Its colours are `--mc-*` variables only, the ring's stroke included. It is never in the way of the
-navigation. At the app's smallest width (800 px) it shows only its icon, and the text moves to the
-tooltip.
+navigation. In the sidebar what it says (the error, a refused restart) takes a line of its own above
+the button. At 900 px and below, which covers the app's smallest width (800 px), it shows only its
+icon, the text moves to the tooltip, and the Release page link is an icon too; in the sidebar's
+rail that icon sits over the button, and a refused restart is said beside the rail's foot, over the
+screen, as the rail is too narrow to hold it.
 
-**Settings** has an **Updates** section, shown only with the bridge:
+**Settings** has an **Updates** section between Your progress and Advanced, shown only with the
+bridge (`screens/settings/Updates.tsx`):
 
-- the version running (`appVersion`);
-- **Check for updates** on or off: "Asks GitHub for a newer version every few hours. When it is off,
-  MoreCode never goes online." Disabled, with the reason, when `forcedOff`;
+- **Look for updates**, a switch: "Asks GitHub for a newer version every few hours. When it is off,
+  MoreCode never goes online." Disabled, with the reason, when `forcedOff`. With it off, the rows
+  below are not shown;
 - **Channel**: Stable, or Nightly, "a build of `develop` each night; it can break". Under it: "Going
   back to Stable keeps this version until a stable one is newer";
-- **Check now**, with its answer: "Up to date", the version found, or why the check failed; an
-  install error with a release page also links it;
-- the time of the last check, and why updates are `unsupported` when they are.
+- **MoreCode up to date?**, with "Version X. Last checked …" and **Check now**, whose answer ("Up to
+  date", the version found, or why the check failed) follows; an install error with a release page
+  also links it;
+- one line on what the shell is doing, and why updates are `unsupported` when they are. When an
+  update is ready it says to use **Restart**, at the foot of the sidebar.
 
 ## Release assets and manifests
 
@@ -499,7 +523,7 @@ file names and the manifests keep the `-`.
   click.
 - **Least privilege.** The AppImage needs none. The .deb asks once, through polkit, for `apt-get`
   on the file just checked. Nothing runs as root otherwise, and the app keeps no password.
-- **The bridge** gives the page six functions and no Node. The handlers answer only the app's own
+- **The bridge** gives the page seven functions and no Node. The handlers answer only the app's own
   page and check every argument.
 - **Off means off.** With the toggle off, or `MORECODE_UPDATES=off`, no update code makes a request,
   at start-up included. A test holds it.

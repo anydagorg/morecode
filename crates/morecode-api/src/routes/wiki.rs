@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use axum::Json;
 use axum::extract::State;
 use morecode_core::catalog::{WikiDetail, WikiSummary};
+use morecode_core::store::StoreError;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
@@ -23,16 +24,26 @@ pub(crate) struct WikiPageSummary {
     topics: Vec<String>,
     /// On the overview of the topic it belongs to, that topic in one line; null on any other page.
     overview: Option<String>,
+    /// Whether the user marked the page read.
+    read: bool,
+    /// When it was marked read, in milliseconds since the Unix epoch; null when it is not.
+    read_at: Option<i64>,
 }
 
-impl From<WikiSummary> for WikiPageSummary {
-    fn from(of: WikiSummary) -> Self {
+/// When each page the user marked read was marked, by slug.
+pub(super) type Reads = BTreeMap<String, i64>;
+
+impl WikiPageSummary {
+    pub(super) fn new(of: WikiSummary, reads: &Reads) -> Self {
+        let read_at = reads.get(&of.slug).copied();
         Self {
             slug: of.slug,
             pack: of.pack,
             title: of.title,
             topics: of.topics,
             overview: of.overview,
+            read: read_at.is_some(),
+            read_at,
         }
     }
 }
@@ -59,15 +70,16 @@ pub(crate) struct WikiPage {
     visuals: BTreeMap<String, PageVisual>,
 }
 
-impl From<WikiDetail> for WikiPage {
-    fn from(of: WikiDetail) -> Self {
+impl WikiPage {
+    fn new(of: WikiDetail, reads: &Reads) -> Self {
+        let summary = |page| WikiPageSummary::new(page, reads);
         Self {
-            summary: of.summary.into(),
+            summary: summary(of.summary),
             markdown: of.markdown,
             problems: of.problems.into_iter().map(Into::into).collect(),
-            backlinks: of.backlinks.into_iter().map(Into::into).collect(),
-            previous: of.previous.map(Into::into),
-            next: of.next.map(Into::into),
+            backlinks: of.backlinks.into_iter().map(summary).collect(),
+            previous: of.previous.map(summary),
+            next: of.next.map(summary),
             images: data_urls(of.images),
             visuals: of
                 .visuals
@@ -90,7 +102,7 @@ pub(crate) struct WikiSearch {
     get, path = "/api/wiki", operation_id = "listWikiPages", tag = "wiki",
     summary = "List and search the wiki pages",
     params(WikiSearch),
-    responses((status = 200, description = "The pages about no topic, then topic by topic in the roadmaps' order, each topic's overview first", body = Vec<WikiPageSummary>), Failures),
+    responses((status = 200, description = "The pages about no topic, then topic by topic in the learning path's order, each topic's overview first", body = Vec<WikiPageSummary>), Failures),
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
@@ -99,10 +111,20 @@ pub(crate) async fn list(
     let found = state
         .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.wiki(store, search.text.as_deref()))
+            app.store(|store| {
+                let reads = store.lesson_reads()?;
+                let pages = catalog.wiki(store, search.text.as_deref())?;
+                Ok::<_, StoreError>((pages, reads))
+            })
         })
         .await?;
-    Ok(Json(found.into_iter().map(Into::into).collect()))
+    let (pages, reads) = found;
+    Ok(Json(
+        pages
+            .into_iter()
+            .map(|page| WikiPageSummary::new(page, &reads))
+            .collect(),
+    ))
 }
 
 #[utoipa::path(
@@ -115,14 +137,78 @@ pub(crate) async fn get_one(
     State(state): State<AppState>,
     ApiPath(slug): ApiPath<String>,
 ) -> Result<Json<WikiPage>, ApiError> {
-    let page = state
+    let (page, reads) = state
         .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.wiki_page(store, &slug))?
-                .ok_or_else(|| {
+            app.store(|store| {
+                let page = catalog.wiki_page(store, &slug)?.ok_or_else(|| {
                     ApiError::not_found("unknown_page", format!("there is no wiki page `{slug}`"))
-                })
+                })?;
+                Ok::<_, ApiError>((page, store.lesson_reads()?))
+            })
         })
         .await?;
-    Ok(Json(page.into()))
+    Ok(Json(WikiPage::new(page, &reads)))
+}
+
+/// Whether a wiki page is marked read, and since when.
+#[derive(Serialize, ToSchema)]
+pub(crate) struct LessonRead {
+    slug: String,
+    /// Whether the page is marked read.
+    read: bool,
+    /// When it was marked read, in milliseconds since the Unix epoch; null when it is not.
+    read_at: Option<i64>,
+}
+
+async fn set_read(state: AppState, slug: String, read: bool) -> Result<Json<LessonRead>, ApiError> {
+    let found = state
+        .blocking(move |app| {
+            if !app.catalog().has_wiki_page(&slug) {
+                return Err(ApiError::not_found(
+                    "unknown_page",
+                    format!("there is no wiki page `{slug}`"),
+                ));
+            }
+            let read_at = app.store(|store| {
+                if read {
+                    store.mark_lesson_read(&slug).map(Some)
+                } else {
+                    store.unmark_lesson_read(&slug).map(|_| None)
+                }
+            })?;
+            Ok(LessonRead {
+                slug,
+                read,
+                read_at,
+            })
+        })
+        .await?;
+    Ok(Json(found))
+}
+
+#[utoipa::path(
+    put, path = "/api/wiki/{slug}/read", operation_id = "markWikiPageRead", tag = "wiki",
+    summary = "Mark a wiki page read; one already marked keeps the day it was marked",
+    params(("slug" = String, Path)),
+    responses((status = 200, description = "Marked read", body = LessonRead), Failures),
+)]
+pub(crate) async fn mark_read(
+    State(state): State<AppState>,
+    ApiPath(slug): ApiPath<String>,
+) -> Result<Json<LessonRead>, ApiError> {
+    set_read(state, slug, true).await
+}
+
+#[utoipa::path(
+    delete, path = "/api/wiki/{slug}/read", operation_id = "unmarkWikiPageRead", tag = "wiki",
+    summary = "Delete the read mark of a wiki page",
+    params(("slug" = String, Path)),
+    responses((status = 200, description = "Not marked read", body = LessonRead), Failures),
+)]
+pub(crate) async fn unmark_read(
+    State(state): State<AppState>,
+    ApiPath(slug): ApiPath<String>,
+) -> Result<Json<LessonRead>, ApiError> {
+    set_read(state, slug, false).await
 }

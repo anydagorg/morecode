@@ -75,7 +75,7 @@ fn times(ratio: f64) -> String {
     }
 }
 
-fn megabytes(bytes: u64) -> String {
+pub fn megabytes(bytes: u64) -> String {
     format!("{:.1} MB", bytes as f64 / f64::from(1u32 << 20))
 }
 
@@ -567,40 +567,77 @@ fn short_date(iso: &str) -> String {
     format!("{day} {name}")
 }
 
-pub fn roadmaps(found: &Value) -> String {
-    let rows: Vec<_> = items(found)
-        .map(|roadmap| {
-            vec![
-                text(&roadmap["id"]).to_owned(),
-                text(&roadmap["title"]).to_owned(),
-                format!("{} topics", roadmap["topics"]),
-            ]
-        })
-        .collect();
-    if rows.is_empty() {
-        "  there is no roadmap".to_owned()
-    } else {
-        table(&rows)
-    }
-}
-
-/// The topics layer by layer, in the order the server gives them, with a ✓ on each one done.
-pub fn roadmap(roadmap: &Value) -> String {
-    let rows: Vec<_> = items(&roadmap["topics"])
+/// The learning path: the topics in order, under their group's heading, with a `✓` on a topic
+/// that is done and a `▶` on the current one.
+pub fn path(path: &Value) -> String {
+    let current = path["current"].as_str();
+    let rows: Vec<_> = items(&path["topics"])
         .map(|topic| {
+            let mark = if topic["state"] == "done" {
+                "✓"
+            } else if Some(text(&topic["slug"])) == current {
+                "▶"
+            } else {
+                "·"
+            };
+            let state = match text(&topic["state"]) {
+                "done" => "done",
+                "in_progress" => "in progress",
+                _ => "not started",
+            };
+            let lesson = &topic["lesson"];
+            let parts = items(&lesson["parts"]).count();
+            let read = items(&lesson["parts"])
+                .filter(|part| part["read"] == true)
+                .count();
+            let lesson_state = match (parts, read) {
+                (0, _) => "no lesson".to_owned(),
+                (_, 0) => "lesson not read".to_owned(),
+                _ if lesson["read"] == true => "lesson read".to_owned(),
+                _ => format!("lesson {read}/{parts} read"),
+            };
+            let minutes = if parts == 0 {
+                String::new()
+            } else {
+                format!("{} min", lesson["minutes"])
+            };
+            let problems = match topic["total"].as_u64() {
+                Some(0) | None => "no problems".to_owned(),
+                Some(total) => format!("{}/{total} solved", topic["solved"]),
+            };
             vec![
-                if topic["done"] == true { "✓" } else { "·" }.to_owned(),
-                text(&topic["name"]).to_owned(),
-                format!("{}/{}", topic["solved"], topic["total"]),
+                mark.to_owned(),
+                format!("{}. {}", topic["number"], text(&topic["name"])),
+                state.to_owned(),
+                lesson_state,
+                minutes,
+                problems,
             ]
         })
         .collect();
-    let mut shown = format!("  {}", text(&roadmap["title"]));
-    let mut layer = None;
-    for (topic, line) in items(&roadmap["topics"]).zip(table(&rows).lines()) {
-        if layer != topic["layer"].as_u64() {
-            layer = topic["layer"].as_u64();
-            let _ = write!(shown, "\n\n  layer {}", topic["layer"]);
+    let mut shown = match path["total"].as_u64() {
+        Some(0) | None => return "  there is no learning path: no pack has one".to_owned(),
+        Some(total) => format!("  Learning path: {} of {total} topics done", path["done"]),
+    };
+    if let Some(current) = items(&path["topics"]).find(|t| Some(text(&t["slug"])) == current) {
+        let _ = write!(
+            shown,
+            ", now {}. {}",
+            current["number"],
+            text(&current["name"])
+        );
+    }
+    let mut group: Option<Option<&str>> = None;
+    for (topic, line) in items(&path["topics"]).zip(table(&rows).lines()) {
+        let this = topic["group"].as_str();
+        if group != Some(this) {
+            group = Some(this);
+            if let Some(name) = this {
+                let _ = write!(shown, "\n\n  {name}");
+            } else {
+                // No group is named: one list, under the heading.
+                shown.push('\n');
+            }
         }
         let _ = write!(shown, "\n{line}");
     }
@@ -670,6 +707,12 @@ pub fn problem(problem: &Value, hints: bool, solution: bool, show: bool) -> Stri
     if problem["starred"] == true {
         facts.push("starred".to_owned());
     }
+    if let Some(cases) = problem["case_count"].as_u64() {
+        facts.push(format!(
+            "{cases} {}",
+            if cases == 1 { "case" } else { "cases" }
+        ));
+    }
     let statement = text(&problem["statement"]);
     let statement = if hidden {
         topics::without_wiki_links(statement)
@@ -728,6 +771,7 @@ fn pages(found: &Value) -> String {
                 text(&page["title"]).to_owned(),
                 topics.join(", "),
                 text(&page["overview"]).to_owned(),
+                if page["read"] == true { "read" } else { "" }.to_owned(),
             ]
         })
         .collect();
@@ -742,11 +786,24 @@ pub fn wiki(found: &Value) -> String {
     }
 }
 
-pub fn wiki_page(page: &Value) -> String {
+/// What marking a page read, or taking the mark away, did.
+pub fn lesson_read(answer: &Value) -> String {
+    let slug = text(&answer["slug"]);
+    if answer["read"] == true {
+        format!("marked {slug} read")
+    } else {
+        format!("unmarked {slug}")
+    }
+}
+
+pub fn wiki_page(page: &Value, now: i64) -> String {
     let mut shown = format!("{} ({})", text(&page["title"]), text(&page["slug"]));
     let topics: Vec<&str> = items(&page["topics"]).map(text).collect();
     if !topics.is_empty() {
         let _ = write!(shown, "\n{}", topics.join(", "));
+    }
+    if let Some(at) = page["read_at"].as_i64() {
+        let _ = write!(shown, "\nRead {}", ago(at, now));
     }
     let _ = write!(shown, "\n\n{}", page_markdown(page).trim_end());
     if items(&page["problems"]).next().is_some() {
@@ -765,6 +822,58 @@ pub fn wiki_page(page: &Value) -> String {
         let _ = write!(shown, "\n\n{}", beside.join("\n"));
     }
     shown
+}
+
+/// How to add MoreCode to each agent, or to `only` that one (`claude-code`, `opencode` or
+/// `other`). With every agent, the AppImage's link comes first, when there is one, and the last
+/// use at the end.
+pub fn agents(agents: &Value, only: Option<&str>, now: i64) -> String {
+    let mut shown = Vec::new();
+    if let Some(link) = agents["link"].as_array()
+        && only.is_none()
+    {
+        let commands: Vec<&str> = link.iter().map(text).collect();
+        shown.push(format!(
+            "First, link this AppImage as the `morecode` command:\n{}",
+            under_step(&commands.join("\n"))
+        ));
+    }
+    for agent in items(&agents["setup"]).filter(|agent| only.is_none_or(|id| agent["agent"] == id))
+    {
+        let mut block = text(&agent["name"]).to_owned();
+        for step in items(&agent["steps"]) {
+            let _ = write!(
+                block,
+                "\n  {}\n{}",
+                text(&step["what"]),
+                under_step(text(&step["text"]))
+            );
+        }
+        shown.push(block);
+    }
+    if only.is_some() {
+        return shown.join("\n\n");
+    }
+    let used = &agents["last_use"];
+    shown.push(if used.is_object() {
+        format!(
+            "Last used by an agent {}: {}, calling {}",
+            ago(used["at"].as_i64().unwrap_or(0), now),
+            text(&used["client"]),
+            text(&used["tool"]),
+        )
+    } else {
+        "No agent has used MoreCode yet.".to_owned()
+    });
+    shown.join("\n\n")
+}
+
+/// Each line of `text` indented to go under a step, none left out.
+fn under_step(text: &str) -> String {
+    text.lines()
+        .map(|line| format!("    {line}"))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// How long ago `then` was, both in milliseconds since the Unix epoch.
@@ -924,24 +1033,58 @@ fn review_day(review: &Value) -> String {
     }
 }
 
+/// The step of a review as the plan names it: Day 1, Day 3, Day 7 or Day 30 (`step` is 0 to 3).
+fn step_name(review: &Value) -> Option<&'static str> {
+    const NAMES: [&str; 4] = ["Day 1", "Day 3", "Day 7", "Day 30"];
+    NAMES.get(review["step"].as_u64()? as usize).copied()
+}
+
+/// What a pass gives: "back in 3 days", or "mastered".
+fn if_passed(review: &Value) -> Option<String> {
+    let passed = &review["if_passed"];
+    match text(&passed["kind"]) {
+        "next_step" => Some(format!("back in {} days", passed["days"].as_u64()?)),
+        "mastered" => Some("mastered".to_owned()),
+        _ => None,
+    }
+}
+
 fn review_row(review: &Value) -> Vec<String> {
     let problem = &review["problem"];
     vec![
         text(&problem["slug"]).to_owned(),
         capitalised(text(&problem["difficulty"])),
+        step_name(review).unwrap_or_default().to_owned(),
         review_day(review),
+        if_passed(review).map_or(String::new(), |passed| format!("if you pass: {passed}")),
     ]
 }
 
-/// What to review today, then every coming date.
+/// The day a problem was mastered, as in a date: "17 December 2026".
+fn mastered_row(review: &Value) -> Vec<String> {
+    let problem = &review["problem"];
+    let day = text(&review["mastered_on"]);
+    vec![
+        text(&problem["slug"]).to_owned(),
+        capitalised(text(&problem["difficulty"])),
+        format!(
+            "mastered {}",
+            date(day).map_or(day.to_owned(), |(date, _)| date)
+        ),
+    ]
+}
+
+/// What to review today, then every coming date, then what is mastered.
 pub fn reviews(found: &Value) -> String {
     let today: Vec<_> = items(&found["today"]).map(review_row).collect();
     let coming: Vec<_> = items(&found["coming"]).map(review_row).collect();
-    if today.is_empty() && coming.is_empty() {
-        return "  nothing to review yet: solved problems come back here after a few days"
+    let mastered: Vec<_> = items(&found["mastered"]).map(mastered_row).collect();
+    if today.is_empty() && coming.is_empty() && mastered.is_empty() {
+        return "  nothing to review yet: a solved problem comes back the next day, then on day 3, \
+                7 and 30, and is then mastered"
             .to_owned();
     }
-    // One table, so that both parts line up.
+    // One table, so that every part lines up.
     let lines = table(&[today.as_slice(), coming.as_slice()].concat());
     let mut lines = lines.lines();
     let mut shown = if today.is_empty() {
@@ -958,7 +1101,175 @@ pub fn reviews(found: &Value) -> String {
     for line in lines {
         let _ = write!(shown, "\n{line}");
     }
+    if !mastered.is_empty() {
+        shown.push_str("\nMastered");
+        for line in table(&mastered).lines() {
+            let _ = write!(shown, "\n{line}");
+        }
+    }
     shown
+}
+
+/// How long, in minutes: at least one.
+fn about(seconds: u64) -> String {
+    format!("about {} min", seconds.div_ceil(60).max(1))
+}
+
+/// The weekday of the day `YYYY-MM-DD`, Monday being 0; `None` for text that is no date.
+fn weekday(iso: &str) -> Option<usize> {
+    let mut parts = iso.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, day) = (parts.next()??, parts.next()??, parts.next()??);
+    // Howard Hinnant's `days_from_civil`; the Unix epoch was a Thursday.
+    let year = year - i64::from(month <= 2);
+    let era = year.div_euclid(400);
+    let yoe = year.rem_euclid(400);
+    let doy = (153 * ((month + 9) % 12) + 2) / 5 + day - 1;
+    let days = era * 146_097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719_468;
+    usize::try_from((days + 3).rem_euclid(7)).ok()
+}
+
+/// What was done on each of the last weeks as a heat map, a column for each week, Monday at the
+/// top, and the streak.
+pub fn activity(found: &Value) -> String {
+    const NAMES: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    let count = |day: &Value, key: &str| day[key].as_u64().unwrap_or(0);
+    let days: Vec<&Value> = items(&found["days"]).collect();
+    let total = |day: &Value| count(day, "solved") + count(day, "reviewed") + count(day, "read");
+    let first = days
+        .first()
+        .and_then(|day| weekday(text(&day["date"])))
+        .unwrap_or(0);
+    let mut rows = vec![String::new(); 7];
+    for (at, day) in days.iter().enumerate() {
+        let row = (first + at) % 7;
+        // A column begins on Monday; the first one is whatever the first day left of its week.
+        if at == 0 {
+            for blank in &mut rows[..first] {
+                blank.push_str("  ");
+            }
+        }
+        rows[row].push_str(match total(day) {
+            0 => "· ",
+            1 => "░ ",
+            2 => "▒ ",
+            3..=4 => "▓ ",
+            _ => "█ ",
+        });
+    }
+    let weeks = days.len() / 7;
+    let mut shown = format!(
+        "Last {weeks} {} (oldest first, this one last)",
+        if weeks == 1 { "week" } else { "weeks" }
+    );
+    for (name, row) in NAMES.iter().zip(&rows) {
+        let _ = write!(shown, "\n  {name}  {}", row.trim_end());
+    }
+    let sum = |key: &str| days.iter().map(|day| count(day, key)).sum::<u64>();
+    let _ = write!(
+        shown,
+        "\n\n  {} solved, {} reviewed, {} read\n  less · ░ ▒ ▓ █ more (1, 2, 3 to 4, 5 or more a day)",
+        sum("solved"),
+        sum("reviewed"),
+        sum("read")
+    );
+    let streak = &found["streak"];
+    let current = streak["current"].as_u64().unwrap_or(0);
+    let longest = streak["longest"].as_u64().unwrap_or(0);
+    let plural = |days: u64| if days == 1 { "day" } else { "days" };
+    let done = streak["today_done"].as_bool().unwrap_or(false);
+    let _ = write!(
+        shown,
+        "\n\nStreak: {current} {}, longest {longest} {}",
+        plural(current),
+        plural(longest)
+    );
+    shown.push_str(match (done, current) {
+        (true, _) => "; done today",
+        (false, 0) => "; nothing done today",
+        (false, _) => "; nothing yet today: one more keeps it",
+    });
+    shown
+}
+
+/// What to do today in each area: a line for each step, in order.
+pub fn today(found: &Value, now: i64) -> String {
+    let areas: Vec<String> = items(&found["areas"])
+        .map(|area| {
+            let mut shown = format!(
+                "{}: {} of {} solved, {} this week",
+                text(&area["name"]),
+                area["solved"].as_u64().unwrap_or(0),
+                area["total"].as_u64().unwrap_or(0),
+                area["solved_this_week"].as_u64().unwrap_or(0),
+            );
+            let steps: Vec<&Value> = items(&area["steps"]).collect();
+            if steps.is_empty() {
+                shown.push_str("\n  nothing to do today");
+            }
+            for (at, step) in steps.into_iter().enumerate() {
+                let _ = write!(shown, "\n  {}. {}", at + 1, today_step(step, now));
+            }
+            shown
+        })
+        .collect();
+    areas.join("\n\n")
+}
+
+fn today_step(step: &Value, now: i64) -> String {
+    match text(&step["kind"]) {
+        "review" => {
+            let due: Vec<_> = items(&step["problems"]).map(review_row).collect();
+            let mut shown = format!("Review: {} due", due.len());
+            if let Some(seconds) = step["estimate_seconds"].as_u64() {
+                let _ = write!(shown, ", {}", about(seconds));
+            }
+            for line in table(&due).lines() {
+                // `table` indents its rows by two.
+                let _ = write!(shown, "\n     {line}");
+            }
+            shown
+        }
+        "continue" => {
+            let problem = &step["problem"];
+            let mut shown = format!(
+                "Continue: {} ({})",
+                text(&problem["slug"]),
+                capitalised(text(&problem["difficulty"])),
+            );
+            let at = step["last_worked_at"].as_i64().unwrap_or(0);
+            match step["draft_saved_at"].as_i64() {
+                Some(saved) => {
+                    let _ = write!(shown, ", draft saved {}", ago(saved, now));
+                }
+                None => {
+                    let _ = write!(shown, ", last worked on {}", ago(at, now));
+                }
+            }
+            if let Some(seconds) = step["usual_seconds"].as_u64() {
+                let _ = write!(shown, ", usually {}", clock(seconds));
+            }
+            shown
+        }
+        "next_topic" => {
+            let mut shown = format!(
+                "Next topic: {}, {} of {} solved",
+                text(&step["topic"]),
+                step["solved"].as_u64().unwrap_or(0),
+                step["total"].as_u64().unwrap_or(0),
+            );
+            if step["lesson"].is_object() {
+                let lesson = &step["lesson"];
+                let _ = write!(
+                    shown,
+                    "\n       read first: {}  (morecode wiki {})",
+                    text(&lesson["title"]),
+                    text(&lesson["slug"]),
+                );
+            }
+            shown
+        }
+        other => other.to_owned(),
+    }
 }
 
 fn struggle(why: &str) -> &str {
@@ -978,7 +1289,11 @@ pub fn review(review: &Value, now: i64) -> String {
     let days = review["days"].as_i64().unwrap_or(0);
     let mut shown = match text(&review["state"]) {
         "unsolved" => return format!("  {slug} is not solved yet: it comes back once it is"),
-        "finished" => format!("  {slug} is finished: it does not come back"),
+        "finished" => {
+            let day = text(&review["mastered_on"]);
+            let day = date(day).map_or(day.to_owned(), |(date, _)| date);
+            format!("  {slug} is mastered since {day}: it does not come back")
+        }
         "never" => format!("  {slug} never comes back"),
         "due" if days == 0 => format!("  {slug} is to review today"),
         "due" => format!("  {slug} is to review: {}", review_day(review)),
@@ -991,6 +1306,9 @@ pub fn review(review: &Value, now: i64) -> String {
     };
     if review["by_hand"] == true {
         shown.push_str(" (set by hand)");
+    }
+    if let (Some(step), Some(passed)) = (step_name(review), if_passed(review)) {
+        let _ = write!(shown, "\n  on {step}; if you pass: {passed}");
     }
     if review["started_at"].is_i64() {
         shown.push_str("\n  its review is started");
@@ -1065,19 +1383,67 @@ pub fn settings(settings: &Value) -> String {
     table(&rows)
 }
 
+/// What `POST /api/restore` answered, for a restore of `file`.
+pub fn restored(file: &Path, restored: &Value) -> String {
+    let rows = &restored["rows"];
+    let count = |table: &str, one: &str, many: &str| {
+        let n = rows[table].as_u64().unwrap_or(0);
+        format!("{n} {}", if n == 1 { one } else { many })
+    };
+    let from = restored["from_version"].as_i64().unwrap_or(0);
+    let to = restored["schema_version"].as_i64().unwrap_or(0);
+    let migrated = if from < to {
+        format!(" It was from an older MoreCode (schema version {from}) and is now up to date.")
+    } else {
+        String::new()
+    };
+    let source = if file == Path::new("-") {
+        "the backup".to_owned()
+    } else {
+        file.display().to_string()
+    };
+    format!(
+        "restored your data from {source}: {}, {} and {} of your own.{migrated}\n\
+         Your data as it was before is in {}",
+        count("submissions", "submission", "submissions"),
+        count("drafts", "draft", "drafts"),
+        count("custom_cases", "case", "cases"),
+        text(&restored["before_restore"]),
+    )
+}
+
+/// What `POST /api/reset` answered.
+pub fn reset(reset: &Value) -> String {
+    let cleared = &reset["cleared"];
+    let count = |table: &str, one: &str, many: &str| {
+        let n = cleared[table].as_u64().unwrap_or(0);
+        format!("{n} {}", if n == 1 { one } else { many })
+    };
+    let copy = text(&reset["before_reset"]);
+    format!(
+        "cleared all your progress: {}, {} and {} removed. Your settings and sets stay.\n\
+         Your data as it was before is in {copy}; `morecode restore {copy}` puts it back",
+        count("submissions", "submission", "submissions"),
+        count("drafts", "draft", "drafts"),
+        count("custom_cases", "case of your own", "cases of your own"),
+    )
+}
+
 pub fn machine(machine: &Value) -> String {
     let load = &machine["load"];
     let workers = machine["workers"].as_u64().unwrap_or(1);
     format!(
         "  {} cores · {} MB of memory\n  \
          up to {workers} run{} at once, in {} MB; a Submit runs alone\n  \
-         {} running, {} queued\n{}",
+         {} running, {} queued\n  \
+         your data is in {}\n{}",
         machine["cores"],
         machine["memory_mb"],
         if workers == 1 { "" } else { "s" },
         machine["memory_budget_mb"],
         load["running"],
         load["queued"],
+        text(&machine["data_dir"]),
         text(&machine["sandbox"]["report"]).trim_end(),
     )
 }
@@ -1139,9 +1505,9 @@ fn done(counts: &Value) -> String {
     done
 }
 
-/// Where a set comes from: the pack whose it is, or the user.
+/// Where a set comes from: its pack.
 fn owner(set: &Value) -> &str {
-    set["pack"].as_str().unwrap_or("yours")
+    text(&set["pack"])
 }
 
 pub fn sets(found: &Value) -> String {
@@ -1156,7 +1522,7 @@ pub fn sets(found: &Value) -> String {
         })
         .collect();
     if rows.is_empty() {
-        "  no sets; make one with `morecode set new <title>`".to_owned()
+        "  no sets; no pack ships one".to_owned()
     } else {
         table(&rows)
     }
@@ -1213,14 +1579,6 @@ pub fn set(set: &Value, show: bool) -> String {
             let _ = write!(shown, "\n{line}");
         }
     }
-    for missing in items(&set["missing"]) {
-        let _ = write!(
-            shown,
-            "\n  {} (number {}) is in no pack now",
-            text(&missing["slug"]),
-            missing["position"].as_u64().unwrap_or(0) + 1
-        );
-    }
     shown.trim_end().to_owned()
 }
 
@@ -1229,6 +1587,22 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn a_restore_says_what_came_back_and_where_the_old_data_went() {
+        let answer = json!({
+            "from_version": 4, "schema_version": 5,
+            "rows": {"submissions": 214, "drafts": 1, "custom_cases": 0, "sets": 2},
+            "before_restore": "/d/backups/morecode-before-restore-2026-12-15-101112.db",
+        });
+        assert_eq!(
+            restored(Path::new("old.db"), &answer),
+            "restored your data from old.db: 214 submissions, 1 draft and 0 cases of your own. \
+             It was from an older MoreCode (schema version 4) and is now up to date.\n\
+             Your data as it was before is in \
+             /d/backups/morecode-before-restore-2026-12-15-101112.db"
+        );
+    }
 
     fn substring() -> Value {
         json!({"signature": {"params": [{"name": "s", "type": "str"}]}, "checker": {"kind": "exact"}})
@@ -1251,7 +1625,6 @@ mod tests {
                     {"title": "Trees", "problems": [problem(1, "depth", "attempted"),
                                                     problem(3, "bst", "todo")]},
                 ],
-                "missing": [{"position": 2, "slug": "gone"}],
             }),
             false,
         );
@@ -1260,8 +1633,7 @@ mod tests {
             shown,
             "  Demo  (demo, starter)\n  Two parts.\n  1/3 solved, 1 tried   Easy 1/3\n\n  \
              Arrays\n    1  ✓  two-sum  Easy\n\n  \
-             Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy\n  \
-             gone (number 3) is in no pack now"
+             Trees\n    2  ·  depth    Easy  tried\n    4  ·  bst      Easy"
         );
     }
 
@@ -1271,30 +1643,41 @@ mod tests {
 
     #[test]
     fn the_reviews_read_as_in_the_plan() {
+        let step = |mut review: Value, step: u64, passed: Value| {
+            review["step"] = json!(step);
+            review["if_passed"] = passed;
+            review
+        };
+        let next = |days: u64| json!({"kind": "next_step", "days": days});
         let shown = reviews(&json!({
             "today": [
-                back("longest-repeating-character-replacement", "medium", "2026-12-13", -1),
-                back("course-schedule", "medium", "2026-12-14", 0),
+                step(back("longest-repeating-character-replacement", "medium", "2026-12-13", -1), 0, next(3)),
+                step(back("course-schedule", "medium", "2026-12-14", 0), 2, next(30)),
             ],
             "coming": [
-                back("merge-intervals", "medium", "2026-12-15", 1),
-                back("valid-anagram", "easy", "2026-12-17", 3),
-                back("two-sum", "easy", "2027-01-04", 21),
+                step(back("merge-intervals", "medium", "2026-12-15", 1), 1, next(7)),
+                step(back("valid-anagram", "easy", "2026-12-17", 3), 3, json!({"kind": "mastered"})),
+                step(back("two-sum", "easy", "2027-01-04", 21), 3, json!({"kind": "mastered"})),
+            ],
+            "mastered": [
+                {"problem": {"slug": "climbing-stairs", "difficulty": "easy"}, "mastered_on": "2026-12-01"},
             ],
         }));
         assert_eq!(
             shown,
             "To review today\n  \
-             longest-repeating-character-replacement  Medium  1 day late\n  \
-             course-schedule                          Medium  today\n\
+             longest-repeating-character-replacement  Medium  Day 1   1 day late      if you pass: back in 3 days\n  \
+             course-schedule                          Medium  Day 7   today           if you pass: back in 30 days\n\
              Next\n  \
-             merge-intervals                          Medium  tomorrow\n  \
-             valid-anagram                            Easy    Thursday\n  \
-             two-sum                                  Easy    4 January 2027"
+             merge-intervals                          Medium  Day 3   tomorrow        if you pass: back in 7 days\n  \
+             valid-anagram                            Easy    Day 30  Thursday        if you pass: mastered\n  \
+             two-sum                                  Easy    Day 30  4 January 2027  if you pass: mastered\n\
+             Mastered\n  \
+             climbing-stairs  Easy  mastered 1 December 2026"
         );
         let late = back("a", "easy", "2026-12-01", -13);
         assert_eq!(review_day(&late), "13 days late");
-        let none = reviews(&json!({"today": [], "coming": []}));
+        let none = reviews(&json!({"today": [], "coming": [], "mastered": []}));
         assert!(none.contains("nothing to review yet"), "{none}");
     }
 
@@ -1325,31 +1708,69 @@ mod tests {
             "  two-sum comes back in 3 days, on 4 January 2027\n  last solved just now in 18:40, \
              with a struggle: the solution was opened, it took long"
         );
+        one["step"] = json!(2);
+        one["if_passed"] = json!({"kind": "next_step", "days": 30});
+        assert!(review(&one, now).contains("\n  on Day 7; if you pass: back in 30 days\n"));
+        let mut mastered = back("two-sum", "easy", "", 0);
+        mastered["state"] = "finished".into();
+        mastered["mastered_on"] = "2026-12-01".into();
+        assert_eq!(
+            review(&mastered, now),
+            "  two-sum is mastered since 1 December 2026: it does not come back"
+        );
         one["by_hand"] = true.into();
         one["state"] = "never".into();
         assert!(review(&one, now).starts_with("  two-sum never comes back (set by hand)"));
     }
 
     #[test]
-    fn a_roadmap_reads_layer_by_layer() {
-        let topic = |name: &str, layer: u64, solved: u64, total: u64| {
-            json!({"name": name, "layer": layer, "solved": solved, "total": total,
-                   "done": total > 0 && solved == total})
+    fn the_path_reads_group_by_group_with_the_current_topic_marked() {
+        let topic = |number: u64,
+                     name: &str,
+                     group: Value,
+                     state: &str,
+                     parts: &[bool],
+                     solved: u64,
+                     total: u64| {
+            let read = !parts.is_empty() && parts.iter().all(|&r| r);
+            json!({"number": number, "slug": name.to_lowercase(), "name": name, "group": group,
+                   "state": state, "solved": solved, "total": total,
+                   "lesson": {"read": read, "minutes": 8,
+                              "parts": parts.iter().map(|&r| json!({"read": r})).collect::<Vec<_>>()}})
         };
-        let found = json!({"title": "NeetCode Roadmap", "topics": [
-            topic("Arrays & Hashing", 0, 2, 2),
-            topic("Two Pointers", 1, 1, 4),
-            topic("Stack", 1, 0, 0),
+        let found = json!({"done": 1, "total": 4, "current": "trees", "topics": [
+            topic(1, "Big-O", json!("Foundations"), "done", &[true], 0, 0),
+            topic(2, "Trees", json!("Data structures"), "in_progress", &[true, false], 1, 5),
+            topic(3, "Tries", json!("Data structures"), "not_started", &[false], 0, 3),
+            topic(4, "Notes", json!("Extras"), "not_started", &[], 0, 2),
         ]});
-
         assert_eq!(
-            roadmap(&found),
-            "  NeetCode Roadmap\n\n  \
-             layer 0\n  \
-             ✓  Arrays & Hashing  2/2\n\n  \
-             layer 1\n  \
-             ·  Two Pointers      1/4\n  \
-             ·  Stack             0/0"
+            path(&found),
+            "  Learning path: 1 of 4 topics done, now 2. Trees\n\n  \
+             Foundations\n  \
+             ✓  1. Big-O  done         lesson read      8 min  no problems\n\n  \
+             Data structures\n  \
+             ▶  2. Trees  in progress  lesson 1/2 read  8 min  1/5 solved\n  \
+             ·  3. Tries  not started  lesson not read  8 min  0/3 solved\n\n  \
+             Extras\n  \
+             ·  4. Notes  not started  no lesson               0/2 solved"
+        );
+    }
+
+    #[test]
+    fn a_path_without_groups_has_no_headings_and_without_topics_says_so() {
+        let found = json!({"done": 0, "total": 1, "current": "a", "topics": [
+            {"number": 1, "slug": "a", "name": "A", "group": null, "state": "not_started",
+             "solved": 0, "total": 0, "lesson": {"read": false, "minutes": 0, "parts": []}}]});
+        let shown = path(&found);
+        assert!(
+            shown.starts_with("  Learning path: 0 of 1 topics done, now 1. A\n\n"),
+            "{shown}"
+        );
+        assert_eq!(shown.lines().count(), 3);
+        assert_eq!(
+            path(&json!({"topics": [], "current": null, "done": 0, "total": 0})),
+            "  there is no learning path: no pack has one"
         );
     }
 
@@ -1533,6 +1954,52 @@ mod tests {
     }
 
     #[test]
+    fn today_shows_the_steps_of_each_area_in_order() {
+        let problem =
+            |slug: &str, difficulty: &str| json!({"slug": slug, "difficulty": difficulty});
+        let shown = today(
+            &json!({"areas": [{
+                "id": "algorithms", "name": "Algorithms",
+                "solved": 12, "total": 150, "solved_this_week": 3,
+                "steps": [
+                    {"kind": "review", "estimate_seconds": 1500, "problems": [
+                        {"problem": problem("two-sum", "easy"), "day": "2026-12-16", "days": 0,
+                         "step": 1, "if_passed": {"kind": "next_step", "days": 7}},
+                        {"problem": problem("3sum", "medium"), "day": "2026-12-15", "days": -1,
+                         "step": 3, "if_passed": {"kind": "mastered"}},
+                    ]},
+                    {"kind": "continue", "problem": problem("coin-change", "medium"),
+                     "draft_saved_at": 1_000_000, "last_worked_at": 1_000_000,
+                     "usual_seconds": 1860},
+                    {"kind": "next_topic", "topic": "Two Pointers",
+                     "solved": 1, "total": 5,
+                     "lesson": {"slug": "two-pointers", "title": "Two pointers"}},
+                ],
+            }]}),
+            1_000_000 + 3 * 3_600_000,
+        );
+        assert_eq!(
+            shown,
+            "Algorithms: 12 of 150 solved, 3 this week\n  \
+             1. Review: 2 due, about 25 min\n       \
+             two-sum  Easy    Day 3   today       if you pass: back in 7 days\n       \
+             3sum     Medium  Day 30  1 day late  if you pass: mastered\n  \
+             2. Continue: coin-change (Medium), draft saved 3 h ago, usually 31:00\n  \
+             3. Next topic: Two Pointers, 1 of 5 solved\n       \
+             read first: Two pointers  (morecode wiki two-pointers)"
+        );
+        let nothing = today(
+            &json!({"areas": [{"name": "Algorithms", "solved": 0, "total": 0,
+                               "solved_this_week": 0, "steps": []}]}),
+            0,
+        );
+        assert_eq!(
+            nothing,
+            "Algorithms: 0 of 0 solved, 0 this week\n  nothing to do today"
+        );
+    }
+
+    #[test]
     fn stats_show_the_solved_counts_the_last_weeks_and_the_ranked_topics() {
         assert_eq!(stats(&json!({"solved": 0})), "Nothing solved yet.");
         let shown = stats(&json!({
@@ -1569,15 +2036,60 @@ mod tests {
         );
     }
 
+    fn agents_answer(link: bool, last_use: Value) -> Value {
+        let mut answer = json!({
+            "setup": [
+                {"agent": "claude-code", "name": "Claude Code", "steps": [
+                    {"what": "For every project:", "kind": "command", "text": "claude mcp add x"}]},
+                {"agent": "other", "name": "Other", "steps": [
+                    {"what": "In its JSON:", "kind": "json", "text": "{\n  \"a\": 1\n}"}]},
+            ],
+            "last_use": last_use,
+        });
+        if link {
+            answer["link"] = json!(["mkdir -p ~/.local/bin", "ln -sf '/a.AppImage' ~/x"]);
+        }
+        answer
+    }
+
+    #[test]
+    fn the_setup_of_each_agent_then_the_last_use() {
+        let used = json!({"client": "claude-code", "tool": "list_problems", "at": 0});
+        assert_eq!(
+            agents(&agents_answer(false, used), None, 3 * 60_000),
+            "Claude Code\n  For every project:\n    claude mcp add x\n\n\
+             Other\n  In its JSON:\n    {\n      \"a\": 1\n    }\n\n\
+             Last used by an agent 3 min ago: claude-code, calling list_problems"
+        );
+    }
+
+    #[test]
+    fn the_appimage_link_comes_first_and_one_agent_is_alone() {
+        let answer = agents_answer(true, Value::Null);
+        assert_eq!(
+            agents(&answer, None, 0),
+            "First, link this AppImage as the `morecode` command:\n    \
+             mkdir -p ~/.local/bin\n    ln -sf '/a.AppImage' ~/x\n\n\
+             Claude Code\n  For every project:\n    claude mcp add x\n\n\
+             Other\n  In its JSON:\n    {\n      \"a\": 1\n    }\n\n\
+             No agent has used MoreCode yet."
+        );
+        assert_eq!(
+            agents(&answer, Some("claude-code"), 0),
+            "Claude Code\n  For every project:\n    claude mcp add x"
+        );
+    }
+
     #[test]
     fn the_machine_says_what_it_has_and_what_runs_may_take() {
         let answer = json!({"cores": 8, "memory_mb": 16384, "workers": 4, "memory_budget_mb": 4096,
-            "load": {"running": 1, "queued": 2}, "sandbox": {"report": "sandbox: full\n"}});
+            "load": {"running": 1, "queued": 2}, "data_dir": "/data",
+            "sandbox": {"report": "sandbox: full\n"}});
         assert_eq!(
             machine(&answer),
             "  8 cores · 16384 MB of memory\n  \
              up to 4 runs at once, in 4096 MB; a Submit runs alone\n  \
-             1 running, 2 queued\nsandbox: full"
+             1 running, 2 queued\n  your data is in /data\nsandbox: full"
         );
     }
 
@@ -1639,6 +2151,17 @@ mod tests {
             diagnostics(&json!({"diagnostics": []}), "sol.py", code),
             "  no problem found"
         );
+    }
+
+    #[test]
+    fn a_problem_says_how_many_cases_a_submit_checks() {
+        let of = |cases: u64| {
+            json!({"title": "Two Sum", "slug": "two-sum", "difficulty": "easy", "status": "todo",
+                "topics": [], "statement": "", "case_count": cases,
+                "signature": {"class": "Solution", "method": "twoSum", "params": [], "returns": "int"}})
+        };
+        assert!(problem(&of(1), false, false, false).contains("Easy · not started · 1 case\n"));
+        assert!(problem(&of(42), false, false, false).contains("Easy · not started · 42 cases\n"));
     }
 
     #[test]

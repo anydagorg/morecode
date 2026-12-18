@@ -1,0 +1,179 @@
+/* The quick panel under the top bar's Settings button. Colours come from the theme only. */
+
+.mc-quick {
+  position: fixed;
+  z-index: var(--mc-ui-layer-popover);
+  display: flex;
+  flex-direction: column;
+  gap: var(--mc-ui-space-3);
+  box-sizing: border-box;
+  width: min(calc(320px * var(--mc-text-scale)), calc(100vw - 16px));
+  max-height: calc(100vh - 64px);
+  overflow: auto;
+  padding: var(--mc-ui-space-3);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-surface);
+  background: var(--mc-color-card);
+  color: var(--mc-color-ink);
+  box-shadow: var(--mc-ui-elevation-overlay);
+}
+
+.mc-quick:focus {
+  outline: none;
+}
+
+.mc-quick-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.mc-quick-label {
+  margin-bottom: var(--mc-ui-space-2);
+  padding: 0;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-xs);
+  font-weight: var(--mc-ui-weight-strong);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.mc-quick-themes {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mc-quick-themes > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(calc(84px * var(--mc-text-scale)), 1fr));
+  gap: var(--mc-ui-space-1);
+}
+
+.mc-quick-theme {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--mc-ui-space-1);
+  padding: var(--mc-ui-space-2) var(--mc-ui-space-1);
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+  font-size: var(--mc-ui-text-sm);
+  line-height: var(--mc-ui-leading-sm);
+  text-align: center;
+  cursor: pointer;
+}
+
+.mc-quick-theme:hover {
+  background: var(--mc-color-paper100);
+}
+
+.mc-quick-theme:has(input:checked) {
+  border-color: var(--mc-color-accent);
+  box-shadow: 0 0 0 1px var(--mc-color-accent);
+}
+
+.mc-quick-theme:has(input:focus-visible) {
+  outline: 2px solid var(--mc-color-accent);
+  outline-offset: 2px;
+}
+
+.mc-quick-theme input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mc-quick-theme .mc-look-dot {
+  width: calc(26px * var(--mc-text-scale));
+  height: calc(26px * var(--mc-text-scale));
+}
+
+.mc-quick-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mc-ui-space-3);
+  min-height: var(--mc-ui-control-md);
+  font-weight: 500;
+}
+
+.mc-quick-row .mc-zoom {
+  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+  border-radius: var(--mc-ui-radius-control);
+}
+
+.mc-quick-row output.mc-zoom-size {
+  display: inline-flex;
+  justify-content: center;
+}
+
+/* The same switch as in the dialog (Settings.css, .mc-settings-toggle). */
+.mc-quick-switch {
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: calc(36px * var(--mc-text-scale));
+  height: calc(20px * var(--mc-text-scale));
+  margin: 0;
+  padding: calc(2px * var(--mc-text-scale));
+  appearance: none;
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-muted);
+  cursor: pointer;
+}
+
+.mc-quick-switch::before {
+  content: "";
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  border-radius: var(--mc-ui-radius-pill);
+  background: var(--mc-color-card);
+}
+
+.mc-quick-switch:checked {
+  justify-content: flex-end;
+  background: var(--mc-color-accent);
+}
+
+.mc-quick-switch:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.mc-quick-switch:focus-visible {
+  outline: 2px solid var(--mc-color-accent);
+  outline-offset: 2px;
+}
+
+.mc-quick-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: var(--mc-ui-space-2);
+  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+}
+
+.mc-quick-all {
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-2);
+  border: 0;
+  border-radius: var(--mc-ui-radius-control);
+  background: none;
+  color: var(--mc-color-accent);
+  font: inherit;
+  font-weight: var(--mc-ui-weight-strong);
+  cursor: pointer;
+}
+
+.mc-quick-all:hover {
+  background: var(--mc-color-accentSoft);
+}
+
+.mc-quick-refusal {
+  margin: var(--mc-ui-space-1) 0 0;
+  color: var(--mc-color-dangerText);
+  font-size: var(--mc-ui-text-sm);
+}

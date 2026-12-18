@@ -187,27 +187,31 @@ test("Submit carries the timer's time, and the result compares it with the best"
   await click(button("Start the timer"));
   await pass(90_000);
   await click(button("Submit"));
-  await until(() => expect(region().textContent).toContain("Solved in 01:30, your first time."));
+  await until(() => expect(region().textContent).toContain("solved in 01:30"));
+  expect(region().textContent).toContain("Your first timed solve.");
+  // The pill turns to the Easy colours, with a tick, and keeps the time it took.
+  expect(document.querySelector(".mc-timer")?.className).toContain("mc-timer-accepted");
+  expect(screen.getByRole("timer").textContent).toBe("01:30");
   expect(mock.data.submissions[0]?.solve_time_seconds).toBe(90);
 
   // A faster one is a new best, and says what the best was.
   await click(button("Start again"));
   await pass(62_000);
   await click(button("Submit"));
-  await until(() =>
-    expect(region().textContent).toContain("Solved in 01:02, a new best (it was 01:30)."),
-  );
+  await until(() => expect(region().textContent).toContain("solved in 01:02"));
+  expect(region().textContent).toContain("A new best: it was 01:30.");
   expect(mock.data.submissions[0]?.solve_time_seconds).toBe(62);
 
   // A slower one keeps the best.
   await click(button("Start again"));
   await pass(80_000);
   await click(button("Submit"));
-  await until(() => expect(region().textContent).toContain("Solved in 01:20. Your best is 01:02."));
+  await until(() => expect(region().textContent).toContain("solved in 01:20"));
+  expect(region().textContent).toContain("Your best is 01:02.");
   expect(mock.data.submissions[0]?.solve_time_seconds).toBe(80);
 });
 
-test("the full Wiki screen pauses the timer and the way back resumes from there", async () => {
+test("a lesson pauses the timer and the way back resumes from there", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: false });
   const { router } = await open();
   await click(button("Start the timer"));
@@ -247,7 +251,7 @@ test("a result seen again after the Wiki does not stop a timer started since", a
   await until(() => expect(screen.getByText("Timer paused at 00:05.")).toBeTruthy());
   await click(button(`Back to ${LONGEST}`));
   await until(() => expect(document.querySelector(".cm-editor")).not.toBeNull());
-  expect(screen.getByRole("region", { name: "Console" }).textContent).toContain("Solved in 01:30");
+  expect(screen.getByRole("region", { name: "Console" }).textContent).toContain("solved in 01:30");
   expect(timer()).toBe("00:05");
   expect(button("Start the timer")).toBeTruthy();
 });

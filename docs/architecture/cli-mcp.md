@@ -54,35 +54,57 @@ their answers into text. `--help` on any command lists its arguments.
 | `case list\|add\|keep\|rm <slug> …` | `/api/problems/{slug}/cases` |
 | `progress`, `star <slug>`, `unstar <slug>` | `GET /api/progress`, `/api/stars/{slug}` |
 | `stats` | `GET /api/stats` |
+| `today` | `GET /api/today` |
+| `activity [--weeks N]` | `GET /api/activity` |
 | `sets`, `set show <id> [--topics]` | `GET /api/sets`, `GET /api/sets/{id}` |
-| `set new <title> [--description]`, `set rename <id> [title] [--description]`, `set delete <id>` | `POST /api/sets`, `PATCH` and `DELETE /api/sets/{id}` |
-| `set add\|remove <id> <slug>`, `set move <id> <slug> <position>` | `PUT`, `DELETE` and `PATCH /api/sets/{id}/problems/{slug}` |
-| `roadmap [id]` | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
+| `path` | `GET /api/path` |
 | `config get [key]`, `config set <key> <value>` | `/api/settings` |
 | `machine` | `GET /api/machine` |
+| `backup [file] [--force]`, `restore <file> [--yes]` | `GET /api/backup`, `POST /api/restore` |
+| `reset [--yes]` | `POST /api/reset` |
 | `new <slug> [--title] [--difficulty] [--topic]`, `pack check <dir>` | `POST /api/problems`, `POST /api/packs/check` |
 | `wiki [--text T]`, `wiki <slug>` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `wiki read <slug> [--undo]` | `PUT /api/wiki/{slug}/read`, `DELETE /api/wiki/{slug}/read` |
+| `mcp setup [--agent claude-code\|opencode\|other]` | `GET /api/agents` |
 
-`serve`, `doctor` and `mcp` are not features, nor are the parents `draft`, `case`, `set`,
+`serve`, `doctor` and `mcp` (which serves MCP) are not features, nor are the parents `draft`, `case`, `set`,
 `config` and `pack`: `doctor` reads the sandbox itself, with no server.
 
 - A `<file>` of `-` is standard input.
 - `show` ends with the problem's wiki pages (`Wiki: two-pointers`), when it has any; `wiki <slug>`
   prints the page's Markdown, then its problems, the pages that link to it, and the previous and
   next page of its topic. `wiki` lists the pages [in the order to read them](catalog.md#the-wiki),
-  an overview with its topic in one line. The captions of a [visual](content.md#visuals) take its
+  an overview with its topic in one line, and `read` after a page that is [marked
+  read](core.md#lesson-read-marks); `wiki <slug>` says `Read 2 days ago` under the topics. `wiki read
+  <slug>` marks a page (`marked <slug> read`) and with `--undo` takes the mark away. Since `wiki
+  read` is a subcommand, no page can be read with `wiki <slug>` when its slug is `read`. The captions of a [visual](content.md#visuals) take its
   place, numbered by step; `--json` has its data.
-- `roadmap` lists the roadmaps; `roadmap <id>` prints one's topics layer by layer, each with
-  `solved/total` and a `✓` when it is done. A problem counts under its main topic, the first that
-  `show` prints; `problems --topic` finds it under any.
+- `path` prints the [learning path](catalog.md#the-learning-path): a line with how many topics are
+  done and the current one, then the topics in their groups, each as `✓` (done), `▶` (the current
+  topic) or `·`, its number and name, its state, its lesson (`lesson read`, `lesson 1/3 read`,
+  `lesson not read` or `no lesson`) with its read time, and `2/5 solved` or `no problems`. With no
+  group in the path the topics are one list. A problem counts under its main topic, the first that
+  `show` prints; `problems --topic` finds it under any. `--json` has the route's answer. `problems --sort
+  path` lists the problems in the path's order.
 - `pick` prints the title, difficulty and slug of a problem that is not solved, at random; with none
   left it says so and exits 1.
+- `backup` writes `morecode-backup-YYYY-MM-DD.db` in the working directory, the name the server
+  gives it, unless a file is named; `-` is standard output. It never replaces a file without
+  `--force`, and writes through a file of its own beside it, mode `0600`, so a failed backup leaves
+  no half file. `restore` reads a file or, with `-`, standard input; it asks first on a terminal
+  and otherwise needs `--yes`, as it does when the backup comes on standard input. It prints what
+  came back and where the data as it was before went. So a container's data comes out with
+  `docker exec <c> morecode backup - > morecode.db` and goes back with
+  `docker exec -i <c> morecode restore - --yes < morecode.db`.
+- `reset` clears all your progress ([what goes](core.md#resetting-all-progress)): on a terminal it
+  asks you to type `RESET`, and otherwise needs `--yes`. It sends `{"confirm": "RESET"}`, and
+  prints what was removed and the copy it took first, which `morecode restore` takes.
 - `config set blind on` (`off`, `true` and `false` too) [hides topics until a problem is
-  solved](#hidden-topics).
+  solved](#hidden-topics). `config set remember_place off` (`on`, `true` and `false` too) stops
+  each tab opening where you left it ([ui.md](ui.md#where-you-left-off)); it is on until set.
 - A run's cases are numbered from 1, as `case keep <slug> <number>` takes them (the API's `index`
   is from 0). `case keep` uses the newest run of the problem unless `--submission` names one.
-- A set's problems are numbered from 1 too, as `set move` takes them (the API's `position` is from
-  0). `set rename` needs a title, `--description` or both.
+- A set's problems are numbered from 1 too (the API's `position` is from 0).
 - `run` and `submit` show each case on stderr as it ends (one line that is rewritten, on a
   terminal), then the result and the failing cases on stdout. The first line on stderr is the run's
   id, for `cancel`.
@@ -98,9 +120,12 @@ their answers into text. `--help` on any command lists its arguments.
   together, newest first; the latter are marked `Not run`, and `--not-run` with their number prints
   one. With `--json` the two routes' answers are one list in the same order, where each piece of code
   that was never run has `"not_run": true`: the two count their ids apart.
-- `review` prints [what to review today](core.md#what-is-for-today), then what comes next: a date as
-  `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date. `review <slug>` says when
-  one problem comes back and why. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
+- `review` prints [what to review today](core.md#what-is-for-today), then what comes next, then what
+  is mastered. Each review has its step (`Day 1`, `Day 3`, `Day 7` or `Day 30`), a date as
+  `3 days late`, `today`, `tomorrow`, a day of the coming week, or the date, and `if you pass: back
+  in 3 days` (or `mastered`); a mastered problem has `mastered 17 December 2026`. `review <slug>`
+  says when one problem comes back and why, with its step and what a pass gives, or that it is
+  mastered since a day. The `<date>` of `review set` is `3d`, `2027-01-04`, `never` or
   `auto`.
 - `show --hints`, `show --solution`, `history --id` and `history --not-run` also send `POST
   /api/reviews/{slug}/opened`, with `--json` too: what you read here counts [as it does in the
@@ -111,13 +136,26 @@ their answers into text. `--help` on any command lists its arguments.
   `Not ranked yet (under three solved):`. Before the first solve it prints `Nothing solved yet.`
   (`docs/architecture/core.md`, "Stats" has what each number means). `--json` prints the route's
   answer.
+- `today` prints each area's counts, then its steps numbered in the order to do them: the reviews
+  due (with the time they take and a row for each), the problem to continue (with when its draft
+  was saved and its usual time) and the next topic with the lesson to read first
+  (`morecode wiki <slug>`). With no step it says `nothing to do today`. `--json` prints the
+  route's answer.
+- `activity` draws the last weeks (16, or `--weeks` 1 to 53) as a heat map: a column for each week,
+  Monday at the top, a shade for each day by what was done (`·` nothing, then `░ ▒ ▓ █` for 1, 2, 3 to 4
+  and 5 or more), then the counts of the weeks and the streak (`Streak: 3 days, longest 5 days;
+  nothing yet today: one more keeps it`). `--json` prints the route's answer.
+- `mcp setup` prints [how to add MoreCode to an agent](#adding-it-to-an-agent): Claude Code,
+  OpenCode and Other, each command or JSON under what it is for, then the two commands that link the
+  AppImage when the server runs from one, then the [last use by an agent](#the-last-use-by-an-agent).
+  `--agent` prints one agent's setup alone. `--json` prints the route's answer, whatever `--agent`
+  says.
 - `machine` shows the cores and the memory, how many runs may go at once and in how much memory, what
   is running, and the sandbox's report.
 - `--json`, on every command, prints the route's answer as the server gave it; nothing else is
   printed, and a failure is the API's `{code, message}` on stderr. `run` and `submit` print one
   object: the queued run (`id`, `total`, `skipped`), `cases` and `finished`. `config get <key>`
-  prints the value alone, and `cancel`, `case rm` and `set delete`, whose routes answer nothing, print
-  `null`.
+  prints the value alone, and `cancel` and `case rm`, whose routes answer nothing, print `null`.
 
 | Exit code | When |
 |---|---|
@@ -135,13 +173,11 @@ server marks [`topics_hidden`](catalog.md#hidden-topics), and what names them (`
 - the wiki pages of `show` and `get_problem`, and a `wiki:` link in the statement, which becomes
   `[topic hidden]`;
 - a set's section titles and its order: `set show` and `get_set` give one list, easiest first. The
-  numbers in a pack's set go too, as they tell which problems are side by side; in your own they
-  stay, as `set move` takes them.
+  numbers in a set go too, as they tell which problems are side by side.
 
 `--topics`, or `show_topics` over MCP, gives everything. `--json` is the route's answer, so it has the
-topics, with `topics_hidden` beside them. The MCP tools that change a set, and those of the reviews,
-leave hidden topics out of their answers too, and the server's instructions tell an agent not to name
-one.
+topics, with `topics_hidden` beside them. The MCP tools of the reviews leave hidden topics out of
+their answers too, and the server's instructions tell an agent not to name one.
 
 ### `lint`
 
@@ -169,6 +205,11 @@ size.
 
 ### Adding it to an agent
 
+The app shows this setup in **Settings › Agents**, with a Copy button for each command, and
+`morecode mcp setup` prints it; both come from `GET /api/agents`, whose text a test keeps the same
+as this section's. From an AppImage they also show the two commands that link it as `morecode`
+(see the README), with the AppImage's own path, as the server finds it in `APPIMAGE`.
+
 With `morecode` on the `PATH`, as [the packages give it](desktop.md#from-a-terminal-and-an-mcp-client)
 (from a checkout, give the binary's full path, such as `$PWD/target/debug/morecode`):
 
@@ -192,6 +233,16 @@ or by hand in its `opencode.json`:
     "servers": {
       "morecode": { "type": "local", "command": ["morecode", "mcp"] }
     }
+  }
+}
+```
+
+Any other MCP client, in the `mcpServers` of its configuration:
+
+```json
+{
+  "mcpServers": {
+    "morecode": { "command": "morecode", "args": ["mcp"] }
   }
 }
 ```
@@ -221,16 +272,36 @@ another.
 | `delete_test_case` | `slug`, `id` | `DELETE /api/problems/{slug}/cases/{id}` |
 | `get_progress` | | `GET /api/progress` |
 | `get_stats` | | `GET /api/stats` |
-| `list_roadmaps`, `get_roadmap` | `id` to get | `GET /api/roadmaps`, `GET /api/roadmaps/{id}` |
+| `get_today` | | `GET /api/today` |
+| `get_activity` | [`weeks`] | `GET /api/activity` |
+| `get_path` | | `GET /api/path` |
 | `star_problem`, `unstar_problem` | `slug` | `/api/stars/{slug}` |
 | `list_sets`, `get_set` | ; `id` [`show_topics`] | `GET /api/sets`, `GET /api/sets/{id}` |
-| `create_set`, `update_set`, `delete_set` | `title` [`description`]; `id` [`title`, `description`]; `id` | `/api/sets` |
-| `add_to_set`, `remove_from_set`, `move_in_set` | `id`, `slug`, and `position` to move | `/api/sets/{id}/problems/{slug}` |
-| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`] to update | `/api/settings` |
+| `get_settings`, `update_settings` | [`theme`, `code_size_px`, `app_text_percent`, `blind`, `remember_place`] to update | `/api/settings` |
 | `get_machine` | | `GET /api/machine` |
 | `create_problem` | `slug`, [`title`, `difficulty`, `topics[]`] | `POST /api/problems` |
 | `check_pack` | `path` | `POST /api/packs/check` |
+| `create_backup`, `restore_backup` | `path` | `GET /api/backup`, `POST /api/restore` |
+| `reset_progress` | `confirm` (`"RESET"`) | `POST /api/reset` |
 | `list_wiki_pages`, `get_wiki_page` | [`text`]; `slug` | `GET /api/wiki`, `GET /api/wiki/{slug}` |
+| `mark_read` | `slug`, [`read`] | `PUT /api/wiki/{slug}/read`, or `DELETE` when `read` is false |
+
+### The last use by an agent
+
+Every route a tool calls carries two headers, set by the client of `morecode mcp`
+(`Client::with_caller`): `X-MoreCode-Client`, the `clientInfo.name` the MCP client gave in its
+`initialize` (`unknown` when it gave none), and `X-MoreCode-Tool`, the tool it called. Both are
+percent-encoded. The server, past the token gate, keeps the latest call that has
+`X-MoreCode-Client` as the last use: the client, the tool and the time, under the setting
+`agent_last_use` ([`Store::record_agent_use`](core.md)). Only the latest is kept, not a log, and a
+call that is refused counts too. The CLI and the UI send neither header, so they change nothing.
+
+`GET /api/agents` answers it as `last_use: {client, tool, at}` (`at` in milliseconds since the
+epoch), or `null` before any agent has used MoreCode; Settings › Agents shows it as "Last used by an
+agent 5 minutes ago, claude-code, calling list_problems".
+
+The setup has no tool: an agent that could call one is already set up. So the feature is in
+[`no_mcp`](#no-mcp-tool).
 
 ### What a tool answers
 
@@ -238,8 +309,7 @@ another.
   `{code, message}`. A route that answers nothing gives `{"cancelled": id}` or `{"deleted": id}`.
 - **Cases are counted from 0**, as the API counts them (the CLI shows them from 1): the `index` of
   `run_code`, `submit_solution` and `get_submission`, `finished.failed_case`, the server's messages,
-  and the `index` that `add_test_case` takes. So are a set's: the `position` of `get_set` and of
-  `move_in_set`.
+  and the `index` that `add_test_case` takes. So are a set's: the `position` of `get_set`.
 - `run_code` and `submit_solution` wait for the verdict and answer `{id, total, skipped, cases,
   finished}`. A Run lists every case; a Submit only those that did not pass. A case that passed
   keeps `index`, `name`, `verdict`, `time_ns` and what it printed, there and in `get_submission`.
@@ -256,8 +326,19 @@ another.
   submissions, marked `not_run`, as `history --json` does.
 - **What an agent reads is not what you opened**: `get_problem` and `get_submission` note nothing, so
   an agent can read the hints to coach you and your review stays clean.
+- `create_backup` writes the file itself, at `path` (a relative one from where the MCP server
+  runs), never over one: that is `file_exists`. `restore_backup` reads it and sends it. Its
+  description says it replaces all the user's data and is only for when they ask; it is marked
+  destructive.
+- `reset_progress` takes `confirm`, which must be `RESET`: any other value is the route's
+  `confirmation_required`. Its description says it clears all the user's progress and is only for
+  when they ask; it is marked destructive, and answers the route's JSON.
 - `get_stats` says in its description what it is good for: choosing what to practise next. It
   answers the route's JSON, the same numbers the command prints.
+- `get_today` says in its description that it tells an agent what to work on next. It answers the
+  route's JSON, the same steps the command prints.
+- `get_activity` takes `weeks` (1 to 53; 16 when left out) and answers the route's JSON, the same
+  days and streak the command draws.
 - `lint_code` adds `line` and `column` (from 1, in characters) to each diagnostic, beside its `span`
   in UTF-16 code units.
 - `check_pack` takes a relative `path` from the MCP server's working directory.
@@ -275,7 +356,7 @@ Medium problems and submit one".
 
 Every feature has a route, a CLI command and an MCP tool. [`../parity.json`](../parity.json) lists
 them, and `crates/morecode/tests/parity.rs` compares the list with what the code offers. What only
-the desktop app can do is [listed apart](#desktop-only).
+the desktop app can do is [listed apart](#desktop-only), and so is what has [no MCP tool](#no-mcp-tool).
 
 ### An entry
 
@@ -315,6 +396,20 @@ The `desktop_only` list holds what the Electron shell does and so has no route, 
 
 All three are required and not empty, and there is no other field. Keep the list short: a feature
 that the server could offer belongs in `features`.
+
+### No MCP tool
+
+The `no_mcp` list holds the features that have a route and a command but no MCP tool, with why:
+
+| Field | Meaning |
+|---|---|
+| `id` | the `id` of a feature, whose `mcp` is `[]` |
+| `what` | what a user can do |
+| `why` | why there is no tool |
+
+All three are required and not empty, there is no other field, and an `id` is listed once. A
+feature with no tool must be in the list, and a feature in the list must have no tool. Today it is
+`agents`: the setup of an agent is no use to an agent that is already set up.
 
 ### The three registries
 

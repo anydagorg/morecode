@@ -32,7 +32,12 @@ function fakeBridge(first: UpdateState) {
     settings: vi.fn(),
     setSettings: vi.fn(),
   };
-  const bridge: DesktopBridge = { version: 2, appVersion: "0.2.0", updates };
+  const bridge: DesktopBridge = {
+    version: 3,
+    appVersion: "0.2.0",
+    data: { saveBackup: vi.fn(async () => ({ ok: false as const, reason: "cancelled" as const })) },
+    updates,
+  };
   vi.stubGlobal("morecodeDesktop", bridge);
   const tell = (state: UpdateState) =>
     act(() => {
@@ -56,26 +61,37 @@ const click = (name: string) =>
 
 const note = () => screen.getByRole("status").textContent;
 
-function topBar() {
+/** The foot of the sidebar, or a problem's bar, of the app at `path`. */
+function barAt(path: string, selector: string) {
   const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
-  const { container } = render(<App api={api} router={createMemoryRouter(routes)} />);
-  const bar = container.querySelector(".mc-topbar");
-  if (!bar) throw new Error("no top bar");
+  const router = createMemoryRouter(routes, { initialEntries: [path] });
+  const { container } = render(<App api={api} router={router} />);
+  const bar = container.querySelector(selector);
+  if (!bar) throw new Error(`no ${selector}`);
   return bar;
 }
 
-test("is the last item of the top bar", async () => {
+test("is at the foot of the sidebar, above Settings", async () => {
   fakeBridge(ready);
-  const bar = topBar();
+  const foot = barAt("/today", ".mc-side-foot");
+  await act(async () => {});
+  const button = screen.getByRole("button", { name: "Restart to update" });
+  expect(foot.firstElementChild?.contains(button)).toBe(true);
+  expect(foot.lastElementChild?.getAttribute("title")).toBe("Settings");
+});
+
+test("is the last item of a problem's bar", async () => {
+  fakeBridge(ready);
+  const bar = barAt("/problems/two-sum", ".mc-app-bar-end");
   await act(async () => {});
   const button = screen.getByRole("button", { name: "Restart to update" });
   expect(bar.lastElementChild?.contains(button)).toBe(true);
 });
 
 test("without a bridge there is no button", async () => {
-  const bar = topBar();
+  const foot = barAt("/today", ".mc-side-foot");
   await act(async () => {});
-  expect(bar.querySelector(".mc-update")).toBeNull();
+  expect(foot.querySelector(".mc-update")).toBeNull();
 });
 
 test("a bridge of another version is not used", async () => {

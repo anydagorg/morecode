@@ -8,8 +8,8 @@ import { lastOpened } from "../problems/lastOpened";
 import { problemPath } from "../problems/ProblemTable";
 
 /**
- * Above the open wiki page: the full Wiki screen pauses the solve timer, and this is the way back
- * to the problem it holds. Coming back leaves it paused, ready to resume.
+ * Above Learn, a lesson and a page in no lesson: leaving a problem for them pauses the solve timer,
+ * and this is the way back to the problem it holds. Coming back leaves it paused, ready to resume.
  */
 export function WikiTimerBar() {
   const api = useApi();
@@ -25,7 +25,7 @@ export function WikiTimerBar() {
       <button
         type="button"
         className="mc-button"
-        // The address it was left at, its set included, as the Problems tab has it.
+        // The address it was left at, its set included, as the Practice tab has it.
         onClick={() => {
           const last = lastOpened(api);
           void navigate(last?.slug === slug ? last : problemPath(slug));

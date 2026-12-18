@@ -2,8 +2,8 @@
  * The window never scrolls, only the boxes inside it do (docs/architecture/ui.md, "What may
  * scroll"). jsdom has no layout, so this is checked here: each screen is opened in a small window
  * and walked through sizes and the jumps between them, at three text sizes, with everything in it
- * scrolled to its end at each one. The settings dialog is walked too, over the list and over a
- * problem, which it must leave as it was; in Chrome, a problem that was left comes back as it was.
+ * scrolled to its end at each one. The Settings page is walked too, with Advanced open and with the
+ * questions that Import and Reset ask; in Chrome, a problem that was left comes back as it was.
  *
  * It runs in Chrome, or the browser that `MORECODE_E2E_BROWSER` names, on a `morecode serve` of its
  * own, then in the Electron shell. `MORECODE_BIN` is the binary, with `packs/` beside it or a debug
@@ -35,33 +35,66 @@ const SIZES = [
 ];
 const TEXT = [100, 90, 150];
 
-const article = (page) => page.locator(".mc-wiki-page h1").waitFor();
-const settingsButton = (page) => page.getByRole("button", { name: "Settings", exact: true });
+const lesson = (page) => page.locator(".mc-lesson-body .mc-md").waitFor();
 
-/** Opens the settings dialog. Its Updates section is the desktop app's, and the lowest in it. */
-async function settings(page) {
-  await settingsButton(page).click();
-  await page.getByRole("heading", { name: "Updates" }).waitFor();
-}
+/** The Settings page, open at a part of Advanced or not, shown by a heading it has. */
+const settingsAt = (query, level, heading) => async (page) => {
+  await page.getByRole("heading", { level, name: heading }).waitFor();
+  // Advanced reads its parts when it opens: wait for the last of them.
+  if (query) await page.getByRole("heading", { level: 3, name: "This machine" }).waitFor();
+};
+
+/** The question Reset asks, over the Settings page. */
+const resetAsks = async (page) => {
+  await page.getByRole("heading", { level: 2, name: "About" }).waitFor();
+  await page.getByRole("button", { name: "Reset progress" }).click();
+  await page.getByRole("dialog", { name: "Reset all progress?" }).waitFor();
+};
+
+/** The question Import asks, over the Settings page, for a file picked. */
+const importAsks = async (page) => {
+  await page.getByRole("heading", { level: 2, name: "About" }).waitFor();
+  await page.getByLabel("Backup file to import").setInputFiles({
+    name: "a-backup-with-a-rather-long-name-to-see-how-the-question-wraps-it-up-in-a-small-window.db",
+    mimeType: "application/vnd.sqlite3",
+    buffer: Buffer.from("SQLite format 3\0"),
+  });
+  await page.getByRole("dialog", { name: "Replace your progress with this file?" }).waitFor();
+};
 const SCREENS = [
+  ["today", "/today", (page) => page.getByRole("heading", { name: "Due for review" }).waitFor()],
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
-  ["the roadmap", "/roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
-  [
-    "the progress",
-    "/progress",
-    (page) => page.getByText("Nothing solved yet. Your progress will show here.").waitFor(),
-  ],
-  [
-    "the wiki, with every topic open",
-    "/wiki",
+  ["the review queue", "/review", (page) => page.getByText(/^Nothing to review today\./).waitFor()],
+  ...["Upcoming", "Mastered"].map((tab) => [
+    `the review queue's ${tab} tab`,
+    "/review",
     async (page) => {
-      await page.getByRole("searchbox", { name: "Search the wiki" }).fill("a");
-      await page.locator(".mc-wiki-index li").nth(40).waitFor();
+      await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
+      await page
+        .getByRole("tabpanel")
+        .getByRole("table")
+        .or(page.locator(".mc-rv-empty"))
+        .waitFor();
+    },
+  ]),
+  ["the learning path", "/learn", (page) => page.locator(".mc-learn-row").nth(19).waitFor()],
+  ["a lesson", "/learn/trees", lesson],
+  // A wiki page's address leads to the part of its lesson that shows it.
+  [
+    "a part of a lesson, with visuals",
+    "/wiki/from-both-ends",
+    (page) => page.locator(".mc-lesson-body .mc-visual").first().waitFor(),
+  ],
+  ["a section of a lesson", "/wiki/topological-order#when-the-order-is-hidden", lesson],
+  [
+    "a problem's Lesson tab",
+    "/problems/3sum",
+    async (page) => {
+      await page.locator(".mc-ws-title").waitFor();
+      await page.getByRole("tab", { name: "Lesson" }).click();
+      await page.locator(".mc-ws-lesson .mc-lesson-body .mc-md").waitFor();
     },
   ],
-  ["a wiki page", "/wiki/trees", article],
-  ["a wiki page with visuals", "/wiki/from-both-ends", article],
-  ["a section of a wiki page", "/wiki/topological-order#when-the-order-is-hidden", article],
   ["a problem", "/problems/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
   [
     "a problem with the wiki and the console open",
@@ -70,19 +103,45 @@ const SCREENS = [
       await page.locator(".mc-ws-title").waitFor();
       await page.keyboard.press("Alt+w");
       await page.locator(".mc-ws-wiki-body h1").waitFor();
-      await page.getByRole("button", { name: "Test cases" }).click();
+      await page.getByRole("tab", { name: "Test cases", exact: true }).click();
     },
   ],
-  ["the settings over the problems", "/problems", settings],
-  ["the settings over a problem", "/problems/3sum", settings],
+  ["the settings", "/settings", settingsAt(false, 2, "About")],
+  // The desktop app's Updates: the browser gets it from the bridge below.
+  ["the settings with Updates", "/settings", settingsAt(false, 2, "Updates")],
+  [
+    "the settings with Advanced open",
+    "/settings?section=agents",
+    settingsAt(true, 3, "Agents (MCP)"),
+  ],
+  [
+    "the settings at This machine",
+    "/settings?section=machine",
+    settingsAt(true, 3, "This machine"),
+  ],
+  ["the question Reset asks", "/settings", resetAsks],
+  ["the question Import asks", "/settings", importAsks],
+  [
+    "the jump box over the problems",
+    "/problems",
+    async (page) => {
+      await page.locator(".mc-row").first().waitFor();
+      await page.getByRole("button", { name: "Search problems" }).click();
+      const dialog = page.getByRole("dialog", { name: "Search problems" });
+      await dialog.waitFor();
+      await dialog.getByRole("combobox", { name: "Search problems" }).waitFor();
+      await dialog.getByRole("option").first().waitFor();
+    },
+  ],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
 function bridge() {
   const settings = { enabled: true, channel: "stable", forcedOff: false };
   window.morecodeDesktop = {
-    version: 2,
+    version: 3,
     appVersion: "0.0.0",
+    data: { saveBackup: async () => ({ ok: false, reason: "cancelled" }) },
     updates: {
       state: async () => ({ kind: "idle", checkedAt: null }),
       onState: () => () => {},
@@ -108,7 +167,16 @@ function faults() {
   expect("the document's scroll", root.scrollTop, 0);
   expect("the document's height", root.scrollHeight, innerHeight);
   expect("the document's width", root.scrollWidth, innerWidth);
-  expect("the top bar's top", document.querySelector(".mc-topbar").getBoundingClientRect().top, 0);
+  // The sidebar, or a problem's bar, stays in view: from the top, and the sidebar to the bottom.
+  const chrome = document.querySelector(".mc-sidebar, .mc-app-bar").getBoundingClientRect();
+  expect("the sidebar's or the bar's top", chrome.top, 0);
+  const sidebar = document.querySelector(".mc-sidebar");
+  if (sidebar) {
+    expect("the sidebar's bottom", sidebar.getBoundingClientRect().bottom, innerHeight);
+    // Under 900 px it is the rail of icons.
+    expect("the sidebar's width", chrome.width, innerWidth <= 900 ? 56 : chrome.width);
+    expect("the screen's left", main.getBoundingClientRect().left, chrome.right);
+  }
   expect("the screen's bottom", main.getBoundingClientRect().bottom, innerHeight);
   // From 760 px, in a window the desktop app can have, every screen has boxes of its own.
   if (innerWidth > 760 && innerHeight >= 560) {
@@ -119,12 +187,21 @@ function faults() {
     if (left < -1 || top < -1 || right > innerWidth + 1 || bottom > innerHeight + 1) {
       found.push(`the dialog is out of the window: ${left}, ${top}, ${right}, ${bottom}`);
     }
-    const body = dialog.querySelector(".mc-settings");
-    expect("the width of what the dialog scrolls", body.scrollWidth, body.clientWidth);
-    const close = dialog.querySelector(".mc-settings-close").getBoundingClientRect();
-    if (close.top < 0 || close.bottom > innerHeight) found.push("its close button is out of sight");
-    // At 760 px and below it is the window.
-    if (innerWidth <= 760) expect("the dialog's width", right - left, innerWidth);
+    if (dialog.classList.contains("mc-jump")) {
+      const list = dialog.querySelector(".mc-jump-list");
+      expect("the width of what the jump box scrolls", list.scrollWidth, list.clientWidth);
+      const field = dialog.querySelector(".mc-jump-field").getBoundingClientRect();
+      if (field.left < -1 || field.right > innerWidth + 1) {
+        found.push("the jump box's search field is out of the window");
+      }
+    } else {
+      expect("the width of the dialog's contents", dialog.scrollWidth, dialog.clientWidth);
+      for (const control of dialog.querySelectorAll("button, input")) {
+        const box = control.getBoundingClientRect();
+        if (box.left < left - 1 || box.right > right + 1)
+          found.push("a control is cut by the dialog");
+      }
+    }
   }
   root.scrollTop = 0;
   return found;
@@ -177,7 +254,7 @@ await step("The window never scrolls, in a browser", async () => {
     const page = await browser.newPage();
     await page.addInitScript(bridge);
     await page.goto(address);
-    await page.locator(".mc-row").first().waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await walk(page, new URL(address).origin, (width, height) =>
       page.setViewportSize({ width, height }),
     );
@@ -187,12 +264,177 @@ await step("The window never scrolls, in a browser", async () => {
   }
 });
 
-/** Where a problem is: what must be the same after a visit elsewhere, or the dialog. */
+await step("The jump box opens from Ctrl K and Search problems, in the editor too", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const { origin } = new URL(address);
+    await page.goto(address);
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
+    await page.goto(`${origin}/#/problems`);
+    await page.locator(".mc-row").first().waitFor();
+    const dialog = page.getByRole("dialog", { name: "Search problems" });
+    const box = dialog.getByRole("combobox", { name: "Search problems" });
+    const button = page.getByRole("button", { name: "Search problems" });
+
+    // From the sidebar button, at the width where it has its name.
+    await button.click();
+    await dialog.waitFor();
+    await box.waitFor();
+    assert(await box.evaluate((el) => el === document.activeElement), "the combobox has no focus");
+    await box.fill("sum");
+    await dialog.getByRole("option").first().waitFor();
+    const aria = await page.evaluate(() => {
+      const input = document.querySelector('[role="combobox"]');
+      const list = document.getElementById(input.getAttribute("aria-controls") ?? "");
+      const active = document.getElementById(input.getAttribute("aria-activedescendant") ?? "");
+      return {
+        expanded: input.getAttribute("aria-expanded"),
+        listRole: list?.getAttribute("role"),
+        activeRole: active?.getAttribute("role"),
+        selected: active?.getAttribute("aria-selected"),
+        listbox: document.querySelectorAll('[role="listbox"]').length,
+      };
+    });
+    assert.equal(aria.expanded, "true");
+    assert.equal(aria.listbox, 1);
+    assert.equal(aria.listRole, "listbox");
+    assert.equal(aria.activeRole, "option");
+    assert.equal(aria.selected, "true");
+    const names = await dialog.locator(".mc-jump-name").allTextContents();
+    assert(names.length > 0 && names.length <= 8, `${names.length} results shown`);
+    const rows = await dialog.getByRole("option").allTextContents();
+    assert(
+      rows.every((row) => /Easy|Medium|Hard/.test(row)),
+      "a row has no Difficulty pill",
+    );
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert(
+      await button.evaluate((el) => el === document.activeElement),
+      "Escape did not give the focus back",
+    );
+
+    // At 800 px it is the rail: the icon alone still opens it, and Enter opens the first match.
+    await page.setViewportSize({ width: 800, height: 600 });
+    await page.waitForFunction(
+      () => document.querySelector(".mc-sidebar").getBoundingClientRect().width === 56,
+    );
+    await button.click();
+    await dialog.waitFor();
+    await box.waitFor();
+    await box.fill("Two Sum");
+    await page.keyboard.press("Enter");
+    await page.locator(".mc-ws-title").waitFor();
+    assert.equal(
+      await page.evaluate(() => location.hash),
+      "#/problems/two-sum",
+      "Enter did not open Two Sum",
+    );
+
+    // Ctrl K in the CodeMirror editor opens it, leaves the code, and Escape returns to the editor.
+    await page.locator(".cm-content").click();
+    const before = await page.evaluate(() => document.querySelector(".cm-content").textContent);
+    await page.keyboard.press("Control+k");
+    await dialog.waitFor();
+    await box.waitFor();
+    assert(
+      await box.evaluate((el) => el === document.activeElement),
+      "Ctrl K left the focus behind",
+    );
+    assert.equal(
+      await page.evaluate(() => document.querySelector(".cm-content").textContent),
+      before,
+      "Ctrl K changed the code",
+    );
+    await page.keyboard.press("Escape");
+    await dialog.waitFor({ state: "detached" });
+    assert(
+      await page.evaluate(() => Boolean(document.activeElement.closest(".cm-editor"))),
+      "focus did not return to the editor",
+    );
+
+    // A press outside closes it too.
+    await page.keyboard.press("Control+k");
+    await dialog.waitFor();
+    await page.mouse.click(4, 4);
+    await dialog.waitFor({ state: "detached" });
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+});
+
+/** A bridge whose update failed, with a long message and a release page: the widest the button gets. */
+function failedBridge() {
+  window.morecodeDesktop = {
+    version: 3,
+    appVersion: "0.0.0",
+    data: { saveBackup: async () => ({ ok: false, reason: "cancelled" }) },
+    updates: {
+      state: async () => ({
+        kind: "error",
+        version: "99.0.0",
+        stage: "download",
+        message: "The download stopped before it ended, as the network went away",
+        releasePage: "https://example.invalid/releases",
+      }),
+      onState: () => () => {},
+      settings: async () => ({ enabled: true, channel: "stable", forcedOff: false }),
+      retry: async () => {},
+    },
+  };
+}
+
+await step("The update button fits the sidebar and its rail", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage();
+    await page.addInitScript(failedBridge);
+    // The server's address first, for its token, as every step here does.
+    await page.goto(address);
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
+    for (const width of [1280, 800]) {
+      await page.setViewportSize({ width, height: 600 });
+      await page.goto(`${new URL(address).origin}/#/today`);
+      await page.getByRole("button", { name: "Retry" }).waitFor();
+      // Retry and the release page, each whole inside the sidebar, where a press reaches it.
+      const outside = await page.evaluate(() => {
+        const side = document.querySelector(".mc-sidebar").getBoundingClientRect();
+        return [...document.querySelectorAll(".mc-side-foot .mc-update-button, .mc-update-release")]
+          .map((control) => [control.textContent || control.title, control.getBoundingClientRect()])
+          .filter(
+            ([, box]) =>
+              box.width === 0 ||
+              box.left < side.left - 0.5 ||
+              box.right > side.right + 0.5 ||
+              box.bottom > side.bottom + 0.5,
+          )
+          .map(([name]) => name);
+      });
+      assert.deepEqual(outside, [], `at ${width} px, cut by the sidebar`);
+      assert.equal(await page.getByRole("link", { name: "Release page" }).count(), 1);
+    }
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+});
+
+/** Where a problem is: what must be the same after a visit elsewhere. */
 const place = (page) =>
   page.evaluate(() => ({
     address: location.hash,
     code: Math.round(document.querySelector(".cm-scroller").scrollTop),
-    cursor: document.querySelector(".mc-ws-status span").textContent,
+    cursor: document.querySelector(".mc-ws-status span:nth-child(2)").textContent,
     tab: document.querySelector('.mc-ws-tabs [aria-selected="true"]').textContent,
     panel: Math.round(document.querySelector(".mc-ws-panel:not([hidden])").scrollTop),
   }));
@@ -204,7 +446,7 @@ const scrolledTo = (page, top) =>
     top,
   );
 
-await step("A problem that was left, for the dialog or a screen, is as it was", async () => {
+await step("A problem that was left for another screen is as it was", async () => {
   const { address, stop } = await serve();
   let browser = null;
   try {
@@ -214,7 +456,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     const page = await browser.newPage({ viewport: { width: 1000, height: 560 } });
     const { origin } = new URL(address);
     await page.goto(address);
-    await page.locator(".mc-row").first().waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     await page.goto(`${origin}/#/problems/3sum`);
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+a");
@@ -230,43 +472,24 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     const left = await place(page);
     assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
 
-    await settingsButton(page).click();
-    await page.getByRole("heading", { name: "This machine" }).waitFor();
-    // Behind it nothing can be pressed, and the keys do not leave it.
-    const { x, y } = await page.locator(".mc-ws-submit").boundingBox();
-    const hit = await page.evaluate(
-      ([left, top]) => Boolean(document.elementFromPoint(left + 2, top + 2).closest("dialog")),
-      [x, y],
-    );
-    assert(hit, "Submit can be pressed behind the dialog");
-    for (let i = 0; i < 30; i += 1) {
-      await page.keyboard.press(i < 15 ? "Tab" : "Shift+Tab");
-      const inside = await page.evaluate(() => Boolean(document.activeElement.closest("dialog")));
-      assert(inside, "Tab left the dialog");
-    }
-    // A drag of the code's size past the edge leaves it open; a press outside closes it.
-    const slider = await page.getByRole("slider", { name: "Code" }).boundingBox();
-    await page.mouse.move(slider.x + slider.width / 4, slider.y + slider.height / 2);
-    await page.mouse.down();
-    await page.mouse.move(5, slider.y, { steps: 5 });
-    await page.mouse.up();
-    assert.equal(await page.locator("dialog[open]").count(), 1, "the drag closed it");
-    await page.getByRole("button", { name: "Back to the default sizes" }).click();
-    await page.mouse.click(5, 300);
-    assert.equal(await page.locator("dialog[open]").count(), 0, "a press outside did not close it");
-    await scrolledTo(page, left.code);
-    assert.deepEqual(await place(page), left, "behind the dialog");
-
-    await page.getByRole("link", { name: "Roadmap" }).click();
-    await page.locator(".mc-graph-view").waitFor();
-    await page.getByRole("link", { name: "Problems" }).click();
+    // Another screen, and back by Problems in the sidebar, which leads to the problem that was open.
+    const tab = (name) =>
+      page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
+    const away = async () => {
+      // The brand in the problem's bar leads to Today, then the sidebar to the Learn screen.
+      await page.getByRole("banner").getByRole("link", { name: "MoreCode" }).click();
+      await page.getByRole("heading", { name: "Due for review" }).waitFor();
+      await tab("Learn").click();
+      await page.locator(".mc-learn").waitFor();
+    };
+    await away();
+    await tab("Problems").click();
     await page.locator(".cm-editor").waitFor();
     await scrolledTo(page, left.code);
-    assert.deepEqual(await place(page), left, "back from the Roadmap");
+    assert.deepEqual(await place(page), left, "back from Learn");
 
     // A draft that got shorter, as the command line can make it.
-    await page.getByRole("link", { name: "Roadmap" }).click();
-    await page.locator(".mc-graph-view").waitFor();
+    await away();
     await page.evaluate(async () => {
       const saved = await fetch("/api/drafts/3sum", {
         method: "PUT",
@@ -277,7 +500,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     });
     const broken = [];
     page.on("pageerror", (error) => broken.push(error.message));
-    await page.getByRole("link", { name: "Problems" }).click();
+    await tab("Problems").click();
     await page.getByText("Line 2, column 1", { exact: true }).waitFor();
     await page.locator(".cm-line", { hasText: /^x = 1$/ }).waitFor();
     assert.deepEqual(broken, []);
@@ -302,7 +525,7 @@ await step("The window never scrolls, in the desktop app", async () => {
       env: { ...process.env, MORECODE_HOME: join(home, "data"), MORECODE_UPDATES: "off" },
     });
     const page = await app.firstWindow();
-    await page.locator(".mc-row").first().waitFor();
+    await page.getByRole("heading", { name: "Due for review" }).waitFor();
     // A tiling window manager does not ask for the window's minimum size.
     await app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0].setMinimumSize(1, 1),

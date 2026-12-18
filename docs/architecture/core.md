@@ -36,7 +36,13 @@ store creates the data directory and `backups/` with mode `0700`; an existing on
   backups/morecode-before-vN-YYYY-MM-DD-HHMMSS.db
                                            the copy taken before migrating away from version N
                                            (UTC; -2, -3… added if the name is taken)
+  backups/morecode-before-restore-YYYY-MM-DD-HHMMSS.db
+                                           the copy taken before a restore (the same way)
+  backups/morecode-before-reset-YYYY-MM-DD-HHMMSS.db
+                                           the copy taken before all progress is reset (the same way)
 ```
+
+None of the three kinds of `before-` copy is ever deleted automatically.
 
 ### Tables
 
@@ -49,12 +55,13 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `progress` | user | `slug`, `status` (`todo`/`attempted`/`solved`), `starred`, `best_submission`, `solved_at`, `time_spent_ms` (kept from an older version; nothing reads it) |
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
-| `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at` |
-| `sets` | user | `id` (only grows), `title`, `description`, `created_at`: the user's own [sets](catalog.md#sets); the packs' are files |
-| `set_items` | user | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set |
+| `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at`. `agent_last_use` is `{client, tool, at}`, the [last use by an agent](cli-mcp.md#the-last-use-by-an-agent) (`record_agent_use`, `last_agent_use`): only the latest, each name cut to 100 characters without control characters |
+| `sets` | user (legacy) | `id` (only grows), `title`, `description`, `created_at`: the removed lists feature of 0.4, kept by migration 3; nothing in this build reads or writes it, and backups copy it so going back to 0.4 loses nothing |
+| `set_items` | user (legacy) | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set; kept and copied as `sets` is |
 | `review_dates` | user | `id`, `slug`, `choice` (`day`/`never`/`auto`), `day` (`YYYY-MM-DD` where the user is; only with `day`), `set_at`: each choice [made by hand](#a-date-set-by-hand), one row each |
 | `attempt_events` | user | `id`, `slug`, `what` (`review_started`/`hint`/`solution`/`submission`: what was started or opened), `made_at` (only with `submission`: when the code that was opened was recorded), `at` |
 | `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
+| `lesson_reads` | user | `id` (only grows), `slug`, `read_at`: one row each time a wiki page is [marked read](#lesson-read-marks); no foreign key, and no index table is read to write it |
 | `problems` | index | `slug`, `pack`, `position` (display order in the pack), `title`, `title_folded` (lowercase, for search and sorting), `topic_list` (the topics as a JSON array, in the pack's order, the main one first, so listing needs no query per problem), `difficulty` (`easy`/`medium`/`hard`), `limits` (JSON), `hash` |
 | `problem_topics` | index | `slug`, `topic`, for the topic filter; it has no order |
 | `problems_fts` | index | FTS5 over `title`, kept in step with `problems` by triggers |
@@ -110,10 +117,12 @@ a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `R
 `PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
 the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
 user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
-it; version 3 adds `sets` and `set_items`; version 4 adds `submissions.solve_time_seconds`, which
+it; version 3 adds `sets` and `set_items`, kept though nothing reads or writes them now; version 4
+adds `submissions.solve_time_seconds`, which
 stays `NULL` for a submission recorded before it and for every submission that is not an accepted
 Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the index
-`submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit.
+`submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit; version 6 adds
+`lesson_reads`, empty for a store that had none.
 
 Foreign keys are off while migrations run because SQLite cannot turn them off inside a
 transaction, and with them on, its recipe for changing a table (create `t_new`, copy the rows,
@@ -161,9 +170,70 @@ versions and the copy taken before it, whether the index was recreated, and the 
 `server::serve_with` takes a `Timing` (the store's clock and the check interval); `tests/backup.rs`
 in `morecode-api` moves a `ManualClock` over midnight under a running server.
 
-To restore: quit MoreCode; move `morecode.db`, `morecode.db-wal` and `morecode.db-shm` aside (to a
-folder of their own, not deleted: they are the newest data you have if the restore goes wrong);
-copy the backup to `morecode.db`; start MoreCode. The index is rebuilt from the packs.
+### Backing up and restoring
+
+`Store::backup_bytes()` is the same copy as the daily one, taken now and given as the bytes of the
+file (the partial it went through is deleted): `GET /api/backup`, `morecode backup` and the
+`create_backup` tool. The server goes on working while it is taken.
+
+`Store::restore_backup(bytes)` (module `store::restore`) puts any of these back: a file
+`backup_bytes()` wrote, a daily or `before-` copy, or a whole `morecode.db`. It runs while the server
+does, and other connections see the result at once. In order:
+
+1. The bytes go to a partial file in `backups/`, so a crash leaves nothing that
+   `remove_stale_partials()` does not delete. They must start with SQLite's header, and the file
+   must pass `quick_check` and have a `user_version` from 1 to `LATEST_VERSION`: else
+   `StoreError::NotABackup`, or `StoreError::BackupTooNew` for a newer one.
+2. That file is migrated with the same migrations as opening, and must then have the user tables
+   with exactly this build's columns. The user tables are worked out from the migrations
+   themselves, on an in-memory database, so a new table is restored with no change here.
+3. The data as it is now is copied to `backups/morecode-before-restore-<UTC date>-<HHMMSS>.db`, and
+   then the write lock is taken. A backup cannot read the database while its own connection holds
+   that lock, so if `PRAGMA data_version` says another connection wrote in between, the copy is
+   taken again (up to 5 times).
+4. In that one transaction, with the backup attached: every user table is emptied and filled from
+   the backup's, and so are their rows of `sqlite_sequence`, so an id is still never reused.
+   Foreign keys are deferred and checked once at the end; a row that refers to nothing is
+   `NotABackup`. Any failure rolls it all back, and the `before-restore` copy, which is then the
+   data as it still is, is deleted.
+
+The index tables are not touched: they hold what the packs on this machine say. Progress on a
+problem of a pack this machine does not have is restored by its slug, as the store keeps it
+anyway. The user's own packs in `packs/` are files, and are not in a backup.
+
+`tests/restore.rs` covers a restore over changes, the copy taken before, another connection, a
+daily copy and a whole `morecode.db`, the legacy `sets` rows, every older schema version, a newer
+one, and what is not a backup (empty, random, truncated, damaged, another program's, other columns),
+with nothing changed after a refusal.
+
+### Resetting all progress
+
+`Store::reset_progress()` (module `store::reset`) clears what the person did and keeps what they set
+up: `POST /api/reset`, `morecode reset` and the `reset_progress` tool (#393, decision M15). In
+order, and in one write transaction, like a restore's last step:
+
+1. The data as it is now is copied to `backups/morecode-before-reset-<UTC date>-<HHMMSS>.db`, the
+   way a restore's is (taken again if another connection wrote before the lock). It is a backup
+   like any other: `Store::restore_backup` takes it, so a reset can be undone whole.
+2. Every user table is emptied but those in `reset::KEPT`: `settings` (the theme, text sizes,
+   updates and the last use by an agent), and `sets` and `set_items` (a set is something the
+   person made, not progress). The tables are read from the migrations, as a restore's are, so a
+   table added later is **cleared** with no change here, unless it is named in `KEPT`.
+3. Foreign keys are checked at the end. Any failure rolls it all back and deletes the copy, which
+   is then the data as it still is.
+
+What goes: submissions and their cases, solves and their times, stars (`progress`), drafts, the code
+that was [never run](#code-that-was-never-run), custom cases, review dates and the record of what
+was opened (`review_dates`, `attempt_events`), and the wiki's read marks (`lesson_reads`). The ids
+that only grow are **not** reset, so a number is never given to something else after a reset. The
+index tables are not touched: the same packs are there, so the app is as on a first start with them.
+
+It returns `Reset { before_reset, cleared }`, the copy's path and the rows removed from each table.
+Refusing without the confirmation, and while a run is queued or running, is the caller's: the store
+asks neither (the server's lock is in [api.md](api.md)). `tests/reset.rs` covers every table,
+what stays, restoring the copy (and a property test of it over random work), ids, and a reset of
+nothing; it lists every user table with whether a reset keeps it, so a migration that adds one
+fails it until someone decides.
 
 ### Time
 
@@ -238,7 +308,7 @@ problems with 10,000 submissions.
 - **Weeks**: always the last 12 weeks, this one included, oldest first, each starting on a Monday
   (the local day of the clock's now picks this week). Each has its starting day, `new` and
   `reviewed`, weeks without a solve too.
-- **Topics**: each main topic (`topics[0]`, as on the Roadmap) with at least one loaded problem,
+- **Topics**: each main topic (`topics[0]`, as on the learning path) with at least one loaded problem,
   with its total, solved, right-first-time count among the solved and usual time. Ranked once three
   of its problems are solved: ranked topics come first, **weakest first** (smallest share right
   first time, then the longer usual time, a topic with no time after those with one, then the
@@ -246,12 +316,82 @@ problems with 10,000 submissions.
   have a topic.
 - An empty history answers zeros and no topic is ranked.
 
+### Today
+
+Module `morecode_core::today`: `today(store, catalog)` is what `GET /api/today` answers, a list of
+areas. Until subjects ship (#355) there is one, **Algorithms** (`algorithms`), made of every
+installed problem; a second needs no new route. An area has its `solved` and `total`, the problems
+`solved_this_week` (first solves since Monday, as the [stats](#stats)' last week counts `new`; a
+review is not one) and its `steps`, in this order, each **left out when there is none**:
+
+1. **Review**: the problems of `reviews::queue`'s `today` list, in its order, so exactly those
+   `GET /api/reviews` says are due. `estimate_seconds` adds, for each, the usual time of its
+   difficulty, and is left out unless every difficulty among them has one.
+2. **Continue**: of the problems not solved, the one with the latest draft (`drafts.updated_at`) or
+   Run or Submit (`Store::worked_on`; a tie goes to the first slug). It gives the problem, when
+   its draft was saved (left out when it has none), `last_worked_at` and `usual_seconds`. Solved, it
+   goes, and the one before it comes back.
+3. **Next topic**: the first topic of the [learning path](catalog.md#the-learning-path)
+   (`Catalog::path`), in its order, that has problems left (`solved` fewer than its problems, so a
+   topic with no problem is passed over), with its counts and its **first lesson**: the first page
+   of the topic in the wiki's order, its overview and then its pages by `order`. Finishing a topic
+   moves on to the next one. With no path there is no step.
+
+The **usual time** of a difficulty is the median of the timed accepted Submits of its problems
+(`progress::usual_times`, pure like `count_stats`, over the stats' rows); a difficulty with none
+has no usual time, and nothing is made up. Days are the user's local days, as everywhere.
+
+### Activity
+
+Module `morecode_core::activity`: `activity(store, weeks)` is what `GET /api/activity` answers,
+`weeks` being 1 to 53 (`ActivityError::Weeks` otherwise). Nothing is stored: every number is counted
+again from rows that are, so a lesson unmarked or a date that moves is never out of step.
+
+- **Days** are the user's local days, as the reviews' (`review_dates.day`): every row's day is worked
+  out by SQLite's `localtime` at the moment of the row, so the day a clock change is in has 23 or 25
+  hours and none is missed or counted twice. Today is `Store::local_today()`, the store's clock's;
+  there is no second clock. The answer has `weeks` times seven days, oldest first, the last one
+  today.
+- **Solved** is the first accepted Submit of a problem; **reviewed** is an accepted Submit of a problem
+  that was due, which is `Solve::reviewed` of `reviews::rule::solves`, the same walk
+  `reviews::rule::review` makes (so "only the first accepted Submit of a day counts" and a date set by
+  hand or `never` count as they do for the queue). An accepted Submit of a problem that was not
+  due, or a second one the same day, counts nothing. A Run never counts. A problem that left its pack
+  keeps what it did, with Medium's time as its limit for a struggle, as its difficulty is unknown.
+- **Read** is a lesson marked read (`Store::lesson_read_days`: one for each marked lesson, on the day
+  of its mark). A lesson unmarked leaves the days it was on.
+- **The streak** is `{current, longest, today_done}`, counted over every day there is, not only
+  those listed. A day counts when it has at least one thing in it. `current` is the run that
+  reaches today, or yesterday when nothing is done yet today, so one more thing today keeps it
+  until midnight; a day with nothing before that makes it 0. `longest` is never less than `current`.
+- `count` is the pure part, from the things done (a day and which of the three) to the answer;
+  proptests check that the counts add up to the events and that `longest >= current`.
+
 ### One change, one statement
 
 `progress::record_submission` writes the submission, its cases and the progress in **one write
 transaction** (`Store::record_submission`). A star is a single upsert that names only its own
 column. So two connections cannot undo each other's changes; `Store::save_progress`, which replaces
 the whole row, is for tests and no feature calls it.
+
+### Lesson read marks
+
+`lesson_reads` (module `store::lesson_reads`) is the read mark of a wiki lesson: a row for each time
+a page is marked, with its `slug` and `read_at` (milliseconds, from the store's clock).
+
+- `mark_lesson_read(slug)` marks a page and gives when. A page that is marked already changes
+  nothing, so it keeps the day it was first marked; a second request does not make a second day of
+  practice. `unmark_lesson_read(slug)` deletes all the page's rows and says whether there were any.
+  So a page has one mark, and marking it again after unmarking it takes the new day.
+- `lesson_reads()` gives each marked slug with when it was last marked, and `lesson_read_at(slug)`
+  one: the routes put them on the pages they list.
+- **The slug refers to no table.** The wiki is an index of the packs, which rebuilds. A page that
+  leaves every pack keeps its mark, and reads as marked again if it comes back. The routes refuse a
+  slug that no pack has ([the API](api.md)); the store does not look.
+- It is a user table, so a backup and a restore carry the marks with no change to either: a restore
+  also gives the table's `rows` count (`lesson_reads`).
+
+#357's case studies build on this table, and so does the activity of Home.
 
 ### Test cases
 
@@ -301,6 +441,8 @@ answers "unknown problem" itself (`Catalog::contains`) where the function takes 
 | `cases` | `custom_cases`, `add_case`, `keep_case`, `delete_case` |
 | `progress` | `of`, `Store::all_progress` (not started ones: `Catalog::search`) |
 | `stats` | `stats` (`count_stats` over `Store::stats_input`) |
+| `today` | `today::today` (reviews, `Store::worked_on`, `Catalog::reading_order`, `progress::usual_times`) |
+| `activity` | `activity::activity` (`reviews::rule::solves`, `Store::lesson_read_days`) |
 | `stars` | `set_star`, `starred` (and `Catalog::search` with `starred`) |
 
 and those in [`reviews`](#reviews): `queue`, `of`, `set_date`, `start` and `note_opened` for the
@@ -316,17 +458,36 @@ steps and limits are its constants. The SQL is in `store/reviews.rs` and `store/
 
 ### The steps
 
+The steps are `rule::STEPS = [1, 3, 7, 30]` days: **Day 1, Day 3, Day 7, Day 30**, then the
+problem is **mastered**. A problem is on the step of the review it waits for, counted from 0: after
+its first solve it is on Day 1 (step 0).
+
 | | Solved cleanly | Struggled |
 |---|---|---|
-| First solve | back in 7 days | back in 3 days |
-| Each review after it | 21, then 60, then 150 days, then finished | back in 3 days, and from there 7, 21, 60, 150 again |
+| First solve | back on day 1 | back on day 1 |
+| A review at Day 1, 3 or 7 | the next step: back in 3, 7 or 30 days | back on day 1 |
+| A review at Day 30 | **mastered** | back on day 1 |
+
+So a run of clean reviews goes 1, 3, 7, 30, mastered. A first solve starts at Day 1 whether it was a
+struggle or not.
 
 - A **solve** is an accepted Submit, and only the first of a calendar day [where the user
   is](#time). What is submitted later that day changes nothing.
 - A clean solve **before its date** keeps the step: the same gap starts again from that day. A
   struggle is one at any time.
-- A **finished** problem has no date. Solved cleanly again it stays finished; a struggle brings it
-  back in 3 days.
+- A **mastered** problem (`Standing::Finished`) has no date and no step. Solved cleanly again it
+  stays mastered, on the day it first was (`mastered_on`); a struggle brings it back on day 1.
+- Reviews are worked out from the history each time, so a store from 0.4 (steps of 3, 7, 21, 60 and
+  150 days) needs no migration: its problems take the new steps by themselves, and none comes back
+  further than 30 days after its last solve, unless the user chose the date.
+
+What the rule says of a problem (`Review`) includes, for the Review screen and the result panel:
+
+| | |
+|---|---|
+| `step` | 0 to 3 (Day 1 to Day 30), the review it waits for; `None` before the first solve and once mastered |
+| `if_passed` | what a clean review at that step gives: `Days(3)`, `Days(7)`, `Days(30)` or `Mastered`; `Some` exactly when `step` is |
+| `mastered_on` | the day it was mastered, while it is; a struggle takes it away |
 
 A solve is a **struggle** when, in the attempt that ended in it, any of these happened:
 
@@ -359,8 +520,9 @@ already solved today, which would stay due whatever was submitted.
 `reviews::queue` gives two lists, each the longest overdue first, then by difficulty and title.
 `today` is what is due, at most five less the reviews done today (solves of a problem that was due);
 `coming` is everything else that has a date, with what is due and waits for another day first. A
-problem whose day has come can be reviewed whether it is among the five or not. One that left its
-pack is in neither list, and is back with its date when the pack is.
+problem whose day has come can be reviewed whether it is among the five or not. `mastered` is the
+mastered problems, which have no date: the last to be mastered first, then by title. One that left its
+pack is in no list, and is back with its date when the pack is.
 
 It reads `submits_by_slug` alone of the submissions, never the code or the cases beside it (a test
 checks the query plan), and `tests/reviews_performance.rs` holds its time with 152 solved problems

@@ -10,11 +10,6 @@
   margin: 14px 0;
 }
 
-/* The page's limit for a line of its text. */
-.mc-wiki-page .mc-visual :is(p, ul, ol) {
-  max-width: none;
-}
-
 .mc-visual > figure {
   position: relative;
   margin: 0;

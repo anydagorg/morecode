@@ -26,7 +26,15 @@ import {
   keymap,
   lineNumbers,
 } from "@codemirror/view";
-import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTextSize } from "../../shell/TextSize";
 import { ZoomControl } from "../../shell/ZoomControl";
 import { completions } from "./autocomplete";
@@ -115,6 +123,7 @@ export function CodeEditor({
   globals = [],
   place,
   onPlace,
+  status,
   ref,
 }: {
   initialCode: string;
@@ -127,6 +136,8 @@ export function CodeEditor({
   place?: EditorPlace | undefined;
   /** Told each time the cursor moves or the code is scrolled. */
   onPlace?: (place: EditorPlace) => void;
+  /** The end of the status line: whether the code is saved. */
+  status?: ReactNode;
   ref: Ref<EditorHandle>;
 }) {
   const host = useRef<HTMLDivElement>(null);
@@ -255,11 +266,13 @@ export function CodeEditor({
       <div className="mc-ws-editor" ref={host} />
       {panel && view.current && <EditorPanel view={view.current} model={panel} />}
       <div className="mc-ws-status">
+        <span>Python 3</span>
         <span>
           Line {cursor.line}, column {cursor.column}
         </span>
         <span>Spaces: {INDENT}</span>
         <span className="mc-ws-gap" />
+        {status}
         <ZoomControl />
       </div>
     </div>

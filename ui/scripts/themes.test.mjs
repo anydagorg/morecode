@@ -85,13 +85,108 @@ test.each(readdirSync(path("../../themes")))(
   },
 );
 
-/* The last 12 weeks: new is the accent, reviewed the warning, apart for red-green colour blindness. */
-test.each(readdirSync(path("../../themes")))(
-  "%s tells the new and reviewed weeks apart",
-  (folder) => {
-    const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
-    expect(contrast(rgb(color.accent), rgb(color.card))).toBeGreaterThanOrEqual(3);
-    expect(contrast(rgb(color.warning), rgb(color.card))).toBeGreaterThanOrEqual(2);
-    expect(contrast(rgb(color.accent), rgb(color.warning))).toBeGreaterThanOrEqual(1.5);
-  },
-);
+/* The redesign (M1): the one main button, the done dots and the review steps, on the page and the chrome. */
+test.each(readdirSync(path("../../themes")))("%s draws the action and its dots", (folder) => {
+  const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+  const { fill, hover, text } = color.action;
+  for (const background of [color.action.fill, color.action.hover]) {
+    expect(contrast(rgb(text), rgb(background))).toBeGreaterThanOrEqual(4.5);
+  }
+  // The page, the chrome, a callout, and the current topic of the learning path (Chrome hover).
+  for (const surface of [color.card, color.paper100, color.callout.fill, color.paper200]) {
+    expect(contrast(rgb(fill), rgb(surface))).toBeGreaterThanOrEqual(3);
+    expect(contrast(rgb(hover), rgb(surface))).toBeGreaterThanOrEqual(3);
+  }
+  // The ring of a topic not started, where the path draws it. Paper keeps the design's `#A8A29A`,
+  // which is lighter than that (docs/design/mvp.md, "The look"); a dark theme is drawn to 3:1.
+  if (color.scheme === "dark") {
+    for (const surface of [color.card, color.paper100, color.paper200]) {
+      expect(contrast(rgb(color.externalBorder), rgb(surface))).toBeGreaterThanOrEqual(3);
+    }
+  }
+  // The text roles on the page, the chrome and a callout; a sidebar item under the pointer.
+  for (const surface of [color.card, color.paper100, color.callout.fill]) {
+    for (const ink of [color.ink, color.slate, color.muted]) {
+      expect(contrast(rgb(ink), rgb(surface))).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  for (const ink of [color.ink, color.slate]) {
+    expect(contrast(rgb(ink), rgb(color.paper200))).toBeGreaterThanOrEqual(4.5);
+  }
+  // The pills: each text on its fill.
+  for (const [ink, fill] of [
+    [color.successText, color.successSoft],
+    [color.warningText, color.warningSoft],
+    [color.warningText, color.difficulty.medium],
+    [color.dangerText, color.dangerSoft],
+    [color.accent, color.accentSoft],
+  ]) {
+    expect(contrast(rgb(ink), rgb(fill))).toBeGreaterThanOrEqual(4.5);
+  }
+  // Medium and In progress share their ink, not their fill: Learn shows both side by side.
+  expect(color.difficulty.medium.toLowerCase()).not.toBe(color.warningSoft.toLowerCase());
+});
+
+/*
+ * The review step's bars (docs/design/mvp.md, "Two indicators"): done is the action colour, the step
+ * under way is `step.current` and the ones to come `step.future`. They sit on the page, the chrome, a
+ * row under the pointer and a callout. Paper keeps the design's pale pair. Paper dark's must be told
+ * apart: the current bar from the future one, and the done bar from the future one, at 3:1 (it was
+ * 2.08:1), and the current bar stands out from every surface; the future bars are a quiet track, so
+ * they only have to show against the surface (1.5:1). No pair can be 3:1 against all of the others:
+ * the done and the current bars are both green.
+ */
+test.each(readdirSync(path("../../themes")))("%s tells the review steps apart", (folder) => {
+  const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+  const { current, future } = color.step;
+  expect(current).toMatch(/^#[0-9A-F]{6}$/);
+  expect(future).toMatch(/^#[0-9A-F]{6}$/);
+  // Each step has a look of its own.
+  expect(
+    new Set([color.action.fill, current, future].map((value) => value.toLowerCase())).size,
+  ).toBe(3);
+  if (color.scheme !== "dark") return;
+  expect(contrast(rgb(current), rgb(future))).toBeGreaterThanOrEqual(3);
+  expect(contrast(rgb(color.action.fill), rgb(future))).toBeGreaterThanOrEqual(3);
+  for (const surface of [color.card, color.paper100, color.paper, color.callout.fill]) {
+    expect(contrast(rgb(current), rgb(surface))).toBeGreaterThanOrEqual(3);
+    expect(contrast(rgb(future), rgb(surface))).toBeGreaterThanOrEqual(1.5);
+  }
+});
+
+/*
+ * The design gives Medium its own fill and In progress another (docs/design/mvp.md, "The look"):
+ * each of the six Medium pills (Problems, Today, Review, Learn, the jump box, the workspace's bar)
+ * takes `color.difficulty.medium`, and no In progress fill does (#402: Learn's chip once shared a
+ * rule with its Medium pill, and so its fill).
+ */
+test("a Medium pill is filled with difficulty.medium, and In progress is not", () => {
+  const rules = [];
+  for (const file of readdirSync(path("../src"), { recursive: true })) {
+    if (!file.endsWith(".css")) continue;
+    const css = read(join(path("../src"), file)).replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const [, selector, body] of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      rules.push({ file, selector: selector.trim(), body });
+    }
+  }
+  const fill = (body) => /background(?:-color)?:\s*([^;]+)/.exec(body)?.[1].trim();
+  const medium = rules.filter(({ selector }) => /medium/.test(selector));
+  const pills = medium.filter(({ body }) => fill(body) !== undefined);
+  expect(pills.map(({ file }) => file).sort()).toEqual(
+    [
+      "screens/learn/learn.css",
+      "screens/problems/problems.css",
+      "screens/review/review.css",
+      "screens/today/today.css",
+      "screens/workspace/bar.css",
+      "shell/JumpBox.css",
+    ].sort(),
+  );
+  for (const { selector, body } of pills) {
+    expect(fill(body), selector).toBe("var(--mc-color-difficulty-medium)");
+  }
+  for (const { selector, body } of rules.filter(({ selector }) => /in_progress/.test(selector))) {
+    const background = fill(body);
+    if (background !== undefined) expect(background, selector).toBe("var(--mc-color-warningSoft)");
+  }
+});

@@ -319,37 +319,6 @@ fn the_tools_are_those_of_the_parity_file_with_schemas_and_descriptions() {
     assert_eq!(home.server(), None);
 }
 
-#[test]
-fn an_agent_reads_the_roadmap() {
-    if !has_runtime() {
-        return;
-    }
-    let home = Home::new();
-    // The checkout's NeetCode roadmap, in a user pack with no problems of its own.
-    let pack = home.path().join("packs/learn");
-    std::fs::create_dir_all(pack.join("problems")).unwrap();
-    std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
-    let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
-    std::fs::write(pack.join("pack.toml"), manifest).unwrap();
-    let shipped = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../packs/neetcode-150/roadmaps/neetcode.toml"
-    );
-    std::fs::copy(shipped, pack.join("roadmaps/neetcode.toml")).unwrap();
-    let (mut mcp, _) = Mcp::start(&home);
-
-    let listed = mcp.ok("list_roadmaps", json!({}));
-    assert_eq!(listed[0]["id"], "neetcode");
-    let roadmap = mcp.ok("get_roadmap", json!({"id": "neetcode"}));
-    assert_eq!(roadmap["topics"].as_array().unwrap().len(), 18);
-    assert_eq!(roadmap["edges"].as_array().unwrap().len(), 21);
-    assert_eq!(roadmap["topics"][0]["name"], "Arrays & Hashing");
-    assert_eq!(roadmap["topics"][0]["total"], 3);
-    let refused = mcp.refused("get_roadmap", json!({"id": "nowhere"}));
-    assert_eq!(refused["code"], "unknown_roadmap");
-    mcp.close();
-}
-
 /// Step 8 of the wave 1 checklist: an agent lists the unsolved Medium problems and submits one.
 #[test]
 fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
@@ -378,6 +347,8 @@ fn an_agent_lists_the_unsolved_medium_problems_and_submits_one() {
     assert_eq!(problem.get("hints"), None);
     assert_eq!(problem.get("solution"), None);
     assert_eq!(problem.get("images"), None);
+    // How many cases a Submit checks, as the route says it.
+    assert!(problem["case_count"].as_u64().unwrap() >= 3, "{problem}");
 
     let judged = mcp.ok(
         "submit_solution",
@@ -486,14 +457,22 @@ fn an_agent_lists_starts_and_moves_reviews_and_reading_hints_is_no_struggle() {
         return;
     }
     let home = Home::new();
-    past::solved(home.path(), &[("two-sum", 3)], "half an idea");
+    past::solved(home.path(), &[("two-sum", 2)], "half an idea");
     let (mut mcp, _) = Mcp::start(&home);
     let two_sum = json!({"slug": "two-sum"});
 
     let found = mcp.ok("list_reviews", json!({}));
     assert_eq!(found["today"][0]["problem"]["slug"], "two-sum", "{found}");
-    assert_eq!(found["coming"], json!([]));
-    assert_eq!(mcp.ok("list_reviews", two_sum.clone())["state"], "due");
+    assert_eq!(
+        (&found["coming"], &found["mastered"]),
+        (&json!([]), &json!([]))
+    );
+    let one = mcp.ok("list_reviews", two_sum.clone());
+    assert_eq!(one["state"], "due");
+    assert_eq!(
+        (&one["step"], &one["if_passed"]),
+        (&json!(0), &json!({"kind": "next_step", "days": 3}))
+    );
 
     let started = mcp.ok("start_review", two_sum.clone());
     assert_eq!(
@@ -521,8 +500,8 @@ fn an_agent_lists_starts_and_moves_reviews_and_reading_hints_is_no_struggle() {
     );
     let after = mcp.ok("list_reviews", two_sum.clone());
     assert_eq!(
-        (&after["days"], &after["struggles"]),
-        (&json!(7), &json!([]))
+        (&after["days"], &after["step"], &after["struggles"]),
+        (&json!(3), &json!(1), &json!([]))
     );
 
     let set = json!({"slug": "two-sum", "date": "never"});
@@ -604,6 +583,51 @@ fn submit_solution_takes_a_solve_time_and_get_solve_times_reads_it() {
 }
 
 #[test]
+fn a_tool_call_is_the_last_use_by_an_agent_and_a_command_is_not() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let last_use = || {
+        morecode::client::Client::find(home.path())
+            .unwrap()
+            .get("/api/agents", &[])
+            .unwrap()["last_use"]
+            .clone()
+    };
+
+    let before = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    mcp.ok("list_problems", json!({}));
+    let used = last_use();
+    // The name the client gave in its `initialize`.
+    assert_eq!(used["client"], "test", "{used}");
+    assert_eq!(used["tool"], "list_problems");
+    assert!(used["at"].as_i64().unwrap() >= before, "{used}");
+
+    // A run waits for its verdict in a task of its own, which still says who it is for.
+    let judged = mcp.ok("run_code", json!({"slug": "two-sum", "code": TWO_SUM}));
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    assert_eq!(last_use()["tool"], "run_code");
+
+    // A refused call is a use too; a command is not.
+    mcp.refused("get_problem", json!({"slug": "no-such-problem"}));
+    let output = Command::new(env!("CARGO_BIN_EXE_morecode"))
+        .env("MORECODE_HOME", home.path())
+        .args(["problems", "--json"])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let used = last_use();
+    assert_eq!(used["tool"], "get_problem", "{used}");
+    assert_eq!(used["client"], "test");
+    mcp.close();
+}
+
+#[test]
 fn stats_are_the_same_numbers_from_the_route_the_command_and_the_tool() {
     if !has_runtime() {
         return;
@@ -663,6 +687,137 @@ fn stats_are_the_same_numbers_from_the_route_the_command_and_the_tool() {
 }
 
 #[test]
+fn today_is_the_same_from_the_route_the_command_and_the_tool() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let command = || -> Value {
+        let output = Command::new(env!("CARGO_BIN_EXE_morecode"))
+            .env("MORECODE_HOME", home.path())
+            .env(
+                "MORECODE_PACKS",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+            )
+            .args(["today", "--json"])
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let route = || {
+        morecode::client::Client::find(home.path())
+            .unwrap()
+            .get("/api/today", &[])
+            .unwrap()
+    };
+
+    let empty = mcp.ok("get_today", json!({}));
+    assert_eq!(empty["areas"][0]["id"], "algorithms");
+    assert_eq!(empty["areas"][0]["total"], 18);
+    assert_eq!(
+        empty["areas"][0]["steps"],
+        json!([]),
+        "no path, nothing yet"
+    );
+    assert_eq!(empty, route());
+    assert_eq!(empty, command());
+
+    mcp.ok("save_draft", json!({"slug": "two-sum", "code": "x = 1"}));
+    let tool = mcp.ok("get_today", json!({}));
+    let step = &tool["areas"][0]["steps"][0];
+    assert_eq!(step["kind"], "continue");
+    assert_eq!(step["problem"]["slug"], "two-sum");
+    assert!(step["draft_saved_at"].is_i64());
+    assert_eq!(tool, route());
+    assert_eq!(tool, command());
+
+    let judged = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 90}),
+    );
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    let tool = mcp.ok("get_today", json!({}));
+    assert_eq!(
+        tool["areas"][0]["steps"],
+        json!([]),
+        "solved: the step goes"
+    );
+    assert_eq!(tool["areas"][0]["solved_this_week"], 1);
+    assert_eq!(tool, route());
+    mcp.close();
+}
+
+#[test]
+fn activity_is_the_same_from_the_route_the_command_and_the_tool() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let command = |extra: &[&str]| -> Value {
+        let output = Command::new(env!("CARGO_BIN_EXE_morecode"))
+            .env("MORECODE_HOME", home.path())
+            .env(
+                "MORECODE_PACKS",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/../../testdata/starter-only"),
+            )
+            .args(["activity", "--json"])
+            .args(extra)
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        serde_json::from_slice(&output.stdout).unwrap()
+    };
+    let route = |query: &[(&str, &str)]| {
+        morecode::client::Client::find(home.path())
+            .unwrap()
+            .get("/api/activity", query)
+            .unwrap()
+    };
+
+    let empty = mcp.ok("get_activity", json!({}));
+    assert_eq!(empty["days"].as_array().unwrap().len(), 112);
+    assert_eq!(
+        empty["streak"],
+        json!({"current": 0, "longest": 0, "today_done": false})
+    );
+    assert_eq!(empty, route(&[]));
+    assert_eq!(empty, command(&[]));
+
+    let judged = mcp.ok(
+        "submit_solution",
+        json!({"slug": "two-sum", "code": TWO_SUM, "elapsed_seconds": 90}),
+    );
+    assert_eq!(judged["finished"]["verdict"], "accepted", "{judged}");
+    let tool = mcp.ok("get_activity", json!({"weeks": 3}));
+    let days = tool["days"].as_array().unwrap();
+    assert_eq!(days.len(), 21);
+    assert_eq!(days.last().unwrap()["solved"], 1, "{tool}");
+    assert_eq!(
+        tool["streak"],
+        json!({"current": 1, "longest": 1, "today_done": true})
+    );
+    assert_eq!(tool, route(&[("weeks", "3")]));
+    assert_eq!(tool, command(&["--weeks", "3"]));
+
+    let refused = mcp.refused("get_activity", json!({"weeks": 54}));
+    assert_eq!(refused["code"], "invalid_weeks", "{refused}");
+    mcp.close();
+}
+
+#[test]
 fn drafts_stars_settings_the_machine_and_packs() {
     if !has_runtime() {
         return;
@@ -698,6 +853,11 @@ fn drafts_stars_settings_the_machine_and_packs() {
 
     let settings = mcp.ok("get_settings", json!({}));
     assert_eq!(settings["theme"], "system");
+    assert_eq!(settings["remember_place"], true);
+    let off = mcp.ok("update_settings", json!({"remember_place": false}));
+    assert_eq!(off["remember_place"], false);
+    assert_eq!(off["theme"], "system");
+    assert_eq!(mcp.ok("get_settings", json!({}))["remember_place"], false);
     let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
     let changed = mcp.ok("update_settings", sizes);
     assert_eq!(changed["code_size_px"], 18);
@@ -878,6 +1038,88 @@ fn an_agent_reads_the_wiki() {
     mcp.close();
 }
 
+#[test]
+fn an_agent_marks_a_page_read_and_takes_the_mark_away() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let marked = mcp.ok("mark_read", json!({"slug": "two-pointers"}));
+    assert_eq!(
+        (&marked["slug"], &marked["read"]),
+        (&json!("two-pointers"), &json!(true))
+    );
+    let at = marked["read_at"].as_i64().expect("it says when");
+    let page = mcp.ok("get_wiki_page", json!({"slug": "two-pointers"}));
+    assert_eq!(
+        (&page["read"], &page["read_at"]),
+        (&json!(true), &json!(at))
+    );
+    let all = mcp.ok("list_wiki_pages", json!({}));
+    assert_eq!(all[0]["read"], false);
+    assert_eq!(all[1]["read"], true);
+    // Marked again, it keeps its day.
+    let again = mcp.ok("mark_read", json!({"slug": "two-pointers", "read": true}));
+    assert_eq!(again["read_at"], at);
+
+    let unmarked = mcp.ok("mark_read", json!({"slug": "two-pointers", "read": false}));
+    assert_eq!(
+        unmarked,
+        json!({"slug": "two-pointers", "read": false, "read_at": null})
+    );
+    assert_eq!(
+        mcp.ok("get_wiki_page", json!({"slug": "two-pointers"}))["read"],
+        false
+    );
+    assert_eq!(
+        mcp.refused("mark_read", json!({"slug": "nope"}))["code"],
+        "unknown_page"
+    );
+    mcp.close();
+}
+
+#[test]
+fn an_agent_reads_the_learning_path_and_marks_a_lesson_read() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The checkout's NeetCode path and lessons, in a user pack with no problems of its own.
+    let pack = home.path().join("packs/learn");
+    std::fs::create_dir_all(pack.join("problems")).unwrap();
+    let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+    std::fs::write(pack.join("pack.toml"), manifest).unwrap();
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/neetcode-150");
+    for dir in ["roadmaps", "wiki"] {
+        copy_dir(&shipped.join(dir), &pack.join(dir));
+    }
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let path = mcp.ok("get_path", json!({}));
+    assert_eq!(path["total"], 20);
+    assert_eq!(path["done"], 0);
+    assert_eq!(path["current"], "big-o");
+    let topics = path["topics"].as_array().unwrap();
+    assert_eq!(topics[0]["group"], "Foundations");
+    assert_eq!(topics[19]["group"], "Extras");
+    assert_eq!(topics[0]["state"], "not_started");
+    assert_eq!(topics[0]["lesson"]["parts"][0]["slug"], "big-o");
+
+    mcp.ok("mark_read", json!({"slug": "big-o"}));
+    let path = mcp.ok("get_path", json!({}));
+    assert_eq!(path["topics"][0]["state"], "done");
+    assert_eq!(path["current"], "python-for-interviews");
+
+    let listed = mcp.ok("list_problems", json!({"sort": "path"}));
+    assert!(!listed.as_array().unwrap().is_empty());
+    mcp.close();
+}
+
 /// The order the API, CLI and app tests ask for too.
 #[test]
 fn an_agent_gets_a_topics_pages_in_order_starting_with_its_overview() {
@@ -911,7 +1153,7 @@ fn an_agent_gets_a_topics_pages_in_order_starting_with_its_overview() {
 }
 
 #[test]
-fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
+fn an_agent_reads_a_packs_set_and_an_unknown_one_is_refused() {
     if !has_runtime() {
         return;
     }
@@ -928,50 +1170,16 @@ fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
     .unwrap();
     mcp.ok("create_problem", json!({"slug": "mine-too"}));
 
-    let made = mcp.ok("create_set", json!({"title": "Wrong twice"}));
-    assert_eq!(made["id"], "my-1");
-    for slug in ["two-sum", "3sum", "climbing-stairs"] {
-        mcp.ok("add_to_set", json!({"id": "my-1", "slug": slug}));
-    }
-    mcp.ok(
-        "move_in_set",
-        json!({"id": "my-1", "slug": "climbing-stairs", "position": 0}),
-    );
-    mcp.ok("remove_from_set", json!({"id": "my-1", "slug": "3sum"}));
-    mcp.ok("update_set", json!({"id": "my-1", "description": "again"}));
-    let set = mcp.ok("get_set", json!({"id": "my-1"}));
-    assert_eq!(set["title"], "Wrong twice");
-    assert_eq!(set["description"], "again");
-    let order: Vec<&str> = slugs(&set["sections"][0]["problems"]);
-    assert_eq!(order, ["climbing-stairs", "two-sum"]);
-    let found = mcp.ok("list_problems", json!({"set": "my-1"}));
-    assert_eq!(slugs(&found), ["climbing-stairs", "two-sum"]);
-
     let all = mcp.ok("list_sets", json!({}));
     let all = all.as_array().unwrap();
     let of = |id: &str| all.iter().find(|set| set["id"] == id).unwrap();
     assert_eq!(of("fixture")["pack"], "local");
-    assert_eq!(of("my-1")["pack"], Value::Null);
+    let set = mcp.ok("get_set", json!({"id": "fixture"}));
+    assert_eq!(set["title"], "Fixture");
+    assert_eq!(slugs(&set["sections"][0]["problems"]), ["two-sum", "mine"]);
+    let found = mcp.ok("list_problems", json!({"set": "fixture"}));
+    assert_eq!(slugs(&found), ["two-sum", "mine"]);
 
-    for (tool, arguments) in [
-        ("update_set", json!({"id": "fixture", "title": "Mine"})),
-        ("delete_set", json!({"id": "fixture"})),
-        ("add_to_set", json!({"id": "fixture", "slug": "3sum"})),
-        ("remove_from_set", json!({"id": "fixture", "slug": "mine"})),
-        (
-            "move_in_set",
-            json!({"id": "fixture", "slug": "mine", "position": 0}),
-        ),
-    ] {
-        let refused = mcp.refused(tool, arguments);
-        assert_eq!(refused["code"], "set_read_only", "{tool}: {refused}");
-        assert!(
-            refused["message"].as_str().unwrap().contains("read-only"),
-            "{refused}"
-        );
-    }
-
-    mcp.ok("delete_set", json!({"id": "my-1"}));
     let refused = mcp.refused("get_set", json!({"id": "my-1"}));
     assert_eq!(refused["code"], "unknown_set");
     mcp.close();
@@ -1025,14 +1233,12 @@ fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
     let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
     let picked = mcp.ok("pick_problem", json!({"set": "fixture"}));
     assert!(slugs(&listed).contains(&picked["slug"].as_str().unwrap()));
-    mcp.ok("create_set", json!({"title": "Mine"}));
-    let added = mcp.ok("add_to_set", json!({"id": "my-1", "slug": "two-sum"}));
     // A problem that is not solved has a review too, without a date.
     let review = mcp.ok("list_reviews", json!({"slug": "two-sum"}));
     assert_eq!(review["state"], "unsolved");
     let started = mcp.ok("start_review", json!({"slug": "two-sum"}));
     assert_eq!(started["started"], false);
-    for answer in [&listed, &set, &problem, &picked, &added, &review, &started] {
+    for answer in [&listed, &set, &problem, &picked, &review, &started] {
         let text = answer.to_string();
         assert!(text.contains("\"topics_hidden\":true"), "{text}");
         for word in [
@@ -1046,7 +1252,6 @@ fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
             assert!(!text.contains(word), "{word} is in {text}");
         }
     }
-    assert_eq!(added["sections"][0]["problems"][0]["position"], 0);
 
     let shown = json!({"slug": "two-sum", "show_topics": true});
     let problem = mcp.ok("get_problem", shown);
@@ -1079,4 +1284,85 @@ fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
         reviews["coming"][0]["problem"]["topics"],
         json!(["Arrays & Hashing"])
     );
+}
+
+#[test]
+fn an_agent_backs_up_and_restores_the_users_data() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let two_sum = json!({"slug": "two-sum"});
+    let starred = |mcp: &mut Mcp| {
+        let found = mcp.ok("list_problems", json!({"starred": true}));
+        slugs(&found)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    mcp.ok("star_problem", two_sum.clone());
+
+    // A relative path is taken from where the MCP server runs: here, the home.
+    let written = mcp.ok("create_backup", json!({"path": "mine.db"}));
+    let file = home.path().join("mine.db");
+    assert_eq!(written["path"], file.to_str().unwrap());
+    assert!(
+        std::fs::read(&file)
+            .unwrap()
+            .starts_with(b"SQLite format 3\0")
+    );
+    let refused = mcp.refused("create_backup", json!({"path": "mine.db"}));
+    assert_eq!(refused["code"], "file_exists");
+
+    mcp.ok("unstar_problem", two_sum);
+    assert!(starred(&mut mcp).is_empty());
+    let restored = mcp.ok("restore_backup", json!({"path": file.to_str().unwrap()}));
+    assert!(
+        restored["before_restore"]
+            .as_str()
+            .unwrap()
+            .contains("/backups/morecode-before-restore-"),
+        "{restored}"
+    );
+    assert_eq!(starred(&mut mcp), ["two-sum"]);
+
+    let refused = mcp.refused("restore_backup", json!({"path": "nowhere.db"}));
+    assert_eq!(refused["code"], "invalid_argument");
+    std::fs::write(home.path().join("junk.db"), "junk").unwrap();
+    let refused = mcp.refused("restore_backup", json!({"path": "junk.db"}));
+    assert_eq!(refused["code"], "not_a_backup");
+    mcp.close();
+}
+
+#[test]
+fn an_agent_resets_the_progress_only_with_the_confirmation() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let starred = |mcp: &mut Mcp| {
+        let found = mcp.ok("list_problems", json!({"starred": true}));
+        slugs(&found)
+            .into_iter()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    mcp.ok("star_problem", json!({"slug": "two-sum"}));
+
+    for confirm in ["", "reset", "yes"] {
+        let refused = mcp.refused("reset_progress", json!({"confirm": confirm}));
+        assert_eq!(refused["code"], "confirmation_required", "{confirm:?}");
+    }
+    assert_eq!(starred(&mut mcp), ["two-sum"]);
+
+    let reset = mcp.ok("reset_progress", json!({"confirm": "RESET"}));
+    let copy = reset["before_reset"].as_str().unwrap();
+    assert!(copy.contains("/backups/morecode-before-reset-"), "{reset}");
+    assert!(starred(&mut mcp).is_empty());
+
+    mcp.ok("restore_backup", json!({"path": copy}));
+    assert_eq!(starred(&mut mcp), ["two-sum"]);
+    mcp.close();
 }

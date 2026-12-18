@@ -37,8 +37,12 @@ pub enum Command {
     },
     /// Check this machine: which sandbox layers work, and why the others do not.
     Doctor,
-    /// Give an agent every feature: an MCP server on standard input and output.
-    Mcp,
+    /// Give an agent every feature: an MCP server on standard input and output. `mcp setup` says
+    /// how to add it to an agent.
+    Mcp {
+        #[command(subcommand)]
+        command: Option<Mcp>,
+    },
     /// List, search and filter problems.
     Problems(Listing),
     /// Pick a problem you have not solved, at random, from the ones that pass the filters.
@@ -108,7 +112,8 @@ pub enum Command {
         #[arg(long)]
         limit: Option<u32>,
     },
-    /// See what to review today and what comes next, or when one problem comes back.
+    /// See what to review today (day 1, 3, 7 and 30 after a solve), what comes next and what is
+    /// mastered, or when one problem comes back.
     #[command(args_conflicts_with_subcommands = true)]
     Review {
         /// Only this problem.
@@ -124,17 +129,24 @@ pub enum Command {
     /// See your progress by week and by topic: solved, new, reviewed, right first time and usual
     /// time.
     Stats,
-    /// List the problem sets, the packs' and yours, with your progress.
+    /// See what to do today, in order: the reviews due, the problem to continue and the next topic
+    /// with the lesson to read first.
+    Today,
+    /// See what you did on each of the last weeks as a heat map, and your streak: problems
+    /// solved, reviews done and lessons read.
+    Activity {
+        /// How many weeks, 1 to 53; 16 when left out.
+        #[arg(long, value_parser = clap::value_parser!(u32).range(1..=53))]
+        weeks: Option<u32>,
+    },
+    /// List the problem sets with your progress.
     Sets,
-    /// Read a set, or make and change your own.
+    /// Read a set.
     #[command(subcommand)]
     Set(SetCommand),
-    /// List the roadmaps, or see one's topics, layer by layer, and your progress on each. A problem
-    /// counts under its main topic.
-    Roadmap {
-        /// The roadmap to see, such as `neetcode`.
-        id: Option<String>,
-    },
+    /// See the learning path: the topics in order, in their groups, each with its state, whether its
+    /// lesson is read and how many of its problems are solved. The current topic is marked.
+    Path,
     /// Star a problem.
     Star { slug: String },
     /// Unstar a problem.
@@ -142,7 +154,35 @@ pub enum Command {
     /// Read or change the settings.
     #[command(subcommand)]
     Config(Config),
-    /// See the machine's resources, limits and sandbox layers.
+    /// Save a backup of all your data: progress, history, drafts, stars, your cases, review
+    /// dates and settings. The server goes on working while it is taken.
+    Backup {
+        /// The file, or `-` for standard output; `morecode-backup-YYYY-MM-DD.db` in this
+        /// directory when left out.
+        file: Option<PathBuf>,
+        /// Replace the file if there is one.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Replace all your data with a backup's. Your data as it was is copied to `backups/` in the
+    /// data directory first; a backup of an older MoreCode is brought up to date.
+    Restore {
+        /// The backup, or `-` for standard input: a file `morecode backup` wrote, a copy from
+        /// `backups/`, or a whole `morecode.db`.
+        file: PathBuf,
+        /// Do not ask first. Needed when standard input is not a terminal, or is the backup.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Clear all your progress: every solution, submission, draft, review and date, star, case of
+    /// your own, timer and read mark. Settings and your own sets stay. Your data as it was is
+    /// copied to `backups/` in the data directory first, and `morecode restore` puts it back.
+    Reset {
+        /// Do not ask first. Needed when standard input is not a terminal.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// See the machine's resources, limits and sandbox layers, and where the data is.
     Machine,
     /// Create a problem from a template, in your `local` pack.
     New {
@@ -161,13 +201,27 @@ pub enum Command {
     /// Work with problem packs.
     #[command(subcommand)]
     Pack(Pack),
-    /// List the wiki's pages, or read one.
+    /// List the wiki's pages, or read one, or mark one read.
+    #[command(args_conflicts_with_subcommands = true)]
     Wiki {
         /// The page to read; left out, every page is listed.
         slug: Option<String>,
         /// List only the pages with these words in the topic and title, or this part of the slug.
         #[arg(long, conflicts_with = "slug")]
         text: Option<String>,
+        #[command(subcommand)]
+        command: Option<WikiCommand>,
+    },
+}
+
+#[derive(Subcommand)]
+pub enum WikiCommand {
+    /// Mark a page read, today. A page that is marked keeps the day it was marked.
+    Read {
+        slug: String,
+        /// Take the mark away.
+        #[arg(long)]
+        undo: bool,
     },
 }
 
@@ -197,7 +251,7 @@ pub struct Listing {
     #[command(flatten)]
     pub filters: Filters,
     /// By the set's order with `--set`, else by the pack's order, when left out; the easiest
-    /// first, then by title, while topics are hidden.
+    /// first, then by title, while topics are hidden. `path` is the learning path's order.
     #[arg(long)]
     pub sort: Option<Sort>,
     /// Show the topics, even the hidden ones.
@@ -247,6 +301,8 @@ pub enum Sort {
     Difficulty,
     /// The order of `--set`.
     Set,
+    /// The learning path's order (`morecode path`).
+    Path,
 }
 
 impl Sort {
@@ -256,6 +312,7 @@ impl Sort {
             Self::Title => "title",
             Self::Difficulty => "difficulty",
             Self::Set => "set",
+            Self::Path => "path",
         }
     }
 }
@@ -270,35 +327,6 @@ pub enum SetCommand {
         /// Show the topics, even the hidden ones, and the set's sections and order.
         #[arg(long)]
         topics: bool,
-    },
-    /// Make a set of your own.
-    New {
-        title: String,
-        #[arg(long)]
-        description: Option<String>,
-    },
-    /// Rename or describe one of your sets.
-    Rename {
-        id: String,
-        /// The new title.
-        #[arg(required_unless_present = "description")]
-        title: Option<String>,
-        #[arg(long)]
-        description: Option<String>,
-    },
-    /// Delete one of your sets.
-    Delete { id: String },
-    /// Add a problem to the end of one of your sets.
-    Add { id: String, slug: String },
-    /// Take a problem out of one of your sets.
-    Remove { id: String, slug: String },
-    /// Move a problem within one of your sets.
-    Move {
-        id: String,
-        slug: String,
-        /// The number it gets, as `set show` counts from 1.
-        #[arg(value_parser = clap::value_parser!(u32).range(1..))]
-        position: u32,
     },
 }
 
@@ -365,8 +393,9 @@ pub enum Case {
 pub enum Config {
     /// Print every setting, or one.
     Get { key: Option<String> },
-    /// Change a setting: `theme`, `code_size_px`, `app_text_percent` or `blind` (`on` or `off`),
-    /// which hides a problem's topics until you solve it.
+    /// Change a setting: `theme`, `code_size_px`, `app_text_percent`, `blind` (`on` or `off`),
+    /// which hides a problem's topics until you solve it, or `remember_place` (`on` or `off`),
+    /// whether the app opens where you left off.
     Set { key: String, value: String },
 }
 
@@ -377,6 +406,35 @@ pub enum Pack {
 }
 
 /// Every visible command path, such as `show` or `case add`, read from the clap tree.
+#[derive(Subcommand)]
+pub enum Mcp {
+    /// Print how to add MoreCode to an agent, and when one last used it.
+    Setup {
+        /// Only this agent's setup.
+        #[arg(long, value_enum)]
+        agent: Option<Agent>,
+    },
+}
+
+/// The agents `mcp setup` has a setup for; `other` is any other MCP client.
+#[derive(ValueEnum, Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Agent {
+    ClaudeCode,
+    Opencode,
+    Other,
+}
+
+impl Agent {
+    /// As the route names it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::ClaudeCode => "claude-code",
+            Self::Opencode => "opencode",
+            Self::Other => "other",
+        }
+    }
+}
+
 pub fn commands() -> Vec<String> {
     paths(&Cli::command())
 }

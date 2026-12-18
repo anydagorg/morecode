@@ -2,9 +2,10 @@
  * The API without a server: a `fetch` for `createApi`, used by tests and by `npm run dev:mock`.
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
-import { index, inSet, parseFilters, search } from "../screens/problems/filters";
+import { index, inListOrder } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
-import { type MockReview, mockReview, mockReviews, TODAY } from "./mockReviews";
+import { mockHome } from "./mockHome";
+import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
 import { visuals } from "./mockVisuals";
 
 export type MockHandler = (
@@ -90,16 +91,17 @@ function details(summary: Schemas["ProblemSummary"], method: string): Schemas["P
       { number: 1, args: ["abcabcbb"], expected: 3 },
       { number: 2, args: ["abba"], expected: 2 },
     ],
+    // The examples and the case a Submit adds to them (`HIDDEN_CASE`).
+    case_count: 3,
     images: {},
     wiki: [],
   };
 }
 
-/** A set as the mock keeps it: a pack's, which is read-only, or one of the user's. */
+/** A set as the mock keeps it: a pack's, read-only. */
 export interface MockSet {
   id: string;
-  /** Null for one of the user's. */
-  pack: string | null;
+  pack: string;
   title: string;
   description: string;
   sections: { title: string | null; problems: string[] }[];
@@ -402,7 +404,6 @@ function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["
     medium: tally(),
     hard: tally(),
   };
-  const missing: Schemas["MissingProblem"][] = [];
   let position = 0;
   const sections = set.sections.map(({ title, problems: slugs }) => {
     const entries: Schemas["SetEntry"][] = [];
@@ -416,321 +417,176 @@ function viewSet(set: MockSet, problems: Schemas["ProblemSummary"][]): Schemas["
         counts[problem.difficulty].total += 1;
         counts[problem.difficulty].solved += solved;
         entries.push({ ...problem, position });
-      } else {
-        missing.push({ slug, position });
       }
       position += 1;
     }
     return { title, problems: entries };
   });
   const { id, pack, title, description } = set;
-  return { id, pack, title, description, counts, sections, missing };
+  return { id, pack, title, description, counts, sections };
 }
 
-/** The routes of the problem sets, refusing what the server refuses. */
+/** The routes of the problem sets. */
 function setRoutes(
   data: { sets: MockSet[] },
   problems: () => Schemas["ProblemSummary"][],
 ): [string, MockHandler][] {
-  let last = 0;
-  const forSet =
-    (answer: (set: MockSet, request: Request, slug: string) => Response | Promise<Response>) =>
-    (request: Request, { id = "", slug = "" }: Record<string, string>) => {
-      const set = data.sets.find((s) => s.id === id);
-      if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
-      return answer(set, request, slug);
-    };
-  /** A write: only to the user's, whose one section holds the problems. */
-  const forOwn = (
-    answer: (set: MockSet, slugs: string[], request: Request, slug: string) => Promise<Response>,
-  ) =>
-    forSet((set, request, slug) => {
-      const slugs = set.sections[0]?.problems;
-      if (set.pack !== null || !slugs) {
-        return refuse(422, "set_read_only", `\`${set.id}\` is a pack's set and is read-only`);
-      }
-      return answer(set, slugs, request, slug);
-    });
-  const view = (set: MockSet, status = 200) => json(viewSet(set, problems()), status);
-  const untitled = () => refuse(422, "invalid_set", "a set needs a title");
-  const notInSet = (set: MockSet, slug: string) =>
-    refuse(404, "not_in_set", `the set \`${set.id}\` does not hold \`${slug}\``);
-
+  const view = (set: MockSet) => json(viewSet(set, problems()));
   return [
     [
       "GET /api/sets",
       () =>
         json(
           data.sets.map((set) => {
-            const { sections: _, missing: __, ...summary } = viewSet(set, problems());
+            const { sections: _, ...summary } = viewSet(set, problems());
             return summary satisfies Schemas["SetSummary"];
           }),
         ),
     ],
-    ["GET /api/sets/{id}", forSet((set) => view(set))],
     [
-      "POST /api/sets",
-      async (request) => {
-        const { title, description = "" } = (await request.json()) as Schemas["NewSet"];
-        if (!title.trim()) return untitled();
-        last += 1;
-        const set: MockSet = {
-          id: `my-${last}`,
-          pack: null,
-          title: title.trim(),
-          description: description.trim(),
-          sections: [{ title: null, problems: [] }],
-        };
-        data.sets.push(set);
-        return view(set, 201);
+      "GET /api/sets/{id}",
+      (_request, { id = "" }: Record<string, string>) => {
+        const set = data.sets.find((s) => s.id === id);
+        if (!set) return refuse(404, "unknown_set", `there is no set \`${id}\``);
+        return view(set);
       },
-    ],
-    [
-      "PATCH /api/sets/{id}",
-      forOwn(async (set, _slugs, request) => {
-        const { title, description } = (await request.json()) as Schemas["SetUpdate"];
-        if (title != null && !title.trim()) return untitled();
-        if (title != null) set.title = title.trim();
-        if (description != null) set.description = description.trim();
-        return view(set);
-      }),
-    ],
-    [
-      "DELETE /api/sets/{id}",
-      forOwn(async (set) => {
-        data.sets.splice(data.sets.indexOf(set), 1);
-        return new Response(null, { status: 204 });
-      }),
-    ],
-    [
-      "PUT /api/sets/{id}/problems/{slug}",
-      forOwn(async (set, slugs, _request, slug) => {
-        if (!problems().some((p) => p.slug === slug)) {
-          return refuse(404, "unknown_problem", `there is no problem \`${slug}\``);
-        }
-        if (!slugs.includes(slug)) slugs.push(slug);
-        return view(set);
-      }),
-    ],
-    [
-      "PATCH /api/sets/{id}/problems/{slug}",
-      forOwn(async (set, slugs, request, slug) => {
-        const { position } = (await request.json()) as Schemas["SetMove"];
-        const from = slugs.indexOf(slug);
-        if (from < 0) return notInSet(set, slug);
-        slugs.splice(position, 0, ...slugs.splice(from, 1));
-        return view(set);
-      }),
-    ],
-    [
-      "DELETE /api/sets/{id}/problems/{slug}",
-      forOwn(async (set, slugs, _request, slug) => {
-        const from = slugs.indexOf(slug);
-        if (from < 0) return notInSet(set, slug);
-        slugs.splice(from, 1);
-        return view(set);
-      }),
     ],
   ];
 }
 
-/** `packs/neetcode-150/roadmaps/neetcode.toml`: each topic, then the ones it comes after. */
+/**
+ * `packs/neetcode-150/roadmaps/neetcode.toml`: each topic, then the ones it comes after, in the
+ * file's order (the learning path's; a test holds this list to the file).
+ */
 const NEETCODE: readonly (readonly [string, ...string[]])[] = [
+  ["Big-O"],
+  ["Python for interviews"],
   ["Arrays & Hashing"],
   ["Two Pointers", "Arrays & Hashing"],
+  ["Sliding Window", "Two Pointers"],
   ["Stack", "Arrays & Hashing"],
   ["Binary Search", "Two Pointers"],
-  ["Sliding Window", "Two Pointers"],
   ["Linked List", "Two Pointers"],
   ["Trees", "Binary Search", "Linked List"],
   ["Tries", "Trees"],
   ["Heap / Priority Queue", "Trees"],
   ["Backtracking", "Trees"],
+  ["Graphs", "Backtracking"],
+  ["Advanced Graphs", "Heap / Priority Queue", "Graphs"],
   ["Intervals", "Heap / Priority Queue"],
   ["Greedy", "Heap / Priority Queue"],
-  ["Advanced Graphs", "Heap / Priority Queue", "Graphs"],
-  ["Graphs", "Backtracking"],
   ["1-D Dynamic Programming", "Backtracking"],
   ["2-D Dynamic Programming", "Graphs", "1-D Dynamic Programming"],
   ["Bit Manipulation", "1-D Dynamic Programming"],
   ["Math & Geometry", "2-D Dynamic Programming", "Bit Manipulation"],
 ];
 
-const ROADMAP: Omit<Schemas["RoadmapSummary"], "topics"> = {
-  id: "neetcode",
-  pack: "neetcode-150",
-  title: "NeetCode Roadmap",
-  description: "The topics of the NeetCode roadmap, each after the ones it builds on.",
-};
+/** The pack's groups of the path (M9), by the first topic of each; a group runs to the next. */
+const GROUPS: readonly (readonly [string, string])[] = [
+  ["Big-O", "Foundations"],
+  ["Two Pointers", "Core patterns"],
+  ["Linked List", "Data structures"],
+  ["Backtracking", "Search and graphs"],
+  ["Intervals", "Ranges and choices"],
+  ["1-D Dynamic Programming", "Dynamic programming"],
+  ["Bit Manipulation", "Extras"],
+];
 
-/** The roadmap laid out with the progress on `problems`, as the server does it. */
-function roadmap(problems: readonly MockProblem[]): Schemas["Roadmap"] {
-  const after = new Map(NEETCODE.map(([name, ...before]) => [name, before]));
-  /** The longest path to a topic from one with no prerequisites. */
-  const layerOf = (name: string): number =>
-    Math.max(0, ...(after.get(name) ?? []).map((before) => layerOf(before) + 1));
-  const layers = NEETCODE.map(([name]) => layerOf(name));
-  const topics = NEETCODE.map(([name], at): Schemas["RoadmapTopic"] => {
+/** The group of each topic of the path, as the pack's file gives it. */
+const groupOf = (() => {
+  const of = new Map<string, string>();
+  let group: string | null = null;
+  for (const [name] of NEETCODE) {
+    group = GROUPS.find(([first]) => first === name)?.[1] ?? group;
+    if (group) of.set(name, group);
+  }
+  return of;
+})();
+
+/** `Heap / Priority Queue` as `heap-priority-queue`, as the server writes a topic's slug. */
+const topicSlug = (name: string): string =>
+  name
+    .replaceAll("&", " and ")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join("-") || "topic";
+
+/**
+ * `GET /api/path`: the path's topics in its file's order, as the server gives them
+ * (`catalog/path.rs`): a topic's lesson is the wiki pages whose first topic it is, its overview
+ * first, and its state and the current topic follow the server's rules.
+ */
+function learningPath(
+  problems: readonly Schemas["ProblemSummary"][],
+  wiki: readonly MockPage[],
+): Schemas["Path"] {
+  const numberOf = new Map(NEETCODE.map(([name], at) => [name, at + 1]));
+  const topics = NEETCODE.map(([name, ...before], at): Schemas["PathItem"] => {
     const of = problems.filter((problem) => problem.topics[0] === name);
-    const tally = (list: typeof of) => ({
-      total: list.length,
-      solved: list.filter(({ status }) => status === "solved").length,
-    });
-    const { total, solved } = tally(of);
-    const layer = layers[at] ?? 0;
+    const pages = wiki
+      .filter((page) => page.topics[0] === name)
+      .sort((a, b) => Number(Boolean(b.overview)) - Number(Boolean(a.overview)));
+    const parts = pages.map((page): Schemas["LessonPart"] => ({
+      slug: page.slug,
+      title: page.title,
+      overview: Boolean(page.overview),
+      minutes: Math.max(1, Math.ceil(page.markdown.split(/\s+/).length / 200)),
+      read: (page.read_at ?? null) !== null,
+      read_at: page.read_at ?? null,
+    }));
+    const read = parts.filter((part) => part.read).length;
+    const solved = of.filter(({ status }) => status === "solved").length;
+    const started = of.filter(({ status }) => status !== "todo").length;
+    const state: Schemas["TopicState"] =
+      parts.length + of.length > 0 && read === parts.length && solved === of.length
+        ? "done"
+        : read > 0 || started > 0
+          ? "in_progress"
+          : "not_started";
     return {
+      number: at + 1,
+      slug: topicSlug(name),
       name,
-      layer,
-      position: layers.slice(0, at).filter((other) => other === layer).length,
-      total,
-      solved,
-      attempted: of.filter(({ status }) => status === "attempted").length,
-      by_difficulty: {
-        easy: tally(of.filter(({ difficulty }) => difficulty === "easy")),
-        medium: tally(of.filter(({ difficulty }) => difficulty === "medium")),
-        hard: tally(of.filter(({ difficulty }) => difficulty === "hard")),
+      group: groupOf.get(name) ?? null,
+      builds_on: before.map((one) => ({
+        name: one,
+        number: numberOf.get(one) ?? 0,
+        slug: topicSlug(one),
+      })),
+      lesson: {
+        parts,
+        minutes: parts.reduce((sum, part) => sum + part.minutes, 0),
+        read: parts.length > 0 && read === parts.length,
       },
-      done: total > 0 && solved === total,
-      problems: of.map(({ slug, title, difficulty, status }) => ({
+      problems: of.map(({ slug, title, difficulty, status, topics_hidden }) => ({
         slug,
         title,
         difficulty,
         status,
+        solved: status === "solved",
+        topics_hidden,
       })),
+      solved,
+      total: of.length,
+      state,
     };
   });
+  const current =
+    topics.find((topic) => topic.state === "in_progress") ??
+    topics.find((topic) => topic.state === "not_started");
   return {
-    ...ROADMAP,
-    topics: topics.sort((a, b) => a.layer - b.layer || a.position - b.position),
-    edges: NEETCODE.flatMap(([to, ...before]) => before.map((from) => ({ from, to }))),
+    topics,
+    total: topics.length,
+    done: topics.filter((topic) => topic.state === "done").length,
+    current: current?.slug ?? null,
   };
-}
-
-/** `GET /api/stats`: counted from the mock's problems and submissions, as the server counts them. */
-function stats(
-  problems: readonly MockProblem[],
-  submissions: readonly Schemas["SubmissionDetail"][],
-  now = new Date(),
-): Schemas["Stats"] {
-  const DAY = 86_400_000;
-  const dayOf = (ms: number) => {
-    const date = new Date(ms);
-    return Math.floor(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY);
-  };
-  const isoOf = (days: number) => new Date(days * DAY).toISOString().slice(0, 10);
-  const mondayOf = (days: number) => days - ((((days + 3) % 7) + 7) % 7);
-
-  type History = { days: Set<number>; first: boolean | null; timed: number[] };
-  const histories = new Map<string, History>();
-  for (const one of [...submissions].sort((a, b) => a.id - b.id)) {
-    const history = histories.get(one.slug) ?? {
-      days: new Set<number>(),
-      first: null,
-      timed: [],
-    };
-    const accepted = one.mode === "submit" && one.verdict === "accepted";
-    if (accepted) {
-      history.days.add(dayOf(one.created_at));
-      if (one.solve_time_seconds !== null) history.timed.push(one.solve_time_seconds);
-    }
-    if (one.mode === "submit" && one.verdict !== "internal_error" && history.first === null) {
-      history.first = accepted;
-    }
-    histories.set(one.slug, history);
-  }
-
-  const tally = () => ({ solved: 0, total: 0 });
-  const byDifficulty: Schemas["StatsByDifficulty"] = {
-    easy: tally(),
-    medium: tally(),
-    hard: tally(),
-  };
-  type Topic = { total: number; solved: number; right: number; timed: number[] };
-  const byTopic = new Map<string, Topic>();
-  let solved = 0;
-  for (const problem of problems) {
-    byDifficulty[problem.difficulty].total += 1;
-    const history = histories.get(problem.slug);
-    const done = history !== undefined && history.days.size > 0;
-    if (done) {
-      solved += 1;
-      byDifficulty[problem.difficulty].solved += 1;
-    }
-    const topicName = problem.topics[0];
-    if (topicName !== undefined) {
-      const topic = byTopic.get(topicName) ?? { total: 0, solved: 0, right: 0, timed: [] };
-      topic.total += 1;
-      if (done && history !== undefined) {
-        topic.solved += 1;
-        if (history.first === true) topic.right += 1;
-        topic.timed.push(...history.timed);
-      }
-      byTopic.set(topicName, topic);
-    }
-  }
-
-  const median = (times: readonly number[]): number | null => {
-    if (times.length === 0) return null;
-    const sorted = [...times].sort((a, b) => a - b);
-    const middle = Math.floor(sorted.length / 2);
-    if (sorted.length % 2 === 1) return sorted[middle] ?? null;
-    return ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2;
-  };
-  const topics: Schemas["StatsTopic"][] = [...byTopic].map(([name, topic]) => ({
-    name,
-    total: topic.total,
-    solved: topic.solved,
-    right_first_time: topic.right,
-    usual_time_seconds: median(topic.timed),
-    ranked: topic.solved >= 3,
-  }));
-  topics.sort((a, b) => {
-    if (a.ranked !== b.ranked) return a.ranked ? -1 : 1;
-    if (a.ranked) {
-      const share = a.right_first_time * b.solved - b.right_first_time * a.solved;
-      if (share !== 0) return share;
-      if (a.usual_time_seconds !== null && b.usual_time_seconds !== null) {
-        if (a.usual_time_seconds !== b.usual_time_seconds) {
-          return b.usual_time_seconds - a.usual_time_seconds;
-        }
-      } else if (a.usual_time_seconds !== null) return -1;
-      else if (b.usual_time_seconds !== null) return 1;
-    }
-    return a.name < b.name ? -1 : a.name > b.name ? 1 : 0;
-  });
-
-  const currentMonday = mondayOf(dayOf(now.getTime()));
-  const firstMonday = currentMonday - 7 * 11;
-  const weeks: Schemas["StatsWeek"][] = Array.from({ length: 12 }, (_, at) => ({
-    start: isoOf(firstMonday + 7 * at),
-    new: 0,
-    reviewed: 0,
-  }));
-  const weekOf = (day: number) => {
-    const offset = mondayOf(day) - firstMonday;
-    if (offset < 0 || offset % 7 !== 0) return -1;
-    const index = offset / 7;
-    return index < weeks.length ? index : -1;
-  };
-  for (const history of histories.values()) {
-    const days = [...history.days].sort((a, b) => a - b);
-    const [first, ...rest] = days;
-    if (first === undefined) continue;
-    const week = weekOf(first);
-    const entry = weeks[week];
-    if (entry) entry.new += 1;
-    for (const day of rest) {
-      const index = weekOf(day);
-      const review = weeks[index];
-      if (review) review.reviewed += 1;
-    }
-  }
-
-  return { solved, total: problems.length, by_difficulty: byDifficulty, weeks, topics };
 }
 
 /** A wiki page as the mock keeps it; its problems and backlinks are worked out on request. */
-type MockPage = Schemas["WikiPageSummary"] & {
+type MockPage = Omit<Schemas["WikiPageSummary"], "read" | "read_at"> & {
+  /** When the page was marked read, if it was. */
+  read_at?: number | null;
   /** The slugs of the problems it walks through. */
   problems: string[];
   markdown: string;
@@ -745,11 +601,21 @@ const ARROWS =
 function wikiPages(): MockPage[] {
   return [
     {
+      slug: "interview-day",
+      pack: "starter",
+      title: "On the day",
+      topics: [],
+      overview: null,
+      problems: [],
+      markdown: "Say what you are about to write before you write it.",
+      images: {},
+    },
+    {
       slug: "big-o",
       pack: "starter",
       title: "Big-O at a glance",
-      topics: [],
-      overview: null,
+      topics: ["Big-O"],
+      overview: "How the cost grows",
       problems: [],
       markdown: "What an operation costs as the input grows.",
       images: {},
@@ -774,7 +640,7 @@ function wikiPages(): MockPage[] {
       overview: "Both ends close in",
       problems: ["two-sum"],
       markdown:
-        "Walk a sorted list from both ends.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
+        "Walk a sorted list from both ends.\n\n**Key idea.** Each step rules out one end for good.\n\n![Two pointers closing in](arrows.svg)\n\n## Template\n\n```\nlo, hi = 0, len(nums) - 1\n```\n\n## Traps\n\nOn an unsorted list, a [hash map](wiki:hash-map-lookup) does the same work.",
       images: { "arrows.svg": ARROWS },
     },
     {
@@ -820,7 +686,16 @@ const pageSummary = ({
   title,
   topics,
   overview,
-}: MockPage): Schemas["WikiPageSummary"] => ({ slug, pack, title, topics, overview });
+  read_at = null,
+}: MockPage): Schemas["WikiPageSummary"] => ({
+  slug,
+  pack,
+  title,
+  topics,
+  overview,
+  read: read_at !== null,
+  read_at,
+});
 
 /** A pack case that is no example, so only a Submit tries it. */
 const HIDDEN_CASE = { number: 3, args: ["bbbbb"], expected: 1 };
@@ -980,6 +855,54 @@ export function sandbox(level: Schemas["Sandbox"]["level"]): Schemas["Sandbox"] 
   };
 }
 
+/** The server's setup of each agent (`docs/architecture/cli-mcp.md`), outside an AppImage, and an
+ * agent that listed the problems a few minutes ago. */
+function agents(): Schemas["Agents"] {
+  return {
+    setup: [
+      {
+        agent: "claude-code",
+        name: "Claude Code",
+        steps: [
+          {
+            what: "For every project of yours (leave out `--scope user` for this one only):",
+            kind: "command",
+            text: "claude mcp add --scope user morecode -- morecode mcp",
+          },
+        ],
+      },
+      {
+        agent: "opencode",
+        name: "OpenCode",
+        steps: [
+          {
+            what: "OpenCode 2.x, for every project (leave out `--global` for this one only):",
+            kind: "command",
+            text: "opencode mcp add --global morecode -- morecode mcp",
+          },
+          {
+            what: "Or by hand, in its `opencode.json`:",
+            kind: "json",
+            text: '{\n  "mcp": {\n    "servers": {\n      "morecode": { "type": "local", "command": ["morecode", "mcp"] }\n    }\n  }\n}',
+          },
+        ],
+      },
+      {
+        agent: "other",
+        name: "Other",
+        steps: [
+          {
+            what: "Any other MCP client, in the `mcpServers` of its configuration:",
+            kind: "json",
+            text: '{\n  "mcpServers": {\n    "morecode": { "command": "morecode", "args": ["mcp"] }\n  }\n}',
+          },
+        ],
+      },
+    ],
+    last_use: { client: "claude-code", tool: "list_problems", at: Date.now() - 5 * 60_000 },
+  };
+}
+
 /** A machine with 8 cores and 16 GB, the limits the server would report for it. */
 function machine(): Schemas["Machine"] {
   return {
@@ -991,6 +914,7 @@ function machine(): Schemas["Machine"] {
     memory_budget_mb: 4096,
     load: { used_workers: 0, reserved_mb: 0, queued: 0, running: 0 },
     sandbox: sandbox("full"),
+    data_dir: "/home/you/.local/share/morecode",
   };
 }
 
@@ -1003,7 +927,7 @@ function updateSettings(
     if (update.theme != null && !["system", "paper", "paper-dark"].includes(update.theme)) {
       return refuse(422, "invalid_theme", `There is no theme called ${update.theme}.`);
     }
-    const { code_size_px, app_text_percent, blind } = update;
+    const { code_size_px, app_text_percent, blind, remember_place } = update;
     if (code_size_px != null && (code_size_px < 10 || code_size_px > 28)) {
       return refuse(422, "invalid_code_size_px", "code_size_px must be from 10 to 28");
     }
@@ -1018,6 +942,7 @@ function updateSettings(
     if (app_text_percent != null) data.settings.app_text_percent = app_text_percent;
     if (update.theme != null) data.settings.theme = update.theme;
     if (blind != null) data.settings.blind = blind;
+    if (remember_place != null) data.settings.remember_place = remember_place;
     return json(data.settings);
   });
 }
@@ -1036,6 +961,99 @@ function match(pattern: string, path: string): Record<string, string> | null {
   return params;
 }
 
+/** The version the mock says it is, by `GET /api/health`. */
+const MOCK_VERSION = "0.5.0";
+/** What `POST /api/restore` takes, as the server (`RESTORE_LIMIT`). */
+const RESTORE_LIMIT = 512 << 20;
+/** The first bytes of every SQLite file; the mock's backup is these and then its data as JSON. */
+const SQLITE_HEADER = "SQLite format 3\0";
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
+
+/** What a backup of the mock holds: everything of the user's, nothing the packs have. */
+interface MockBackup {
+  readonly morecode: number;
+  readonly problems: MockProblem[];
+  readonly drafts: [string, Schemas["Draft"]][];
+  readonly cases: [string, Schemas["TestCase"][]][];
+  readonly submissions: Schemas["Submission"][];
+  readonly reviews: [string, MockReview][];
+  readonly notRun: Schemas["NotRunDetail"][];
+  readonly read: [string, number | null][];
+  readonly settings: Schemas["Settings"];
+}
+
+/** The part of the mock's data a backup, a restore and a reset touch. */
+interface UserData {
+  problems: MockProblem[];
+  drafts: Map<string, Schemas["Draft"]>;
+  cases: Map<string, Schemas["TestCase"][]>;
+  submissions: Schemas["Submission"][];
+  reviews: Map<string, MockReview>;
+  notRun: Schemas["NotRunDetail"][];
+  wiki: MockPage[];
+  settings: Schemas["Settings"];
+}
+
+function backupOf(data: UserData): Uint8Array<ArrayBuffer> {
+  const kept: MockBackup = structuredClone({
+    morecode: 12,
+    problems: data.problems,
+    drafts: [...data.drafts],
+    cases: [...data.cases],
+    submissions: data.submissions,
+    reviews: [...data.reviews],
+    notRun: data.notRun,
+    read: data.wiki.map((page): [string, number | null] => [page.slug, page.read_at ?? null]),
+    settings: data.settings,
+  });
+  return encoder.encode(SQLITE_HEADER + JSON.stringify(kept));
+}
+
+/** A backup's data, `"newer"` for one a newer MoreCode made, or `null` for a file that is none. */
+function readBackup(bytes: Uint8Array): MockBackup | "newer" | null {
+  const text = decoder.decode(bytes);
+  if (!text.startsWith(SQLITE_HEADER)) return null;
+  try {
+    const kept = JSON.parse(text.slice(SQLITE_HEADER.length)) as MockBackup;
+    if (typeof kept.morecode !== "number" || !Array.isArray(kept.problems)) return null;
+    return kept.morecode > 12 ? "newer" : kept;
+  } catch {
+    return null;
+  }
+}
+
+/** The user's data as a backup has it; the packs' stay. */
+function putBack(data: UserData, kept: MockBackup): void {
+  data.problems.splice(0, data.problems.length, ...kept.problems);
+  data.drafts.clear();
+  for (const [slug, draft] of kept.drafts) data.drafts.set(slug, draft);
+  data.cases.clear();
+  for (const [slug, list] of kept.cases) data.cases.set(slug, list);
+  data.submissions.splice(0, data.submissions.length, ...kept.submissions);
+  data.reviews.clear();
+  for (const [slug, review] of kept.reviews) data.reviews.set(slug, review);
+  data.notRun.splice(0, data.notRun.length, ...kept.notRun);
+  const read = new Map(kept.read);
+  for (const page of data.wiki) page.read_at = read.get(page.slug) ?? null;
+  Object.assign(data.settings, kept.settings);
+}
+
+/** What Reset all progress does to the mock: every problem as on a first start; settings stay. */
+function clearProgress(data: UserData): void {
+  for (const problem of data.problems) {
+    problem.status = "todo";
+    problem.starred = false;
+    problem.best_runtime_ns = null;
+  }
+  data.drafts.clear();
+  data.cases.clear();
+  data.submissions.splice(0);
+  data.reviews.clear();
+  data.notRun.splice(0);
+  for (const page of data.wiki) page.read_at = null;
+}
+
 export function createMockApi(options: { progress?: DemoProgress } = {}) {
   /* Fresh on every call, and mutable: handlers that write change it. */
   const preset = options.progress ?? (SEED_HISTORY ? "full" : undefined);
@@ -1043,29 +1061,65 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
   const data = {
     problems: demo ? demo.problems : problems(),
     wiki: wikiPages(),
-    /** The packs' sets, then the user's, oldest first. */
+    /** The packs' sets, in the packs' load order. */
     sets: sets(),
     settings: {
       theme: "system",
       code_size_px: 13,
       app_text_percent: 100,
       blind: false,
+      remember_place: true,
     } as Schemas["Settings"],
     machine: machine(),
+    agents: agents(),
     /** Saved drafts by slug; a problem without one shows its starter code. */
-    drafts: new Map<string, Schemas["Draft"]>(),
+    drafts: new Map<string, Schemas["Draft"]>(
+      // The first problem to review was left half done: starting it keeps that under Not run. One
+      // that is not solved has a draft too, for Home's Continue step.
+      demo
+        ? [
+            ...demo.problems
+              .filter((problem) => problem.status === "solved")
+              .slice(0, 1)
+              .map((problem): [string, Schemas["Draft"]] => [
+                problem.slug,
+                {
+                  code: "class Solution:\n    def twoSum(self, nums, target):\n        seen = {}\n        # half done, never run\n",
+                  saved_at: Date.now() - 2 * 86_400_000,
+                },
+              ]),
+            ...demo.problems
+              .filter((problem) => problem.slug === "sliding-window-maximum")
+              .map((problem): [string, Schemas["Draft"]] => [
+                problem.slug,
+                {
+                  code: "class Solution:\n    def slidingWindowMaximum(self, s):\n        window = []\n",
+                  saved_at: Date.now() - 3 * 86_400_000,
+                },
+              ]),
+          ]
+        : [],
+    ),
     /** The user's test cases by slug, oldest first. */
     cases: new Map<string, Schemas["TestCase"][]>(),
     /** Newest first. */
     submissions: demo ? demo.submissions : [],
-    /** Which of `count` problems `GET /api/pick` answers, from 0; a test sets its own. */
-    choose: (count: number) => Math.floor(Math.random() * count),
     /** When each solved problem comes back, by slug. */
     reviews: new Map<string, MockReview>(
       demo
         ? demo.problems
             .filter((problem) => problem.status === "solved")
-            .map((problem, at) => [problem.slug, mockReview(4 * at - 4)])
+            // One late, two today, then one a day and further apart, on each of the four steps;
+            // from the sixth, every third is mastered.
+            .map((problem, at): [string, MockReview] => [
+              problem.slug,
+              at >= 5 && at % 3 === 2
+                ? mockMastered(at)
+                : mockReview(
+                    [-1, 0, 0, 1, 3][at] ?? 5 * at,
+                    at === 0 ? { solve_time_seconds: 1120, step: 1 } : { step: at % 4 },
+                  ),
+            ])
         : [["two-sum", mockReview(3)]],
     ),
     /** Code that was kept and never run, newest first. */
@@ -1078,10 +1132,15 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
     minutes += 1;
     return TODAY + (9 * 60 + minutes) * 60_000;
   };
-  /** A problem as the server answers it: its topics are hidden until it is solved. */
+  /**
+   * A problem as the server answers it: its topics are hidden until it is solved, and again from the
+   * day it comes back until it is solved again.
+   */
   const answered = (problem: MockProblem): Schemas["ProblemSummary"] => ({
     ...problem,
-    topics_hidden: data.settings.blind && problem.status !== "solved",
+    topics_hidden:
+      data.settings.blind &&
+      (problem.status !== "solved" || data.reviews.get(problem.slug)?.state === "due"),
   });
   const listed = () => data.problems.map(answered);
   /** The events of each run, by its id. */
@@ -1138,6 +1197,15 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       return json({ slug, starred } satisfies Schemas["Star"]);
     };
   const casesOf = (slug: string) => data.cases.get(slug) ?? [];
+  /** Marks a wiki page read, or takes the mark away; a page already marked keeps its day. */
+  const markRead =
+    (read: boolean): MockHandler =>
+    (_request, { slug = "" }) => {
+      const page = data.wiki.find((one) => one.slug === slug);
+      if (!page) return refuse(404, "unknown_page", `there is no wiki page \`${slug}\``);
+      page.read_at = read ? (page.read_at ?? now()) : null;
+      return json({ slug, read, read_at: page.read_at } satisfies Schemas["LessonRead"]);
+    };
   /** Judges a Run or a Submit at once; its stream is ready when it is read. */
   const queue =
     (mode: Schemas["Mode"]): MockHandler =>
@@ -1259,35 +1327,33 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       "GET /api/problems",
       (request) => {
         // Of the route's filters only `set`: the app does the others in the page.
-        const within = problemsOf(new URL(request.url).searchParams.get("set"));
+        const params = new URL(request.url).searchParams;
+        const within = problemsOf(params.get("set"));
         if (within instanceof Response) return within;
-        const ordered = inSet(within.map(index), null, data.settings.blind);
+        if (params.get("sort") === "path") {
+          // The learning path's order, given even while topics are hidden: topic by topic as the
+          // path has them, a topic's problems in pack order, the rest last.
+          const place = (problem: MockProblem) => {
+            const at = NEETCODE.findIndex(([name]) => name === problem.topics[0]);
+            return at < 0 ? NEETCODE.length : at;
+          };
+          return json([...within].sort((a, b) => place(a) - place(b)));
+        }
+        const ordered = inListOrder(within.map(index), null, data.settings.blind);
         return json(ordered.map(({ problem }) => problem));
-      },
-    ],
-    [
-      "GET /api/pick",
-      (request) => {
-        const filters = parseFilters(new URL(request.url).searchParams);
-        const within = problemsOf(filters.set || null);
-        if (within instanceof Response) return within;
-        const unsolved = search(within.map(index), filters).filter((p) => p.status !== "solved");
-        const picked = unsolved[data.choose(unsolved.length)];
-        return picked
-          ? json(picked)
-          : refuse(404, "nothing_to_pick", "every problem that passes these filters is solved");
       },
     ],
     ...setRoutes(data, listed),
     ...reviews.routes,
-    ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
-    [
-      "GET /api/roadmaps/{id}",
-      (_request, { id = "" }) =>
-        id === ROADMAP.id
-          ? json(roadmap(data.problems))
-          : refuse(404, "unknown_roadmap", `there is no roadmap \`${id}\``),
-    ],
+    ...mockHome(data, {
+      reviews: () => reviews.queue().today,
+      topics: () => learningPath(listed(), data.wiki).topics,
+      lesson: (topic) => {
+        const first = data.wiki.find((page) => page.topics[0] === topic);
+        return first ? pageSummary(first) : null;
+      },
+    }),
+    ["GET /api/path", () => json(learningPath(listed(), data.wiki))],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
     [
@@ -1346,6 +1412,8 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
         return json({ code: `${code.replace(/[ \t]+$/gm, "").trimEnd()}\n` });
       },
     ],
+    ["PUT /api/wiki/{slug}/read", markRead(true)],
+    ["DELETE /api/wiki/{slug}/read", markRead(false)],
     ["PUT /api/stars/{slug}", star(true)],
     ["DELETE /api/stars/{slug}", star(false)],
     ["GET /api/problems/{slug}/cases", forProblem(({ slug }) => json(casesOf(slug)))],
@@ -1420,20 +1488,6 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       },
     ],
     [
-      "GET /api/wiki",
-      (request) => {
-        const text = (new URL(request.url).searchParams.get("text") ?? "").trim().toLowerCase();
-        return json(
-          data.wiki
-            .filter(
-              ({ slug, title, topics: [topic = ""] }) =>
-                slug.includes(text) || `${topic} ${title}`.trim().toLowerCase().includes(text),
-            )
-            .map(pageSummary),
-        );
-      },
-    ],
-    [
       "GET /api/wiki/{slug}",
       (_request, { slug = "" }) => {
         const page = data.wiki.find((one) => one.slug === slug);
@@ -1458,10 +1512,88 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
         } satisfies Schemas["WikiPage"]);
       },
     ],
-    ["GET /api/stats", () => json(stats(data.problems, data.submissions))],
     ["GET /api/settings", () => json(data.settings)],
     ["PATCH /api/settings", (request) => updateSettings(data, request)],
     ["GET /api/machine", () => json(data.machine)],
+    [
+      "GET /api/health",
+      () =>
+        json({
+          status: "ok",
+          version: MOCK_VERSION,
+          problems: data.problems.length,
+        } satisfies Schemas["Health"]),
+    ],
+    [
+      "GET /api/backup",
+      () =>
+        new Response(backupOf(data), {
+          headers: {
+            "Content-Type": "application/vnd.sqlite3",
+            "Content-Disposition": 'attachment; filename="morecode-backup-2026-12-18.db"',
+          },
+        }),
+    ],
+    [
+      "POST /api/restore",
+      async (request) => {
+        const bytes = new Uint8Array(await request.arrayBuffer());
+        if (bytes.length > RESTORE_LIMIT) {
+          return refuse(413, "too_large", `a backup is at most ${RESTORE_LIMIT >> 20} MiB`);
+        }
+        const kept = readBackup(bytes);
+        if (kept === "newer") {
+          return refuse(
+            422,
+            "backup_too_new",
+            "that backup is from a newer MoreCode (schema version 99; this one reads up to 12)",
+          );
+        }
+        if (!kept) {
+          return refuse(
+            422,
+            "not_a_backup",
+            "not a MoreCode backup: the file is damaged or is not a database",
+          );
+        }
+        const before = `/home/you/.local/share/morecode/backups/morecode-before-restore-2026-12-18-${String(now()).slice(-6)}.db`;
+        putBack(data, kept);
+        return json({
+          from_version: 12,
+          schema_version: 12,
+          rows: {
+            submissions: data.submissions.length,
+            drafts: data.drafts.size,
+            custom_cases: [...data.cases.values()].reduce((n, list) => n + list.length, 0),
+          },
+          before_restore: before,
+        } satisfies Schemas["RestoreAnswer"]);
+      },
+    ],
+    [
+      "POST /api/reset",
+      async (request) => {
+        const { confirm } = (await request.json().catch(() => ({}))) as { confirm?: string };
+        if (confirm !== "RESET") {
+          return refuse(
+            422,
+            "confirmation_required",
+            'send {"confirm": "RESET"} to clear all your progress',
+          );
+        }
+        const cleared = {
+          submissions: data.submissions.length,
+          drafts: data.drafts.size,
+          custom_cases: [...data.cases.values()].reduce((n, list) => n + list.length, 0),
+        };
+        clearProgress(data);
+        return json({
+          before_reset: `/home/you/.local/share/morecode/backups/morecode-before-reset-2026-12-18-${String(now()).slice(-6)}.db`,
+          cleared,
+        } satisfies Schemas["ResetAnswer"]);
+      },
+    ],
+    ["GET /api/agents", () => json(data.agents)],
   ]);
   const requests: string[] = [];
 

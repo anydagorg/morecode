@@ -6,13 +6,19 @@ const SolveTimerContext = createContext<SolveTimer | null>(null);
 
 /**
  * The hash route as the timer's state machine names it, or `null` for an address that only leads on
- * to another. The wiki panel and the settings dialog are not screens.
+ * to another. The wiki panel inside a problem is not a screen; Settings is, so a problem's timer is
+ * held while it is open, as for any other screen.
  */
 export function screenOf(pathname: string): TimerScreenAddress | null {
-  const problem = /^\/(?:problems|workspace)\/([^/]+)\/?$/.exec(pathname);
+  // The old addresses are here too: they are redirected within a frame, and mean the same.
+  const problem = /^\/(?:practice|problems|workspace)\/([^/]+)\/?$/.exec(pathname);
   if (problem?.[1]) return { kind: "problem", slug: decodeURIComponent(problem[1]) };
-  if (pathname === "/problems" || pathname === "/workspace") return { kind: "list" };
-  if (pathname === "/" || pathname === "/settings") return null;
+  if (pathname === "/practice" || pathname === "/problems" || pathname === "/workspace") {
+    return { kind: "list" };
+  }
+  // `#/home` and `#/progress` lead on to Today, and `#/roadmap` to Learn.
+  if (["/", "/home", "/progress"].includes(pathname)) return null;
+  if (pathname.startsWith("/roadmap")) return null;
   return { kind: "away" };
 }
 

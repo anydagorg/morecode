@@ -93,9 +93,9 @@ impl Home {
         }
     }
 
-    /// Adds the checkout's NeetCode roadmap, in a user pack with no problems of its own. Before
-    /// the first command, which starts the server.
-    fn with_the_neetcode_roadmap(self) -> Self {
+    /// Adds the checkout's NeetCode path, with no lessons, in a user pack with no problems of its
+    /// own. Before the first command, which starts the server.
+    fn with_the_neetcode_topics(self) -> Self {
         let pack = self.path().join("packs/learn");
         std::fs::create_dir_all(pack.join("problems")).unwrap();
         std::fs::create_dir_all(pack.join("roadmaps")).unwrap();
@@ -105,6 +105,15 @@ impl Home {
             .join("../../packs/neetcode-150/roadmaps/neetcode.toml");
         std::fs::copy(shipped, pack.join("roadmaps/neetcode.toml")).unwrap();
         self
+    }
+
+    /// Adds the checkout's NeetCode path and lessons, in a user pack with no problems of its own,
+    /// so the learning path is the shipped one over the starter pack's problems.
+    fn with_the_neetcode_path(self) -> Self {
+        let home = self.with_the_neetcode_topics();
+        let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/neetcode-150/wiki");
+        copy_dir(&shipped, &home.path().join("packs/learn/wiki"));
+        home
     }
 
     fn path(&self) -> &Path {
@@ -278,7 +287,15 @@ fn problems_are_filtered_listed_and_shown() {
         &home.ok(&["show", "two-sum", "--hints", "--solution"]),
         &["Hint 1"],
     );
-    assert!(home.json(&["show", "two-sum"])["statement"].is_string());
+    let json = home.json(&["show", "two-sum"]);
+    assert!(json["statement"].is_string());
+    // How many cases a Submit checks, in the JSON and in the line of facts.
+    let cases = json["case_count"]
+        .as_u64()
+        .unwrap_or_else(|| panic!("{json}"));
+    assert!(cases > 3, "{json}");
+    let counted = format!(" · {cases} cases");
+    contains(&shown, &[counted.as_str()]);
 
     contains(
         &home.refused(&["show", "nope"]),
@@ -289,35 +306,103 @@ fn problems_are_filtered_listed_and_shown() {
 }
 
 #[test]
-fn the_roadmap_is_listed_and_printed_layer_by_layer() {
+fn the_path_lists_the_topics_in_their_groups_and_follows_reading_and_solving() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new().with_the_neetcode_roadmap();
+    let home = Home::new().with_the_neetcode_path();
+    // A topic's line, not the title's, which names the current one too.
+    let row = |shown: &str, topic: &str| -> String {
+        let found = shown
+            .lines()
+            .find(|l| l.contains(topic) && !l.contains("Learning path"));
+        found.expect(topic).to_owned()
+    };
 
-    contains(
-        &home.ok(&["roadmap"]),
-        &["neetcode", "NeetCode Roadmap", "18 topics"],
-    );
-    let shown = home.ok(&["roadmap", "neetcode"]);
+    // A fresh store: 20 topics in seven groups, none started, the first one current.
+    let shown = home.ok(&["path"]);
     contains(
         &shown,
-        &["layer 0", "Arrays & Hashing", "layer 7", "Math & Geometry"],
+        &["Learning path: 0 of 20 topics done, now 1. Big-O"],
+    );
+    let groups = [
+        "Foundations",
+        "Core patterns",
+        "Data structures",
+        "Search and graphs",
+        "Ranges and choices",
+        "Dynamic programming",
+        "Extras",
+    ];
+    contains(&shown, &groups);
+    let at: Vec<usize> = groups.iter().map(|g| shown.find(g).unwrap()).collect();
+    assert!(at.is_sorted(), "{shown}");
+    assert_eq!(
+        shown.lines().filter(|l| l.contains(". ")).count(),
+        // The title, which names the current topic, and the 20 topics.
+        21,
+        "{shown}"
+    );
+    let big_o = row(&shown, "1. Big-O");
+    assert!(
+        big_o.starts_with("  ▶") && big_o.contains("not started") && big_o.contains("no problems"),
+        "{big_o:?}"
     );
     let arrays = shown
         .lines()
-        .find(|l| l.contains("Arrays & Hashing"))
+        .find(|l| l.contains("3. Arrays & Hashing"))
         .unwrap();
     assert!(
-        arrays.starts_with("  ·") && arrays.ends_with("0/3"),
+        arrays.starts_with("  ·") && arrays.ends_with("0/3 solved"),
         "{arrays:?}"
     );
-    assert!(shown.find("layer 0").unwrap() < shown.find("layer 7").unwrap());
 
-    let json = home.json(&["roadmap", "neetcode"]);
-    assert_eq!(json["topics"].as_array().unwrap().len(), 18);
-    assert_eq!(home.json(&["roadmap"])[0]["id"], "neetcode");
-    contains(&home.refused(&["roadmap", "nowhere"]), &["nowhere"]);
+    // Reading Big-O's one page makes it done, and Python for interviews the current topic.
+    contains(&home.ok(&["wiki", "read", "big-o"]), &["marked big-o read"]);
+    let shown = home.ok(&["path"]);
+    contains(
+        &shown,
+        &["1 of 20 topics done, now 2. Python for interviews"],
+    );
+    let big_o = row(&shown, "1. Big-O");
+    assert!(
+        big_o.starts_with("  ✓") && big_o.contains("lesson read"),
+        "{big_o:?}"
+    );
+
+    // Solving a problem of a topic starts it, and it is then the current topic.
+    let file = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &file]);
+    let shown = home.ok(&["path"]);
+    let arrays = row(&shown, "3. Arrays & Hashing");
+    assert!(
+        arrays.starts_with("  ▶")
+            && arrays.contains("in progress")
+            && arrays.ends_with("1/3 solved"),
+        "{arrays:?}"
+    );
+
+    let json = home.json(&["path"]);
+    assert_eq!(json["current"], "arrays-and-hashing");
+    assert_eq!(json["done"], 1);
+    assert_eq!(json["topics"].as_array().unwrap().len(), 20);
+
+    // The problems list in the same order.
+    let listed = home.json(&["problems", "--sort", "path"]);
+    let on_the_path: Vec<&str> = json["topics"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|t| t["problems"].as_array().unwrap())
+        .map(|p| p["slug"].as_str().unwrap())
+        .collect();
+    let listed: Vec<&str> = listed
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["slug"].as_str().unwrap())
+        .collect();
+    assert_eq!(listed, on_the_path);
 }
 
 #[test]
@@ -325,12 +410,16 @@ fn a_problem_of_two_topics_keeps_their_order_and_counts_under_the_first() {
     if !has_runtime() {
         return;
     }
-    let home = Home::new().with_the_neetcode_roadmap();
+    let home = Home::new().with_the_neetcode_topics();
     let arrays = "Arrays & Hashing";
     let total = |topic: &str| -> u64 {
-        let shown = home.ok(&["roadmap", "neetcode"]);
-        let line = shown.lines().find(|l| l.contains(topic)).expect(topic);
-        line.rsplit('/').next().unwrap().parse().unwrap()
+        let path = home.json(&["path"]);
+        let found = path["topics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["name"] == topic);
+        found.expect(topic)["total"].as_u64().unwrap()
     };
     let before = (total("Trees"), total(arrays));
     home.ok(&["new", "two-ways", "--topic", "Trees", "--topic", arrays]);
@@ -378,18 +467,21 @@ fn reviews_are_listed_started_and_moved() {
         return;
     }
     let home = Home::new();
-    let solved = [("two-sum", 4), ("longest-substring", 6)];
+    // A first solve comes back the next day: two-sum's was two days ago, the other's just now.
+    let solved = [("two-sum", 2), ("longest-substring", 0)];
     past::solved(home.path(), &solved, "half an idea");
     assert_eq!(
         home.ok(&["review"]),
-        "To review today\n  two-sum            Easy    1 day late\nNext\n  \
-         longest-substring  Medium  tomorrow\n"
+        "To review today\n  two-sum            Easy    Day 1  1 day late  if you pass: back in 3 days\n\
+         Next\n  \
+         longest-substring  Medium  Day 1  tomorrow    if you pass: back in 3 days\n"
     );
     contains(
         &home.ok(&["review", "two-sum"]),
         &[
             "two-sum is to review: 1 day late",
-            "last solved 4 days ago in 18:40, with a struggle: it took long",
+            "on Day 1; if you pass: back in 3 days",
+            "last solved 2 days ago in 18:40, with a struggle: it took long",
         ],
     );
     contains(
@@ -436,7 +528,7 @@ fn reviews_are_listed_started_and_moved() {
         after["struggles"],
         json!(["hint", "solution", "older_code"])
     );
-    assert_eq!(after["days"], 3);
+    assert_eq!((&after["days"], &after["step"]), (&json!(1), &json!(0)));
 
     contains(
         &home.ok(&["review", "set", "two-sum", "1d"]),
@@ -732,6 +824,124 @@ fn stats_say_nothing_solved_yet_and_then_show_the_numbers() {
 }
 
 #[test]
+fn today_shows_the_steps_in_order_and_the_json_is_the_routes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new().with_the_neetcode_topics();
+    let empty = home.json(&["today"]);
+    let area = &empty["areas"][0];
+    assert_eq!(
+        (&area["id"], &area["total"]),
+        (&json!("algorithms"), &json!(18))
+    );
+    let steps = area["steps"].as_array().unwrap();
+    assert_eq!(steps.len(), 1, "{empty}");
+    assert_eq!(steps[0]["kind"], "next_topic");
+    assert_eq!(steps[0]["topic"], "Arrays & Hashing");
+    let shown = home.ok(&["today"]);
+    contains(
+        &shown,
+        &[
+            "Algorithms: 0 of 18 solved, 0 this week",
+            "1. Next topic: Arrays & Hashing, 0 of 3 solved",
+        ],
+    );
+
+    let file = home.file("draft.py", "x = 1");
+    home.ok(&["draft", "set", "two-sum", &file]);
+    let shown = home.ok(&["today"]);
+    contains(
+        &shown,
+        &[
+            "1. Continue: two-sum (Easy), draft saved just now",
+            "2. Next topic: Arrays & Hashing",
+        ],
+    );
+    let json = home.json(&["today"]);
+    assert_eq!(json["areas"][0]["steps"][0]["kind"], "continue");
+    assert_eq!(json["areas"][0]["steps"][0]["problem"]["slug"], "two-sum");
+
+    let right = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &right, "--elapsed", "90"]);
+    let shown = home.ok(&["today"]);
+    contains(&shown, &["1 of 18 solved, 1 this week", "1. Next topic"]);
+    assert!(!shown.contains("Continue"), "{shown}");
+}
+
+#[test]
+fn activity_draws_the_weeks_and_the_streak_and_the_json_is_the_routes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+
+    let empty = home.json(&["activity"]);
+    assert_eq!(empty["days"].as_array().unwrap().len(), 112, "{empty}");
+    assert_eq!(
+        empty["streak"],
+        json!({"current": 0, "longest": 0, "today_done": false})
+    );
+    let shown = home.ok(&["activity"]);
+    contains(
+        &shown,
+        &[
+            "Last 16 weeks",
+            "Mon  ",
+            "Sun  ",
+            "0 solved, 0 reviewed, 0 read",
+            "Streak: 0 days, longest 0 days; nothing done today",
+        ],
+    );
+    // Nothing is shaded in the grid; the key shows the shades.
+    let grid: String = shown.lines().skip(1).take(7).collect();
+    assert!(!grid.contains(['░', '▒', '▓', '█']), "{shown}");
+
+    let right = home.file("right.py", TWO_SUM);
+    home.ok(&["submit", "two-sum", &right]);
+    home.ok(&["wiki", "read", "two-pointers"]);
+    let json = home.json(&["activity", "--weeks", "2"]);
+    let days = json["days"].as_array().unwrap();
+    assert_eq!(days.len(), 14);
+    let today = days.last().unwrap();
+    assert_eq!(
+        (&today["solved"], &today["reviewed"], &today["read"]),
+        (&json!(1), &json!(0), &json!(1))
+    );
+    assert_eq!(
+        json["streak"],
+        json!({"current": 1, "longest": 1, "today_done": true})
+    );
+    let shown = home.ok(&["activity", "--weeks", "2"]);
+    contains(
+        &shown,
+        &[
+            "Last 2 weeks",
+            "▒",
+            "1 solved, 0 reviewed, 1 read",
+            "Streak: 1 day, longest 1 day; done today",
+        ],
+    );
+    assert_eq!(
+        shown.matches('▒').count(),
+        2,
+        "the heat map and its key:\n{shown}"
+    );
+    assert_eq!(
+        home.json(&["activity"])["days"].as_array().unwrap().len(),
+        112
+    );
+    for weeks in ["0", "54"] {
+        let failed = home.output(&["activity", "--weeks", weeks]);
+        assert_eq!(failed.status.code(), Some(1), "{failed:?}");
+        contains(&stderr(&failed), &["--weeks"]);
+    }
+}
+
+#[test]
 fn a_run_is_cancelled_from_another_terminal() {
     if !has_runtime() {
         return;
@@ -783,9 +993,29 @@ fn settings_and_the_machine() {
 
     contains(
         &home.ok(&["config", "get"]),
-        &["theme", "system", "code_size_px", "app_text_percent"],
+        &[
+            "theme",
+            "system",
+            "code_size_px",
+            "app_text_percent",
+            "remember_place",
+        ],
     );
     assert_eq!(home.ok(&["config", "get", "theme"]), "system\n");
+    // Where you left off is kept unless it is turned off.
+    assert_eq!(home.ok(&["config", "get", "remember_place"]), "true\n");
+    for (word, told) in [("off", "false"), ("on", "true"), ("false", "false")] {
+        assert_eq!(
+            home.ok(&["config", "set", "remember_place", word]),
+            format!("remember_place = {told}\n")
+        );
+        assert_eq!(
+            home.ok(&["config", "get", "remember_place"]),
+            format!("{told}\n")
+        );
+    }
+    home.refused(&["config", "set", "remember_place", "maybe"]);
+    assert_eq!(home.ok(&["config", "get", "remember_place"]), "false\n");
     assert_eq!(
         home.json(&["config", "set", "theme", "paper"])["theme"],
         "paper"
@@ -817,6 +1047,82 @@ fn settings_and_the_machine() {
         &["cores", "a Submit runs alone", "sandbox: "],
     );
     assert!(home.json(&["machine"])["cores"].as_u64().unwrap() >= 1);
+}
+
+#[test]
+fn mcp_setup_prints_each_agent_or_one_and_its_json_is_the_route() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The first command starts the server, with this environment.
+    let output = home
+        .command(&["mcp", "setup"])
+        .env_remove("APPIMAGE")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    let all = stdout(&output);
+    contains(
+        &all,
+        &[
+            "Claude Code\n",
+            "    claude mcp add --scope user morecode -- morecode mcp\n",
+            "OpenCode\n",
+            "    opencode mcp add --global morecode -- morecode mcp\n",
+            "in its `opencode.json`",
+            "Other\n",
+            "\"mcpServers\"",
+            "No agent has used MoreCode yet.",
+        ],
+    );
+    assert!(!all.contains("AppImage"), "{all}");
+
+    let one = home.ok(&["mcp", "setup", "--agent", "opencode"]);
+    assert!(one.starts_with("OpenCode\n"), "{one}");
+    for absent in ["Claude Code", "Other", "No agent"] {
+        assert!(!one.contains(absent), "{one}");
+    }
+
+    let route = morecode::client::Client::find(home.path())
+        .unwrap()
+        .get("/api/agents", &[])
+        .unwrap();
+    assert_eq!(home.json(&["mcp", "setup"]), route);
+    assert_eq!(home.json(&["mcp", "setup", "--agent", "other"]), route);
+    // No command is an agent's use.
+    assert_eq!(route["last_use"], Value::Null);
+    assert!(route.get("link").is_none(), "{route}");
+
+    contains(
+        &home.refused(&["mcp", "setup", "--agent", "codex"]),
+        &["claude-code, opencode, other"],
+    );
+}
+
+#[test]
+fn mcp_setup_from_an_appimage_starts_with_its_link() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let output = home
+        .command(&["mcp", "setup"])
+        .env("APPIMAGE", "/home/me/Apps/MoreCode-0.4.0.AppImage")
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+
+    assert!(
+        stdout(&output).starts_with(
+            "First, link this AppImage as the `morecode` command:\n    \
+             mkdir -p ~/.local/bin\n    \
+             ln -sf '/home/me/Apps/MoreCode-0.4.0.AppImage' ~/.local/bin/morecode\n\n\
+             Claude Code\n"
+        ),
+        "{}",
+        stdout(&output)
+    );
 }
 
 #[test]
@@ -1080,6 +1386,53 @@ fn the_wiki_is_listed_searched_and_read() {
     assert_eq!(refused["code"], "unknown_page");
 }
 
+#[test]
+fn a_wiki_page_is_marked_read_and_unmarked() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let example =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../morecode-judge/tests/fixtures/example");
+    copy_dir(&example, &home.path().join("packs/example"));
+
+    assert_eq!(
+        home.ok(&["wiki", "read", "two-pointers"]),
+        "marked two-pointers read\n"
+    );
+    assert_eq!(
+        home.ok(&["wiki"]),
+        "  hash-map-lookup  Hash map lookup  Arrays & Hashing\n  \
+         two-pointers     Two pointers     Two Pointers        read\n"
+    );
+    contains(
+        &home.ok(&["wiki", "two-pointers"]),
+        &["Two pointers (two-pointers)\nTwo Pointers\nRead just now\n\nWalk a sorted list"],
+    );
+    let page = home.json(&["wiki", "two-pointers"]);
+    assert_eq!(page["read"], true);
+    let at = page["read_at"].as_i64().expect("it says when");
+    // Marking it again keeps its day.
+    let again = home.json(&["wiki", "read", "two-pointers"]);
+    assert_eq!(again["read_at"], at);
+
+    assert_eq!(
+        home.ok(&["wiki", "read", "two-pointers", "--undo"]),
+        "unmarked two-pointers\n"
+    );
+    let page = home.json(&["wiki", "two-pointers"]);
+    assert_eq!(
+        (&page["read"], &page["read_at"]),
+        (&json!(false), &json!(null))
+    );
+    assert_eq!(home.ok(&["wiki"]).matches("read").count(), 0);
+
+    contains(
+        &home.refused(&["wiki", "read", "nope"]),
+        &["morecode: there is no wiki page `nope`"],
+    );
+}
+
 /// The order the API, MCP and app tests ask for too.
 #[test]
 fn the_wiki_lists_a_topics_pages_in_order_starting_with_its_overview() {
@@ -1112,7 +1465,7 @@ fn the_wiki_lists_a_topics_pages_in_order_starting_with_its_overview() {
 }
 
 #[test]
-fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
+fn sets_are_listed_and_read() {
     if !has_runtime() {
         return;
     }
@@ -1129,54 +1482,32 @@ fn sets_are_listed_made_filled_and_a_packs_set_is_read_only() {
     .unwrap();
     home.ok(&["new", "mine-too"]);
 
-    contains(
-        &home.ok(&["set", "new", "Redo on Friday", "--description", "later"]),
-        &["made the set my-1"],
-    );
-    for slug in ["two-sum", "3sum", "climbing-stairs"] {
-        home.ok(&["set", "add", "my-1", slug]);
-    }
-    // Positions are counted from 1 here.
-    home.ok(&["set", "move", "my-1", "climbing-stairs", "1"]);
-    home.ok(&["set", "remove", "my-1", "3sum"]);
-    home.ok(&["set", "rename", "my-1", "Friday"]);
-    let shown = home.ok(&["set", "show", "my-1"]);
+    let listed = home.ok(&["sets"]);
+    contains(&listed, &["fixture", "Fixture", "local"]);
+    let shown = home.ok(&["set", "show", "fixture"]);
     contains(
         &shown,
-        &["Friday  (my-1, yours)", "later", "0/2 solved", "Easy 0/2"],
+        &[
+            "Fixture  (fixture, local)",
+            "Two packs.",
+            "First",
+            "0/2 solved",
+            "two-sum",
+            "mine",
+        ],
     );
-    let at = |slug: &str| shown.find(slug).unwrap_or_else(|| panic!("{shown}"));
-    assert!(at("climbing-stairs") < at("two-sum"), "{shown}");
-    contains(&shown, &["1  ·  climbing-stairs", "2  ·  two-sum"]);
-    let json = home.json(&["set", "show", "my-1"]);
-    assert_eq!(
-        json["sections"][0]["problems"][0]["slug"],
-        "climbing-stairs"
-    );
-
-    let listed = home.ok(&["sets"]);
-    contains(&listed, &["fixture", "Fixture", "local", "my-1", "yours"]);
-    contains(
-        &home.ok(&["set", "show", "fixture"]),
-        &["First", "two-sum", "mine"],
-    );
-    let found = home.json(&["problems", "--set", "my-1"]);
-    assert_eq!(found[0]["slug"], "climbing-stairs");
+    let json = home.json(&["set", "show", "fixture"]);
+    assert_eq!(json["sections"][0]["problems"][0]["slug"], "two-sum");
+    assert_eq!(json["pack"], "local");
+    let found = home.json(&["problems", "--set", "fixture"]);
     assert_eq!(found.as_array().unwrap().len(), 2);
-
-    for args in [
-        &["set", "rename", "fixture", "Mine"][..],
-        &["set", "delete", "fixture"],
-        &["set", "add", "fixture", "3sum"],
-        &["set", "remove", "fixture", "mine"],
-        &["set", "move", "fixture", "mine", "1"],
-    ] {
-        contains(&home.refused(args), &["`fixture`", "read-only"]);
-    }
     contains(&home.refused(&["set", "show", "nope"]), &["no set `nope`"]);
 
-    home.ok(&["set", "delete", "my-1"]);
-    contains(&home.refused(&["set", "show", "my-1"]), &["no set `my-1`"]);
+    // The commands that made and changed your own sets are gone.
+    contains(
+        &home.refused(&["set", "new", "x"]),
+        &["unrecognized subcommand", "new"],
+    );
 }
 
 #[test]
@@ -1198,21 +1529,12 @@ fn hidden_topics_are_left_out_until_solved_or_asked_for() {
          [[sections]]\ntitle = \"Steps\"\nproblems = [\"climbing-stairs\"]\n",
     )
     .unwrap();
-    home.ok(&["set", "new", "Mine"]);
-    for slug in ["longest-substring", "two-sum"] {
-        home.ok(&["set", "add", "my-1", slug]);
-    }
 
     let of_set = ["problems", "--set", "fixture"];
     assert_eq!(home.ok(&["config", "get", "blind"]), "false\n");
     assert_eq!(
         home.ok(&of_set),
         "  ·  longest-substring  Medium\n  ·  two-sum            Easy\n  ·  climbing-stairs    Easy\n"
-    );
-    assert_eq!(
-        home.ok(&["problems", "--set", "my-1", "--topics"]),
-        "  ·  longest-substring  Medium    Sliding Window\n  \
-         ·  two-sum            Easy      Arrays & Hashing\n"
     );
     contains(
         &home.ok(&["show", "two-sum"]),
@@ -1269,11 +1591,6 @@ fn hidden_topics_are_left_out_until_solved_or_asked_for() {
         &home.ok(&["set", "show", "fixture", "--topics"]),
         &["\n\n  Windows\n    1  ·  longest-substring  Medium    Sliding Window\n"],
     );
-    // The user's own set keeps the numbers `set move` takes.
-    contains(
-        &home.ok(&["set", "show", "my-1"]),
-        &["\n    2  ·  two-sum            Easy      topic hidden\n    1  ·  longest-substring"],
-    );
 
     // JSON is the route's answer, whole.
     let set = home.json(&["set", "show", "fixture"]);
@@ -1318,4 +1635,130 @@ fn pick_names_an_unsolved_problem_that_passes_the_filters() {
         &home.refused(&["pick", "--status", "solved"]),
         &["is solved, or none passes"],
     );
+}
+
+#[test]
+fn a_backup_is_written_and_restored_from_a_file_and_through_pipes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    home.ok(&["star", "two-sum"]);
+    let starred = || home.ok(&["problems", "--starred"]);
+    let at_backup = starred();
+
+    // The server's name for it, in the working directory.
+    let output = home
+        .command(&["backup"])
+        .current_dir(home.path())
+        .output()
+        .unwrap();
+    assert!(output.status.success(), "{output:?}");
+    let said = stdout(&output);
+    let name = said
+        .strip_prefix("backed up your data to ")
+        .and_then(|rest| rest.split(' ').next())
+        .unwrap_or_else(|| panic!("{said}"));
+    assert!(
+        name.starts_with("morecode-backup-") && name.ends_with(".db"),
+        "{said}"
+    );
+    let file = home.path().join(name);
+    assert!(
+        std::fs::read(&file)
+            .unwrap()
+            .starts_with(b"SQLite format 3\0")
+    );
+
+    // Never over a file, unless asked.
+    let named = file.to_str().unwrap();
+    contains(
+        &home.refused(&["backup", named]),
+        &["is there already; add --force"],
+    );
+    let written = home.json(&["backup", named, "--force"]);
+    assert_eq!(written["path"], named);
+    assert!(written["bytes"].as_u64().unwrap() > 0);
+
+    // To stdout, as `docker exec` would.
+    let piped = home.command(&["backup", "-"]).output().unwrap();
+    assert!(piped.status.success());
+    assert!(piped.stdout.starts_with(b"SQLite format 3\0"));
+
+    home.ok(&["unstar", "two-sum"]);
+    home.ok(&["star", "3sum"]);
+    assert_ne!(starred(), at_backup);
+
+    // Not on a terminal, a restore needs --yes; then nothing changed.
+    contains(&home.refused(&["restore", named]), &["add --yes"]);
+    let restored = home.ok(&["restore", named, "--yes"]);
+    contains(
+        &restored,
+        &[
+            &format!("restored your data from {named}: "),
+            "Your data as it was before is in ",
+            "/backups/morecode-before-restore-",
+        ],
+    );
+    assert_eq!(starred(), at_backup);
+
+    // From stdin.
+    home.ok(&["unstar", "two-sum"]);
+    contains(&home.refused(&["restore", "-"]), &["add --yes"]);
+    let from_stdin = home
+        .command(&["restore", "-", "--yes", "--json"])
+        .write_stdin(piped.stdout)
+        .output()
+        .unwrap();
+    assert!(from_stdin.status.success(), "{from_stdin:?}");
+    let answer: Value = serde_json::from_slice(&from_stdin.stdout).unwrap();
+    assert_eq!(answer["from_version"], answer["schema_version"]);
+    assert_eq!(starred(), at_backup);
+
+    let junk = home.file("junk.db", "not a backup");
+    let refused: Value =
+        serde_json::from_str(&home.refused(&["restore", &junk, "--yes", "--json"])).unwrap();
+    assert_eq!(refused["code"], "not_a_backup");
+    assert_eq!(starred(), at_backup);
+}
+
+#[test]
+fn a_reset_clears_the_progress_after_a_copy_that_restore_takes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    home.ok(&["star", "two-sum"]);
+    home.ok(&["config", "set", "theme", "paper"]);
+    let starred = || home.ok(&["problems", "--starred"]);
+    let at_start = starred();
+    assert!(at_start.contains("two-sum"), "{at_start}");
+
+    // Not on a terminal to type RESET on, it needs --yes; then nothing changed.
+    contains(&home.refused(&["reset"]), &["add --yes"]);
+    assert_eq!(starred(), at_start);
+
+    let said = home.ok(&["reset", "--yes"]);
+    contains(
+        &said,
+        &[
+            "cleared all your progress: ",
+            "Your settings and sets stay.",
+            "/backups/morecode-before-reset-",
+            "morecode restore ",
+        ],
+    );
+    assert!(!starred().contains("two-sum"));
+    contains(&home.ok(&["config", "get", "theme"]), &["paper"]);
+
+    // The copy is a backup.
+    let reset = home.json(&["reset", "--yes"]);
+    assert!(reset["before_reset"].as_str().unwrap().ends_with(".db"));
+    let first = said
+        .split("Your data as it was before is in ")
+        .nth(1)
+        .and_then(|rest| rest.split(';').next())
+        .unwrap_or_else(|| panic!("{said}"));
+    home.ok(&["restore", first, "--yes"]);
+    assert_eq!(starred(), at_start);
 }

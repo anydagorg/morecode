@@ -1,0 +1,86 @@
+import fc from "fast-check";
+import { expect, test } from "vitest";
+import { parseFilters } from "../problems/filters";
+import { placeAt, problemUp, screenUp } from "./up";
+
+test("on the screen: the topic goes first, then the search and filters, then nothing", () => {
+  const search = "set=blind-75&text=sum&difficulty=hard&topic=Stack";
+  const first = screenUp(search);
+  expect(first).toBe("set=blind-75&text=sum&difficulty=hard");
+  const second = screenUp(first as string);
+  expect(second).toBe("set=blind-75");
+  expect(screenUp(second as string)).toBeNull();
+});
+
+test("the bare set, with or without a set, has nothing to go up from", () => {
+  expect(screenUp("")).toBeNull();
+  expect(screenUp("set=blind-75")).toBeNull();
+});
+
+test("a topic alone on the List goes to the List of the set", () => {
+  expect(screenUp("set=blind-75&topic=Sliding+Window")).toBe("set=blind-75");
+  expect(screenUp("topic=Stack")).toBe("");
+});
+
+test("any address reaches the bare set in at most two steps, and each step removes something", () => {
+  const word = fc.constantFrom("a", "sum", "Stack", "blind-75", "x y");
+  fc.assert(
+    fc.property(
+      fc.record({
+        set: fc.option(word, { nil: undefined }),
+        text: fc.option(word, { nil: undefined }),
+        difficulty: fc.subarray(["easy", "medium", "hard"]),
+        topic: fc.option(word, { nil: undefined }),
+        status: fc.option(fc.constantFrom("todo", "solved", "review"), { nil: undefined }),
+        starred: fc.boolean(),
+      }),
+      (parts) => {
+        const params = new URLSearchParams();
+        if (parts.set) params.set("set", parts.set);
+        if (parts.text) params.set("text", parts.text);
+        for (const one of parts.difficulty) params.append("difficulty", one);
+        if (parts.topic) params.set("topic", parts.topic);
+        if (parts.status) params.set("status", parts.status);
+        if (parts.starred) params.set("starred", "true");
+        let at: string | null = params.toString();
+        for (let step = 0; step < 3 && at !== null; step += 1) {
+          const next: string | null = screenUp(at);
+          if (next !== null) {
+            const before = parseFilters(new URLSearchParams(at));
+            const after = parseFilters(new URLSearchParams(next));
+            // The set stays; something goes.
+            expect(after.set).toBe(before.set);
+            expect(next).not.toBe(at);
+            expect(next.length).toBeLessThan(at.length);
+          }
+          at = next;
+        }
+        expect(at).toBeNull();
+      },
+    ),
+  );
+});
+
+test("a problem opened from the List goes up to the place, when that is its set's", () => {
+  const place = "set=blind-75&topic=Sliding+Window&difficulty=hard";
+  expect(problemUp("?set=blind-75", place)).toBe(place);
+  expect(problemUp("?set=", "")).toBe("");
+  expect(problemUp("?set=other", place)).toBeNull();
+});
+
+test("a problem opened from elsewhere has no place of its own to go up to", () => {
+  expect(problemUp("?from=wiki&page=sliding-window", "topic=Stack")).toBeNull();
+  expect(problemUp("?from=progress", "")).toBeNull();
+  expect(problemUp("?from=review", "")).toBeNull();
+  // An older version's Roadmap topic is one from elsewhere now.
+  expect(problemUp("?from=roadmap&roadmap=neetcode&topic=Stack", "topic=Stack")).toBeNull();
+  expect(problemUp("", "")).toBeNull();
+});
+
+test("the place at a topic keeps the set and drops the rest", () => {
+  const place = "set=blind-75&text=sum&difficulty=hard&topic=Stack";
+  expect(placeAt(place, "Sliding Window", true)).toBe("set=blind-75&topic=Sliding+Window");
+  // A set that does not hold the problem: its topic among all problems.
+  expect(placeAt(place, "Sliding Window", false)).toBe("topic=Sliding+Window");
+  expect(placeAt("", "Stack", true)).toBe("topic=Stack");
+});

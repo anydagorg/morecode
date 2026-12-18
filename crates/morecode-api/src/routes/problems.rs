@@ -20,7 +20,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::{IntoParams, ToSchema};
 
-use super::wiki::WikiPageSummary;
+use super::wiki::{Reads, WikiPageSummary};
 use crate::error::{ApiError, ApiJson, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
 
@@ -90,6 +90,9 @@ pub(crate) enum Sort {
     Difficulty,
     /// The set's order; needs `set`.
     Set,
+    /// The learning path's order: topic by topic as `GET /api/path` has them, each topic's problems
+    /// in the pack's order, those of no topic of the path last.
+    Path,
 }
 
 /// Every filter must pass; one left out filters nothing. Repeat a key to allow any of several.
@@ -107,7 +110,9 @@ pub(crate) struct Search {
     /// Only the problems of this set, by id.
     set: Option<String>,
     /// The set's order when `set` is given, else `pack`; while the setting `blind` is on, easiest
-    /// first, then by title, because a set and a pack group problems by topic.
+    /// first, then by title, because a set and a pack group problems by topic. `path` asks for the
+    /// learning path's order, which groups them by topic too, and is given even while `blind` is
+    /// on.
     #[param(inline)]
     sort: Option<Sort>,
 }
@@ -140,6 +145,7 @@ impl Search {
             Some(Sort::Difficulty) if blind => store::Sort::Easiest,
             Some(Sort::Difficulty) => store::Sort::Difficulty,
             Some(Sort::Set) => store::Sort::Set,
+            Some(Sort::Path) => store::Sort::Path,
             None => default_sort(blind, search.set.is_some()),
         };
         Ok(SearchQuery {
@@ -348,6 +354,9 @@ pub(crate) struct ProblemDetail {
     /// What the editor starts with.
     starter: String,
     examples: Vec<Example>,
+    /// How many cases a Submit checks: every case of the problem. A Run checks the examples and
+    /// the user's own cases.
+    case_count: u32,
     /// The pack images the statement, hints and solution show, each a `data:` URL, by the path as
     /// the Markdown writes it.
     images: BTreeMap<String, String>,
@@ -367,8 +376,8 @@ pub(super) fn data_urls(images: BTreeMap<String, pack::Image>) -> BTreeMap<Strin
         .collect()
 }
 
-impl From<Detail> for ProblemDetail {
-    fn from(of: Detail) -> Self {
+impl ProblemDetail {
+    fn new(of: Detail, reads: &Reads) -> Self {
         Self {
             summary: of.summary.into(),
             signature: Signature {
@@ -415,8 +424,13 @@ impl From<Detail> for ProblemDetail {
                     expected: example.case.expected,
                 })
                 .collect(),
+            case_count: of.case_count,
             images: data_urls(of.images),
-            wiki: of.wiki.into_iter().map(Into::into).collect(),
+            wiki: of
+                .wiki
+                .into_iter()
+                .map(|page| WikiPageSummary::new(page, reads))
+                .collect(),
         }
     }
 }
@@ -479,14 +493,18 @@ pub(crate) async fn get_one(
     State(state): State<AppState>,
     ApiPath(slug): ApiPath<String>,
 ) -> Result<Json<ProblemDetail>, ApiError> {
-    let detail = state
+    let (detail, reads) = state
         .blocking(move |app| {
             let catalog = app.catalog();
-            app.store(|store| catalog.get(store, &slug))?
-                .ok_or_else(|| ApiError::unknown_problem(&slug))
+            app.store(|store| {
+                let detail = catalog
+                    .get(store, &slug)?
+                    .ok_or_else(|| ApiError::unknown_problem(&slug))?;
+                Ok::<_, ApiError>((detail, store.lesson_reads()?))
+            })
         })
         .await?;
-    Ok(Json(detail.into()))
+    Ok(Json(ProblemDetail::new(detail, &reads)))
 }
 
 #[derive(Deserialize, ToSchema)]

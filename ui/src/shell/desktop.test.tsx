@@ -12,13 +12,13 @@ afterEach(() => vi.unstubAllGlobals());
 test("there is no bridge in a browser or with the mock API, and the app renders", () => {
   const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
   render(<App api={api} router={createMemoryRouter(routes)} />);
-  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Problems");
+  expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Today");
   expect(window.morecodeDesktop).toBeUndefined();
   expect(useDesktop()).toBeNull();
 });
 
 test("gives the shell's bridge only in the version this UI knows", () => {
-  const bridge = { version: 2, appVersion: "9.8.7" } as DesktopBridge;
+  const bridge = { version: 3, appVersion: "9.8.7" } as DesktopBridge;
   vi.stubGlobal("morecodeDesktop", bridge);
   expect(useDesktop()).toBe(bridge);
   vi.stubGlobal("morecodeDesktop", { ...bridge, version: 1 });

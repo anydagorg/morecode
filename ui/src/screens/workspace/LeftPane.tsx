@@ -1,13 +1,4 @@
-import {
-  BookOpen,
-  ChevronLeft,
-  ChevronRight,
-  EyeOff,
-  FileText,
-  History,
-  Lightbulb,
-  Video,
-} from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronLeft, ChevronRight, Video } from "lucide-react";
 import {
   type ReactNode,
   useEffect,
@@ -16,14 +7,13 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { flushSync } from "react-dom";
 import { Link } from "react-router";
 import type { Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
 import { listenKeys } from "../../shell/shortcuts";
-import { TopicIcon } from "../../topics/TopicIcon";
-import { DIFFICULTIES } from "../problems/filters";
+import { wikiPath } from "../wiki/links";
 import { WikiLink } from "../wiki/WikiLink";
+import { LessonTab } from "./LessonTab";
 import { Markdown } from "./Markdown";
 import { type ProblemPlace, placeOf } from "./place";
 import { restoreScroll } from "./restoreScroll";
@@ -32,11 +22,21 @@ import type { ProblemSetNav } from "./setNavigation";
 
 type Problem = Schemas["ProblemDetail"];
 
+/** What the problem's side needs of its review. */
+export interface ReviewProps {
+  /** Its review when it was opened; `null` when it could not be read. */
+  review?: Schemas["Review"] | null;
+  /** A review is going on and not solved yet: older code would make it a struggle. */
+  reviewOpen?: boolean;
+  /** The user opened a hint, the solution or older code. */
+  onOpened?: (body: Schemas["Opened"]) => void;
+}
+
 const TABS = [
-  { id: "question", label: "Question", icon: FileText },
-  { id: "hints", label: "Hints", icon: Lightbulb },
-  { id: "solution", label: "Solution", icon: BookOpen },
-  { id: "submissions", label: "Submissions", icon: History },
+  { id: "question", label: "Question" },
+  { id: "hints", label: "Hints" },
+  { id: "lesson", label: "Lesson" },
+  { id: "submissions", label: "Submissions" },
 ] as const;
 
 export type Tab = (typeof TABS)[number]["id"];
@@ -92,44 +92,29 @@ interface HiddenTopics {
   readonly onShowTopics: () => void;
 }
 
-function Question({ problem, topicsHidden, onShowTopics }: { problem: Problem } & HiddenTopics) {
-  const pills = useRef<HTMLParagraphElement>(null);
-  const show = () => {
-    flushSync(onShowTopics);
-    // The button is gone: the focus stays where it was, on what it showed.
-    pills.current?.focus();
-  };
+/** Under the statement: the way to the topic's lesson, for a reader who is stuck. */
+function Stuck({ pages }: { pages: Problem["wiki"] }) {
+  const [page] = pages;
+  if (!page) return null;
+  return (
+    <Link className="mc-callout mc-ws-stuck" to={wikiPath(page.slug)}>
+      <span className="mc-ws-stuck-mark" aria-hidden="true">
+        {"{ }"}
+      </span>
+      <span>
+        Stuck? Reread <strong>{page.title}</strong>
+      </span>
+    </Link>
+  );
+}
+
+function Question({ problem, topicsHidden }: { problem: Problem } & HiddenTopics) {
   return (
     <>
       <h1 className="mc-ws-title">{problem.title}</h1>
-      <p className="mc-ws-pills" ref={pills} tabIndex={-1}>
-        <span className={`mc-pill mc-difficulty-${problem.difficulty}`}>
-          {DIFFICULTIES[problem.difficulty]}
-        </span>
-        {topicsHidden ? (
-          <span className="mc-pill mc-pill-hidden">
-            <EyeOff aria-hidden="true" />
-            Topic hidden
-            <button
-              type="button"
-              className="mc-pill-show"
-              aria-label="Show the topic"
-              onClick={show}
-            >
-              Show
-            </button>
-          </span>
-        ) : (
-          problem.topics.map((topic, at) => (
-            <span key={topic} className={at === 0 ? "mc-pill mc-pill-main" : "mc-pill"}>
-              <TopicIcon topic={topic} size={15} />
-              {topic}
-            </span>
-          ))
-        )}
-      </p>
       <Markdown text={problem.statement} images={problem.images} wikiHidden={topicsHidden} />
       {problem.video && <VideoLink url={problem.video} title={problem.title} />}
+      {!topicsHidden && <Stuck pages={problem.wiki} />}
       {!topicsHidden && <RelatedReading pages={problem.wiki} />}
     </>
   );
@@ -137,18 +122,25 @@ function Question({ problem, topicsHidden, onShowTopics }: { problem: Problem } 
 
 function Hints({
   hints,
+  solution,
   images,
   asked,
   unfolded,
-}: Pick<Problem, "hints" | "images"> & {
+  onOpen,
+  onSolution,
+}: Pick<Problem, "hints" | "solution" | "images"> & {
   /** Opens the first one. */
   asked: boolean;
   /** Those that are open, kept as the reader opens and closes them. */
   unfolded: Set<number>;
+  /** The reader opens one. */
+  onOpen: () => void;
+  /** The reader opens the solution, which comes after the hints. */
+  onSolution: () => void;
 }) {
-  if (hints.length === 0) return <p>This problem has no hint.</p>;
   return (
     <>
+      {hints.length === 0 && <p>This problem has no hint.</p>}
       {hints.map((hint, i) => (
         <details
           // biome-ignore lint/suspicious/noArrayIndexKey: hints are numbered, and never move.
@@ -160,10 +152,36 @@ function Hints({
             else unfolded.delete(i);
           }}
         >
-          <summary>Hint {i + 1}</summary>
+          {/* biome-ignore lint/a11y/noStaticElementInteractions: a summary is its details' own control. */}
+          <summary
+            // A click, the keyboard's included: what the reader does, not a fold put back.
+            onClick={(event) => {
+              if (!(event.currentTarget.parentElement as HTMLDetailsElement).open) onOpen();
+            }}
+          >
+            Hint {i + 1}
+          </summary>
           <Markdown text={hint} images={images} />
         </details>
       ))}
+      <details
+        className="mc-ws-hint mc-ws-solution"
+        open={unfolded.has(hints.length)}
+        onToggle={(event) => {
+          if (event.currentTarget.open) unfolded.add(hints.length);
+          else unfolded.delete(hints.length);
+        }}
+      >
+        {/* biome-ignore lint/a11y/noStaticElementInteractions: a summary is its details' own control. */}
+        <summary
+          onClick={(event) => {
+            if (!(event.currentTarget.parentElement as HTMLDetailsElement).open) onSolution();
+          }}
+        >
+          Solution
+        </summary>
+        <Markdown text={solution} images={images} />
+      </details>
     </>
   );
 }
@@ -206,50 +224,62 @@ function Panel({
   );
 }
 
-/** The row above the tabs: the set's name, and the arrows around "n of m". */
+/**
+ * The row above the tabs: where the problem was opened from (a set, a review, a lesson, ...),
+ * and, where that has an order, the arrows around "n of m".
+ */
 function SetRow({ nav, onNavigate }: { nav: ProblemSetNav; onNavigate: (slug: string) => void }) {
-  const previous = nav.previous
-    ? `Previous: ${nav.previous.title} (Alt+P)`
+  const { steps } = nav;
+  const previous = steps?.previous
+    ? `Previous: ${steps.previous.title} (Alt+P)`
     : "Previous: this is the first problem (Alt+P)";
-  const next = nav.next
-    ? `Next: ${nav.next.title} (Alt+N)`
+  const next = steps?.next
+    ? `Next: ${steps.next.title} (Alt+N)`
     : "Next: this is the last problem (Alt+N)";
   return (
     <div className="mc-ws-set">
-      <Link className="mc-ws-set-link" to={nav.listTo} title={nav.title}>
-        {nav.title}
+      <Link
+        className={nav.origin ? "mc-ws-set-link mc-ws-set-origin" : "mc-ws-set-link"}
+        to={nav.back}
+        title={nav.backTitle}
+      >
+        {nav.origin && <ArrowLeft aria-hidden="true" />}
+        <span className="mc-ws-set-name">{nav.title}</span>
       </Link>
-      <span className="mc-ws-set-steps">
-        <button
-          type="button"
-          className="mc-ws-set-arrow"
-          aria-label={previous}
-          title={previous}
-          aria-keyshortcuts="Alt+P"
-          aria-disabled={!nav.previous}
-          onClick={() => {
-            if (nav.previous) onNavigate(nav.previous.slug);
-          }}
-        >
-          <ChevronLeft aria-hidden="true" />
-        </button>
-        <span className="mc-ws-set-count">
-          {nav.position} of {nav.total}
+      {nav.kind !== undefined && <span className="mc-ws-set-kind">· {nav.kind}</span>}
+      {steps && (
+        <span className="mc-ws-set-steps">
+          <button
+            type="button"
+            className="mc-ws-set-arrow"
+            aria-label={previous}
+            title={previous}
+            aria-keyshortcuts="Alt+P"
+            aria-disabled={!steps.previous}
+            onClick={() => {
+              if (steps.previous) onNavigate(steps.previous.slug);
+            }}
+          >
+            <ChevronLeft aria-hidden="true" />
+          </button>
+          <span className="mc-ws-set-count">
+            {steps.position} of {steps.total}
+          </span>
+          <button
+            type="button"
+            className="mc-ws-set-arrow"
+            aria-label={next}
+            title={next}
+            aria-keyshortcuts="Alt+N"
+            aria-disabled={!steps.next}
+            onClick={() => {
+              if (steps.next) onNavigate(steps.next.slug);
+            }}
+          >
+            <ChevronRight aria-hidden="true" />
+          </button>
         </span>
-        <button
-          type="button"
-          className="mc-ws-set-arrow"
-          aria-label={next}
-          title={next}
-          aria-keyshortcuts="Alt+N"
-          aria-disabled={!nav.next}
-          onClick={() => {
-            if (nav.next) onNavigate(nav.next.slug);
-          }}
-        >
-          <ChevronRight aria-hidden="true" />
-        </button>
-      </span>
+      )}
     </div>
   );
 }
@@ -261,6 +291,9 @@ export function LeftPane({
   nav,
   onNavigate,
   onRestore,
+  review,
+  reviewOpen = false,
+  onOpened,
   ...topics
 }: {
   problem: Problem;
@@ -268,10 +301,14 @@ export function LeftPane({
   nav?: ProblemSetNav | null;
   onNavigate?: (slug: string) => void;
   onRestore: (code: string, createdAt: number) => void;
-} & HiddenTopics) {
+} & HiddenTopics &
+  ReviewProps) {
   const api = useApi();
   const place = placeOf(api, problem.slug);
-  const [tab, setTab] = useState<Tab>(place.tab);
+  const [tab, setShown] = useState<Tab>(place.tab);
+  const opened = useRef(onOpened);
+  opened.current = onOpened;
+  const setTab = (next: Tab) => setShown(next);
   const tabs = useRef<HTMLDivElement>(null);
   useEffect(() => {
     place.tab = tab;
@@ -279,14 +316,16 @@ export function LeftPane({
 
   useEffect(() => {
     if (hintAsked === 0) return;
-    setTab("hints");
+    opened.current?.({ what: "hint" });
+    setShown("hints");
     // Also brings it into view where the two sides are one column.
     tabs.current?.querySelector<HTMLElement>("#mc-tab-hints")?.focus();
   }, [hintAsked]);
 
   // Alt+N and Alt+P walk the set wherever the focus is, the editor included.
   useEffect(() => {
-    if (!nav || !onNavigate) return;
+    if (!nav?.steps || !onNavigate) return;
+    const { steps } = nav;
     const onKey = (event: KeyboardEvent) => {
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
       const key = event.key.toLowerCase();
@@ -295,7 +334,7 @@ export function LeftPane({
       if (!forward && !backward) return;
       event.preventDefault();
       event.stopPropagation();
-      const target = forward ? nav.next : nav.previous;
+      const target = forward ? steps.next : steps.previous;
       if (target) onNavigate(target.slug);
     };
     return listenKeys(onKey, { capture: true });
@@ -320,8 +359,8 @@ export function LeftPane({
   return (
     <section className="mc-ws-left" aria-label="Problem">
       {nav && onNavigate && <SetRow nav={nav} onNavigate={onNavigate} />}
-      <div className="mc-ws-tabs" role="tablist" ref={tabs} onKeyDown={move}>
-        {TABS.map(({ id, label, icon: Icon }) => (
+      <div className="mc-ws-tabs" role="tablist" aria-label="Problem" ref={tabs} onKeyDown={move}>
+        {TABS.map(({ id, label }) => (
           <button
             key={id}
             id={`mc-tab-${id}`}
@@ -332,7 +371,6 @@ export function LeftPane({
             tabIndex={tab === id ? 0 : -1}
             onClick={() => setTab(id)}
           >
-            <Icon aria-hidden="true" />
             {label}
           </button>
         ))}
@@ -343,14 +381,24 @@ export function LeftPane({
           {id === "hints" && (
             <Hints
               hints={problem.hints}
+              solution={problem.solution}
               images={problem.images}
               asked={hintAsked > 0}
               unfolded={place.hints}
+              onOpen={() => onOpened?.({ what: "hint" })}
+              onSolution={() => onOpened?.({ what: "solution" })}
             />
           )}
-          {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
+          {id === "lesson" && <LessonTab problem={problem} active={tab === id} {...topics} />}
           {id === "submissions" && (
-            <Submissions problem={problem} active={tab === id} onRestore={onRestore} />
+            <Submissions
+              problem={problem}
+              active={tab === id}
+              onRestore={onRestore}
+              review={review}
+              reviewOpen={reviewOpen}
+              onOpened={onOpened}
+            />
           )}
         </Panel>
       ))}

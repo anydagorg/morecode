@@ -51,6 +51,7 @@
 }
 
 .mc-update-note .lucide,
+.mc-update-release .lucide,
 .mc-update-button .lucide {
   width: calc(15px * var(--mc-text-scale));
   height: calc(15px * var(--mc-text-scale));
@@ -149,8 +150,17 @@
     white-space: nowrap;
   }
 
-  .mc-update-button .mc-update-narrow-icon {
+  .mc-update-button .mc-update-narrow-icon,
+  .mc-update-release .mc-update-narrow-icon {
     display: block;
+  }
+
+  .mc-update-release {
+    display: inline-grid;
+    place-items: center;
+    min-width: var(--mc-ui-control-md);
+    min-height: var(--mc-ui-control-md);
+    padding: 0;
   }
 
   /* Why a restart was refused has no icon to stand for it: it shows under the button. */

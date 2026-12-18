@@ -80,6 +80,13 @@ async fn a_problem_is_read_whole_and_an_unknown_one_is_404() {
     assert_eq!(problem["limits"]["memory_mb"], 256);
     assert_eq!(problem["hints"].as_array().unwrap().len(), 3);
     assert_eq!(problem["examples"].as_array().unwrap().len(), 3);
+    // A Submit checks every case of the pack, the examples among them.
+    let cases = fs::read_dir(starter_pack().join("problems/two-sum/tests"))
+        .unwrap()
+        .filter(|entry| entry.as_ref().unwrap().path().extension() == Some("json".as_ref()))
+        .count();
+    assert!(cases > 3);
+    assert_eq!(problem["case_count"], cases);
     assert!(problem["starter"].as_str().unwrap().contains("twoSum"));
     for field in ["statement", "solution"] {
         assert!(!problem[field].as_str().unwrap().is_empty());
@@ -293,6 +300,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "code_size_px": 13,
         "app_text_percent": 100,
         "blind": false,
+        "remember_place": true,
     });
     assert_eq!(server.read("/api/settings").await, defaults);
 
@@ -316,6 +324,11 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         (json!({"theme": "paper", "workers": 2}), "invalid_body"),
         (json!({"memory_budget_mb": 1024}), "invalid_body"),
         (json!({"blind": "on"}), "invalid_body"),
+        (json!({"remember_place": "no"}), "invalid_body"),
+        (
+            json!({"remember_place": false, "code_size_px": 9}),
+            "invalid_code_size_px",
+        ),
         (
             json!({"blind": true, "code_size_px": 9}),
             "invalid_code_size_px",
@@ -335,6 +348,7 @@ async fn settings_are_kept_and_a_refused_one_changes_nothing() {
         "code_size_px": 28,
         "app_text_percent": 125,
         "blind": true,
+        "remember_place": false,
     });
     let answer = server
         .request(Method::PATCH, "/api/settings", Some(wanted.clone()))
@@ -468,6 +482,7 @@ async fn the_limits_and_calibration_an_older_version_stored_are_ignored() {
         server.read("/api/settings").await,
         json!({
             "theme": "paper-dark", "code_size_px": 13, "app_text_percent": 100, "blind": false,
+            "remember_place": true,
         })
     );
     // Half of the two cores, a quarter of the 8 GB.
@@ -494,6 +509,11 @@ async fn the_machine_says_what_it_has_and_how_runs_are_isolated() {
         "{level}"
     );
     assert_eq!(machine["sandbox"]["layers"].as_array().unwrap().len(), 4);
+    // Where the data lives, for Settings' "Your data" line.
+    assert_eq!(
+        machine["data_dir"].as_str().map(std::path::Path::new),
+        Some(server.data.path())
+    );
 }
 
 #[tokio::test]

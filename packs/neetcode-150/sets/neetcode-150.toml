@@ -38,6 +38,17 @@ problems = [
 ]
 
 [[sections]]
+title = "Sliding Window"
+problems = [
+  "best-time-to-buy-and-sell-stock",
+  "longest-substring",
+  "longest-repeating-character-replacement",
+  "permutation-in-string",
+  "minimum-window-substring",
+  "sliding-window-maximum",
+]
+
+[[sections]]
 title = "Binary Search"
 problems = [
   "binary-search",
@@ -47,17 +58,6 @@ problems = [
   "search-in-rotated-sorted-array",
   "time-based-key-value-store",
   "median-of-two-sorted-arrays",
-]
-
-[[sections]]
-title = "Sliding Window"
-problems = [
-  "best-time-to-buy-and-sell-stock",
-  "longest-substring",
-  "longest-repeating-character-replacement",
-  "permutation-in-string",
-  "minimum-window-substring",
-  "sliding-window-maximum",
 ]
 
 [[sections]]
@@ -131,6 +131,24 @@ problems = [
 ]
 
 [[sections]]
+title = "Graphs"
+problems = [
+  "number-of-islands",
+  "clone-graph",
+  "max-area-of-island",
+  "pacific-atlantic-water-flow",
+  "surrounded-regions",
+  "rotting-oranges",
+  "walls-and-gates",
+  "course-schedule",
+  "course-schedule-ii",
+  "redundant-connection",
+  "number-of-connected-components-in-an-undirected-graph",
+  "graph-valid-tree",
+  "word-ladder",
+]
+
+[[sections]]
 title = "Intervals"
 problems = [
   "insert-interval",
@@ -152,24 +170,6 @@ problems = [
   "merge-triplets-to-form-target-triplet",
   "partition-labels",
   "valid-parenthesis-string",
-]
-
-[[sections]]
-title = "Graphs"
-problems = [
-  "number-of-islands",
-  "clone-graph",
-  "max-area-of-island",
-  "pacific-atlantic-water-flow",
-  "surrounded-regions",
-  "rotting-oranges",
-  "walls-and-gates",
-  "course-schedule",
-  "course-schedule-ii",
-  "redundant-connection",
-  "number-of-connected-components-in-an-undirected-graph",
-  "graph-valid-tree",
-  "word-ladder",
 ]
 
 [[sections]]
