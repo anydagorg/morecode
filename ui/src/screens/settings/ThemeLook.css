@@ -1,0 +1,16 @@
+/* A theme's colours as a round swatch (ThemeLook.tsx), for the quick panel's theme chips. */
+
+.mc-look-dot {
+  display: inline-flex;
+  flex: none;
+  width: calc(18px * var(--mc-text-scale));
+  height: calc(18px * var(--mc-text-scale));
+  overflow: hidden;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-externalBorder);
+  border-radius: var(--mc-ui-radius-pill);
+}
+
+.mc-look-dot > span {
+  flex: 1;
+  background: var(--look-ground);
+}

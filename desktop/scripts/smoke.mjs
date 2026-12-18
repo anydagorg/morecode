@@ -110,7 +110,7 @@ async function bridged(page) {
     };
   });
   assert.deepEqual(seen.node, ["undefined", "undefined"]);
-  assert.equal(seen.version, 2);
+  assert.equal(seen.version, 3);
   assert.equal(seen.appVersion, version);
   assert.equal(seen.stop, "function");
   assert.equal(seen.malformed, "refused");
@@ -251,6 +251,30 @@ async function lifecycle() {
   assert(run.saved < 300, `saving a draft answered ${run.saved}`);
   assert.equal(run.queued, 202);
   assert.match(run.events, /event: finished/);
+
+  // Export: the save dialog (stubbed, as nobody can press it here) names a file, and the file is
+  // the server's backup. Cancelling writes nothing.
+  const backup = join(root, "exported.db");
+  const choose = (filePath) =>
+    app.evaluate(({ dialog }, path) => {
+      dialog.showSaveDialog = async () => ({
+        canceled: path === null,
+        filePath: path ?? undefined,
+      });
+    }, filePath);
+  await choose(null);
+  assert.deepEqual(await page.evaluate(() => window.morecodeDesktop.data.saveBackup()), {
+    ok: false,
+    reason: "cancelled",
+  });
+  assert(!existsSync(backup), "a cancelled save wrote a file");
+  await choose(backup);
+  assert.deepEqual(await page.evaluate(() => window.morecodeDesktop.data.saveBackup()), {
+    ok: true,
+    path: backup,
+  });
+  assert.equal(readFileSync(backup).subarray(0, 15).toString(), "SQLite format 3");
+  console.log("Export asks the save dialog and writes the server's backup to the file it names");
 
   // Links leave for the browser; the window stays on the app.
   await app.evaluate(({ shell }) => {

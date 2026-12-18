@@ -5,7 +5,7 @@ import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
 import { SandboxNotice } from "../shell/SandboxNotice";
-import { SettingsLink } from "../shell/SettingsDialog";
+import { SettingsLink } from "../shell/SettingsLink";
 import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";

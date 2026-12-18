@@ -8,7 +8,7 @@ import "./TextSize.css";
 function inPlace(element: Element, change: () => void): void {
   const before = element.getBoundingClientRect().top;
   flushSync(change);
-  const scroller = element.closest(".mc-settings-pane");
+  const scroller = element.closest(".mc-page");
   if (scroller) scroller.scrollTop += element.getBoundingClientRect().top - before;
 }
 
@@ -17,10 +17,10 @@ export function TextSize() {
   const { app, code, set, error } = useTextSize();
   const standard = app === DEFAULT_SIZES.app && code === DEFAULT_SIZES.code;
   return (
-    <section className="mc-settings-section" aria-labelledby="settings-text">
-      <h2 id="settings-text" tabIndex={-1}>
+    <section className="mc-settings-sub" aria-labelledby="settings-text">
+      <h3 id="settings-text" tabIndex={-1} className="mc-settings-subheading">
         Text size
-      </h2>
+      </h3>
       <div className="mc-settings-form">
         <fieldset className="mc-settings-field mc-settings-steps">
           <legend className="mc-settings-sr">App text</legend>

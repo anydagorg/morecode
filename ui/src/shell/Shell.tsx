@@ -5,12 +5,12 @@ import { useApi } from "../api/context";
 import { PROBLEM_PATH } from "../screens/practice/address";
 import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
+import { DataVersionProvider, useDataVersion } from "./dataChange";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useHistoryNavigation } from "./historyNavigation";
 import { JumpBoxProvider } from "./JumpBox";
 import { keepPlaces, restorePlaces, setRememberPlace, startedPlaces } from "./keptPlaces";
 import { SandboxNoticeProvider } from "./SandboxNotice";
-import { SettingsProvider, useRememberPlace } from "./SettingsDialog";
 import { Sidebar } from "./Sidebar";
 import { SolveTimerProvider } from "./SolveTimer";
 import { leadsToStart } from "./StartPlace";
@@ -66,9 +66,13 @@ function useKeptPlaces() {
   }, [api]);
 }
 
+/** The sidebar, read again each time the whole data changed (Reset, Import). */
+function SidebarAgain() {
+  return <Sidebar key={useDataVersion()} />;
+}
+
 export function Shell() {
   useSavedTheme();
-  useRememberPlace();
   useKeptPlaces();
   useHistoryNavigation();
   const { pathname } = useLocation();
@@ -78,11 +82,11 @@ export function Shell() {
     <SolveTimerProvider>
       <SandboxNoticeProvider>
         <TextSizeProvider>
-          <SettingsProvider>
+          <DataVersionProvider>
             <JumpBoxProvider>
               <BarSlotsProvider>
                 <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
-                  {problem ? <WorkspaceBar /> : <Sidebar />}
+                  {problem ? <WorkspaceBar /> : <SidebarAgain />}
                   <main className="mc-main">
                     <ErrorBoundary resetKey={pathname}>
                       <Suspense fallback={<Loading />}>
@@ -93,7 +97,7 @@ export function Shell() {
                 </div>
               </BarSlotsProvider>
             </JumpBoxProvider>
-          </SettingsProvider>
+          </DataVersionProvider>
         </TextSizeProvider>
       </SandboxNoticeProvider>
     </SolveTimerProvider>

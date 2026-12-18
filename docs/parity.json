@@ -216,7 +216,7 @@
     },
     {
       "id": "machine",
-      "what": "See the machine's resources, limits and sandbox layers",
+      "what": "See the machine's resources, limits and sandbox layers, and where the data is",
       "status": "done",
       "rest": ["GET /api/machine"],
       "cli": ["machine"],

@@ -312,7 +312,7 @@
         "tags": [
           "machine"
         ],
-        "summary": "See the machine's resources, limits and sandbox layers",
+        "summary": "See the machine's resources, limits and sandbox layers, and where the data is",
         "operationId": "getMachine",
         "responses": {
           "200": {
@@ -2862,7 +2862,8 @@
           "workers",
           "memory_budget_mb",
           "load",
-          "sandbox"
+          "sandbox",
+          "data_dir"
         ],
         "properties": {
           "cores": {
@@ -2872,6 +2873,10 @@
           },
           "cpu_limited_by_cgroup": {
             "type": "boolean"
+          },
+          "data_dir": {
+            "type": "string",
+            "description": "The folder that holds your data on the server's machine: the database, `backups/` and the\npacks you added. In the Docker image it is `/data`."
           },
           "load": {
             "$ref": "#/components/schemas/Load"

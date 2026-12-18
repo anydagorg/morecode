@@ -105,15 +105,15 @@ test("Hide topics is read, and a change in it saves it", async () => {
   await waitFor(() => expect(mock.data.settings.blind).toBe(false));
 });
 
-test("All settings closes it and opens the dialog, which gives the focus back to the button", async () => {
+test("All settings closes it and opens the Settings page", async () => {
   await open();
   const quick = await openPanel();
   await click(quick.getByRole("button", { name: "All settings" }));
   expect(panel()).toBeNull();
-  const dialog = await screen.findByRole("dialog", { name: "Settings" });
-  expect(await within(dialog).findByRole("heading", { level: 2, name: "Theme" })).toBeTruthy();
-  await click(screen.getByRole("button", { name: "Close settings" }));
-  expect(document.activeElement).toBe(settingsButton());
+  expect(await screen.findByRole("heading", { level: 1, name: "Settings" })).toBeTruthy();
+  expect(screen.queryByRole("dialog", { name: "Settings" })).toBeNull();
+  // The button says where it leads: it is lit on the page.
+  expect(settingsButton().getAttribute("aria-current")).toBe("page");
 });
 
 test("Escape, the button again, and a press elsewhere close it", async () => {

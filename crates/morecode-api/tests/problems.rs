@@ -509,6 +509,11 @@ async fn the_machine_says_what_it_has_and_how_runs_are_isolated() {
         "{level}"
     );
     assert_eq!(machine["sandbox"]["layers"].as_array().unwrap().len(), 4);
+    // Where the data lives, for Settings' "Your data" line.
+    assert_eq!(
+        machine["data_dir"].as_str().map(std::path::Path::new),
+        Some(server.data.path())
+    );
 }
 
 #[tokio::test]
