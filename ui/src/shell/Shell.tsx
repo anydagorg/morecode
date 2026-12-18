@@ -7,6 +7,7 @@ import { sizesOf } from "../theme/sizes";
 import { useTheme } from "../theme/ThemeProvider";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { useHistoryNavigation } from "./historyNavigation";
+import { JumpBoxProvider } from "./JumpBox";
 import { keepPlaces, restorePlaces, setRememberPlace, startedPlaces } from "./keptPlaces";
 import { SandboxNoticeProvider } from "./SandboxNotice";
 import { SettingsProvider, useRememberPlace } from "./SettingsDialog";
@@ -78,16 +79,18 @@ export function Shell() {
       <SandboxNoticeProvider>
         <TextSizeProvider>
           <SettingsProvider>
-            <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
-              {problem ? <WorkspaceBar /> : <Sidebar />}
-              <main className="mc-main">
-                <ErrorBoundary resetKey={pathname}>
-                  <Suspense fallback={<Loading />}>
-                    <Outlet />
-                  </Suspense>
-                </ErrorBoundary>
-              </main>
-            </div>
+            <JumpBoxProvider>
+              <div className={problem ? "mc-app mc-app-problem" : "mc-app"}>
+                {problem ? <WorkspaceBar /> : <Sidebar />}
+                <main className="mc-main">
+                  <ErrorBoundary resetKey={pathname}>
+                    <Suspense fallback={<Loading />}>
+                      <Outlet />
+                    </Suspense>
+                  </ErrorBoundary>
+                </main>
+              </div>
+            </JumpBoxProvider>
           </SettingsProvider>
         </TextSizeProvider>
       </SandboxNoticeProvider>
