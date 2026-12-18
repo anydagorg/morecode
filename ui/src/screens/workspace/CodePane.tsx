@@ -1,5 +1,5 @@
 import type { Text } from "@codemirror/state";
-import { Check, CloudUpload, ListPlus, Play, RotateCcw, Star, WandSparkles } from "lucide-react";
+import { Check, CloudUpload, Play, RotateCcw, Star, WandSparkles } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { type Schemas, unwrap } from "../../api/client";
 import { useApi } from "../../api/context";
@@ -7,7 +7,6 @@ import { type Review, reviewing } from "../../reviews";
 import { SandboxNotice } from "../../shell/SandboxNotice";
 import { useSolveTimer } from "../../shell/SolveTimer";
 import { listenKeys } from "../../shell/shortcuts";
-import { ListsPopover } from "../problems/ListsPopover";
 import { useStars } from "../problems/useStars";
 import { nodeClassesFor } from "./autocomplete";
 import { CodeEditor, type EditorHandle } from "./CodeEditor";
@@ -48,29 +47,6 @@ function useLint() {
     [api],
   );
   return { lint, error };
-}
-
-/** "Save to a problem set" in the header: the button and its popover. */
-function Lists({ slug, title }: { slug: string; title: string }) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const close = useCallback(() => setAnchor(null), []);
-  return (
-    <>
-      <button
-        type="button"
-        className="mc-button mc-ws-save-set"
-        aria-label="Save to a problem set"
-        title="Save to a problem set"
-        aria-haspopup="dialog"
-        aria-expanded={anchor !== null}
-        onClick={(event) => setAnchor(anchor ? null : event.currentTarget)}
-      >
-        <ListPlus aria-hidden="true" />
-        Save
-      </button>
-      {anchor && <ListsPopover slug={slug} title={title} anchor={anchor} onClose={close} />}
-    </>
-  );
 }
 
 /** The workspace's header, the editor under it and the console under that, with its handle. */
@@ -259,7 +235,6 @@ export function CodePane({
           <Star aria-hidden="true" />
           <span className="mc-ws-star-word">Star</span>
         </button>
-        <Lists slug={problem.slug} title={problem.title} />
         <span
           className={`mc-ws-save mc-ws-save-${save.status}`}
           role="status"

@@ -56,7 +56,7 @@ pub use load::{
 pub use manifest::{FORMAT, Manifest, Source, is_slug};
 pub use meta::{Checker, DEFAULT_TOLERANCE, Difficulty, Limits, Meta, Param, Signature};
 pub use roadmap::{Roadmap, RoadmapFile, RoadmapTopic};
-pub use set::{OWN_SET_PREFIX, ProblemSet, SetSection, is_own_set_id};
+pub use set::{ProblemSet, SetSection};
 pub use statement::{defines_expected, defines_method, parse_hints, statement_errors};
 pub use types::{ReturnType, UnknownType, ValueType};
 pub use value::{DecodeError, Value};

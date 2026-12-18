@@ -97,8 +97,7 @@ async fn call(
     reply(blocking(work).await)
 }
 
-/// One route's answer, without the topics of the problems in it that are hidden. A set keeps its own
-/// order, so this is for the user's own ones.
+/// One route's answer, without the topics of the problems in it that are hidden.
 async fn call_hiding(
     work: impl FnOnce(&Client) -> Result<Value, client::Error> + Send + 'static,
 ) -> CallToolResult {
@@ -480,60 +479,13 @@ struct Pack {
 
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
-struct SetId {
-    /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
-    id: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
 struct ReadSet {
-    /// The `id` in `list_sets`, such as `blind-75` or `my-1`.
+    /// The `id` in `list_sets`, such as `blind-75`.
     id: String,
-    /// Include the hidden topics, and the set's own sections, order and positions, which give
-    /// them away: ask only when wanted.
+    /// Include the hidden topics, and the set's sections, order and positions, which give them
+    /// away: ask only when wanted.
     #[serde(default)]
     show_topics: bool,
-}
-
-#[derive(Deserialize, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct NewSet {
-    title: String,
-    /// Empty when left out.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    description: Option<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SetUpdate {
-    /// One of the user's sets, such as `my-1`.
-    id: String,
-    /// The new title; left out, it stays.
-    title: Option<String>,
-    /// The new description; left out, it stays.
-    description: Option<String>,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SetProblem {
-    /// One of the user's sets, such as `my-1`.
-    id: String,
-    /// The problem, such as `two-sum`.
-    slug: String,
-}
-
-#[derive(Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-struct SetMove {
-    /// One of the user's sets, such as `my-1`.
-    id: String,
-    /// A problem of the set.
-    slug: String,
-    /// Where it goes, counted from 0 as `get_set` reports; past the end is the end.
-    position: u32,
 }
 
 struct Server;
@@ -1093,8 +1045,8 @@ impl Server {
     }
 
     #[tool(
-        description = "List the problem sets (lists such as the Blind 75, and the user's own) \
-                       with progress on each. A set with a `pack` is read-only.",
+        description = "List the problem sets (lists such as the Blind 75 and the NeetCode 150) \
+                       with progress on each. A set's `pack` names the pack it comes from.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_sets(&self) -> CallToolResult {
@@ -1105,8 +1057,8 @@ impl Server {
         description = "Read one set: its problems in order, in `sections`, each with its \
                        `position` (from 0), difficulty, status and star, and the counts. While \
                        the user hides topics (the setting `blind`) it is one section, the \
-                       easiest first, without section titles, topics that are hidden or, in a \
-                       pack's set, positions, unless `show_topics`.",
+                       easiest first, without section titles, positions or hidden topics, \
+                       unless `show_topics`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn get_set(&self, Parameters(read): Parameters<ReadSet>) -> CallToolResult {
@@ -1116,94 +1068,6 @@ impl Server {
                 topics::hide_all(&mut set);
             }
             Ok(set)
-        })
-        .await
-    }
-
-    #[tool(
-        description = "Make an empty problem set of the user's own, to add problems to.",
-        annotations(destructive_hint = false, open_world_hint = false)
-    )]
-    async fn create_set(&self, Parameters(new): Parameters<NewSet>) -> CallToolResult {
-        call(move |client| client.post(&path(&["sets"]), &json!(new))).await
-    }
-
-    #[tool(
-        description = "Rename or describe one of the user's sets.",
-        annotations(
-            destructive_hint = true,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn update_set(&self, Parameters(update): Parameters<SetUpdate>) -> CallToolResult {
-        let mut body = Map::new();
-        body.extend(update.title.map(|it| ("title".to_owned(), it.into())));
-        body.extend(
-            update
-                .description
-                .map(|it| ("description".to_owned(), it.into())),
-        );
-        let id = update.id;
-        call_hiding(move |client| client.patch(&path(&["sets", &id]), &body.into())).await
-    }
-
-    #[tool(
-        description = "Delete one of the user's sets. The problems keep their progress.",
-        annotations(destructive_hint = true, open_world_hint = false)
-    )]
-    async fn delete_set(&self, Parameters(SetId { id }): Parameters<SetId>) -> CallToolResult {
-        call(move |client| {
-            client.delete(&path(&["sets", &id]))?;
-            Ok(json!({"deleted": id}))
-        })
-        .await
-    }
-
-    #[tool(
-        description = "Add a problem to the end of one of the user's sets; one it already holds \
-                       stays where it is.",
-        annotations(
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn add_to_set(
-        &self,
-        Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
-    ) -> CallToolResult {
-        call_hiding(move |client| client.put(&path(&["sets", &id, "problems", &slug]), None)).await
-    }
-
-    #[tool(
-        description = "Take a problem out of one of the user's sets.",
-        annotations(destructive_hint = true, open_world_hint = false)
-    )]
-    async fn remove_from_set(
-        &self,
-        Parameters(SetProblem { id, slug }): Parameters<SetProblem>,
-    ) -> CallToolResult {
-        call_hiding(move |client| client.delete(&path(&["sets", &id, "problems", &slug]))).await
-    }
-
-    #[tool(
-        description = "Move a problem within one of the user's sets.",
-        annotations(
-            destructive_hint = false,
-            idempotent_hint = true,
-            open_world_hint = false
-        )
-    )]
-    async fn move_in_set(
-        &self,
-        Parameters(SetMove { id, slug, position }): Parameters<SetMove>,
-    ) -> CallToolResult {
-        call_hiding(move |client| {
-            client.patch(
-                &path(&["sets", &id, "problems", &slug]),
-                &json!({"position": position}),
-            )
         })
         .await
     }
@@ -1254,8 +1118,8 @@ impl Server {
 
     #[tool(
         description = "Save a backup of all the user's data (progress, history, drafts, stars, \
-                       their cases and sets, review dates and settings) to a new file, never \
-                       over one that exists. `restore_backup` puts it back.",
+                       their cases, review dates and settings) to a new file, never over one \
+                       that exists. `restore_backup` puts it back.",
         annotations(
             read_only_hint = false,
             destructive_hint = false,
@@ -1292,12 +1156,12 @@ impl Server {
     }
 
     #[tool(
-        description = "Replace ALL the user's data (progress, history, drafts, stars, their cases \
-                       and sets, review dates and settings) with a backup file's: one \
-                       `create_backup` or `morecode backup` wrote, a copy from the data \
-                       directory's `backups/`, or a whole `morecode.db`. Do it only when the user \
-                       asks. Their data as it was is copied first; the answer says where. Refused \
-                       while a run or a submit is queued or running.",
+        description = "Replace ALL the user's data (progress, history, drafts, stars, their cases, \
+                       review dates and settings) with a backup file's: one `create_backup` or \
+                       `morecode backup` wrote, a copy from the data directory's `backups/`, or a \
+                       whole `morecode.db`. Do it only when the user asks. Their data as it was \
+                       is copied first; the answer says where. Refused while a run or a submit is \
+                       queued or running.",
         annotations(
             read_only_hint = false,
             destructive_hint = true,
@@ -1355,7 +1219,7 @@ impl Server {
                     names (or, for a design problem, the class with its constructor and the \
                     `design` methods, which each case calls in sequence; for a round trip, the \
                     class with both methods). A run's cases are counted from 0. Lists of problems \
-                    to work through are sets: `list_sets`, `get_set`, and the user's own ones. \
+                    to work through are sets: `list_sets` and `get_set`. \
                     Solved problems come back for review: `list_reviews` says which today. \
                     `pick_problem` picks an unsolved one at random. Never name the topics of a \
                     problem whose `topics_hidden` is true, unless the user asks."

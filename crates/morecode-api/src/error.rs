@@ -132,10 +132,6 @@ impl From<SetError> for ApiError {
         match error {
             SetError::Store(error) => error.into(),
             SetError::Unknown(_) => Self::not_found("unknown_set", message),
-            SetError::ReadOnly { .. } => Self::refused("set_read_only", message),
-            SetError::UnknownProblem(_) => Self::not_found("unknown_problem", message),
-            SetError::NotInSet { .. } => Self::not_found("not_in_set", message),
-            SetError::Invalid(_) => Self::refused("invalid_set", message),
         }
     }
 }

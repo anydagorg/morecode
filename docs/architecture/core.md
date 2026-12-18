@@ -54,8 +54,8 @@ Times are milliseconds since the Unix epoch (UTC). Durations carry their unit in
 | `drafts` | user | `slug`, `language`, `code`, `updated_at` |
 | `custom_cases` | user | `id`, `slug`, `input` (JSON array of arguments), `expected` (one JSON value; none: run without checking), `origin` (`typed`/`kept`), `source_submission`, `created_at` |
 | `settings` | user | `key`, `value` (one JSON value; `set_setting` refuses anything else), `updated_at`. `agent_last_use` is `{client, tool, at}`, the [last use by an agent](cli-mcp.md#the-last-use-by-an-agent) (`record_agent_use`, `last_agent_use`): only the latest, each name cut to 100 characters without control characters |
-| `sets` | user | `id` (only grows), `title`, `description`, `created_at`: the user's own [sets](catalog.md#sets); the packs' are files |
-| `set_items` | user | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set |
+| `sets` | user (legacy) | `id` (only grows), `title`, `description`, `created_at`: the removed lists feature of 0.4, kept by migration 3; nothing in this build reads or writes it, and backups copy it so going back to 0.4 loses nothing |
+| `set_items` | user (legacy) | `set_id`, `slug`, `position` (from 0 without gaps): a slug once in a set; deleted with its set; kept and copied as `sets` is |
 | `review_dates` | user | `id`, `slug`, `choice` (`day`/`never`/`auto`), `day` (`YYYY-MM-DD` where the user is; only with `day`), `set_at`: each choice [made by hand](#a-date-set-by-hand), one row each |
 | `attempt_events` | user | `id`, `slug`, `what` (`review_started`/`hint`/`solution`/`submission`: what was started or opened), `made_at` (only with `submission`: when the code that was opened was recorded), `at` |
 | `not_run` | user | `id` (only grows), `slug`, `language`, `code`, `created_at`: code that was in the editor and [never run](#code-that-was-never-run) |
@@ -115,7 +115,8 @@ a migration may start with `BEGIN`, `COMMIT`, `END`, `ROLLBACK`, `SAVEPOINT`, `R
 `PRAGMA`, `ATTACH` or `DETACH` (a test checks): the runner owns the transaction, the version and
 the pragmas. A trigger's `CREATE TRIGGER … BEGIN … END` body is allowed. Version 1 creates the
 user tables; version 2 adds `submission_cases.message`, which stays empty for cases recorded before
-it; version 3 adds `sets` and `set_items`; version 4 adds `submissions.solve_time_seconds`, which
+it; version 3 adds `sets` and `set_items`, kept though nothing reads or writes them now; version 4
+adds `submissions.solve_time_seconds`, which
 stays `NULL` for a submission recorded before it and for every submission that is not an accepted
 Submit; version 5 adds `review_dates`, `attempt_events` and `not_run`, and the index
 `submits_by_slug`, which holds all the [review queue](#reviews) reads of a Submit; version 6 adds
@@ -199,9 +200,9 @@ problem of a pack this machine does not have is restored by its slug, as the sto
 anyway. The user's own packs in `packs/` are files, and are not in a backup.
 
 `tests/restore.rs` covers a restore over changes, the copy taken before, another connection, a
-daily copy and a whole `morecode.db`, every older schema version, a newer one, and what is not a
-backup (empty, random, truncated, damaged, another program's, other columns), with nothing changed
-after a refusal.
+daily copy and a whole `morecode.db`, the legacy `sets` rows, every older schema version, a newer
+one, and what is not a backup (empty, random, truncated, damaged, another program's, other columns),
+with nothing changed after a refusal.
 
 ### Time
 

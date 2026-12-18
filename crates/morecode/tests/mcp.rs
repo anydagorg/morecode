@@ -336,6 +336,13 @@ fn an_agent_reads_the_roadmap() {
         "/../../packs/neetcode-150/roadmaps/neetcode.toml"
     );
     std::fs::copy(shipped, pack.join("roadmaps/neetcode.toml")).unwrap();
+    let sets = pack.join("sets");
+    std::fs::create_dir_all(&sets).unwrap();
+    std::fs::write(
+        sets.join("two-of-them.toml"),
+        "title = \"Two\"\ndescription = \"\"\nproblems = [\"two-sum\", \"3sum\"]\n",
+    )
+    .unwrap();
     let (mut mcp, _) = Mcp::start(&home);
 
     let listed = mcp.ok("list_roadmaps", json!({}));
@@ -349,14 +356,13 @@ fn an_agent_reads_the_roadmap() {
     assert_eq!(refused["code"], "unknown_roadmap");
 
     // Within a set: the same counts as the route, and a set that is not there is refused.
-    mcp.ok("create_set", json!({"title": "Two"}));
-    for slug in ["two-sum", "3sum"] {
-        mcp.ok("add_to_set", json!({"id": "my-1", "slug": slug}));
-    }
-    let within = mcp.ok("get_roadmap", json!({"id": "neetcode", "set": "my-1"}));
+    let within = mcp.ok(
+        "get_roadmap",
+        json!({"id": "neetcode", "set": "two-of-them"}),
+    );
     assert_eq!(
         within["set"],
-        json!({"id": "my-1", "title": "Two", "unplaced": 0})
+        json!({"id": "two-of-them", "title": "Two", "unplaced": 0})
     );
     assert_eq!(within["topics"][0]["name"], "Arrays & Hashing");
     assert_eq!(within["topics"][0]["total"], 1);
@@ -1153,7 +1159,7 @@ fn an_agent_gets_a_topics_pages_in_order_starting_with_its_overview() {
 }
 
 #[test]
-fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
+fn an_agent_reads_a_packs_set_and_an_unknown_one_is_refused() {
     if !has_runtime() {
         return;
     }
@@ -1170,50 +1176,16 @@ fn an_agent_makes_a_set_fills_it_and_cannot_change_a_packs_set() {
     .unwrap();
     mcp.ok("create_problem", json!({"slug": "mine-too"}));
 
-    let made = mcp.ok("create_set", json!({"title": "Wrong twice"}));
-    assert_eq!(made["id"], "my-1");
-    for slug in ["two-sum", "3sum", "climbing-stairs"] {
-        mcp.ok("add_to_set", json!({"id": "my-1", "slug": slug}));
-    }
-    mcp.ok(
-        "move_in_set",
-        json!({"id": "my-1", "slug": "climbing-stairs", "position": 0}),
-    );
-    mcp.ok("remove_from_set", json!({"id": "my-1", "slug": "3sum"}));
-    mcp.ok("update_set", json!({"id": "my-1", "description": "again"}));
-    let set = mcp.ok("get_set", json!({"id": "my-1"}));
-    assert_eq!(set["title"], "Wrong twice");
-    assert_eq!(set["description"], "again");
-    let order: Vec<&str> = slugs(&set["sections"][0]["problems"]);
-    assert_eq!(order, ["climbing-stairs", "two-sum"]);
-    let found = mcp.ok("list_problems", json!({"set": "my-1"}));
-    assert_eq!(slugs(&found), ["climbing-stairs", "two-sum"]);
-
     let all = mcp.ok("list_sets", json!({}));
     let all = all.as_array().unwrap();
     let of = |id: &str| all.iter().find(|set| set["id"] == id).unwrap();
     assert_eq!(of("fixture")["pack"], "local");
-    assert_eq!(of("my-1")["pack"], Value::Null);
+    let set = mcp.ok("get_set", json!({"id": "fixture"}));
+    assert_eq!(set["title"], "Fixture");
+    assert_eq!(slugs(&set["sections"][0]["problems"]), ["two-sum", "mine"]);
+    let found = mcp.ok("list_problems", json!({"set": "fixture"}));
+    assert_eq!(slugs(&found), ["two-sum", "mine"]);
 
-    for (tool, arguments) in [
-        ("update_set", json!({"id": "fixture", "title": "Mine"})),
-        ("delete_set", json!({"id": "fixture"})),
-        ("add_to_set", json!({"id": "fixture", "slug": "3sum"})),
-        ("remove_from_set", json!({"id": "fixture", "slug": "mine"})),
-        (
-            "move_in_set",
-            json!({"id": "fixture", "slug": "mine", "position": 0}),
-        ),
-    ] {
-        let refused = mcp.refused(tool, arguments);
-        assert_eq!(refused["code"], "set_read_only", "{tool}: {refused}");
-        assert!(
-            refused["message"].as_str().unwrap().contains("read-only"),
-            "{refused}"
-        );
-    }
-
-    mcp.ok("delete_set", json!({"id": "my-1"}));
     let refused = mcp.refused("get_set", json!({"id": "my-1"}));
     assert_eq!(refused["code"], "unknown_set");
     mcp.close();
@@ -1267,14 +1239,12 @@ fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
     let problem = mcp.ok("get_problem", json!({"slug": "two-sum"}));
     let picked = mcp.ok("pick_problem", json!({"set": "fixture"}));
     assert!(slugs(&listed).contains(&picked["slug"].as_str().unwrap()));
-    mcp.ok("create_set", json!({"title": "Mine"}));
-    let added = mcp.ok("add_to_set", json!({"id": "my-1", "slug": "two-sum"}));
     // A problem that is not solved has a review too, without a date.
     let review = mcp.ok("list_reviews", json!({"slug": "two-sum"}));
     assert_eq!(review["state"], "unsolved");
     let started = mcp.ok("start_review", json!({"slug": "two-sum"}));
     assert_eq!(started["started"], false);
-    for answer in [&listed, &set, &problem, &picked, &added, &review, &started] {
+    for answer in [&listed, &set, &problem, &picked, &review, &started] {
         let text = answer.to_string();
         assert!(text.contains("\"topics_hidden\":true"), "{text}");
         for word in [
@@ -1288,7 +1258,6 @@ fn an_agent_is_not_told_hidden_topics_unless_it_asks() {
             assert!(!text.contains(word), "{word} is in {text}");
         }
     }
-    assert_eq!(added["sections"][0]["problems"][0]["position"], 0);
 
     let shown = json!({"slug": "two-sum", "show_topics": true});
     let problem = mcp.ok("get_problem", shown);
