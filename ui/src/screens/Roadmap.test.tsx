@@ -32,10 +32,10 @@ const problemLinks = () =>
   within(within(panel()).getByRole("list", { name: "Problems" })).getAllByRole("link");
 const reading = () => within(panel()).queryByRole("list", { name: "Related reading" });
 
-test("draws the NeetCode roadmap's 18 topics and 21 edges, in layers", async () => {
+test("draws the NeetCode roadmap's 20 topics and 21 edges, in layers", async () => {
   const { location } = await open();
   expect(location()).toBe(ROADMAP);
-  expect(nodes()).toHaveLength(18);
+  expect(nodes()).toHaveLength(20);
   expect(document.querySelectorAll(".mc-edge")).toHaveLength(21);
 
   const tops = new Map(
@@ -49,8 +49,9 @@ test("draws the NeetCode roadmap's 18 topics and 21 edges, in layers", async () 
     const { from = "", to = "" } = edge.dataset;
     expect(tops.get(from)).toBeLessThan(tops.get(to) ?? 0);
   }
-  // Layer 0 is above layer 1, and Tab goes through them in that order.
-  expect(nodes()[0]?.getAttribute("aria-label")).toBe("Arrays & Hashing, 1 of 1 solved");
+  // Layer 0 is above layer 1, and Tab goes through them in that order: the two lessons that have
+  // no problems come first, as the roadmap file lists them, then Arrays & Hashing.
+  expect(nodes()[2]?.getAttribute("aria-label")).toBe("Arrays & Hashing, 1 of 1 solved");
   expect(heading()).toBe("NeetCode Roadmap");
 });
 

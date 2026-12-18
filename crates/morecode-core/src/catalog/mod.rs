@@ -12,6 +12,7 @@
 
 mod hash;
 mod locations;
+mod path;
 mod roadmap;
 mod scaffold;
 mod sets;
@@ -31,6 +32,10 @@ use hash::Depth;
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status, WikiSummary};
 pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
 pub use morecode_judge::pack::SetSection;
+pub use path::{
+    LearningPath, Lesson, Part, PathTopic, TopicRef, TopicState, WORDS_PER_MINUTE, current_topic,
+    topic_slug,
+};
 pub use roadmap::{ByDifficulty, RoadmapSummary, RoadmapView, SetView, Tally, TopicView, Within};
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 pub use sets::PackSet;
@@ -472,7 +477,11 @@ impl Catalog {
             ),
             None => None,
         };
-        Ok(store.search_problems(query, within.as_deref())?)
+        let mut found = store.search_problems(query, within.as_deref())?;
+        if query.sort == Sort::Path {
+            self.sort_by_path(&mut found);
+        }
+        Ok(found)
     }
 
     /// One problem that passes `query` and is not solved; `None` when there is none. `choose` is

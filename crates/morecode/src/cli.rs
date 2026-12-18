@@ -152,6 +152,9 @@ pub enum Command {
         #[arg(long, requires = "id", value_name = "SET")]
         set: Option<String>,
     },
+    /// See the learning path: the topics in order, in their groups, each with its state, whether its
+    /// lesson is read and how many of its problems are solved. The current topic is marked.
+    Path,
     /// Star a problem.
     Star { slug: String },
     /// Unstar a problem.
@@ -248,7 +251,7 @@ pub struct Listing {
     #[command(flatten)]
     pub filters: Filters,
     /// By the set's order with `--set`, else by the pack's order, when left out; the easiest
-    /// first, then by title, while topics are hidden.
+    /// first, then by title, while topics are hidden. `path` is the learning path's order.
     #[arg(long)]
     pub sort: Option<Sort>,
     /// Show the topics, even the hidden ones.
@@ -298,6 +301,8 @@ pub enum Sort {
     Difficulty,
     /// The order of `--set`.
     Set,
+    /// The learning path's order (`morecode path`).
+    Path,
 }
 
 impl Sort {
@@ -307,6 +312,7 @@ impl Sort {
             Self::Title => "title",
             Self::Difficulty => "difficulty",
             Self::Set => "set",
+            Self::Path => "path",
         }
     }
 }

@@ -341,10 +341,12 @@ fn an_agent_reads_the_roadmap() {
     let listed = mcp.ok("list_roadmaps", json!({}));
     assert_eq!(listed[0]["id"], "neetcode");
     let roadmap = mcp.ok("get_roadmap", json!({"id": "neetcode"}));
-    assert_eq!(roadmap["topics"].as_array().unwrap().len(), 18);
+    assert_eq!(roadmap["topics"].as_array().unwrap().len(), 20);
     assert_eq!(roadmap["edges"].as_array().unwrap().len(), 21);
-    assert_eq!(roadmap["topics"][0]["name"], "Arrays & Hashing");
-    assert_eq!(roadmap["topics"][0]["total"], 3);
+    // Layer 0 has the two lessons with no problems first, then Arrays & Hashing.
+    assert_eq!(roadmap["topics"][0]["name"], "Big-O");
+    assert_eq!(roadmap["topics"][2]["name"], "Arrays & Hashing");
+    assert_eq!(roadmap["topics"][2]["total"], 3);
     let refused = mcp.refused("get_roadmap", json!({"id": "nowhere"}));
     assert_eq!(refused["code"], "unknown_roadmap");
 
@@ -358,8 +360,8 @@ fn an_agent_reads_the_roadmap() {
         within["set"],
         json!({"id": "my-1", "title": "Two", "unplaced": 0})
     );
-    assert_eq!(within["topics"][0]["name"], "Arrays & Hashing");
-    assert_eq!(within["topics"][0]["total"], 1);
+    assert_eq!(within["topics"][2]["name"], "Arrays & Hashing");
+    assert_eq!(within["topics"][2]["total"], 1);
     assert_eq!(roadmap["set"], Value::Null);
     let refused = mcp.refused("get_roadmap", json!({"id": "neetcode", "set": "nope"}));
     assert_eq!(refused["code"], "unknown_set");
@@ -1117,6 +1119,43 @@ fn an_agent_marks_a_page_read_and_takes_the_mark_away() {
         mcp.refused("mark_read", json!({"slug": "nope"}))["code"],
         "unknown_page"
     );
+    mcp.close();
+}
+
+#[test]
+fn an_agent_reads_the_learning_path_and_marks_a_lesson_read() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    // The checkout's NeetCode roadmap and lessons, in a user pack with no problems of its own.
+    let pack = home.path().join("packs/learn");
+    std::fs::create_dir_all(pack.join("problems")).unwrap();
+    let manifest = "format = 1\nname = \"learn\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n";
+    std::fs::write(pack.join("pack.toml"), manifest).unwrap();
+    let shipped = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/neetcode-150");
+    for dir in ["roadmaps", "wiki"] {
+        copy_dir(&shipped.join(dir), &pack.join(dir));
+    }
+    let (mut mcp, _) = Mcp::start(&home);
+
+    let path = mcp.ok("get_path", json!({}));
+    assert_eq!(path["total"], 20);
+    assert_eq!(path["done"], 0);
+    assert_eq!(path["current"], "big-o");
+    let topics = path["topics"].as_array().unwrap();
+    assert_eq!(topics[0]["group"], "Foundations");
+    assert_eq!(topics[19]["group"], "Extras");
+    assert_eq!(topics[0]["state"], "not_started");
+    assert_eq!(topics[0]["lesson"]["parts"][0]["slug"], "big-o");
+
+    mcp.ok("mark_read", json!({"slug": "big-o"}));
+    let path = mcp.ok("get_path", json!({}));
+    assert_eq!(path["topics"][0]["state"], "done");
+    assert_eq!(path["current"], "python-for-interviews");
+
+    let listed = mcp.ok("list_problems", json!({"sort": "path"}));
+    assert!(!listed.as_array().unwrap().is_empty());
     mcp.close();
 }
 

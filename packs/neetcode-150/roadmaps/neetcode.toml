@@ -1,75 +1,103 @@
 title = "NeetCode Roadmap"
 description = "The topics of the NeetCode roadmap, each after the ones it builds on."
 
-# The order of the topics here is their order within a layer.
+# The order of the topics here is the learning path's order, and none comes before a topic it is
+# `after`. A topic's `group` is the heading it has on the path; a group's topics follow each other.
+# Big-O and Python for interviews are lessons with no problems.
+
+[[topics]]
+name = "Big-O"
+group = "Foundations"
+
+[[topics]]
+name = "Python for interviews"
+group = "Foundations"
 
 [[topics]]
 name = "Arrays & Hashing"
+group = "Foundations"
 
 [[topics]]
 name = "Two Pointers"
 after = ["Arrays & Hashing"]
-
-[[topics]]
-name = "Stack"
-after = ["Arrays & Hashing"]
-
-[[topics]]
-name = "Binary Search"
-after = ["Two Pointers"]
+group = "Core patterns"
 
 [[topics]]
 name = "Sliding Window"
 after = ["Two Pointers"]
+group = "Core patterns"
+
+[[topics]]
+name = "Stack"
+after = ["Arrays & Hashing"]
+group = "Core patterns"
+
+[[topics]]
+name = "Binary Search"
+after = ["Two Pointers"]
+group = "Core patterns"
 
 [[topics]]
 name = "Linked List"
 after = ["Two Pointers"]
+group = "Data structures"
 
 [[topics]]
 name = "Trees"
 after = ["Binary Search", "Linked List"]
+group = "Data structures"
 
 [[topics]]
 name = "Tries"
 after = ["Trees"]
+group = "Data structures"
 
 [[topics]]
 name = "Heap / Priority Queue"
 after = ["Trees"]
+group = "Data structures"
 
 [[topics]]
 name = "Backtracking"
 after = ["Trees"]
-
-[[topics]]
-name = "Intervals"
-after = ["Heap / Priority Queue"]
-
-[[topics]]
-name = "Greedy"
-after = ["Heap / Priority Queue"]
-
-[[topics]]
-name = "Advanced Graphs"
-after = ["Heap / Priority Queue", "Graphs"]
+group = "Search and graphs"
 
 [[topics]]
 name = "Graphs"
 after = ["Backtracking"]
+group = "Search and graphs"
+
+[[topics]]
+name = "Advanced Graphs"
+after = ["Heap / Priority Queue", "Graphs"]
+group = "Search and graphs"
+
+[[topics]]
+name = "Intervals"
+after = ["Heap / Priority Queue"]
+group = "Ranges and choices"
+
+[[topics]]
+name = "Greedy"
+after = ["Heap / Priority Queue"]
+group = "Ranges and choices"
 
 [[topics]]
 name = "1-D Dynamic Programming"
 after = ["Backtracking"]
+group = "Dynamic programming"
 
 [[topics]]
 name = "2-D Dynamic Programming"
 after = ["Graphs", "1-D Dynamic Programming"]
+group = "Dynamic programming"
 
 [[topics]]
 name = "Bit Manipulation"
 after = ["1-D Dynamic Programming"]
+group = "Extras"
 
 [[topics]]
 name = "Math & Geometry"
 after = ["2-D Dynamic Programming", "Bit Manipulation"]
+group = "Extras"

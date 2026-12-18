@@ -20,12 +20,23 @@ pub(super) struct ReadPage {
     order: Option<u32>,
     problems: Vec<String>,
     links: Vec<String>,
+    words: usize,
+}
+
+/// The words of a page's Markdown: what has a letter or a digit in it, so that a `##`, a `|---|`
+/// or a fence is none. Code counts, as it is read.
+pub(super) fn words(markdown: &str) -> usize {
+    markdown
+        .split_whitespace()
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .count()
 }
 
 impl From<WikiPage> for ReadPage {
     fn from(page: WikiPage) -> Self {
         Self {
             links: page.links(),
+            words: words(&page.body),
             slug: page.slug,
             title: page.title,
             topics: page.topics,
@@ -88,6 +99,8 @@ pub(super) struct Page {
     pub dir: PathBuf,
     problems: Vec<String>,
     links: Vec<String>,
+    /// How many words its Markdown has ([`words`]).
+    pub words: usize,
 }
 
 /// Every listed page.
@@ -213,6 +226,7 @@ impl Wiki {
                     dir: source.dir.to_owned(),
                     problems: named,
                     links: page.links.clone(),
+                    words: page.words,
                 };
                 pages.push((place, page));
             }
@@ -244,6 +258,14 @@ impl Wiki {
 
     pub fn page(&self, slug: &str) -> Option<&Page> {
         self.pages.iter().find(|page| page.summary.slug == slug)
+    }
+
+    /// The pages that belong to `topic` (the first of their `topics`), in the index's order: its
+    /// overview, if it has one, then the others by their `order`.
+    pub fn of_topic<'a>(&'a self, topic: &'a str) -> impl Iterator<Item = &'a Page> {
+        self.pages
+            .iter()
+            .filter(move |page| page.summary.topic() == Some(topic))
     }
 
     /// The pages of the same topic that come just before `slug` and just after it. The pages about

@@ -9,6 +9,25 @@ import "./TopicIcon.css";
 
 const DRAWINGS: ReadonlyMap<string, ReactElement> = new Map([
   [
+    "Big-O",
+    <>
+      <path d="M3.5 3.5v17h17" />
+      <path
+        className="mc-topic-icon-line"
+        d="M6.5 17.5c4 0 6.2-1.6 8-5.2 1.3-2.6 2.5-4.3 4.5-5.3"
+      />
+      <circle className="mc-topic-icon-fill" cx="19" cy="7" r="2.1" />
+    </>,
+  ],
+  [
+    "Python for interviews",
+    <>
+      <rect x="2.5" y="4" width="19" height="16" rx="3" />
+      <path d="M7 9.3l3 2.7-3 2.7" />
+      <path className="mc-topic-icon-line" d="M12.5 15.2h4.5" />
+    </>,
+  ],
+  [
     "Arrays & Hashing",
     <>
       <rect x="2.5" y="13" width="19" height="7.5" rx="2" />

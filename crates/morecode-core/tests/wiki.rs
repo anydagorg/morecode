@@ -214,8 +214,8 @@ fn the_topics_come_in_the_order_of_the_first_roadmap_that_has_them() {
         &first,
         "main",
         &[
-            ("Trees", &["Stack"]),
             ("Stack", &[]),
+            ("Trees", &["Stack"]),
             ("Graphs", &["Trees"]),
         ],
     );

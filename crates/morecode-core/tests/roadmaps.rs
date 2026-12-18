@@ -126,10 +126,10 @@ fn a_topic_counts_every_loaded_problem_whose_main_topic_it_is() {
         &starter,
         "map",
         &[
-            ("Graphs", &["Trees"]),
             ("Math", &[]),
-            ("Trees", &["Math"]),
             ("Stack", &[]),
+            ("Trees", &["Math"]),
+            ("Graphs", &["Trees"]),
         ],
     );
     world.record("easy-one", Status::Solved, false, Some(1));
@@ -156,8 +156,8 @@ fn a_topic_counts_every_loaded_problem_whose_main_topic_it_is() {
     assert_eq!(
         map.edges,
         [
-            ("Trees".to_owned(), "Graphs".to_owned()),
-            ("Math".to_owned(), "Trees".to_owned())
+            ("Math".to_owned(), "Trees".to_owned()),
+            ("Trees".to_owned(), "Graphs".to_owned())
         ]
     );
 
@@ -351,7 +351,7 @@ fn shipped(name: &str) -> PathBuf {
 }
 
 #[test]
-fn the_neetcode_roadmap_has_its_18_topics_and_21_edges() {
+fn the_neetcode_roadmap_has_its_20_topics_and_21_edges() {
     let world = World::new();
     let dirs = PackDirs {
         bundled: None,
@@ -361,7 +361,8 @@ fn the_neetcode_roadmap_has_its_18_topics_and_21_edges() {
     let map = view(&world, &catalog, "neetcode");
 
     assert_eq!(map.pack, "neetcode-150");
-    assert_eq!(map.topics.len(), 18);
+    // 18 topics of problems, and Big-O and Python for interviews, which are lessons only.
+    assert_eq!(map.topics.len(), 20);
     let edges: BTreeSet<(&str, &str)> = map
         .edges
         .iter()
@@ -405,7 +406,10 @@ fn the_neetcode_roadmap_has_its_18_topics_and_21_edges() {
             .map(|t| t.name.as_str())
             .collect::<Vec<_>>()
     };
-    assert_eq!(in_layer(0), ["Arrays & Hashing"]);
+    assert_eq!(
+        in_layer(0),
+        ["Big-O", "Python for interviews", "Arrays & Hashing"]
+    );
     let last = map.topics.iter().map(|t| t.layer).max().unwrap();
     assert_eq!(in_layer(last), ["Math & Geometry"]);
 

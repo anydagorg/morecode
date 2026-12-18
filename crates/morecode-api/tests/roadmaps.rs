@@ -45,10 +45,10 @@ async fn roadmaps_are_listed_and_read_and_an_unknown_one_is_404() {
     assert_eq!(listed[0]["id"], "neetcode");
     assert_eq!(listed[0]["pack"], "learn");
     assert_eq!(listed[0]["title"], "NeetCode Roadmap");
-    assert_eq!(listed[0]["topics"], 18);
+    assert_eq!(listed[0]["topics"], 20);
 
     let roadmap = server.read("/api/roadmaps/neetcode").await;
-    assert_eq!(roadmap["topics"].as_array().unwrap().len(), 18);
+    assert_eq!(roadmap["topics"].as_array().unwrap().len(), 20);
     assert_eq!(roadmap["edges"].as_array().unwrap().len(), 21);
     assert_eq!(
         roadmap["edges"][0],
@@ -103,7 +103,8 @@ async fn an_accepted_submission_counts_for_its_topic() {
     let arrays = topic(&before, "Arrays & Hashing");
     assert_eq!(
         (&arrays["layer"], &arrays["position"]),
-        (&json!(0), &json!(0))
+        // After the two lessons of the path's first group.
+        (&json!(0), &json!(2))
     );
     assert_eq!(arrays["total"], 3);
     assert_eq!(arrays["solved"], 0);
