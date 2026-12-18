@@ -36,6 +36,16 @@ async function openPanel() {
   return inPanel();
 }
 
+/** Presses Larger app text to 150%, where it is disabled and the focus falls to the body. */
+async function largerUntilDisabled(quick: ReturnType<typeof inPanel>) {
+  const larger = quick.getByRole<HTMLButtonElement>("button", { name: "Larger app text" });
+  larger.focus();
+  expect(document.activeElement).toBe(larger);
+  while (!larger.disabled) await click(larger);
+  expect(larger.disabled).toBe(true);
+  expect(document.activeElement).toBe(document.body);
+}
+
 test("the Settings button opens the panel, with the focus on the theme in use", async () => {
   await open();
   expect(panel()).toBeNull();
@@ -145,7 +155,20 @@ test("Tab past its last control closes it", async () => {
   expect(document.activeElement).toBe(settingsButton());
 });
 
-test("Escape in it leaves the problem's panes be", async () => {
+test("Escape closes it after the focused button is disabled and focus falls to the body", async () => {
+  await open();
+  const quick = await openPanel();
+  await largerUntilDisabled(quick);
+  let passed = true;
+  await act(async () => {
+    passed = fireEvent.keyDown(document.body, { key: "Escape" });
+  });
+  expect(passed).toBe(false);
+  expect(panel()).toBeNull();
+  expect(document.activeElement).toBe(settingsButton());
+});
+
+test("Escape with it open over a problem leaves the problem's panes be", async () => {
   await open(createMockApi(), "/problems/two-sum");
   await act(
     async () => void fireEvent.keyDown(document.body, { key: "w", code: "KeyW", altKey: true }),
@@ -157,6 +180,16 @@ test("Escape in it leaves the problem's panes be", async () => {
     async () =>
       void fireEvent.keyDown(quick.getByRole("radio", { name: "System" }), { key: "Escape" }),
   );
+  expect(panel()).toBeNull();
+  expect(wiki()?.hidden).toBe(false);
+
+  const again = await openPanel();
+  await largerUntilDisabled(again);
+  let passed = true;
+  await act(async () => {
+    passed = fireEvent.keyDown(document.body, { key: "Escape" });
+  });
+  expect(passed).toBe(false);
   expect(panel()).toBeNull();
   expect(wiki()?.hidden).toBe(false);
 });

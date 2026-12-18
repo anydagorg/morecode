@@ -1299,9 +1299,10 @@ whether it is open (`aria-expanded`).
   [− and +](#text-sizes); **Hide topics until solved**, which can be pressed once the setting is
   read; and **All settings**, which closes it and goes to the [page](#settings). Each change applies at once and is saved, as on the page, with
   the same hooks, and a refusal shows in the panel.
-- **Opening and closing.** The focus goes to the theme in use. Escape (which nothing behind it
-  gets), Tab past either end, a press anywhere else, the button again, and a resize close it.
-  Escape and Tab give the focus back to the button.
+- **Opening and closing.** The focus goes to the theme in use. Escape (caught on the window while
+  the panel is open, so it closes it wherever the focus is and nothing behind it gets the key; a
+  control disabled under the focus leaves it on the body), Tab past either end, a press anywhere
+  else, the button again, and a resize close it. Escape and Tab give the focus back to the button.
 - **Not modal.** It is a `role="dialog"` popover, not a `<dialog>`: the screen behind it can still
   be used, and the [problem list's keys](#problems) leave it be, as they do every popover.
 
