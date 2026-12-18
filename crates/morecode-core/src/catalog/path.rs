@@ -259,7 +259,10 @@ impl Catalog {
         let worked: BTreeMap<String, i64> = store
             .worked_on(LANGUAGE)?
             .into_iter()
-            .map(|one| (one.slug.clone(), one.last_at()))
+            .map(|one| {
+                let at = one.last_at();
+                (one.slug, at)
+            })
             .collect();
         let mut by_topic: BTreeMap<String, Vec<ProblemSummary>> = BTreeMap::new();
         for problem in store.search_problems(&SearchQuery::default(), None)? {
