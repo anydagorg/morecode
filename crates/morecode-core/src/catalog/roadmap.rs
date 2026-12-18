@@ -11,9 +11,9 @@ use crate::store::{Store, StoreError};
 /// A roadmap the catalog lists.
 #[derive(Debug)]
 pub(super) struct Listed {
-    id: String,
+    pub(super) id: String,
     pack: String,
-    roadmap: Roadmap,
+    pub(super) roadmap: Roadmap,
 }
 
 impl Listed {

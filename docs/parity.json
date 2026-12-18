@@ -159,6 +159,14 @@
       "mcp": ["get_activity"]
     },
     {
+      "id": "path",
+      "what": "See the learning path: the topics in order and in groups, with each lesson, its problems and your progress",
+      "status": "done",
+      "rest": ["GET /api/path"],
+      "cli": ["path"],
+      "mcp": ["get_path"]
+    },
+    {
       "id": "roadmap",
       "what": "See a roadmap's topics in order, what each leads on to, and the progress on each (the app's learning path)",
       "status": "done",

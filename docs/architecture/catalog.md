@@ -101,9 +101,11 @@ pattern. `src/catalog/wiki.rs` lists them and resolves what they name.
   and MCP. It is worked out after every pack has loaded, so it does not matter which pack has what:
   1. the pages about no topic;
   2. the topics of the [roadmaps](#roadmaps), in the order the roadmaps are listed, a topic counting
-     in the first that has it. A roadmap's topics come in its file's order, but each after those it
-     builds on (`Roadmap::reading_order`), so Graphs is before Advanced Graphs whichever the file
-     lists first. This is one line through the graph, where `Catalog::roadmap` gives it by layer;
+     in the first that has it. A roadmap's topics come in its file's order, which the roadmap's
+     check holds to be one where each is after those it builds on (`Roadmap::reading_order`, which
+     also puts a topic after its prerequisites, is that order for a roadmap that passes). This is
+     one line through the graph, where `Catalog::roadmap` gives it by layer, and for the first
+     roadmap it is [the learning path](#the-learning-path)'s;
   3. the topics in no roadmap, by name ignoring case. Without any roadmap that is all of them.
 
   Within a topic, its overview, then the other pages that belong to it: pack by pack in load order, and in a pack by `order`, those without one after, then by
@@ -149,6 +151,44 @@ than a topic counts here.
 
 Nothing is locked: a topic is open whatever its prerequisites.
 
+### The learning path
+
+`Catalog::path(&store)` (`src/catalog/path.rs`) is the first roadmap the packs have, as a path to
+walk: its topics **in the file's order**, which the roadmap's check holds to be an order where none
+comes before one it builds on, each with the `group` the file gives it. It answers `GET
+/api/path`, `morecode path` and `get_path`. With no roadmap it is empty.
+
+- **A topic** has its `number` (from 1, its place in the file), a `slug` made from its name
+  (`Heap / Priority Queue` is `heap-priority-queue`, `Math & Geometry` is `math-and-geometry`; a
+  repeat gets `-2`), its `group`, `builds_on` (the topics it comes after, with their number and
+  slug), its lesson, its problems and a state.
+- **Its lesson** is the wiki pages that belong to it ([the first of their `topics`](content.md#wiki-pages)):
+  the overview, then the others by their `order`, the same order the wiki's index has. Each page is
+  a part with the day it was marked read ([lesson read marks](core.md#lesson-read-marks)) and its
+  read time. A page's read time is its words over 200 a minute, rounded up, at least 1; the lesson's
+  is all its words together, the same way (so it is not the sum of its parts' minutes). Words are
+  counted at load, as what has a letter or a digit in it in the page's Markdown, code included. **The
+  lesson is read when it has a page and every page is marked read.** A topic with no page has no read
+  time (0), and is not read.
+- **Its problems** are those of [the roadmap's topic view](#roadmaps): every loaded problem whose
+  main topic it is, in pack order, with the user's status. A topic with a lesson only (Big-O) has
+  none.
+- **Its state** (`TopicState::of`) is `done` when the topic has a lesson or a problem, every page is
+  read and every problem solved: a topic with no lesson has nothing to read, one with no problem
+  nothing to solve, and one with neither is never done. It is `in_progress` when it is not done and
+  a page is read or a problem attempted or solved; otherwise `not_started`. A property test holds
+  the state to its counts.
+- **The current topic** is the first in progress, else the first not started; none when every
+  topic is done. Nothing is locked: it is a suggestion, and an earlier topic left not started is
+  passed over once a later one is started.
+- **`sort=path`** (`Sort::Path`) lists problems in the path's order: topic by topic as the file has
+  them, a topic's problems in pack order, and the problems of no topic of the path last, all by a
+  stable sort over the search's result ([`Catalog::search`](#search); the store alone gives pack
+  order). It is not hidden by [the `blind` setting](#hidden-topics) when asked for, like `pack`.
+  The path sends every topic and every problem whatever the setting says, like a search, and each
+  problem carries its [`topics_hidden`](#hidden-topics): a door that hides topics leaves a hidden
+  problem out of its topic's list, as being listed there names the topic.
+
 ### Search
 
 `Catalog::search(&store, &SearchQuery)` returns `ProblemSummary`s: slug, pack, title, difficulty,
@@ -170,8 +210,8 @@ The app's [Problems screen](ui.md#problems) filters in the page by these same ru
 `Easiest` order.
 
 `sort` is `Pack` (the default: by pack name, then the pack's order), `Title` (ignoring case, by code
-point), `Difficulty` (Easy, Medium, Hard), `Set` (the order of the `set` filter, else pack order) or
-`Easiest` (by difficulty, then title ignoring case, then slug); ties keep pack order, which `Easiest`
+point), `Difficulty` (Easy, Medium, Hard), `Set` (the order of the `set` filter, else pack order),
+`Path` (the [learning path's](#the-learning-path) order) or `Easiest` (by difficulty, then title ignoring case, then slug); ties keep pack order, which `Easiest`
 never depends on. It is one SQL statement, sorted afterwards for `Set` (a pack's set is not in
 the database), and in pack order it reads an index and sorts nothing. A test holds
 the median search over 1,000 problems under 5 ms in a release build (0.2 to 1.1 ms on a laptop),

@@ -175,6 +175,8 @@ enum Sort {
     Difficulty,
     /// The order of `set`.
     Set,
+    /// The learning path's order, as `get_path` has the topics.
+    Path,
 }
 
 /// An enum above as the query writes it.
@@ -1030,6 +1032,25 @@ impl Server {
             client.get(&path(&["roadmaps", &id]), &query)
         })
         .await
+    }
+
+    #[tool(
+        description = "See the learning path: the pack's topics in the order to learn them, in \
+                       groups (`group`, null when the pack has none). For each topic: its `number`, \
+                       `slug`, `name`, `builds_on` (the topics it comes after), its lesson (the \
+                       wiki pages as `parts`, the overview first, each with its slug, `read` and \
+                       `read_at`; `minutes` to read all of it; `read` once every page is read), \
+                       its `problems` in order with `status`, `solved` and `topics_hidden` (do \
+                       not tell the user which topic such a problem is on, unless asked), the \
+                       `solved` and `total` counts and its `state`: `done` (lesson read and \
+                       every problem solved), `in_progress` (either started) or `not_started`. `current` is the \
+                       slug of the first topic in progress, else the first not started; null when \
+                       all are done. A page is marked read with `mark_read`. `list_problems` \
+                       with `sort` `path` lists the problems in this order.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn get_path(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["path"]), &[])).await
     }
 
     #[tool(

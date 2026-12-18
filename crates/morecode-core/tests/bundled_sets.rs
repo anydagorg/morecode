@@ -12,9 +12,9 @@ use morecode_core::catalog::{Catalog, PackDirs, ProblemSummary, SearchQuery, Sor
 /// The starter pack's problems that are not of the NeetCode 150.
 const NOT_NEETCODE: [&str; 2] = ["remove-duplicates-from-sorted-array", "sort-colors"];
 
-/// The order of the approved design (#250).
+/// The wiki follows the learning path: each topic's pages in the path's order.
 #[test]
-fn the_wiki_lists_the_basics_then_the_topics_in_the_roadmaps_order() {
+fn the_wiki_lists_the_topics_in_the_learning_paths_order() {
     let world = World::new();
     let dirs = PackDirs {
         bundled: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs")),
@@ -27,31 +27,30 @@ fn the_wiki_lists_the_basics_then_the_topics_in_the_roadmaps_order() {
     assert_eq!(
         topics,
         [
+            "Big-O",
+            "Python for interviews",
             "Arrays & Hashing",
             "Two Pointers",
+            "Sliding Window",
             "Stack",
             "Binary Search",
-            "Sliding Window",
             "Linked List",
             "Trees",
             "Tries",
             "Heap / Priority Queue",
             "Backtracking",
-            "Intervals",
-            "Greedy",
             "Graphs",
             "Advanced Graphs",
+            "Intervals",
+            "Greedy",
             "1-D Dynamic Programming",
             "2-D Dynamic Programming",
             "Bit Manipulation",
             "Math & Geometry",
         ]
     );
-    let basics = pages.iter().take_while(|page| page.topic().is_none());
-    assert_eq!(
-        basics.map(|page| page.slug.as_str()).collect::<Vec<_>>(),
-        ["big-o", "python-for-interviews"]
-    );
+    // Big-O and Python for interviews are topics now: no page is about none.
+    assert!(pages.iter().all(|page| page.topic().is_some()));
 }
 
 #[test]
@@ -100,7 +99,12 @@ fn the_blind_75_and_neetcode_150_are_whole_and_in_roadmap_order() {
 
     // The roadmap counts under each topic what NeetCode lists there, whatever other topics the
     // problems have.
-    for (topic, section) in roadmap.topics.iter().zip(&neetcode.sections) {
+    // (Big-O and Python for interviews have a lesson and no problems, so no section.)
+    let with_problems = roadmap
+        .topics
+        .iter()
+        .filter(|topic| !topic.problems.is_empty());
+    for (topic, section) in with_problems.zip(&neetcode.sections) {
         let counted: BTreeSet<&str> = topic
             .problems
             .iter()

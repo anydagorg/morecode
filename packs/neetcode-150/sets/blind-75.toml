@@ -29,19 +29,19 @@ problems = [
 ]
 
 [[sections]]
-title = "Binary Search"
-problems = [
-  "find-minimum-in-rotated-sorted-array",
-  "search-in-rotated-sorted-array",
-]
-
-[[sections]]
 title = "Sliding Window"
 problems = [
   "best-time-to-buy-and-sell-stock",
   "longest-substring",
   "longest-repeating-character-replacement",
   "minimum-window-substring",
+]
+
+[[sections]]
+title = "Binary Search"
+problems = [
+  "find-minimum-in-rotated-sorted-array",
+  "search-in-rotated-sorted-array",
 ]
 
 [[sections]]
@@ -93,6 +93,17 @@ problems = [
 ]
 
 [[sections]]
+title = "Graphs"
+problems = [
+  "number-of-islands",
+  "clone-graph",
+  "pacific-atlantic-water-flow",
+  "course-schedule",
+  "number-of-connected-components-in-an-undirected-graph",
+  "graph-valid-tree",
+]
+
+[[sections]]
 title = "Intervals"
 problems = [
   "insert-interval",
@@ -107,17 +118,6 @@ title = "Greedy"
 problems = [
   "maximum-subarray",
   "jump-game",
-]
-
-[[sections]]
-title = "Graphs"
-problems = [
-  "number-of-islands",
-  "clone-graph",
-  "pacific-atlantic-water-flow",
-  "course-schedule",
-  "number-of-connected-components-in-an-undirected-graph",
-  "graph-valid-tree",
 ]
 
 [[sections]]
