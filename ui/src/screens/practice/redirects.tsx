@@ -1,37 +1,49 @@
 /*
  * The old addresses, which every link and bookmark of an earlier version may still hold, go where
- * the thing is now. Each one `replace`s its own history entry, so Back never bounces through it,
- * and keeps the query it was given (docs/architecture/ui.md, "Practice").
+ * the thing is now (docs/architecture/ui.md, "Addresses"). Each one `replace`s its own history
+ * entry, so Back never bounces through it.
  *
- *   #/problems?…            → #/practice?…
- *   #/problems/<slug>?…     → #/practice/<slug>?…
- *   #/roadmap/<id>?topic=…  → #/practice?view=roadmap&roadmap=<id>&topic=…
- *   #/workspace/<slug>?…    → #/practice/<slug>?…
+ *   #/home?…                → #/today
+ *   #/practice?…            → #/problems?…, without the List | Roadmap switch's `view` and `roadmap`
+ *   #/practice/<slug>?…     → #/problems/<slug>?…
+ *   #/workspace/<slug>?…    → #/problems/<slug>?…  (#/workspace → #/problems)
+ *   #/progress              → #/today
+ *   #/roadmap/<id>?…        → #/learn
+ *
+ * `#/` is the start (`shell/StartPlace.tsx`), and `#/problems…` and `#/wiki/<slug>` are addresses of
+ * their own still.
  */
 import { Navigate, useLocation, useParams } from "react-router";
-import { PRACTICE, practiceAddress } from "./address";
+import { LEARN, PROBLEMS, TODAY } from "../../addresses";
+import { withoutView } from "./address";
 
 const slugPath = (slug: string | undefined) =>
-  slug ? `${PRACTICE}/${encodeURIComponent(slug)}` : PRACTICE;
+  slug ? `${PROBLEMS}/${encodeURIComponent(slug)}` : PROBLEMS;
 
-/** `#/problems`, `#/problems/<slug>` and `#/workspace/<slug>?`: the same path under Practice. */
-export function ProblemsRedirect() {
+const query = (params: URLSearchParams) => {
+  const text = params.toString();
+  return text ? `?${text}` : "";
+};
+
+/** `#/practice?…`: the list, its set and filters kept, the view and the roadmap dropped. */
+export function PracticeRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: PROBLEMS, search: query(withoutView(search)) }} replace />;
+}
+
+/** `#/practice/<slug>?…` and `#/workspace/<slug>?…`: the problem, with its set or origin. */
+export function ProblemRedirect() {
   const { slug } = useParams();
   const { search } = useLocation();
   return <Navigate to={{ pathname: slugPath(slug), search }} replace />;
 }
 
-/**
- * `#/roadmap/<id>?…`: the roadmap view, with the roadmap named when the address named one (the
- * first roadmap is the default) and the rest of the query, the topic included, as it was.
- */
+/** `#/home` and `#/progress`: Today. */
+export function TodayRedirect() {
+  return <Navigate to={TODAY} replace />;
+}
+
+/** `#/roadmap/<id>?…`: the learning path, which the Roadmap graph made way for. */
 export function RoadmapRedirect() {
-  const { id } = useParams();
-  const { search } = useLocation();
-  const params = new URLSearchParams({ view: "roadmap" });
-  if (id) params.set("roadmap", id);
-  for (const [name, value] of new URLSearchParams(search)) {
-    if (name !== "view" && name !== "roadmap") params.append(name, value);
-  }
-  return <Navigate to={practiceAddress(params)} replace />;
+  return <Navigate to={LEARN} replace />;
 }

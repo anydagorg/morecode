@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
+import { TODAY } from "../addresses";
 import { useApi } from "../api/context";
 import { readKept, restorePlaces, startedPlaces } from "./keptPlaces";
 import { Loading } from "./states";
 
 /** Where the app opens. */
-export const START = "/home";
+export const START = TODAY;
 
 /**
- * `#/`, which opens Home. Before it does, the place kept for the Practice tab is read back, so
+ * `#/`, which opens Today (`#/today`). Before it does, the place kept for the Practice tab is read back, so
  * that the tab leads to where you left it (the setting `remember_place` asks for
  * it, and a place that is gone is dropped). With nothing kept it goes at once, and does not wait for
  * the settings. See docs/architecture/ui.md#where-you-left-off.

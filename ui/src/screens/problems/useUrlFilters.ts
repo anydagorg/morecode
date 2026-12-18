@@ -1,14 +1,13 @@
 import { useCallback, useState } from "react";
 import { useLocation, useNavigationType, useSearchParams } from "react-router";
-import { practiceParams, readRoadmap, readView } from "../practice/address";
+import { problemsParams } from "../practice/address";
 import { type Filters, parseFilters } from "./filters";
 
 /** Marks the history entries this screen writes. */
 const OWN = { filters: true };
 
 /**
- * The filters, kept in the URL hash beside the view and the roadmap, which a change of filters
- * leaves as they are. The page holds its own copy, because the router applies a navigation as a
+ * The filters, kept in the URL hash. The page holds its own copy, because the router applies a navigation as a
  * transition and a text field bound to it would lag behind the keys.
  */
 export function useUrlFilters(): [Filters, (next: Filters) => void] {
@@ -25,14 +24,12 @@ export function useUrlFilters(): [Filters, (next: Filters) => void] {
     if (!own) setFilters(parseFilters(params));
   }
 
-  const view = readView(params);
-  const roadmap = readRoadmap(params);
   const update = useCallback(
     (next: Filters) => {
       setFilters(next);
-      setParams(practiceParams(next, view, roadmap), { replace: true, state: OWN });
+      setParams(problemsParams(next), { replace: true, state: OWN });
     },
-    [setParams, view, roadmap],
+    [setParams],
   );
   return [filters, update];
 }

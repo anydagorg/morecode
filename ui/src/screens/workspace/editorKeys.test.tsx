@@ -101,7 +101,7 @@ describe("words, where VS Code stops in Python", () => {
 });
 
 async function open() {
-  const router = createMemoryRouter(routes, { initialEntries: ["/practice/longest-substring"] });
+  const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
   const mock = createMockApi();
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   await screen.findByRole("tablist");

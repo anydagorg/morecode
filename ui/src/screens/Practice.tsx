@@ -1,6 +1,6 @@
 import { EyeOff, List, Search, Shuffle, Star } from "lucide-react";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange, orderHidden } from "../blind";
@@ -10,11 +10,8 @@ import { SettingsLink } from "../shell/SettingsDialog";
 import { listenKeys } from "../shell/shortcuts";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
-import { listKey, readRoadmap, readView } from "./practice/address";
-import type { OpenProblem } from "./practice/OpenProblem";
+import { asksForSearch, listKey } from "./practice/address";
 import { listScroll, rememberPractice } from "./practice/place";
-import { RoadmapView } from "./practice/RoadmapView";
-import { ViewSwitch } from "./practice/ViewSwitch";
 import {
   DIFFICULTIES,
   type Difficulty,
@@ -56,8 +53,8 @@ import "./practice/practice.css";
 type Problem = Schemas["ProblemSummary"];
 
 /**
- * `#/practice`: the problems in one of two views, the List or the Roadmap, which share the set, the
- * search, the filters, the topic and the open problem (docs/architecture/ui.md, "Practice").
+ * `#/problems`: the problems, with the set, the search, the filters, the topic and the open problem
+ * (docs/architecture/ui.md, "Problems").
  */
 export function Practice() {
   const api = useApi();
@@ -91,14 +88,14 @@ export function Practice() {
   if (result.status === "loading") {
     return (
       <>
-        <h1 className="mc-sr-only">Practice</h1>
+        <h1 className="mc-sr-only">Problems</h1>
         <Loading />
       </>
     );
   }
   if (result.data.problems.length === 0) {
     return (
-      <EmptyState icon={List} title="Practice">
+      <EmptyState icon={List} title="Problems">
         <p>No problem pack has a problem to show.</p>
       </EmptyState>
     );
@@ -144,9 +141,6 @@ function PracticeScreen({
   const api = useApi();
   const navigate = useNavigate();
   const [asked, setFilters] = useUrlFilters();
-  const [params] = useSearchParams();
-  const view = readView(params);
-  const roadmapId = readRoadmap(params);
   // Nor is a topic a filter then, also when the address has one.
   const filters = useMemo(() => (blind ? { ...asked, topic: "" } : asked), [asked, blind]);
   const { stars, toggle, error } = useStars(api);
@@ -156,13 +150,12 @@ function PracticeScreen({
   const picked = useSet(api, filters.set);
   const { set, move, reload } = picked;
 
-  // The place as it was left, so the Practice tab and Back return to it: the address, whichever
-  // view it is, and the List's scroll while it is the List that is open.
-  const { search: query } = useLocation();
+  // The place as it was left, so Problems in the sidebar and Back return to it: the address and
+  // the list's scroll.
+  const { search: query, state, key: entry } = useLocation();
   const key = listKey(query);
   const restoreScroll = listScroll(api, key);
   const at = useRef(restoreScroll);
-  const listing = view === "list";
   const remember = useCallback(
     (scrollTop: number) => {
       at.current = scrollTop;
@@ -171,19 +164,13 @@ function PracticeScreen({
     [api, key],
   );
   useLayoutEffect(() => {
-    rememberPractice(api, {
-      search: query,
-      ...(listing && { list: { key, scrollTop: at.current } }),
-    });
-  }, [api, query, key, listing]);
-  // The problem last opened, marked Open and offered by Continue: the screen is shown anew each
-  // time one is left for it, so it needs no subscription.
-  const openProblem = useMemo((): OpenProblem | undefined => {
+    rememberPractice(api, { search: query, list: { key, scrollTop: at.current } });
+  }, [api, query, key]);
+  // The problem last opened, marked Open: the screen is shown anew each time one is left for it,
+  // so it needs no subscription.
+  const openSlug = useMemo(() => {
     const opened = lastOpened(api);
-    const problem = opened && loaded.find((one) => one.slug === opened.slug);
-    return opened && problem
-      ? { problem, to: { pathname: opened.pathname, search: opened.search } }
-      : undefined;
+    return opened && loaded.some((one) => one.slug === opened.slug) ? opened.slug : undefined;
   }, [api, loaded]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [picking, setPicking] = useState<Picking | null>(null);
@@ -255,15 +242,6 @@ function PracticeScreen({
         : undefined,
     [set, entries, move, blind, reviewing],
   );
-  // What the filters but the topic let through, for the Roadmap to dim a topic they leave empty;
-  // null while the picked set is still being read.
-  const passing = useMemo(
-    () =>
-      view === "roadmap" && !(filters.set && !set)
-        ? new Set(search(shown, { ...filters, topic: "" }, dated).map((problem) => problem.slug))
-        : null,
-    [view, shown, filters, dated, set],
-  );
   const topics = useMemo(() => {
     const names = new Set(loaded.flatMap((problem) => problem.topics));
     // A topic from the URL that no problem has still shows as what is selected.
@@ -276,6 +254,14 @@ function PracticeScreen({
     [navigate, filters.set],
   );
   useListKeys(searchBox, table, found, !menuOpen, openFound);
+  // Search problems in the sidebar: the list, with its search field focused.
+  const wantsSearch = asksForSearch(state);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each move that asks, once.
+  useLayoutEffect(() => {
+    if (!wantsSearch) return;
+    searchBox.current?.focus();
+    searchBox.current?.select();
+  }, [entry, wantsSearch]);
 
   // A Submit the user left behind was accepted: its topics are no longer hidden.
   useEffect(() => {
@@ -312,7 +298,7 @@ function PracticeScreen({
 
   return (
     <div className="mc-problems">
-      <h1 className="mc-sr-only">Practice</h1>
+      <h1 className="mc-sr-only">Problems</h1>
       <SandboxNotice />
       <div className="mc-filters">
         <SetMenu
@@ -403,7 +389,6 @@ function PracticeScreen({
           <Shuffle aria-hidden="true" />
           Pick one
         </button>
-        <ViewSwitch view={view} />
       </div>
       {blind && (
         <p className="mc-topics-hidden">
@@ -412,7 +397,7 @@ function PracticeScreen({
           <SettingsLink section="practice">Change in Settings</SettingsLink>
         </p>
       )}
-      {listing && set && (
+      {set && (
         <SetHeader
           key={set.id}
           set={set}
@@ -442,15 +427,7 @@ function PracticeScreen({
             </p>
           ),
       )}
-      {view === "roadmap" ? (
-        <RoadmapView
-          id={roadmapId}
-          topic={params.get("topic") || undefined}
-          set={filters.set}
-          passing={passing}
-          open={openProblem}
-        />
-      ) : filters.set && !set ? (
+      {filters.set && !set ? (
         picked.failure ? (
           <div className="mc-no-match">
             <p role="alert">Could not open this set: {picked.failure.message}</p>
@@ -483,7 +460,7 @@ function PracticeScreen({
             marked={jump || undefined}
             onMove={onMove}
             comingBack={reviewing ? comingBack : undefined}
-            openSlug={openProblem?.problem.slug}
+            openSlug={openSlug}
           />
           {shown.length === 0 ? (
             <div className="mc-no-match">
@@ -604,7 +581,6 @@ function useListKeys(
         const first = found[0];
         if (first) open(first.slug);
       } else if ((event.key === "ArrowDown" || event.key === "ArrowUp") && table.current) {
-        // Only while the List is shown: on the Roadmap the keys scroll the graph.
         const focused = target.closest<HTMLElement>("[data-position]")?.dataset.position;
         const from = focused === undefined ? -1 : Number(focused);
         const to = event.key === "ArrowDown" ? from + 1 : from - 1;

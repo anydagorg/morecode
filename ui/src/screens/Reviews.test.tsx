@@ -90,7 +90,7 @@ async function openSubmissions() {
 
 test("three due: Home's first step names them in order, Start opens the first, and Accepted leads on", async () => {
   const mock = withReviews({ "merge-k-sorted-lists": 0, "longest-substring": 0, "two-sum": -1 });
-  const { go } = show("/home", mock);
+  const { go } = show("/today", mock);
   await home();
   const found = await waitFor(() => step(TWO) ?? Promise.reject(new Error("no review step")));
   expect(found.textContent).toContain("Review 3 problems");
@@ -119,18 +119,18 @@ test("three due: Home's first step names them in order, Start opens the first, a
   await said("No more reviews today.");
   expect(within(console()).queryByRole("button", { name: /^Next: / })).toBeNull();
 
-  await go("/home");
+  await go("/today");
   await home();
   expect(start(TWO)).toBeNull();
   expect(screen.queryByText(/^Review \d+ problems?$/)).toBeNull();
   // Nor does the list show a card for them, as it did before Home.
-  await go("/practice");
+  await go("/problems");
   await list();
   expect(document.querySelector(".mc-review-card")).toBeNull();
 });
 
 test("with nothing due Home has no review step, and a failed read of the reviews leaves the list as it is", async () => {
-  show("/home", withReviews({ "two-sum": 4 }));
+  show("/today", withReviews({ "two-sum": 4 }));
   await home();
   expect(start(TWO)).toBeNull();
   expect(screen.queryByText(/^Review \d+ problems?$/)).toBeNull();
@@ -138,7 +138,7 @@ test("with nothing due Home has no review step, and a failed read of the reviews
   document.body.innerHTML = "";
   const mock = withReviews({ "two-sum": 0 });
   mock.on("GET /api/reviews", () => refuse(500, "internal_error", "no"));
-  show("/practice", mock);
+  show("/problems", mock);
   await list();
   expect(document.querySelector(".mc-review-card")).toBeNull();
   expect(screen.getAllByRole("link", { name: TWO })).toHaveLength(1);
@@ -149,7 +149,7 @@ test("a due problem opens empty from each way in, and only once for each review"
   mock.data.drafts.set("longest-substring", { code: RIGHT, saved_at: 1 });
   mock.data.drafts.set("two-sum", { code: RIGHT, saved_at: 1 });
   // A row of the list.
-  const { go } = show("/practice", mock);
+  const { go } = show("/problems", mock);
   await list();
   await click(screen.getByRole("link", { name: LONGEST }));
   await page(LONGEST);
@@ -157,13 +157,13 @@ test("a due problem opens empty from each way in, and only once for each review"
   // Typed in the review, then left and opened again: it is there, and nothing is emptied.
   await write(TYPED);
   await go("/roadmap");
-  await go("/practice/longest-substring");
+  await go("/problems/longest-substring");
   await page(LONGEST);
   expect(code()).toBe(TYPED);
   expect(bar()).toContain("Review.");
 
   // An arrow of a set: the Blind 75 has both, in its own order.
-  await go("/practice/merge-k-sorted-lists?set=blind-75");
+  await go("/problems/merge-k-sorted-lists?set=blind-75");
   await page(MERGE);
   await act(async () => void fireEvent.keyDown(document.body, { key: "p", altKey: true }));
   await act(async () => void fireEvent.keyDown(document.body, { key: "p", altKey: true }));
@@ -181,7 +181,7 @@ test("a due problem opens empty from each way in, and only once for each review"
 test("an address opens a due problem empty, and code never run is under Not run unchanged", async () => {
   const mock = withReviews({ "two-sum": 0 });
   mock.data.drafts.set("two-sum", { code: TYPED, saved_at: 1 });
-  show("/practice/two-sum", mock);
+  show("/problems/two-sum", mock);
   await page(TWO);
   expect(code()).toBe(await starter(mock, "two-sum"));
   await openSubmissions();
@@ -194,13 +194,13 @@ test("an address opens a due problem empty, and code never run is under Not run 
 
 test("code typed under 500 ms before is sent first, then kept", async () => {
   const mock = withReviews({ "two-sum": 3 });
-  const { go } = show("/practice/two-sum", mock);
+  const { go } = show("/problems/two-sum", mock);
   await page(TWO);
   await write(TYPED);
   // Its day comes while the window is open: nothing starts until the problem is opened again.
   mock.data.reviews.set("two-sum", mockReview(0));
-  await go("/practice");
-  await go("/practice/two-sum");
+  await go("/problems");
+  await go("/problems/two-sum");
   await page(TWO);
   await waitFor(async () => expect(code()).toBe(await starter(mock, "two-sum")));
   expect(mock.data.notRun.map((one) => one.code)).toEqual([TYPED]);
@@ -216,7 +216,7 @@ test("code only localStorage had is sent first, then kept", async () => {
     "morecode.draft.two-sum",
     JSON.stringify({ code: TYPED, base: 7, sent: null }),
   );
-  show("/practice/two-sum", mock);
+  show("/problems/two-sum", mock);
   await page(TWO);
   await waitFor(async () => expect(code()).toBe(await starter(mock, "two-sum")));
   expect(mock.data.notRun.map((one) => one.code)).toEqual([TYPED]);
@@ -230,20 +230,20 @@ test("when the server cannot take the waiting code, nothing starts and the draft
     down && request.method === "PUT"
       ? Promise.resolve(refuse(503, "server_unreachable", "down"))
       : mock.fetch(request);
-  const { go } = show("/practice/two-sum", mock, fetch);
+  const { go } = show("/problems/two-sum", mock, fetch);
   await page(TWO);
   await write(TYPED);
   mock.data.reviews.set("two-sum", mockReview(0));
-  await go("/practice");
-  await go("/practice/two-sum");
+  await go("/problems");
+  await go("/problems/two-sum");
   await page(TWO);
   expect(code()).toBe(TYPED);
   expect(bar()).toBeNull();
   expect(mock.requests).not.toContain("POST /api/reviews/two-sum/start");
 
   down = false;
-  await go("/practice");
-  await go("/practice/two-sum");
+  await go("/problems");
+  await go("/problems/two-sum");
   await page(TWO);
   await waitFor(async () => expect(code()).toBe(await starter(mock, "two-sum")));
   expect(mock.data.notRun.map((one) => one.code)).toEqual([TYPED]);
@@ -258,7 +258,7 @@ test("a hint, the solution or older code opened before Accepted brings it back i
     document.body.innerHTML = "";
     const mock = withReviews({ "two-sum": 0 });
     mock.data.submissions.unshift(submission(1, "two-sum", mockReview(0).solved_at ?? 0));
-    show("/practice/two-sum", mock);
+    show("/problems/two-sum", mock);
     await page(TWO);
     if (open === "hint") {
       await click(screen.getByRole("tab", { name: "Hints" }));
@@ -281,7 +281,7 @@ test("a hint, the solution or older code opened before Accepted brings it back i
 
 test("after Accepted, opening a hint or the solution changes nothing and is not even noted", async () => {
   const mock = withReviews({ "two-sum": 0 });
-  show("/practice/two-sum", mock);
+  show("/problems/two-sum", mock);
   await page(TWO);
   await submit();
   expect(dateLine()).toMatch(/^Comes back in 21 days/);
@@ -294,7 +294,7 @@ test("after Accepted, opening a hint or the solution changes nothing and is not 
 
 test("a first solve notes a hint too, and says when the problem comes back", async () => {
   const mock = withReviews({});
-  show("/practice/longest-substring", mock);
+  show("/problems/longest-substring", mock);
   await page(LONGEST);
   expect(bar()).toBeNull();
   await click(screen.getByRole("tab", { name: "Hints" }));
@@ -308,7 +308,7 @@ test("a first solve notes a hint too, and says when the problem comes back", asy
 
 test("Change sets each of its dates, and To review shows the new one", async () => {
   const mock = withReviews({ "two-sum": 0 });
-  const { go } = show("/practice/two-sum", mock);
+  const { go } = show("/problems/two-sum", mock);
   await page(TWO);
   await submit();
   const pick = async (label: string) => {
@@ -328,7 +328,7 @@ test("Change sets each of its dates, and To review shows the new one", async () 
     await waitFor(() => expect(dateLine()).toMatch(line));
     const review = mock.data.reviews.get("two-sum");
     expect(review?.by_hand).toBe(label !== "The app's choice");
-    await go("/practice?status=review");
+    await go("/problems?status=review");
     await list();
     const row = screen.queryByRole("link", { name: TWO })?.closest("tr");
     if (listed === undefined) {
@@ -339,14 +339,14 @@ test("Change sets each of its dates, and To review shows the new one", async () 
         listed ?? expectedLabel(review?.days ?? 0, review?.day ?? ""),
       );
     }
-    await go("/practice/two-sum");
+    await go("/problems/two-sum");
     await page(TWO);
   }
 });
 
 test("a refused date goes back, with why", async () => {
   const mock = withReviews({ "two-sum": 0 });
-  show("/practice/two-sum", mock);
+  show("/problems/two-sum", mock);
   await page(TWO);
   await submit();
   const before = dateLine();
@@ -365,7 +365,7 @@ test("restoring old code over a draft never run leaves that draft under Not run"
   const mock = withReviews({ "two-sum": 5 });
   mock.data.drafts.set("two-sum", { code: TYPED, saved_at: 1 });
   mock.data.submissions.unshift({ ...submission(1, "two-sum", 0), code: RIGHT });
-  show("/practice/two-sum", mock);
+  show("/problems/two-sum", mock);
   await page(TWO);
   await openSubmissions();
   await click(within(submissions()).getByRole("button", { name: /^Open Submit 1/ }));
@@ -384,14 +384,14 @@ test("restoring old code over a draft never run leaves that draft under Not run"
 test("with topics hidden, a due problem hides its topics again, and shows them once solved", async () => {
   const mock = withReviews({ "two-sum": 0, "longest-substring": 4 });
   mock.data.settings.blind = true;
-  const { go } = show("/practice", mock);
+  const { go } = show("/problems", mock);
   await list();
   const topics = (title: string) =>
     screen.getByRole("link", { name: title }).closest("tr")?.querySelector(".mc-topics")
       ?.textContent;
   expect(topics(TWO)).toBe("");
   expect(topics(LONGEST)).toBe("Sliding Window");
-  await go("/practice/two-sum");
+  await go("/problems/two-sum");
   await page(TWO);
   expect(screen.getByRole("tabpanel", { name: "Question" }).textContent).toContain("Topic hidden");
   await submit();
@@ -400,7 +400,7 @@ test("with topics hidden, a due problem hides its topics again, and shows them o
       "Arrays & Hashing",
     ),
   );
-  await go("/practice");
+  await go("/problems");
   await list();
   await waitFor(() => expect(topics(TWO)).toBe("Arrays & Hashing"));
 });
@@ -408,7 +408,7 @@ test("with topics hidden, a due problem hides its topics again, and shows them o
 test("the review step, the notice and Change work with the keyboard and are named", async () => {
   const mock = withReviews({ "two-sum": 0 });
   mock.data.submissions.unshift(submission(1, "two-sum", 0));
-  show("/home", mock);
+  show("/today", mock);
   const begin = await screen.findByRole("button", { name: `Start: ${TWO}` });
   expect(begin.getAttribute("aria-describedby")).toBeTruthy();
   begin.focus();

@@ -1,4 +1,3 @@
-import { Link } from "react-router";
 import { type ActivityDay, type Cell, thisWeek, total } from "./calendar";
 import { dayName, plural } from "./words";
 
@@ -36,9 +35,6 @@ export function ThisWeek({ days }: { days: readonly ActivityDay[] }) {
       <div className="mc-home-days" aria-hidden="true">
         <span>Mon</span>
         <span>Sun</span>
-      </div>
-      <div className="mc-home-links">
-        <Link to="/progress">See progress</Link>
       </div>
     </section>
   );

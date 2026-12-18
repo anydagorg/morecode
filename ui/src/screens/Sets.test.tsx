@@ -21,7 +21,7 @@ function show(path: string, mock: Mock) {
   return () => router.state.location.pathname + router.state.location.search;
 }
 
-async function open(path = "/practice", mock = createMockApi()) {
+async function open(path = "/problems", mock = createMockApi()) {
   const location = show(path, mock);
   await screen.findByRole("table");
   return { mock, location };
@@ -82,7 +82,7 @@ const box = (list: string) =>
   within(dialog()).getByRole<HTMLInputElement>("checkbox", { name: list });
 
 test("the picker's menu offers all problems, the built-in sets, then yours with progress", async () => {
-  await open("/practice", withList());
+  await open("/problems", withList());
   expect(picker().textContent).toBe("All problems");
   await openPicker();
   expect(
@@ -107,7 +107,7 @@ test("a picked set shows its order, sections and progress, and survives a reload
   for (const text of ["1 of 3 solved", "Easy 1 of 1", "Medium 0 of 1", "Hard 0 of 1"]) {
     expect(within(summary).getByText(text)).toBeTruthy();
   }
-  expect(location()).toBe("/practice?set=blind-75");
+  expect(location()).toBe("/problems?set=blind-75");
   expect(picker().textContent).toBe("Blind 75");
 
   await reload(location(), mock);
@@ -116,7 +116,7 @@ test("a picked set shows its order, sections and progress, and survives a reload
 });
 
 test("the other filters apply inside a set, and clearing them keeps it", async () => {
-  const { location } = await open("/practice?set=blind-75&status=todo");
+  const { location } = await open("/problems?set=blind-75&status=todo");
   await waitFor(() => expect(lines()).toEqual(["Linked List", MERGE]));
   expect(screen.getByText("1 of 3 problems")).toBeTruthy();
   // The progress is the set's, whatever is filtered.
@@ -126,11 +126,11 @@ test("the other filters apply inside a set, and clearing them keeps it", async (
   expect(titles()).toEqual([]);
   await click(button("Clear filters"));
   expect(titles()).toEqual([TWO, MERGE, LONGEST]);
-  expect(location()).toBe("/practice?set=blind-75");
+  expect(location()).toBe("/problems?set=blind-75");
 });
 
 test("the arrows go down a set past its section titles", async () => {
-  await open("/practice?set=blind-75");
+  await open("/problems?set=blind-75");
   await screen.findByRole("region", { name: "Blind 75" });
   const press = (key: string) =>
     act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key }));
@@ -140,7 +140,7 @@ test("the arrows go down a set past its section titles", async () => {
 });
 
 test("a bundled set offers no edit controls", async () => {
-  await open("/practice?set=blind-75");
+  await open("/problems?set=blind-75");
   await screen.findByRole("region", { name: "Blind 75" });
   expect(noButton("Rename")).toBeNull();
   expect(noButton("Delete")).toBeNull();
@@ -153,7 +153,7 @@ test("a bundled set offers no edit controls", async () => {
 });
 
 test("reorders a list by keyboard, keeping the focus, and the order survives a reload", async () => {
-  const { mock } = await open("/practice?set=my-9", withList());
+  const { mock } = await open("/problems?set=my-9", withList());
   await waitFor(() => expect(titles()).toEqual([TWO, LONGEST, MERGE]));
 
   title(TWO).focus();
@@ -178,13 +178,13 @@ test("reorders a list by keyboard, keeping the focus, and the order survives a r
 
   const order = ["merge-k-sorted-lists", "longest-substring", "two-sum"];
   await waitFor(() => expect(held(mock)).toEqual(order));
-  await reload("/practice?set=my-9", mock);
+  await reload("/problems?set=my-9", mock);
   await waitFor(() => expect(titles()).toEqual([MERGE, LONGEST, TWO]));
 });
 
 test("a move in a filtered list goes past the next problem shown", async () => {
   const mock = withList();
-  await open("/practice?set=my-9&difficulty=easy&difficulty=hard", mock);
+  await open("/problems?set=my-9&difficulty=easy&difficulty=hard", mock);
   await waitFor(() => expect(titles()).toEqual([TWO, MERGE]));
   await click(button(`Move ${TWO} down`));
   expect(titles()).toEqual([MERGE, TWO]);
@@ -195,7 +195,7 @@ test("a move in a filtered list goes past the next problem shown", async () => {
 
 test("reorders a list by dragging, and takes nothing else dropped on it", async () => {
   const mock = withList();
-  await open("/practice?set=my-9", mock);
+  await open("/problems?set=my-9", mock);
   await waitFor(() => expect(titles()).toEqual([TWO, LONGEST, MERGE]));
   const carried = new Map<string, string>();
   const dataTransfer = {
@@ -224,15 +224,15 @@ test("a long list draws only the rows in view, and a moved row stays drawn and f
   const mock = createMockApi();
   mock.data.problems = thousand().slice(0, 100);
   mock.data.sets.push(mine(mock.data.problems.map((problem) => problem.slug)));
-  await open("/practice?set=my-9", mock);
+  await open("/problems?set=my-9", mock);
   await screen.findByRole("region", { name: "Friday" });
   const press = (key: string, altKey = false) =>
     act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key, altKey }));
   const focused = () => document.activeElement?.getAttribute("href");
   for (let i = 0; i < 40; i += 1) await press("ArrowDown");
-  expect(focused()).toBe("/practice/problem-39?set=my-9");
+  expect(focused()).toBe("/problems/problem-39?set=my-9");
   for (let i = 0; i < 15; i += 1) await press("ArrowDown", true);
-  expect(focused()).toBe("/practice/problem-39?set=my-9");
+  expect(focused()).toBe("/problems/problem-39?set=my-9");
   expect(document.querySelectorAll(".mc-row").length).toBeLessThan(60);
   await waitFor(() => expect(held(mock)?.indexOf("problem-39")).toBe(54));
 }, 20_000);
@@ -242,7 +242,7 @@ test("goes back to the server's order when it refuses a move", async () => {
   mock.on("PATCH /api/sets/{id}/problems/{slug}", () =>
     refuse(500, "internal_error", "the disk is full"),
   );
-  await open("/practice?set=my-9", mock);
+  await open("/problems?set=my-9", mock);
   await waitFor(() => expect(titles()).toEqual([TWO, LONGEST, MERGE]));
   await click(button(`Move ${TWO} down`));
   expect((await screen.findByRole("alert")).textContent).toBe(
@@ -264,7 +264,7 @@ test("makes a set, renames it, and deletes it only when asked twice", async () =
   await name("  Redo on Friday ");
   await click(button("Create"));
   await screen.findByRole("region", { name: "Redo on Friday" });
-  expect(location()).toBe("/practice?set=my-1");
+  expect(location()).toBe("/problems?set=my-1");
   expect(screen.getByText(/This set is empty/)).toBeTruthy();
   expect(document.activeElement).toBe(picker());
   expect(picker().textContent).toBe("Redo on Friday");
@@ -290,7 +290,7 @@ test("makes a set, renames it, and deletes it only when asked twice", async () =
 
   await click(button("Delete"));
   await click(button("Delete set"));
-  await waitFor(() => expect(location()).toBe("/practice"));
+  await waitFor(() => expect(location()).toBe("/problems"));
   expect(mock.data.sets.map((set) => set.id)).toEqual(["blind-75"]);
   await openPicker();
   expect(within(menu()).queryByRole("menuitemradio", { name: /Got wrong twice/ })).toBeNull();
@@ -299,7 +299,7 @@ test("makes a set, renames it, and deletes it only when asked twice", async () =
 
 test("Escape leaves the name as it was", async () => {
   const mock = withList();
-  await open("/practice?set=my-9", mock);
+  await open("/problems?set=my-9", mock);
   await screen.findByRole("region", { name: "Friday" });
   await click(button("Rename"));
   await name("Monday");
@@ -312,23 +312,23 @@ test("Escape leaves the name as it was", async () => {
 
 test("lists what no pack has now, to take out", async () => {
   const mock = withList(["two-sum", "gone-problem"]);
-  await open("/practice?set=my-9", mock);
+  await open("/problems?set=my-9", mock);
   await click(await screen.findByRole("button", { name: "Remove gone-problem from the set" }));
   await waitFor(() => expect(held(mock)).toEqual(["two-sum"]));
   await waitFor(() => expect(screen.queryByText("gone-problem")).toBeNull());
 });
 
 test("a set that is not there says so and offers all problems", async () => {
-  const location = show("/practice?set=my-404", createMockApi());
+  const location = show("/problems?set=my-404", createMockApi());
   expect((await screen.findByRole("alert")).textContent).toContain("there is no set `my-404`");
   await click(button("Show all problems"));
   expect(titles()).toHaveLength(3);
-  expect(location()).toBe("/practice");
+  expect(location()).toBe("/problems");
 });
 
 test("a row puts its problem into lists and takes it out", async () => {
   const mock = withList(["two-sum"]);
-  await open("/practice?set=my-9", mock);
+  await open("/problems?set=my-9", mock);
   await waitFor(() => expect(titles()).toEqual([TWO]));
   const opener = button(`Save ${TWO} to a problem set`);
   opener.focus();
@@ -369,7 +369,7 @@ test("takes a refused tick back and says why", async () => {
   mock.on("PUT /api/sets/{id}/problems/{slug}", () =>
     refuse(500, "internal_error", "the disk is full"),
   );
-  await open("/practice", mock);
+  await open("/problems", mock);
   await click(button(`Save ${TWO} to a problem set`));
   await click(await screen.findByRole("checkbox", { name: "Friday" }));
   expect((await screen.findByRole("alert")).textContent).toBe(
@@ -380,7 +380,7 @@ test("takes a refused tick back and says why", async () => {
 
 test("from a problem, one added to a new list is in that list", async () => {
   const mock = createMockApi();
-  show("/practice/longest-substring", mock);
+  show("/problems/longest-substring", mock);
   await click(await screen.findByRole("button", { name: "Save to a problem set" }));
   await click(await screen.findByRole("button", { name: "New problem set" }));
   await name("Redo on Friday");
@@ -388,13 +388,13 @@ test("from a problem, one added to a new list is in that list", async () => {
   await waitFor(() => expect(box("Redo on Friday").checked).toBe(true));
   await waitFor(() => expect(held(mock, "my-1")).toEqual(["longest-substring"]));
 
-  await reload("/practice?set=my-1", mock);
+  await reload("/problems?set=my-1", mock);
   await waitFor(() => expect(titles()).toEqual([LONGEST]));
   expect(screen.getByRole("region", { name: "Redo on Friday" })).toBeTruthy();
 });
 
 test("the menu opens on the picked set and moves with the keyboard; the table's keys are off while it is open", async () => {
-  const { location } = await open("/practice?set=blind-75", withList());
+  const { location } = await open("/problems?set=blind-75", withList());
   await screen.findByRole("region", { name: "Blind 75" });
   const trigger = picker();
   expect(trigger.textContent).toBe("Blind 75");
@@ -448,14 +448,14 @@ test("the menu opens on the picked set and moves with the keyboard; the table's 
   expect(document.activeElement).toBe(option(/^Friday/));
   await press("Enter");
   expect(screen.queryByRole("menu")).toBeNull();
-  expect(location()).toBe("/practice?set=my-9");
+  expect(location()).toBe("/problems?set=my-9");
   expect(document.activeElement).toBe(trigger);
   expect(trigger.textContent).toBe("Friday");
 });
 
 test("Save is in the header with its word, and in a row as an icon; only your sets are offered", async () => {
   const mock = withList([]);
-  await open("/practice", mock);
+  await open("/problems", mock);
   const rowSave = button(`Save ${TWO} to a problem set`);
   expect(rowSave.textContent).toBe("");
   expect(rowSave.getAttribute("title")).toBe("Save to a problem set");
@@ -473,7 +473,7 @@ test("Save is in the header with its word, and in a row as an icon; only your se
 
   cleanup();
   const problem = withList([]);
-  show("/practice/two-sum", problem);
+  show("/problems/two-sum", problem);
   const headerSave = await screen.findByRole("button", { name: "Save to a problem set" });
   expect(headerSave.textContent).toBe("Save");
   expect(headerSave.getAttribute("title")).toBe("Save to a problem set");
@@ -489,7 +489,7 @@ test("Save is in the header with its word, and in a row as an icon; only your se
 
 test("no text a user can read calls a problem set a list", async () => {
   const mock = withList(["two-sum"]);
-  await open("/practice?set=my-9", mock);
+  await open("/problems?set=my-9", mock);
   await screen.findByRole("region", { name: "Friday" });
   const noList = (root: ParentNode) => {
     expect(root.textContent ?? "").not.toMatch(/\blists?\b/i);

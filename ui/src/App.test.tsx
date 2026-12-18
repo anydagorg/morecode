@@ -20,52 +20,89 @@ function open(path = "/", mock = createMockApi(), table: RouteObject[] = routes)
 const heading = () => screen.getByRole("heading", { level: 1 }).textContent;
 const theme = () => document.documentElement.dataset.theme;
 
-test("opens on Home, under the top bar", () => {
+test("opens on Today, beside the sidebar", () => {
   const { router } = open();
-  expect(screen.getByText("MoreCode")).toBeTruthy();
+  expect(screen.getByRole("link", { name: "MoreCode" })).toBeTruthy();
   expect(heading()).toBe("Home");
-  expect(router.state.location.pathname).toBe("/home");
+  expect(router.state.location.pathname).toBe("/today");
   const current = screen.getByRole("link", { current: "page" });
   expect(current.textContent).toBe("Home");
 });
 
-test("navigates between the screens, and has no Workspace tab", () => {
+test("the sidebar leads to every screen, and Settings is at its foot", () => {
   const { router } = open();
   const nav = screen.getByRole("navigation", { name: "Main" });
-  expect(
-    within(nav)
-      .getAllByRole("link")
-      .map((link) => link.textContent),
-  ).toEqual(["Home", "Practice", "Wiki", "Progress"]);
-  expect(screen.queryByRole("link", { name: "Workspace" })).toBeNull();
-  for (const name of ["Progress", "Wiki", "Practice", "Home"]) {
-    fireEvent.click(screen.getByRole("link", { name }));
-    expect(router.state.location.pathname).toBe(`/${name.toLowerCase()}`);
-    expect(heading()).toBe(name);
+  const places = within(nav)
+    .getAllByRole("link")
+    .map((link) => link.textContent)
+    .slice(0, 5);
+  expect(places).toEqual(["MoreCode", "Home", "Review", "Problems", "Learn"]);
+  expect(within(nav).getByRole("button", { name: "Search problems" })).toBeTruthy();
+  expect(within(nav).getByRole("button", { name: "Settings" })).toBeTruthy();
+  expect(screen.queryByRole("link", { name: "Progress" })).toBeNull();
+  for (const [name, path, title] of [
+    ["Review", "/review", "Review"],
+    ["Learn", "/learn", "Wiki"],
+    ["Problems", "/problems", "Problems"],
+    ["Home", "/today", "Home"],
+  ] as const) {
+    fireEvent.click(within(nav).getByRole("link", { name }));
+    expect(router.state.location.pathname).toBe(path);
+    expect(heading()).toBe(title);
+    expect(within(nav).getByRole("link", { current: "page" }).textContent).toBe(name);
   }
 });
 
-test("a problem opens under Practice, and says so for an unknown screen", async () => {
-  const { router } = open("/practice/two-sum");
+test("Search problems opens the list with its search field focused", async () => {
+  const { router } = open("/review");
+  fireEvent.click(screen.getByRole("button", { name: "Search problems" }));
+  expect(router.state.location.pathname).toBe("/problems");
+  const search = await screen.findByRole("searchbox", { name: "Search problems" });
+  await waitFor(() => expect(document.activeElement).toBe(search));
+});
+
+test("a problem has its own bar, which leads back to the problems", async () => {
+  const { router } = open("/problems/two-sum");
   expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
-  const current = screen.getByRole("link", { current: "page" });
-  expect(current.textContent).toBe("Practice");
+  expect(screen.queryByRole("link", { name: "Review" })).toBeNull();
+  const bar = screen.getByRole("banner");
+  expect(within(bar).getByRole("link", { name: "MoreCode" })).toBeTruthy();
+  expect(within(bar).getByRole("button", { name: "Settings" })).toBeTruthy();
+  fireEvent.click(within(bar).getByRole("link", { name: "Problems" }));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/problems"));
   await act(() => router.navigate("/nowhere"));
   expect(heading()).toBe("No such screen");
 });
 
-test("an old workspace address opens the problem", async () => {
-  const { router } = open("/workspace/two-sum");
-  expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
-  expect(router.state.location.pathname).toBe("/practice/two-sum");
+/* Every old address lands on its new place, with its filters or problem, in place of itself. */
+test.each([
+  ["/home", "/today", ""],
+  ["/home?x=1", "/today", ""],
+  ["/progress", "/today", ""],
+  ["/practice", "/problems", ""],
+  [
+    "/practice?set=blind-75&view=roadmap&roadmap=neetcode&difficulty=hard&topic=Stack",
+    "/problems",
+    "?set=blind-75&difficulty=hard&topic=Stack",
+  ],
+  ["/practice?text=sum&starred=true", "/problems", "?text=sum&starred=true"],
+  ["/practice/two-sum?set=blind-75", "/problems/two-sum", "?set=blind-75"],
+  ["/workspace/two-sum", "/problems/two-sum", ""],
+  ["/workspace", "/problems", ""],
+  ["/roadmap", "/learn", ""],
+  ["/roadmap/neetcode?topic=Stack", "/learn", ""],
+])("%s goes to %s%s", async (from, pathname, search) => {
+  const { router } = open(from);
+  await waitFor(() => expect(router.state.location.pathname).toBe(pathname));
+  expect(router.state.location.search).toBe(search);
   expect(router.state.historyAction).toBe("REPLACE");
 });
 
-test("the old workspace address without a problem opens the list", async () => {
-  const { router } = open("/workspace");
-  await screen.findByRole("table");
-  expect(router.state.location.pathname).toBe("/practice");
-  expect(router.state.historyAction).toBe("REPLACE");
+test("the wiki's own addresses still open its pages", async () => {
+  const { router } = open("/wiki/sliding-window");
+  expect(await screen.findByRole("heading", { level: 1, name: "Sliding window" })).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/wiki/sliding-window");
+  expect(screen.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
 });
 
 test("shows the theme saved in the mock server's settings", async () => {
@@ -86,7 +123,7 @@ test("keeps working when the server refuses", async () => {
   expect(heading()).toBe("Home");
 });
 
-test("a screen that throws leaves the top bar, and navigating away recovers", () => {
+test("a screen that throws leaves the sidebar, and navigating away recovers", () => {
   const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
   const [shell, ...rest] = routes;
   if (!shell) throw new Error("no shell route");
@@ -96,8 +133,8 @@ test("a screen that throws leaves the top bar, and navigating away recovers", ()
   ] as RouteObject[];
   open("/broken", createMockApi(), table);
   expect(screen.getByRole("alert").textContent).toContain("the screen broke");
-  fireEvent.click(screen.getByRole("link", { name: "Progress" }));
+  fireEvent.click(screen.getByRole("link", { name: "Review" }));
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(heading()).toBe("Progress");
+  expect(heading()).toBe("Review");
   quiet.mockRestore();
 });

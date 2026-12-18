@@ -1,9 +1,9 @@
 /*
- * Open where you left off (#364, docs/architecture/ui.md, "Where you left off"): the place the
- * Practice tab remembers, the List and the Roadmap both, is kept in `localStorage` while the
- * setting is on, the tab leads to it after a restart while the app itself opens on Home (#372), a
- * place that is gone leads to the list, and a place kept by version 1 (#382), one for each of the
- * Problems and Roadmap tabs, is converted when it is read.
+ * Open where you left off (#364, docs/architecture/ui.md, "Where you left off"): the list's place
+ * and the open problem are kept in `localStorage` while the setting is on, Problems in the sidebar
+ * leads to them after a restart while the app itself opens on Today, a place that is gone leads to
+ * the list, and a place kept by version 1 (#382, one for each of the Problems and Roadmap tabs) or
+ * version 2 (Practice's two views under `#/practice`, #390) is converted when it is read.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import fc from "fast-check";
@@ -11,7 +11,7 @@ import { createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "./App";
 import { createApi } from "./api/client";
-import { createMockApi, json } from "./api/mock";
+import { createMockApi } from "./api/mock";
 import { routes } from "./routes";
 import { practicePlace } from "./screens/practice/place";
 import { lastOpened } from "./screens/problems/lastOpened";
@@ -30,30 +30,28 @@ function start(path: string, mock: Mock = createMockApi()) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
-const press = (name: "Home" | "Practice" | "Wiki") => click(nav().getByRole("link", { name }));
-const node = (name: string) =>
-  screen.getByRole("link", { name: new RegExp(`^${name}, \\d+ of \\d+ solved$`) });
-const panel = () => screen.getByRole("complementary", { name: "Topic" });
-const problemLinks = () => within(panel()).queryAllByRole("link", { name: /(Easy|Medium|Hard)$/ });
-const onRoadmap = () => screen.findByRole("heading", { level: 2 });
-const onHome = () => screen.findByRole("heading", { level: 1, name: "Home" });
+const press = (name: "Home" | "Problems" | "Learn") => click(nav().getByRole("link", { name }));
+const onToday = () => screen.findByRole("heading", { level: 1, name: "Home" });
+const onList = () => screen.findByRole("table");
 const onProblem = () => screen.findByRole("heading", { level: 1, hidden: true, name: /./ });
 const kept = () => localStorage.getItem(KEPT_KEY);
 const PRACTICE = /^Practice/;
 const PLACE = "Open where you left off";
-const ROADMAP = "/practice?view=roadmap";
+const LIST = "/problems?set=blind-75&difficulty=medium";
 
-/** What the app writes (version 2), as a place that is there in the mock's packs. */
+/** What the app writes (version 3), as a place that is there in the mock's packs. */
 const place = (over: Record<string, unknown> = {}, search = "") => ({
+  v: 3,
+  practice: { search, list: { key: "", scrollTop: 0 } },
+  ...over,
+});
+/** What version 2 wrote: Practice's place, under `#/practice`, with the graph's scroll. */
+const placeV2 = (over: Record<string, unknown> = {}, search = "") => ({
   v: 2,
   practice: {
     search,
-    list: { key: "", scrollTop: 0 },
-    graph: { scrollTop: 0, scrollLeft: 0 } as {
-      id?: string;
-      scrollTop: number;
-      scrollLeft: number;
-    },
+    list: { key: new URLSearchParams(search).toString(), scrollTop: 0 },
+    graph: { scrollTop: 0, scrollLeft: 0 },
   },
   ...over,
 });
@@ -66,121 +64,117 @@ const placeV1 = (over: Record<string, unknown> = {}) => ({
 });
 const keep = (value: unknown) => localStorage.setItem(KEPT_KEY, JSON.stringify(value));
 
-async function openFromTheRoadmap(mock?: Mock) {
-  const app = start(ROADMAP, mock);
-  await onRoadmap();
-  await click(node("Sliding Window"));
-  await click(problemLinks()[0] as Element);
+/** The list of Blind 75 at Medium, and its first problem opened from it. */
+async function openFromTheList(mock?: Mock) {
+  const app = start(LIST, mock);
+  await onList();
+  const [first] = screen
+    .getAllByRole("link", { name: /\S/ })
+    .filter((link) => link.classList.contains("mc-title"));
+  await click(first as Element);
   await onProblem();
   return app;
 }
 
-test("with the setting on, the app opens on Home, and Practice leads to the problem opened from the roadmap, then to the roadmap at its topic", async () => {
-  const before = await openFromTheRoadmap();
+test("with the setting on, the app opens on Today, and Problems leads to the open problem, then to the list as it was", async () => {
+  const before = await openFromTheList();
   const opened = before.at();
-  expect(opened).toMatch(/^\/practice\/[^/?]+\?.*from=roadmap/);
+  expect(opened).toMatch(/^\/problems\/[^/?]+\?set=blind-75$/);
 
   // Quit: what is kept is in storage, and a new app has nothing else.
   cleanup();
   expect(JSON.parse(kept() ?? "null")).toMatchObject({
-    v: 2,
-    opened: { pathname: expect.stringMatching(/^\/practice\//) },
-    practice: { search: "?view=roadmap&topic=Sliding+Window" },
+    v: 3,
+    opened: { pathname: expect.stringMatching(/^\/problems\//) },
+    practice: { search: "?set=blind-75&difficulty=medium" },
   });
   const after = start("/");
   expect(lastOpened(after.api)).toBeUndefined();
-  // The app opens on Home, with the place read back for the tab.
-  await onHome();
-  expect(after.at()).toBe("/home");
+  await onToday();
+  expect(after.at()).toBe("/today");
   expect(lastOpened(after.api)).toBeDefined();
 
-  await press("Practice");
+  await press("Problems");
   await onProblem();
   expect(after.at()).toBe(opened);
-  // From the problem it leads to the place: the view, its topic.
-  await press("Practice");
-  await onRoadmap();
-  expect(after.at()).toBe("/practice?view=roadmap&topic=Sliding+Window");
-  expect(node("Sliding Window").getAttribute("aria-current")).toBe("true");
+  // From the problem its bar leads up to the place: the set and the filters.
+  await press("Problems");
+  await onList();
+  expect(after.at()).toBe(LIST);
 });
 
-test("a problem the reader went up from is kept as the open one, and Practice leads to the place after a restart", async () => {
-  await openFromTheRoadmap();
-  await press("Practice");
-  await onRoadmap();
+test("a problem the reader went up from is kept as the open one, and Problems leads to the place after a restart", async () => {
+  await openFromTheList();
+  await press("Problems");
+  await onList();
   cleanup();
   expect(JSON.parse(kept() ?? "null").opened.up).toBe(true);
   const after = start("/");
-  await onHome();
+  await onToday();
   expect(lastOpened(after.api)?.up).toBe(true);
-  await press("Practice");
-  await onRoadmap();
-  expect(after.at()).toBe("/practice?view=roadmap&topic=Sliding+Window");
-  // Still the open problem: the roadmap marks it.
-  expect(
-    within(screen.getByRole("complementary", { name: "Topic" })).getAllByText("Open"),
-  ).toHaveLength(1);
+  await press("Problems");
+  await onList();
+  expect(after.at()).toBe(LIST);
+  // Still the open problem: the list marks it.
+  expect(screen.getAllByText("Open")).toHaveLength(1);
 });
 
-test("a reload of the browser at #/home restores the place behind Home", async () => {
-  const before = await openFromTheRoadmap();
+test("a reload of the browser at #/today restores the place behind Today", async () => {
+  const before = await openFromTheList();
   const opened = before.at();
   cleanup();
 
-  const after = start("/home");
-  await onHome();
+  const after = start("/today");
+  await onToday();
   await waitFor(() => expect(lastOpened(after.api)).toBeDefined());
-  await press("Practice");
+  await press("Problems");
   await onProblem();
   expect(after.at()).toBe(opened);
 });
 
-test("the list's set and filters are kept, and the Practice tab leads to them", async () => {
-  const before = start("/practice?set=blind-75&difficulty=medium");
-  await screen.findByRole("table");
+test("the list's set and filters are kept, and Problems leads to them", async () => {
+  const before = start(LIST);
+  await onList();
   cleanup();
   expect(JSON.parse(kept() ?? "null").practice.search).toBe("?set=blind-75&difficulty=medium");
 
   const after = start("/");
-  await onHome();
-  await press("Practice");
-  await screen.findByRole("table");
-  expect(after.at()).toBe("/practice?set=blind-75&difficulty=medium");
-  expect(before.at()).toBe("/practice?set=blind-75&difficulty=medium");
+  await onToday();
+  await press("Problems");
+  await onList();
+  expect(after.at()).toBe(LIST);
+  expect(before.at()).toBe(LIST);
 });
 
 test("with the setting off, nothing is written, and what was kept is cleared", async () => {
   const mock = createMockApi();
   mock.data.settings.remember_place = false;
-  keep(place({ opened: { slug: "two-sum", pathname: "/practice/two-sum", search: "" } }));
+  keep(place({ opened: { slug: "two-sum", pathname: "/problems/two-sum", search: "" } }));
 
   const app = start("/", mock);
-  await onHome();
-  expect(app.at()).toBe("/home");
+  await onToday();
+  expect(app.at()).toBe("/today");
   await waitFor(() => expect(kept()).toBeNull());
   expect(lastOpened(app.api)).toBeUndefined();
 
-  await press("Practice");
-  await screen.findByRole("table");
-  await click(screen.getByRole("link", { name: "Roadmap" }));
-  await onRoadmap();
-  await click(node("Sliding Window"));
-  await click(problemLinks()[0] as Element);
-  await onProblem();
+  cleanup();
+  await openFromTheList(mock);
   cleanup();
   expect(kept()).toBeNull();
   expect(Object.keys(localStorage).filter((key) => key.includes("place"))).toEqual([]);
 
   const again = start("/", mock);
-  await onHome();
-  await press("Practice");
-  await screen.findByRole("table");
-  expect(again.at()).toBe("/practice");
+  await onToday();
+  await press("Problems");
+  await onList();
+  expect(again.at()).toBe("/problems");
 });
 
 test("the switch in Settings clears what was kept when it goes off, and keeps the place again when it goes on", async () => {
-  const app = await openFromTheRoadmap();
+  const app = await openFromTheList();
   const opened = app.at();
+  await press("Problems");
+  await onList();
   const settings = async () => {
     const button = screen.getByRole("button", { name: "Settings" });
     await click(button);
@@ -193,7 +187,6 @@ test("the switch in Settings clears what was kept when it goes off, and keeps th
 
   const control = await settings();
   expect(control.checked).toBe(true);
-  expect(screen.getByText(/After a restart, Practice opens where you left it/)).toBeTruthy();
   await click(control);
   expect(control.checked).toBe(false);
   await waitFor(() => expect(app.mock.data.settings.remember_place).toBe(false));
@@ -201,22 +194,21 @@ test("the switch in Settings clears what was kept when it goes off, and keeps th
 
   // Off: moving about writes nothing.
   await click(screen.getByRole("button", { name: "Close settings" }));
-  await press("Wiki");
-  await press("Practice");
+  await press("Learn");
+  await press("Problems");
   await new Promise((done) => setTimeout(done, 400));
   expect(kept()).toBeNull();
 
   await click(await settings());
   await waitFor(() => expect(app.mock.data.settings.remember_place).toBe(true));
   await waitFor(() => expect(JSON.parse(kept() ?? "null")?.opened?.pathname).toBeTruthy());
-  expect(
-    JSON.parse(kept() ?? "null").opened.pathname + JSON.parse(kept() ?? "null").opened.search,
-  ).toBe(opened);
+  const written = JSON.parse(kept() ?? "null");
+  expect(written.opened.pathname + written.opened.search).toBe(opened);
 });
 
 test("the Settings pane says what it holds", async () => {
-  start("/practice");
-  await screen.findByRole("table");
+  start("/problems");
+  await onList();
   await click(screen.getByRole("button", { name: "Settings" }));
   await click(screen.getByRole("button", { name: "All settings" }));
   const menu = await screen.findByRole("navigation", { name: "Settings sections" });
@@ -226,8 +218,8 @@ test("the Settings pane says what it holds", async () => {
 });
 
 /**
- * What the tab leads to when `value` was kept, in a mock whose packs hold `two-sum` and the
- * roadmap `neetcode`: the open problem, and Practice's place.
+ * What the sidebar leads to when `value` was kept, in a mock whose packs hold `two-sum` and the
+ * roadmap `neetcode`: the open problem, and the list's place.
  */
 async function leadsTo(value: unknown, mock = createMockApi()) {
   keep(value);
@@ -237,28 +229,28 @@ async function leadsTo(value: unknown, mock = createMockApi()) {
   return { api, problem: open && open.pathname + open.search, place: practicePlace(api) };
 }
 
-const THERE = { slug: "two-sum", pathname: "/practice/two-sum" };
+const THERE = { slug: "two-sum", pathname: "/problems/two-sum" };
 
 test.each([
   [
     "a problem that is in the packs",
     { opened: { ...THERE, search: "?set=blind-75" } },
-    "/practice/two-sum?set=blind-75",
+    "/problems/two-sum?set=blind-75",
   ],
   [
     "a problem from a roadmap that is there",
     { opened: { ...THERE, search: "?from=roadmap&roadmap=neetcode&topic=Stack" } },
-    "/practice/two-sum?from=roadmap&roadmap=neetcode&topic=Stack",
+    "/problems/two-sum?from=roadmap&roadmap=neetcode&topic=Stack",
   ],
   [
     "a problem that is gone",
-    { opened: { slug: "gone", pathname: "/practice/gone", search: "" } },
+    { opened: { slug: "gone", pathname: "/problems/gone", search: "" } },
     undefined,
   ],
   [
     "a problem opened from the whole list",
     { opened: { ...THERE, search: "?set=" } },
-    "/practice/two-sum?set=",
+    "/problems/two-sum?set=",
   ],
   ["a problem in a set that was removed", { opened: { ...THERE, search: "?set=my-9" } }, undefined],
   [
@@ -271,11 +263,11 @@ test.each([
   expect(found.problem).toBe(problem);
 });
 
-test("the place of a set that was removed is the whole list, whichever view it was", async () => {
-  const list = await leadsTo(place({}, "?set=my-9&difficulty=easy"));
-  expect(list.place.search).toBe("");
-  const roadmap = await leadsTo(place({}, "?set=my-9&view=roadmap&text=a&topic=Stack"));
-  expect(roadmap.place.search).toBe("?view=roadmap");
+test("the place of a set that was removed is the whole list, at the top", async () => {
+  const was = place({}, "?set=my-9&difficulty=easy");
+  was.practice.list = { key: "set=my-9&difficulty=easy", scrollTop: 30 };
+  const found = await leadsTo(was);
+  expect(found.place).toEqual({ search: "", list: { key: "", scrollTop: 0 } });
 });
 
 test("a place with an empty set is kept", async () => {
@@ -283,25 +275,8 @@ test("a place with an empty set is kept", async () => {
   expect(found.place.search).toBe("?set=&difficulty=easy");
 });
 
-test("a roadmap that is gone is dropped with its topic and graph, and one that is there is kept", async () => {
-  const was = place({}, "?view=roadmap&roadmap=old&topic=Stack");
-  was.practice.graph = { id: "old", scrollTop: 3, scrollLeft: 4 };
-  const gone = await leadsTo(was);
-  expect(gone.place.search).toBe("?view=roadmap");
-  expect(gone.place.graph).toEqual({ id: undefined, scrollTop: 0, scrollLeft: 0 });
-  const there = await leadsTo(place({}, "?view=roadmap&roadmap=neetcode&topic=Stack"));
-  expect(there.place.search).toBe("?view=roadmap&roadmap=neetcode&topic=Stack");
-});
-
-test("a roadmap view with no roadmap in any pack is the list", async () => {
-  const mock = createMockApi();
-  mock.on("GET /api/roadmaps", () => json([]));
-  const found = await leadsTo(place({}, "?view=roadmap&topic=Stack"), mock);
-  expect(found.place.search).toBe("");
-});
-
 test("a kept place that is not one leads nowhere", async () => {
-  const found = await leadsTo({ v: 2 });
+  const found = await leadsTo({ v: 3 });
   expect(found.problem).toBeUndefined();
   expect(found.place.search).toBe("");
 });
@@ -310,30 +285,106 @@ test.each([
   ["nothing but text", "not json {"],
   ["null", "null"],
   ["a list", "[1,2]"],
-  ["a version that does not exist", JSON.stringify({ v: 3, practice: place().practice })],
-])("storage holding %s opens Home, without an error", async (_, text) => {
+  ["a version that does not exist", JSON.stringify({ v: 4, practice: place().practice })],
+])("storage holding %s opens Today, without an error", async (_, text) => {
   localStorage.setItem(KEPT_KEY, text);
   expect(readKept()).toBeNull();
   const app = start("/");
-  await onHome();
-  expect(app.at()).toBe("/home");
+  await onToday();
+  expect(app.at()).toBe("/today");
   expect(screen.queryByRole("alert")).toBeNull();
 });
 
-test("an app with a kept place that is gone opens Home, and Practice leads to the list, not an error", async () => {
-  keep(place({ opened: { slug: "gone", pathname: "/practice/gone", search: "?set=blind-75" } }));
+test("an app with a kept place that is gone opens Today, and Problems leads to the list, not an error", async () => {
+  keep(place({ opened: { slug: "gone", pathname: "/problems/gone", search: "?set=blind-75" } }));
   const app = start("/");
-  await onHome();
-  expect(app.at()).toBe("/home");
-  await press("Practice");
-  await screen.findByRole("table");
-  expect(app.at()).toBe("/practice");
+  await onToday();
+  expect(app.at()).toBe("/today");
+  await press("Problems");
+  await onList();
+  expect(app.at()).toBe("/problems");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+/* Version 2 (0.5.0 nightlies up to #390) kept Practice's place, both views, under `#/practice`. */
+
+test("a version 2 place is read as version 3: the query without the view, and the problem under /problems", () => {
+  keep(
+    placeV2(
+      {
+        opened: {
+          slug: "two-sum",
+          pathname: "/practice/two-sum",
+          search: "?set=blind-75",
+          title: "Two Sum",
+          up: true,
+        },
+      },
+      "?set=blind-75&difficulty=medium",
+    ),
+  );
+  const list = JSON.parse(kept() ?? "null");
+  list.practice.list.scrollTop = 120;
+  keep(list);
+  expect(readKept()).toEqual({
+    v: 3,
+    opened: {
+      slug: "two-sum",
+      pathname: "/problems/two-sum",
+      search: "?set=blind-75",
+      title: "Two Sum",
+      up: true,
+    },
+    practice: {
+      search: "?set=blind-75&difficulty=medium",
+      list: { key: "set=blind-75&difficulty=medium", scrollTop: 120 },
+    },
+  });
+});
+
+test("a version 2 place on the Roadmap view is the list at its topic, from the top", () => {
+  const was = placeV2({}, "?set=blind-75&view=roadmap&roadmap=neetcode&topic=Stack");
+  was.practice.list = { key: "set=blind-75&topic=Stack", scrollTop: 50 };
+  keep(was);
+  expect(readKept()?.practice).toEqual({
+    search: "?set=blind-75&topic=Stack",
+    list: { key: "set=blind-75&topic=Stack", scrollTop: 0 },
+  });
+});
+
+test("a version 2 place is whole or none: a bad one is dropped", () => {
+  for (const bad of [
+    { v: 2 },
+    { v: 2, practice: { search: 4, list: { key: "", scrollTop: 0 } } },
+    { v: 2, practice: { search: "", list: { key: "", scrollTop: -1 } } },
+  ]) {
+    keep(bad);
+    expect(readKept()).toBeNull();
+  }
+});
+
+test("a place kept by version 2 is restored after the update: Problems leads to the problem, then to the list as it was", async () => {
+  keep(
+    placeV2(
+      { opened: { slug: "two-sum", pathname: "/practice/two-sum", search: "?set=blind-75" } },
+      "?set=blind-75&difficulty=medium",
+    ),
+  );
+  const app = start("/");
+  await onToday();
+  await press("Problems");
+  await onProblem();
+  expect(app.at()).toBe("/problems/two-sum?set=blind-75");
+  await press("Problems");
+  await onList();
+  expect(app.at()).toBe(LIST);
+  // The next write is version 3, and the old key is overwritten in place.
+  await waitFor(() => expect(JSON.parse(kept() ?? "null").v).toBe(3));
 });
 
 /* Version 1 (0.5.0-nightly.20261216.2) kept a place for each of the Problems and Roadmap tabs. */
 
-test("a version 1 place is read as version 2: the list's address and scroll, and the problem", () => {
+test("a version 1 place is read as version 3: the list's address and scroll, and the problem", () => {
   keep(
     placeV1({
       opened: {
@@ -347,30 +398,26 @@ test("a version 1 place is read as version 2: the list's address and scroll, and
     }),
   );
   expect(readKept()).toEqual({
-    v: 2,
+    v: 3,
     opened: {
       slug: "two-sum",
-      pathname: "/practice/two-sum",
+      pathname: "/problems/two-sum",
       search: "?set=blind-75",
       title: "Two Sum",
     },
     practice: {
-      // The roadmap's id stays for when the Roadmap is opened; its topic was another thing.
-      search: "?set=blind-75&roadmap=neetcode&difficulty=medium",
+      search: "?set=blind-75&difficulty=medium",
       list: { key: "set=blind-75&difficulty=medium", scrollTop: 120 },
-      graph: { id: "neetcode", scrollTop: 7, scrollLeft: 9 },
     },
   });
 });
 
-test("a version 1 place whose list was never touched but whose roadmap was opens on the roadmap", () => {
+test("a version 1 place whose list was never touched but whose roadmap was opens the list at its topic", () => {
   keep(placeV1({ roadmap: { id: "neetcode", topic: "Stack", scrollTop: 0, scrollLeft: 0 } }));
-  expect(readKept()?.practice.search).toBe("?view=roadmap&roadmap=neetcode&topic=Stack");
-  keep(placeV1({ roadmap: { topic: "Stack", scrollTop: 0, scrollLeft: 0 } }));
-  expect(readKept()?.practice.search).toBe("?view=roadmap&topic=Stack");
-  keep(placeV1({ roadmap: { scrollTop: 30, scrollLeft: 0 } }));
-  expect(readKept()?.practice.search).toBe("?view=roadmap");
+  expect(readKept()?.practice.search).toBe("?topic=Stack");
   // Nothing used at all is the list with no filters.
+  keep(placeV1({ roadmap: { scrollTop: 30, scrollLeft: 0 } }));
+  expect(readKept()?.practice.search).toBe("");
   keep(placeV1());
   expect(readKept()?.practice.search).toBe("");
 });
@@ -387,7 +434,7 @@ test("a version 1 place is whole or none: a bad one is dropped", () => {
   }
 });
 
-test("a place kept by version 1 is restored after the update: Practice leads to the problem, then to the list as it was", async () => {
+test("a place kept by version 1 is restored after the update: Problems leads to the problem, then to the list as it was", async () => {
   keep(
     placeV1({
       opened: { slug: "two-sum", pathname: "/problems/two-sum", search: "?set=blind-75" },
@@ -395,26 +442,15 @@ test("a place kept by version 1 is restored after the update: Practice leads to 
     }),
   );
   const app = start("/");
-  await onHome();
-  expect(app.at()).toBe("/home");
-  await press("Practice");
+  await onToday();
+  expect(app.at()).toBe("/today");
+  await press("Problems");
   await onProblem();
-  expect(app.at()).toBe("/practice/two-sum?set=blind-75");
-  await press("Practice");
-  await screen.findByRole("table");
-  expect(app.at()).toBe("/practice?set=blind-75&difficulty=medium");
-  // The next write is version 2, and the old key is overwritten in place.
-  await waitFor(() => expect(JSON.parse(kept() ?? "null").v).toBe(2));
-});
-
-test("a version 1 roadmap place is restored on the roadmap view", async () => {
-  keep(placeV1({ roadmap: { id: "neetcode", topic: "Stack", scrollTop: 0, scrollLeft: 0 } }));
-  const app = start("/");
-  await onHome();
-  await press("Practice");
-  await onRoadmap();
-  expect(app.at()).toBe("/practice?view=roadmap&roadmap=neetcode&topic=Stack");
-  expect(node("Stack").getAttribute("aria-current")).toBe("true");
+  expect(app.at()).toBe("/problems/two-sum?set=blind-75");
+  await press("Problems");
+  await onList();
+  expect(app.at()).toBe(LIST);
+  await waitFor(() => expect(JSON.parse(kept() ?? "null").v).toBe(3));
 });
 
 test("a version 1 place whose set is gone leads to the whole list", async () => {
@@ -431,9 +467,10 @@ test("whatever storage holds, reading it never fails, and a place it gives is wh
       keep(value);
       const found = readKept();
       if (found === null) return;
-      expect(found.v).toBe(2);
+      expect(found.v).toBe(3);
       expect(typeof found.practice.search).toBe("string");
-      expect(found.opened === undefined || found.opened.pathname.startsWith("/practice/")).toBe(
+      expect(new URLSearchParams(found.practice.search).has("view")).toBe(false);
+      expect(found.opened === undefined || found.opened.pathname.startsWith("/problems/")).toBe(
         true,
       );
     }),
@@ -447,11 +484,11 @@ test("what the app writes, it reads back as it was", () => {
   fc.assert(
     fc.property(
       fc.record({
-        v: fc.constant(2),
+        v: fc.constant(3),
         opened: fc.option(
           word.map((slug) => ({
             slug,
-            pathname: `/practice/${slug}`,
+            pathname: `/problems/${slug}`,
             search: "?set=x&from=wiki",
             title: "A title",
             up: true as const,
@@ -459,18 +496,8 @@ test("what the app writes, it reads back as it was", () => {
           { nil: undefined },
         ),
         practice: fc.record({
-          search: fc.constantFrom(
-            "",
-            "?topic=Stack",
-            "?set=blind-75&text=a+b",
-            "?view=roadmap&roadmap=neetcode&topic=Stack",
-          ),
+          search: fc.constantFrom("", "?topic=Stack", "?set=blind-75&text=a+b"),
           list: fc.record({ key: fc.constantFrom("", "topic=Stack"), scrollTop: scroll }),
-          graph: fc.record({
-            id: fc.option(word, { nil: undefined }),
-            scrollTop: scroll,
-            scrollLeft: scroll,
-          }),
         }),
       }),
       (value) => {
@@ -482,34 +509,33 @@ test("what the app writes, it reads back as it was", () => {
   );
 });
 
-test("whatever is kept, the tab leads to a screen that is there", async () => {
+test("whatever is kept, Problems leads to a screen that is there", async () => {
   const word = fc.constantFrom("two-sum", "gone", "longest-substring");
-  const sets = fc.constantFrom(
+  const origins = fc.constantFrom(
     "",
     "?set=blind-75",
     "?set=my-9",
     "?from=roadmap&roadmap=old&topic=A",
   );
-  const views = fc.constantFrom(
-    "",
-    "view=roadmap&",
-    "view=roadmap&roadmap=old&",
-    "roadmap=neetcode&",
-  );
+  const versions = fc.constantFrom(2, 3);
   await fc.assert(
     fc.asyncProperty(
       fc.option(word, { nil: undefined }),
-      sets,
-      views,
-      async (slug, search, view) => {
-        const found = await leadsTo(
-          place(
-            slug ? { opened: { slug, pathname: `/practice/${slug}`, search } } : {},
-            `?${view}${search.startsWith("?set") ? search.slice(1) : ""}`.replace(/[?&]$/, ""),
-          ),
-        );
+      origins,
+      versions,
+      async (slug, search, version) => {
+        const where = version === 2 ? "practice" : "problems";
+        const query = search.startsWith("?set") ? search : "";
+        const kept =
+          version === 2
+            ? placeV2(
+                slug ? { opened: { slug, pathname: `/${where}/${slug}`, search } } : {},
+                query ? `${query}&view=roadmap` : "?view=roadmap",
+              )
+            : place(slug ? { opened: { slug, pathname: `/${where}/${slug}`, search } } : {}, query);
+        const found = await leadsTo(kept);
         if (found.problem !== undefined) {
-          const problem = /^\/practice\/([^/?]+)/.exec(found.problem)?.[1];
+          const problem = /^\/problems\/([^/?]+)/.exec(found.problem)?.[1];
           expect(["two-sum", "longest-substring"]).toContain(problem);
           const set = new URLSearchParams(found.problem.split("?")[1] ?? "").get("set");
           if (set !== null) expect(set).toBe("blind-75");
@@ -517,8 +543,7 @@ test("whatever is kept, the tab leads to a screen that is there", async () => {
         const params = new URLSearchParams(found.place.search);
         const list = params.get("set");
         if (list !== null && list !== "") expect(list).toBe("blind-75");
-        const roadmap = params.get("roadmap");
-        if (roadmap !== null) expect(roadmap).toBe("neetcode");
+        expect(params.has("view")).toBe(false);
       },
     ),
     { numRuns: 40 },

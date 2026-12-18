@@ -1,0 +1,353 @@
+/*
+ * The sidebar, its rail under 900 px, and a problem's bar (docs/design/mvp.md, "The sidebar" and
+ * "Solve"). Theme variables only (scripts/check-colours.mjs).
+ */
+
+.mc-sidebar {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 1px;
+  box-sizing: border-box;
+  width: calc(240px * var(--mc-text-scale));
+  height: 100%;
+  padding: 10px 8px;
+  overflow: hidden auto;
+  border-right: var(--mc-metric-line-hair) solid var(--mc-color-mutedBorder);
+  background: var(--mc-color-paper100);
+}
+
+.mc-brand {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  min-height: calc(30px * var(--mc-text-scale));
+  margin-bottom: var(--mc-ui-space-2);
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--mc-color-ink);
+  font-size: var(--mc-ui-text-lg);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.mc-brand-tile {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: calc(22px * var(--mc-text-scale));
+  height: calc(22px * var(--mc-text-scale));
+  border-radius: 6px;
+  background: var(--mc-color-ink);
+  color: var(--mc-color-card);
+}
+
+.mc-brand-tile .mc-mark {
+  width: 80%;
+  height: 80%;
+}
+
+/* An item: 30 px, 14 px, weight 500, Secondary; Chrome hover under the pointer, Chrome line current. */
+.mc-side-item {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  box-sizing: border-box;
+  width: 100%;
+  min-height: calc(30px * var(--mc-text-scale));
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-lg);
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.mc-side-item .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+}
+
+.mc-side-item:hover {
+  background: var(--mc-color-paper200);
+}
+
+.mc-side-item[aria-current="page"],
+.mc-side-item[aria-expanded="true"] {
+  background: var(--mc-color-mutedBorder);
+  color: var(--mc-color-ink);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-side-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-side-search {
+  margin-bottom: var(--mc-ui-space-2);
+}
+
+.mc-side-places {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+/* The number due, on the action's green: no badge at 0. */
+.mc-side-badge {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: var(--mc-ui-weight-strong);
+  line-height: var(--mc-ui-leading-sm);
+}
+
+.mc-side-path {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: var(--mc-ui-space-4);
+}
+
+.mc-side-label {
+  margin: 0 0 var(--mc-ui-space-1);
+  padding: 0 8px;
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-sm);
+  font-weight: var(--mc-ui-weight-strong);
+  letter-spacing: 0.02em;
+}
+
+.mc-side-path ol {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mc-side-topic {
+  display: flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  min-height: calc(28px * var(--mc-text-scale));
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-md);
+  text-decoration: none;
+}
+
+.mc-side-topic:hover {
+  background: var(--mc-color-paper200);
+}
+
+.mc-side-topic[data-current] {
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+  font-weight: var(--mc-ui-weight-strong);
+}
+
+.mc-side-topic-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-side-all {
+  padding: var(--mc-ui-space-1) 8px;
+  color: var(--mc-color-muted);
+  font-size: var(--mc-ui-text-md);
+  text-decoration: none;
+}
+
+.mc-side-all:hover {
+  color: var(--mc-color-ink);
+  text-decoration: underline;
+}
+
+.mc-side-foot {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: auto;
+  padding-top: var(--mc-ui-space-3);
+}
+
+/* The update button sits above Settings, at the sidebar's width. */
+.mc-side-foot .mc-update {
+  justify-content: flex-start;
+  height: auto;
+  min-height: var(--mc-ui-control-md);
+}
+
+.mc-side-foot .mc-update:empty {
+  display: none;
+}
+
+/* Under 900 px of window: a 56 px rail of icons, their names kept for tooltips and screen readers. */
+@media (max-width: 900px) {
+  .mc-sidebar {
+    align-items: center;
+    width: 56px;
+    padding: 10px 6px;
+  }
+
+  .mc-brand,
+  .mc-side-item {
+    justify-content: center;
+    width: 40px;
+    padding: 0;
+  }
+
+  .mc-brand {
+    margin-bottom: var(--mc-ui-space-2);
+  }
+
+  .mc-side-text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .mc-side-places {
+    align-items: center;
+  }
+
+  .mc-side-item {
+    position: relative;
+    min-height: 36px;
+  }
+
+  /* The count stays, at the icon's corner. */
+  .mc-side-badge {
+    position: absolute;
+    top: 0;
+    right: 0;
+    padding: 0 4px;
+    font-size: var(--mc-ui-text-xs);
+    line-height: var(--mc-ui-leading-xs);
+  }
+
+  .mc-side-path {
+    display: none;
+  }
+
+  .mc-side-foot {
+    align-items: center;
+  }
+
+  .mc-side-foot .mc-update {
+    justify-content: center;
+  }
+}
+
+/* A problem's bar: Chrome fill, 48 px, a Chrome line under it. */
+.mc-app-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--mc-ui-space-3);
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: var(--mc-ui-space-1) var(--mc-ui-space-3);
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-mutedBorder);
+  background: var(--mc-color-paper100);
+}
+
+.mc-app-bar .mc-brand {
+  margin: 0;
+}
+
+.mc-app-bar-nav {
+  display: flex;
+  min-width: 0;
+}
+
+.mc-app-bar-up {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: var(--mc-ui-control-md);
+  padding: 0 8px 0 4px;
+  border-radius: 6px;
+  color: var(--mc-color-slate);
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.mc-app-bar-up:hover {
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+}
+
+.mc-app-bar-up .lucide {
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+}
+
+/* It takes what the rest leaves, so that a long update message is cut and pushes nothing. */
+.mc-app-bar-end {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--mc-ui-space-2);
+  min-width: 0;
+}
+
+.mc-app-bar-settings {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: var(--mc-ui-control-md);
+  min-height: var(--mc-ui-control-md);
+  padding: var(--mc-ui-space-1) 10px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--mc-color-slate);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.mc-app-bar-settings:hover,
+.mc-app-bar-settings[aria-expanded="true"] {
+  background: var(--mc-color-paper200);
+  color: var(--mc-color-ink);
+}
+
+.mc-app-bar-settings .lucide {
+  width: calc(15px * var(--mc-text-scale));
+  height: calc(15px * var(--mc-text-scale));
+}
+
+@media (max-width: 900px) {
+  .mc-app-bar-settings {
+    padding: var(--mc-ui-space-1);
+  }
+
+  .mc-app-bar .mc-brand {
+    width: auto;
+  }
+}

@@ -61,6 +61,24 @@ describe("theme.json to --mc-* variables", () => {
     expect(vars.get("--mc-font-mono")).toBe(paper.fonts.mono);
   });
 
+  test("has the redesign's two keys, the action and the callout (M1)", () => {
+    for (const theme of themes) {
+      const vars = themeVars(theme);
+      for (const name of [
+        "--mc-color-action-fill",
+        "--mc-color-action-hover",
+        "--mc-color-action-text",
+        "--mc-color-callout-fill",
+        "--mc-color-callout-border",
+      ]) {
+        expect(vars.get(name), `${theme.name} ${name}`).toMatch(/^#[0-9A-F]{6}$/);
+      }
+    }
+    const { action, callout } = paper.color as unknown as Record<string, Record<string, string>>;
+    expect(themeVars(paper).get("--mc-color-action-fill")).toBe(action?.fill);
+    expect(themeVars(paper).get("--mc-color-callout-fill")).toBe(callout?.fill);
+  });
+
   test("renames the theme's references to its own variables", () => {
     for (const theme of themes) {
       for (const value of themeVars(theme).values()) expect(value).not.toContain("--dag-");

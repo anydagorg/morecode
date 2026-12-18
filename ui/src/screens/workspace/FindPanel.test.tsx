@@ -33,7 +33,7 @@ function view(): EditorView {
 }
 
 beforeEach(async () => {
-  const router = createMemoryRouter(routes, { initialEntries: ["/practice/longest-substring"] });
+  const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
   const mock = createMockApi();
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   await waitFor(view);

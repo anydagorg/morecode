@@ -21,10 +21,11 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router";
+import { PROBLEMS } from "../../addresses";
 import type { Schemas } from "../../api/client";
 import { useTheme } from "../../theme/ThemeProvider";
 import { TopicIcon } from "../../topics/TopicIcon";
-import { OpenMark } from "../practice/OpenProblem";
+import { OpenMark } from "../practice/OpenMark";
 import { DIFFICULTIES, STATUSES, type Status } from "./filters";
 import { type Origin, originQuery } from "./origin";
 
@@ -52,7 +53,7 @@ export const STATUS_ICONS = {
  * where it was opened from.
  */
 export const problemPath = (slug: string, where?: string | Origin) => {
-  const path = `/practice/${encodeURIComponent(slug)}`;
+  const path = `${PROBLEMS}/${encodeURIComponent(slug)}`;
   if (where === undefined) return path;
   return typeof where === "string"
     ? `${path}?set=${encodeURIComponent(where)}`

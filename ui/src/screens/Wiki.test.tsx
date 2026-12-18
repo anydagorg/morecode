@@ -41,16 +41,16 @@ const topics = () =>
 const topic = (name: RegExp) => within(index()).getByRole("button", { name });
 const isOpen = (name: RegExp) => topic(name).getAttribute("aria-expanded") === "true";
 
-test("the top bar opens the home: every topic in the server's order, with its line and pages", async () => {
-  const { at } = open("/practice");
-  await click(screen.getByRole("link", { name: "Wiki" }));
-  expect(at()).toBe("/wiki");
+test("Learn in the sidebar opens the home: every topic in the server's order, with its line and pages", async () => {
+  const { at } = open("/problems");
+  await click(screen.getByRole("link", { name: "Learn" }));
+  expect(at()).toBe("/learn");
   await home();
   expect(await heading("Wiki")).toBeTruthy();
   expect(screen.getByText(/^6 pages in 3 topics and the basics, in the order/)).toBeTruthy();
   const listed = screen
     .getAllByRole("heading", { level: 2 })
-    .filter((one) => !index().contains(one))
+    .filter((one) => !index().contains(one) && !one.closest(".mc-sidebar"))
     .map((one) => {
       const region = within(one.parentElement as HTMLElement);
       return [
@@ -215,7 +215,7 @@ test("shows a page with its image, its problems and the pages that link to it", 
   ]);
 
   await click(problems.getByRole("link", { name: "Two Sum" }));
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
 });
 
 test("the browser's Back returns to the page a problem was opened from", async () => {
@@ -223,7 +223,7 @@ test("the browser's Back returns to the page a problem was opened from", async (
   await heading("Two pointers");
   const problems = within(article().getByRole("region", { name: "Problems" }));
   await click(problems.getByRole("link", { name: "Two Sum" }));
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
   await act(() => router.navigate(-1));
   expect(await heading("Two pointers")).toBeTruthy();
   expect(at()).toBe("/wiki/two-pointers");
@@ -254,7 +254,7 @@ test("says when there is no such page, no page at all, or no answer", async () =
 
   const empty = createMockApi();
   empty.data.wiki = [];
-  await act(() => router.navigate("/practice"));
+  await act(() => router.navigate("/problems"));
   open("/wiki", empty);
   expect(await screen.findByText("No problem pack has a wiki page to show.")).toBeTruthy();
 });
@@ -312,14 +312,14 @@ test("a problem with no topic has only its difficulty pill", async () => {
 });
 
 test("a problem lists its related pages, and one click opens one beside it", async () => {
-  const { at } = open("/practice/two-sum");
+  const { at } = open("/problems/two-sum");
   const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
   expect(reading.getAllByRole("link").map((link) => link.textContent)).toEqual([
     "Hash map lookup",
     "Two pointers",
   ]);
   await click(reading.getByRole("link", { name: "Two pointers" }));
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
   const panel = within(await screen.findByRole("region", { name: "Wiki" }));
   expect(await panel.findByRole("heading", { level: 1, name: "Two pointers" })).toBeTruthy();
 
@@ -329,7 +329,7 @@ test("a problem lists its related pages, and one click opens one beside it", asy
 });
 
 test("a problem without a page has no related reading", async () => {
-  open("/practice/merge-k-sorted-lists");
+  open("/problems/merge-k-sorted-lists");
   await heading("Merge k Sorted Lists");
   expect(screen.queryByRole("navigation", { name: "Related reading" })).toBeNull();
 });
@@ -338,7 +338,7 @@ test.each(["Question", "Hints", "Solution"])(
   "a wiki link in the %s opens the page beside the problem",
   async (tab) => {
     const mock = createMockApi();
-    const { at, router } = open("/practice", mock);
+    const { at, router } = open("/problems", mock);
     const detail = await createApi({ baseUrl: "http://mock", fetch: mock.fetch }).client.GET(
       "/api/problems/{slug}",
       { params: { path: { slug: "longest-substring" } } },
@@ -353,12 +353,12 @@ test.each(["Question", "Hints", "Solution"])(
         solution: tab === "Solution" ? link : "",
       }),
     );
-    await act(() => router.navigate("/practice/longest-substring"));
+    await act(() => router.navigate("/problems/longest-substring"));
     await heading(LONGEST);
     await click(screen.getByRole("tab", { name: tab }));
     if (tab === "Hints") await click(screen.getByText("Hint 1"));
     await click(within(screen.getByRole("tabpanel")).getByRole("link", { name: "the window" }));
-    expect(at()).toBe("/practice/longest-substring");
+    expect(at()).toBe("/problems/longest-substring");
     const panel = within(await screen.findByRole("region", { name: "Wiki" }));
     expect(await panel.findByRole("heading", { level: 1, name: "Sliding window" })).toBeTruthy();
 

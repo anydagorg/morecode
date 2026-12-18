@@ -1,49 +1,5 @@
 /* Practice: the List | Roadmap switch, and the roadmap inside the screen. Theme variables only. */
 
-.mc-view-switch {
-  display: inline-flex;
-  margin-left: auto;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-pill);
-  background: var(--mc-color-card);
-  overflow: hidden;
-}
-
-.mc-view-switch a {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-height: var(--mc-ui-control-md);
-  padding: 3px 12px;
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-sm);
-  text-decoration: none;
-}
-
-.mc-view-switch a:hover {
-  background: var(--mc-color-paper100);
-  color: var(--mc-color-ink);
-}
-
-.mc-view-switch a[aria-current] {
-  background: var(--mc-color-accentSoft);
-  color: var(--mc-color-ink);
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-view-switch .lucide {
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-}
-
-/* The roadmap takes what the filter row leaves. */
-.mc-problems > .mc-roadmap {
-  flex: 1 1 0;
-  min-height: 0;
-  height: auto;
-}
-
-/* The section the topic names, in the List. */
 .mc-table .mc-section[aria-current] th {
   background: var(--mc-color-accentSoft);
   box-shadow: inset 3px 0 0 var(--mc-color-accent);
@@ -64,49 +20,3 @@
 }
 
 /* At the whole set the Roadmap's panel offers the open problem. */
-.mc-open-card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--mc-ui-space-1);
-  padding: var(--mc-ui-space-2);
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: var(--mc-ui-radius-control);
-  background: var(--mc-color-card);
-}
-
-.mc-open-card h3,
-.mc-open-card p {
-  margin: 0;
-}
-
-.mc-topic .mc-open-card .mc-open-name {
-  color: var(--mc-color-ink);
-  font-weight: var(--mc-ui-weight-strong);
-  overflow-wrap: anywhere;
-}
-
-.mc-open-facts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--mc-ui-space-2);
-}
-
-.mc-open-facts > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.mc-open-facts svg {
-  width: calc(14px * var(--mc-text-scale));
-  height: calc(14px * var(--mc-text-scale));
-}
-
-.mc-open-card .mc-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  text-decoration: none;
-}

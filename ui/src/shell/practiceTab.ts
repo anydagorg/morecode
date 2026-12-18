@@ -1,13 +1,14 @@
 /*
- * Where the Practice tab leads and what it says it does (docs/architecture/ui.md, "Practice"). On
- * Practice it goes one level up (`practice/up.ts`); from any other screen it returns to where you
- * last were under Practice, exactly.
+ * Where Problems in the sidebar leads and what it says it does (docs/architecture/ui.md,
+ * "Problems"). On the list it goes one level up (`practice/up.ts`); on a problem, up to where it
+ * was opened from (the workspace's "‹ Problems"); from any other screen it returns to where you last
+ * were in the list, exactly.
  */
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import { type Api, unwrap } from "../api/client";
 import { useApi } from "../api/context";
-import { PRACTICE, PROBLEM_PATH, practiceAddress } from "../screens/practice/address";
+import { PROBLEM_PATH, PROBLEMS, problemsAddress } from "../screens/practice/address";
 import { practicePlace } from "../screens/practice/place";
 import { placeAt, problemUp, screenUp, setOf, topicOf } from "../screens/practice/up";
 import { leaveOpen, resumed, visitedProblems } from "../screens/problems/lastOpened";
@@ -58,8 +59,8 @@ interface Elsewhere {
 }
 
 /**
- * For a problem opened from elsewhere (a wiki page, Progress, Home), what its topic and the set of
- * Practice's place say of where it goes up to.
+ * For a problem opened from elsewhere (a wiki page, Today, a review), what its topic and the set of
+ * the list's place say of where it goes up to.
  */
 function useElsewhere(api: Api, slug: string | undefined, setId: string): Elsewhere | undefined {
   const key = slug === undefined ? null : `${slug}\0${setId}`;
@@ -99,18 +100,18 @@ const decoded = (slug: string | undefined) =>
   slug === undefined ? undefined : decodeURIComponent(slug);
 
 /**
- * Where the Practice tab leads. Pressed on the screen itself it goes one level up: with a topic, to
- * the whole set; with a search or filters, to them cleared; at the bare set it stays. Pressed on a
- * problem it goes to the place it was opened from, at its topic, and the problem stays the open
- * one. From any other screen it leads to where you last were under Practice: the open problem, or,
- * once you have gone up from it, the place.
+ * Where Problems leads. Pressed on the list itself it goes one level up: with a topic, to the whole
+ * set; with a search or filters, to them cleared; at the bare set it stays. Pressed on a problem it
+ * goes to the place it was opened from, at its topic, and the problem stays the open one. From any
+ * other screen it leads to where you last were in the list: the open problem, or, once you have
+ * gone up from it, the place.
  */
 export function usePracticeTab(): Tab {
   const api = useApi();
   const { pathname, search } = useLocation();
   // Told of every move, for the next screen's tab.
   useEffect(() => visitedProblems(api, pathname, search), [api, pathname, search]);
-  const onPractice = pathname === PRACTICE;
+  const onPractice = pathname === PROBLEMS;
   const slug = decoded(PROBLEM_PATH.exec(pathname)?.[1]);
   const place = practicePlace(api).search.replace(/^\?/, "");
 
@@ -129,7 +130,7 @@ export function usePracticeTab(): Tab {
 
   if (onPractice) {
     return {
-      to: { pathname: PRACTICE, search: target === null ? search : `?${target}` },
+      to: { pathname: PROBLEMS, search: target === null ? search : `?${target}` },
       ...(target !== null && setTitle !== undefined && { title: `Up to ${setTitle}` }),
       active: true,
     };
@@ -138,7 +139,7 @@ export function usePracticeTab(): Tab {
     const topic = topicOf(target ?? "");
     const named = topic || setTitle;
     return {
-      to: practiceAddress(target ?? ""),
+      to: problemsAddress(target ?? ""),
       ...(named && { title: `Up to ${named}` }),
       active: true,
       onPress: () => leaveOpen(api),
@@ -152,5 +153,5 @@ export function usePracticeTab(): Tab {
       active: false,
     };
   }
-  return { to: practiceAddress(practicePlace(api).search), active: false };
+  return { to: problemsAddress(practicePlace(api).search), active: false };
 }

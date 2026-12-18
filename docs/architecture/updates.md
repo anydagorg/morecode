@@ -23,7 +23,8 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
   Each one is a GitHub prerelease versioned above the last stable, and only the last 7 are kept.
   A nightly is not a release in [RELEASING.md](../RELEASING.md)'s sense: no changelog section, no
   Docker image, and `latest` does not move.
-- **UI:** a button at the right end of the top bar, hidden until an update exists. The UI reaches the
+- **UI:** a button at the foot of the sidebar (on a problem, at the right end of its bar), hidden
+  until an update exists. The UI reaches the
   shell through a preload bridge. Where there is no bridge (a browser, Docker, `npm run dev:mock`),
   the button never renders.
 
@@ -39,7 +40,7 @@ Users of 0.1.x have no updater: they install 0.2.0 by hand once, and its release
 | The .deb install | `desktop/src/updates/deb.ts` | `pkexec`, `apt-get` |
 | The bridge | `desktop/src/bridge.ts` (types, channel names), `desktop/src/preload.cts` | IPC only |
 | The UI's copy of the bridge | `ui/src/shell/desktop.ts`, with `useDesktop()` | the types, nothing of Electron |
-| The button | `ui/src/shell/UpdateButton.tsx`, in the top bar of `Shell.tsx` | the bridge's state |
+| The button | `ui/src/shell/UpdateButton.tsx`, in `Sidebar.tsx` and `WorkspaceBar.tsx` | the bridge's state |
 | The Settings section | `ui/src/screens/settings/Updates.tsx` | the bridge's settings |
 | The manifests | `scripts/release.py manifest` | the packages of one release |
 | The nightly builds | `.github/workflows/nightly-build.yml`, `scripts/release.py nightly …` | `develop`, the tags |

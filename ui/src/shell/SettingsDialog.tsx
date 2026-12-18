@@ -3,6 +3,7 @@
  * nothing is left or loaded again. The top bar's button and links open it, and `#/settings`, which
  * leads on to where you last were. See docs/architecture/ui.md#settings.
  */
+
 import { X } from "lucide-react";
 import {
   createContext,
@@ -17,6 +18,7 @@ import {
   useState,
 } from "react";
 import { Link, Navigate, useLocation } from "react-router";
+import { SETTINGS, TODAY } from "../addresses";
 import type { Api } from "../api/client";
 import { useApi } from "../api/context";
 import { Settings, type SettingsSection } from "../screens/Settings";
@@ -172,7 +174,7 @@ export function SettingsLink({
   const settings = useContext(SettingsContext);
   return (
     <Link
-      to="/settings"
+      to={SETTINGS}
       onClick={(event) => {
         // With a modifier it is the browser's, as any link.
         if (!settings || event.button !== 0) return;
@@ -197,10 +199,10 @@ export function useRememberPlace(): void {
   }, [api, pathname, search]);
 }
 
-/** `#/settings`: where you last were, or Practice, with the dialog over it. */
+/** `#/settings`: where you last were, or Today, with the dialog over it. */
 export function SettingsAddress() {
   const api = useApi();
   const { open } = useSettings();
   useEffect(() => open(), [open]);
-  return <Navigate to={places.get(api) ?? "/practice"} replace />;
+  return <Navigate to={places.get(api) ?? TODAY} replace />;
 }

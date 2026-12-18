@@ -46,7 +46,7 @@ function submission(
   };
 }
 
-async function open(mock = createMockApi(), path = `/practice/${SLUG}`) {
+async function open(mock = createMockApi(), path = `/problems/${SLUG}`) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
@@ -320,10 +320,10 @@ test("leaving the problem drops the bar and Undo, and keeps the restored draft",
   await put();
   expect(bar()).toBeTruthy();
 
-  await act(async () => void router.navigate("/practice"));
+  await act(async () => void router.navigate("/problems"));
   await screen.findByRole("table");
   await waitFor(() => expect(saved(mock)).toBe(old));
-  await act(async () => void router.navigate(`/practice/${SLUG}`));
+  await act(async () => void router.navigate(`/problems/${SLUG}`));
   await screen.findByRole("tablist");
   await waitFor(() => expect(document.querySelector(".cm-editor")).not.toBeNull());
   expect(code()).toBe(old);
