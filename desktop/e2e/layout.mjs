@@ -239,6 +239,9 @@ await step("The update button fits the sidebar and its rail", async () => {
     });
     const page = await browser.newPage();
     await page.addInitScript(failedBridge);
+    // The server's address first, for its token, as every step here does.
+    await page.goto(address);
+    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
     for (const width of [1280, 800]) {
       await page.setViewportSize({ width, height: 600 });
       await page.goto(`${new URL(address).origin}/#/today`);
