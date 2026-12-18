@@ -127,8 +127,8 @@ function wayBack(
       return {
         ...none,
         title,
-        kind: "wiki",
-        backTitle: `Back to the wiki page ${title}`,
+        kind: "lesson",
+        backTitle: `Back to the lesson, at ${title}`,
         back: { pathname: wikiPath(origin.page), search: "" },
       };
     }

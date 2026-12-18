@@ -5,6 +5,7 @@ import {
   ChevronRight,
   EyeOff,
   FileText,
+  GraduationCap,
   History,
   Lightbulb,
   Video,
@@ -25,6 +26,7 @@ import { listenKeys } from "../../shell/shortcuts";
 import { TopicIcon } from "../../topics/TopicIcon";
 import { DIFFICULTIES } from "../problems/filters";
 import { WikiLink } from "../wiki/WikiLink";
+import { LessonTab } from "./LessonTab";
 import { Markdown } from "./Markdown";
 import { type ProblemPlace, placeOf } from "./place";
 import { restoreScroll } from "./restoreScroll";
@@ -46,6 +48,7 @@ export interface ReviewProps {
 const TABS = [
   { id: "question", label: "Question", icon: FileText },
   { id: "hints", label: "Hints", icon: Lightbulb },
+  { id: "lesson", label: "Lesson", icon: GraduationCap },
   { id: "solution", label: "Solution", icon: BookOpen },
   { id: "submissions", label: "Submissions", icon: History },
 ] as const;
@@ -396,6 +399,7 @@ export function LeftPane({
               onOpen={() => onOpened?.({ what: "hint" })}
             />
           )}
+          {id === "lesson" && <LessonTab problem={problem} active={tab === id} {...topics} />}
           {id === "solution" && <Markdown text={problem.solution} images={problem.images} />}
           {id === "submissions" && (
             <Submissions

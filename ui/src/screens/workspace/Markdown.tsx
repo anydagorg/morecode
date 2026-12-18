@@ -3,8 +3,10 @@
  * in the text itself (`data:`) or is one of the pack's, which come with the text as `images`. A
  * `wiki:` link opens that page in the app, and a web link opens outside it. An image of a wiki page
  * that is one of its `visuals` is drawn where it stands. With `wikiHidden` a `wiki:` link, whose words
- * name a topic, is replaced by a note.
+ * name a topic, is replaced by a note. A paragraph that starts with "**Key idea.**" is a callout, with
+ * a lightbulb.
  */
+import { Lightbulb } from "lucide-react";
 import { memo, useMemo } from "react";
 import ReactMarkdown, {
   type Components,
@@ -16,6 +18,7 @@ import type { Schemas } from "../../api/client";
 import { WIKI_SCHEME, wikiTarget } from "../wiki/links";
 import { Visual } from "../wiki/visual/Visual";
 import { WikiLink } from "../wiki/WikiLink";
+import "./markdown.css";
 
 const outside = (url: string) => /^(https?|mailto):/i.test(url);
 
@@ -23,6 +26,26 @@ type Images = Readonly<Record<string, string>>;
 type Visuals = Readonly<Record<string, Schemas["PageVisual"]>>;
 
 const none = {};
+
+/** The words a paragraph starts with in bold that make it a callout. */
+export const KEY_IDEA = "Key idea.";
+
+type Node = NonNullable<ExtraProps["node"]>["children"][number];
+
+const textOf = (node: Node): string =>
+  node.type === "text"
+    ? node.value
+    : node.type === "element"
+      ? node.children.map(textOf).join("")
+      : "";
+
+/** The paragraph starts with "**Key idea.**". */
+function isKeyIdea(paragraph: ExtraProps["node"]) {
+  const [first] = paragraph?.children ?? [];
+  return (
+    first?.type === "element" && first.tagName === "strong" && textOf(first).trim() === KEY_IDEA
+  );
+}
 
 /** The image that is all there is in a paragraph. */
 function onlyImage(paragraph: ExtraProps["node"]) {
@@ -37,8 +60,12 @@ const componentsFor = (images: Images, visuals: Visuals, wikiHidden: boolean): C
     const image = onlyImage(node);
     const path = String(image?.src);
     const visual = Object.hasOwn(visuals, path) ? visuals[path] : undefined;
-    return visual ? (
-      <Visual key={path} label={String(image?.alt ?? "")} of={visual} />
+    if (visual) return <Visual key={path} label={String(image?.alt ?? "")} of={visual} />;
+    return isKeyIdea(node) ? (
+      <div className="mc-key-idea">
+        <Lightbulb aria-hidden="true" />
+        <p>{children}</p>
+      </div>
     ) : (
       <p>{children}</p>
     );

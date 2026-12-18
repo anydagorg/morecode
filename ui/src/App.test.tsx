@@ -42,7 +42,7 @@ test("the sidebar leads to every screen, and Settings is at its foot", () => {
   expect(screen.queryByRole("link", { name: "Progress" })).toBeNull();
   for (const [name, path, title] of [
     ["Review", "/review", "Review"],
-    ["Learn", "/learn", "Wiki"],
+    ["Learn", "/learn", "Learning path"],
     ["Problems", "/problems", "Problems"],
     ["Home", "/today", "Home"],
   ] as const) {
@@ -90,7 +90,13 @@ test.each([
   ["/workspace/two-sum", "/problems/two-sum", ""],
   ["/workspace", "/problems", ""],
   ["/roadmap", "/learn", ""],
-  ["/roadmap/neetcode?topic=Stack", "/learn", ""],
+  // The Roadmap's panel of a topic is now its lesson.
+  ["/roadmap/neetcode?topic=Stack", "/learn/stack", ""],
+  ["/roadmap/neetcode?topic=Nothing", "/learn", ""],
+  // A wiki page is shown in its lesson: the overview at the lesson's own address, a part at its own.
+  ["/wiki", "/learn", ""],
+  ["/wiki/sliding-window", "/learn/sliding-window", ""],
+  ["/wiki/fixed-window", "/learn/sliding-window/fixed-window", ""],
 ])("%s goes to %s%s", async (from, pathname, search) => {
   const { router } = open(from);
   await waitFor(() => expect(router.state.location.pathname).toBe(pathname));
@@ -98,10 +104,11 @@ test.each([
   expect(router.state.historyAction).toBe("REPLACE");
 });
 
-test("the wiki's own addresses still open its pages", async () => {
-  const { router } = open("/wiki/sliding-window");
-  expect(await screen.findByRole("heading", { level: 1, name: "Sliding window" })).toBeTruthy();
-  expect(router.state.location.pathname).toBe("/wiki/sliding-window");
+test("a wiki page's section is kept on the way to its lesson, and Learn is lit there", async () => {
+  const { router } = open("/wiki/two-pointers#traps");
+  expect(await screen.findByRole("heading", { level: 1, name: "Two Pointers" })).toBeTruthy();
+  expect(router.state.location.pathname).toBe("/learn/two-pointers");
+  expect(router.state.location.hash).toBe("#traps");
   expect(screen.getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
 });
 

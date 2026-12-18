@@ -6,15 +6,12 @@
  * so that eight show while there are.
  */
 import { useEffect, useState } from "react";
+import { lessonPath } from "../addresses";
 import type { Api, Schemas } from "../api/client";
 import { unwrap } from "../api/client";
 import type { Status } from "../components/StatusDot";
-import { topicPath } from "../screens/practice/address";
-import { wikiPath } from "../screens/wiki/links";
 
-type Topic = Pick<Schemas["PathItem"], "name" | "slug" | "number" | "state" | "total"> & {
-  readonly lesson: { readonly parts: readonly { readonly slug: string }[] };
-};
+type Topic = Pick<Schemas["PathItem"], "name" | "slug" | "number" | "state">;
 
 /** How many topics the sidebar shows. */
 export const SHOWN = 8;
@@ -27,7 +24,7 @@ export interface PathTopic {
   readonly number: number;
   readonly status: Status;
   readonly current: boolean;
-  /** Where it leads: the list at the topic, or for a topic with no problem its lesson's first page. */
+  /** Where it leads: its lesson. */
   readonly to: string;
 }
 
@@ -43,12 +40,6 @@ export const STATUS_OF: Readonly<Record<Schemas["TopicState"], Status>> = {
   in_progress: "progress",
   not_started: "todo",
 };
-
-/** Until the lesson has its screen (#399): a topic with no problem leads to its first page. */
-function whereTo(topic: Topic): string {
-  const [first] = topic.lesson.parts;
-  return topic.total === 0 && first ? wikiPath(first.slug) : topicPath(topic.name);
-}
 
 /** Where the eight start, for a path of `total` topics whose current one is at `current` (-1: none). */
 export function windowStart(total: number, current: number): number {
@@ -67,7 +58,7 @@ export function learningPath(topics: readonly Topic[], current: string | null): 
       number: topic.number,
       status: STATUS_OF[topic.state],
       current: start + offset === at,
-      to: whereTo(topic),
+      to: lessonPath(topic.slug),
     })),
   };
 }
@@ -77,13 +68,28 @@ async function readPath(api: Api, signal: AbortSignal): Promise<LearningPath> {
   return learningPath(path.topics, path.current);
 }
 
+/** Told when a screen changes the path where it stands, as a lesson's Read does. */
+const changes = new EventTarget();
+
+/** Says the path has changed, so that the sidebar reads it again without a move. */
+export function pathChanged(): void {
+  changes.dispatchEvent(new Event("change"));
+}
+
 /**
  * The learning path, read again each time `when` changes (a move to another screen), as no event
- * announces a change of progress. What was shown stays while it is read, and when a read fails.
+ * announces a solve, and when a screen says it changed it (`pathChanged`). What was shown stays
+ * while it is read, and when a read fails.
  */
 export function useLearningPath(api: Api, when: unknown): LearningPath | null {
   const [path, setPath] = useState<LearningPath | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `when` asks for the read again.
+  const [changed, setChanged] = useState(0);
+  useEffect(() => {
+    const bump = () => setChanged((n) => n + 1);
+    changes.addEventListener("change", bump);
+    return () => changes.removeEventListener("change", bump);
+  }, []);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `when` and `changed` ask for the read again.
   useEffect(() => {
     const controller = new AbortController();
     readPath(api, controller.signal).then(
@@ -93,7 +99,7 @@ export function useLearningPath(api: Api, when: unknown): LearningPath | null {
       () => {},
     );
     return () => controller.abort();
-  }, [api, when]);
+  }, [api, when, changed]);
   return path;
 }
 
