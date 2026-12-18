@@ -1,8 +1,9 @@
 import { Play } from "lucide-react";
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { Link } from "react-router";
 import { unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { blindSettled, onBlindChange } from "../blind";
 import { readReviews } from "../reviews";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
@@ -34,11 +35,19 @@ function Waiting({
  * `#/today`, where the app opens (docs/design/mvp.md, "Today"): the date, Today and Start review;
  * one line of numbers; the problems due; where the learning path stands; the topics started and
  * this week. The reviews, the path, the activity and the totals load apart, so one failing still
- * shows the rest; all are read each time the screen opens, as no event announces a change.
+ * shows the rest; all are read each time the screen opens, and the reviews again when the topics are
+ * hidden or shown over it (each problem says whether its topics are hidden).
  */
 export function Today() {
   const api = useApi();
-  const loadReviews = useCallback((signal: AbortSignal) => readReviews(api, signal), [api]);
+  // Each problem says whether its topics are hidden: a switch still being saved would be missed.
+  const loadReviews = useCallback(
+    async (signal: AbortSignal) => {
+      await blindSettled(api);
+      return readReviews(api, signal);
+    },
+    [api],
+  );
   const loadPath = useCallback(
     async (signal: AbortSignal) => unwrap(await api.client.GET("/api/path", { signal })),
     [api],
@@ -57,6 +66,9 @@ export function Today() {
   const path = useLoad(loadPath);
   const activity = useLoad(loadActivity);
   const totals = useLoad(loadTotals);
+  // The quick settings can hide the topics over this screen: the Topic pills follow at once.
+  const { refresh: refreshReviews } = reviews;
+  useEffect(() => onBlindChange(api, refreshReviews), [api, refreshReviews]);
   const now = new Date();
 
   const numbers = [reviews, activity, totals];

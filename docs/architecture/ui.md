@@ -335,7 +335,8 @@ From the top:
   loads, or after one fails, the line says so in its place.
 - **Due for review** with its count and "about 25 min" (the server's estimate, left out without one),
   **View queue** (to `#/review`) and a table: Problem (a link), Topic pill (the main topic, left out
-  while topics are [hidden](#hidden-topics)), Difficulty pill, Step (the [review step](#shared-parts),
+  while topics are [hidden](#hidden-topics); a switch in the quick settings over Today reads the
+  reviews again, as `onBlindChange` asks), Difficulty pill, Step (the [review step](#shared-parts),
   named "Day 3 review, step 2 of 4"), Last solved ("Today", "Yesterday", "3 days ago") and a small
   **Review** button. The problem and the button open the problem as a review, as Start review does. With nothing due: "Nothing
   to review today. Solve a new problem and it comes back tomorrow." and **Find a problem**. The table is

@@ -249,6 +249,31 @@ test("a row's Review button opens that problem as a review", async () => {
   expect(where()).toBe("/problems/two-sum?from=review");
 });
 
+test("hiding the topics from the quick settings, over Today, takes the Topic pills away", async () => {
+  const mock = createMockApi();
+  mock.data.settings.blind = false;
+  // As the server says it: a problem not solved since has its topics hidden while the setting is on.
+  mock.on("GET /api/reviews", () =>
+    json(reviews([due("Group Anagrams", {}, { topics_hidden: mock.data.settings.blind })])),
+  );
+  show(mock);
+  await ready();
+  const table = () => within(main().getByRole("table"));
+  expect(table().getByText("Hash maps")).toBeTruthy();
+
+  const button = screen.getByRole("button", { name: "Settings" });
+  await click(button);
+  const quick = within(screen.getByRole("dialog", { name: "Quick settings" }));
+  const control = await waitFor(() => {
+    const found = quick.getByRole<HTMLInputElement>("switch", { name: "Hide topics until solved" });
+    expect(found.disabled).toBe(false);
+    return found;
+  });
+  await click(control);
+  await waitFor(() => expect(table().queryByText("Hash maps")).toBeNull());
+  expect(table().getByRole("link", { name: "Group Anagrams" })).toBeTruthy();
+});
+
 test("nothing due: the empty state with Find a problem, no Start review, and the streak says what keeps it", async () => {
   const mock = serve(createMockApi(), {
     reviews: reviews([], { coming: [due("Valid Anagram", { state: "coming", days: 2 })] }),
