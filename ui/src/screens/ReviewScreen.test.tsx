@@ -2,8 +2,8 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter } from "react-router";
 import { afterEach, expect, test } from "vitest";
 import { App } from "../App";
-import { createApi } from "../api/client";
-import { createMockApi, refuse } from "../api/mock";
+import { createApi, type Schemas } from "../api/client";
+import { createMockApi, json, refuse } from "../api/mock";
 import { mockReview } from "../api/mockReviews";
 import { routes } from "../routes";
 
@@ -236,6 +236,65 @@ test("topics hidden until solved show no topic pill", async () => {
   show(mock);
   await ready();
   expect(cells(rowOf(TWO))[1]).toBe("");
+});
+
+test("Hide topics in the quick settings hides them in every tab, and showing them brings them back", async () => {
+  const mock = queue();
+  // The server says which topics are hidden: have every row's chip follow the switch.
+  const initial = (await (
+    await mock.fetch(new Request("http://mock/api/reviews"))
+  ).json()) as Schemas["Reviews"];
+  const withHidden = (reviews: readonly Schemas["Review"][], hidden: boolean) =>
+    reviews.map((review) => ({
+      ...review,
+      problem: { ...review.problem, topics_hidden: hidden },
+    }));
+  mock.on("GET /api/reviews", () =>
+    json({
+      today: withHidden(initial.today, mock.data.settings.blind),
+      coming: withHidden(initial.coming, mock.data.settings.blind),
+      mastered: withHidden(initial.mastered, mock.data.settings.blind),
+    } satisfies Schemas["Reviews"]),
+  );
+
+  show(mock);
+  await ready();
+  const topic = (title: string) => cells(rowOf(title))[1];
+  expect(topic(TWO)).toBe("Arrays & Hashing");
+  await click(tab(/^Upcoming/));
+  expect(topic(LONGEST)).toBe("Sliding Window");
+  await click(tab(/^Mastered/));
+  expect(topic(MERGE)).toBe("Linked List");
+
+  const settings = () => screen.getByRole("button", { name: "Settings" });
+  const flip = async () => {
+    await click(settings());
+    const quick = within(await screen.findByRole("dialog", { name: "Quick settings" }));
+    const control = await waitFor(() => {
+      const found = quick.getByRole<HTMLInputElement>("switch", {
+        name: "Hide topics until solved",
+      });
+      expect(found.disabled).toBe(false);
+      return found;
+    });
+    await click(control);
+    // Close the quick panel as a press on the screen behind does.
+    await click(settings());
+  };
+
+  await flip();
+  await waitFor(() => expect(topic(MERGE)).toBe(""));
+  await click(tab(/^Due today/));
+  await waitFor(() => expect(topic(TWO)).toBe(""));
+  await click(tab(/^Upcoming/));
+  await waitFor(() => expect(topic(LONGEST)).toBe(""));
+
+  await flip();
+  await waitFor(() => expect(topic(LONGEST)).toBe("Sliding Window"));
+  await click(tab(/^Due today/));
+  await waitFor(() => expect(topic(TWO)).toBe("Arrays & Hashing"));
+  await click(tab(/^Mastered/));
+  await waitFor(() => expect(topic(MERGE)).toBe("Linked List"));
 });
 
 test("Start review opens the first due problem with the others to go along, and Review the one of its row", async () => {
