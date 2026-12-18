@@ -8,6 +8,7 @@ import { noteOpened, type Review, readReview, reviewing } from "../reviews";
 import { useSolveTimer } from "../shell/SolveTimer";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
+import { useBarBack } from "../shell/WorkspaceBar";
 import { forgetProblem, namedProblem, visitedProblems } from "./problems/lastOpened";
 import { readOrigin } from "./problems/origin";
 import { problemPath } from "./problems/ProblemTable";
@@ -46,7 +47,9 @@ function ProblemWorkspace({ slug }: { slug: string }) {
     () => (setParam === null ? readOrigin(new URLSearchParams(search)) : null),
     [search, setParam],
   );
-  const { nav, refresh: refreshSet } = useProblemSetNav(api, slug, setParam, origin);
+  const { nav, back, refresh: refreshSet } = useProblemSetNav(api, slug, setParam, origin);
+  // The bar's one back, from the first paint and also while the problem loads or cannot be opened.
+  useBarBack(back);
   const go = useCallback(
     (nextSlug: string) => {
       // The draft goes out before the next problem opens; the saver keeps it in memory too.
@@ -177,6 +180,7 @@ function ProblemWorkspace({ slug }: { slug: string }) {
         restore={restore}
         onHint={() => setHintAsked((n) => n + 1)}
         nav={nav}
+        back={back}
         onNavigate={go}
         onAccepted={refreshSet}
         review={review}

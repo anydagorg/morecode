@@ -47,7 +47,7 @@ screens. A link to a place uses the constant, never the string.
 | `#/learn` | [Learn](#learn), the learning path | Learn |
 | `#/learn/<topic>`, `#/learn/<topic>/<part>` | [a lesson](#a-lesson), at its overview or at another part | Learn, and the topic in the path |
 | `#/wiki/<slug>#section` | the lesson or part that shows the page ([`learn/redirects.tsx`](#a-lesson)), or the page alone when no lesson does | Learn |
-| `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
+| `#/settings`, `#/settings?section=agents\|machine\|practice\|text\|timer\|blind` | the [Settings page](#settings), with Advanced open at that part (`blind`: the Hide topics switch, in Appearance) | Settings, at the foot |
 | `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
 
 **Old addresses** (`screens/practice/redirects.tsx`) go to their new place with `replace`, so Back does
@@ -66,9 +66,10 @@ An unknown address shows "No such screen" in the shell. `App.test.tsx` holds eac
 ### The shell
 
 `shell/Shell.tsx` draws the [sidebar](#the-sidebar) beside the screen on every address but a problem,
-and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the brand (the mark alone, as in the sidebar), a **‹ Problems**
-link that is the sidebar's Problems item (the same `usePracticeTab`, so it goes [one level
-up](#problems)), then the problem's own part (`/`, its name, the difficulty and the topics, the star)
+and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the brand (the mark alone, as in the sidebar), the problem's
+**one back** (the workspace says what it is, with `useBarBack`: "‹ Problems", "‹ Review" or "‹ Fixed
+window · lesson", after where the [problem was opened from](#a-problem); until it has read that the
+place is empty, and with no workspace it is the list as it was left), then the problem's own part (`/`, its name, the difficulty and the topics, the star)
 and its actions (the timer, Reset, Run, Submit), and at the right end Settings and the [update
 button](#the-update-button). The problem's two parts are not drawn by the shell: `WorkspaceBar` has
 a slot for each, and the workspace fills them with `BarPortal` (`createPortal`, through a
@@ -330,7 +331,7 @@ From the top:
 
 - **The date** ("Thursday 17 December", Muted), the title **Today** and **Start review** (primary, a
   play icon) at the right, which opens the first problem due as a review, `#/problems/<slug>?from=review`,
-  as the [Review screen](#reviews) does: "← Review", and the arrows go along the due problems. No
+  as the [Review screen](#reviews) does: the bar says "‹ Review", and the arrows go along the due problems. No
   button when nothing is due.
 - **One line of numbers**, a list named "Your numbers", with a rule under it: the flame and "**6-day
   streak**. Review 1 problem today to keep it." ("Solve a problem today to keep it." with nothing due,
@@ -420,30 +421,22 @@ included: change them together.
   or an address typed by hand. A typed address has no key of its own (`default`, as the first entry
   has), so a change is the key and the query together. `Problems.test.tsx` types addresses into a
   hash router, and `desktop/e2e/browser.mjs` does it in Chrome.
-- **Problems in the sidebar** is lit on `#/problems` and on any problem, whatever opened it. Pressed
-  on the list or a problem it goes **one level up**, as a phone's tab bar does, and never forgets
-  the problem on the way (`shell/practiceTab.ts`, with the rule in `practice/up.ts` as plain
-  functions). On a problem the workspace bar's **‹ Problems** is the same link:
+- **Problems in the sidebar** is lit on `#/problems`. Pressed on the list it goes **one level up**,
+  as a phone's tab bar does, and never forgets the problem on the way (`shell/practiceTab.ts`, with
+  the rule in `practice/up.ts` as plain functions). A problem has no sidebar: its workspace bar has
+  its own [one back](#a-problem), named after where the problem was opened from, which no longer
+  goes up to the problem's topic.
 
   | You are on | It leads to |
   |---|---|
-  | a problem | the place it was opened from (the set, the filters and the topic). A problem opened from elsewhere (a wiki page, Today, a review) goes to the list's place, at the problem's topic when the set holds it, else at its topic in All problems |
   | the list, with a topic | the whole set, with no topic |
   | the list, with no topic but a search or filters | the search and filters cleared; the set stays |
   | the bare set | nothing: it stays |
   | another screen (Today, Review, Learn) | where you last were under Problems, exactly: the open problem, or, once you have gone up from it, the place |
 
-  A problem opened from the list (`?set=…`) goes up to the place as it was left when that is its
-  own set, so the filters and the scroll are as they were; one opened from elsewhere is read from
-  the server (its topic, and whether the place's set holds it). While that is read the link leads
-  to the place, and a problem whose topics are [hidden](#hidden-topics) goes to the place. A problem
-  opened from an older version's Roadmap (`?from=roadmap&…`) has no origin now (#402), so it goes up
-  as one opened from elsewhere: to its topic.
-
-  **The tooltip names where it goes**: "Up to Sliding Window" from a problem (the topic of where it
-  goes, or the set's name when that has no topic), "Up to Blind 75" with a topic or filters on the
-  screen (the set's name, "All problems" for none), and "Problems" at the bare set. From another
-  screen it says "Back to <title>" when it leads to the problem. Nothing here is a route, a CLI
+  **The tooltip names where it goes**: "Up to Blind 75" with a topic or filters on the screen (the
+  set's name, "All problems" for none), and "Problems" at the bare set. From another screen it says
+  "Back to <title>" when it leads to the problem. Nothing here is a route, a CLI
   command or an MCP tool.
 
   **Back is unchanged**: Alt+Left and the mouse button go to the screen before, whatever it was.
@@ -512,9 +505,9 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
   - **Start review and each row's Review** open the problem with `?from=review`, where the
     workspace [starts the review](#a-problem) (an empty editor, as for any due problem). Start opens
     the first due problem; the problem's title is a link too, also in the other tabs. **The arrows
-    go along the due ones**: with that origin the workspace's set row reads `GET /api/reviews` and
-    walks `today` (Previous and Next, Alt+P and Alt+N, "2 of 4"), and its "←" leads back to
-    Review. The list is read when the problem opens and again after an Accepted, which takes the
+    go along the due ones**: with that origin the workspace's order row reads `GET /api/reviews` and
+    walks `today` (Previous and Next, Alt+P and Alt+N, "2 of 4"), and the bar's "‹ Review"
+    leads back to it. The list is read when the problem opens and again after an Accepted, which takes the
     problem off it: it then keeps its place among those still due (`keepPlace`), so its arrows lead
     to the problems on either side that are still due, and the next problem's list no longer has it.
   - Changing a date is not here: the [result panel](#after-a-submit) and the CLI do it.
@@ -539,7 +532,7 @@ about a whole list. The app never says "blind mode".
   use the same function over the same list, so they walk the rows in the order the list shows them.
   It does not look at the status, so solving a problem on the way moves none.
 - **A problem.** One pill, "Topic hidden" with **Show**, whether it has one topic or four, and no
-  Related reading; Alt+W does nothing. A [`wiki:` link](#wiki-pages) in the Markdown of the Question reads
+  Stuck? Reread callout; Alt+W does nothing. A [`wiki:` link](#wiki-pages) in the Markdown of the Question reads
   "[topic hidden]". Show brings all of it back until the problem is left, and does not change the
   setting. Hints and Solution are as ever.
 - **A problem that is due** for [review](#reviews) counts as not solved, so its topics are hidden
@@ -668,27 +661,30 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   the console, with [a handle on each boundary](#the-panes). Below 760 px they stack and the screen
   scrolls.
 - **The wiki beside it** (`WikiPanel.tsx`): under the problem, in the problem's own column, a
-  panel headed **Reading** (a region of that name, as the Related reading links open it; it holds one
+  panel headed **Reading** (a region of that name; it holds one
   page, where the Lesson tab holds the whole lesson) with the page ([`WikiArticle`](#wiki-pages)), its own **Open the lesson** and
-  **Close**, and a page area that scrolls. **Related reading**, a [`wiki:` link](#wiki-pages) in the
+  **Close**, and a page area that scrolls. A [`wiki:` link](#wiki-pages) in the
   statement, hints or solution, and Alt+W open it (Alt+W at the page last read beside this problem,
   or at its first); Alt+W and Escape close it, after an open popover, dialog, tooltip or lint panel
   has taken Escape. Opening moves the focus to its heading and closing gives it back; the page and
   its scroll position stay while the problem is open. A `wiki:` link inside it stays in it, at its
-  section when it names one; **Open the lesson** opens `#/wiki/<slug>`, which is the page's
-  [lesson](#a-lesson), and a modified click on such a
-  link is the browser's, so the full page opens as it does anywhere. Below 760 px it stays under the
+  section when it names one; **Open the lesson** opens the page's [lesson](#a-lesson) at its own
+  address, `#/learn/<topic>/<part>`, and a modified click on such a link is the browser's, so the
+  full page opens as it does anywhere. Every link from a problem to a page writes that address,
+  never `#/wiki/<slug>` (`workspace/ProblemPath.tsx` reads `GET /api/path` once for the problem and
+  gives the addresses, through `WikiAddressProvider`, and the Lesson tab its topic); a page that no
+  lesson shows keeps the wiki's. Below 760 px it stays under the
   problem and above the code, capped at 420 px, and scrolls rather than pushing the code away.
-- **Left** (`LeftPane.tsx`): the **set row** above the tabs, then **Question**, **Hints**, **Lesson**
+- **Left** (`LeftPane.tsx`): the **order row** above the tabs, only where there is an order, then **Question**, **Hints**, **Lesson**
   and [Submissions](#the-submissions-tab), in a tab list named "Problem" (no icons). A hidden panel
   stays mounted, so its folds are kept. The Question has the title, the statement and the video link,
-  then the **Stuck? Reread <topic>** callout (`.mc-ws-stuck`, the `--mc-color-callout-*` keys), a
-  link to the topic's lesson, left out while the topics are hidden. Under it, **Related reading**
-  links the problem's [wiki](#wiki-pages) pages (its `wiki`), where there are any, and each opens in
-  [the panel](#a-problem). **Hints** are one fold each and end with **Solution**, a fold of its own
+  then the **Stuck? Reread <topic>** callout (`.mc-ws-stuck`, a button; the `--mc-color-callout-*`
+  keys), which opens the Lesson tab at the page it names (the problem's first, `wiki[0]`, which is
+  its main topic's overview) and leaves the problem where it is; it is left out while the topics are
+  hidden. There is no list of related reading: the lesson holds the pages. **Hints** are one fold each and end with **Solution**, a fold of its own
   (the spec has four tabs): opening it is noted as the Solution tab was. **Lesson**
   (`LessonTab.tsx`) is the [lesson](#a-lesson) of the problem's main topic (`topics[0]`), read from
-  `GET /api/path` the first time the tab is shown: its name, **Open the lesson** (to the part shown,
+  `GET /api/path` (read once for the problem, `ProblemPath.tsx`): its name, **Open the lesson** (to the part shown,
   on its own screen), its parts as buttons (`aria-pressed`; a part has no address here), the part's
   page (`LessonPart`) and **Read**. A `wiki:` link in it opens the panel, as on the rest of this
   side. A topic that is not on the path, or has no page, says so; with [topics
@@ -702,14 +698,18 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   name gives way first, with an ellipsis and the whole name in its tooltip, so that the pills stay
   on one row; they wrap only when what the name (8em), the slash and the star leave is too narrow,
   and never below their widest pill.
-- **Set row** (`LeftPane.tsx`, `workspace/setNavigation.ts`): shown when the address has `set`: the
-  set's name as a link back to its list (to where that list was last left, filters and scroll
-  included, when it was this set; `listView.ts`) on the left, and previous, "n of m" and next on the
-  right. The name is cut with an ellipsis and holds the whole of it in its tooltip; the numbers are
-  never cut. `?set=<id>` picks a set and `?set=` (present and empty) is All problems, whose row says
-  "All problems" and follows the whole list. Without `set` or an origin (below) there is no
-  row, and the question keeps its space: a problem opened from a typed address is in no set. A set
-  that does not exist or does not hold this problem shows no row either and no error. The arrows follow [the list's order](#problem-sets), whatever the filters and status
+- **The back and the order row** (`LeftPane.tsx`, `workspace/setNavigation.ts`). A problem has **one
+  back**, in the workspace bar, named after where it was opened from, and it goes to the place it
+  names (`ProblemBack`: a name, a kind after it, a tooltip, an address): "‹ Problems" from the list
+  (a set or All problems, to where that list was last left, filters and scroll included, when it was
+  this set) and from nowhere (to the list as it was left), "‹ Review" from Review, "‹ <part> ·
+  lesson" from a lesson part. After Accepted the result's second button is that same back, "‹ Back
+  to <name>" (`AfterSubmit.tsx`), not Back to Today. The **row under the bar** is only for an order:
+  previous, "n of m" and next, for a set or the review queue; with no order, a lesson part, an
+  unknown or no origin, it is not drawn. `?set=<id>` picks a set and `?set=` (present and empty) is
+  All problems, which follows the whole list. A problem opened from a typed address is in no set. A
+  set that does not exist or does not hold this problem has no row and no error, and its back is the
+  list. The arrows follow [the list's order](#problem-sets), whatever the filters and status
   say; a problem no pack has now is skipped and not counted. At the first problem previous is off,
   at the last next is off; an off arrow can still be reached with the keyboard and its name and
   tooltip say why. An arrow's name and tooltip are "Next: <title> (Alt+N)" and "Previous: <title>
@@ -722,21 +722,21 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
 - **Origins** (`problems/origin.ts`, read in one place, `readOrigin`, and written by `problemPath`):
   a problem opened from somewhere other than a set says so in its address, as a plain query string:
   `?from=wiki&page=<slug>`
-  (a lesson's Practice this topic, at the part shown, and a wiki page's Problems; the row says
-  "← Hash map lookup · lesson", and the way back is `#/wiki/<slug>`, so the part of the lesson), `?from=progress` (the removed Progress screen's Recent submissions) and
+  (a lesson's Practice this topic, at the part shown, and a wiki page's Problems; the bar says "‹
+  Hash map lookup · lesson", and the back goes to the part's own address, `#/learn/<topic>/<part>`,
+  read from `GET /api/path`; a page no lesson shows goes to `#/wiki/<slug>`) and
   `?from=review` (Today's Start review and Review buttons, and the Review screen). With a `set` in the address the set wins; an unknown `from`, or one without what it
-  needs, is no origin, and so is the `?from=roadmap&…` the removed Roadmap's topic panel wrote
-  (#402). The same set row (`useProblemSetNav` takes the origin as well) then says
-  where it came from, with a "←" before the name and the kind after it, and the "←" leads back there:
-  - a **review** ("← Review", back to the [Review screen](#reviews)): the position and the arrows
+  needs, is no origin, and so are the `?from=roadmap&…` the removed Roadmap's topic panel wrote
+  (#402) and the `?from=progress` of the removed Progress screen. `useProblemSetNav` takes the
+  origin as well and gives the back, and the order where there is one:
+  - a **review** ("‹ Review", back to the [Review screen](#reviews)): the position and the arrows
     (Alt+P, Alt+N) go along the problems due today, in the order that screen has them, read with
     `GET /api/reviews`; a problem that is not among them, or a queue that cannot be read, keeps the
     way back and has no arrows; Accepted says nothing more of the order (a review has its own);
-  - a **lesson** ("← <page title> · lesson", back to its part) and **Progress** ("← Today", back to
-    Today) have no order of their own: the row is the way back only, there are no arrows or Alt+N
-    and Alt+P, and Accepted says nothing more.
-  The arrows and the Accepted button keep the origin in the address. What the sidebar lights does
-  not depend on the origin: a problem has the workspace bar, whose ‹ Problems goes up.
+  - a **lesson** ("‹ <part title> · lesson", back to its part) has no order of its own: no row,
+    no arrows or Alt+N and Alt+P, and Accepted says nothing more.
+  The arrows keep the origin in the address. What the sidebar lights does not depend on the
+  origin. `Origins.test.tsx` holds each origin: the one back, its address and the row.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
   problem's `images`. An image online is a link, any other shows its alternative text. A
@@ -822,7 +822,7 @@ only: a Mac keeps CodeMirror's.
 
 The app's own shortcuts come first: Ctrl+Enter and Ctrl+Shift+Enter [run and submit](#run-and-submit)
 and so insert no line, Ctrl+S formats, Alt+W is the [wiki panel's](#a-problem), Alt+N and Alt+P go to
-the next and previous problem of [the set row](#a-problem), and Ctrl with +, − and 0 sets the
+the next and previous problem of [the order row](#a-problem), and Ctrl with +, − and 0 sets the
 [text size](#text-sizes). Alt+Left and Alt+Right are the
 exception the other way: with the focus in the editor they stay its own, and the app's
 [Back and Forward](#back-and-forward) leaves them to it.
@@ -899,7 +899,8 @@ running, so no time was saved."), the comparison card, the review row and the af
 
 The after-submit line says where the problem leaves you: "**Arrays & Hashing** 3 of 5 solved" and
 "**Streak** 7 days, up from 6" ("up from" only when the streak grew), then **Next: <title>**, the
-primary button, and **Back to Today** (`TODAY` in `addresses.ts`). The scope is the set or the
+primary button, and the problem's [one back](#a-problem), "‹ Back to Fixed window", "‹ Back to
+Review" or "‹ Back to Problems", named after where it was opened from. The scope is the set or the
 topic the problem was opened from (`setProgress`), and otherwise the topic of `GET /api/path` that
 holds it (`afterSubmit.ts`, `topicProgress`); Next is the first unsolved problem after this one,
 round to the start, with no button when all are solved. The streak is `GET /api/activity` read when
@@ -1028,7 +1029,8 @@ brought back as it was left is not. In a review with older code in the list, one
 `src/solveTimer.ts` is the state machine, apart from React, with the clock injected;
 `shell/SolveTimer.tsx` holds one timer above the routes, so it outlives the problem screen while
 another screen holds it, and `workspace/Timer.tsx` draws the bar's group and the zero strip. Opening
-a problem starts nothing. The timer counts with the difference between two `performance.now()`
+a problem starts nothing: the timer starts by its play button, or on the first change to the code
+([below](#the-timer-starts-on-the-first-change-to-the-code)). The timer counts with the difference between two `performance.now()`
 readings, never by adding up ticks: a throttled hidden window loses no time, and the clock that
 does not run while the machine sleeps counts no sleep. A countdown that reached zero while hidden
 is at zero with the time it had there when it is seen again.
@@ -1052,6 +1054,34 @@ time is sent, so an Accepted Submit says "solved in 14:02" beside the cases and 
 timed solve.", "A new best: it was 18:08." or "Your best is 12:30."; one with no timer time says the
 timer was not running, so no time was saved. Any other verdict leaves the
 timer as it was, still running.
+
+#### The timer starts on the first change to the code
+
+With the setting `timer_on_typing` on, which is the default, the first change the reader makes to the
+code of the open problem starts a timer that has not been started (decision B8 of
+[the UI baseline](../plan.md#the-ui-baseline-agreed-2026-12-18)). `CodePane`'s `onChange` calls
+`timer.typed(slug)`, which is `typed` in `solveTimer.ts`: it starts a timer only while its `phase` is
+`idle` and its `screen` and `slug` are this problem's, so nothing else is touched. One that runs, one
+paused (by hand, or held while another screen was open), a countdown at zero and an Accepted time are
+left as they are: **pausing by hand is respected**, and typing after an Accepted Submit starts no new
+run. A timer emptied by **Reset the timer** is idle again, and the next change starts it. A countdown
+starts from its full length, as it does from the button. It is the same start as the play button's,
+so the time shows in the accent colour while it runs.
+
+What counts is what the reader does in the editor: typing, paste, cut, delete, and Ctrl+Z. What the
+page itself puts in the editor does not: **Reset code** replaces silently (`replace(…, true)`, which
+`onChange` never hears), and Format and a restored submission's code (and its **Undo**) go through
+`putInEditor` in `CodePane.tsx`, which marks the change as not the reader's. Opening a problem, a
+review emptying the editor and loading the draft are not changes either: they never reach `onChange`.
+Another problem is another `ProblemWorkspace` (`key={slug}`) and `visit` resets the timer, so a
+started timer is not carried over.
+
+The switch is **Start the timer when I type** in [Settings](#settings), Advanced, Timer. The setting
+is the server's, like the others (`GET`/`PATCH /api/settings`, `morecode config set timer_on_typing
+off`, the MCP tool `update_settings`, key `timer_on_typing`, on until set). `timerOnTyping.ts` holds
+what the page last heard from the server, per API, as `keptPlaces.ts` does for `remember_place`: the
+Shell reads it at the start and `useDataChange` again after Reset or Import, and the Settings switch
+saves it (`saveTimerOnTyping`). Before the server has answered it is on, the default.
 
 **The timer waits for you.** Leaving a problem for any other screen (Today, Review, Learn, a lesson,
 any added later) pauses it, and back on the same problem the time is still paused and does not resume by
@@ -1247,6 +1277,11 @@ switch in Appearance instead (Problems' "Topics are hidden" leads to it), which 
     "After a restart, Problems opens where you left it: its filters and scroll, and the problem you
     had open." It changes at once and goes back, with the reason, if the server does not save it
     (`useRememberPlaceSwitch`, `settings/hooks.ts`).
+  - **Timer** (`settings/Timer.tsx`): **Start the timer when I type**, "The first change to the code
+    starts it. The play button still starts it, and a timer you paused stays paused." It
+    [starts the timer](#the-timer-starts-on-the-first-change-to-the-code) from the first change to the
+    code, is on until set, and goes back with the reason if the server does not save it
+    (`useTimerOnTypingSwitch`, `settings/hooks.ts`).
   - **Text size** (`settings/TextSize.tsx`): the app's text as five buttons, the code as a slider and
     the status line's − and +, a preview, and **Back to the default sizes** ([Text sizes](#text-sizes)).
   - **Agents (MCP)** (`settings/Agents.tsx`): how to add MoreCode's MCP server to an agent, from

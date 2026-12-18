@@ -75,8 +75,8 @@ test.each(["/progress", "/wiki", "/today"])(
     expect((document.querySelector(".mc-main") as Element).scrollTop).toBe(40);
     expect(view().state.selection.main.head).toBe(10);
     expect(screen.getByText("Line 1, column 11")).toBeTruthy();
-    // On the problem itself the tab goes up, to its topic, and says so.
-    expect(practiceTab().getAttribute("title")).toBe("Up to Sliding Window");
+    // On the problem itself the bar's back leads to the list it was opened from, and says so.
+    expect(practiceTab().getAttribute("title")).toBe("Back to Blind 75");
   },
 );
 

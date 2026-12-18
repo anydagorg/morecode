@@ -19,14 +19,15 @@ export { formatMb } from "./settings/MachineSection";
  * Hide topics switch, in Appearance, which takes the focus.
  */
 export type SettingsPart = AdvancedPart | "blind";
-const PARTS: readonly SettingsPart[] = ["agents", "machine", "practice", "text", "blind"];
+const PARTS: readonly SettingsPart[] = ["agents", "machine", "practice", "text", "timer", "blind"];
 /** A link's address: the settings at `part`, with Advanced open if it is one of its parts. */
 export const settingsAt = (part: SettingsPart) => `/settings?section=${part}`;
 
 /**
  * `#/settings` (M14): Appearance (the theme, the editor size and hidden topics), Your progress,
- * Updates (the desktop app's only), Advanced, folded, and About. Changes apply and are saved at once. After the data is cleared or replaced the page
- * starts again on what the server has now, but keeps what it said about it.
+ * Updates (the desktop app's only), Advanced, folded, and About. Changes apply and are saved at
+ * once. After the data is cleared or replaced the page starts again on what the server has now, but
+ * keeps what it said about it.
  */
 export function Settings() {
   const version = useDataVersion();

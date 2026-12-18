@@ -315,6 +315,7 @@
 
 .mc-app-bar-nav {
   display: flex;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -322,6 +323,7 @@
   display: inline-flex;
   align-items: center;
   gap: 2px;
+  min-width: 0;
   min-height: var(--mc-ui-control-md);
   padding: 0 8px 0 4px;
   border-radius: 6px;
@@ -336,8 +338,26 @@
 }
 
 .mc-app-bar-up .lucide {
+  flex: none;
   width: calc(16px * var(--mc-text-scale));
   height: calc(16px * var(--mc-text-scale));
+}
+
+/* The name is cut, as a part's can be long; what it is ("· lesson") is not. */
+.mc-app-bar-up-name {
+  min-width: 0;
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mc-app-bar-up-kind {
+  flex: none;
+  margin-left: var(--mc-ui-space-1);
+  color: var(--mc-color-muted);
+  font-weight: 400;
+  white-space: nowrap;
 }
 
 /* After "‹ Problems": the problem's name, pills and star, from the workspace (WorkspaceBar.tsx). */

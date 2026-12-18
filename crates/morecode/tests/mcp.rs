@@ -858,6 +858,11 @@ fn drafts_stars_settings_the_machine_and_packs() {
     assert_eq!(off["remember_place"], false);
     assert_eq!(off["theme"], "system");
     assert_eq!(mcp.ok("get_settings", json!({}))["remember_place"], false);
+    assert_eq!(settings["timer_on_typing"], true);
+    let timer = mcp.ok("update_settings", json!({"timer_on_typing": false}));
+    assert_eq!(timer["timer_on_typing"], false);
+    assert_eq!(timer["remember_place"], false);
+    assert_eq!(mcp.ok("get_settings", json!({}))["timer_on_typing"], false);
     let sizes = json!({"code_size_px": 18, "app_text_percent": 125});
     let changed = mcp.ok("update_settings", sizes);
     assert_eq!(changed["code_size_px"], 18);
