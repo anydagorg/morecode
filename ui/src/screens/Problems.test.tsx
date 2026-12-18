@@ -301,7 +301,9 @@ test("says why Starred only is empty, and that no problem matches otherwise", as
     screen.getByText("No starred problems yet. Star a problem to find it here later."),
   ).toBeTruthy();
   expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
-  expect(screen.getByRole("status").textContent).toBe("0 starred · 1 solved · in learning-path order");
+  expect(screen.getByRole("status").textContent).toBe(
+    "0 starred · 1 solved · in learning-path order",
+  );
 });
 
 test("a click on a row opens its problem", async () => {
