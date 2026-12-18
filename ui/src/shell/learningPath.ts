@@ -1,6 +1,6 @@
 /*
  * The sidebar's learning path (M3; docs/architecture/ui.md, "The sidebar"): eight topics around the
- * current one, in the roadmap's order, which is the path until the pack has its own (#397). The
+ * current one, in the roadmap's order, which is the path until the pack has its own (#392). The
  * current topic is the first that is not done; the window starts two before it, so the two done
  * ones before it show, and moves back at the end of the path, so that eight show while there are.
  */

@@ -152,7 +152,8 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   for a screen reader, and is not drawn at 0.
 - **The learning path**, a section headed "Learning path": eight topics of the first roadmap of
   `GET /api/roadmaps`, read from `GET /api/roadmaps/{id}`, in its order, each a link to the list at
-  that topic (`#/problems?topic=<name>`) with a numbered [status dot](#shared-parts) and "3. Name".
+  that topic (`#/problems?topic=<name>`) with a 16 px [status dot](#shared-parts) and "3. Name", as
+  the design draws it (the number is in the name, not the dot).
   The current topic is the first that is not done, marked `data-current`; the eight start two
   before it and move back at the end of the path, so that eight show while there are
   (`windowStart` in `learningPath.ts`, with a property test). A topic is done when the roadmap
@@ -179,13 +180,18 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
 
 - **The status dot** (`components/StatusDot.tsx`): `done`, `progress` or `todo`, a 16 px circle (done
   filled with the action colour and a tick, in progress a ring of the action colour, not started a thin ring of
-  `--mc-color-externalBorder`), or 22 px with a number in it (`number`), as on the learning path. It
-  is a `role="img"` named by its state ("Done", "In progress", "Not started", in `STATUS_NAMES`), so
-  it never relies on colour.
+  `--mc-color-externalBorder`), or 22 px with a number in it (`number`), for the Learn screen's path
+  ([#399](https://github.com/anydagorg/morecode/issues/399)). It is a `role="img"` named by its state
+  ("Done", "In progress", "Not started", in `STATUS_NAMES`), so it never relies on colour; the
+  number is not in the name, so the text beside the dot says it.
 - **The review step** (`components/ReviewStep.tsx`): a review's place in the four days of
-  [M7](../plan.md), 1, 3, 7 and 30 (`REVIEW_DAYS`). Four bars, done ones in the action colour, the
-  current one on `--mc-color-successBorder`, later ones on `--mc-color-paper200`, then "Day 3"; its
-  accessible name is "Day 3 review, step 2 of 4" (`stepLabel`). `segments(step)` is the rule.
+  [M4](../plan.md), 1, 3, 7 and 30 (`REVIEW_DAYS`). `step` is the API's `Review.step` as it is,
+  counted from 0 (0 is Day 1, 3 is Day 30), so a screen passes it straight through;
+  `reviewStepOf(review.step)` gives `null` for no step (before the first solve, once mastered) and
+  for a number out of range, and a screen then draws none. Four bars, done ones in the action
+  colour, the current one on `--mc-color-successBorder`, later ones on `--mc-color-paper200`, then
+  "Day 3"; its accessible name counts from 1, as people do: step 1 is "Day 3 review, step 2 of 4"
+  (`stepLabel`). `segments(step)` is the rule.
 - **The look** (M1). Paper takes the design's colours and Paper dark matching ones. Two keys are new in
   [the themes](#themes): `color.action` (`fill`, `hover`, `text`), the green of the one main action on
   a screen and of a done mark, and `color.callout` (`fill`, `border`), the quiet box of a note. Inter
@@ -213,6 +219,9 @@ is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and 
 - It takes only the width it is given: a long error is cut, with the whole of it in the tooltip. At
   900 px and below, which covers the app's smallest width (800 px), it is an icon only, its text
   hidden from the eye but not from a screen reader, and a refused restart is said under it.
+- **In the sidebar** (`Sidebar.css`) the error or a refused restart takes a line of its own above the
+  button. In the rail the Release page link is an icon over the button, and a refused restart is
+  said beside the rail's foot (`position: fixed`), as the rail clips what overflows it.
 
 ## The sandbox notice
 
@@ -456,8 +465,10 @@ never sees it and the CLI and MCP have nothing to keep. All of it is in `shell/k
   A version this build does not know is no place at all.
 - **Switch on.** The page learns the setting from `GET /api/settings` at start (the shell reads it,
   as it does the theme) and from the switch. Nothing is written before the start has read what was
-  kept (`startedPlaces`): an app opened at `#/` or `#/today` restores first; one opened at any other
-  address has nothing to restore and writes from then on.
+  kept (`startedPlaces`): an app opened at `#/` or `#/today`, or at an old address that leads to
+  Today (`#/home`, where the nightlies opened and so where a reloaded tab of one is, and
+  `#/progress`; `leadsToStart` in `StartPlace.tsx`), restores first; one opened at any other address
+  has nothing to restore and writes from then on.
 - **Switch off.** Nothing is written, and the key is removed at once, when the switch is turned off
   and at each start that finds it off, also when the CLI or an agent turned it off. The sidebar still
   remembers in memory for as long as the page lives.
@@ -466,9 +477,9 @@ never sees it and the CLI and MCP have nothing to keep. All of it is in `shell/k
   packs and fills the sidebar's memory (`restorePlaces`), and then goes: Problems leads to the open
   problem, or, when the reader had gone up from it (`up`, kept with it), the place with its set,
   filters, topic and scroll. The check is `GET /api/sets`, `GET /api/roadmaps` and, for the open
-  problem, `GET /api/problems/<slug>`. A browser that is reloaded at `#/today` has no `#/` to go
-  through: the shell restores the same way behind Today and the sidebar is asked again when it is
-  done.
+  problem, `GET /api/problems/<slug>`. A browser that is reloaded at `#/today` (or `#/home`) has no
+  `#/` to go through: the shell restores the same way behind Today and the sidebar is asked again
+  when it is done.
 - **A place that is gone** is dropped, with no error and no message: a problem that is no longer in
   the packs, or one whose `?set=` or origin roadmap is gone, is not remembered; a list of a set that
   was removed leads to the whole list (no filters, at the top). Storage that holds anything else

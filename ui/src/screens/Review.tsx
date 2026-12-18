@@ -54,7 +54,7 @@ function Reviews({ title, reviews }: { title: string; reviews: readonly ReviewOf
 
 /**
  * `#/review`: the review queue as the server gives it (`GET /api/reviews`), what is due today and
- * what comes back later. Its own screen comes with #396 (docs/design/mvp.md, "Review"); until then
+ * what comes back later. Its own screen comes with #397 (docs/design/mvp.md, "Review"); until then
  * it is this list, each problem opened as a review.
  */
 export function Review() {

@@ -4,7 +4,8 @@ import { afterEach, describe, expect, test } from "vitest";
 import {
   REVIEW_DAYS,
   ReviewStep,
-  type ReviewStepNumber,
+  type ReviewStepIndex,
+  reviewStepOf,
   segments,
   stepLabel,
   stepName,
@@ -57,16 +58,32 @@ describe("the status dot", () => {
 });
 
 describe("the review step", () => {
-  const steps: readonly ReviewStepNumber[] = [1, 2, 3, 4];
+  // The API's `Review.step`: 0 is Day 1.
+  const steps: readonly ReviewStepIndex[] = [0, 1, 2, 3];
 
-  test("names the step in words", () => {
+  test("names the step in words, counted from 1", () => {
     expect(steps.map(stepLabel)).toEqual([
       "Day 1 review, step 1 of 4",
       "Day 3 review, step 2 of 4",
       "Day 7 review, step 3 of 4",
       "Day 30 review, step 4 of 4",
     ]);
+    expect(steps.map(stepName)).toEqual(["Day 1", "Day 3", "Day 7", "Day 30"]);
     expect(REVIEW_DAYS).toEqual([1, 3, 7, 30]);
+  });
+
+  test("takes the API's step as it is, and none for anything else", () => {
+    for (const step of steps) expect(reviewStepOf(step)).toBe(step);
+    fc.assert(
+      fc.property(
+        fc.oneof(fc.integer(), fc.double(), fc.constant(null), fc.constant(undefined)),
+        (step) => {
+          const read = reviewStepOf(step);
+          expect(read === null || steps.includes(read)).toBe(true);
+          expect(read === null).toBe(!steps.some((one) => one === step));
+        },
+      ),
+    );
   });
 
   test("has the steps before done, its own current and the rest to come", () => {
@@ -75,18 +92,18 @@ describe("the review step", () => {
         const drawn = segments(step);
         expect(drawn).toHaveLength(4);
         expect(drawn.filter((one) => one === "current")).toHaveLength(1);
-        expect(drawn.indexOf("current")).toBe(step - 1);
-        expect(drawn.slice(0, step - 1).every((one) => one === "done")).toBe(true);
-        expect(drawn.slice(step).every((one) => one === "future")).toBe(true);
+        expect(drawn.indexOf("current")).toBe(step);
+        expect(drawn.slice(0, step).every((one) => one === "done")).toBe(true);
+        expect(drawn.slice(step + 1).every((one) => one === "future")).toBe(true);
       }),
     );
   });
 
   test("shows the four segments and the name, with one accessible name", () => {
-    render(<ReviewStep step={2} />);
+    render(<ReviewStep step={1} />);
     const step = screen.getByRole("img", { name: "Day 3 review, step 2 of 4" });
     const bars = [...step.querySelectorAll<HTMLElement>(".mc-step-bar")];
     expect(bars.map((bar) => bar.dataset.segment)).toEqual(["done", "current", "future", "future"]);
-    expect(step.textContent).toBe(stepName(2));
+    expect(step.textContent).toBe(stepName(1));
   });
 });
