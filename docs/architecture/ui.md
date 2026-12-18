@@ -274,6 +274,11 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
   colour, the current one on `--mc-color-step-current`, later ones on `--mc-color-step-future`, then
   "Day 3"; its accessible name counts from 1, as people do: step 1 is "Day 3 review, step 2 of 4"
   (`stepLabel`). `segments(step)` is the rule.
+- **The action pill** (`components/ActionPill.tsx`, `.mc-action-pill`): a word in the action's
+  colours (`--mc-color-action-fill`, `--mc-color-action-text`), 12.5 px, 600, radius 4, padding
+  1 px 7 px, 10 px after the name it follows. The half-done problem's **Open** on
+  [Problems](#problems) and the current topic's **Continue** on [Learn](#learn) are this one part,
+  so they look the same in every theme.
 - **The look** (M1). Paper takes the design's colours and Paper dark matching ones. Three keys are new in
   [the themes](#themes): `color.action` (`fill`, `hover`, `text`), the green of the one main action on
   a screen and of a done mark, `color.callout` (`fill`, `border`), the quiet box of a note, and
@@ -379,7 +384,7 @@ From the top:
   date) and "12:31 on its clock" while the [timer](#the-timer) holds it, no bar, and **Open lesson**
   (its topic's lesson; the path's current one while its topics are hidden; none for a topic with no
   lesson) beside **Continue** (named "Continue <title>"), which opens it at the address it was left
-  at. While that is read the section says so. Otherwise the path's current topic, "Topic 4 of 20 ·
+  at. While that is read the section says so. Otherwise the path's current topic (the one in progress worked on last; B14), "Topic 4 of 20 ·
   lesson read · 2 of 5 problems solved" (the lesson part says "lesson not read" or "1 of 3 lesson
   parts read", and is left out for a topic with no lesson; the problems part for a topic with none),
   a 4 px bar of its share solved (not drawn for a topic with no problems), **Open lesson** and
@@ -494,9 +499,8 @@ included: change them together.
   not solved (`isHalfDone`: any status but `solved`), it is the problem left half done, and it is
   found three ways, with no sidebar item of its own:
   - **On the list** its row is tinted in the chrome's colour (`--mc-color-paper100`, hover
-    included) with an **Open** mark after the title: a pill in the action's colours
-    (`--mc-color-action-fill`, `--mc-color-action-text`), 12.5 px and 600. A long title gives way
-    so the mark stays in view.
+    included) with an **Open** mark after the title: the [action pill](#shared-parts), as Learn's
+    Continue is. A long title gives way so the mark stays in view.
   - **In [Ctrl K](#the-jump-box)** it comes first when it matches.
   - **On [Today](#today)** Pick up offers to continue it.
 
@@ -1153,6 +1157,10 @@ tests); the server decides every state, and nothing here counts one.
   again); "4. " for a screen reader and the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
   is `aria-current="step"`); "8 min read" (nothing for a topic with no page); a 60 px bar in the
   progress colour with "2 of 5 solved", or "No problems".
+- **Continue** (B14): the current topic, the one in progress worked on last
+  ([core.md](core.md#the-current-topic)), has a **Continue** [action pill](#shared-parts) right
+  after its name (`.mc-learn-title` holds the two), so exactly one row has it, and none when every
+  topic is done (`current` is null). The server decides which; Learn only draws it.
 - No path (none in any pack) is an empty state; a failed read, an error with Try again. The
   [paused timer](#the-timer) shows above it all.
 

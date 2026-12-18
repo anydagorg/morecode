@@ -515,12 +515,16 @@ const topicSlug = (name: string): string =>
 /**
  * `GET /api/path`: the path's topics in its file's order, as the server gives them
  * (`catalog/path.rs`): a topic's lesson is the wiki pages whose first topic it is, its overview
- * first, and its state and the current topic follow the server's rules.
+ * first, and its state and the current topic follow the server's rules: the current topic is the one
+ * in progress worked on last (a part read, or a Run, a Submit or a draft of one of its problems, by
+ * `workedAt`), else the first not started.
  */
 function learningPath(
   problems: readonly Schemas["ProblemSummary"][],
   wiki: readonly MockPage[],
+  workedAt: (slug: string) => number | null = () => null,
 ): Schemas["Path"] {
+  const worked = new Map<string, number | null>();
   const numberOf = new Map(NEETCODE.map(([name], at) => [name, at + 1]));
   const topics = NEETCODE.map(([name, ...before], at): Schemas["PathItem"] => {
     const of = problems.filter((problem) => problem.topics[0] === name);
@@ -544,6 +548,11 @@ function learningPath(
         : read > 0 || started > 0
           ? "in_progress"
           : "not_started";
+    const times = [
+      ...parts.map((part) => part.read_at),
+      ...of.map((problem) => workedAt(problem.slug)),
+    ].filter((time) => time !== null);
+    worked.set(topicSlug(name), times.length > 0 ? Math.max(...times) : null);
     return {
       number: at + 1,
       slug: topicSlug(name),
@@ -572,9 +581,15 @@ function learningPath(
       state,
     };
   });
+  // The latest, and the first on the path of those worked on at the same moment.
+  const time = (topic: Schemas["PathItem"]) => worked.get(topic.slug) ?? -1;
   const current =
-    topics.find((topic) => topic.state === "in_progress") ??
-    topics.find((topic) => topic.state === "not_started");
+    topics
+      .filter((topic) => topic.state === "in_progress")
+      .reduce<Schemas["PathItem"] | undefined>(
+        (last, topic) => (last && time(last) >= time(topic) ? last : topic),
+        undefined,
+      ) ?? topics.find((topic) => topic.state === "not_started");
   return {
     topics,
     total: topics.length,
@@ -1189,7 +1204,13 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
   const draftOf = (problem: MockProblem): Schemas["Draft"] =>
     data.drafts.get(problem.slug) ?? { code: starterOf(problem), saved_at: null };
   const reviews = mockReviews(data, answered, starterOf, now);
-  let saves = 0;
+  /** When a problem was last worked on: its draft saved, or its last Run or Submit. */
+  const workedAt = (slug: string): number | null => {
+    const times = data.submissions.filter((one) => one.slug === slug).map((one) => one.created_at);
+    const draft = data.drafts.get(slug)?.saved_at;
+    if (draft !== undefined && draft !== null) times.push(draft);
+    return times.length > 0 ? Math.max(...times) : null;
+  };
   const star =
     (starred: boolean): MockHandler =>
     (_request, { slug = "" }) => {
@@ -1355,7 +1376,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
         return first ? pageSummary(first) : null;
       },
     }),
-    ["GET /api/path", () => json(learningPath(listed(), data.wiki))],
+    ["GET /api/path", () => json(learningPath(listed(), data.wiki, workedAt))],
     ["GET /api/problems/{slug}", forProblem((problem) => json(detail(problem)))],
     ["GET /api/drafts/{slug}", forProblem((problem) => json(draftOf(problem)))],
     [
@@ -1363,8 +1384,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       forProblem(async (problem, request) => {
         const { code, keep_current } = (await request.json()) as Schemas["NewDraft"];
         if (keep_current && data.drafts.get(problem.slug)?.code !== code) reviews.keep(problem);
-        saves += 1;
-        data.drafts.set(problem.slug, { code, saved_at: saves });
+        data.drafts.set(problem.slug, { code, saved_at: now() });
         return json(draftOf(problem));
       }),
     ],

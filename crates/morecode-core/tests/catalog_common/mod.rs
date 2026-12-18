@@ -4,9 +4,10 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use morecode_core::catalog::{Catalog, Difficulty, PackDirs, ProblemSummary, SearchQuery, Status};
-use morecode_core::store::{DataDir, Mode, NewSubmission, Progress, Store};
+use morecode_core::store::{Clock, DataDir, Mode, NewSubmission, Progress, Store, SystemClock};
 use tempfile::TempDir;
 
 /// What generated titles and topics are made of.
@@ -96,7 +97,12 @@ pub struct World {
 
 impl World {
     pub fn new() -> Self {
-        Self::with_store(None)
+        Self::with_store(None, Arc::new(SystemClock))
+    }
+
+    /// A world whose store reads the time from `clock`.
+    pub fn with_clock(clock: Arc<dyn Clock>) -> Self {
+        Self::with_store(None, clock)
     }
 
     /// A world whose store lives in memory, for a test that times the first load. On a busy disk
@@ -107,15 +113,15 @@ impl World {
         let data = TempDir::new_in("/dev/shm")
             .or_else(|_| TempDir::new())
             .unwrap();
-        Self::with_store(Some(data))
+        Self::with_store(Some(data), Arc::new(SystemClock))
     }
 
-    fn with_store(data: Option<TempDir>) -> Self {
+    fn with_store(data: Option<TempDir>, clock: Arc<dyn Clock>) -> Self {
         let tmp = TempDir::new().unwrap();
         let root = data
             .as_ref()
             .map_or_else(|| tmp.path().join("data"), |dir| dir.path().join("data"));
-        let store = Store::open(DataDir::new(root)).unwrap();
+        let store = Store::open_with_clock(DataDir::new(root), clock).unwrap();
         Self { tmp, data, store }
     }
 
@@ -159,6 +165,28 @@ impl World {
 
     pub fn all(&self, catalog: &Catalog) -> Vec<String> {
         self.slugs(catalog, &SearchQuery::default())
+    }
+
+    /// Records a Submit of `slug`, as the judge does when it finishes: the problem is attempted,
+    /// or solved when `solves`.
+    pub fn submit(&self, slug: &str, solves: bool) {
+        let submission = NewSubmission {
+            slug: slug.into(),
+            language: "python".into(),
+            mode: Mode::Submit,
+            code: String::new(),
+            verdict: if solves { "accepted" } else { "wrong_answer" }.into(),
+            passed: u32::from(solves),
+            total: 1,
+            runtime_ns: None,
+            memory_kb: None,
+            ref_ratio: None,
+            error: None,
+            elapsed_seconds: None,
+        };
+        self.store
+            .record_submission(&submission, &[], solves)
+            .unwrap();
     }
 
     /// Records progress, with a submission of `runtime_ns` as the best one if given.

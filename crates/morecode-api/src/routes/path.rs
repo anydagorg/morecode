@@ -5,7 +5,7 @@ use axum::Json;
 use axum::extract::State;
 use morecode_core::catalog::{
     LearningPath, Lesson as CoreLesson, Part as CorePart, PathTopic, TopicRef as CoreRef,
-    TopicState as CoreState, current_topic,
+    TopicState as CoreState,
 };
 use serde::Serialize;
 use utoipa::ToSchema;
@@ -186,8 +186,10 @@ pub(crate) struct Path {
     /// The topics in the order to learn them, as the pack lists them. Empty when no pack has a
     /// path.
     topics: Vec<PathItem>,
-    /// The `slug` of the current topic: the first topic in progress, else the first not started;
-    /// null when every topic is done, or there is none.
+    /// The `slug` of the current topic: the topic in progress that was worked on last, else the
+    /// first not started in the path's order; null when every topic is done, or there is none.
+    /// A topic is worked on when a part of its lesson is marked read, or one of its `problems` is
+    /// run or submitted or has its draft saved; the first on the path wins a tie.
     #[schema(required = true)]
     current: Option<String>,
     /// How many topics are done.
@@ -198,9 +200,12 @@ pub(crate) struct Path {
 
 impl From<LearningPath> for Path {
     fn from(of: LearningPath) -> Self {
-        let states: Vec<CoreState> = of.topics.iter().map(|t| t.state).collect();
-        let current = current_topic(&states).map(|at| of.topics[at].slug.clone());
-        let done = states.iter().filter(|s| **s == CoreState::Done).count();
+        let current = of.current.map(|at| of.topics[at].slug.clone());
+        let done = of
+            .topics
+            .iter()
+            .filter(|t| t.state == CoreState::Done)
+            .count();
         let total = of.topics.len();
         Self {
             topics: of.topics.into_iter().map(Into::into).collect(),

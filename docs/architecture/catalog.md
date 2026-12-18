@@ -168,9 +168,15 @@ empty.
   nothing to solve, and one with neither is never done. It is `in_progress` when it is not done and
   a page is read or a problem attempted or solved; otherwise `not_started`. A property test holds
   the state to its counts.
-- **The current topic** is the first in progress, else the first not started; none when every
-  topic is done. Nothing is locked: it is a suggestion, and an earlier topic left not started is
-  passed over once a later one is started.
+- **The current topic** (`current_topic`, B14) is the topic in progress that was **worked on last**,
+  else the first not started in the path's order; none when every topic is done. Each topic has its
+  `worked_at`: the latest of a part of its lesson marked read and a Run, a Submit or a draft saved
+  of one of its problems ([core.md](core.md#the-current-topic) says which work counts). Of topics in
+  progress worked on at the same moment the first on the path wins, and one in progress whose work
+  is all gone (a history cleared) comes after those with a time. Nothing is locked: it is a
+  suggestion, so starting Trees while Two Pointers is half done makes Trees current, and reading a
+  part of Two Pointers afterwards makes it current again. A property test holds that whenever a
+  topic is in progress the current one is in progress and no topic in progress was worked on later.
 - **`sort=path`** (`Sort::Path`) lists problems in the path's order: topic by topic as the file has
   them, a topic's problems in pack order, and the problems of no topic of the path last, all by a
   stable sort over the search's result ([`Catalog::search`](#search); the store alone gives pack
