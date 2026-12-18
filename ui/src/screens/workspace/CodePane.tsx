@@ -151,6 +151,8 @@ export function CodePane({
       const code = editor.current?.code();
       if (code === undefined) return;
       setView("result");
+      // A key pressed while a run goes starts nothing, and must not note the streak again.
+      if (busy(session.snapshot())) return;
       // The streak as it is before this Submit: the result says what it came to.
       if (kind === "submit") noteStreak(api, problem.slug);
       // What the timer says at the press, not when the judge answers.

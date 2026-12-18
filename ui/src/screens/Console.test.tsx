@@ -235,6 +235,34 @@ test("Ctrl+Enter runs and Ctrl+Shift+Enter submits, from the editor, which adds 
   ]);
 });
 
+test("Ctrl+Shift+Enter while a Submit runs starts nothing and leaves the streak it noted", async () => {
+  const mock = createMockApi();
+  const stream = liveStream();
+  mock.on("POST /api/submissions", () =>
+    Response.json({ id: 9, total: 2, skipped: [] }, { status: 202 }),
+  );
+  mock.on("GET /api/runs/{id}/events", () => stream.response());
+  await open(mock);
+  await click(button("Submit"));
+  await stream.send({ event: "started", total: 2 });
+  await said("Running: 0 of 2 cases done");
+  const asked = () => mock.requests.filter((r) => r.startsWith("GET /api/activity")).length;
+  await waitFor(() => expect(asked()).toBe(1));
+  await act(
+    async () =>
+      void fireEvent.keyDown(view().contentDOM, {
+        key: "Enter",
+        code: "Enter",
+        keyCode: 13,
+        ctrlKey: true,
+        shiftKey: true,
+      }),
+  );
+  // The streak before the Submit under way is not read again: it may already count its solve.
+  expect(asked()).toBe(1);
+  expect(mock.requests.filter((r) => r === "POST /api/submissions")).toHaveLength(1);
+});
+
 test("shows the place in the queue, the progress, and cancels", async () => {
   const mock = createMockApi();
   const stream = liveStream();
