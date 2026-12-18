@@ -181,6 +181,7 @@
 }
 
 .mc-ws-tabs {
+  container-type: inline-size;
   display: flex;
   flex-wrap: wrap;
   gap: 2px;
@@ -209,6 +210,13 @@
   background: var(--mc-color-paper100);
   color: var(--mc-color-ink);
   font-weight: 500;
+}
+
+/* A narrow problem pane: the tabs lose their icons, so that the five still fit on two rows. */
+@container (max-width: 24em) {
+  .mc-ws-tabs .lucide {
+    display: none;
+  }
 }
 
 .mc-ws-tabs .lucide,

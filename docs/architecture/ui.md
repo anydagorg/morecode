@@ -162,7 +162,7 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   progress, else the first not started), marked `data-current`; the eight start two before it and
   move back at the end of the path, so that eight show while there are (`windowStart`, with a
   property test). A topic links to its [lesson](#a-lesson) (`#/learn/<topic slug>`), and the topic
-  whose lesson is open has `aria-current="page"`, on the chrome's line. Then **See all <n> topics**, to
+  whose lesson is open has `aria-current="true"` (Learn is the `page`), on the chrome's line. Then **See all <n> topics**, to
   `#/learn`. With no roadmap the path has no topic and the section is left out. The mock has the
   route too (`learningPath` in `api/mock.ts`, by the server's rules).
 - **At the foot**, the [update button](#the-update-button), then **Settings**, whose [quick
@@ -573,8 +573,9 @@ MCP's `stats`.
   parts as buttons (`aria-pressed`; a part has no address here), the part's page (`LessonPart`) and
   **Read**. A `wiki:` link in it opens the panel, as on the rest of this side. A topic that is not on
   the path, or has no page, says so; with [topics hidden](#hidden-topics) it says "The lesson would
-  say what this problem is about." with **Show**. The tabs' names and the bar are
-  [#400](https://github.com/anydagorg/morecode/issues/400)'s. A hidden panel stays mounted, so its folds are
+  say what this problem is about." with **Show**. When the tabs' row is under 24em (a container
+  query), the tabs lose their icons, so that the five still fit on two rows. The tabs' names and the
+  bar are [#400](https://github.com/anydagorg/morecode/issues/400)'s. A hidden panel stays mounted, so its folds are
   kept. The Question's pills are the difficulty, then [each topic](#topic-icons) with its drawing:
   the main one (`topics[0]`, the one the roadmap counts the problem under) first, on the accent's
   soft background with the accent's text; the others keep the pill's quiet look. `topics` may be

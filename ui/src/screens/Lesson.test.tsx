@@ -310,7 +310,8 @@ test("the sidebar's topics lead to their lessons, and the open one is marked", a
   await heading("Two Pointers");
   const topic = await sidebar().findByRole("link", { name: /4\. Two Pointers$/ });
   expect(topic.getAttribute("href")).toBe("/learn/two-pointers");
-  expect(topic.getAttribute("aria-current")).toBe("page");
+  // Learn is the page's place in the sidebar; the topic is marked as the one shown.
+  expect(topic.getAttribute("aria-current")).toBe("true");
   expect(sidebar().getByRole("link", { name: "Learn" }).getAttribute("aria-current")).toBe("page");
 });
 

@@ -136,7 +136,7 @@ export function Sidebar() {
                   to={topic.to}
                   className="mc-side-topic"
                   data-current={topic.current || undefined}
-                  aria-current={atLesson(pathname, topic.to) ? "page" : undefined}
+                  aria-current={atLesson(pathname, topic.to) || undefined}
                 >
                   <StatusDot status={topic.status} />
                   <span className="mc-side-topic-name">

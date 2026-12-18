@@ -163,7 +163,7 @@
 }
 
 /* Its lesson is open. */
-.mc-side-topic[aria-current="page"] {
+.mc-side-topic[aria-current="true"] {
   background: var(--mc-color-mutedBorder);
   color: var(--mc-color-ink);
 }
