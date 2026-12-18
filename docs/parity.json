@@ -199,6 +199,14 @@
       "mcp": ["create_backup", "restore_backup"]
     },
     {
+      "id": "reset",
+      "what": "Clear all your progress, after a backup of it is taken",
+      "status": "done",
+      "rest": ["POST /api/reset"],
+      "cli": ["reset"],
+      "mcp": ["reset_progress"]
+    },
+    {
       "id": "machine",
       "what": "See the machine's resources, limits and sandbox layers",
       "status": "done",

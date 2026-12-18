@@ -94,6 +94,7 @@ mod not_run;
 mod paths;
 mod place;
 mod progress;
+mod reset;
 mod restore;
 mod reviews;
 mod search;
@@ -115,6 +116,7 @@ pub use not_run::NotRun;
 pub use paths::DataDir;
 pub use place::REMEMBER_PLACE_SETTING;
 pub use progress::{Progress, Status};
+pub use reset::{KEPT as KEPT_ON_RESET, Reset};
 pub use restore::Restored;
 pub use reviews::{
     AttemptEvent, DateChoice, DateSet, Happened, Moment, ReviewHistory, StartedReview, Submitted,

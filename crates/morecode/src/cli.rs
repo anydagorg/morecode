@@ -179,6 +179,14 @@ pub enum Command {
         #[arg(long)]
         yes: bool,
     },
+    /// Clear all your progress: every solution, submission, draft, review and date, star, case of
+    /// your own, timer and read mark. Settings and your own sets stay. Your data as it was is
+    /// copied to `backups/` in the data directory first, and `morecode restore` puts it back.
+    Reset {
+        /// Do not ask first. Needed when standard input is not a terminal.
+        #[arg(long)]
+        yes: bool,
+    },
     /// See the machine's resources, limits and sandbox layers.
     Machine,
     /// Create a problem from a template, in your `local` pack.

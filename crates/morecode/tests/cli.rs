@@ -1679,3 +1679,44 @@ fn a_backup_is_written_and_restored_from_a_file_and_through_pipes() {
     assert_eq!(refused["code"], "not_a_backup");
     assert_eq!(starred(), at_backup);
 }
+
+#[test]
+fn a_reset_clears_the_progress_after_a_copy_that_restore_takes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    home.ok(&["star", "two-sum"]);
+    home.ok(&["config", "set", "theme", "paper"]);
+    let starred = || home.ok(&["problems", "--starred"]);
+    let at_start = starred();
+    assert!(at_start.contains("two-sum"), "{at_start}");
+
+    // Not on a terminal to type RESET on, it needs --yes; then nothing changed.
+    contains(&home.refused(&["reset"]), &["add --yes"]);
+    assert_eq!(starred(), at_start);
+
+    let said = home.ok(&["reset", "--yes"]);
+    contains(
+        &said,
+        &[
+            "cleared all your progress: ",
+            "Your settings and sets stay.",
+            "/backups/morecode-before-reset-",
+            "morecode restore ",
+        ],
+    );
+    assert!(!starred().contains("two-sum"));
+    contains(&home.ok(&["config", "get", "theme"]), &["paper"]);
+
+    // The copy is a backup.
+    let reset = home.json(&["reset", "--yes"]);
+    assert!(reset["before_reset"].as_str().unwrap().ends_with(".db"));
+    let first = said
+        .split("Your data as it was before is in ")
+        .nth(1)
+        .and_then(|rest| rest.split(';').next())
+        .unwrap_or_else(|| panic!("{said}"));
+    home.ok(&["restore", first, "--yes"]);
+    assert_eq!(starred(), at_start);
+}

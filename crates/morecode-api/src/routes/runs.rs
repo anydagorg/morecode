@@ -48,6 +48,8 @@ pub(crate) struct QueuedRun {
 }
 
 fn queue(app: &App, new: NewRun, mode: Mode) -> Result<QueuedRun, ApiError> {
+    // From the cases it reads to the job it queues, all before or all after a reset or a restore.
+    let _queueing = app.queueing();
     if new
         .elapsed_seconds
         .is_some_and(|seconds| seconds > MAX_SOLVE_TIME_SECONDS)
