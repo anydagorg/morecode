@@ -13,7 +13,7 @@ import { LEARN, lessonPath } from "../addresses";
 import { StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
 import { TopicIcon } from "../topics/TopicIcon";
-import { LessonPart, PartLinks } from "./learn/LessonParts";
+import { LessonPart, Parts, useContentsBeside } from "./learn/LessonParts";
 import { LessonRead } from "./learn/LessonRead";
 import {
   lessonOf,
@@ -220,31 +220,43 @@ function LessonScreen({
     (slug: string) => lessonOf(path.topics, slug)?.address ?? null,
     [path.topics],
   );
+  // The parts are a list beside the text in a wide window, and tabs over it in a narrow one; a
+  // lesson of one part has neither (S14).
+  const beside = useContentsBeside() && topic.lesson.parts.length > 1;
   return (
     <WikiAddressProvider address={address}>
       <div className="mc-page mc-lesson">
-        <div className="mc-page-inner mc-lesson-inner">
+        <div className={`mc-page-inner mc-lesson-inner${beside ? " mc-lesson-inner-beside" : ""}`}>
           <WikiTimerBar />
-          <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
-            <Link to={LEARN}>Learn</Link>
-            <span aria-hidden="true"> / </span>
-            <span aria-current="page">{topic.name}</span>
-          </nav>
-          <header className="mc-lesson-head">
-            <span className="mc-lesson-tile" aria-hidden="true">
-              <TopicIcon topic={topic.name} size={24} />
-            </span>
-            <h1 className="mc-lesson-title">{topic.name}</h1>
-            <Facts topic={topic} />
-            {part && <PartLinks topic={topic} current={part} />}
-          </header>
-          {part ? (
-            <LessonPart key={part.slug} slug={part.slug} hash={hash} nonce={key} />
-          ) : (
-            <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
-          )}
-          {neighbours(topic, part).next === undefined && <Practice topic={topic} part={part} />}
-          <End path={path} topic={topic} part={part} onChange={onChange} />
+          <div className="mc-lesson-layout">
+            <div className="mc-lesson-main">
+              <nav className="mc-lesson-crumbs" aria-label="Breadcrumb">
+                <Link to={LEARN}>Learn</Link>
+                <span aria-hidden="true"> / </span>
+                <span aria-current="page">{topic.name}</span>
+              </nav>
+              <header className="mc-lesson-head">
+                <span className="mc-lesson-tile" aria-hidden="true">
+                  <TopicIcon topic={topic.name} size={24} />
+                </span>
+                <h1 className="mc-lesson-title">{topic.name}</h1>
+                <Facts topic={topic} />
+                {part && !beside && <Parts topic={topic} current={part} form="tabs" />}
+              </header>
+              {part ? (
+                <LessonPart key={part.slug} slug={part.slug} hash={hash} nonce={key} />
+              ) : (
+                <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
+              )}
+              {neighbours(topic, part).next === undefined && <Practice topic={topic} part={part} />}
+              <End path={path} topic={topic} part={part} onChange={onChange} />
+            </div>
+            {part && beside && (
+              <aside className="mc-lesson-aside">
+                <Parts topic={topic} current={part} form="contents" />
+              </aside>
+            )}
+          </div>
         </div>
       </div>
     </WikiAddressProvider>

@@ -1,59 +1,114 @@
-import { type RefObject, useRef } from "react";
+import { Check } from "lucide-react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { PageNotReady, useSection, useWikiPage } from "../wiki/WikiArticle";
 import { Markdown } from "../workspace/Markdown";
 import { type Part, partName, partPath, type Topic } from "./path";
 
+/** The window width from which a lesson has its contents beside the text (S14). */
+const BESIDE = "(min-width: 1250px)";
+
 /**
- * The row of parts on a lesson's screen (M8): Overview, then each pattern page in its order. Each
- * part is an address of its own, so they are links, the current one marked as the page.
+ * Whether the window is wide enough for the contents beside the text. A browser without
+ * `matchMedia` (a test's) is narrow: the tabs.
  */
-export function PartLinks({ topic, current }: { topic: Topic; current: Part }) {
-  const { parts } = topic.lesson;
-  if (parts.length < 2) return null;
-  return (
-    <nav className="mc-lesson-parts" aria-label="Parts">
-      {parts.map((part) => (
-        <Link
-          key={part.slug}
-          className="mc-lesson-part"
-          to={partPath(topic, part.slug)}
-          aria-current={part.slug === current.slug ? "page" : undefined}
-        >
-          {partName(part)}
-        </Link>
-      ))}
-    </nav>
-  );
+export function useContentsBeside(): boolean {
+  const [wide, setWide] = useState(() => window.matchMedia?.(BESIDE).matches ?? false);
+  useEffect(() => {
+    const query = window.matchMedia?.(BESIDE);
+    if (!query) return;
+    const change = () => setWide(query.matches);
+    change();
+    query.addEventListener?.("change", change);
+    return () => query.removeEventListener?.("change", change);
+  }, []);
+  return wide;
 }
 
-/** The same row in the Lesson tab beside a problem, where a part has no address: buttons. */
-export function PartButtons({
+/** How a lesson's parts are shown: a list beside the text, or a row of tabs over it (S14). */
+export type PartsForm = "contents" | "tabs";
+
+/**
+ * A lesson's parts (M8, S14): Overview, then each pattern page in its order. On a lesson's page each
+ * part is an address of its own, so it is a link, the open one marked as the page; beside a problem
+ * (`onPick`) a part has no address, so it is a button. A lesson of one part has nothing to choose
+ * between: nothing is drawn.
+ */
+export function Parts({
   topic,
   current,
+  form,
   onPick,
 }: {
   topic: Topic;
   current: Part;
-  onPick: (slug: string) => void;
+  form: PartsForm;
+  onPick?: (slug: string) => void;
 }) {
   const { parts } = topic.lesson;
   if (parts.length < 2) return null;
-  return (
+  const read = parts.filter((part) => part.read).length;
+  const own = form === "tabs" ? "mc-lesson-part mc-lesson-tab" : "mc-lesson-part mc-lesson-row";
+  const items = parts.map((part) => {
+    const open = part.slug === current.slug;
+    const label = (
+      <>
+        {part.read && <Check className="mc-lesson-part-tick" aria-hidden="true" />}
+        {partName(part)}
+        {part.read && <span className="mc-sr-only">, read</span>}
+      </>
+    );
+    return onPick ? (
+      <button
+        key={part.slug}
+        type="button"
+        className={own}
+        aria-pressed={open}
+        onClick={() => onPick(part.slug)}
+      >
+        {label}
+      </button>
+    ) : (
+      <Link
+        key={part.slug}
+        className={own}
+        to={partPath(topic, part.slug)}
+        aria-current={open ? "page" : undefined}
+      >
+        {label}
+      </Link>
+    );
+  });
+  if (form === "tabs") {
+    return onPick ? (
+      // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset.
+      <div className="mc-lesson-parts" role="group" aria-label="Parts">
+        {items}
+      </div>
+    ) : (
+      <nav className="mc-lesson-parts" aria-label="Parts">
+        {items}
+      </nav>
+    );
+  }
+  const list = (
+    <>
+      <p className="mc-lesson-contents-title">In this lesson</p>
+      <div className="mc-lesson-contents-list">{items}</div>
+      <p className="mc-lesson-contents-count">
+        {read} of {parts.length} read
+      </p>
+    </>
+  );
+  return onPick ? (
     // biome-ignore lint/a11y/useSemanticElements: a group of toggle buttons, not a form's fieldset.
-    <div className="mc-lesson-parts" role="group" aria-label="Parts">
-      {parts.map((part) => (
-        <button
-          key={part.slug}
-          type="button"
-          className="mc-lesson-part"
-          aria-pressed={part.slug === current.slug}
-          onClick={() => onPick(part.slug)}
-        >
-          {partName(part)}
-        </button>
-      ))}
+    <div className="mc-lesson-contents" role="group" aria-label="Parts">
+      {list}
     </div>
+  ) : (
+    <nav className="mc-lesson-contents" aria-label="Parts">
+      {list}
+    </nav>
   );
 }
 
