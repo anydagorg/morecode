@@ -4,7 +4,7 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Method, Request, StatusCode, header};
-use common::{ASLEEP, Answer, Server, TOKEN, add_example_pack, server, server_with};
+use common::{ASLEEP, Answer, Server, TOKEN, TWO_SUM, add_example_pack, server, server_with};
 use serde_json::{Value, json};
 
 async fn restore(server: &Server, bytes: Vec<u8>) -> Answer {
@@ -264,8 +264,12 @@ async fn a_reset_without_the_confirmation_changes_nothing() {
     assert_eq!(answer.status, StatusCode::UNPROCESSABLE_ENTITY);
     assert_eq!(answer.code(), "invalid_body");
     assert_eq!(seen(&server).await, before);
-    // No copy was taken: there is no `backups/` with a `before-reset` file in it.
-    let copies = std::fs::read_dir(server.data.path().join("backups")).map_or(0, |entries| {
+    assert_eq!(copies_before_reset(&server), 0);
+}
+
+/// How many copies taken before a reset `backups/` holds.
+fn copies_before_reset(server: &Server) -> usize {
+    std::fs::read_dir(server.data.path().join("backups")).map_or(0, |entries| {
         entries
             .filter(|entry| {
                 entry
@@ -276,8 +280,7 @@ async fn a_reset_without_the_confirmation_changes_nothing() {
                     .contains("before-reset")
             })
             .count()
-    });
-    assert_eq!(copies, 0);
+    })
 }
 
 #[tokio::test]
@@ -294,6 +297,7 @@ async fn a_reset_waits_for_no_run() {
         server.read("/api/problems?starred=true").await[0]["slug"],
         "two-sum"
     );
+    assert_eq!(copies_before_reset(&server), 0);
     server
         .request(Method::DELETE, &format!("/api/runs/{id}"), None)
         .await;
@@ -306,6 +310,39 @@ async fn a_reset_waits_for_no_run() {
     }
     let answer = reset(&server, json!({"confirm": "RESET"})).await;
     assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+}
+
+/// A run asked for while the data is being reset or restored waits, and is queued on the new
+/// data: it cannot start after the check that no run is active and record on the old.
+#[tokio::test]
+async fn a_run_asked_for_during_a_reset_is_queued_after_it() {
+    let Some(server) = server() else { return };
+    let (entered, inside) = std::sync::mpsc::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let state = server.state.clone();
+    // What a reset or a restore holds while it works.
+    let resetting = std::thread::spawn(move || {
+        state.when_idle(|| {
+            entered.send(()).unwrap();
+            released.recv().unwrap();
+        })
+    });
+    inside.recv().unwrap();
+    let mut queued = std::pin::pin!(server.queue("/api/runs", "two-sum", TWO_SUM));
+    let early = tokio::time::timeout(std::time::Duration::from_millis(300), &mut queued).await;
+    assert!(early.is_err(), "a run was queued during the reset");
+    assert!(!server.state.is_busy());
+    release.send(()).unwrap();
+    assert_eq!(resetting.join().unwrap(), Some(()));
+    let id = queued.await;
+    server.events(id).await;
+    // And the other way: once one is queued, nothing waits for none.
+    let id = server.queue("/api/runs", "two-sum", ASLEEP).await;
+    assert_eq!(server.state.when_idle(|| ()), None);
+    server
+        .request(Method::DELETE, &format!("/api/runs/{id}"), None)
+        .await;
+    server.events(id).await;
 }
 
 #[tokio::test]

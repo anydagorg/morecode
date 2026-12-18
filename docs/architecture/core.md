@@ -229,8 +229,10 @@ index tables are not touched: the same packs are there, so the app is as on a fi
 
 It returns `Reset { before_reset, cleared }`, the copy's path and the rows removed from each table.
 Refusing without the confirmation, and while a run is queued or running, is the caller's: the store
-asks neither. `tests/reset.rs` covers every table, what stays, restoring the copy (and a property
-test of it over random work), ids, and a reset of nothing.
+asks neither (the server's lock is in [api.md](api.md)). `tests/reset.rs` covers every table,
+what stays, restoring the copy (and a property test of it over random work), ids, and a reset of
+nothing; it lists every user table with whether a reset keeps it, so a migration that adds one
+fails it until someone decides.
 
 ### Time
 

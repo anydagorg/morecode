@@ -156,6 +156,10 @@ at `/api/openapi.json`. What is worth saying beyond it:
   server's machine>", "cleared": {"<table>": <rows removed>, …}}`, and `POST /api/restore` takes
   that copy. Without the confirmation it is `422 confirmation_required`; while a run or a submit is
   queued or running it is `409 runs_active`. A refusal changes nothing, and takes no copy.
+- A restore and a reset check that no run is queued or running, and do their work, under the
+  write side of a lock (`App::when_idle`) that queueing a run takes the read side of: a run asked
+  for meanwhile waits for them and is queued on the new data, so none can start after the check
+  and record a submission on the data being replaced or cleared.
 - `GET /api/submissions`: the newest 100 unless `limit` says otherwise; without code, which
   `GET /api/submissions/{id}` has.
 - `GET /api/machine`: what the machine has, `workers` and `memory_budget_mb`

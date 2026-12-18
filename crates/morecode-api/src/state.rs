@@ -69,6 +69,9 @@ pub struct App {
     pub(crate) scheduler: Scheduler,
     pub(crate) judge: Arc<Judge>,
     pub(crate) runs: Arc<Runs>,
+    /// Held shared while a run is queued, and alone by [`App::when_idle`], so that no run is
+    /// queued while the user data is replaced or cleared.
+    queueing: RwLock<()>,
     /// The AppImage the server runs from, as `APPIMAGE` names it.
     appimage: Option<PathBuf>,
 }
@@ -84,6 +87,29 @@ impl App {
 
     pub(crate) fn catalog(&self) -> RwLockReadGuard<'_, Catalog> {
         self.catalog.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Held while a run is checked and queued: [`App::when_idle`] waits for it, and it waits for
+    /// [`App::when_idle`].
+    pub(crate) fn queueing(&self) -> RwLockReadGuard<'_, ()> {
+        self.queueing.read().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Whether any run is still queued or running.
+    pub fn is_busy(&self) -> bool {
+        let snapshot = self.scheduler.snapshot();
+        !(snapshot.queued.is_empty() && snapshot.running.is_empty())
+    }
+
+    /// Runs `work` if no run is queued or running, with no run queued until it returns; `None`,
+    /// without running it, when one is. For what replaces or clears the user data: a run queued
+    /// just before is seen, and one asked for meanwhile is queued after, on the new data. Blocks.
+    pub fn when_idle<T>(&self, work: impl FnOnce() -> T) -> Option<T> {
+        let _alone = self
+            .queueing
+            .write()
+            .unwrap_or_else(PoisonError::into_inner);
+        (!self.is_busy()).then(work)
     }
 
     /// Refuses a slug that no pack has.
@@ -140,6 +166,7 @@ impl AppState {
             scheduler,
             judge,
             runs,
+            queueing: RwLock::new(()),
             appimage: None,
         })))
     }
@@ -179,12 +206,6 @@ impl AppState {
     /// Cancels every run, queued or running, and refuses new ones.
     pub fn shut_down(&self) {
         self.scheduler.shutdown();
-    }
-
-    /// Whether any run is still queued or running.
-    pub fn is_busy(&self) -> bool {
-        let snapshot = self.scheduler.snapshot();
-        !(snapshot.queued.is_empty() && snapshot.running.is_empty())
     }
 
     /// Runs `work` on tokio's blocking pool: anything that touches the disk, the store or the

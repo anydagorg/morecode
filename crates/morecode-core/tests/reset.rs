@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use morecode_core::store::{
-    CaseOrigin, DataDir, Date, DateChoice, Happened, KEPT_ON_RESET, ManualClock, Mode,
+    CaseOrigin, CaseResult, DataDir, Date, DateChoice, Happened, KEPT_ON_RESET, ManualClock, Mode,
     NewCustomCase, NewSubmission, Store,
 };
 use proptest::prelude::*;
@@ -38,8 +38,19 @@ fn submission(slug: &str, verdict: &str) -> NewSubmission {
 
 /// Every kind of progress there is, and the things a reset keeps.
 fn fill(store: &Store) {
+    let case = CaseResult {
+        name: "pack:1".into(),
+        verdict: "accepted".into(),
+        time_ns: Some(1_000),
+        memory_kb: Some(512),
+        input: None,
+        expected: None,
+        output: None,
+        stderr: None,
+        message: None,
+    };
     let (id, _) = store
-        .record_submission(&submission("two-sum", "accepted"), &[], true)
+        .record_submission(&submission("two-sum", "accepted"), &[case], true)
         .unwrap();
     store
         .record_submission(&submission("valid-anagram", "wrong_answer"), &[], false)
@@ -138,11 +149,49 @@ fn rows(root: &Path) -> Vec<(String, i64)> {
         .collect()
 }
 
+/// Every user table there is, and whether a reset keeps it. A table added by a migration fails
+/// this test until someone decides here what a reset does with it (and names it in
+/// `KEPT_ON_RESET` if it is kept), and fills it in [`fill`], so the test below sees it cleared.
+const DECIDED: &[(&str, bool)] = &[
+    ("attempt_events", false),
+    ("custom_cases", false),
+    ("drafts", false),
+    ("lesson_reads", false),
+    ("not_run", false),
+    ("progress", false),
+    ("review_dates", false),
+    ("set_items", true),
+    ("sets", true),
+    ("settings", true),
+    ("submission_cases", false),
+    ("submissions", false),
+];
+
+#[test]
+fn every_user_table_is_decided_and_filled() {
+    let (tmp, store) = fresh();
+    fill(&store);
+    let found: Vec<(String, i64)> = rows(tmp.path());
+    let names: Vec<&str> = found.iter().map(|(name, _)| name.as_str()).collect();
+    let decided: Vec<&str> = DECIDED.iter().map(|(name, _)| *name).collect();
+    assert_eq!(
+        names, decided,
+        "a user table nobody decided about, or one gone"
+    );
+    for (name, kept) in DECIDED {
+        assert_eq!(KEPT_ON_RESET.contains(name), *kept, "{name}");
+    }
+    for (name, count) in found {
+        assert!(count > 0, "`fill` leaves {name} empty");
+    }
+}
+
 #[test]
 fn a_reset_clears_all_progress_keeps_the_settings_and_a_restore_brings_it_back() {
     let (tmp, store) = fresh();
     fill(&store);
     let before = data(&store);
+    assert!(rows(tmp.path()).iter().all(|(_, count)| *count > 0));
 
     let reset = store.reset_progress().unwrap();
     assert!(

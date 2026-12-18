@@ -101,11 +101,11 @@ pub(crate) async fn restore(
     body: Body,
 ) -> Result<Json<RestoreAnswer>, ApiError> {
     let bytes = read_backup(body).await?;
-    if state.is_busy() {
-        return Err(runs_active("restore"));
-    }
     let restored = state
-        .blocking(move |app| app.store(|store| store.restore_backup(&bytes)))
+        .blocking(move |app| {
+            app.when_idle(|| app.store(|store| store.restore_backup(&bytes)))
+                .unwrap_or_else(|| Err(runs_active("restore")))
+        })
         .await?;
     Ok(Json(restored.into()))
 }
@@ -177,11 +177,11 @@ pub(crate) async fn reset(
             format!("send {{\"confirm\": \"{RESET_CONFIRMATION}\"}} to clear all your progress"),
         ));
     }
-    if state.is_busy() {
-        return Err(runs_active("reset"));
-    }
     let reset = state
-        .blocking(|app| app.store(|store| store.reset_progress()))
+        .blocking(|app| {
+            app.when_idle(|| app.store(|store| store.reset_progress()))
+                .unwrap_or_else(|| Err(runs_active("reset")))
+        })
         .await?;
     Ok(Json(reset.into()))
 }
