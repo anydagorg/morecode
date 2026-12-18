@@ -1,8 +1,16 @@
+import { type ReactNode, useSyncExternalStore } from "react";
 import { Link } from "react-router";
 import { lessonPath, PROBLEMS } from "../../addresses";
+import { useApi } from "../../api/context";
+import { useSolveTimer } from "../../shell/SolveTimer";
+import { Loading } from "../../shell/states";
+import { formatTime, shownSeconds } from "../../solveTimer";
 import { TopicIcon } from "../../topics/TopicIcon";
+import { DIFFICULTIES } from "../problems/filters";
 import { problemPath } from "../problems/ProblemTable";
+import { type HalfDone, useHalfDone } from "./halfDone";
 import {
+  currentTopic,
   lessonWords,
   nextProblem,
   type Path,
@@ -12,25 +20,82 @@ import {
   readTime,
   share,
 } from "./model";
+import { savedDay } from "./words";
 
-/** The card's heading and its body, as each state of `pickUpState` makes them. */
+/** The card's heading and its body, as each state makes them. */
 interface Card {
   readonly heading: string;
-  readonly topic?: PathItem;
-  /** The words under the topic's name. */
-  readonly words?: string;
-  /** Whether the topic's share solved is drawn: not for a topic with no problems. */
-  readonly bar?: boolean;
-  readonly buttons: React.ReactNode;
+  /** The topic whose drawing is the tile; "" is the open frame, for a topic not to be given away. */
+  readonly icon?: string;
+  readonly name?: string;
+  /** The words under the name. */
+  readonly words: string;
+  /** The topic whose share solved is drawn as a bar: not for one with no problems. */
+  readonly bar?: PathItem;
+  readonly buttons: ReactNode;
 }
 
 /**
- * Where the learner stands, as a card. Every state gives its own heading, words and buttons, and at
- * most one primary button: `primary` is false while the screen's own primary, Start review, is on
- * the page.
+ * The lesson Open lesson leads to beside Continue: the problem's own topic's, or, while its topics
+ * are hidden (its topic is not to be given away), the path's current one. None without parts.
  */
-function cardOf(path: Path, state: PickUpState, primary: boolean): Card {
-  const main = primary ? "mc-button mc-button-primary" : "mc-button";
+function lessonOf(half: HalfDone, path: Path): PathItem | undefined {
+  const { slug, topics_hidden } = half.problem;
+  const own = topics_hidden
+    ? undefined
+    : path.topics.find((topic) => topic.problems.some((problem) => problem.slug === slug));
+  const topic = own ?? currentTopic(path) ?? undefined;
+  return topic && topic.lesson.parts.length > 0 ? topic : undefined;
+}
+
+/** The seconds on the problem's clock while the timer holds it for the reader's return; else 0. */
+function useClockOf(slug: string): number {
+  const timer = useSolveTimer();
+  const state = useSyncExternalStore(timer.subscribe, timer.snapshot);
+  return state.pausedFrom === slug ? shownSeconds(state) : 0;
+}
+
+/**
+ * The problem left half done (B2): "Continue <title>", with its difficulty, its topic, its kept
+ * draft and the time on its clock, and Continue beside Open lesson.
+ */
+function continueCard(half: HalfDone, path: Path, clock: number, main: string): Card {
+  const { problem, draftSavedAt } = half;
+  const [topic] = problem.topics_hidden ? [] : problem.topics;
+  const lesson = lessonOf(half, path);
+  return {
+    heading: "Pick up where you left off",
+    icon: topic ?? "",
+    name: `Continue ${problem.title}`,
+    words: [
+      DIFFICULTIES[problem.difficulty],
+      topic,
+      draftSavedAt !== null && `your draft from ${savedDay(draftSavedAt)} is kept`,
+      clock > 0 && `${formatTime(clock)} on its clock`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    buttons: (
+      <>
+        {lesson && (
+          <Link className="mc-button" to={lessonPath(lesson.slug)}>
+            Open lesson
+          </Link>
+        )}
+        <Link className={main} to={half.to} aria-label={`Continue ${problem.title}`}>
+          Continue
+        </Link>
+      </>
+    ),
+  };
+}
+
+/**
+ * The card for where the learner stands on the path, from `pickUpState`. Every state gives its own
+ * heading, words and buttons, and at most one primary button: `main` is the primary's class, or the
+ * plain button's while the screen's own primary, Start review, is on the page.
+ */
+function pathCard(path: Path, state: PickUpState, main: string): Card {
   if (state.kind === "done") {
     return {
       heading: "Pick up where you left off",
@@ -49,11 +114,12 @@ function cardOf(path: Path, state: PickUpState, primary: boolean): Card {
     // A first start reads the first lesson; with no lesson, the first problem is the way in.
     return {
       heading: "Start here",
-      topic,
+      icon: topic.name,
+      name: topic.name,
       words: [`Topic ${topic.number} of ${path.total}`, topic.group, readTime(topic)]
         .filter(Boolean)
         .join(" · "),
-      bar: topic.total > 0,
+      bar: topic.total > 0 ? topic : undefined,
       buttons: lesson ? (
         <Link className={main} to={lessonPath(topic.slug)}>
           Read {topic.name}
@@ -69,7 +135,8 @@ function cardOf(path: Path, state: PickUpState, primary: boolean): Card {
   }
   return {
     heading: "Pick up where you left off",
-    topic,
+    icon: topic.name,
+    name: topic.name,
     words: [
       `Topic ${topic.number} of ${path.total}`,
       lessonWords(topic),
@@ -77,7 +144,7 @@ function cardOf(path: Path, state: PickUpState, primary: boolean): Card {
     ]
       .filter(Boolean)
       .join(" · "),
-    bar: topic.total > 0,
+    bar: topic.total > 0 ? topic : undefined,
     buttons: (
       <>
         {lesson && (
@@ -96,44 +163,59 @@ function cardOf(path: Path, state: PickUpState, primary: boolean): Card {
 }
 
 /**
- * The topic the path is on: where it stands, a bar of its share solved, a way into its lesson and
- * its next problem that is not solved. On a first start it is "Start here" with the first lesson;
- * once every topic is done it says so. `primary` is whether its main button is the screen's one
- * primary: not while something is due, as Start review is then.
+ * Where to pick up. The problem left half done, when there is one (B2), as Continue. Otherwise the
+ * topic the path is on: where it stands, a bar of its share solved, a way into its lesson and its
+ * next problem that is not solved; on a first start it is "Start here" with the first lesson; once
+ * every topic is done it says so. `primary` is whether its main button is the screen's one primary:
+ * not while something is due, as Start review is then.
  */
 export function PickUp({ path, primary }: { path: Path; primary: boolean }) {
+  const half = useHalfDone(useApi());
+  const clock = useClockOf(half.status === "ready" ? half.halfDone.problem.slug : "");
   const state = pickUpState(path);
-  if (!state) return null;
-  const card = cardOf(path, state, primary);
-  return (
+  if (!state && half.status === "none") return null;
+  const main = primary ? "mc-button mc-button-primary" : "mc-button";
+  const section = (heading: string, children: ReactNode) => (
     <section className="mc-today-pick-section" aria-labelledby="mc-today-pick">
       <h2 id="mc-today-pick" className="mc-today-section-title">
-        {card.heading}
+        {heading}
       </h2>
-      <div className="mc-today-pick">
-        {card.topic && (
-          <span className="mc-today-tile" aria-hidden="true">
-            <TopicIcon topic={card.topic.name} size={20} />
-          </span>
-        )}
-        <div className="mc-today-pick-text">
-          {card.topic && <p className="mc-today-pick-name">{card.topic.name}</p>}
-          <p className="mc-today-pick-line">{card.words}</p>
-          {card.topic && card.bar && (
-            <div
-              className="mc-today-bar mc-today-bar-action"
-              role="progressbar"
-              aria-label={`${card.topic.name}: problems solved`}
-              aria-valuemin={0}
-              aria-valuemax={card.topic.total}
-              aria-valuenow={card.topic.solved}
-            >
-              <i style={{ width: `${share(card.topic.solved, card.topic.total)}%` }} />
-            </div>
-          )}
-        </div>
-        <div className="mc-today-pick-buttons">{card.buttons}</div>
-      </div>
+      {children}
     </section>
+  );
+  if (half.status === "loading") {
+    return section("Pick up where you left off", <Loading label="Loading where you left off…" />);
+  }
+  const card =
+    half.status === "ready"
+      ? continueCard(half.halfDone, path, clock, main)
+      : state && pathCard(path, state, main);
+  if (!card) return null;
+  return section(
+    card.heading,
+    <div className="mc-today-pick">
+      {card.icon !== undefined && (
+        <span className="mc-today-tile" aria-hidden="true">
+          <TopicIcon topic={card.icon} size={20} />
+        </span>
+      )}
+      <div className="mc-today-pick-text">
+        {card.name && <p className="mc-today-pick-name">{card.name}</p>}
+        <p className="mc-today-pick-line">{card.words}</p>
+        {card.bar && (
+          <div
+            className="mc-today-bar mc-today-bar-action"
+            role="progressbar"
+            aria-label={`${card.bar.name}: problems solved`}
+            aria-valuemin={0}
+            aria-valuemax={card.bar.total}
+            aria-valuenow={card.bar.solved}
+          >
+            <i style={{ width: `${share(card.bar.solved, card.bar.total)}%` }} />
+          </div>
+        )}
+      </div>
+      <div className="mc-today-pick-buttons">{card.buttons}</div>
+    </div>,
   );
 }

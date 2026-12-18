@@ -1,14 +1,16 @@
 /*
  * Where you last were in the problem list, for as long as the page lives: the address (the set,
- * the filters and the topic, all in its query) and the list's scroll. Problems in the sidebar leads
- * back to it from any other screen (docs/architecture/ui.md, "Problems"). The open problem is
- * remembered beside it (`lastOpened`).
+ * the filters and the topic, all in its query) and the list's scroll. Problems in the sidebar always
+ * leads to it, and so does a problem's "‹ Problems" (B1; docs/architecture/ui.md, "Problems"). The
+ * open problem is remembered beside it (`lastOpened`).
  *
  * Read, write and clear are all there is, and a place is plain data, so that `shell/keptPlaces.ts`
  * can keep it in storage (#364).
  */
+import { useMemo, useSyncExternalStore } from "react";
 import type { Api } from "../../api/client";
-import { placeChanged } from "../placeChange";
+import { onPlaceChange, placeChanged } from "../placeChange";
+import { problemsAddress } from "./address";
 
 export interface PracticePlace {
   /** The address's query, `?…` or empty. */
@@ -48,3 +50,12 @@ export const listScroll = (api: Api, key: string): number => {
   const { list } = practicePlace(api);
   return list.key === key ? list.scrollTop : 0;
 };
+
+/**
+ * The list's address as it was left, for a link to it: read again when the place changes, and not
+ * when only its scroll does (the list scrolls back by itself).
+ */
+export function useListAddress(api: Api): { pathname: string; search: string } {
+  const search = useSyncExternalStore(onPlaceChange, () => practicePlace(api).search);
+  return useMemo(() => problemsAddress(search), [search]);
+}

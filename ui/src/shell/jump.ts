@@ -2,8 +2,8 @@
  * The jump box's matching, and the problem list it searches (M11; docs/design/mvp.md, "The jump
  * box"; docs/architecture/ui.md, "The jump box"). Names only: a title matches when it is the name
  * typed, when every word typed starts a word of it, or when the title holds the text as it was
- * typed. An exact name comes first, then word starts, then the titles that only hold the text, and
- * at most eight in all.
+ * typed. The problem left half done comes first when it matches (B2), then an exact name, then word
+ * starts, then the titles that only hold the text, and at most eight in all.
  */
 import type { Api, Schemas } from "../api/client";
 import { onBlindChange } from "../blind";
@@ -23,13 +23,27 @@ export const isJumpKey = (event: KeyboardEvent): boolean =>
 export const MAX_RESULTS = 8;
 
 /**
- * The problems whose names match `query`: an exact name first, then word starts, then the titles
- * that only hold the text, at most `MAX_RESULTS`; with nothing typed, the first ones in the
- * server's order. The order within each group is the server's.
+ * The problems whose names match `query`: the one left half done (`halfDone`, its slug) first when
+ * it is among them, then an exact name, then word starts, then the titles that only hold the text,
+ * at most `MAX_RESULTS`; with nothing typed, every problem matches, in the server's order. The order
+ * within each group is the server's.
  */
-export function jumpResults(problems: readonly Problem[], query: string): Problem[] {
+export function jumpResults(
+  problems: readonly Problem[],
+  query: string,
+  halfDone?: string,
+): Problem[] {
+  const matched = matching(problems, query);
+  const at = halfDone === undefined ? -1 : matched.findIndex(({ slug }) => slug === halfDone);
+  const first = matched[at];
+  const ordered = at <= 0 || !first ? matched : [first, ...matched.toSpliced(at, 1)];
+  return ordered.slice(0, MAX_RESULTS);
+}
+
+/** Every problem whose name matches `query`, in the order `jumpResults` gives them. */
+function matching(problems: readonly Problem[], query: string): readonly Problem[] {
   const asked = query.trim().replace(/\s+/g, " ");
-  if (asked === "") return problems.slice(0, MAX_RESULTS);
+  if (asked === "") return problems;
   const wanted = nameOf(asked);
   const exact: Problem[] = [];
   const starts: Problem[] = [];
@@ -43,7 +57,7 @@ export function jumpResults(problems: readonly Problem[], query: string): Proble
     else if (everyWordStarts) starts.push(problem);
     else if (name.title.includes(wanted.title)) holding.push(problem);
   }
-  return [...exact, ...starts, ...holding].slice(0, MAX_RESULTS);
+  return [...exact, ...starts, ...holding];
 }
 
 /*

@@ -2,18 +2,20 @@
  * The sidebar (M2, M3; docs/design/mvp.md, "The sidebar"; docs/architecture/ui.md, "The sidebar"):
  * on every screen but a problem, which has its own bar (`WorkspaceBar`). The brand, Search problems,
  * the four places, the learning path, and at the foot the update button and Settings. Under 900 px
- * of window it is a rail of icons, each with its name as its tooltip and its accessible name.
+ * of window it is a rail of icons, each with its name as its tooltip and its accessible name. Each
+ * place always opens its own screen (B1): Problems opens the list as it was left, and does nothing
+ * on the list itself.
  */
 import { BookOpen, House, List, RotateCcw, Search } from "lucide-react";
-import type { ReactNode } from "react";
-import { Link, NavLink, useLocation } from "react-router";
-import { LEARN, REVIEW, TODAY } from "../addresses";
+import type { MouseEvent, ReactNode } from "react";
+import { Link, NavLink, type To, useLocation } from "react-router";
+import { LEARN, PROBLEMS, REVIEW, TODAY } from "../addresses";
 import { useApi } from "../api/context";
 import { StatusDot } from "../components/StatusDot";
+import { useListAddress } from "../screens/practice/place";
 import { useJumpBox } from "./JumpBox";
 import { useDueCount, useLearningPath } from "./learningPath";
 import { Mark } from "./Mark";
-import { usePracticeTab } from "./practiceTab";
 import { SettingsButton } from "./SettingsButton";
 import { UpdateButton } from "./UpdateButton";
 import "./Sidebar.css";
@@ -36,13 +38,15 @@ function Item({
   name,
   badge,
   active,
+  onClick,
 }: {
-  to: string;
+  to: To;
   icon: ReactNode;
   name: string;
   badge?: ReactNode;
-  /** Lit on more than its own address. */
+  /** Lit on more than its own address, or on less of it. */
   active?: boolean;
+  onClick?: (event: MouseEvent) => void;
 }) {
   const inside = (
     <>
@@ -57,7 +61,13 @@ function Item({
       {inside}
     </NavLink>
   ) : (
-    <Link to={to} className="mc-side-item" title={name} aria-current={active ? "page" : undefined}>
+    <Link
+      to={to}
+      className="mc-side-item"
+      title={name}
+      aria-current={active ? "page" : undefined}
+      onClick={onClick}
+    >
       {inside}
     </Link>
   );
@@ -77,7 +87,8 @@ export function Sidebar() {
   const api = useApi();
   const jump = useJumpBox();
   const { pathname } = useLocation();
-  const problems = usePracticeTab();
+  const list = useListAddress(api);
+  const onList = pathname === PROBLEMS;
   const due = useDueCount(api, pathname);
   const path = useLearningPath(api, pathname);
   return (
@@ -111,16 +122,14 @@ export function Sidebar() {
             )
           }
         />
-        <Link
-          to={problems.to}
-          className="mc-side-item"
-          title={problems.title ?? "Problems"}
-          aria-current={problems.active ? "page" : undefined}
-          onClick={problems.onPress}
-        >
-          <List aria-hidden="true" />
-          <span className="mc-side-text">Problems</span>
-        </Link>
+        <Item
+          to={list}
+          icon={<List aria-hidden="true" />}
+          name="Problems"
+          active={onList}
+          // Already there: nothing to open, and the list keeps its scroll and its focus.
+          onClick={onList ? (event) => event.preventDefault() : undefined}
+        />
         <Item
           to={LEARN}
           icon={<BookOpen aria-hidden="true" />}
