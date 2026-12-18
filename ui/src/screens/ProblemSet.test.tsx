@@ -326,7 +326,7 @@ test("the lesson's way back keeps the set", async () => {
   const { at } = await openProblem("/problems/two-sum?set=blind-75");
   await click(screen.getByRole("button", { name: "Start the timer" }));
   await act(async () => void fireEvent.keyDown(window, { key: "w", code: "KeyW", altKey: true }));
-  const panel = await screen.findByRole("region", { name: "Wiki" });
+  const panel = await screen.findByRole("region", { name: "Reading" });
   await waitFor(() => expect(within(panel).getByRole("heading", { level: 1 })).toBeTruthy());
   await click(screen.getByRole("button", { name: "Open the lesson" }));
   await waitFor(() => expect(at()).toMatch(/^\/learn\//));

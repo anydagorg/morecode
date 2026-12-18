@@ -187,7 +187,7 @@ export function ProblemColumn({
         />
         <ResizeHandle
           pane="below"
-          label="Resize the wiki"
+          label="Resize the reading panel"
           variable="--ws-wiki"
           initial={58}
           storageKey="morecode.workspace.wiki"
@@ -202,7 +202,7 @@ export function ProblemColumn({
           <div className="mc-ws-wiki-bar">
             <h2 className="mc-ws-wiki-title" id="mc-ws-wiki-title" ref={heading} tabIndex={-1}>
               <BookOpen aria-hidden="true" />
-              Wiki
+              Reading
             </h2>
             <button
               type="button"
@@ -217,7 +217,7 @@ export function ProblemColumn({
             <button
               type="button"
               className="mc-ws-wiki-icon"
-              aria-label="Close the wiki"
+              aria-label="Close the reading panel"
               aria-keyshortcuts="Escape"
               title="Close (Esc)"
               onClick={close}

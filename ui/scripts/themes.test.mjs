@@ -123,6 +123,8 @@ test.each(readdirSync(path("../../themes")))("%s draws the action and its dots",
   ]) {
     expect(contrast(rgb(ink), rgb(fill))).toBeGreaterThanOrEqual(4.5);
   }
+  // Medium and In progress share their ink, not their fill: Learn shows both side by side.
+  expect(color.difficulty.medium.toLowerCase()).not.toBe(color.warningSoft.toLowerCase());
 });
 
 /*

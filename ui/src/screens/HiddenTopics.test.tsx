@@ -82,7 +82,7 @@ const pills = () =>
     pill.textContent?.trim(),
   );
 const reading = () => screen.queryByRole("navigation", { name: "Related reading" });
-const wiki = () => screen.queryByRole("region", { name: "Wiki" });
+const wiki = () => screen.queryByRole("region", { name: "Reading" });
 
 /** The screen beside the sidebar, which is about topics and not about a problem. */
 const main = () => document.querySelector(".mc-main") as Element;

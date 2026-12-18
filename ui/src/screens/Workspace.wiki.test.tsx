@@ -47,7 +47,7 @@ const key = (name: string, init: KeyboardEventInit = {}) =>
       void fireEvent.keyDown(document.activeElement ?? document.body, { key: name, ...init }),
   );
 const altW = () => key("w", { altKey: true, code: "KeyW" });
-const panel = () => screen.getByRole("region", { name: "Wiki" });
+const panel = () => screen.getByRole("region", { name: "Reading" });
 const pageTitle = (name: string) => within(panel()).findByRole("heading", { level: 1, name });
 
 test("opens under the problem, and keeps the editor, the console, the tabs and the timer", async () => {
@@ -84,12 +84,12 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   if (body) body.scrollTop = 123;
 
   // Resizing moves nothing else either.
-  const separator = screen.getByRole("separator", { name: "Resize the wiki" });
+  const separator = screen.getByRole("separator", { name: "Resize the reading panel" });
   await act(async () => fireEvent.keyDown(separator, { key: "ArrowUp" }));
   expect(separator.getAttribute("aria-valuenow")).toBe("60");
 
   await key("Escape");
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
 
   // The page and its place are kept while the problem is open.
   await altW();
@@ -114,22 +114,22 @@ test("Alt+W and Escape work from the editor and the panel, and give the focus ba
   const editor = document.activeElement;
 
   await altW();
-  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Wiki" }));
+  expect(document.activeElement).toBe(screen.getByRole("heading", { level: 2, name: "Reading" }));
   await altW();
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
   expect(document.activeElement).toBe(editor);
 
   await altW();
-  screen.getByRole("button", { name: "Close the wiki" }).focus();
+  screen.getByRole("button", { name: "Close the reading panel" }).focus();
   await key("Escape");
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
   expect(document.activeElement).toBe(editor);
 
   // Escape from the editor closes it too.
   await altW();
   view().focus();
   await key("Escape");
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
   expect(document.activeElement).toBe(editor);
 });
 
@@ -200,7 +200,7 @@ test("Alt+W opens the problem's first page, then the last one read beside it, an
   // This one has no page, so it opens no panel.
   await go("/problems/merge-k-sorted-lists");
   await altW();
-  expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
+  expect(screen.queryByRole("region", { name: "Reading" })).toBeNull();
 
   await go("/problems/two-sum");
   await altW();
@@ -257,9 +257,12 @@ test("a wiki link with a section scrolls and focuses the heading inside the pane
     name: "traps",
   });
   await click(panelLink);
-  const heading = within(await screen.findByRole("region", { name: "Wiki" })).getByRole("heading", {
-    name: "Traps",
-  });
+  const heading = within(await screen.findByRole("region", { name: "Reading" })).getByRole(
+    "heading",
+    {
+      name: "Traps",
+    },
+  );
   expect(document.activeElement).toBe(heading);
   expect(scrolled).not.toHaveBeenCalled();
   expect(at()).toBe("/problems/two-sum");

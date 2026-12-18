@@ -21,7 +21,7 @@ const NARROWEST = [760, 900];
 /** What each handle is called, and which way its pane grows. */
 const HANDLES = [
   ["Resize the problem", 1, 0],
-  ["Resize the wiki", 0, -1],
+  ["Resize the reading panel", 0, -1],
   ["Resize the console", 0, -1],
 ];
 const FAR = 5000;
@@ -276,11 +276,11 @@ try {
   await step("In one column the wiki still has its handle", async () => {
     await resize(page, [640, 900]);
     assert.equal(await page.getByRole("separator").count(), 1);
-    const wiki = handle(page, "Resize the wiki");
+    const wiki = handle(page, "Resize the reading panel");
     await wiki.scrollIntoViewIfNeeded();
     assert.equal((await wiki.boundingBox()).height, 9);
     const [, before] = await sizes(page);
-    await drag(page, "Resize the wiki", 0, 100);
+    await drag(page, "Resize the reading panel", 0, 100);
     near([(await sizes(page))[1]], [before - 100], "dragged 100 px down, the wiki is");
     await wiki.dblclick();
     await resize(page, LARGE);

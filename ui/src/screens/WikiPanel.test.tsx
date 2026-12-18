@@ -98,7 +98,7 @@ test("a problem lists its related pages, and one click opens one beside it", asy
   ]);
   await click(reading.getByRole("link", { name: "Two pointers" }));
   expect(at()).toBe("/problems/two-sum");
-  const panel = within(await screen.findByRole("region", { name: "Wiki" }));
+  const panel = within(await screen.findByRole("region", { name: "Reading" }));
   expect(await panel.findByRole("heading", { level: 1, name: "Two pointers" })).toBeTruthy();
 
   // The full page is the topic's lesson.
@@ -141,7 +141,7 @@ test.each(["Question", "Hints", "Solution"])(
     if (tab === "Solution") await click(left.getByText("Solution"));
     await click(left.getByRole("link", { name: "the window" }));
     expect(at()).toBe("/problems/longest-substring");
-    const panel = within(await screen.findByRole("region", { name: "Wiki" }));
+    const panel = within(await screen.findByRole("region", { name: "Reading" }));
     expect(await panel.findByRole("heading", { level: 1, name: "Sliding window" })).toBeTruthy();
 
     await click(screen.getByRole("button", { name: "Open the lesson" }));
