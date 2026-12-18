@@ -731,7 +731,8 @@ old addresses [redirect](#addresses). The roadmap's routes, `GET /api/roadmaps` 
   (the spec has four tabs): opening it is noted as the Solution tab was. **Lesson**
   (`LessonTab.tsx`) is the [lesson](#a-lesson) of the problem's main topic (`topics[0]`), read from
   `GET /api/path` (read once for the problem, `ProblemPath.tsx`): its name, **Open the lesson** (to the part shown,
-  on its own screen), its parts as buttons (`aria-pressed`; a part has no address here), the part's
+  on its own screen), its parts as a row of underlined tabs, always (buttons with `aria-pressed`: a part has no address
+  here; ticks on the parts read; see [a lesson](#a-lesson)), the part's
   page (`LessonPart`) and **Read**. A `wiki:` link in it opens the panel, as on the rest of this
   side. A topic that is not on the path, or has no page, says so; with [topics
   hidden](#hidden-topics) it says "The lesson would say what this problem is about." with **Show**.
@@ -1180,8 +1181,24 @@ other part at its own (`partPath`). From the top:
   builds on Two Pointers · 2 of 5 solved" (no place out of the total, B13; the lesson's `minutes`,
   or "No lesson yet"; the topics it builds on as links; "No problems" for none; the count in the success text). A group or a topic
   before it that the topic has not is left out, not said.
-- **Parts** (`PartLinks`, a `nav` named "Parts"), when there are two or more: Overview, then each
-  page by its `order`, as links in the design's tab look; the one shown has `aria-current="page"`.
+- **Parts** (`Parts` in `learn/LessonParts.tsx`, a `nav` named "Parts"), when there are two or more
+  (S14): Overview, then each page by its `order`. One part is one link on a lesson's page (the one
+  shown has `aria-current="page"`) and one button beside a problem (`aria-pressed`, `onPick`; the
+  Lesson tab). A part read has a tick in the action colour before its name (and ", read" for a
+  screen reader). They have two forms, one component:
+  - **Contents** (`form="contents"`), where the window is at least 1250 px wide (`useContentsBeside`,
+    `matchMedia`; a browser without it, as the tests' jsdom, is narrow): a column `aside` beside the
+    text, 192 px wide and 40 px right of it, `position: sticky` (24 px from the top of the page's
+    box) so it stays in view while the page scrolls. `.mc-lesson-layout` is a grid of the 760 px
+    text column and that column, centred together (`.mc-lesson-inner-beside` widens the page to
+    hold both). "In this lesson" (12 px, 600, muted), a line per part (14 px, secondary text) on a
+    1 px line at the left, the open one in Ink, 600, with a 2 px action line over it, and under it
+    "2 of 4 read" (12 px, muted). Pressing a part opens it, as a tab does.
+  - **Tabs** (`form="tabs"`), in a narrower window and always in a problem's Lesson tab (its pane
+    is narrow): a row of plain text (15 px, 500, muted) on a 1 px line across the column, the open
+    one in Ink, 600, with a 2 px action underline, and the same ticks. It sits under the facts.
+  A lesson of one part, or none, draws neither. The keys are the browser's: Tab walks the parts and
+  Enter opens one, in both forms. Every colour is a `--mc-*` variable.
 - **The page** (`LessonPart`): the part's Markdown (`GET /api/wiki/{slug}`), 15 px at a line of 1.7
   with 20 px headings, and the [visuals](#wiki-pages) where they stand. A paragraph that starts
   "**Key idea.**" is a callout with an amber lightbulb (`Markdown.tsx`, `.mc-key-idea`, on the

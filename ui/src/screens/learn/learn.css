@@ -239,36 +239,128 @@
   font-weight: 600;
 }
 
-/* The row of parts, as the design's tabs (`.tb`). */
-.mc-lesson-parts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 6px;
-}
-
+/*
+ * A lesson's parts (S14), in two forms that share a part's own rule. Beside the text in a wide
+ * window: a contents list. Narrow, and in a problem's Lesson tab: a row of underlined tabs.
+ */
 .mc-lesson-part {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  min-height: calc(32px * var(--mc-text-scale));
-  padding: 0 10px;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-outline);
-  border-radius: 6px;
-  background: var(--mc-color-card);
+  gap: 6px;
   color: var(--mc-color-muted);
-  font-size: calc(14px * var(--mc-text-scale));
   text-decoration: none;
   cursor: pointer;
 }
 
-.mc-lesson-part:hover {
-  background: var(--mc-color-paper);
+.mc-lesson-part-tick {
+  flex: none;
+  width: 1em;
+  height: 1em;
+  color: var(--mc-color-action-fill);
+  stroke-width: 2.5;
 }
 
-.mc-lesson-part:is([aria-current="page"], [aria-pressed="true"]) {
-  border-color: var(--mc-color-mutedBorder);
-  background: var(--mc-color-paper100);
+/* The row of tabs, on a line across the column. */
+.mc-lesson-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-self: stretch;
+  gap: 0 20px;
+  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+}
+
+.mc-lesson-tab {
+  min-height: calc(36px * var(--mc-text-scale));
+  margin-bottom: -1px;
+  padding: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-size: calc(15px * var(--mc-text-scale));
+  font-weight: 500;
+}
+
+.mc-lesson-tab:hover {
+  color: var(--mc-color-ink);
+}
+
+.mc-lesson-tab:is([aria-current="page"], [aria-pressed="true"]) {
+  border-bottom-color: var(--mc-color-action-fill);
   color: var(--mc-color-ink);
   font-weight: 600;
+}
+
+/* The contents beside the text: 192 px, 40 px right of it, in view while the page scrolls. */
+.mc-lesson-inner-beside {
+  max-width: calc(760px + 40px + 192px + 96px);
+}
+
+.mc-lesson-layout {
+  display: block;
+}
+
+.mc-lesson-inner-beside .mc-lesson-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 760px) 192px;
+  column-gap: 40px;
+  justify-content: center;
+  align-items: start;
+}
+
+.mc-lesson-main {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.mc-lesson-aside {
+  position: sticky;
+  top: 24px;
+  padding-top: 4px;
+}
+
+.mc-lesson-contents-title {
+  margin: 0 0 10px;
+  color: var(--mc-color-muted);
+  font-size: calc(12px * var(--mc-text-scale));
+  font-weight: 600;
+}
+
+.mc-lesson-contents-list {
+  display: flex;
+  flex-direction: column;
+  border-left: var(--mc-metric-line-hair) solid var(--mc-color-outline);
+}
+
+.mc-lesson-row {
+  min-height: calc(28px * var(--mc-text-scale));
+  margin-left: -1px;
+  padding: 3px 0 3px 12px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: none;
+  color: var(--mc-color-slate);
+  font: inherit;
+  font-size: calc(14px * var(--mc-text-scale));
+  line-height: 1.35;
+  text-align: left;
+}
+
+.mc-lesson-row:hover {
+  color: var(--mc-color-ink);
+}
+
+.mc-lesson-row:is([aria-current="page"], [aria-pressed="true"]) {
+  border-left-color: var(--mc-color-action-fill);
+  color: var(--mc-color-ink);
+  font-weight: 600;
+}
+
+.mc-lesson-contents-count {
+  margin: 10px 0 0 13px;
+  color: var(--mc-color-muted);
+  font-size: calc(12px * var(--mc-text-scale));
 }
 
 /* The page: 15 px at a line of 1.7, headings 20 px. A visual keeps its own sizes. */
@@ -434,7 +526,7 @@
   font-size: var(--mc-ui-text-md);
 }
 
-.mc-ws-lesson .mc-lesson-part {
+.mc-ws-lesson .mc-lesson-tab {
   min-height: var(--mc-ui-control-md);
   font-size: var(--mc-ui-text-md);
 }

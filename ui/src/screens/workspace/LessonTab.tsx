@@ -1,9 +1,9 @@
 /*
  * The problem's Lesson tab: the lesson of its main topic (`topics[0]`), as Learn has it
- * (docs/architecture/ui.md, "A problem"). Its parts are buttons here, as a part has no address
- * beside a problem; **Open the lesson** goes to the part on its own screen. A `wiki:` link in it
- * opens the panel under the problem, as anywhere on the problem's side. Stuck on the Question tab
- * opens this tab at the part it names.
+ * (docs/architecture/ui.md, "A problem"). Its parts are underlined tabs here, always (the pane is
+ * narrow), and buttons, as a part has no address beside a problem; **Open the lesson** goes to the
+ * part on its own screen. A `wiki:` link in it opens the panel under the problem, as anywhere on
+ * the problem's side. Stuck on the Question tab opens this tab at the part it names.
  */
 import { EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -11,7 +11,7 @@ import { Link } from "react-router";
 import { lessonPath } from "../../addresses";
 import type { Schemas } from "../../api/client";
 import { ErrorState, Loading } from "../../shell/states";
-import { LessonPart, PartButtons } from "../learn/LessonParts";
+import { LessonPart, Parts } from "../learn/LessonParts";
 import { LessonRead } from "../learn/LessonRead";
 import { partOf, partPath, type Topic } from "../learn/path";
 import { useProblemPath } from "./ProblemPath";
@@ -59,9 +59,10 @@ function Lesson({
         <h2 className="mc-ws-lesson-title">{topic.name}</h2>
         <Link to={partPath(topic, part.slug)}>Open the lesson</Link>
       </div>
-      <PartButtons
+      <Parts
         topic={topic}
         current={part}
+        form="tabs"
         onPick={(slug) => {
           setShown(slug);
           // A part starts at its top, as a page does.

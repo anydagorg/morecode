@@ -470,3 +470,105 @@ test("another part or topic starts at its top", async () => {
   await heading("Stack");
   expect(page().scrollTop).toBe(0);
 });
+
+/** The window is as wide as asked: a test's jsdom has no `matchMedia`, and so is narrow. */
+const windowIs = (wide: boolean) =>
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: wide && query === "(min-width: 1250px)",
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  }));
+afterEach(() => vi.unstubAllGlobals());
+
+/** A mock where the lesson's second part, Variable window, is read already. */
+async function withOneRead() {
+  const mock = createMockApi();
+  const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
+  await api.client.PUT("/api/wiki/{slug}/read", { params: { path: { slug: "variable-window" } } });
+  return mock;
+}
+
+test("in a wide window a lesson's parts are a contents list beside the text, with ticks and the count (S14)", async () => {
+  windowIs(true);
+  const { at } = open("/learn/sliding-window/fixed-window", await withOneRead());
+  await heading("Sliding Window");
+  // A part is its own page, so the list is drawn again after a link is followed.
+  const contents = () => within(main().getByRole("navigation", { name: "Parts" }));
+  expect(contents().getByText("In this lesson")).toBeTruthy();
+  // Beside the text, in a column of its own, and not the row of tabs under the title.
+  expect(document.querySelector(".mc-lesson-aside .mc-lesson-contents")).toBeTruthy();
+  expect(document.querySelector(".mc-lesson-parts")).toBeNull();
+  expect(document.querySelector(".mc-lesson-inner-beside")).toBeTruthy();
+  expect(
+    contents()
+      .getAllByRole("link")
+      .map((one) => one.textContent),
+  ).toEqual(["Overview", "Variable window, read", "Fixed window"]);
+  // A tick on the part read, none on the others; the open part is marked as the page.
+  expect(document.querySelectorAll(".mc-lesson-contents .mc-lesson-part-tick")).toHaveLength(1);
+  expect(contents().getByRole("link", { current: "page" }).textContent).toBe("Fixed window");
+  expect(contents().getByText("1 of 3 read")).toBeTruthy();
+
+  // A part is opened as the tabs open it: it is the address that changes.
+  await click(contents().getByRole("link", { name: "Overview" }));
+  expect(at()).toBe("/learn/sliding-window");
+  expect(await main().findByText("Keep a window over the input and slide it.")).toBeTruthy();
+  expect(contents().getByRole("link", { current: "page" }).textContent).toBe("Overview");
+
+  // Read marks every part: the count and the ticks follow.
+  await click(main().getByRole("link", { name: "Next: Variable window" }));
+  await click(main().getByRole("link", { name: "Next: Fixed window" }));
+  await click(readButton());
+  await waitFor(() => expect(contents().getByText("3 of 3 read")).toBeTruthy());
+  expect(document.querySelectorAll(".mc-lesson-contents .mc-lesson-part-tick")).toHaveLength(3);
+});
+
+test("in a narrow window a lesson's parts are underlined tabs over the text, with the same ticks and no list", async () => {
+  windowIs(false);
+  open("/learn/sliding-window", await withOneRead());
+  await heading("Sliding Window");
+  const tabs = within(main().getByRole("navigation", { name: "Parts" }));
+  expect(tabs.getAllByRole("link").map((one) => one.textContent)).toEqual([
+    "Overview",
+    "Variable window, read",
+    "Fixed window",
+  ]);
+  expect(document.querySelectorAll(".mc-lesson-parts .mc-lesson-part-tick")).toHaveLength(1);
+  expect(tabs.getByRole("link", { current: "page" }).textContent).toBe("Overview");
+  // The tabs have no title and no count: those belong to the list beside the text.
+  expect(main().queryByText("In this lesson")).toBeNull();
+  expect(main().queryByText(/ of 3 read$/)).toBeNull();
+  expect(document.querySelector(".mc-lesson-aside")).toBeNull();
+  expect(document.querySelector(".mc-lesson-inner-beside")).toBeNull();
+});
+
+test("a problem's Lesson tab has tabs with ticks, whatever the width of the window", async () => {
+  windowIs(true);
+  open("/problems/longest-substring", await withOneRead());
+  await heading(LONGEST);
+  await click(screen.getByRole("tab", { name: "Lesson" }));
+  const panel = within(screen.getByRole("tabpanel"));
+  const tabs = within(await panel.findByRole("group", { name: "Parts" }));
+  expect(tabs.getAllByRole("button").map((one) => one.textContent)).toEqual([
+    "Overview",
+    "Variable window, read",
+    "Fixed window",
+  ]);
+  expect(panel.getByRole("group", { name: "Parts" }).className).toBe("mc-lesson-parts");
+  expect(document.querySelectorAll(".mc-lesson-parts .mc-lesson-part-tick")).toHaveLength(1);
+  expect(panel.queryByText("In this lesson")).toBeNull();
+});
+
+test.each([
+  ["wide", true],
+  ["narrow", false],
+])("a lesson of one part has no contents and no tabs in a %s window", async (_name, wide) => {
+  windowIs(wide);
+  open("/learn/big-o");
+  await heading("Big-O");
+  expect(await main().findByRole("navigation", { name: "Lesson" })).toBeTruthy();
+  expect(main().queryByRole("navigation", { name: "Parts" })).toBeNull();
+  expect(main().queryByText("In this lesson")).toBeNull();
+  expect(document.querySelector(".mc-lesson-aside")).toBeNull();
+  expect(document.querySelector(".mc-lesson-inner-beside")).toBeNull();
+});
