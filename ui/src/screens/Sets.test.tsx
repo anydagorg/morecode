@@ -83,14 +83,14 @@ test("a set holds only its own problems", async () => {
   await open("/problems?set=blind-75", mock);
   await waitFor(() => expect(titles()).toEqual([TWO, MERGE]));
   expect(screen.getByRole("status").textContent).toBe(
-    "2 problems · 1 solved · in learning-path order",
+    "2 problems · 1 solved · by topic, easiest first",
   );
 });
 
 test("the other filters apply inside a set, and clearing them clears the set too", async () => {
   const { location } = await open("/problems?set=blind-75&status=unsolved");
   await waitFor(() => expect(titles()).toEqual([LONGEST, MERGE]));
-  expect(screen.getByText("2 of 3 problems · 1 solved · in learning-path order")).toBeTruthy();
+  expect(screen.getByText("2 of 3 problems · 1 solved · by topic, easiest first")).toBeTruthy();
 
   await act(async () =>
     fireEvent.change(screen.getByRole("combobox", { name: "Difficulty" }), {

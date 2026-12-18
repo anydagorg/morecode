@@ -51,7 +51,7 @@ test("Learn lists every topic of the path under its group, each row to its lesso
   await heading("Learn");
   expect(
     main().getByText(
-      "20 topics, in order. For each one, read the lesson, then solve its problems.",
+      "20 topics, easiest first. Start with any one: read its lesson, then solve its problems.",
     ),
   ).toBeTruthy();
   expect(main().getByText("0 of 20 topics done")).toBeTruthy();
@@ -78,9 +78,15 @@ test("Learn lists every topic of the path under its group, each row to its lesso
   expect(row("Big-O").textContent).toContain("No problems");
   expect(row("Sliding Window").textContent).toContain("0 of 1 solved");
   expect(row("Heap / Priority Queue").getAttribute("href")).toBe("/learn/heap-priority-queue");
-  // The number is in the dot for the eye, and before the name for a screen reader.
-  expect(row("Two Pointers").querySelector(".mc-dot-number")?.textContent).toBe("4");
-  expect(row("Two Pointers").querySelector(".mc-learn-name")?.textContent).toBe("4. Two Pointers");
+  // Topics have no number (B13): the dot is the plain one, and the name is the name alone, for the
+  // eye and for a screen reader. The order is the list's, as a suggestion.
+  expect(row("Two Pointers").querySelector(".mc-dot-number")).toBeNull();
+  expect(row("Two Pointers").querySelector(".mc-learn-name")?.textContent).toBe("Two Pointers");
+  for (const link of main().getAllByRole("link")) {
+    expect(link.textContent).not.toMatch(/^\s*\d+\.\s/);
+    expect(link.querySelector(".mc-dot")?.textContent).toBe("");
+  }
+  expect(document.body.textContent).not.toMatch(/\b\d+ of 20\b(?! topics done)/);
 
   // The server's current topic is the first in progress (M10).
   expect(state("Arrays & Hashing")).toBe("In progress");
@@ -96,14 +102,17 @@ test("a lesson has its breadcrumb, its facts, its parts, its problems and the wa
   const { at } = open("/learn/sliding-window");
   await heading("Sliding Window");
   const crumbs = within(main().getByRole("navigation", { name: "Breadcrumb" }));
-  expect(crumbs.getByRole("link", { name: "Learning path" }).getAttribute("href")).toBe("/learn");
+  expect(crumbs.getByRole("link", { name: "Learn" }).getAttribute("href")).toBe("/learn");
+  expect(crumbs.queryByRole("link", { name: "Learning path" })).toBeNull();
 
   // The facts are one line under the title, the topic before it a link.
   const facts = document.querySelector(".mc-lesson-facts") as HTMLElement;
   expect(facts.tagName).toBe("P");
   expect(facts.textContent).toMatch(
-    /^5 of 20 · Core patterns · \d+ min read · after Two Pointers · 0 of 1 solved$/,
+    /^Core patterns · \d+ min read · builds on Two Pointers · 0 of 1 solved$/,
   );
+  // No place on the path, in the facts or anywhere on the page (B13).
+  expect(document.body.textContent).not.toMatch(/\b\d+ of 20\b/);
   expect(within(facts).getByRole("link", { name: "Two Pointers" }).getAttribute("href")).toBe(
     "/learn/two-pointers",
   );

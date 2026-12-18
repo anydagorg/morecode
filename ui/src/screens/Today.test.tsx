@@ -350,7 +350,9 @@ test("a fresh store: no streak, nothing solved, and Start here with the first le
     .getByRole("heading", { name: "Start here" })
     .closest("section") as HTMLElement;
   expect(pick.textContent).toContain("Arrays");
-  expect(pick.textContent).toContain("Topic 1 of 2 · Foundations · 4 min read");
+  expect(pick.textContent).toContain("Foundations · 4 min read");
+  // A topic has no number or place out of the total (B13).
+  expect(pick.textContent).not.toMatch(/Topic \d|\d+ of \d+ topics?\b/);
   // Its one button reads the lesson; the problem comes after.
   expect(within(pick).queryByRole("link", { name: /^Solve / })).toBeNull();
   expect(within(pick).queryByRole("link", { name: "Open lesson" })).toBeNull();
@@ -374,7 +376,9 @@ test("Start here for a topic with no problems has no progress bar, and with no l
   await ready();
   let pick = main().getByRole("heading", { name: "Start here" }).closest("section") as HTMLElement;
   // Not "0 of 0 problems solved", and no empty track.
-  expect(pick.textContent).toContain("Topic 1 of 1 · Foundations · 2 min read");
+  expect(pick.textContent).toContain("Foundations · 2 min read");
+  // A topic has no number or place out of the total (B13).
+  expect(pick.textContent).not.toMatch(/Topic \d|\d+ of \d+ topics?\b/);
   expect(pick.textContent).not.toContain("problems solved");
   expect(within(pick).queryByRole("progressbar")).toBeNull();
   expect(within(pick).getByRole("link", { name: "Read Big-O" })).toBeTruthy();
@@ -521,7 +525,9 @@ test("Pick up where you left off: the current topic, its bar, the lesson and its
   const pick = main()
     .getByRole("heading", { name: "Pick up where you left off" })
     .closest("section") as HTMLElement;
-  expect(pick.textContent).toContain("Topic 4 of 4 · lesson read · 2 of 5 problems solved");
+  expect(pick.textContent).toContain("lesson read · 2 of 5 problems solved");
+  // A topic has no number or place out of the total (B13).
+  expect(pick.textContent).not.toMatch(/Topic \d|\d+ of \d+ topics?\b/);
   const bar = within(pick).getByRole("progressbar", { name: "Hash maps: problems solved" });
   expect(bar.getAttribute("aria-valuenow")).toBe("2");
   expect(bar.getAttribute("aria-valuemax")).toBe("5");

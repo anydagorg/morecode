@@ -34,18 +34,6 @@
   stroke-linejoin: round;
 }
 
-.mc-dot-numbered {
-  width: calc(22px * var(--mc-text-scale));
-  height: calc(22px * var(--mc-text-scale));
-}
-
-.mc-dot-number {
-  font-size: calc(11px * var(--mc-text-scale));
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
 .mc-step {
   display: inline-flex;
   align-items: center;

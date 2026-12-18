@@ -265,11 +265,11 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
 
 - **The status dot** (`components/StatusDot.tsx`): `done`, `progress` or `todo`, a 16 px circle (done
   filled with the action colour and a tick, in progress a ring of the action colour, not started a thin ring of
-  `--mc-color-externalBorder`), or 22 px with a number in it (`number`), for the Learn screen's path
-  ([#399](https://github.com/anydagorg/morecode/issues/399)). It is a `role="img"` named by its state
-  ("Done", "In progress", "Not started", in `STATUS_NAMES`), so it never relies on colour; the
-  number is not in the name, so the text beside the dot says it. [Learn](#learn) draws it numbered,
-  and its row's chip says the state, so the dot is hidden from a screen reader there.
+  `--mc-color-externalBorder`). Topics have no number (B13), so it is the same dot on every screen,
+  [Learn](#learn) included: it had a 22 px form with the topic's number in it
+  ([#399](https://github.com/anydagorg/morecode/issues/399)), which is gone. It is a `role="img"`
+  named by its state ("Done", "In progress", "Not started", in `STATUS_NAMES`), so it never relies
+  on colour.
 - **The review step** (`components/ReviewStep.tsx`): a review's place in the four days of
   [M4](../plan.md), 1, 3, 7 and 30 (`REVIEW_DAYS`). `step` is the API's `Review.step` as it is,
   counted from 0 (0 is Day 1, 3 is Day 30), so a screen passes it straight through;
@@ -383,8 +383,8 @@ From the top:
   date) and "12:31 on its clock" while the [timer](#the-timer) holds it, no bar, and **Open lesson**
   (its topic's lesson; the path's current one while its topics are hidden; none for a topic with no
   lesson) beside **Continue** (named "Continue <title>"), which opens it at the address it was left
-  at. While that is read the section says so. Otherwise the path's current topic, "Topic 4 of 20 ·
-  lesson read · 2 of 5 problems solved" (the lesson part says "lesson not read" or "1 of 3 lesson
+  at. While that is read the section says so. Otherwise the path's current topic, "lesson read · 2 of 5
+  problems solved" (no place number: topics have no number, B13) (the lesson part says "lesson not read" or "1 of 3 lesson
   parts read", and is left out for a topic with no lesson; the problems part for a topic with none),
   a 4 px bar of its share solved (not drawn for a topic with no problems), **Open lesson** and
   **Solve <next problem>**, the first problem of the topic in its order that is not solved; with
@@ -399,8 +399,7 @@ From the top:
     of its own heading, tile, words and buttons (`pathCard` and `continueCard` in `PickUp.tsx`),
     which one layout draws; a new state is one more builder.
   - **Start here** is `start`, a first start: every topic of the path is not started
-    (`firstStart`), nothing read or solved. The card is headed "Start here", says "Topic 1 of 20 ·
-    Foundations · 2 min read" (the topic's `group` and the lesson's `minutes`, each left out when it
+    (`firstStart`), nothing read or solved. The card is headed "Start here", says "Foundations · 2 min read" (the topic's `group` and the lesson's `minutes`, each left out when it
     has none) and has one button, a primary **Read <topic>** to its lesson. A topic with no lesson
     gets **Solve <first problem>** in its place.
   - **One primary button** on the page: Start review while something is due. `Today` passes
@@ -440,7 +439,7 @@ included: change them together.
   attempted is in progress), the name (a link to `#/problems/<slug>`), the topic pills, the
   difficulty pill (Easy, Medium and Hard in the success, warning and danger colours) and a 32 px
   **star** button (`Star <title>`, `aria-pressed`; amber when starred, `--mc-color-externalBorder`
-  when not). **One list in the learning path's order that scrolls inside its pane**, no pages; the
+  when not). **One list by topic, easiest topics first, that scrolls inside its pane**, no pages; the
   page itself never scrolls (`.mc-problems` is as high as the pane, only `.mc-table-view` scrolls).
   The path's order is the server's (`sort=path`): topic by topic, a topic's problems in pack order.
   A click anywhere else on a row opens the problem.
@@ -453,10 +452,10 @@ included: change them together.
   it here later." Otherwise "No problems match these filters." with **Clear filters**. A set that
   cannot be read shows the reason with **Try again** and **Show all problems**.
 - **The count**, said once (B6), in the line under the title, a `role="status"` (`problems/count.ts`,
-  `countLine`): "150 problems · 9 solved · in learning-path order", "12 of 150 problems · 9 solved ·
+  `countLine`): "150 problems · 9 solved · by topic, easiest first", "12 of 150 problems · 9 solved ·
   …" while filtered, "12 starred · 9 solved · …" with Starred only. "Solved" counts what the set and
   the order give (the picked set's problems, or all), not what the filters keep. While topics are
-  [hidden](#hidden-topics) the order word is "easiest first". Nothing counts under the list.
+  [hidden](#hidden-topics) the order words are "easiest first" alone. Nothing counts under the list.
 - **Addresses** (`practice/address.ts`, the one place that writes and reads them):
   `problemsParams` writes `#/problems?set=blind-75&text=sum&difficulty=easy&topic=Trees&status=unsolved&starred=true`,
   the set first, then the filters, named like the route's parameters (`difficulty` more than once is
@@ -1148,13 +1147,14 @@ held time is Continue, Back to <title> or Back, not Problems.
 lesson ask of the path (`usePath`, `lessonOf`, `partPath`, `groupsOf`, `nextUnsolved`, with property
 tests); the server decides every state, and nothing here counts one.
 
-- **The head**: **Learn** (B7; "Learning path" stays the label of the sidebar's list), "20 topics, in order. For each one, read the lesson, then solve its
-  problems.", and a 240 px bar in the action colour with "3 of 20 topics done" (`done` of `total`).
+- **The head**: **Learn** (B7), "20 topics, easiest first. Start with any one: read its lesson, then solve its
+  problems." (B13: the order is the roadmap's, easiest first, a suggestion; a learner may start
+  with any topic, so no topic has a number), and a 240 px bar in the action colour with "3 of 20 topics done" (`done` of `total`).
 - **The groups**: the path's topics in its order, cut into runs of the same `group` (`groupsOf`), each
   a heading in the label style over a list; a path without groups is one list with no heading.
-- **A row** (40 px, a link to the topic's [lesson](#a-lesson)): the 22 px numbered
-  [status dot](#shared-parts), whose accessible name is the state (B6: the row has no chip to say it
-  again); "4. " for a screen reader and the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
+- **A row** (40 px, a link to the topic's [lesson](#a-lesson)): the 16 px
+  [status dot](#shared-parts), with no number, whose accessible name is the state (B6: the row has no
+  chip to say it again); the name (500, 600 for the path's `current`, whose row is on the row-hover fill and
   is `aria-current="step"`); "8 min read" (nothing for a topic with no page); a 60 px bar in the
   progress colour with "2 of 5 solved", or "No problems".
 - No path (none in any pack) is an empty state; a failed read, an error with Try again. The
@@ -1167,13 +1167,13 @@ lesson"), at most 760 px wide, with its parts in `screens/learn/`. `<topic>` is 
 `<part>` a wiki page's: the lesson's first part (its overview) is at the lesson's own address, every
 other part at its own (`partPath`). From the top:
 
-- The [paused timer](#the-timer) when there is one, and the breadcrumb "Learning path / Two
+- The [paused timer](#the-timer) when there is one, and the breadcrumb "Learn / Two
   Pointers" (`nav` "Breadcrumb", the first part a link to `#/learn`).
 - A 44 px tile on the chrome's fill and line holding the topic's own drawing (`TopicIcon`, 24 px,
   by the topic's name; a topic with none gets the open frame), the title (32 px, 700), and the
-  **facts**, one `p` of 14 px muted text under it (`Facts`): "4 of 20 · Core patterns · 8 min read ·
-  after Two Pointers · 2 of 5 solved" (the lesson's `minutes`, or "No lesson yet"; the topics it
-  comes after as links; "No problems" for none; the count in the success text). A group or a topic
+  **facts**, one `p` of 14 px muted text under it (`Facts`): "Core patterns · 8 min read ·
+  builds on Two Pointers · 2 of 5 solved" (no place out of the total, B13; the lesson's `minutes`,
+  or "No lesson yet"; the topics it builds on as links; "No problems" for none; the count in the success text). A group or a topic
   before it that the topic has not is left out, not said.
 - **Parts** (`PartLinks`, a `nav` named "Parts"), when there are two or more: Overview, then each
   page by its `order`, as links in the design's tab look; the one shown has `aria-current="page"`.
@@ -1214,8 +1214,8 @@ other part at its own (`partPath`). From the top:
 - **`#/wiki/<slug>`** (`learn/redirects.tsx`) reads the path and goes to the lesson or part that shows
   the page, its `#section` kept; `#/wiki` goes to `#/learn`. A page that no lesson shows (a pack's
   page about a topic the path has not, or about none; the bundled packs have none) is drawn alone in a
-  lesson's frame (`LoosePage.tsx`): the whole [page](#wiki-pages) with its problems, backlinks, read
-  mark and neighbours. `#/roadmap/<id>?topic=<name>` goes to that topic's lesson.
+  lesson's frame (`LoosePage.tsx`), its breadcrumb "Learn / <page>": the whole [page](#wiki-pages) with its
+  problems, backlinks, read mark and neighbours. `#/roadmap/<id>?topic=<name>` goes to that topic's lesson.
 
 ## Wiki pages
 
