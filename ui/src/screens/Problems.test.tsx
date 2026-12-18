@@ -230,20 +230,14 @@ test("reads a topic from the address, as the sidebar's learning path writes it",
   expect(chosen("Topic")).toBe("Linked List");
 });
 
-test("one level up at a time: the topic first, then the search and the filters", async () => {
-  const { router } = await open("/problems?difficulty=medium&topic=Sliding+Window&text=long");
+test("Problems, pressed on the list, does nothing: the topic, the search and the filters stay", async () => {
+  const list = "?difficulty=medium&topic=Sliding+Window&text=long";
+  const { router } = await open(`/problems${list}`);
   expect(titles()).toEqual([LONGEST]);
+  await click(screen.getByRole("link", { name: "Problems" }));
+  expect(router.state.location.search).toBe(list);
   expect(searchBox().value).toBe("long");
   expect(chosen("Difficulty")).toBe("medium");
-
-  await click(screen.getByRole("link", { name: "Problems" }));
-  expect(router.state.location.search).toBe("?text=long&difficulty=medium");
-  expect(searchBox().value).toBe("long");
-  await click(screen.getByRole("link", { name: "Problems" }));
-  expect(titles()).toHaveLength(3);
-  expect(searchBox().value).toBe("");
-
-  await act(() => router.navigate(-1));
   expect(titles()).toEqual([LONGEST]);
 });
 
