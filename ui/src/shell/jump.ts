@@ -6,9 +6,18 @@
  * at most eight in all.
  */
 import type { Api, Schemas } from "../api/client";
+import { onBlindChange } from "../blind";
 import { nameOf } from "../screens/problems/filters";
 
 type Problem = Schemas["ProblemSummary"];
+
+/** Ctrl K, or Cmd K: the key that opens the jump box. */
+export const isJumpKey = (event: KeyboardEvent): boolean =>
+  !event.isComposing &&
+  (event.ctrlKey || event.metaKey) &&
+  !event.altKey &&
+  !event.shiftKey &&
+  event.key.toLowerCase() === "k";
 
 /** How many problems the jump box shows at once. */
 export const MAX_RESULTS = 8;
@@ -40,13 +49,20 @@ export function jumpResults(problems: readonly Problem[], query: string): Proble
 /*
  * The problems read by the jump box, once per `Api`: a screen that has just read them (Problems)
  * leaves them here so the box shows at once, and the box reads them again behind what it shows.
+ * Switching the hidden topics drops them: what each problem may show (`topics_hidden`) has changed,
+ * and a topic must not flash on a row before the fresh list comes in.
  */
 const known = new WeakMap<Api, readonly Problem[]>();
+const watched = new WeakSet<Api>();
 
 export function cachedProblems(api: Api): readonly Problem[] | undefined {
   return known.get(api);
 }
 
 export function rememberProblems(api: Api, problems: readonly Problem[]): void {
+  if (!watched.has(api)) {
+    watched.add(api);
+    onBlindChange(api, () => known.delete(api));
+  }
   known.set(api, problems);
 }

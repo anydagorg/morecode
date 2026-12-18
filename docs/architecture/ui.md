@@ -185,13 +185,16 @@ screen you are on: one combobox, then a listbox of problem names. The key is cau
 before anything else sees it, so CodeMirror does not take it, and `listenKeys` makes it quiet while
 another modal dialog is open. Escape, the dialog's cancel and a press that began and ended outside
 close it and give the focus back to what had it (the sidebar button, or the editor); Tab stays in the
-field, and a press that began inside does not close it.
+field, a press that began inside does not close it, and Ctrl K again keeps it open with what was typed
+selected.
 
 - **The names** come from `GET /api/problems` (no new route, command or tool: `docs/parity.json`'s
   `problems` entry names the jump box). The list is kept for the `Api` client (`cachedProblems`,
   `rememberProblems`): a screen that has read the problems (Problems) leaves them there, and the
   dialog shows them at once while it reads them again behind what it shows. The server's
-  `topics_hidden` is honoured: no Topic pill when a problem's topics are hidden.
+  `topics_hidden` is honoured: no Topic pill when a problem's topics are hidden. Switching the
+  hidden topics drops the kept list (`onBlindChange`), and the dialog's read waits for a switch
+  still being saved (`blindSettled`), so a topic never shows from a list read before it.
 - **Matching** (`jumpResults`) folds case and accents as the list's search does (`nameOf`). With
   nothing typed it shows the first eight problems in the server's order. Otherwise a title matches
   when it is the name typed exactly, when every word typed starts a word of it, or when the title
@@ -202,8 +205,11 @@ field, and a press that began inside does not close it.
   the name (cut with the whole of it in its tooltip), its Difficulty pill in that difficulty's
   colours and its main topic's pill in the accent's soft colours. The active row is marked
   `aria-selected` and the combobox names it with `aria-activedescendant`; Up and Down move and wrap,
-  and keep it in view in `.mc-jump-list`, which scrolls by itself and is positioned for it. Enter or
-  a click opens `/problems/<slug>`.
+  and keep it in view in `.mc-jump-list`, which scrolls by itself and is positioned for it. The
+  active row is kept by its slug, so the fresh list coming in does not move it. Enter or a click
+  opens `/problems/<slug>`. With nothing matching, the combobox is collapsed (`aria-expanded`), the
+  listbox hidden, and the status says why; otherwise the status, for a screen reader alone, says
+  how many match.
 - **The dialog** is on `--mc-color-card` over `--mc-color-scrim` with the modal elevation and the
   outline's hairline, so Paper dark, where the card is darker than the chrome, still separates from
   the screen behind. Its pills use the success, warning, danger and accent colours of [the

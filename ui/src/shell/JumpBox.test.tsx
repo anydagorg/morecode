@@ -222,3 +222,43 @@ test("Ctrl K stays quiet while Settings is open", async () => {
   await act(async () => void fireEvent.keyDown(document.body, { key: "k", ctrlKey: true }));
   expect(screen.queryByRole("dialog", { name: "Search problems" })).toBeNull();
 });
+
+test("Ctrl K in the open box keeps it, selects what was typed, and the browser does not get it", async () => {
+  open("/review");
+  await screen.findByRole("heading", { level: 1, name: "Review" });
+  await press("k", { ctrlKey: true }, document.body);
+  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const input = within(dialog).getByRole("combobox") as HTMLInputElement;
+  fireEvent.change(input, { target: { value: "two" } });
+  let passed = true;
+  await act(async () => {
+    passed = fireEvent.keyDown(input, { key: "k", ctrlKey: true });
+  });
+  expect(passed).toBe(false);
+  expect(screen.getByRole("dialog", { name: "Search problems" })).toBe(dialog);
+  expect(document.activeElement).toBe(input);
+  expect([input.selectionStart, input.selectionEnd]).toEqual([0, 3]);
+});
+
+test("with nothing matching, the combobox is collapsed and the box says so", async () => {
+  open("/review");
+  await screen.findByRole("heading", { level: 1, name: "Review" });
+  fireEvent.click(jumpButton());
+  const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+  const input = within(dialog).getByRole("combobox");
+  await within(dialog).findAllByRole("option");
+  expect(within(dialog).getByRole("status").textContent).toBe("3 problems");
+
+  fireEvent.change(input, { target: { value: "no such problem" } });
+  expect(input.getAttribute("aria-expanded")).toBe("false");
+  expect(input.getAttribute("aria-activedescendant")).toBeNull();
+  expect(within(dialog).queryByRole("listbox")).toBeNull();
+  expect(within(dialog).getByRole("status").textContent).toBe("No problems match.");
+  // Enter with nothing to open does nothing.
+  await press("Enter", {}, input);
+  expect(screen.getByRole("dialog", { name: "Search problems" })).toBe(dialog);
+
+  fireEvent.change(input, { target: { value: "two" } });
+  expect(input.getAttribute("aria-expanded")).toBe("true");
+  expect(within(dialog).getByRole("status").textContent).toBe("1 problem");
+});

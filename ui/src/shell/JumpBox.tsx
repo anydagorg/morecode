@@ -24,9 +24,10 @@ import { useNavigate } from "react-router";
 import { PROBLEMS } from "../addresses";
 import { type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
+import { blindSettled } from "../blind";
 import { type Status, StatusDot } from "../components/StatusDot";
 import { DIFFICULTIES } from "../screens/problems/filters";
-import { cachedProblems, jumpResults, rememberProblems } from "./jump";
+import { cachedProblems, isJumpKey, jumpResults, rememberProblems } from "./jump";
 import { listenKeys } from "./shortcuts";
 import "./JumpBox.css";
 
@@ -70,9 +71,7 @@ export function JumpBoxProvider({ children }: { children: ReactNode }) {
     () =>
       listenKeys(
         (event) => {
-          if (event.defaultPrevented || event.isComposing || event.repeat) return;
-          if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
-          if (event.key.toLowerCase() !== "k") return;
+          if (event.defaultPrevented || event.repeat || !isJumpKey(event)) return;
           // Before CodeMirror or anything else: the editor does not take this key.
           event.preventDefault();
           event.stopPropagation();
@@ -106,7 +105,8 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     cachedProblems(api),
   );
   const [failed, setFailed] = useState(false);
-  const [active, setActive] = useState(0);
+  /** The active row, by slug, so a fresh list coming in keeps it where it was. */
+  const [active, setActive] = useState<string | undefined>(undefined);
   /** A press that began outside, and has not come in since. */
   const outside = useRef(false);
 
@@ -124,8 +124,9 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
   useEffect(() => {
     const controller = new AbortController();
     setFailed(false);
-    api.client
-      .GET("/api/problems", { signal: controller.signal })
+    // A switch of the hidden topics still being saved would otherwise be missed by the read.
+    blindSettled(api)
+      .then(() => api.client.GET("/api/problems", { signal: controller.signal }))
       .then(unwrap)
       .then(
         (read) => {
@@ -142,7 +143,15 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
 
   useEffect(() => {
     const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") {
+      if (event.isComposing) return;
+      if (isJumpKey(event)) {
+        // Ctrl K again: the box stays, with what was typed selected, and the browser does not
+        // take the key.
+        event.preventDefault();
+        event.stopPropagation();
+        input.current?.focus({ preventScroll: true });
+        input.current?.select();
+      } else if (event.key === "Escape") {
         // Nothing behind gets this Escape, and it works wherever the focus has gone.
         event.preventDefault();
         event.stopPropagation();
@@ -161,7 +170,8 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     () => (problems === undefined ? [] : jumpResults(problems, query)),
     [problems, query],
   );
-  const at = results.length === 0 ? -1 : Math.min(Math.max(active, 0), results.length - 1);
+  const found = results.findIndex((problem) => problem.slug === active);
+  const at = results.length === 0 ? -1 : Math.max(found, 0);
   const current = at < 0 ? undefined : results[at];
   const activeId = current ? `${id}-option-${current.slug}` : undefined;
 
@@ -192,7 +202,7 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
       event.preventDefault();
       if (results.length === 0 || at < 0) return;
       const step = event.key === "ArrowDown" ? 1 : -1;
-      setActive((at + step + results.length) % results.length);
+      setActive(results[(at + step + results.length) % results.length]?.slug);
     } else if (event.key === "Enter") {
       event.preventDefault();
       if (current) choose(current);
@@ -206,6 +216,7 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
     : problems === undefined
       ? "Loading problems…"
       : "No problems match.";
+  const count = results.length === 1 ? "1 problem" : `${results.length} problems`;
 
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Escape and the backdrop are the pointer's; the combobox has the keys.
@@ -238,7 +249,7 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
           type="text"
           role="combobox"
           aria-label="Search problems"
-          aria-expanded="true"
+          aria-expanded={results.length > 0}
           aria-haspopup="listbox"
           aria-autocomplete="list"
           aria-controls={listId}
@@ -249,12 +260,19 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
-            setActive(0);
+            setActive(undefined);
           }}
           onKeyDown={onInputKey}
         />
       </div>
-      <div ref={list} id={listId} className="mc-jump-list" role="listbox" aria-label="Problems">
+      <div
+        ref={list}
+        id={listId}
+        className="mc-jump-list"
+        role="listbox"
+        aria-label="Problems"
+        hidden={results.length === 0}
+      >
         {results.map((problem, index) => {
           const [main] = problem.topics;
           return (
@@ -267,7 +285,7 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
               role="option"
               aria-selected={index === at}
               onMouseDown={(event) => event.preventDefault()}
-              onMouseEnter={() => setActive(index)}
+              onMouseEnter={() => setActive(problem.slug)}
               onClick={() => choose(problem)}
             >
               <StatusDot status={STATUS[problem.status]} />
@@ -286,11 +304,10 @@ function JumpDialog({ opener, onClose }: { opener?: HTMLElement; onClose: () => 
           );
         })}
       </div>
-      {results.length === 0 && (
-        <p className="mc-jump-note" role="status">
-          {note}
-        </p>
-      )}
+      {/* Always there, so a screen reader hears it change: the note, or how many match. */}
+      <p className={results.length === 0 ? "mc-jump-note" : "mc-sr-only"} role="status">
+        {results.length === 0 ? note : count}
+      </p>
     </dialog>
   );
 }
