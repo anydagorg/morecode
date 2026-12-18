@@ -115,8 +115,8 @@ test("a problem the reader went up from is kept as the open one, and Problems le
   await press("Problems");
   await onList();
   expect(after.at()).toBe(LIST);
-  // Still the open problem: the list marks it.
-  expect(screen.getAllByText("Open")).toHaveLength(1);
+  // Still the open problem, though the list has no mark for it.
+  expect(screen.queryByText("Open")).toBeNull();
 });
 
 test("a reload of the browser at #/today restores the place behind Today", async () => {

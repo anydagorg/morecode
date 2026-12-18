@@ -221,8 +221,8 @@ test("from a problem, Practice leads to the list as it was left, and from the li
   await toPractice();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
-  // The problem is still the open one, though: the list marks it.
-  expect(screen.getByText("Open")).toBeTruthy();
+  // The problem is still the open one, though the list has no mark for it.
+  expect(screen.queryByText("Open")).toBeNull();
   // Opened again, it is where the tab leads back to from elsewhere.
   await click(screen.getByRole("link", { name: LONGEST }));
   await onProblem();

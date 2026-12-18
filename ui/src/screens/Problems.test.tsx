@@ -1,5 +1,5 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { createMemoryRouter } from "react-router";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { createHashRouter, createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "../App";
 import { createApi } from "../api/client";
@@ -26,7 +26,9 @@ const press = (key: string, on: Element = document.activeElement ?? document.bod
   act(async () => fireEvent.keyDown(on, { key }));
 const choose = (name: string, value: string) =>
   act(async () => fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } }));
+const chosen = (name: string) => screen.getByRole<HTMLSelectElement>("combobox", { name }).value;
 const chip = (name: string) => screen.getByRole("button", { name });
+const starredOnly = () => screen.getByRole("button", { name: "Starred only" });
 const titles = () =>
   Array.from(document.querySelectorAll(".mc-row .mc-title"), (link) => link.textContent);
 const starOf = (title: string) => screen.getByRole("button", { name: `Star ${title}` });
@@ -35,15 +37,42 @@ const TWO = "Two Sum";
 const LONGEST = "Longest Substring Without Repeating Characters";
 const MERGE = "Merge k Sorted Lists";
 
-test("shows each problem with its status, difficulty, topic and best runtime", async () => {
+test("shows each problem with its dot, name, topic, difficulty and a star", async () => {
   await open();
   expect(titles()).toEqual([TWO, LONGEST, MERGE]);
   const row = screen.getByRole("row", { name: /Two Sum/ });
-  for (const text of ["Solved", "Easy", "Arrays & Hashing", "1.2 ms"]) {
+  expect(within(row).getByRole("img", { name: "Done" })).toBeTruthy();
+  for (const text of ["Easy", "Arrays & Hashing"]) {
     expect(within(row).getByText(text)).toBeTruthy();
   }
+  expect(within(screen.getByRole("row", { name: /Longest/ })).getByRole("img").ariaLabel).toBe(
+    "In progress",
+  );
+  expect(within(screen.getByRole("row", { name: /Merge/ })).getByRole("img").ariaLabel).toBe(
+    "Not started",
+  );
   expect(starOf(TWO).getAttribute("aria-pressed")).toBe("false");
   expect(starOf(LONGEST).getAttribute("aria-pressed")).toBe("true");
+  // The design's table has no runtime column.
+  expect(screen.queryByText("1.2 ms")).toBeNull();
+});
+
+test("says the counts under the title and under the list", async () => {
+  await open();
+  expect(screen.getByText("3 problems · 1 solved")).toBeTruthy();
+  expect(screen.getByRole("status").textContent).toBe("3 problems, in learning-path order");
+  await type("sort");
+  expect(screen.getByRole("status").textContent).toBe("1 of 3 problems, in learning-path order");
+  await type("");
+  await click(starredOnly());
+  expect(screen.getByRole("status").textContent).toBe("1 starred");
+});
+
+test("lists the problems in the learning path's order, whatever the pack's", async () => {
+  const mock = createMockApi();
+  mock.data.problems.reverse();
+  await open("/problems", mock);
+  expect(titles()).toEqual([TWO, LONGEST, MERGE]);
 });
 
 test("shows the main topic first, and finds a problem under any of its topics", async () => {
@@ -55,9 +84,6 @@ test("shows the main topic first, and finds a problem under any of its topics", 
   const row = screen.getByRole("row", { name: /Two Sum/ });
   const tags = Array.from(row.querySelectorAll(".mc-topic-tag"));
   expect(tags.map((tag) => tag.textContent)).toEqual(["Two Pointers", "Arrays & Hashing"]);
-  for (const tag of tags) {
-    expect(tag.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
-  }
   expect(row.querySelector(".mc-topics")?.getAttribute("title")).toBe(
     "Two Pointers, Arrays & Hashing",
   );
@@ -71,48 +97,145 @@ test("shows the main topic first, and finds a problem under any of its topics", 
   }
 });
 
-test("filters by text, difficulty, topic, status and star, and keeps them in the URL", async () => {
+test("has one row of filters: search, Set, Topic, Difficulty, Status and Starred only", async () => {
+  await open();
+  const row = document.querySelector(".mc-filters");
+  const controls = Array.from(
+    row?.querySelectorAll("input, select, button") ?? [],
+    (one) =>
+      one.getAttribute("aria-label") ??
+      one.closest("label")?.firstChild?.textContent ??
+      one.textContent,
+  );
+  expect(controls).toEqual([
+    "Search problems",
+    "Set",
+    "Topic",
+    "Difficulty",
+    "Status",
+    "Starred only",
+  ]);
+  const options = (name: string) =>
+    Array.from(
+      screen.getByRole("combobox", { name }).querySelectorAll("option"),
+      (option) => option.textContent,
+    );
+  expect(options("Set")).toEqual(["All", "Blind 75"]);
+  expect(options("Difficulty")).toEqual(["Any", "Easy", "Medium", "Hard"]);
+  expect(options("Status")).toEqual(["All", "Solved", "Not solved"]);
+});
+
+test.each([
+  ["text", "/problems?text=sort", [MERGE], async () => type("sort")],
+  ["set", "/problems?set=blind-75", [TWO, LONGEST, MERGE], async () => choose("Set", "blind-75")],
+  [
+    "topic",
+    "/problems?topic=Sliding+Window",
+    [LONGEST],
+    async () => choose("Topic", "Sliding Window"),
+  ],
+  ["difficulty", "/problems?difficulty=hard", [MERGE], async () => choose("Difficulty", "hard")],
+  ["solved", "/problems?status=solved", [TWO], async () => choose("Status", "solved")],
+  [
+    "not solved",
+    "/problems?status=unsolved",
+    [LONGEST, MERGE],
+    async () => choose("Status", "unsolved"),
+  ],
+  ["starred only", "/problems?starred=true", [LONGEST], async () => click(starredOnly())],
+])("the %s filter, alone, is kept in the address", async (_, address, expected, apply) => {
   const { location } = await open();
+  await apply();
+  await waitFor(() => expect(titles()).toEqual(expected));
+  expect(location()).toBe(address);
 
-  await type("sort");
-  expect(titles()).toEqual([MERGE]);
-  expect(location()).toBe("/problems?text=sort");
-  await type("");
+  // The address is what it is opened by, as after a reload.
+  cleanup();
+  const again = await open(address);
+  expect(titles()).toEqual(expected);
+  expect(again.location()).toBe(address);
+});
 
-  await click(chip("Easy"));
-  await click(chip("Hard"));
-  expect(titles()).toEqual([TWO, MERGE]);
-  expect(location()).toBe("/problems?difficulty=easy&difficulty=hard");
-  await click(chip("Easy"));
-  await click(chip("Hard"));
-
+test("the filters together narrow the list, and Clear filters empties them all", async () => {
+  const mock = createMockApi();
+  const { location } = await open("/problems", mock);
+  await choose("Set", "blind-75");
+  await choose("Difficulty", "medium");
+  await choose("Status", "unsolved");
+  await click(starredOnly());
   await choose("Topic", "Sliding Window");
+  await type("long");
   expect(titles()).toEqual([LONGEST]);
-  await choose("Topic", "");
+  expect(location()).toBe(
+    "/problems?set=blind-75&text=long&difficulty=medium&topic=Sliding+Window&status=unsolved&starred=true",
+  );
 
-  await choose("Status", "todo");
-  expect(titles()).toEqual([MERGE]);
-  await choose("Status", "");
-
-  await click(chip("Starred"));
-  expect(titles()).toEqual([LONGEST]);
-  expect(location()).toBe("/problems?starred=true");
-
-  await click(chip("Hard"));
+  await choose("Difficulty", "hard");
   expect(titles()).toEqual([]);
-  expect(screen.getByText("No problem matches these filters.")).toBeTruthy();
+  expect(screen.getByText("No problems match these filters.")).toBeTruthy();
   await click(chip("Clear filters"));
   expect(titles()).toHaveLength(3);
   expect(location()).toBe("/problems");
+  expect(chosen("Set")).toBe("");
+  expect(searchBox().value).toBe("");
 });
 
-test("opens with the URL's filters, and follows it when it changes", async () => {
+test("keeps typing out of the history, and a letter is never lost", async () => {
+  const { router } = await open();
+  const before = router.state.historyAction;
+  const length = window.history.length;
+  for (const value of ["s", "so", "sor", "sort"]) await type(value);
+  expect(searchBox().value).toBe("sort");
+  expect(router.state.location.search).toBe("?text=sort");
+  expect(router.state.historyAction).toBe(before === "POP" ? "REPLACE" : before);
+  expect(window.history.length).toBe(length);
+  // Several keys before the router has settled any of them.
+  await act(async () => {
+    for (const value of ["a", "ab", "abc"]) {
+      fireEvent.change(searchBox(), { target: { value } });
+    }
+  });
+  expect(searchBox().value).toBe("abc");
+});
+
+test("follows an address edited by hand (issue 335)", async () => {
+  window.location.hash = "#/problems?set=blind-75";
+  const router = createHashRouter(routes);
+  const mock = createMockApi();
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  await screen.findByRole("table");
+  expect(chosen("Set")).toBe("blind-75");
+
+  // As the address bar does: no state, so no key of its own.
+  for (const [typed, expected, set] of [
+    ["#/problems", [TWO, LONGEST, MERGE], ""],
+    ["#/problems?text=sum", [TWO], ""],
+    ["#/problems?set=blind-75&starred=true", [LONGEST], "blind-75"],
+    ["#/problems?difficulty=hard", [MERGE], ""],
+  ] as const) {
+    await act(async () => {
+      window.location.hash = typed;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await waitFor(() => expect(titles()).toEqual(expected));
+    expect(chosen("Set")).toBe(set);
+    expect(searchBox().value).toBe(new URLSearchParams(typed.split("?")[1]).get("text") ?? "");
+  }
+  window.location.hash = "";
+});
+
+test("reads a topic from the address, as the sidebar's learning path writes it", async () => {
+  await open("/problems?topic=Linked+List");
+  expect(titles()).toEqual([MERGE]);
+  expect(chosen("Topic")).toBe("Linked List");
+});
+
+test("one level up at a time: the topic first, then the search and the filters", async () => {
   const { router } = await open("/problems?difficulty=medium&topic=Sliding+Window&text=long");
   expect(titles()).toEqual([LONGEST]);
   expect(searchBox().value).toBe("long");
-  expect(chip("Medium").getAttribute("aria-pressed")).toBe("true");
+  expect(chosen("Difficulty")).toBe("medium");
 
-  // One level up at a time: the topic first, then the search and the filters.
   await click(screen.getByRole("link", { name: "Problems" }));
   expect(router.state.location.search).toBe("?text=long&difficulty=medium");
   expect(searchBox().value).toBe("long");
@@ -132,12 +255,27 @@ test("stars and unstars against the server, without opening the problem", async 
   expect(mock.requests).toContain("PUT /api/stars/two-sum");
   expect(location()).toBe("/problems");
 
-  await click(chip("Starred"));
+  await click(starredOnly());
   expect(titles()).toEqual([TWO, LONGEST]);
   await click(starOf(TWO));
   expect(titles()).toEqual([LONGEST]);
   await waitFor(() => expect(mock.data.problems[0]?.starred).toBe(false));
   expect(mock.requests).toContain("DELETE /api/stars/two-sum");
+});
+
+test("a star changes on the row and in the workspace", async () => {
+  const { mock, router } = await open();
+  await click(starOf(TWO));
+  await waitFor(() => expect(mock.data.problems[0]?.starred).toBe(true));
+  await act(() => router.navigate("/problems/two-sum"));
+  const inWorkspace = await screen.findByRole("button", { name: `Star ${TWO}` });
+  expect(inWorkspace.getAttribute("aria-pressed")).toBe("true");
+
+  await click(inWorkspace);
+  await waitFor(() => expect(mock.data.problems[0]?.starred).toBe(false));
+  await act(() => router.navigate("/problems"));
+  await screen.findByRole("table");
+  expect(starOf(TWO).getAttribute("aria-pressed")).toBe("false");
 });
 
 test("takes a refused star back and says why", async () => {
@@ -151,10 +289,33 @@ test("takes a refused star back and says why", async () => {
   expect(starOf(TWO).getAttribute("aria-pressed")).toBe("false");
 });
 
+test("says why Starred only is empty, and that no problem matches otherwise", async () => {
+  const mock = createMockApi();
+  for (const problem of mock.data.problems) problem.starred = false;
+  await open("/problems?starred=true", mock);
+  expect(titles()).toEqual([]);
+  expect(
+    screen.getByText("No starred problems yet. Star a problem to find it here later."),
+  ).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "Clear filters" })).toBeNull();
+  expect(screen.getByRole("status").textContent).toBe("0 starred");
+});
+
 test("a click on a row opens its problem", async () => {
   const { location } = await open();
-  await click(screen.getByText("Sliding Window", { selector: ".mc-topic-tag span" }));
+  await click(screen.getByText("Sliding Window", { selector: ".mc-topic-tag" }));
   expect(location()).toBe("/problems/longest-substring?set=");
+});
+
+test("a set that cannot be opened says so, and shows every problem on request", async () => {
+  const mock = createMockApi();
+  const router = createMemoryRouter(routes, { initialEntries: ["/problems?set=gone"] });
+  render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
+  expect((await screen.findByRole("alert")).textContent).toContain("gone");
+  await click(chip("Show all problems"));
+  await screen.findByRole("table");
+  expect(titles()).toHaveLength(3);
+  expect(router.state.location.search).toBe("");
 });
 
 // The dev server runs in strict mode, which runs each effect twice as a screen opens.
@@ -162,12 +323,12 @@ test.each([
   ["", false],
   [", in strict mode", true],
 ])(
-  "Practice from a problem returns to the filtered list where it was left%s",
+  "Problems from a problem returns to the filtered list where it was left%s",
   async (_, strict) => {
     const mock = createMockApi();
     mock.data.problems = thousand();
     const { location } = await open("/problems", mock, strict);
-    await click(chip("Medium"));
+    await choose("Difficulty", "medium");
     expect(location()).toBe("/problems?difficulty=medium");
 
     const view = () => document.querySelector<HTMLDivElement>(".mc-table-view");
@@ -187,11 +348,11 @@ test.each([
     await click(first);
     expect(location()).toBe(`/problems/${slug}?set=`);
 
-    // The top bar's Practice goes back to the same list, at the same place.
+    // The sidebar's Problems goes back to the same list, at the same place.
     await click(screen.getByRole("link", { name: "Problems" }));
     await screen.findByRole("table");
     expect(location()).toBe("/problems?difficulty=medium");
-    expect(chip("Medium").getAttribute("aria-pressed")).toBe("true");
+    expect(chosen("Difficulty")).toBe("medium");
     expect(view()?.scrollTop).toBe(900);
   },
 );

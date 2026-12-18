@@ -264,10 +264,13 @@ test("reload, Back and Forward keep the set and the place; each arrow is a histo
 test("the set's link returns to its list as it was left, filters and scroll included", async () => {
   const { router, at } = start("/problems");
   await screen.findByRole("table");
-  await click(screen.getByRole("button", { name: "Problem set: All problems" }));
-  await click(screen.getByRole("menuitemradio", { name: /^Blind 75/ }));
-  await waitFor(() => expect(screen.getByRole("region", { name: "Blind 75" })).toBeTruthy());
-  await click(screen.getByRole("button", { name: "Medium" }));
+  const choose = (name: string, value: string) =>
+    act(async () =>
+      fireEvent.change(screen.getByRole("combobox", { name }), { target: { value } }),
+    );
+  await choose("Set", "blind-75");
+  await waitFor(() => expect(document.querySelectorAll(".mc-row")).toHaveLength(3));
+  await choose("Difficulty", "medium");
   expect(at()).toBe("/problems?set=blind-75&difficulty=medium");
   await waitFor(() => expect(document.querySelectorAll(".mc-row")).toHaveLength(1));
   await click(screen.getByRole("link", { name: LONGEST }));
@@ -276,7 +279,9 @@ test("the set's link returns to its list as it was left, filters and scroll incl
   await click(within(row()).getByRole("link", { name: "Blind 75" }));
   await screen.findByRole("table");
   expect(at()).toBe("/problems?set=blind-75&difficulty=medium");
-  expect(screen.getByRole("button", { name: "Medium" }).getAttribute("aria-pressed")).toBe("true");
+  expect((screen.getByRole("combobox", { name: "Difficulty" }) as HTMLSelectElement).value).toBe(
+    "medium",
+  );
   expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
 
   // The scroll position comes back too.

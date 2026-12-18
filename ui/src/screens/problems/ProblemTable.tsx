@@ -5,7 +5,6 @@ import {
   useCallback,
   useImperativeHandle,
   useLayoutEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -14,23 +13,19 @@ import { flushSync } from "react-dom";
 import { Link, useNavigate } from "react-router";
 import { PROBLEMS } from "../../addresses";
 import type { Schemas } from "../../api/client";
+import { StatusDot } from "../../components/StatusDot";
 import { useTheme } from "../../theme/ThemeProvider";
-import { TopicIcon } from "../../topics/TopicIcon";
-import { OpenMark } from "../practice/OpenMark";
-import { DIFFICULTIES, STATUSES, type Status } from "./filters";
+import { DIFFICULTIES, type Status } from "./filters";
 import { type Origin, originQuery } from "./origin";
 
 type Problem = Schemas["ProblemSummary"];
-type Section = Schemas["SetSection"];
-
-/** When each problem comes back, by slug: the words, and whether its day has come. */
-export type ComingBack = Map<string, { readonly label: string; readonly soon: boolean }>;
 
 /** Rows drawn past each edge of the view, so that scrolling shows no gap. */
 const OVERSCAN = 5;
 /** The table's columns. */
-const COLUMNS = 6;
+const COLUMNS = 5;
 
+/** The icons of a problem's status, for the screens that have not moved to the status dot. */
 export const STATUS_ICONS = {
   solved: CircleCheck,
   attempted: CircleDot,
@@ -61,6 +56,9 @@ const onResize = (listener: () => void) => {
   return () => window.removeEventListener("resize", listener);
 };
 
+/** A problem's status as the redesign's dot: solved is done, attempted is in progress. */
+const DOT = { solved: "done", attempted: "progress", todo: "todo" } as const;
+
 interface RowProps {
   readonly problem: Problem;
   /** The picked set of the list it is opened from; empty is All problems. */
@@ -70,24 +68,10 @@ interface RowProps {
   readonly line: number;
   readonly onStar: (problem: Problem) => void;
   readonly onOpen: (slug: string) => void;
-  /** When it comes back, shown in the place of its best runtime. */
-  readonly comingBack: { readonly label: string; readonly soon: boolean } | undefined;
-  /** Practice's open problem: its row has the Open mark. */
-  readonly open: boolean;
 }
 
-const Row = memo(function Row({
-  problem,
-  setId,
-  position,
-  line,
-  onStar,
-  onOpen,
-  comingBack,
-  open,
-}: RowProps) {
+const Row = memo(function Row({ problem, setId, position, line, onStar, onOpen }: RowProps) {
   const { slug } = problem;
-  const StatusIcon = STATUS_ICONS[problem.status];
   // Not even in a tooltip or for a screen reader: the line above the list says why it is empty.
   const named = problem.topics_hidden ? [] : problem.topics;
   const topics = named.join(", ") || undefined;
@@ -101,6 +85,26 @@ const Row = memo(function Row({
         if (!(event.target as Element).closest("a, button")) onOpen(slug);
       }}
     >
+      <td className="mc-col-status">
+        <StatusDot status={DOT[problem.status]} />
+      </td>
+      <td title={problem.title}>
+        <Link className="mc-title" to={problemPath(slug, setId)}>
+          {problem.title}
+        </Link>
+      </td>
+      <td className="mc-topics" title={topics} aria-label={topics}>
+        {named.map((topic) => (
+          <span key={topic} className="mc-tag mc-topic-tag">
+            {topic}
+          </span>
+        ))}
+      </td>
+      <td className="mc-col-difficulty">
+        <span className={`mc-tag mc-tag-${problem.difficulty}`}>
+          {DIFFICULTIES[problem.difficulty]}
+        </span>
+      </td>
       <td className="mc-col-star">
         <button
           type="button"
@@ -112,30 +116,6 @@ const Row = memo(function Row({
           <Star aria-hidden="true" />
         </button>
       </td>
-      <td className={`mc-status-${problem.status}`} title={STATUSES[problem.status]}>
-        <StatusIcon aria-hidden="true" />
-        <span className="mc-sr-only">{STATUSES[problem.status]}</span>
-      </td>
-      <td title={problem.title}>
-        <Link className="mc-title" to={problemPath(slug, setId)}>
-          {problem.title}
-        </Link>
-        {open && <OpenMark />}
-      </td>
-      <td className={`mc-difficulty-${problem.difficulty}`}>{DIFFICULTIES[problem.difficulty]}</td>
-      <td className="mc-topics" title={topics} aria-label={topics}>
-        {named.map((topic) => (
-          <span key={topic} className="mc-topic-tag">
-            <TopicIcon topic={topic} size={15} />
-            <span>{topic}</span>
-          </span>
-        ))}
-      </td>
-      {comingBack ? (
-        <td className={comingBack.soon ? "mc-when mc-when-soon" : "mc-when"}>{comingBack.label}</td>
-      ) : (
-        <td className="mc-runtime">{formatRuntime(problem.best_runtime_ns)}</td>
-      )}
     </tr>
   );
 });
@@ -148,27 +128,6 @@ function Spacer({ height, columns }: { height: number; columns: number }) {
       <td className="mc-spacer" colSpan={columns} style={{ height }} />
     </tr>
   );
-}
-
-/** One line of the table: a problem, or the title of the section the next ones are in. */
-type Line =
-  | { readonly title: string; readonly problem?: undefined }
-  | { readonly problem: Problem; readonly position: number };
-
-/** The lines to show, and the line each problem is on. */
-function lines(problems: readonly Problem[], sections?: ReadonlyMap<string, Section>) {
-  const all: Line[] = [];
-  const lineOf: number[] = [];
-  let section: Section | undefined;
-  for (const [position, problem] of problems.entries()) {
-    const next = sections?.get(problem.slug);
-    // A section without a problem to show has no title either.
-    if (next !== section && next?.title) all.push({ title: next.title });
-    section = next;
-    lineOf.push(all.length);
-    all.push({ problem, position });
-  }
-  return { all, lineOf };
 }
 
 export interface TableHandle {
@@ -189,10 +148,6 @@ export function ProblemTable({
   restoreScroll = 0,
   onScrollTop,
   onStar,
-  sections,
-  marked,
-  comingBack,
-  openSlug,
   ref,
 }: {
   problems: readonly Problem[];
@@ -200,19 +155,11 @@ export function ProblemTable({
   setId: string;
   /** A new value scrolls back to the top. */
   scrollKey: unknown;
-  /** Where the list was left, when it is opened again by the Practice tab or by Back. */
+  /** Where the list was left, when it is opened again by Problems in the sidebar or by Back. */
   restoreScroll?: number;
   /** Each position, so that the list can be found again where it was left. */
   onScrollTop?: (scrollTop: number) => void;
   onStar: (problem: Problem) => void;
-  /** The section of each problem, by slug, in a set that has them. */
-  sections?: ReadonlyMap<string, Section> | undefined;
-  /** The title of a section to go to and mark: Practice's topic, when the set has a section for it. */
-  marked?: string | undefined;
-  /** Given under "To review": when each problem comes back, in the place of the runtime. */
-  comingBack?: ComingBack | undefined;
-  /** Practice's open problem, which has the Open mark. */
-  openSlug?: string | undefined;
   ref: Ref<TableHandle>;
 }) {
   const navigate = useNavigate();
@@ -241,63 +188,31 @@ export function ProblemTable({
     if (box.current) box.current.scrollTop = scrollTop;
   }, [scrollKey]);
 
-  const { all, lineOf } = useMemo(() => lines(problems, sections), [problems, sections]);
-  const columns = COLUMNS;
   const visible = Math.ceil(windowHeight / rowHeight) + 2 * OVERSCAN;
   const start = Math.max(
     0,
-    Math.min(Math.floor(scrollTop / rowHeight) - OVERSCAN, all.length - visible),
+    Math.min(Math.floor(scrollTop / rowHeight) - OVERSCAN, problems.length - visible),
   );
-  const end = Math.min(all.length, start + visible);
-
-  // The marked section is brought to the top, when it is marked and when the list changes under it;
-  // a position that was restored on opening is where it stays.
-  const markedLine =
-    marked === undefined ? -1 : all.findIndex((line) => !line.problem && line.title === marked);
-  const placed = useRef(restoreScroll > 0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `scrollKey` and the mark ask for it.
-  useLayoutEffect(() => {
-    if (markedLine < 0) return;
-    if (placed.current) {
-      placed.current = false;
-      return;
-    }
-    const top = markedLine * rowHeight;
-    if (box.current) box.current.scrollTop = top;
-    setScrollTop(top);
-  }, [scrollKey, marked, markedLine >= 0]);
-
-  /** Scrolls so that the problem at `position` is in view; returns where that is. */
-  const reveal = useCallback(
-    (position: number) => {
-      const view = box.current;
-      const line = lineOf[position];
-      if (!view || line === undefined) return;
-      // The header stays on top of the view and is one row high. A section's title comes along
-      // with its first problem.
-      const first = line > 0 && !all[line - 1]?.problem ? line - 1 : line;
-      const below = (line + 2) * rowHeight - view.clientHeight;
-      const top = Math.min(first * rowHeight, Math.max(view.scrollTop, below));
-      view.scrollTop = top;
-      return top;
-    },
-    [all, lineOf, rowHeight],
-  );
+  const end = Math.min(problems.length, start + visible);
 
   useImperativeHandle(
     ref,
     () => ({
       focusRow(position) {
-        const top = reveal(position);
-        if (top === undefined) return;
+        const view = box.current;
+        if (!view || position < 0 || position >= problems.length) return;
+        // The header stays on top of the view and is one row high.
+        const below = (position + 2) * rowHeight - view.clientHeight;
+        const top = Math.min(position * rowHeight, Math.max(view.scrollTop, below));
+        view.scrollTop = top;
         flushSync(() => setScrollTop(top));
-        box.current
-          ?.querySelector<HTMLElement>(`[data-position="${position}"] a`)
+        view
+          .querySelector<HTMLElement>(`[data-position="${position}"] a`)
           ?.focus({ preventScroll: true });
       },
       openRow: onOpen,
     }),
-    [reveal, onOpen],
+    [problems.length, rowHeight, onOpen],
   );
 
   return (
@@ -306,59 +221,34 @@ export function ProblemTable({
       ref={box}
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
     >
-      <table className="mc-table" aria-rowcount={all.length + 1}>
+      <table className="mc-table" aria-rowcount={problems.length + 1}>
         <thead>
           <tr aria-rowindex={1}>
-            <th className="mc-col-star">
-              <span className="mc-sr-only">Starred</span>
-            </th>
             <th className="mc-col-status">
               <span className="mc-sr-only">Status</span>
             </th>
             <th>Problem</th>
-            <th className="mc-col-difficulty">Difficulty</th>
             <th className="mc-col-topic">Topic</th>
-            {comingBack ? (
-              <th className="mc-col-runtime mc-col-when">Comes back</th>
-            ) : (
-              <th className="mc-col-runtime">Your best</th>
-            )}
+            <th className="mc-col-difficulty">Difficulty</th>
+            <th className="mc-col-star">
+              <span className="mc-sr-only">Starred</span>
+            </th>
           </tr>
         </thead>
         <tbody>
-          <Spacer height={start * rowHeight} columns={columns} />
-          {all.slice(start, end).map((line, i) => {
-            const index = start + i + 2;
-            if (!line.problem) {
-              return (
-                <tr
-                  key={`section at ${index}`}
-                  className="mc-section"
-                  aria-rowindex={index}
-                  aria-current={marked !== undefined && line.title === marked ? "true" : undefined}
-                >
-                  <th colSpan={columns} scope="colgroup">
-                    {line.title}
-                  </th>
-                </tr>
-              );
-            }
-            const { problem, position } = line;
-            return (
-              <Row
-                key={problem.slug}
-                problem={problem}
-                setId={setId}
-                position={position}
-                line={index}
-                onStar={onStar}
-                onOpen={onOpen}
-                comingBack={comingBack?.get(problem.slug)}
-                open={problem.slug === openSlug}
-              />
-            );
-          })}
-          <Spacer height={(all.length - end) * rowHeight} columns={columns} />
+          <Spacer height={start * rowHeight} columns={COLUMNS} />
+          {problems.slice(start, end).map((problem, i) => (
+            <Row
+              key={problem.slug}
+              problem={problem}
+              setId={setId}
+              position={start + i}
+              line={start + i + 2}
+              onStar={onStar}
+              onOpen={onOpen}
+            />
+          ))}
+          <Spacer height={(problems.length - end) * rowHeight} columns={COLUMNS} />
         </tbody>
       </table>
     </div>

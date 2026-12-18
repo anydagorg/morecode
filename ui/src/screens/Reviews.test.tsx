@@ -306,9 +306,9 @@ test("a first solve notes a hint too, and says when the problem comes back", asy
   expect(dateLine()).toMatch(/^Comes back tomorrow, on .*: a hint was opened\.$/);
 });
 
-test("Change sets each of its dates, and To review shows the new one", async () => {
+test("Change sets each of its dates", async () => {
   const mock = withReviews({ "two-sum": 0 });
-  const { go } = show("/problems/two-sum", mock);
+  show("/problems/two-sum", mock);
   await page(TWO);
   await submit();
   const pick = async (label: string) => {
@@ -316,31 +316,18 @@ test("Change sets each of its dates, and To review shows the new one", async () 
     await click(screen.getByRole("menuitem", { name: label }));
   };
   const expected = [
-    ["Tomorrow", /^Comes back tomorrow, on /, "Tomorrow"],
-    ["In 3 days", /^Comes back in 3 days, on /, null],
-    ["In 7 days", /^Comes back in 7 days, on /, null],
-    ["In 21 days", /^Comes back in 21 days, on /, null],
-    ["Never", /^It does not come back: you chose never\.$/, undefined],
-    ["The app's choice", /^Comes back in 7 days, on /, null],
+    ["Tomorrow", /^Comes back tomorrow, on /],
+    ["In 3 days", /^Comes back in 3 days, on /],
+    ["In 7 days", /^Comes back in 7 days, on /],
+    ["In 21 days", /^Comes back in 21 days, on /],
+    ["Never", /^It does not come back: you chose never\.$/],
+    ["The app's choice", /^Comes back in 7 days, on /],
   ] as const;
-  for (const [label, line, listed] of expected) {
+  for (const [label, line] of expected) {
     await pick(label);
     await waitFor(() => expect(dateLine()).toMatch(line));
     const review = mock.data.reviews.get("two-sum");
     expect(review?.by_hand).toBe(label !== "The app's choice");
-    await go("/problems?status=review");
-    await list();
-    const row = screen.queryByRole("link", { name: TWO })?.closest("tr");
-    if (listed === undefined) {
-      expect(row ?? null).toBeNull();
-      expect(screen.getByText(/^Nothing to review yet\./)).toBeTruthy();
-    } else {
-      expect(row?.querySelector(".mc-when")?.textContent).toBe(
-        listed ?? expectedLabel(review?.days ?? 0, review?.day ?? ""),
-      );
-    }
-    await go("/problems/two-sum");
-    await page(TWO);
   }
 });
 
@@ -459,18 +446,4 @@ function submission(id: number, slug: string, created_at: number): Schemas["Subm
     created_at,
     cases: [],
   };
-}
-
-/** What To review says of a day, as `dayLabel` writes it. */
-function expectedLabel(days: number, day: string): string {
-  const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
-  const local = new Date(year, month - 1, date);
-  if (days === 1) return "Tomorrow";
-  if (days < 7) return new Intl.DateTimeFormat("en-GB", { weekday: "long" }).format(local);
-  const now = new Date();
-  return new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    ...(local.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  }).format(local);
 }
