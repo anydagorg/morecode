@@ -1,4 +1,4 @@
-import { Download, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
+import { Download, ExternalLink, LoaderCircle, RotateCw, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { type DesktopBridge, type RestartResult, type UpdateState, useDesktop } from "./desktop";
 import "./UpdateButton.css";
@@ -188,8 +188,16 @@ function Update({ bridge }: { bridge: DesktopBridge }) {
         )}
       </span>
       {state.kind === "error" && state.releasePage !== undefined && (
-        <a className="mc-update-release" href={state.releasePage} target="_blank" rel="noreferrer">
-          Release page
+        <a
+          className="mc-update-release"
+          href={state.releasePage}
+          target="_blank"
+          rel="noreferrer"
+          title="Release page"
+        >
+          {/* In a narrow window, as in the sidebar's rail, the link is this icon. */}
+          <ExternalLink className="mc-update-narrow-icon" aria-hidden="true" />
+          <span className="mc-update-text">Release page</span>
         </a>
       )}
       {button(state)}

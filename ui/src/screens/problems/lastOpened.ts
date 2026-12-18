@@ -5,10 +5,12 @@
  * it (`up`); it is also what the List and the topic panel mark Open, and what Continue opens. Read,
  * write and clear are `lastOpened`, `rememberOpened` and `forgetOpened`; an opened problem is plain
  * data, so that `shell/keptPlaces.ts` can keep it in storage (#364). See
- * docs/architecture/ui.md#practice.
+ * docs/architecture/ui.md#problems.
  */
+
 import type { Api } from "../../api/client";
 import { placeChanged } from "../placeChange";
+import { PROBLEM_PATH } from "../practice/address";
 
 export interface OpenedProblem {
   readonly slug: string;
@@ -52,11 +54,11 @@ export const forgetOpened = (api: Api): void => {
 };
 
 /**
- * A problem's address: what every move to a problem tells. Practice's own address tells nothing:
- * going back to the list or the roadmap leaves the problem remembered.
+ * A problem's address: what every move to a problem tells. The list's own address tells nothing:
+ * going back to the list leaves the problem remembered.
  */
 export function visitedProblems(api: Api, pathname: string, search: string): void {
-  const slug = /^\/practice\/([^/]+)\/?$/.exec(pathname)?.[1];
+  const slug = PROBLEM_PATH.exec(pathname)?.[1];
   if (slug === undefined) return;
   const before = last.get(api);
   const decoded = decodeURIComponent(slug);

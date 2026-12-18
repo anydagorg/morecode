@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate, useParams } from "react-router";
+import { PROBLEMS } from "../addresses";
 import { type Api, type Schemas, unwrap } from "../api/client";
 import { useApi } from "../api/context";
 import { blindSettled, onBlindChange } from "../blind";
@@ -27,7 +28,7 @@ import "./workspace/console.css";
 export function Workspace() {
   const { slug } = useParams();
   // The route always has one; the old address without one is sent to the list.
-  if (!slug) return <Navigate to="/practice" replace />;
+  if (!slug) return <Navigate to={PROBLEMS} replace />;
   // Another problem starts afresh: its editor, its tabs and its timer.
   return <ProblemWorkspace key={slug} slug={slug} />;
 }

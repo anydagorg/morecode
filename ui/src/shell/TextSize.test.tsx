@@ -9,7 +9,7 @@ import { routes } from "../routes";
 beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
-async function open(mock = createMockApi(), path = "/practice/two-sum") {
+async function open(mock = createMockApi(), path = "/problems/two-sum") {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   const view = render(<App api={api} router={router} />);
@@ -102,7 +102,7 @@ test("Ctrl and the wheel change it too: a notch is a step, and so is enough of a
   // Alone, the wheel scrolls.
   expect(fireEvent.wheel(code, { deltaY: -120 })).toBe(true);
   expect(codeSize()).toBe("13px");
-  fireEvent.wheel(element(".mc-topbar"), { deltaY: -120, ctrlKey: true });
+  fireEvent.wheel(element(".mc-app-bar"), { deltaY: -120, ctrlKey: true });
   expect([codeSize(), scale()]).toEqual(["13px", "1.1"]);
 });
 

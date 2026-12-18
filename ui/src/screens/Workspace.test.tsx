@@ -13,7 +13,7 @@ const STARTER = "class Solution:\n    def longestSubstring(self, s: str) -> int:
 
 afterEach(() => vi.useRealTimers());
 
-async function open(mock = createMockApi(), path = "/practice/longest-substring") {
+async function open(mock = createMockApi(), path = "/problems/longest-substring") {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
@@ -106,7 +106,7 @@ test("renders no raw HTML and fetches no image from a statement", async () => {
       ].join("\n\n"),
     }),
   );
-  await open(mock, "/practice/two-sum");
+  await open(mock, "/problems/two-sum");
   const images = panel().querySelectorAll("img");
   expect([...images].map((img) => img.getAttribute("alt"))).toEqual(["inline"]);
   expect(within(panel()).getByRole("link", { name: "remote (online)" })).toBeTruthy();
@@ -129,7 +129,7 @@ test("shows the pack's images in the statement, the hints and the solution", asy
       images: { "tree.png": png, "./tree.png": png, "images/walk.svg": svg },
     }),
   );
-  await open(mock, "/practice/two-sum");
+  await open(mock, "/problems/two-sum");
   const source = (alt: string) => screen.getByAltText(alt).getAttribute("src");
   expect(source("tree")).toBe(png);
   expect(panel().textContent).toContain("[not shipped]");
@@ -158,7 +158,7 @@ test("stars the problem from every tab, and the list shows it", async () => {
   await click(star());
   await waitFor(() => expect(mock.data.problems[1]?.starred).toBe(false));
 
-  await act(async () => void router.navigate("/practice"));
+  await act(async () => void router.navigate("/problems"));
   await screen.findByRole("table");
   expect(star().getAttribute("aria-pressed")).toBe("false");
 });
@@ -198,9 +198,9 @@ test("sends what is waiting when the problem is left", async () => {
   const mock = createMockApi();
   const { router } = await open(mock);
   await write("left = True\n");
-  await act(async () => void router.navigate("/practice"));
+  await act(async () => void router.navigate("/problems"));
   await waitFor(() => expect(saved(mock)).toBe("left = True\n"));
-  await act(async () => void router.navigate("/practice/longest-substring"));
+  await act(async () => void router.navigate("/problems/longest-substring"));
   await opened();
   expect(code()).toBe("left = True\n");
 });
@@ -221,9 +221,9 @@ test("keeps the draft through an outage, retries, and lets the user retry", asyn
   await waitFor(() => expect(status()).toBe("Not saved: There is no server"));
 
   // Leaving and coming back during the outage shows the unsaved code, not the server's.
-  await act(async () => void router.navigate("/practice"));
+  await act(async () => void router.navigate("/problems"));
   await screen.findByRole("table");
-  await act(async () => void router.navigate("/practice/longest-substring"));
+  await act(async () => void router.navigate("/problems/longest-substring"));
   await opened();
   expect(code()).toBe("kept = 1\n");
 
@@ -380,7 +380,7 @@ test("says why a problem cannot be opened, and tries again", async () => {
     down ? refuse(503, "server_unreachable", "There is no server") : Response.json(draft),
   );
   const router = createMemoryRouter(routes, {
-    initialEntries: ["/practice/longest-substring"],
+    initialEntries: ["/problems/longest-substring"],
   });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   expect((await screen.findByRole("alert")).textContent).toContain("There is no server");

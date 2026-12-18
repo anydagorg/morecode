@@ -544,6 +544,87 @@ function roadmap(
   };
 }
 
+/** `Heap / Priority Queue` as `heap-priority-queue`, as the server writes a topic's slug. */
+const topicSlug = (name: string): string =>
+  name
+    .replaceAll("&", " and ")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .join("-") || "topic";
+
+/**
+ * `GET /api/path`: the roadmap's topics in its file's order, as the server gives them
+ * (`catalog/path.rs`): a topic's lesson is the wiki pages whose first topic it is, its overview
+ * first, and its state and the current topic follow the server's rules.
+ */
+function learningPath(
+  problems: readonly MockProblem[],
+  wiki: readonly MockPage[],
+): Schemas["Path"] {
+  const numberOf = new Map(NEETCODE.map(([name], at) => [name, at + 1]));
+  const topics = NEETCODE.map(([name, ...before], at): Schemas["PathItem"] => {
+    const of = problems.filter((problem) => problem.topics[0] === name);
+    const pages = wiki
+      .filter((page) => page.topics[0] === name)
+      .sort((a, b) => Number(Boolean(b.overview)) - Number(Boolean(a.overview)));
+    const parts = pages.map((page): Schemas["LessonPart"] => ({
+      slug: page.slug,
+      title: page.title,
+      overview: Boolean(page.overview),
+      minutes: Math.max(1, Math.ceil(page.markdown.split(/\s+/).length / 200)),
+      read: (page.read_at ?? null) !== null,
+      read_at: page.read_at ?? null,
+    }));
+    const read = parts.filter((part) => part.read).length;
+    const solved = of.filter(({ status }) => status === "solved").length;
+    const started = of.filter(({ status }) => status !== "todo").length;
+    const state: Schemas["TopicState"] =
+      parts.length + of.length > 0 && read === parts.length && solved === of.length
+        ? "done"
+        : read > 0 || started > 0
+          ? "in_progress"
+          : "not_started";
+    return {
+      number: at + 1,
+      slug: topicSlug(name),
+      name,
+      group: null,
+      builds_on: before.map((one) => ({
+        name: one,
+        number: numberOf.get(one) ?? 0,
+        slug: topicSlug(one),
+      })),
+      lesson: {
+        parts,
+        minutes: parts.reduce((sum, part) => sum + part.minutes, 0),
+        read: parts.length > 0 && read === parts.length,
+      },
+      problems: of.map(({ slug, title, difficulty, status }) => ({
+        slug,
+        title,
+        difficulty,
+        status,
+        solved: status === "solved",
+        topics_hidden: false,
+      })),
+      solved,
+      total: of.length,
+      state,
+    };
+  });
+  const current =
+    topics.find((topic) => topic.state === "in_progress") ??
+    topics.find((topic) => topic.state === "not_started");
+  return {
+    roadmap: ROADMAP.id,
+    topics,
+    total: topics.length,
+    done: topics.filter((topic) => topic.state === "done").length,
+    current: current?.slug ?? null,
+  };
+}
+
 /** `GET /api/stats`: counted from the mock's problems and submissions, as the server counts them. */
 function stats(
   problems: readonly MockProblem[],
@@ -1337,6 +1418,7 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       },
     }),
     ["GET /api/roadmaps", () => json([{ ...ROADMAP, topics: NEETCODE.length }])],
+    ["GET /api/path", () => json(learningPath(data.problems, data.wiki))],
     [
       "GET /api/roadmaps/{id}",
       (request, { id = "" }) => {

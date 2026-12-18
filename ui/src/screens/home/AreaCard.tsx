@@ -1,7 +1,8 @@
 import { useId } from "react";
 import { Link, useNavigate } from "react-router";
+import { LEARN, PROBLEMS } from "../../addresses";
 import type { Schemas } from "../../api/client";
-import { PRACTICE, roadmapPath } from "../practice/address";
+import { topicPath } from "../practice/address";
 import { DIFFICULTIES } from "../problems/filters";
 import { problemPath } from "../problems/ProblemTable";
 import { wikiPath } from "../wiki/links";
@@ -103,7 +104,7 @@ function Step({ step, number, first }: { step: Step; number: number; first: bool
       />
     );
   }
-  const { topic, solved, total, lesson, roadmap } = step;
+  const { topic, solved, total, lesson } = step;
   return (
     <StepRow
       number={number}
@@ -114,7 +115,7 @@ function Step({ step, number, first }: { step: Step; number: number; first: bool
       }}
       button={lesson ? "Read" : "Open"}
       label={lesson ? `Read: ${lesson.title}` : `Open: ${topic}`}
-      to={lesson ? wikiPath(lesson.slug) : roadmapPath(roadmap, topic)}
+      to={lesson ? wikiPath(lesson.slug) : topicPath(topic)}
     />
   );
 }
@@ -152,13 +153,12 @@ export function AreaCard({ area }: { area: Area }) {
         </ol>
       ) : (
         <p className="mc-home-nothing">
-          Nothing left for today. Any problem in Practice is a good next one.
+          Nothing left for today. Any problem in Problems is a good next one.
         </p>
       )}
       <div className="mc-home-links">
-        <Link to={PRACTICE}>Practice</Link>
-        <Link to="/wiki">Learn</Link>
-        <Link to="/progress">See progress</Link>
+        <Link to={PROBLEMS}>Problems</Link>
+        <Link to={LEARN}>Learn</Link>
       </div>
     </section>
   );

@@ -62,16 +62,13 @@ const altKey = async (key: "n" | "p") => {
   );
 };
 
+/* The Roadmap view is gone (#390); an address an older version wrote still works as it did. */
+
 test("a problem opened from a roadmap topic says so, with its place among the topic's problems", async () => {
-  const { at } = start("/practice?view=roadmap&topic=Stack", stacked());
-  await screen.findByRole("heading", { level: 2, name: "Stack" });
-  const panel = screen.getByRole("complementary", { name: "Topic" });
-  const shown = within(within(panel).getByRole("list", { name: "Problems" })).getAllByRole("link");
-  expect(shown).toHaveLength(3);
-  await click(shown[0] as Element);
+  const { at } = start(`/problems/two-sum?${FROM_STACK}`, stacked());
 
   await arrived(TWO);
-  expect(at()).toBe(`/practice/two-sum?${FROM_STACK}`);
+  expect(at()).toBe(`/problems/two-sum?${FROM_STACK}`);
   expect(rowText()).toContain("Stack");
   expect(rowText()).toContain("· roadmap");
   expect(count()).toBe("1 of 3");
@@ -81,7 +78,7 @@ test("a problem opened from a roadmap topic says so, with its place among the to
   // The arrows and the keys follow the panel's order and keep the origin in the address.
   await click(arrow("Next"));
   await arrived(LONGEST);
-  expect(at()).toBe(`/practice/longest-substring?${FROM_STACK}`);
+  expect(at()).toBe(`/problems/longest-substring?${FROM_STACK}`);
   expect(count()).toBe("2 of 3");
   await altKey("n");
   await arrived(MERGE);
@@ -99,40 +96,33 @@ test("opened from a topic within a set, the row names the set and the order is t
   const set = mock.data.sets[0];
   if (set) set.sections = [{ title: null, problems: ["two-sum", "merge-k-sorted-lists"] }];
   const IN = `${FROM_STACK}&in=blind-75`;
-  const { at } = start("/practice?set=blind-75&view=roadmap&topic=Stack", mock);
-  await screen.findByRole("heading", { level: 2, name: "Stack" });
-  const panel = screen.getByRole("complementary", { name: "Topic" });
-  const shown = within(within(panel).getByRole("list", { name: "Problems" })).getAllByRole("link");
-  expect(shown).toHaveLength(2);
-  await click(shown[0] as Element);
+  const { at } = start(`/problems/two-sum?${IN}`, mock);
 
   await arrived(TWO);
-  expect(at()).toBe(`/practice/two-sum?${IN}`);
+  expect(at()).toBe(`/problems/two-sum?${IN}`);
   expect(rowText()).toContain("Stack");
   expect(rowText()).toContain("· Blind 75 roadmap");
   expect(count()).toBe("1 of 2");
-  expect(back().getAttribute("href")).toBe(
-    "/practice?set=blind-75&view=roadmap&roadmap=neetcode&topic=Stack",
-  );
+  expect(back().getAttribute("href")).toBe("/problems?set=blind-75&topic=Stack");
   // Next goes through the topic's problems of the set and stops at the last: Longest is not in it.
   await click(arrow("Next"));
   await arrived(MERGE);
-  expect(at()).toBe(`/practice/merge-k-sorted-lists?${IN}`);
+  expect(at()).toBe(`/problems/merge-k-sorted-lists?${IN}`);
   expect(count()).toBe("2 of 2");
   expect(arrow("Next").getAttribute("aria-disabled")).toBe("true");
 });
 
-test("the row's way back returns to the roadmap with the topic selected", async () => {
-  const { at } = start(`/practice/longest-substring?${FROM_STACK}`, stacked());
+test("the row's way back returns to the list at the topic", async () => {
+  const { at } = start(`/problems/longest-substring?${FROM_STACK}`, stacked());
   await arrived(LONGEST);
-  expect(back().getAttribute("href")).toBe("/practice?view=roadmap&roadmap=neetcode&topic=Stack");
+  expect(back().getAttribute("href")).toBe("/problems?topic=Stack");
   await click(back());
-  await screen.findByRole("heading", { level: 2, name: "Stack" });
-  expect(at()).toBe("/practice?view=roadmap&roadmap=neetcode&topic=Stack");
+  await screen.findByRole("table");
+  expect(at()).toBe("/problems?topic=Stack");
 });
 
 test("Accepted on a topic's problem offers the topic's next unsolved one", async () => {
-  const { at } = start(`/practice/longest-substring?${FROM_STACK}`, stacked());
+  const { at } = start(`/problems/longest-substring?${FROM_STACK}`, stacked());
   await arrived(LONGEST);
   const region = screen.getByRole("region", { name: "Console" });
   await act(async () =>
@@ -145,23 +135,21 @@ test("Accepted on a topic's problem offers the topic's next unsolved one", async
   await waitFor(() => expect(region.textContent).toContain("Stack · 2 of 3 solved"));
   await click(within(region).getByRole("button", { name: `Next: ${MERGE}` }));
   await arrived(MERGE);
-  expect(at()).toBe(`/practice/merge-k-sorted-lists?${FROM_STACK}`);
+  expect(at()).toBe(`/problems/merge-k-sorted-lists?${FROM_STACK}`);
   expect(count()).toBe("3 of 3");
 });
 
 test("a problem the topic does not list keeps the way back, with no arrows", async () => {
-  start("/practice/two-sum?from=roadmap&roadmap=neetcode&topic=Sliding+Window");
+  start("/problems/two-sum?from=roadmap&roadmap=neetcode&topic=Sliding+Window");
   await arrived(TWO);
   expect(rowText()).toContain("Sliding Window");
   expect(rowText()).toContain("· roadmap");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
-  expect(back().getAttribute("href")).toBe(
-    "/practice?view=roadmap&roadmap=neetcode&topic=Sliding+Window",
-  );
+  expect(back().getAttribute("href")).toBe("/problems?topic=Sliding+Window");
 });
 
 test("a roadmap or topic that does not exist gives no row and no error", async () => {
-  start("/practice/two-sum?from=roadmap&roadmap=neetcode&topic=Nowhere");
+  start("/problems/two-sum?from=roadmap&roadmap=neetcode&topic=Nowhere");
   await arrived(TWO, false);
   expect(row()).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
@@ -173,13 +161,13 @@ test("a problem opened from a wiki page leads back to it, with no arrows", async
   const problems = screen.getByRole("region", { name: "Problems" });
   await click(within(problems).getByRole("link", { name: new RegExp(TWO) }));
   await arrived(TWO);
-  expect(at()).toBe("/practice/two-sum?from=wiki&page=two-pointers");
+  expect(at()).toBe("/problems/two-sum?from=wiki&page=two-pointers");
   expect(rowText()).toContain("Two pointers");
   expect(rowText()).toContain("· wiki");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
   // No order of its own: the keys do nothing.
   await altKey("n");
-  expect(at()).toBe("/practice/two-sum?from=wiki&page=two-pointers");
+  expect(at()).toBe("/problems/two-sum?from=wiki&page=two-pointers");
 
   await click(back());
   await screen.findByRole("heading", { level: 1, name: "Two pointers" });
@@ -189,43 +177,43 @@ test("a problem opened from a wiki page leads back to it, with no arrows", async
 test("a wiki page that cannot be read still leads back, under its address", async () => {
   const mock = createMockApi();
   mock.on("GET /api/wiki/{slug}", () => refuse(500, "internal", "no"));
-  start("/practice/two-sum?from=wiki&page=two-pointers", mock);
+  start("/problems/two-sum?from=wiki&page=two-pointers", mock);
   await arrived(TWO);
   expect(rowText()).toContain("two-pointers");
   expect(back().getAttribute("href")).toBe("/wiki/two-pointers");
 });
 
-test("a problem opened from Progress leads back to Progress", async () => {
-  const { at } = start("/practice/two-sum?from=progress");
+test("a problem opened from Progress, a screen of an older version, leads back to Today", async () => {
+  const { at } = start("/problems/two-sum?from=progress");
   await arrived(TWO);
-  expect(rowText()).toContain("Progress");
+  expect(rowText()).toContain("Today");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
   await click(back());
-  expect(at()).toBe("/progress");
+  expect(at()).toBe("/today");
 });
 
-test("a problem opened from Home's review step leads back to Home", async () => {
-  const { at } = start("/practice/two-sum?from=review");
+test("a problem opened from Today's review step leads back to Today", async () => {
+  const { at } = start("/problems/two-sum?from=review");
   await arrived(TWO);
-  expect(rowText()).toContain("Home");
+  expect(rowText()).toContain("Today");
   expect(rowText()).toContain("· review");
   expect(row()?.querySelector(".mc-ws-set-steps")).toBeNull();
   await click(back());
-  expect(at()).toBe("/home");
+  expect(at()).toBe("/today");
 });
 
 test("a set wins over an origin, and an origin that is not one gives no row", async () => {
-  start("/practice/two-sum?set=blind-75&from=progress");
+  start("/problems/two-sum?set=blind-75&from=progress");
   await arrived(TWO);
   expect(rowText()).toContain("Blind 75");
-  expect(rowText()).not.toContain("Progress");
+  expect(rowText()).not.toContain("Today");
   expect(row()?.querySelector(".mc-ws-set-origin")).toBeNull();
   expect(count()).toBe("1 of 3");
 });
 
 for (const bad of ["from=somewhere", "from=wiki", "from=roadmap&roadmap=neetcode", "from="]) {
   test(`${bad} is no origin`, async () => {
-    start(`/practice/two-sum?${bad}`);
+    start(`/problems/two-sum?${bad}`);
     await arrived(TWO, false);
     expect(row()).toBeNull();
   });
@@ -234,7 +222,7 @@ for (const bad of ["from=somewhere", "from=wiki", "from=roadmap&roadmap=neetcode
 test("the way back to a roadmap does not need the default roadmap", async () => {
   const mock = stacked();
   mock.on("GET /api/roadmaps", () => json([]));
-  start(`/practice/two-sum?${FROM_STACK}`, mock);
+  start(`/problems/two-sum?${FROM_STACK}`, mock);
   await arrived(TWO);
-  expect(back().getAttribute("href")).toBe("/practice?view=roadmap&roadmap=neetcode&topic=Stack");
+  expect(back().getAttribute("href")).toBe("/problems?topic=Stack");
 });

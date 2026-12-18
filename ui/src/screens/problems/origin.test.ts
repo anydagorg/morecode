@@ -25,13 +25,13 @@ test("an origin read back from its address is the same origin, whatever its text
 });
 
 test("a problem's address carries its origin, and a set's stays as it was", () => {
-  expect(problemPath("two-sum")).toBe("/practice/two-sum");
-  expect(problemPath("two-sum", "")).toBe("/practice/two-sum?set=");
-  expect(problemPath("two-sum", "blind-75")).toBe("/practice/two-sum?set=blind-75");
-  expect(problemPath("two-sum", { from: "progress" })).toBe("/practice/two-sum?from=progress");
+  expect(problemPath("two-sum")).toBe("/problems/two-sum");
+  expect(problemPath("two-sum", "")).toBe("/problems/two-sum?set=");
+  expect(problemPath("two-sum", "blind-75")).toBe("/problems/two-sum?set=blind-75");
+  expect(problemPath("two-sum", { from: "progress" })).toBe("/problems/two-sum?from=progress");
   expect(
     problemPath("a b", { from: "roadmap", roadmap: "neetcode", topic: "Sliding Window" }),
-  ).toBe("/practice/a%20b?from=roadmap&roadmap=neetcode&topic=Sliding+Window");
+  ).toBe("/problems/a%20b?from=roadmap&roadmap=neetcode&topic=Sliding+Window");
   // A roadmap counted within a set says which in `in`: `set` would be the older origin.
   expect(
     problemPath("two-sum", {
@@ -40,9 +40,9 @@ test("a problem's address carries its origin, and a set's stays as it was", () =
       topic: "Stack",
       set: "blind-75",
     }),
-  ).toBe("/practice/two-sum?from=roadmap&roadmap=neetcode&topic=Stack&in=blind-75");
+  ).toBe("/problems/two-sum?from=roadmap&roadmap=neetcode&topic=Stack&in=blind-75");
   expect(problemPath("two-sum", { from: "wiki", page: "two-pointers" })).toBe(
-    "/practice/two-sum?from=wiki&page=two-pointers",
+    "/problems/two-sum?from=wiki&page=two-pointers",
   );
 });
 

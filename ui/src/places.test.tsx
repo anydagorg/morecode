@@ -1,6 +1,6 @@
 /*
- * The Practice tab remembers where you were, a problem is as you left it, and its timer waits
- * (docs/architecture/ui.md, "Practice", "A problem", "The timer").
+ * Problems in the sidebar remembers where you were, a problem is as you left it, and its timer
+ * waits (docs/architecture/ui.md, "Problems", "A problem", "The timer").
  */
 import { EditorView } from "@codemirror/view";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -12,7 +12,7 @@ import { createMockApi, refuse } from "./api/mock";
 import { routes } from "./routes";
 
 const LONGEST = "Longest Substring Without Repeating Characters";
-const PROBLEM = "/practice/longest-substring";
+const PROBLEM = "/problems/longest-substring";
 
 afterEach(() => vi.useRealTimers());
 
@@ -39,7 +39,7 @@ async function onProblem(title = LONGEST) {
 
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const nav = () => within(screen.getByRole("navigation", { name: "Main" }));
-const practiceTab = () => nav().getByRole<HTMLAnchorElement>("link", { name: "Practice" });
+const practiceTab = () => nav().getByRole<HTMLAnchorElement>("link", { name: "Problems" });
 const toPractice = () => click(practiceTab());
 const tab = (name: string) => screen.getByRole("tab", { name });
 const panel = () => screen.getByRole("tabpanel");
@@ -51,7 +51,7 @@ const scroll = (element: Element, top: number) =>
 const at = (router: ReturnType<typeof open>["router"]) =>
   router.state.location.pathname + router.state.location.search;
 
-test.each(["/progress", "/wiki", "/home"])(
+test.each(["/progress", "/wiki", "/today"])(
   "from %s, Practice leads back to the open problem, as it was left",
   async (away) => {
     const { router, go } = open(`${PROBLEM}?set=blind-75`);
@@ -101,7 +101,7 @@ test("another problem starts afresh, and so does this one after it", async () =>
   await onProblem();
   await act(async () => view().dispatch({ selection: { anchor: 10 } }));
   await click(tab("Solution"));
-  await go("/practice/two-sum");
+  await go("/problems/two-sum");
   await onProblem("Two Sum");
   expect(tab("Question").getAttribute("aria-selected")).toBe("true");
   expect(view().state.selection.main.head).toBe(0);
@@ -128,24 +128,24 @@ test("a cursor past the end of code that got shorter is put at its end", async (
   expect(view().state.selection.main.head).toBe(6);
 });
 
-test("a problem opened from the Roadmap is then the one remembered", async () => {
-  const { router, go } = open("/practice?view=roadmap");
+test("a problem opened from another screen is then the one remembered", async () => {
+  const { router, go } = open("/review");
   await screen.findByRole("heading", { level: 1 });
-  await go("/practice/two-sum");
+  await go("/problems/two-sum");
   await onProblem("Two Sum");
   await go("/wiki");
   await toPractice();
-  expect(at(router)).toBe("/practice/two-sum");
+  expect(at(router)).toBe("/problems/two-sum");
 });
 
 test("from the list with a set and filters, Practice leads back to it at the same place", async () => {
-  const list = "/practice?set=blind-75&difficulty=medium";
+  const list = "/problems?set=blind-75&difficulty=medium";
   const { router, go } = open(list);
   await screen.findByRole("link", { name: LONGEST });
   const table = () => document.querySelector(".mc-table-view") as Element;
   await scroll(table(), 36);
   await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBeNull();
+  expect(practiceTab().getAttribute("title")).toBe("Problems");
   await toPractice();
   await screen.findByRole("link", { name: LONGEST });
   expect(at(router)).toBe(list);
@@ -162,7 +162,7 @@ const arrow = (which: "Next" | "Previous") =>
   screen.getByRole("button", { name: new RegExp(`^${which}: `) });
 
 test("a problem reached by a set's arrows is led back to with its set, arrows and all", async () => {
-  const { router, go } = open("/practice/two-sum?set=blind-75");
+  const { router, go } = open("/problems/two-sum?set=blind-75");
   await onProblem("Two Sum");
   await inSet("1 of 3");
   await click(arrow("Next"));
@@ -173,7 +173,7 @@ test("a problem reached by a set's arrows is led back to with its set, arrows an
   await toPractice();
   await onProblem("Merge k Sorted Lists");
   await inSet("2 of 3");
-  expect(at(router)).toBe("/practice/merge-k-sorted-lists?set=blind-75");
+  expect(at(router)).toBe("/problems/merge-k-sorted-lists?set=blind-75");
   await click(arrow("Next"));
   await onProblem();
   expect(at(router)).toBe(`${PROBLEM}?set=blind-75`);
@@ -181,7 +181,7 @@ test("a problem reached by a set's arrows is led back to with its set, arrows an
 
 test("an arrow starts the next problem afresh, and resets the timer", async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  open("/practice/two-sum?set=blind-75");
+  open("/problems/two-sum?set=blind-75");
   await onProblem("Two Sum");
   await inSet("1 of 3");
   const starts = async (title: string) => {
@@ -207,7 +207,7 @@ test("an arrow starts the next problem afresh, and resets the timer", async () =
 });
 
 test("from a problem, Practice leads to the list as it was left, and from the list clears it", async () => {
-  const list = "/practice?difficulty=medium";
+  const list = "/problems?difficulty=medium";
   const { router, go } = open(list);
   await screen.findByRole("link", { name: LONGEST });
   await click(screen.getByRole("link", { name: LONGEST }));
@@ -217,7 +217,7 @@ test("from a problem, Practice leads to the list as it was left, and from the li
   await screen.findByRole("table");
   // Gone up from the problem, the place is where Practice leads from elsewhere, not the problem.
   await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBeNull();
+  expect(practiceTab().getAttribute("title")).toBe("Problems");
   await toPractice();
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
@@ -238,18 +238,18 @@ test("from a problem, Practice leads to the list as it was left, and from the li
   expect(at(router)).toBe(list);
   await screen.findByRole("table");
   await toPractice();
-  expect(at(router)).toBe("/practice");
+  expect(at(router)).toBe("/problems");
   await screen.findByRole("table");
   // With none to clear, the tab stays on the list.
   await toPractice();
-  expect(at(router)).toBe("/practice");
+  expect(at(router)).toBe("/problems");
   // Another problem replaces it.
-  await go("/practice/two-sum");
+  await go("/problems/two-sum");
   await onProblem("Two Sum");
   await go("/progress");
   expect(practiceTab().getAttribute("title")).toBe("Back to Two Sum");
   // Leave the list as the next test finds it.
-  await go("/practice");
+  await go("/problems");
   await screen.findByRole("table");
 });
 
@@ -262,12 +262,12 @@ test("a problem that cannot be opened any more shows its error, then Practice le
   expect(at(router)).toBe(PROBLEM);
   expect(await screen.findByText("Could not open the problem")).toBeTruthy();
   await go("/progress");
-  expect(practiceTab().getAttribute("title")).toBeNull();
+  expect(practiceTab().getAttribute("title")).toBe("Problems");
   await toPractice();
-  expect(at(router)).toBe("/practice");
+  expect(at(router)).toBe("/problems");
 });
 
-test.each(["/practice?view=roadmap", "/wiki", "/nowhere"])(
+test.each(["/review", "/wiki", "/nowhere"])(
   "leaving a problem for %s pauses the timer, and coming back finds it paused",
   async (away) => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -279,9 +279,7 @@ test.each(["/practice?view=roadmap", "/wiki", "/nowhere"])(
     await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
     // The line about it stays on the Wiki alone.
     expect(screen.queryByText(/Timer paused at/) !== null).toBe(away === "/wiki");
-    // The roadmap is a view of Practice itself, so the tab does not lead back from it.
-    if (away.startsWith("/practice")) await go(PROBLEM);
-    else await toPractice();
+    await toPractice();
     await onProblem();
     // The time it was left at, not the minute spent away, and it stands still until started.
     const shown = () => screen.getByRole("timer").textContent ?? "";
@@ -294,8 +292,8 @@ test.each(["/practice?view=roadmap", "/wiki", "/nowhere"])(
 );
 
 test.each([
-  ["the list", "/practice"],
-  ["another problem", "/practice/two-sum"],
+  ["the list", "/problems"],
+  ["another problem", "/problems/two-sum"],
 ])("%s resets the timer", async (_name, next) => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { go } = open(PROBLEM);

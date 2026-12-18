@@ -85,13 +85,41 @@ test.each(readdirSync(path("../../themes")))(
   },
 );
 
-/* The last 12 weeks: new is the accent, reviewed the warning, apart for red-green colour blindness. */
-test.each(readdirSync(path("../../themes")))(
-  "%s tells the new and reviewed weeks apart",
-  (folder) => {
-    const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
-    expect(contrast(rgb(color.accent), rgb(color.card))).toBeGreaterThanOrEqual(3);
-    expect(contrast(rgb(color.warning), rgb(color.card))).toBeGreaterThanOrEqual(2);
-    expect(contrast(rgb(color.accent), rgb(color.warning))).toBeGreaterThanOrEqual(1.5);
-  },
-);
+/* The redesign (M1): the one main button, the done dots and the review steps, on the page and the chrome. */
+test.each(readdirSync(path("../../themes")))("%s draws the action and its dots", (folder) => {
+  const { color } = JSON.parse(read(path(`../../themes/${folder}/theme.json`)));
+  const { fill, hover, text } = color.action;
+  for (const background of [color.action.fill, color.action.hover]) {
+    expect(contrast(rgb(text), rgb(background))).toBeGreaterThanOrEqual(4.5);
+  }
+  // The page, the chrome, a callout, and the current topic of the learning path (Chrome hover).
+  for (const surface of [color.card, color.paper100, color.callout.fill, color.paper200]) {
+    expect(contrast(rgb(fill), rgb(surface))).toBeGreaterThanOrEqual(3);
+    expect(contrast(rgb(hover), rgb(surface))).toBeGreaterThanOrEqual(3);
+  }
+  // The ring of a topic not started, where the path draws it. Paper keeps the design's `#A8A29A`,
+  // which is lighter than that (docs/design/mvp.md, "The look"); a dark theme is drawn to 3:1.
+  if (color.scheme === "dark") {
+    for (const surface of [color.card, color.paper100, color.paper200]) {
+      expect(contrast(rgb(color.externalBorder), rgb(surface))).toBeGreaterThanOrEqual(3);
+    }
+  }
+  // The text roles on the page, the chrome and a callout; a sidebar item under the pointer.
+  for (const surface of [color.card, color.paper100, color.callout.fill]) {
+    for (const ink of [color.ink, color.slate, color.muted]) {
+      expect(contrast(rgb(ink), rgb(surface))).toBeGreaterThanOrEqual(4.5);
+    }
+  }
+  for (const ink of [color.ink, color.slate]) {
+    expect(contrast(rgb(ink), rgb(color.paper200))).toBeGreaterThanOrEqual(4.5);
+  }
+  // The pills: each text on its fill.
+  for (const [ink, fill] of [
+    [color.successText, color.successSoft],
+    [color.warningText, color.warningSoft],
+    [color.dangerText, color.dangerSoft],
+    [color.accent, color.accentSoft],
+  ]) {
+    expect(contrast(rgb(ink), rgb(fill))).toBeGreaterThanOrEqual(4.5);
+  }
+});

@@ -14,12 +14,14 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function show(mock: Mock = createMockApi(), path = "/home") {
+function show(mock: Mock = createMockApi(), path = "/today") {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   return { mock, router, at: () => router.state.location.pathname + router.state.location.search };
 }
 
+/** The screen beside the sidebar. */
+const main = () => document.querySelector(".mc-main") as HTMLElement;
 const click = (element: Element) => act(async () => fireEvent.click(element));
 const summary = (title: string, over: Partial<Schemas["ProblemSummary"]> = {}) =>
   ({
@@ -105,7 +107,7 @@ test("Review: the problems' titles and the time, and Start opens the first, as t
   const start = within(found).getByRole("button", { name: "Start: Two Sum" });
   expect(start.getAttribute("aria-describedby")).toBeTruthy();
   await click(start);
-  expect(at()).toBe("/practice/two-sum?from=review");
+  expect(at()).toBe("/problems/two-sum?from=review");
 });
 
 test("Review: one problem is said in the singular, and without a time it says none", async () => {
@@ -134,7 +136,7 @@ test("Continue: the problem, its difficulty, topic and saved draft, and Open ope
     `Hard · Sliding Window · your draft from ${day} is kept · ~40 min`,
   );
   await click(within(found).getByRole("button", { name: "Open: Minimum Window Substring" }));
-  expect(at()).toBe("/practice/minimum-window-substring");
+  expect(at()).toBe("/problems/minimum-window-substring");
 });
 
 test("Continue: a draft saved today, none, and hidden topics each read right", async () => {
@@ -181,7 +183,7 @@ test("Next topic: the topic and its counts, and Read opens its first lesson", as
   expect(at()).toBe("/wiki/monotonic-stack");
 });
 
-test("Next topic without a lesson opens the topic on the roadmap", async () => {
+test("Next topic without a lesson opens the topic's problems", async () => {
   const mock = steps([
     { kind: "next_topic", topic: "Binary Search", roadmap: "neetcode", solved: 2, total: 7 },
   ]);
@@ -189,7 +191,7 @@ test("Next topic without a lesson opens the topic on the roadmap", async () => {
   await ready();
   expect(stepOf("Next on the roadmap: Binary Search").textContent).toContain("2 of 7");
   await click(screen.getByRole("button", { name: "Open: Binary Search" }));
-  expect(at()).toBe("/practice?view=roadmap&roadmap=neetcode&topic=Binary+Search");
+  expect(at()).toBe("/problems?topic=Binary+Search");
 });
 
 test("the steps are numbered in the server's order, and the card has its numbers and links", async () => {
@@ -200,7 +202,7 @@ test("the steps are numbered in the server's order, and the card has its numbers
   ]);
   const { at } = show(mock);
   await ready();
-  const items = within(screen.getByRole("list")).getAllByRole("listitem");
+  const items = within(main().querySelector("ol") as HTMLElement).getAllByRole("listitem");
   expect(items.map((item) => item.textContent?.[0])).toEqual(["1", "2", "3"]);
   expect(items.map((item) => item.querySelector("b")?.textContent)).toEqual([
     "Review 1 problem",
@@ -213,25 +215,19 @@ test("the steps are numbered in the server's order, and the card has its numbers
   expect(meter.getAttribute("aria-valuenow")).toBe("64");
   expect(meter.getAttribute("aria-valuemax")).toBe("152");
   // The card's own link, not the tab of the same name.
-  const link = screen.getAllByRole("link", { name: "Practice" }).find((one) => !one.closest("nav"));
+  const link = screen.getAllByRole("link", { name: "Problems" }).find((one) => !one.closest("nav"));
   await click(link as Element);
-  expect(at()).toBe("/practice");
+  expect(at()).toBe("/problems");
 });
 
-test("Learn and See progress lead to the Wiki and Progress", async () => {
+test("the card's Learn leads to the learning path, and there is no Progress any more", async () => {
   const mock = steps([]);
-  const { at, router } = show(mock);
+  const { at } = show(mock);
   await ready();
-  await click(screen.getByRole("link", { name: "Learn" }));
-  expect(at()).toBe("/wiki");
-  await act(() => router.navigate("/home"));
-  await ready();
-  await click(
-    within(screen.getByRole("region", { name: "Algorithms" })).getByRole("link", {
-      name: "See progress",
-    }),
-  );
-  expect(at()).toBe("/progress");
+  const card = within(screen.getByRole("region", { name: "Algorithms" }));
+  await click(card.getByRole("link", { name: "Learn" }));
+  expect(at()).toBe("/learn");
+  expect(screen.queryByRole("link", { name: "See progress" })).toBeNull();
 });
 
 test("with nothing left for today it says so", async () => {
@@ -254,7 +250,7 @@ test("a first start: the strip is empty, and the roadmap's first topic is the on
   expect(
     document.querySelectorAll(".mc-heat-cell:not(.mc-heat-0):not(.mc-heat-none)"),
   ).toHaveLength(0);
-  const items = screen.getAllByRole("listitem");
+  const items = within(main()).getAllByRole("listitem");
   expect(items).toHaveLength(1);
   expect(items[0]?.textContent).toContain("Start the roadmap: Arrays & Hashing");
   expect(screen.getByText("0 of 152 solved")).toBeTruthy();

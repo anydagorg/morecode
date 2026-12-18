@@ -7,7 +7,7 @@ import { tags } from "@lezer/highlight";
  * How much of the accent the selection has, the rest being the card. `accentSoft` could not be
  * told from the card; `ui/scripts/themes.test.mjs` holds every theme to this one.
  */
-export const SELECTION_ACCENT = 28;
+export const SELECTION_ACCENT = 30;
 
 /** How much of the warning colour a match has, and the match that is selected; the rest is the card. */
 export const MATCH_WARNING = 18;

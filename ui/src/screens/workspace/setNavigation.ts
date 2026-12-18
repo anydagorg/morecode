@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { TODAY } from "../../addresses";
 import { type Api, type Schemas, unwrap } from "../../api/client";
 import { blindSettled, onBlindChange, orderHidden } from "../../blind";
-import { PRACTICE, practiceAddress, readView, roadmapAddress } from "../practice/address";
+import { PROBLEMS, problemsAddress, topicAddress, withoutView } from "../practice/address";
 import { practicePlace } from "../practice/place";
 import { index, inSet } from "../problems/filters";
 import { type Origin, originQuery } from "../problems/origin";
@@ -68,15 +69,12 @@ interface Read {
 const NO_SET = "\0none";
 const ALL = "\0all";
 
-/** The List of a set: as it was left, when that was this set, else the set with no filters. */
+/** The list of a set: as it was left, when that was this set, else the set with no filters. */
 function listPath(api: Api, setId: string): { pathname: string; search: string } {
-  const { search } = practicePlace(api);
-  const params = new URLSearchParams(search);
-  if (readView(params) === "list" && (params.get("set") ?? "") === setId) {
-    return practiceAddress(params);
-  }
+  const params = withoutView(practicePlace(api).search);
+  if ((params.get("set") ?? "") === setId) return problemsAddress(params);
   return {
-    pathname: PRACTICE,
+    pathname: PROBLEMS,
     search: setId === "" ? "" : `?set=${encodeURIComponent(setId)}`,
   };
 }
@@ -111,21 +109,22 @@ export function nextUnsolved(
 function wayBack(origin: Origin, wikiTitle: string | undefined): ProblemSetNav {
   const none = { origin: true, steps: null, progress: null } as const;
   switch (origin.from) {
+    // Progress was a screen of an older version; Today holds what it said.
     case "progress":
       return {
         ...none,
-        title: "Progress",
-        backTitle: "Back to Progress",
-        back: { pathname: "/progress", search: "" },
+        title: "Today",
+        backTitle: "Back to Today",
+        back: { pathname: TODAY, search: "" },
       };
-    // Started from a step on Home, which is where it leads back to.
+    // Started from a step on Today, which is where it leads back to.
     case "review":
       return {
         ...none,
-        title: "Home",
+        title: "Today",
         kind: "review",
-        backTitle: "Back to Home",
-        back: { pathname: "/home", search: "" },
+        backTitle: "Back to Today",
+        back: { pathname: TODAY, search: "" },
       };
     case "wiki": {
       const title = wikiTitle ?? origin.page;
@@ -151,13 +150,14 @@ function fromRoadmap(
   const topic = roadmap.topics.find((one) => one.name === origin.topic);
   if (!topic) return null;
   const at = topic.problems.findIndex((problem) => problem.slug === slug);
-  const back = roadmapAddress(origin.roadmap, topic.name, origin.set);
+  // The Roadmap view is gone: the way back is the list at the topic, within the set.
+  const back = topicAddress(topic.name, origin.set);
   const shared = {
     origin: true,
     title: topic.name,
     // Counted within a set, the row says which: "Sliding Window · Blind 75 roadmap".
     kind: roadmap.set ? `${roadmap.set.title} roadmap` : "roadmap",
-    backTitle: `Back to the roadmap, at ${topic.name}`,
+    backTitle: `Back to the problems, at ${topic.name}`,
     back,
   };
   // A problem the topic no longer lists (its main topic changed) keeps the way back, with no order.

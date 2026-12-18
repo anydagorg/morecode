@@ -1,7 +1,7 @@
 import { Check, Copy, Link2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import type { Schemas } from "../../api/client";
-import { whenSaid } from "../progress/RecentSubmissions";
+import { whenSaid } from "../../when";
 import "./Agents.css";
 
 type Agents = Schemas["Agents"];

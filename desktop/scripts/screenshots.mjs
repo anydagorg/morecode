@@ -4,7 +4,7 @@
  *
  *   (cd ui && npm ci && npm run build) && cargo build --release --locked -p morecode
  *   npm run screenshots --prefix desktop
- *   npm run screenshots --prefix desktop -- --only roadmap,wiki   # some of them
+ *   npm run screenshots --prefix desktop -- --only problems,wiki   # some of them
  *   npm run screenshots --prefix desktop -- --keep                # on the data of the last time
  *
  * It starts `morecode serve` on a data folder of its own, `.dev-home/screenshots/`, emptied first,
@@ -283,7 +283,7 @@ async function pictures(context, origin) {
   };
 
   if (wanted("home")) {
-    const page = await open("/home");
+    const page = await open("/today");
     await page.getByRole("heading", { name: "Algorithms" }).waitFor();
     await page.locator(".mc-spin").first().waitFor({ state: "detached" });
     await shoot(page, "home");
@@ -291,20 +291,13 @@ async function pictures(context, origin) {
   }
 
   if (wanted("problems")) {
-    const page = await open("/practice?set=blind-75");
+    const page = await open("/problems?set=blind-75");
     await page.locator(".mc-row").first().waitFor();
     // Down to where solved, attempted and not started problems meet.
     await page.getByRole("link", { name: "Contains Duplicate" }).hover();
     await page.mouse.wheel(0, 36 * 16);
     await page.mouse.move(640, 8);
     await shoot(page, "problems");
-    await page.close();
-  }
-
-  if (wanted("roadmap")) {
-    const page = await open("/practice?view=roadmap&roadmap=neetcode&topic=Sliding%20Window");
-    await page.getByRole("link", { name: /^Sliding Window,/ }).waitFor();
-    await shoot(page, "roadmap");
     await page.close();
   }
 
@@ -340,7 +333,7 @@ async function solve(open) {
   const stuck = 8 * MINUTE + 47;
   const found = 11 * MINUTE + 20;
   // The page's clock starts that long ago and is moved on, so that the timer has something to say.
-  const page = await open(`/practice/${PROBLEM}`, (p) =>
+  const page = await open(`/problems/${PROBLEM}`, (p) =>
     p.clock.install({ time: Date.now() - sitting * 1000 }),
   );
   const editor = page.getByRole("textbox", { name: "Code" });

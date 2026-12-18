@@ -19,7 +19,7 @@ function show(path: string, mock: Mock) {
   return () => router.state.location.pathname + router.state.location.search;
 }
 
-async function open(path = "/practice", mock = createMockApi()) {
+async function open(path = "/problems", mock = createMockApi()) {
   const location = show(path, mock);
   await screen.findByRole("table");
   return { mock, location };
@@ -52,7 +52,7 @@ const lines = () =>
   );
 
 test("the picker's menu offers all problems and the packs' sets with progress", async () => {
-  await open("/practice");
+  await open("/problems");
   expect(picker().textContent).toBe("All problems");
   await openPicker();
   expect(
@@ -77,7 +77,7 @@ test("a picked set shows its order, sections and progress, and survives a reload
   for (const text of ["1 of 3 solved", "Easy 1 of 1", "Medium 0 of 1", "Hard 0 of 1"]) {
     expect(within(summary).getByText(text)).toBeTruthy();
   }
-  expect(location()).toBe("/practice?set=blind-75");
+  expect(location()).toBe("/problems?set=blind-75");
   expect(picker().textContent).toBe("Blind 75");
 
   await reload(location(), mock);
@@ -86,7 +86,7 @@ test("a picked set shows its order, sections and progress, and survives a reload
 });
 
 test("the other filters apply inside a set, and clearing them keeps it", async () => {
-  const { location } = await open("/practice?set=blind-75&status=todo");
+  const { location } = await open("/problems?set=blind-75&status=todo");
   await waitFor(() => expect(lines()).toEqual(["Linked List", MERGE]));
   expect(screen.getByText("1 of 3 problems")).toBeTruthy();
   // The progress is the set's, whatever is filtered.
@@ -96,11 +96,11 @@ test("the other filters apply inside a set, and clearing them keeps it", async (
   expect(titles()).toEqual([]);
   await click(button("Clear filters"));
   expect(titles()).toEqual([TWO, MERGE, LONGEST]);
-  expect(location()).toBe("/practice?set=blind-75");
+  expect(location()).toBe("/problems?set=blind-75");
 });
 
 test("the arrows go down a set past its section titles", async () => {
-  await open("/practice?set=blind-75");
+  await open("/problems?set=blind-75");
   await screen.findByRole("region", { name: "Blind 75" });
   const press = (key: string) =>
     act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key }));
@@ -110,7 +110,7 @@ test("the arrows go down a set past its section titles", async () => {
 });
 
 test("a pack's set offers no edit controls", async () => {
-  await open("/practice?set=blind-75");
+  await open("/problems?set=blind-75");
   await screen.findByRole("region", { name: "Blind 75" });
   expect(noButton("Rename")).toBeNull();
   expect(noButton("Delete")).toBeNull();
@@ -132,26 +132,26 @@ test("a long list draws only the rows in view", async () => {
     description: "",
     sections: [{ title: null, problems: mock.data.problems.map((problem) => problem.slug) }],
   });
-  await open("/practice?set=big", mock);
+  await open("/problems?set=big", mock);
   await screen.findByRole("region", { name: "Big set" });
   const press = (key: string) =>
     act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key }));
   const focused = () => document.activeElement?.getAttribute("href");
   for (let i = 0; i < 40; i += 1) await press("ArrowDown");
-  expect(focused()).toBe("/practice/problem-39?set=big");
+  expect(focused()).toBe("/problems/problem-39?set=big");
   expect(document.querySelectorAll(".mc-row").length).toBeLessThan(60);
 }, 20_000);
 
 test("a set that is not there says so and offers all problems", async () => {
-  const location = show("/practice?set=ghost", createMockApi());
+  const location = show("/problems?set=ghost", createMockApi());
   expect((await screen.findByRole("alert")).textContent).toContain("there is no set `ghost`");
   await click(button("Show all problems"));
   expect(titles()).toHaveLength(3);
-  expect(location()).toBe("/practice");
+  expect(location()).toBe("/problems");
 });
 
 test("the menu opens on the picked set and moves with the keyboard; the table's keys are off while it is open", async () => {
-  const { location } = await open("/practice?set=blind-75");
+  const { location } = await open("/problems?set=blind-75");
   await screen.findByRole("region", { name: "Blind 75" });
   const trigger = picker();
   expect(trigger.textContent).toBe("Blind 75");
@@ -203,7 +203,7 @@ test("the menu opens on the picked set and moves with the keyboard; the table's 
   expect(document.activeElement).toBe(option("All problems"));
   await press("Enter");
   expect(screen.queryByRole("menu")).toBeNull();
-  expect(location()).toBe("/practice");
+  expect(location()).toBe("/problems");
   expect(document.activeElement).toBe(trigger);
   expect(trigger.textContent).toBe("All problems");
 });
@@ -217,7 +217,7 @@ test("no text a user can read calls a problem set a list", async () => {
     description: "",
     sections: [{ title: "Arrays & Hashing", problems: ["two-sum"] }],
   });
-  await open("/practice?set=quiet", mock);
+  await open("/problems?set=quiet", mock);
   await screen.findByRole("region", { name: "Quiet" });
   const noList = (root: ParentNode) => {
     expect(root.textContent ?? "").not.toMatch(/\blists?\b/i);

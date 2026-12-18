@@ -8,7 +8,7 @@ import { createMockApi } from "../api/mock";
 import { routes } from "../routes";
 
 const LONGEST = "Longest Substring Without Repeating Characters";
-const PROBLEM = "/practice/longest-substring";
+const PROBLEM = "/problems/longest-substring";
 
 afterEach(() => vi.useRealTimers());
 
@@ -225,12 +225,12 @@ test("Alt+W does not open the wiki behind it, and Escape leaves an open wiki be"
 });
 
 test.each([
-  ["Alt+N", "n", "/practice/longest-substring"],
-  ["Alt+P", "p", "/practice/two-sum"],
+  ["Alt+N", "n", "/problems/longest-substring"],
+  ["Alt+P", "p", "/problems/two-sum"],
 ])("%s does not move through the set behind it", async (_name, key, to) => {
   const keys = { key, code: `Key${key.toUpperCase()}`, altKey: true };
   // The middle of the set, with a problem on each side.
-  const start = "/practice/merge-k-sorted-lists";
+  const start = "/problems/merge-k-sorted-lists";
   const { router } = await problem(createMockApi(), `${start}?set=blind-75`);
   await screen.findByRole("button", { name: /^Next: / });
   await openSettings();
@@ -244,7 +244,7 @@ test.each([
 });
 
 test.each([
-  ["the problem list", "/practice", "Search problems"],
+  ["the problem list", "/problems", "Search problems"],
   ["the Wiki", "/wiki", "Search the wiki"],
 ])("/ does not go to the search of %s behind it", async (_name, path, label) => {
   open(path);
@@ -260,14 +260,14 @@ test.each([
 });
 
 test("browser Back moves the screen behind it, and it stays open and modal", async () => {
-  const { mock, router } = open("/practice");
+  const { mock, router } = open("/problems");
   await screen.findByRole("table");
   await act(() => router.navigate(PROBLEM));
   await waitFor(() => view());
   await openSettings();
 
   await act(() => router.navigate(-1));
-  expect(router.state.location.pathname).toBe("/practice");
+  expect(router.state.location.pathname).toBe("/problems");
   await screen.findByRole("table");
   expect(dialog()?.contains(document.activeElement)).toBe(true);
 
@@ -302,24 +302,23 @@ test("what it shows about the machine is read each time it opens", async () => {
   expect(sent(mock, "GET /api/machine")).toBe(first + 1);
 });
 
-test("#/settings opens it over the list at a first start", async () => {
+test("#/settings opens it over Today at a first start", async () => {
   const { router } = open("/settings");
   await screen.findByRole("dialog", { name: "Settings" });
-  await waitFor(() => expect(router.state.location.pathname).toBe("/practice"));
-  expect(await screen.findByRole("table")).toBeTruthy();
+  await waitFor(() => expect(router.state.location.pathname).toBe("/today"));
   await closeSettings();
   expect(document.activeElement).toBe(button("Settings"));
 });
 
 test("#/settings opens it over where you last were, and adds nothing to go back to", async () => {
   const { router } = await problem();
-  await act(() => router.navigate("/progress"));
+  await act(() => router.navigate("/review"));
   await act(() => router.navigate("/settings"));
   await screen.findByRole("dialog", { name: "Settings" });
-  await waitFor(() => expect(router.state.location.pathname).toBe("/progress"));
+  await waitFor(() => expect(router.state.location.pathname).toBe("/review"));
   await closeSettings();
   await act(() => router.navigate(-1));
-  expect(router.state.location.pathname).toBe("/progress");
+  expect(router.state.location.pathname).toBe("/review");
 });
 
 test("#/settings keeps a timer that is running on the problem", async () => {

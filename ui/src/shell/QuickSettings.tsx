@@ -1,5 +1,5 @@
 /*
- * The quick panel: what the top bar's Settings button opens. The theme, the two text sizes and
+ * The quick panel: what the Settings button opens, at the foot of the sidebar or in a problem's bar. The theme, the two text sizes and
  * hidden topics, which change at once as in the dialog, and "All settings", which opens the dialog
  * (SettingsDialog.tsx) for the rest. It is not modal: Escape, Tab past either end, a press elsewhere
  * and a resize close it. See docs/architecture/ui.md#the-quick-panel.
@@ -25,15 +25,20 @@ const MARGIN = 8;
 const label = (name: string) =>
   name === SYSTEM ? "System" : name.charAt(0).toUpperCase() + name.slice(1).replaceAll("-", " ");
 
+/** Under the button, its right edge on the button's; or beside it, its foot on the button's. */
+export type Placement = "below" | "beside";
+
 export function QuickSettings({
   anchor,
   onClose,
   onAll,
+  placement = "below",
 }: {
   anchor: HTMLElement;
   onClose: () => void;
   /** "All settings": the panel closes and the dialog opens. */
   onAll: () => void;
+  placement?: Placement;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -43,18 +48,23 @@ export function QuickSettings({
     if (anchor.isConnected) anchor.focus();
   }, [anchor, onClose]);
 
-  // Under the button, its right edge on the button's, and inside the window.
+  // Where `placement` says, and inside the window.
   useLayoutEffect(() => {
     const panel = box.current;
     if (!panel) return;
     const at = anchor.getBoundingClientRect();
-    panel.style.top = `${at.bottom + GAP}px`;
-    panel.style.right = `${Math.max(MARGIN, window.innerWidth - at.right)}px`;
+    if (placement === "beside") {
+      panel.style.left = `${at.right + GAP}px`;
+      panel.style.bottom = `${Math.max(MARGIN, window.innerHeight - at.bottom)}px`;
+    } else {
+      panel.style.top = `${at.bottom + GAP}px`;
+      panel.style.right = `${Math.max(MARGIN, window.innerWidth - at.right)}px`;
+    }
     const first =
       panel.querySelector<HTMLElement>("input:checked") ??
       panel.querySelector<HTMLElement>("input");
     (first ?? panel).focus({ preventScroll: true });
-  }, [anchor]);
+  }, [anchor, placement]);
 
   useEffect(() => {
     // The button is left out: its own press closes the panel.

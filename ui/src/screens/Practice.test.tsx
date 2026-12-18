@@ -7,7 +7,7 @@ import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
 import { thousand } from "../test/problems";
 
-async function open(path = "/practice", mock = createMockApi(), reactStrictMode = false) {
+async function open(path = "/problems", mock = createMockApi(), reactStrictMode = false) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />, {
     reactStrictMode,
@@ -51,7 +51,7 @@ test("shows the main topic first, and finds a problem under any of its topics", 
   for (const problem of mock.data.problems) {
     if (problem.slug === "two-sum") problem.topics = ["Two Pointers", "Arrays & Hashing"];
   }
-  await open("/practice", mock);
+  await open("/problems", mock);
   const row = screen.getByRole("row", { name: /Two Sum/ });
   const tags = Array.from(row.querySelectorAll(".mc-topic-tag"));
   expect(tags.map((tag) => tag.textContent)).toEqual(["Two Pointers", "Arrays & Hashing"]);
@@ -76,13 +76,13 @@ test("filters by text, difficulty, topic, status and star, and keeps them in the
 
   await type("sort");
   expect(titles()).toEqual([MERGE]);
-  expect(location()).toBe("/practice?text=sort");
+  expect(location()).toBe("/problems?text=sort");
   await type("");
 
   await click(chip("Easy"));
   await click(chip("Hard"));
   expect(titles()).toEqual([TWO, MERGE]);
-  expect(location()).toBe("/practice?difficulty=easy&difficulty=hard");
+  expect(location()).toBe("/problems?difficulty=easy&difficulty=hard");
   await click(chip("Easy"));
   await click(chip("Hard"));
 
@@ -96,27 +96,27 @@ test("filters by text, difficulty, topic, status and star, and keeps them in the
 
   await click(chip("Starred"));
   expect(titles()).toEqual([LONGEST]);
-  expect(location()).toBe("/practice?starred=true");
+  expect(location()).toBe("/problems?starred=true");
 
   await click(chip("Hard"));
   expect(titles()).toEqual([]);
   expect(screen.getByText("No problem matches these filters.")).toBeTruthy();
   await click(chip("Clear filters"));
   expect(titles()).toHaveLength(3);
-  expect(location()).toBe("/practice");
+  expect(location()).toBe("/problems");
 });
 
 test("opens with the URL's filters, and follows it when it changes", async () => {
-  const { router } = await open("/practice?difficulty=medium&topic=Sliding+Window&text=long");
+  const { router } = await open("/problems?difficulty=medium&topic=Sliding+Window&text=long");
   expect(titles()).toEqual([LONGEST]);
   expect(searchBox().value).toBe("long");
   expect(chip("Medium").getAttribute("aria-pressed")).toBe("true");
 
   // One level up at a time: the topic first, then the search and the filters.
-  await click(screen.getByRole("link", { name: "Practice" }));
+  await click(screen.getByRole("link", { name: "Problems" }));
   expect(router.state.location.search).toBe("?text=long&difficulty=medium");
   expect(searchBox().value).toBe("long");
-  await click(screen.getByRole("link", { name: "Practice" }));
+  await click(screen.getByRole("link", { name: "Problems" }));
   expect(titles()).toHaveLength(3);
   expect(searchBox().value).toBe("");
 
@@ -130,7 +130,7 @@ test("stars and unstars against the server, without opening the problem", async 
   expect(starOf(TWO).getAttribute("aria-pressed")).toBe("true");
   await waitFor(() => expect(mock.data.problems[0]?.starred).toBe(true));
   expect(mock.requests).toContain("PUT /api/stars/two-sum");
-  expect(location()).toBe("/practice");
+  expect(location()).toBe("/problems");
 
   await click(chip("Starred"));
   expect(titles()).toEqual([TWO, LONGEST]);
@@ -143,7 +143,7 @@ test("stars and unstars against the server, without opening the problem", async 
 test("takes a refused star back and says why", async () => {
   const mock = createMockApi();
   mock.on("PUT /api/stars/{slug}", () => refuse(500, "internal_error", "the disk is full"));
-  await open("/practice", mock);
+  await open("/problems", mock);
   await click(starOf(TWO));
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Could not star Two Sum: the disk is full",
@@ -154,7 +154,7 @@ test("takes a refused star back and says why", async () => {
 test("a click on a row opens its problem", async () => {
   const { location } = await open();
   await click(screen.getByText("Sliding Window", { selector: ".mc-topic-tag span" }));
-  expect(location()).toBe("/practice/longest-substring?set=");
+  expect(location()).toBe("/problems/longest-substring?set=");
 });
 
 // The dev server runs in strict mode, which runs each effect twice as a screen opens.
@@ -166,9 +166,9 @@ test.each([
   async (_, strict) => {
     const mock = createMockApi();
     mock.data.problems = thousand();
-    const { location } = await open("/practice", mock, strict);
+    const { location } = await open("/problems", mock, strict);
     await click(chip("Medium"));
-    expect(location()).toBe("/practice?difficulty=medium");
+    expect(location()).toBe("/problems?difficulty=medium");
 
     const view = () => document.querySelector<HTMLDivElement>(".mc-table-view");
     const box = view();
@@ -185,12 +185,12 @@ test.each([
       first.getAttribute("href")?.split("/").pop()?.split("?")[0] ?? "",
     );
     await click(first);
-    expect(location()).toBe(`/practice/${slug}?set=`);
+    expect(location()).toBe(`/problems/${slug}?set=`);
 
     // The top bar's Practice goes back to the same list, at the same place.
-    await click(screen.getByRole("link", { name: "Practice" }));
+    await click(screen.getByRole("link", { name: "Problems" }));
     await screen.findByRole("table");
-    expect(location()).toBe("/practice?difficulty=medium");
+    expect(location()).toBe("/problems?difficulty=medium");
     expect(chip("Medium").getAttribute("aria-pressed")).toBe("true");
     expect(view()?.scrollTop).toBe(900);
   },
@@ -217,7 +217,7 @@ test("/ goes to the search, the arrows through the rows, Enter opens", async () 
   // A focused title is a link, so the browser's Enter opens it; from the search it is the first.
   await type("merge");
   await press("Enter");
-  expect(location()).toBe("/practice/merge-k-sorted-lists?set=");
+  expect(location()).toBe("/problems/merge-k-sorted-lists?set=");
 });
 
 test("leaves the keys of a select to the select", async () => {
@@ -232,7 +232,7 @@ test("leaves the keys of a select to the select", async () => {
 test("says so when the list cannot be loaded, and loads it again", async () => {
   const mock = createMockApi();
   mock.on("GET /api/problems", () => refuse(500, "internal_error", "no database"));
-  const router = createMemoryRouter(routes, { initialEntries: ["/practice"] });
+  const router = createMemoryRouter(routes, { initialEntries: ["/problems"] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   expect((await screen.findByRole("alert")).textContent).toContain("no database");
   mock.on("GET /api/problems", () => json(mock.data.problems));
@@ -243,15 +243,15 @@ test("says so when the list cannot be loaded, and loads it again", async () => {
 test("the arrows reach rows that are not drawn yet", async () => {
   const mock = createMockApi();
   mock.data.problems = thousand();
-  await open("/practice", mock);
+  await open("/problems", mock);
   searchBox().focus();
   for (let i = 0; i < 60; i += 1) await press("ArrowDown");
-  expect(document.activeElement?.getAttribute("href")).toBe("/practice/problem-59?set=");
+  expect(document.activeElement?.getAttribute("href")).toBe("/problems/problem-59?set=");
 });
 
 test("an arrow pressed the moment the table is drawn already moves the focus", async () => {
   const mock = createMockApi();
-  const router = createMemoryRouter(routes, { initialEntries: ["/practice"] });
+  const router = createMemoryRouter(routes, { initialEntries: ["/problems"] });
   render(<App api={createApi({ baseUrl: "http://mock", fetch: mock.fetch })} router={router} />);
   // Runs in the same task as the commit that draws the table, before any passive effect has run.
   const focusedHref = await new Promise<string | null | undefined>((resolve) => {
@@ -263,5 +263,5 @@ test("an arrow pressed the moment the table is drawn already moves the focus", a
     });
     watch.observe(document.body, { childList: true, subtree: true });
   });
-  expect(focusedHref).toBe("/practice/two-sum?set=");
+  expect(focusedHref).toBe("/problems/two-sum?set=");
 });

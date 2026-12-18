@@ -9,11 +9,11 @@ import { routes } from "../routes";
 beforeEach(() => localStorage.clear());
 afterEach(() => localStorage.clear());
 
-async function open(mock = createMockApi(), path = "/practice") {
+async function open(mock = createMockApi(), path = "/problems") {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
-  await screen.findByRole(path === "/practice" ? "table" : "tablist");
+  await screen.findByRole(path === "/problems" ? "table" : "tablist");
   // The settings have been taken: one that answers now changes nothing.
   await waitFor(() => expect(mock.requests).toContain("GET /api/settings"));
   await act(async () => {});
@@ -143,7 +143,7 @@ test("Tab past its last control closes it", async () => {
 });
 
 test("Escape in it leaves the problem's panes be", async () => {
-  await open(createMockApi(), "/practice/two-sum");
+  await open(createMockApi(), "/problems/two-sum");
   await act(
     async () => void fireEvent.keyDown(document.body, { key: "w", code: "KeyW", altKey: true }),
   );

@@ -168,7 +168,7 @@
     },
     {
       "id": "roadmap",
-      "what": "See a topic graph and the progress on each topic",
+      "what": "See a roadmap's topics in order, what each leads on to, and the progress on each",
       "status": "done",
       "rest": ["GET /api/roadmaps", "GET /api/roadmaps/{id}"],
       "cli": ["roadmap"],

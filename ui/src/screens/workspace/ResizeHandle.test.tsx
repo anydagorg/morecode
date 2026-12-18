@@ -243,7 +243,7 @@ test("in one column, only the pane's own limits hold", async () => {
 
 test("a problem has one on each boundary, and each keeps its own size", async () => {
   const open = async () => {
-    const router = createMemoryRouter(routes, { initialEntries: ["/practice/longest-substring"] });
+    const router = createMemoryRouter(routes, { initialEntries: ["/problems/longest-substring"] });
     const api = createApi({ baseUrl: "http://mock", fetch: createMockApi().fetch });
     render(<App api={api} router={router} />);
     await screen.findByRole("tablist");

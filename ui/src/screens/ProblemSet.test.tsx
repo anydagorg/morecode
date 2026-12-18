@@ -122,7 +122,7 @@ const packSet = (problems: string[], id = "extra", title = "Friday"): MockSet =>
 });
 
 test("walks a set with the arrows and Alt+N/P, keeping every draft, even one typed just before the key", async () => {
-  const { mock, at } = await openProblem("/practice/two-sum?set=blind-75");
+  const { mock, at } = await openProblem("/problems/two-sum?set=blind-75");
   expect(within(row()).getByRole("link", { name: "Blind 75" })).toBeTruthy();
   expect(count()).toBe("1 of 3");
   expect(arrow("Previous").getAttribute("aria-disabled")).toBe("true");
@@ -138,7 +138,7 @@ test("walks a set with the arrows and Alt+N/P, keeping every draft, even one typ
   await write("one = 1\n");
   await click(arrow("Next"));
   await arrived(MERGE);
-  expect(at()).toBe("/practice/merge-k-sorted-lists?set=blind-75");
+  expect(at()).toBe("/problems/merge-k-sorted-lists?set=blind-75");
   expect(count()).toBe("2 of 3");
   expect(arrow("Previous").getAttribute("aria-label")).toBe("Previous: Two Sum (Alt+P)");
   expect(arrow("Next").getAttribute("aria-label")).toBe(`Next: ${LONGEST} (Alt+N)`);
@@ -171,19 +171,19 @@ test("walks a set with the arrows and Alt+N/P, keeping every draft, even one typ
 
   // At an end the key does nothing.
   await altKey("n");
-  expect(at()).toBe("/practice/longest-substring?set=blind-75");
+  expect(at()).toBe("/problems/longest-substring?set=blind-75");
   expect(count()).toBe("3 of 3");
   expect(mock.data.drafts.get("two-sum")?.code).toBe("one = 1\n");
   expect(mock.data.drafts.get("merge-k-sorted-lists")?.code).toBe("two = 2\n");
 }, 30_000);
 
 test("the arrows keep the set's order whatever the filters say, and All problems follows the list", async () => {
-  const first = start("/practice?set=blind-75&difficulty=hard&status=todo");
+  const first = start("/problems?set=blind-75&difficulty=hard&status=todo");
   await screen.findByRole("table");
   await waitFor(() => expect(document.querySelectorAll(".mc-row")).toHaveLength(1));
   await click(screen.getByRole("link", { name: MERGE }));
   await arrived(MERGE);
-  expect(first.at()).toBe("/practice/merge-k-sorted-lists?set=blind-75");
+  expect(first.at()).toBe("/problems/merge-k-sorted-lists?set=blind-75");
   expect(count()).toBe("2 of 3");
   // The solved and attempted problems before and after it are neither skipped nor filtered out.
   expect(arrow("Previous").getAttribute("aria-label")).toBe("Previous: Two Sum (Alt+P)");
@@ -192,7 +192,7 @@ test("the arrows keep the set's order whatever the filters say, and All problems
   // Filters on the problem's address do not change the arrows' order either.
   await act(() =>
     first.router.navigate(
-      "/practice/merge-k-sorted-lists?set=blind-75&difficulty=easy&status=solved&starred=true",
+      "/problems/merge-k-sorted-lists?set=blind-75&difficulty=easy&status=solved&starred=true",
     ),
   );
   await waitFor(() => expect(first.at()).toContain("set=blind-75"));
@@ -200,14 +200,14 @@ test("the arrows keep the set's order whatever the filters say, and All problems
   expect(arrow("Next").getAttribute("aria-label")).toBe(`Next: ${LONGEST} (Alt+N)`);
 
   cleanup();
-  const all = await openProblem("/practice/two-sum?set=");
+  const all = await openProblem("/problems/two-sum?set=");
   expect(within(row()).getByRole("link", { name: "All problems" })).toBeTruthy();
   expect(count()).toBe("1 of 3");
   expect(arrow("Previous").getAttribute("aria-disabled")).toBe("true");
   expect(arrow("Next").getAttribute("aria-label")).toBe(`Next: ${LONGEST} (Alt+N)`);
   await click(arrow("Next"));
   await arrived(LONGEST);
-  expect(all.at()).toBe("/practice/longest-substring?set=");
+  expect(all.at()).toBe("/problems/longest-substring?set=");
   expect(count()).toBe("2 of 3");
   await click(arrow("Next"));
   await arrived(MERGE);
@@ -221,7 +221,7 @@ test("the arrows keep the set's order whatever the filters say, and All problems
 test("a problem no pack has now is skipped and not counted", async () => {
   const mock = createMockApi();
   mock.data.sets.push(packSet(["two-sum", "gone-problem", "longest-substring"]));
-  await openProblem("/practice/two-sum?set=extra", mock);
+  await openProblem("/problems/two-sum?set=extra", mock);
   expect(count()).toBe("1 of 2");
   expect(arrow("Next").getAttribute("aria-label")).toBe(`Next: ${LONGEST} (Alt+N)`);
   await click(arrow("Next"));
@@ -232,29 +232,29 @@ test("a problem no pack has now is skipped and not counted", async () => {
 
 test("reload, Back and Forward keep the set and the place; each arrow is a history entry", async () => {
   const mock = createMockApi();
-  const { router, at } = await openProblem("/practice/merge-k-sorted-lists?set=blind-75");
+  const { router, at } = await openProblem("/problems/merge-k-sorted-lists?set=blind-75");
   expect(count()).toBe("2 of 3");
   await write("merge = 1\n");
 
   await click(arrow("Next"));
   await arrived(LONGEST);
-  expect(at()).toBe("/practice/longest-substring?set=blind-75");
+  expect(at()).toBe("/problems/longest-substring?set=blind-75");
   expect(count()).toBe("3 of 3");
 
   await act(() => router.navigate(-1));
   await arrived(MERGE);
-  expect(at()).toBe("/practice/merge-k-sorted-lists?set=blind-75");
+  expect(at()).toBe("/problems/merge-k-sorted-lists?set=blind-75");
   expect(count()).toBe("2 of 3");
   await waitFor(() => expect(code()).toBe("merge = 1\n"));
 
   await act(() => router.navigate(1));
   await arrived(LONGEST);
-  expect(at()).toBe("/practice/longest-substring?set=blind-75");
+  expect(at()).toBe("/problems/longest-substring?set=blind-75");
   expect(count()).toBe("3 of 3");
 
   cleanup();
-  const again = await openProblem("/practice/longest-substring?set=blind-75", mock);
-  expect(again.at()).toBe("/practice/longest-substring?set=blind-75");
+  const again = await openProblem("/problems/longest-substring?set=blind-75", mock);
+  expect(again.at()).toBe("/problems/longest-substring?set=blind-75");
   expect(count()).toBe("3 of 3");
   expect(arrow("Previous").getAttribute("aria-label")).toBe(
     "Previous: Merge k Sorted Lists (Alt+P)",
@@ -262,20 +262,20 @@ test("reload, Back and Forward keep the set and the place; each arrow is a histo
 });
 
 test("the set's link returns to its list as it was left, filters and scroll included", async () => {
-  const { router, at } = start("/practice");
+  const { router, at } = start("/problems");
   await screen.findByRole("table");
   await click(screen.getByRole("button", { name: "Problem set: All problems" }));
   await click(screen.getByRole("menuitemradio", { name: /^Blind 75/ }));
   await waitFor(() => expect(screen.getByRole("region", { name: "Blind 75" })).toBeTruthy());
   await click(screen.getByRole("button", { name: "Medium" }));
-  expect(at()).toBe("/practice?set=blind-75&difficulty=medium");
+  expect(at()).toBe("/problems?set=blind-75&difficulty=medium");
   await waitFor(() => expect(document.querySelectorAll(".mc-row")).toHaveLength(1));
   await click(screen.getByRole("link", { name: LONGEST }));
   await arrived(LONGEST);
-  expect(at()).toBe("/practice/longest-substring?set=blind-75");
+  expect(at()).toBe("/problems/longest-substring?set=blind-75");
   await click(within(row()).getByRole("link", { name: "Blind 75" }));
   await screen.findByRole("table");
-  expect(at()).toBe("/practice?set=blind-75&difficulty=medium");
+  expect(at()).toBe("/problems?set=blind-75&difficulty=medium");
   expect(screen.getByRole("button", { name: "Medium" }).getAttribute("aria-pressed")).toBe("true");
   expect(document.querySelectorAll(".mc-row")).toHaveLength(1);
 
@@ -290,7 +290,7 @@ test("the set's link returns to its list as it was left, filters and scroll incl
       "Big set",
     ),
   );
-  const { at: atBig } = start("/practice?set=big", mock);
+  const { at: atBig } = start("/problems?set=big", mock);
   await screen.findByRole("table");
   await waitFor(() => expect(document.querySelectorAll(".mc-row").length).toBeGreaterThan(5));
   const box = document.querySelector<HTMLDivElement>(".mc-table-view") as HTMLDivElement;
@@ -302,7 +302,7 @@ test("the set's link returns to its list as it was left, filters and scroll incl
   const link = document.querySelector<HTMLAnchorElement>(".mc-row .mc-title") as HTMLAnchorElement;
   await click(link);
   await arrived(link.textContent ?? "", true);
-  expect(atBig()).toMatch(/^\/practice\/problem-\d+\?set=big$/);
+  expect(atBig()).toMatch(/^\/problems\/problem-\d+\?set=big$/);
   await click(within(row()).getByRole("link", { name: "Big set" }));
   await screen.findByRole("table");
   await waitFor(() =>
@@ -312,15 +312,15 @@ test("the set's link returns to its list as it was left, filters and scroll incl
 }, 30_000);
 
 test("a problem from a bare address has no row", async () => {
-  const bare = await openProblem("/practice/two-sum", createMockApi(), false);
+  const bare = await openProblem("/problems/two-sum", createMockApi(), false);
   expect(document.querySelector(".mc-ws-set")).toBeNull();
   expect(screen.queryByRole("button", { name: /^(Next|Previous): / })).toBeNull();
   await altKey("n");
-  expect(bare.at()).toBe("/practice/two-sum");
+  expect(bare.at()).toBe("/problems/two-sum");
 });
 
 test("the full Wiki's way back keeps the set", async () => {
-  const { at } = await openProblem("/practice/two-sum?set=blind-75");
+  const { at } = await openProblem("/problems/two-sum?set=blind-75");
   await click(screen.getByRole("button", { name: "Start the timer" }));
   await act(async () => void fireEvent.keyDown(window, { key: "w", code: "KeyW", altKey: true }));
   const panel = await screen.findByRole("region", { name: "Wiki" });
@@ -329,7 +329,7 @@ test("the full Wiki's way back keeps the set", async () => {
   expect(at()).toMatch(/^\/wiki\//);
   await click(await screen.findByRole("button", { name: `Back to ${TWO}` }));
   await arrived(TWO);
-  expect(at()).toBe("/practice/two-sum?set=blind-75");
+  expect(at()).toBe("/problems/two-sum?set=blind-75");
   expect(count()).toBe("1 of 3");
 });
 
@@ -340,7 +340,7 @@ test("a Submit started before moving on finishes and is shown on the way back", 
     json({ id: 9, total: 3, skipped: [] } satisfies Schemas["QueuedRun"], 202),
   );
   mock.on("GET /api/runs/{id}/events", () => stream.response());
-  const { at } = await openProblem("/practice/merge-k-sorted-lists?set=blind-75", mock);
+  const { at } = await openProblem("/problems/merge-k-sorted-lists?set=blind-75", mock);
   await write("class Solution:\n    def mergeKLists(self):\n        return []\n");
   await click(screen.getByRole("button", { name: "Submit" }));
   await waitFor(() =>
@@ -349,7 +349,7 @@ test("a Submit started before moving on finishes and is shown on the way back", 
 
   await click(arrow("Next"));
   await arrived(LONGEST);
-  expect(at()).toBe("/practice/longest-substring?set=blind-75");
+  expect(at()).toBe("/problems/longest-substring?set=blind-75");
   await stream.send({ event: "queued", position: 0 });
   await stream.send({ event: "started", total: 3 });
   await stream.send(accepted);
@@ -364,7 +364,7 @@ test("a Submit started before moving on finishes and is shown on the way back", 
 }, 30_000);
 
 test("Accepted offers the next unsolved problem round the set, and the count includes it", async () => {
-  const { at } = await openProblem("/practice/longest-substring?set=blind-75");
+  const { at } = await openProblem("/problems/longest-substring?set=blind-75");
   await write(SOLUTION);
   const region = screen.getByRole("region", { name: "Console" });
   await click(screen.getByRole("button", { name: "Submit" }));
@@ -374,23 +374,23 @@ test("Accepted offers the next unsolved problem round the set, and the count inc
   const next = within(region).getByRole("button", { name: "Next: Merge k Sorted Lists" });
   await click(next);
   await arrived(MERGE);
-  expect(at()).toBe("/practice/merge-k-sorted-lists?set=blind-75");
+  expect(at()).toBe("/problems/merge-k-sorted-lists?set=blind-75");
 });
 
 test("with every problem solved Accepted says so and offers no next; with no set it says nothing", async () => {
   const allSolved = createMockApi();
   for (const problem of allSolved.data.problems) problem.status = "solved";
-  const { at } = await openProblem("/practice/two-sum?set=blind-75", allSolved);
+  const { at } = await openProblem("/problems/two-sum?set=blind-75", allSolved);
   await write(SOLUTION);
   let region = screen.getByRole("region", { name: "Console" });
   await click(screen.getByRole("button", { name: "Submit" }));
   await waitFor(() => expect(region.textContent).toContain("Blind 75 · 3 of 3 solved"));
   expect(within(region).queryByRole("button", { name: /^Next:/ })).toBeNull();
   expect(within(region).queryByText(/Next:/)).toBeNull();
-  expect(at()).toBe("/practice/two-sum?set=blind-75");
+  expect(at()).toBe("/problems/two-sum?set=blind-75");
 
   cleanup();
-  await openProblem("/practice/two-sum", createMockApi(), false);
+  await openProblem("/problems/two-sum", createMockApi(), false);
   await write(SOLUTION);
   region = screen.getByRole("region", { name: "Console" });
   await click(screen.getByRole("button", { name: "Submit" }));
@@ -401,30 +401,30 @@ test("with every problem solved Accepted says so and offers no next; with no set
 
 test("All problems is worked through like a set: Accepted counts it and offers the next", async () => {
   const mock = createMockApi();
-  const { at } = await openProblem("/practice/longest-substring?set=", mock);
+  const { at } = await openProblem("/problems/longest-substring?set=", mock);
   await write(SOLUTION);
   const region = screen.getByRole("region", { name: "Console" });
   await click(screen.getByRole("button", { name: "Submit" }));
   await waitFor(() => expect(region.textContent).toContain("All problems · 2 of 3 solved"));
   await click(within(region).getByRole("button", { name: `Next: ${MERGE}` }));
   await arrived(MERGE);
-  expect(at()).toBe("/practice/merge-k-sorted-lists?set=");
+  expect(at()).toBe("/problems/merge-k-sorted-lists?set=");
 }, 30_000);
 
 test("a set that does not exist or does not hold this problem shows no row and no error", async () => {
-  const unknown = await openProblem("/practice/two-sum?set=ghost-404", createMockApi(), false);
+  const unknown = await openProblem("/problems/two-sum?set=ghost-404", createMockApi(), false);
   await act(async () => {
     await new Promise((done) => setTimeout(done, 20));
   });
   expect(document.querySelector(".mc-ws-set")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
   await altKey("n");
-  expect(unknown.at()).toBe("/practice/two-sum?set=ghost-404");
+  expect(unknown.at()).toBe("/problems/two-sum?set=ghost-404");
 
   cleanup();
   const other = createMockApi();
   other.data.sets.push(packSet(["longest-substring"], "small", "Small"));
-  await openProblem("/practice/two-sum?set=small", other, false);
+  await openProblem("/problems/two-sum?set=small", other, false);
   await act(async () => {
     await new Promise((done) => setTimeout(done, 20));
   });
@@ -434,7 +434,7 @@ test("a set that does not exist or does not hold this problem shows no row and n
 });
 
 test("moving to another problem resets the timer", async () => {
-  await openProblem("/practice/two-sum?set=blind-75");
+  await openProblem("/problems/two-sum?set=blind-75");
   await click(screen.getByRole("button", { name: "Start the timer" }));
   expect(screen.getByRole("button", { name: "Pause the timer" })).toBeTruthy();
   await click(arrow("Next"));

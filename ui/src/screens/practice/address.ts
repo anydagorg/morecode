@@ -1,96 +1,74 @@
 /*
- * Practice's addresses (docs/architecture/ui.md, "Practice"). One screen with two views of the same
- * problems, in one query: `?set=…&view=roadmap&roadmap=<id>&topic=…` plus the list's other filters.
- * `view` left out is the List; `roadmap` left out is the first roadmap. A problem is
- * `#/practice/<slug>`, with its own `?set=` or origin (`problems/origin.ts`).
+ * The addresses of the problem list (docs/architecture/ui.md, "Addresses" and "Problems"):
+ * `#/problems?set=…&text=…&difficulty=…&topic=…&status=…&starred=true`. A problem is
+ * `#/problems/<slug>`, with its own `?set=` or origin (`problems/origin.ts`).
  *
- * This file is the one place that writes and reads those, and the old addresses (`#/problems`,
- * `#/roadmap/<id>`, `#/workspace/<slug>`) are turned into them by `redirects.tsx`.
+ * This file is the one place that writes and reads the list's, and the old addresses (`#/practice`,
+ * `#/roadmap/<id>`, `#/workspace/<slug>`, …) are turned into them by `redirects.tsx`.
  */
+import { PROBLEMS } from "../../addresses";
 import { type Filters, filterParams } from "../problems/filters";
 
-export const PRACTICE = "/practice";
+export { PROBLEMS };
 
-export type View = "list" | "roadmap";
+/** What the list's addresses once held and no longer do: the List | Roadmap switch (#390). */
+const GONE = ["view", "roadmap"] as const;
 
-/** The view an address asks for; anything but `roadmap` is the List. */
-export const readView = (params: URLSearchParams): View =>
-  params.get("view") === "roadmap" ? "roadmap" : "list";
-
-/** The roadmap an address names; none is the first roadmap. */
-export const readRoadmap = (params: URLSearchParams): string | undefined =>
-  params.get("roadmap") || undefined;
-
-/**
- * The query of a Practice address: the set first, then the view and the roadmap (each only when it
- * is not the default), then the other filters. The topic is the filters' own: it is what the
- * Roadmap selects and what the List scrolls to, or filters by.
- */
-export function practiceParams(filters: Filters, view: View, roadmap?: string): URLSearchParams {
+/** The query of a list address: the set first, then the other filters. */
+export function problemsParams(filters: Filters): URLSearchParams {
   const rest = filterParams(filters);
   const params = new URLSearchParams();
   const set = rest.get("set");
   if (set) params.set("set", set);
   rest.delete("set");
-  if (view === "roadmap") params.set("view", "roadmap");
-  if (roadmap) params.set("roadmap", roadmap);
   for (const [name, value] of rest) params.append(name, value);
   return params;
 }
 
 /** The address for a `Link` or `navigate`: `search` is `?…`, or empty. */
-export function practiceAddress(search: string | URLSearchParams): {
+export function problemsAddress(search: string | URLSearchParams): {
   pathname: string;
   search: string;
 } {
   const text = search.toString().replace(/^\?/, "");
-  return { pathname: PRACTICE, search: text ? `?${text}` : "" };
+  return { pathname: PROBLEMS, search: text ? `?${text}` : "" };
 }
 
-/** The same query with another view, in the order `practiceParams` writes; the rest stays. */
-export function withView(search: string | URLSearchParams, view: View): URLSearchParams {
-  const from = new URLSearchParams(search);
-  const params = new URLSearchParams();
-  const set = from.get("set");
-  if (set !== null) params.set("set", set);
-  if (view === "roadmap") params.set("view", "roadmap");
-  const roadmap = from.get("roadmap");
-  if (roadmap) params.set("roadmap", roadmap);
-  for (const [name, value] of from) {
-    if (name !== "set" && name !== "view" && name !== "roadmap") params.append(name, value);
-  }
+/** A query without what the list no longer reads (the view and the roadmap), the rest in order. */
+export function withoutView(search: string | URLSearchParams): URLSearchParams {
+  const params = new URLSearchParams(search);
+  for (const name of GONE) params.delete(name);
   return params;
 }
 
-/**
- * What identifies a List to scroll back to: its query without the view and the roadmap, which
- * are not about the list.
- */
-export function listKey(search: string): string {
-  const params = new URLSearchParams(search);
-  params.delete("view");
-  params.delete("roadmap");
-  return params.toString();
-}
+/** What identifies a list to scroll back to: its query, as it is written. */
+export const listKey = (search: string): string => withoutView(search).toString();
 
-/**
- * The roadmap view's address for a roadmap, a topic and the set it was counted within (none is All
- * problems): where a problem's way back goes.
- */
-export function roadmapAddress(roadmap: string | undefined, topic?: string, set?: string) {
+/** The list at a topic, within a set (none is All problems): a section of the set, or the filter. */
+export function topicAddress(topic: string, set?: string) {
   const params = new URLSearchParams();
   if (set) params.set("set", set);
-  params.set("view", "roadmap");
-  if (roadmap) params.set("roadmap", roadmap);
-  if (topic) params.set("topic", topic);
-  return practiceAddress(params);
+  params.set("topic", topic);
+  return problemsAddress(params);
 }
 
 /** The same, as the one string a link takes. */
-export function roadmapPath(roadmap: string | undefined, topic?: string, set?: string): string {
-  const { pathname, search } = roadmapAddress(roadmap, topic, set);
+export function topicPath(topic: string, set?: string): string {
+  const { pathname, search } = topicAddress(topic, set);
   return `${pathname}${search}`;
 }
 
+/**
+ * The history state of a move to the list that asks for its search field: Search problems in the
+ * sidebar, until the jump box (M11) takes its place.
+ */
+export const FOCUS_SEARCH = { focusSearch: true } as const;
+
+/** Whether a location's state asks the list to focus its search field. */
+export const asksForSearch = (state: unknown): boolean =>
+  typeof state === "object" &&
+  state !== null &&
+  (state as Partial<typeof FOCUS_SEARCH>).focusSearch === true;
+
 /** A problem's pathname; the slug is the first group. */
-export const PROBLEM_PATH = /^\/practice\/([^/]+)\/?$/;
+export const PROBLEM_PATH = /^\/problems\/([^/]+)\/?$/;

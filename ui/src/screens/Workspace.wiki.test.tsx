@@ -16,7 +16,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function open(path = "/practice/longest-substring", mock = createMockApi()) {
+async function open(path = "/problems/longest-substring", mock = createMockApi()) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
   const api = createApi({ baseUrl: "http://mock", fetch: mock.fetch });
   render(<App api={api} router={router} />);
@@ -79,7 +79,7 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
 
   await click(within(panel()).getByRole("link", { name: "two pointers" }));
   await pageTitle("Two pointers");
-  expect(at()).toBe("/practice/longest-substring");
+  expect(at()).toBe("/problems/longest-substring");
   const body = document.querySelector<HTMLElement>(".mc-ws-wiki-body");
   if (body) body.scrollTop = 123;
 
@@ -105,7 +105,7 @@ test("opens under the problem, and keeps the editor, the console, the tabs and t
   expect(screen.getByRole("tab", { name: "Solution" })).toBe(solution);
   expect(solution.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(focus);
-  expect(at()).toBe("/practice/longest-substring");
+  expect(at()).toBe("/problems/longest-substring");
 });
 
 test("Alt+W and Escape work from the editor and the panel, and give the focus back", async () => {
@@ -134,15 +134,15 @@ test("Alt+W and Escape work from the editor and the panel, and give the focus ba
 });
 
 test("opens related reading, follows a wiki link at its section, and leaves modified clicks", async () => {
-  const { at } = await open("/practice/two-sum");
+  const { at } = await open("/problems/two-sum");
   const reading = within(await screen.findByRole("navigation", { name: "Related reading" }));
   await click(reading.getByRole("link", { name: "Two pointers" }));
   await pageTitle("Two pointers");
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
 
   await click(within(panel()).getByRole("link", { name: "hash map" }));
   await pageTitle("Hash map lookup");
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
 
   const box = (top: number) =>
     ({
@@ -170,17 +170,17 @@ test("opens related reading, follows a wiki link at its section, and leaves modi
     fireEvent.click(link, { ctrlKey: true, button: 0, metaKey: false, shiftKey: false }),
   );
   expect(await pageTitle("Hash map lookup")).toBeTruthy();
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
 
   await click(link);
   await pageTitle("Two pointers");
   const heading = within(panel()).getByRole("heading", { name: "Traps" });
   expect(document.activeElement).toBe(heading);
   expect(document.querySelector<HTMLElement>(".mc-ws-wiki-body")?.scrollTop).toBe(200);
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
 
   await click(within(panel()).getByRole("link", { name: "Two Sum" }));
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
   expect(await screen.findByRole("heading", { level: 1, name: "Two Sum" })).toBeTruthy();
 });
 
@@ -198,15 +198,15 @@ test("Alt+W opens the problem's first page, then the last one read beside it, an
   await key("Escape");
 
   // This one has no page, so it opens no panel.
-  await go("/practice/merge-k-sorted-lists");
+  await go("/problems/merge-k-sorted-lists");
   await altW();
   expect(screen.queryByRole("region", { name: "Wiki" })).toBeNull();
 
-  await go("/practice/two-sum");
+  await go("/problems/two-sum");
   await altW();
   await pageTitle("Hash map lookup");
 
-  await go("/practice/longest-substring");
+  await go("/problems/longest-substring");
   await altW();
   await pageTitle("Two pointers");
 });
@@ -232,11 +232,11 @@ test("the topic's previous and next pages stay in the panel", async () => {
   const beside = within(panel()).getByRole("navigation", { name: "More in Sliding Window" });
   await click(within(beside).getByRole("link", { name: "Variable window" }));
   await pageTitle("Variable window");
-  expect(at()).toBe("/practice/longest-substring");
+  expect(at()).toBe("/problems/longest-substring");
 
   await click(within(panel()).getByRole("link", { name: "Overview" }));
   await pageTitle("Sliding window");
-  expect(at()).toBe("/practice/longest-substring");
+  expect(at()).toBe("/problems/longest-substring");
 });
 
 test("a wiki link with a section scrolls and focuses the heading inside the panel, not the window", async () => {
@@ -249,7 +249,7 @@ test("a wiki link with a section scrolls and focuses the heading inside the pane
       statement: "Read about the [traps](wiki:two-pointers#traps).",
     }),
   );
-  const { at } = await open("/practice/two-sum", mock);
+  const { at } = await open("/problems/two-sum", mock);
   const scrolled = vi.fn();
   Element.prototype.scrollIntoView = scrolled;
 
@@ -262,5 +262,5 @@ test("a wiki link with a section scrolls and focuses the heading inside the pane
   });
   expect(document.activeElement).toBe(heading);
   expect(scrolled).not.toHaveBeenCalled();
-  expect(at()).toBe("/practice/two-sum");
+  expect(at()).toBe("/problems/two-sum");
 });

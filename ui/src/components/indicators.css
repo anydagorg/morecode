@@ -1,0 +1,79 @@
+/* The status dot and the review step (docs/design/mvp.md, "Two indicators"). Theme variables only. */
+
+.mc-dot {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: calc(16px * var(--mc-text-scale));
+  height: calc(16px * var(--mc-text-scale));
+  border-radius: 50%;
+  color: var(--mc-color-ink);
+}
+
+.mc-dot[data-status="done"] {
+  background: var(--mc-color-action-fill);
+  color: var(--mc-color-action-text);
+}
+
+.mc-dot[data-status="progress"] {
+  border: 2px solid var(--mc-color-action-fill);
+}
+
+.mc-dot[data-status="todo"] {
+  border: 1.5px solid var(--mc-color-externalBorder);
+}
+
+.mc-dot-tick {
+  width: 75%;
+  height: 75%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mc-dot-numbered {
+  width: calc(22px * var(--mc-text-scale));
+  height: calc(22px * var(--mc-text-scale));
+}
+
+.mc-dot-number {
+  font-size: calc(11px * var(--mc-text-scale));
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mc-step {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--mc-ui-space-2);
+  white-space: nowrap;
+}
+
+.mc-step-bars {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.mc-step-bar {
+  width: 12px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--mc-color-paper200);
+}
+
+.mc-step-bar[data-segment="done"] {
+  background: var(--mc-color-action-fill);
+}
+
+.mc-step-bar[data-segment="current"] {
+  background: var(--mc-color-successBorder);
+}
+
+.mc-step-name {
+  color: var(--mc-color-slate);
+  font-size: calc(13px * var(--mc-text-scale));
+}

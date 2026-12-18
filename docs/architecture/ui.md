@@ -18,7 +18,9 @@
 |---|---|
 | `src/main.tsx` | Fonts, styles, the first theme, the hash router |
 | `src/App.tsx`, `src/routes.tsx` | The providers and the route table |
-| `src/shell/` | The top bar and its [update button](#the-update-button), the [settings dialog](#settings), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
+| `src/addresses.ts` | The [addresses](#addresses) of the places, the one source for a link to them |
+| `src/components/` | [Shared parts](#shared-parts) that several screens draw: the status dot and the review step |
+| `src/shell/` | The [sidebar](#the-sidebar), the problem's bar and its [update button](#the-update-button), the [settings dialog](#settings), the [sandbox notice](#the-sandbox-notice), the error boundary, the loading, empty and error states, `useLoad`, and the [desktop bridge](desktop.md#the-bridge) (`desktop.ts`, a copy of the shell's file; `useDesktop()` is `null` without it), and the [text sizes](#text-sizes) |
 | `src/screens/` | One file per screen, with a folder beside it for a screen's parts |
 | `src/topics/` | A topic's [drawing](#topic-icons), by name, and the open frame any other topic gets |
 | `src/api/` | The client, the SSE reader, the mock server, the generated `schema.d.ts` |
@@ -28,17 +30,48 @@
 
 ## Shell and screens
 
-The routes are in the URL hash (`#/home`, `#/practice`, `#/practice/<slug>`, `#/progress`,
-`#/wiki/<slug>`), so one build works from `morecode serve` and from Electron's `morecode://` without
-the server knowing any of them, and asset paths are relative. A problem is opened under Practice,
-which is lit on it. The addresses of earlier versions (`#/problems`, `#/problems/<slug>`,
-`#/roadmap/<id>` and `#/workspace/<slug>`) are [redirected](#practice) to it.
+The routes are in the URL hash, so one build works from `morecode serve` and from Electron's
+`morecode://` without the server knowing any of them, and asset paths are relative.
 
-The top bar has a tab for each screen (Home, Practice, Wiki, Progress), and at its right end
-**Settings**, then the [update button](#the-update-button). Settings is not a screen: its button
-opens the [quick panel](#the-quick-panel), whose **All settings** opens a [dialog](#settings) over
-the screen you are on. At 900 px and below the button is the sliders icon alone, with its name kept
-for a screen reader, and the gaps are smaller.
+### Addresses
+
+`src/addresses.ts` names the five places, and `routes.tsx` maps them to screens. A link to a place
+uses the constant, never the string.
+
+| Address | Screen | Lit in the sidebar |
+|---|---|---|
+| `#/today` | [Home](#home), where the app opens | Home |
+| `#/review` | [Review](#reviews), the problems due and coming up | Review |
+| `#/problems?set=…&text=…&difficulty=…&topic=…&status=…&starred=true` | [Problems](#problems), the list | Problems |
+| `#/problems/<slug>?set=…` or `?from=…` | [a problem](#a-problem) | none: a problem has [its own bar](#the-sidebar) |
+| `#/learn` | the [Wiki](#wiki), until the Learn screen exists ([#399](https://github.com/anydagorg/morecode/issues/399)) | Learn |
+| `#/wiki/<slug>` | a wiki page | Learn |
+| `#/settings` | the [settings dialog](#settings) over where you last were, or Today | none |
+| `#/` | [`StartPlace`](#where-you-left-off), which goes to `#/today` | none |
+
+**Old addresses** (`screens/practice/redirects.tsx`) go to their new place with `replace`, so Back does
+not bounce through them, and keep what still means something:
+
+| Old address | Goes to |
+|---|---|
+| `#/home`, `#/progress` | `#/today` |
+| `#/practice?…` | `#/problems?…`, the set, search and filters kept; `view` and `roadmap` dropped, and a `topic` kept |
+| `#/practice/<slug>?…`, `#/workspace/<slug>?…` | `#/problems/<slug>?…`, with its set or origin; `#/workspace` alone to `#/problems` |
+| `#/roadmap`, `#/roadmap/<id>?…` | `#/learn` |
+
+An unknown address shows "No such screen" in the shell. `App.test.tsx` holds each row.
+
+### The shell
+
+`shell/Shell.tsx` draws the [sidebar](#the-sidebar) beside the screen on every address but a problem,
+and on a problem the **workspace bar** (`shell/WorkspaceBar.tsx`) above it: the brand, a **‹ Problems**
+link that is the sidebar's Problems item (the same `usePracticeTab`, so it goes [one level
+up](#problems)), and at the right end Settings and the [update button](#the-update-button). The
+redesign's bar for a problem is [#400](https://github.com/anydagorg/morecode/issues/400); until then a
+problem keeps its 13 px text (`.mc-app-problem`), where the other screens have the design's 14 px, so
+that its code header stays on two rows when the panes are dragged (`desktop/e2e/resize.mjs`). Settings is not a
+screen: its button opens the [quick panel](#the-quick-panel), whose **All settings** opens a
+[dialog](#settings) over the screen you are on.
 
 A screen is a component in `src/screens/` with an entry in `src/routes.tsx`. It renders inside the
 shell, under an error boundary that clears on navigation and a `Suspense` boundary for lazy screens.
@@ -48,27 +81,28 @@ and keeps that if the request fails; `reload` shows the loading state.
 
 ### What may scroll
 
-**The document never scrolls.** The app is as high as the window, the top bar stays in view, and what
-does not fit scrolls in a box under it, or in the [settings dialog](#settings) over it:
+**The document never scrolls.** The app is as high as the window, the sidebar (or a problem's bar)
+stays in view, and what does not fit scrolls in a box beside it, or in the [settings dialog](#settings)
+over it:
 
 | Screen | What scrolls |
 |---|---|
 | An empty or error state | `.mc-main`, the box around every screen |
 | The settings dialog | its menu (`.mc-settings-menu`) and the section beside it (`.mc-settings-pane`) |
+| The sidebar | itself (`.mc-sidebar`), when the window is too low for the learning path |
 | Home | the screen (`.mc-home`) |
-| Practice, the List | the table (`.mc-table-view`) |
-| Practice, the Roadmap | the graph (`.mc-graph-view`) and the topic's panel (`.mc-topic`) |
-| Progress | the screen (`.mc-progress`) |
-| Wiki | the list (`.mc-wiki-index`) and the page (`.mc-wiki-page`) |
+| Review | the page (`.mc-page`) |
+| Problems | the table (`.mc-table-view`) |
+| Learn and the Wiki | the list (`.mc-wiki-index`) and the page (`.mc-wiki-page`) |
 | A problem | its tab (`.mc-ws-panel`), the wiki's page (`.mc-ws-wiki-body`), the editor, the console (`.mc-console-body`) |
-| The Roadmap view, the Wiki and a problem in one column (760 px) | `.mc-main`; the graph sideways, and the wiki beside a problem still by itself |
+| The Wiki and a problem in one column (760 px) | `.mc-main`; the wiki beside a problem still by itself |
 
 Small parts scroll in place too: a wide block of code, a picture, a visual's code, a case's value and the completion list.
 
 **A box that scrolls and holds more than plain text is `position: relative`.** Text for screen readers
 only (`.mc-sr-only`) is `position: absolute`, and a box that is not positioned neither clips nor
 scrolls it: it is placed against the document, as deep as it is in the box, and the document grows past
-the window to hold it. The window then has a scroll of its own, which takes the top bar out of view,
+the window to hold it. The window then has a scroll of its own, which takes the sidebar's top out of view,
 leaves the space under the app empty, and stays when the window is enlarged
 ([#306](https://github.com/anydagorg/morecode/issues/306)). Do not hide that with `overflow: hidden` on
 the document: `scrollIntoView` scrolls such a box all the same.
@@ -96,12 +130,83 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   there they are left alone: handling them as well could go back twice. In the desktop app the keys
   go through `listenKeys`, so they are quiet while a modal dialog is open. Shift, Ctrl or Cmd with
   them, and a key held down, do nothing.
-- It adds nothing to the screen: there is no Back button. What the tabs remember is [Practice's
-  place](#practice).
+- It adds nothing to the screen: there is no Back button. What the sidebar remembers is [the
+  list's place](#problems).
+
+## The sidebar
+
+`shell/Sidebar.tsx` (M2 and M3 of [the plan](../plan.md); the design is in `docs/design/mvp.md`), a
+`<nav>` named "Main", 240 px wide on the chrome's fill (`--mc-color-paper100`) with the chrome's line
+(`--mc-color-mutedBorder`) at its right. From the top:
+
+- **The brand**, the mark on its tile and "MoreCode", a link to Today (`Brand`, which the workspace
+  bar shows too).
+- **Search problems**, a button. For now it goes to `#/problems` and focuses the list's search: it
+  navigates with the state `FOCUS_SEARCH` (`practice/address.ts`), which `Practice` reads once for
+  each navigation (`asksForSearch`), so Back does not focus it again. The jump box that will take
+  its place is [#395](https://github.com/anydagorg/morecode/issues/395); there is no Ctrl K yet.
+- **The places**: Home (`#/today`), Review with a **due badge**, Problems and Learn, each with its
+  Lucide icon. The lit one has `aria-current="page"`: Learn on `#/learn` and on any wiki page,
+  Problems through [`usePracticeTab`](#problems), the others on their own address. The badge is
+  `today.length` of `GET /api/reviews` (`useDueCount` in `shell/learningPath.ts`), with " due today"
+  for a screen reader, and is not drawn at 0.
+- **The learning path**, a section headed "Learning path": eight topics of `GET /api/path`
+  ([#392](https://github.com/anydagorg/morecode/issues/392)), in its order and with its numbers, each
+  with a 16 px [status dot](#shared-parts) and "3. Name", as the design draws it (the number is in
+  the name, not the dot). The dot is the topic's `state` (`STATUS_OF` in `shell/learningPath.ts`),
+  so a topic is done when its lesson is read and its problems solved (M10), and a lesson with no
+  problem (Big-O) is done once it is read. The current topic is the path's `current` (the first in
+  progress, else the first not started), marked `data-current`; the eight start two before it and
+  move back at the end of the path, so that eight show while there are (`windowStart`, with a
+  property test). A topic links to the list at it (`#/problems?topic=<name>`), and one with no
+  problem to its lesson's first wiki page, until the lesson has its screen
+  ([#399](https://github.com/anydagorg/morecode/issues/399)). Then **See all <n> topics**, to
+  `#/learn`. With no roadmap the path has no topic and the section is left out. The mock has the
+  route too (`learningPath` in `api/mock.ts`, by the server's rules).
+- **At the foot**, the [update button](#the-update-button), then **Settings**, whose [quick
+  panel](#the-quick-panel) opens beside it.
+
+Both reads are asked again on each change of address, as no event announces a solve or a review.
+Every item is a link or a button, so Tab reaches each in this order. Items are 30 px high with a
+6 px radius, on `--mc-color-paper200` when pointed at and `--mc-color-mutedBorder` when lit.
+
+**Under 900 px** (which covers the app's smallest window, 800 px) it is a **rail** 56 px wide: the
+icons alone, each name kept for a screen reader (`.mc-side-text`) and in its tooltip (`title`), the
+learning path left out and the badge over its icon. `shell/Sidebar.test.tsx` holds the badge, the
+path, the tooltips and the quick panel; `desktop/e2e/layout.mjs` holds the rail's width and that the
+window never scrolls at 800 px.
+
+## Shared parts
+
+What #391 to #402 build on, with its rules in one place. Each has a test beside it
+(`components/indicators.test.tsx`, with property tests).
+
+- **The status dot** (`components/StatusDot.tsx`): `done`, `progress` or `todo`, a 16 px circle (done
+  filled with the action colour and a tick, in progress a ring of the action colour, not started a thin ring of
+  `--mc-color-externalBorder`), or 22 px with a number in it (`number`), for the Learn screen's path
+  ([#399](https://github.com/anydagorg/morecode/issues/399)). It is a `role="img"` named by its state
+  ("Done", "In progress", "Not started", in `STATUS_NAMES`), so it never relies on colour; the
+  number is not in the name, so the text beside the dot says it.
+- **The review step** (`components/ReviewStep.tsx`): a review's place in the four days of
+  [M4](../plan.md), 1, 3, 7 and 30 (`REVIEW_DAYS`). `step` is the API's `Review.step` as it is,
+  counted from 0 (0 is Day 1, 3 is Day 30), so a screen passes it straight through;
+  `reviewStepOf(review.step)` gives `null` for no step (before the first solve, once mastered) and
+  for a number out of range, and a screen then draws none. Four bars, done ones in the action
+  colour, the current one on `--mc-color-successBorder`, later ones on `--mc-color-paper200`, then
+  "Day 3"; its accessible name counts from 1, as people do: step 1 is "Day 3 review, step 2 of 4"
+  (`stepLabel`). `segments(step)` is the rule.
+- **The look** (M1). Paper takes the design's colours and Paper dark matching ones. Two keys are new in
+  [the themes](#themes): `color.action` (`fill`, `hover`, `text`), the green of the one main action on
+  a screen and of a done mark, and `color.callout` (`fill`, `border`), the quiet box of a note. Inter
+  stays for the text and Fira Code for code; controls have a 6 px radius.
+- **Page classes** (`styles/shell.css`): `.mc-page` and `.mc-page-inner` (a screen that scrolls as one
+  page, 880 px of text at most), `.mc-page-title` (a screen's 30 px heading), `.mc-button-primary`
+  (the action colours; `a.mc-button` makes a link look like a button) and `.mc-sr-only`.
 
 ## The update button
 
-`shell/UpdateButton.tsx`, the last item of the top bar, at its right end after Settings. It shows what the
+`shell/UpdateButton.tsx`, at the foot of the [sidebar](#the-sidebar) above Settings, and on a problem
+the last item of its bar, after Settings. It shows what the
 [bridge](desktop.md#the-bridge) says: `state()` once, then each `onState`. What each state looks like
 is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and so do `unsupported`,
 `disabled`, `idle` and `checking`.
@@ -114,9 +219,12 @@ is in [updates.md](updates.md#the-ui). Without a bridge it renders nothing, and 
 - An error says its short message, with the whole of it in the tooltip, and **Retry**. When the shell
   gives a release page, a **Release page** link opens outside the app; it sits outside the note whose
   message is cut, so it stays visible and clickable, and the keyboard reaches it.
-- It takes only the width the navigation leaves: a long error is cut, with the whole of it in the
-  tooltip. At 900 px and below, which covers the app's smallest width (800 px), it is an icon only,
-  its text hidden from the eye but not from a screen reader, and a refused restart is said under it.
+- It takes only the width it is given: a long error is cut, with the whole of it in the tooltip. At
+  900 px and below, which covers the app's smallest width (800 px), it is an icon only, its text
+  hidden from the eye but not from a screen reader, and a refused restart is said under it.
+- **In the sidebar** (`Sidebar.css`) the error or a refused restart takes a line of its own above the
+  button. In the rail the Release page link is an icon over the button, and a refused restart is
+  said beside the rail's foot (`position: fixed`), as the rail clips what overflows it.
 
 ## The sandbox notice
 
@@ -125,7 +233,7 @@ resource limits hold), a warning says what a run can reach (the files this user 
 programs' environments, local sockets) and links to Settings, whose "Full report" is the report. It
 appears in two places:
 
-- on the [Practice](#practice) screen, above the filters;
+- on the [Problems](#problems) screen, above the filters;
 - on [a problem](#a-problem), under the header with Run and Submit, above the editor.
 
 `Shell` wraps the screens in `SandboxNoticeProvider`, which asks `GET /api/machine` once and keeps
@@ -138,12 +246,13 @@ variables.
 - **Only when degraded.** `full` and `container` show nothing, and so does a failed or missing
   answer: the level is then not known, and a notice that may be false is worse than none.
 - `npm run dev:mock` shows it with `?sandbox=degraded` before the `#`
-  (`http://localhost:5173/?sandbox=degraded#/practice`); `?sandbox=container` shows the other level.
+  (`http://localhost:5173/?sandbox=degraded#/problems`); `?sandbox=container` shows the other level.
 
 ## Home
 
-`#/home`, which is where the app opens: `screens/Home.tsx` with its parts in `screens/home/`. `#/` is
-[`StartPlace`](#where-you-left-off), which goes there. It reads `GET /api/activity?weeks=16` and
+`#/today`, which is where the app opens: `screens/Home.tsx` with its parts in `screens/home/`. `#/` is
+[`StartPlace`](#where-you-left-off), which goes there. Its redesign as the compact Today is
+[#396](https://github.com/anydagorg/morecode/issues/396). It reads `GET /api/activity?weeks=16` and
 `GET /api/today`, each on its own: if the activity fails, the card still shows, and the other way
 round. Both are read each time the screen is opened, as no event announces a change. The server
 sends every number; the screen only lays them out.
@@ -164,23 +273,23 @@ sends every number; the screen only lays them out.
   streak now" after one that ended, with the longest.
 - **The card** (`AreaCard.tsx`), one for each area of `GET /api/today` (one, Algorithms, until
   subjects ship): its name, "64 of 152 solved" with a bar, "7 this week", then **Today, in order**
-  with its steps numbered, then the links Practice, Learn and See progress. Practice leads to
-  [Practice](#practice) (the List) and Learn to the Wiki until its own screen exists. With no step it says so. A step is a row
+  with its steps numbered, then the links Problems and Learn. Problems leads to
+  [the list](#problems) and Learn to `#/learn`. With no step it says so. A step is a row
   with a button, and the button's name says what it opens:
 
   | Step | Says | Button |
   |---|---|---|
-  | Review | "Review 2 problems", their titles in the server's order (cut, with the whole list in the tooltip) and "~10 min" when the server has an estimate | **Start**, which opens the first, `#/practice/<slug>?from=review`, as the list's review card did |
+  | Review | "Review 2 problems", their titles in the server's order (cut, with the whole list in the tooltip) and "~10 min" when the server has an estimate | **Start**, which opens the first, `#/problems/<slug>?from=review`, as the list's review card did |
   | Continue | "Continue <title>", its difficulty, main topic and "your draft from Sunday is kept" (a draft's day, "today" or "yesterday"; left out when it has none), "~40 min" | **Open**, the problem |
-  | Next topic | "Next on the roadmap: Stack" ("Start the roadmap: …" before the first solve), "0 of 7 · read Monotonic stack first, in Learn" | **Read**, the topic's first lesson in the Wiki; with no lesson **Open**, the topic on [Practice's Roadmap](#practice) (`#/practice?view=roadmap&roadmap=<id>&topic=<name>`) |
+  | Next topic | "Next on the roadmap: Stack" ("Start the roadmap: …" before the first solve), "0 of 7 · read Monotonic stack first, in Learn" | **Read**, the topic's first lesson in the Wiki; with no lesson **Open**, the list at that topic (`#/problems?topic=<name>`) |
 
   The topic is left out of Continue while the problem's topics are [hidden](#hidden-topics).
 - **This week** (`ThisWeek.tsx`), beside the card, from the last days of the same `days`: what was
   solved since Monday, the practice days (days with anything done), and a bar for each day, Monday to
   Sunday, as high as its total against the week's best. Then a dashed **More areas** note.
 - **The review card has left the problem list.** Its place is the Review step. The list keeps the To
-  review set in its set menu ([Reviews](#reviews)). A problem opened from the step has "Home · review"
-  as its way back, which leads to Home.
+  review status ([Reviews](#reviews)). A problem opened from the step has "Today · review" as its way
+  back, which leads to Today.
 - **States.** Loading says so in the strip and in the card's place; an error says so in its place
   with **Try again**. A first start has the strip empty (every square the lightest, "No streak yet")
   and the roadmap's first topic as the one step.
@@ -190,117 +299,75 @@ sends every number; the screen only lays them out.
 strip and the states. `npm run dev:mock` shows it with the mock's `GET /api/today` and
 `GET /api/activity` (`api/mockHome.ts`), counted from its own problems, drafts, reviews and lessons.
 
-## Practice
+## Problems
 
-One tab, **Practice**, with two views of the same problems, a **List | Roadmap** switch at the end of
-the filter row: `screens/Practice.tsx`, with the List's parts in `screens/problems/`, the Roadmap's
-in `screens/roadmap/` and what they share in `screens/practice/`. The Roadmap used to be a tab of its
-own, and a problem opened from it moved you to another tab ([#382](https://github.com/anydagorg/morecode/issues/382)).
-`GET /api/problems` is asked once, with no filter (and `GET /api/sets` for the [set menu](#problem-sets)),
-and the List filters in the page, so a keystroke needs no request. `problems/filters.ts` repeats the
-[server's search](catalog.md#search) rules, text included: change them together.
+`#/problems`, the list of problems: `screens/Practice.tsx` (the file keeps its name), with its parts
+in `screens/problems/` and its addresses, place and way up in `screens/practice/`. Until #390 it was
+**Practice**, with a List | Roadmap switch; the switch and the Roadmap view are gone, and the
+roadmap's order is now the sidebar's [learning path](#the-sidebar). `GET /api/problems` is asked
+once, with no filter (and `GET /api/sets` for the [set menu](#problem-sets)), and the list filters in
+the page, so a keystroke needs no request. `problems/filters.ts` repeats the [server's
+search](catalog.md#search) rules, text included: change them together.
 
 - **Addresses** (`practice/address.ts`, the one place that writes and reads them):
-
-  | Address | Is |
-  |---|---|
-  | `#/practice?set=blind-75&view=roadmap&roadmap=<id>&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true` | the screen: the set first, then the view and the roadmap, then the List's filters, named like the route's parameters |
-  | `view` | `roadmap`, or left out for the **List**; `list` is read as the List |
-  | `roadmap` | the roadmap's id, left out for the first roadmap |
-  | `topic` | one topic, for both views: what the Roadmap selects, and what the List goes to (below) |
-  | `#/practice/<slug>?set=…` or `?from=…` | a problem, with its [set or origin](#a-problem) |
-
-  Filters are written with `replace`, so typing adds no history entry and Back from a problem restores
-  them, and a change of filters leaves the view and the roadmap as they are. The switch is a step in
-  the history: Back returns to the view before.
-- **Old addresses** (`practice/redirects.tsx`) are redirected with `replace`, so Back does not bounce
-  through them, and keep their query: `#/problems?…` goes to `#/practice?…`, `#/problems/<slug>?…`
-  and `#/workspace/<slug>?…` to `#/practice/<slug>?…` (`#/workspace` to the screen), and
-  `#/roadmap/<id>?topic=<name>` to `#/practice?view=roadmap&roadmap=<id>&topic=<name>` (`roadmap` only
-  when the address had an id).
-- **The switch** (`practice/ViewSwitch.tsx`) is two links, the open one marked `aria-current`, to the
-  same address in the other view: the set, the search, the filters, the topic and the roadmap come
-  along. **The topic is shared.** On the Roadmap it is the selected node; switching to the List goes
-  to it: in a set that has a section for it (Blind 75 has one for each roadmap topic), the List scrolls
-  to that section and marks it (`aria-current`), and the other sections stay; with no such section (all
-  problems, a set without sections) the topic is the Topic filter, as it always was. The topic panel's
-  **Show in the list** is the same link. While [topics are hidden](#hidden-topics) the List has no
-  topic, and the panel has no such link.
-- **The first view** is the List: a new data directory has no place, and `#/practice` is the List with
-  no filters. After that the tab returns to the place, the view included.
-- **The Roadmap view** shares the filter row and counts within it: the chosen set goes to the route
-  (`GET /api/roadmaps/{id}?set=`, empty is All problems), so the graph's counts and bars and the
-  panel are the set's ([Roadmap](#roadmap)). The search and the filters (difficulty, starred, status;
-  the topic is the selected node) are the List's and kept for it. A topic that the set has nothing of,
-  or that they leave empty, is dimmed.
-- **The Practice tab** in the top bar is lit on `#/practice` and on any problem, whatever opened it
-  (the List, the Roadmap, a wiki page, Progress, Home, a review). Pressed on Practice it goes **one
-  level up**, as a phone's tab bar does, and never forgets the problem on the way
-  (`shell/practiceTab.ts`, with the rule in `practice/up.ts` as plain functions):
+  `problemsParams` writes `#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`,
+  the set first, then the filters, named like the route's parameters. `withoutView` drops the
+  `view` and `roadmap` of an older address; `topicPath(topic, set?)` is the list at a topic, which
+  the learning path, Home and the way back from an old roadmap origin use. Filters are written with
+  `replace`, so typing adds no history entry and Back from a problem restores them. `PROBLEM_PATH`
+  tells a problem's address apart, for the shell and the open problem.
+- **`topic`** is a jump to a section in a set that has one (Blind 75 has one for each roadmap
+  topic): the list scrolls to that section and marks it (`aria-current`), and the other sections
+  stay. In any other set it is the Topic filter. While [topics are hidden](#hidden-topics) it is
+  ignored.
+- **The first place** is the whole list: a new data directory has no place, and `#/problems` is the
+  list with no filters. After that Problems in the sidebar returns to the place.
+- **Problems in the sidebar** is lit on `#/problems` and on any problem, whatever opened it. Pressed
+  on the list or a problem it goes **one level up**, as a phone's tab bar does, and never forgets
+  the problem on the way (`shell/practiceTab.ts`, with the rule in `practice/up.ts` as plain
+  functions). On a problem the workspace bar's **‹ Problems** is the same link:
 
   | You are on | It leads to |
   |---|---|
-  | a problem | the place it was opened from (the view, the set and the topic), with the problem marked **Open**. A problem opened from elsewhere (a wiki page, Progress, Home, a review) goes to Practice's place, at the problem's topic when the set holds it, else at its topic in All problems |
-  | the List or the Roadmap, with a topic selected | the whole set, with no topic |
-  | the List or the Roadmap, with no topic but a search or filters | the search and filters cleared; the set, the view and the roadmap stay |
+  | a problem | the place it was opened from (the set, the filters and the topic), with the problem marked **Open**. A problem opened from elsewhere (a wiki page, Today, a review) goes to the list's place, at the problem's topic when the set holds it, else at its topic in All problems |
+  | the list, with a topic | the whole set, with no topic |
+  | the list, with no topic but a search or filters | the search and filters cleared; the set stays |
   | the bare set | nothing: it stays |
-  | another screen (Wiki, Progress, Home) | where you last were under Practice, exactly: the open problem, or, once you have gone up from it, the place |
+  | another screen (Today, Review, Learn) | where you last were under Problems, exactly: the open problem, or, once you have gone up from it, the place |
 
-  A problem opened from the List (`?set=…`) or from a roadmap topic (`?from=roadmap&…`) goes up to
-  the place as it was left when that is its own (the same set, or the same roadmap at that topic),
-  so the set, the filters and the scroll are as they were; one opened from elsewhere is read from the
-  server (its topic, and whether the place's set holds it). While that is read the tab leads to
-  the place, and a problem whose topics are [hidden](#hidden-topics) goes to the place. **`topic` in
-  an address** is a jump to a section in a set that has one, and the Topic filter in any other.
+  A problem opened from the list (`?set=…`) goes up to the place as it was left when that is its
+  own set, so the filters and the scroll are as they were; one opened from elsewhere is read from
+  the server (its topic, and whether the place's set holds it). While that is read the link leads
+  to the place, and a problem whose topics are [hidden](#hidden-topics) goes to the place. An older
+  roadmap origin (`?from=roadmap&…&topic=<name>`) goes up to the list at that topic.
 
-  **The tab's tooltip names where it goes**: "Up to Sliding Window" from a problem (the topic
-  of where it goes, or the set's name when that has no topic), "Up to Blind 75" with a topic or
-  filters on the screen (the set's name, "All problems" for none), and none at the bare set.
-  From another screen it says "Back to <title>" when it leads to the problem. There is no chip in
-  the top bar, and nothing here is a route, a CLI command or an MCP tool.
+  **The tooltip names where it goes**: "Up to Sliding Window" from a problem (the topic of where it
+  goes, or the set's name when that has no topic), "Up to Blind 75" with a topic or filters on the
+  screen (the set's name, "All problems" for none), and "Problems" at the bare set. From another
+  screen it says "Back to <title>" when it leads to the problem. Nothing here is a route, a CLI
+  command or an MCP tool.
 
   **Back is unchanged**: Alt+Left, the mouse button and the set row's ← go to the screen before,
-  whatever tab it was on. The **Wiki tab**
-  leads from a problem that a wiki page opened (`?from=wiki&page=<slug>`) back to that page, and
-  from any other screen to the wiki; the problem's set row leads there too.
-- **The complaint, step by step** (acceptance of [#384](https://github.com/anydagorg/morecode/issues/384),
-  each row a test in `tabs.test.tsx`): Blind 75's roadmap, a topic, a problem, and the way back.
-
-  | You do | You get |
-  |---|---|
-  | Roadmap view, Blind 75, Sliding Window; open Minimum Window Substring | the problem, with its code, and the tab says "Up to Sliding Window" |
-  | press Practice | the roadmap at Sliding Window, with that problem marked **Open** in the panel |
-  | press Practice again | Blind 75's roadmap with no topic; the panel's **Open problem** card offers **Continue** on it |
-  | press **Continue** | the problem, with its origin and the code as it was left, the time on its clock still held |
-  | press Wiki, then Practice | the problem, as it was (the place after going up: the roadmap, not the problem) |
-  | open a problem from a wiki page, press Practice | Practice at the problem's topic, with it marked Open |
-  | on the List with a search, press Practice | the search cleared; pressed again on the bare set, nothing changes |
-
-- **The Open mark** is on the open problem's row in the List, beside its title (`OpenMark`), and on
-  its line in the topic panel, in Roadmap and List alike. Opening another problem moves it. At the
-  set with no topic selected the Roadmap's panel shows the **Open problem** card
-  (`practice/OpenProblem.tsx`): its title, topic (none while hidden), difficulty, the time on its
-  clock (the solve timer's, held paused while another screen is open, so "12:31 paused"; nothing when
-  it has not run), and **Continue**, a link to its whole address.
-- **One place** (`practice/place.ts`), for as long as the page lives: the address's query, the List's
-  scroll (with the key of the list it belongs to, so a new set or filter starts at the top) and the
-  graph's `scrollTop` and `scrollLeft` (with the roadmap's id). `practicePlace`, `rememberPractice`,
-  `setPracticePlace` and `forgetPractice` read, write and clear it, and a place is plain data, so that
-  it can be [kept after a restart](#where-you-left-off). The screen writes it as it is shown and as
-  either view scrolls.
+  whatever it was. `tabs.test.tsx` holds each row, and a state machine of presses, topics and
+  problems opened against a model of the rule.
+- **The Open mark** is on the open problem's row, beside its title (`practice/OpenMark.tsx`).
+  Opening another problem moves it.
+- **One place** (`practice/place.ts`), for as long as the page lives: the address's query and the
+  list's scroll (with the key of the list it belongs to, so a new set or filter starts at the top).
+  `practicePlace`, `rememberPractice`, `setPracticePlace` and `forgetPractice` read, write and clear
+  it, and a place is plain data, so that it can be [kept after a restart](#where-you-left-off). The
+  screen writes it as it is shown and as it scrolls.
 - **The open problem** (`problems/lastOpened.ts`) keeps the open problem's whole address (a `set`
-  or an origin included) and its title, for as long as the page lives; the tab's tooltip says "Back
-  to <title>" wherever it leads to the problem. Going to the List or the Roadmap does not forget it:
-  it is replaced by the next problem opened, and forgotten only when it cannot be loaded. It is what
-  the Open mark and Continue use. Pressing the tab on it sets `up` (`leaveOpen`): it stays the open
-  problem, but from another screen the tab then leads to the place (`resumed`) until a problem is
-  opened again. With [Open
-  where you left off](#where-you-left-off) off, a new start leads to the List. One that cannot be
-  loaded shows its error and is forgotten: the tab then leads to the place. [A problem](#a-problem)
-  comes back as it was left. `lastOpened`, `rememberOpened` and `forgetOpened` read, write and clear
-  it, and what it holds is plain data too.
-- **The timer** sees the Roadmap view as it saw the Roadmap tab: another screen, which holds a
-  problem's timer, while the List starts it afresh (`shell/SolveTimer.tsx`).
+  or an origin included) and its title, for as long as the page lives. Going to the list does not
+  forget it: it is replaced by the next problem opened, and forgotten only when it cannot be loaded.
+  It is what the Open mark uses. Pressing Problems on it sets `up` (`leaveOpen`): it stays the open
+  problem, but from another screen the link then leads to the place (`resumed`) until a problem is
+  opened again. With [Open where you left off](#where-you-left-off) off, a new start leads to the
+  list. One that cannot be loaded shows its error and is forgotten. [A problem](#a-problem) comes
+  back as it was left. `lastOpened`, `rememberOpened` and `forgetOpened` read, write and clear it,
+  and what it holds is plain data too.
+- **The timer**: the list starts a problem's timer afresh, any other screen holds it
+  (`shell/SolveTimer.tsx`).
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
   Question tab. The topic filter finds a problem under any of them. Each topic in the table's column
   is [its drawing and its name](#topic-icons) in one element; the column cuts what does not fit, and
@@ -312,15 +379,22 @@ and the List filters in the page, so a keystroke needs no request. `problems/fil
   (`GET /api/pick`). It is off when none is left.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
   problem; a refused one goes back to what the server last confirmed, with a message.
-- **Keys:** `/` focuses the search; Up and Down move the focus through the rows' titles (Up from the
-  first goes back to the search); Enter opens the focused row, or the first one from the search.
-- A click anywhere else on a row opens `#/practice/<slug>`.
+- **Keys:** `/` focuses the search, and so does the sidebar's Search problems; Up and Down move the
+  focus through the rows' titles (Up from the first goes back to the search); Enter opens the
+  focused row, or the first one from the search.
+- A click anywhere else on a row opens `#/problems/<slug>`.
 
 ### Reviews
 
 A solved problem comes back after a few days, by [the server's rule](core.md#reviews); the screens
 only show what `GET /api/reviews` says, through `reviews.ts`, and work out no date.
 
+- **The Review screen** (`screens/Review.tsx`), `#/review`, for now a page of two tables: **Due
+  today** and **Coming up**, each problem a link to `#/problems/<slug>?from=review` with its
+  difficulty and the day it comes back. With nothing due it says "Nothing to review today. Solve a
+  new problem and it comes back tomorrow." with **Find a problem**. Its design, with the
+  [review step](#shared-parts), is [#397](https://github.com/anydagorg/morecode/issues/397); the
+  sidebar's badge counts the due ones.
 - **The step** is on [Home](#home), not on the list: "Review 3 problems", the titles in the server's
   order, and **Start**, which opens the first (the longest overdue). Its name says which problem it
   opens. With nothing due there is no step.
@@ -354,68 +428,67 @@ about a whole list. The app never says "blind mode".
 - **When a Submit is accepted** (`onSolved` in `workspace/runs.ts`), the page shows the topics at once
   and the list, if it is open, asks again: a run can end after the user has gone back to it.
 - **When the switch is pressed** (`onBlindChange` in `blind.ts`), the screen behind the settings
-  follows at once: the list, the roadmap's link, and an open problem with its place in the set. Of the
+  follows at once: the list and an open problem with its place in the set. Of the
   problem only `topics_hidden` is read again, so the editor, the tab and a run stay. Hiding also
   closes the wiki beside it, and hides again what Show had brought back.
-- **The roadmap**, the wiki and Progress are about topics, not about a problem, and hide nothing, but
-  the roadmap's panel loses **Show in the list**. Progress's recent submissions name no topic.
+- **The sidebar's learning path** and the wiki are about topics, not about a problem, and hide
+  nothing.
 
 `screens/HiddenTopics.test.tsx` goes over every place an unsolved problem is drawn.
 
 ## Where you left off
 
-The app opens on [Home](#home). With the setting `remember_place` on, which is the default, the
-place the [Practice](#practice) tab remembers (the List and the Roadmap share one) is also kept across
-a restart, and the tab leads to it again. The setting is the server's, like the others
-(`GET`/`PATCH /api/settings`, `morecode config set remember_place off`, the MCP tool
-`update_settings`), and the switch is **Open where you left off** in [Settings](#settings), Practice;
-its words are about Practice. The place itself is the browser's: they are in `localStorage`
-under one key, `morecode.places`, as the split sizes and the theme are, so the server never sees them
-and the CLI and MCP have nothing to keep. All of it is in `shell/keptPlaces.ts`.
+The app opens on [Today](#home). With the setting `remember_place` on, which is the default, the
+place [Problems](#problems) in the sidebar remembers is also kept across a restart, and the sidebar
+leads to it again. The setting is the server's, like the others (`GET`/`PATCH /api/settings`,
+`morecode config set remember_place off`, the MCP tool `update_settings`), and the switch is **Open
+where you left off** in [Settings](#settings), Practice (that section's name and words are left
+for [#401](https://github.com/anydagorg/morecode/issues/401)). The place itself is the browser's: it is in
+`localStorage` under one key, `morecode.places`, as the split sizes and the theme are, so the server
+never sees it and the CLI and MCP have nothing to keep. All of it is in `shell/keptPlaces.ts`.
 
-- **What is kept.** One JSON object: `v` (the version, 2), `opened` (the open problem as
-  `lastOpened` holds it: its address with the whole query, so a `?set=` or an origin such as
-  `?from=roadmap&roadmap=…&topic=…` comes back with it, its title, and `up` once the reader went up
-  from it) and `practice` (the
-  [place](#practice): `search`, the address's query, so the view, set, filters, topic and roadmap;
-  `list`, the List's scroll with the key of its list; and `graph`, the roadmap's id and graph scroll).
-  An older `tab` is ignored: which tab was last no longer decides where the app opens. Each
-  remembering screen says that a place changed (`screens/placeChange.ts`); a change is written when
-  it has settled for a quarter of a second, and at once when the page is hidden or closed, so
-  scrolling does not write for each pixel.
-- **Version 1** (0.5.0 nightlies up to `20261216.2`) kept `list` (the Problems tab's address and
-  scroll, under `/problems`) and `roadmap` (its id, topic and graph scroll), one place for each tab.
-  It is converted when it is read (`readKept`), so that a place kept before an update is not lost, and
-  the next write is version 2. The List's address and scroll carry over, the roadmap's id and graph
-  scroll with them, and the open problem moves from `/problems/<slug>` to `/practice/<slug>`. The
-  place opens on the List, unless the List was never touched (no set, no filter, at the top) and the
-  Roadmap was (a topic, a scroll, another roadmap): the Roadmap was then where you were, so it opens
-  on the Roadmap, with its topic. The roadmap's topic is dropped when the List was the place, since
-  on the List a topic is a filter. A version this build does not know is no place at all.
+- **What is kept.** One JSON object: `v` (the version, 3), `opened` (the open problem as
+  `lastOpened` holds it: its address under `/problems/` with the whole query, so a `?set=` or an
+  origin comes back with it, its title, and `up` once the reader went up from it) and `practice`
+  (the [place](#problems): `search`, the address's query, so the set, filters and topic; and
+  `list`, the list's scroll with the key of its list). Each remembering screen says that a place
+  changed (`screens/placeChange.ts`); a change is written when it has settled for a quarter of a
+  second, and at once when the page is hidden or closed, so scrolling does not write for each pixel.
+- **Older versions** are converted when they are read (`readKept`), so that a place kept before an
+  update is not lost, and the next write is version 3. The open problem moves to `/problems/<slug>`.
+  - **Version 2** (0.5.0 nightlies from `20261217`) kept Practice's two views under `#/practice`:
+    the place's `view` and `roadmap` are dropped and its graph with them. The list's scroll is kept
+    only if the place was on the list, and its topic stays.
+  - **Version 1** (up to `20261216.2`) kept `list` (the Problems tab's address and scroll) and
+    `roadmap` (its id, topic and graph scroll). The list's address and scroll carry over; the
+    roadmap's topic becomes the list's `topic` only when the list was never touched (no set, no
+    filter, at the top), as the roadmap was then where you were.
+
+  A version this build does not know is no place at all.
 - **Switch on.** The page learns the setting from `GET /api/settings` at start (the shell reads it,
   as it does the theme) and from the switch. Nothing is written before the start has read what was
-  kept (`startedPlaces`): an app opened at `#/` or `#/home` restores first; one opened at any other
-  address has nothing to restore and writes from then on.
+  kept (`startedPlaces`): an app opened at `#/` or `#/today`, or at an old address that leads to
+  Today (`#/home`, where the nightlies opened and so where a reloaded tab of one is, and
+  `#/progress`; `leadsToStart` in `StartPlace.tsx`), restores first; one opened at any other address
+  has nothing to restore and writes from then on.
 - **Switch off.** Nothing is written, and the key is removed at once, when the switch is turned off
-  and at each start that finds it off, also when the CLI or an agent turned it off. The tabs still
-  remember in memory for as long as the page lives, as they did.
-- **The start** is `#/`, which is `StartPlace`. It always goes to `#/home`. With nothing kept it goes at
-  once. Otherwise it reads the setting (off: nothing is restored), checks the places against the packs
-  and fills the tab's memory (`restorePlaces`), and then goes: the Practice tab leads to the open
-  problem, or, when the reader had gone up from it (`up`, kept with it), the place with its view,
-  set, filters, topic and scroll. The check is
-  `GET /api/sets`, `GET /api/roadmaps` and, for the open problem, `GET /api/problems/<slug>`. A
-  browser that is reloaded at `#/home` has no `#/` to go through: the shell restores the same way
-  behind Home and the tabs are asked again when it is done.
+  and at each start that finds it off, also when the CLI or an agent turned it off. The sidebar still
+  remembers in memory for as long as the page lives.
+- **The start** is `#/`, which is `StartPlace`. It always goes to `#/today`. With nothing kept it goes
+  at once. Otherwise it reads the setting (off: nothing is restored), checks the places against the
+  packs and fills the sidebar's memory (`restorePlaces`), and then goes: Problems leads to the open
+  problem, or, when the reader had gone up from it (`up`, kept with it), the place with its set,
+  filters, topic and scroll. The check is `GET /api/sets`, `GET /api/roadmaps` and, for the open
+  problem, `GET /api/problems/<slug>`. A browser that is reloaded at `#/today` (or `#/home`) has no
+  `#/` to go through: the shell restores the same way behind Today and the sidebar is asked again
+  when it is done.
 - **A place that is gone** is dropped, with no error and no message: a problem that is no longer in
   the packs, or one whose `?set=` or origin roadmap is gone, is not remembered; a list of a set that
-  was removed leads to the whole list (no filters, at the top, the view kept); a roadmap that is gone
-  is dropped with its topic and its graph, and the Roadmap then shows the first roadmap; with no
-  roadmap in any pack, the view is the List. Storage that holds anything else than a place of this version, or
-  cannot be read, or a check that fails, is the same as no place at all. The next change writes over
-  it.
-- **Not kept**, out of scope: places per area, Home, Progress, Wiki and the Practice tab of a later
-  release; the quick panel has no switch for it.
+  was removed leads to the whole list (no filters, at the top). Storage that holds anything else
+  than a place, or cannot be read, or a check that fails, is the same as no place at all. The next
+  change writes over it.
+- **Not kept**, out of scope: places per area, Today, Review and Learn; the quick panel has no
+  switch for it.
 
 ## Problem sets
 
@@ -438,104 +511,23 @@ The packs' sets, which are read-only (`pack` names the pack). `problems/sets.ts`
 - **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set,
   and its description. A set offers no edit controls.
 
-## Roadmap
+## Removed screens
 
-The Roadmap is the second view of [Practice](#practice), `#/practice?view=roadmap&roadmap=<id>` (the
-first roadmap of `GET /api/roadmaps` without an id): `screens/practice/RoadmapView.tsx` with its parts
-in `screens/roadmap/`. `GET /api/roadmaps/{id}` is read each time the view is opened, as no event
-announces a change of progress.
-
-- **Graph** (`Graph.tsx`), SVG: a node for each topic with its [drawing](#topic-icons), its name and
-  a bar of the share solved, a done topic in the success colour, a line from each prerequisite. The
-  drawing is 22 px above the name, and both are centred on the node's axis; `layout.ts`'s
-  `nodeParts` gives the icon, each line's baseline and the bar for a one- or two-line name, so the
-  node's parts are never placed with numbers of their own. It is drawn in pixels and never scaled:
-  larger than its area, it scrolls there, and the page does not scroll sideways.
-- **Layout** (`layout.ts`, from the server's [layers and positions](catalog.md#roadmaps)): a layer is
-  a centred row. A node is 116 × 80 px; four fit beside the panel in the app's smallest window
-  (800 px). A line bends only between rows, and one that skips a layer crosses it in a free space
-  between boxes; a property test holds that no line runs through a box.
-- **Where it is left** is Practice's [one place](#practice), not one of its own: the roadmap, the
-  selected topic and the filters are in the address, and the graph's `scrollTop` and `scrollLeft` in
-  `practice/place.ts`, written as the graph scrolls (`GraphView`). The Practice tab leads back to it
-  from another screen, and pressed on the Roadmap it goes [one level up](#practice) (the topic
-  first).
-- **Selection** is in the hash (`topic=<name>`, with the rest of the query kept), written with
-  `replace`, so Back from a problem restores it. Each node is a link labelled like "Trees, 3 of 15 solved": Tab goes by layer, then
-  position, and Enter selects.
-- **Within a set.** The view asks with the set of the address (`set=`), so a node's bar and label and
-  the panel say "3 of 4" of that set's problems, and the panel lists only those, in the topic's own
-  order: "3 of 4 in Blind 75 · after Two Pointers" (under All problems, "3 of 6 solved", as before).
-  `screens/roadmap/dim.ts` dims a node, still a link and with its reason in its label, when the set has
-  no problem under it (only with a set: under All problems an empty topic is drawn as it always was),
-  or when the filters leave none of its problems; `Practice` tells the view which slugs they let
-  through. The panel's list is narrowed by the same filters (the counts stay the set's), and says so
-  when none is left. With no topic selected the panel adds, when `set.unplaced` is more than 0, "2
-  problems of Blind 75 are on no topic here."
-- **Panel** (`TopicPanel.tsx`): the topic's drawing and name, "n of m solved", "after
-  <prerequisites>", its problems with status and difficulty (each opens a problem; Up and Down move
-  between them), **Related reading** and **Show in the list**, which is the List | Roadmap switch with the topic
-  kept. Below
-  760 px it goes under the graph. The panel lists and counts the problems whose [main
-  topic](content.md#topics) it is; on the List a topic filters by any topic (or goes to the topic's section), so it can list more,
-  and nothing says the two are equal.
-- **Related reading** links the [wiki](#wiki) pages whose `topics` name the topic, its overview first,
-  then the others that belong to it, then those that explain it too, and is left out where there are
-  none. `GET /api/wiki` is asked once for the screen, not for each topic; if it fails, the roadmap is
-  shown without it.
-
-Nothing is locked: every topic can be opened.
-
-## Progress
-
-`#/progress`: `screens/Progress.tsx` with its parts in `screens/progress/`. It reads `GET /api/stats`,
-`GET /api/submissions?limit=10` (and `GET /api/problems` for the titles and `GET /api/roadmaps/{id}`
-to know which roadmap has each topic), each on its own: if one of the stats or the recent
-submissions fails, the other still shows. The server sends every number; the screen only lays them
-out (bars are shares of the numbers given).
-
-- **Solved** (`Progress.tsx`): "42 of 152 problems" with the number large, then Easy, Medium and Hard
-  in their colours, a bar of the share solved, and "18 of 29".
-- **Last 12 weeks** (`WeeksChart.tsx`, `weeks.ts`): SVG drawn in the app, no chart library. A bar
-  for each week: new at the bottom in the accent, reviewed above it in the warning colour with a
-  small gap between the two; the legend names them. The quiet scale has at most three lines from 0
-  in whole numbers and fits the highest week (`weekScale`: 10 gives 0, 5, 10; 40 gives 0, 25, 50).
-  Dates are under every fourth week and "Now" under the last. Each week is a button over its
-  column: pointing at it or focusing it shows "Week of 26 October: 4 new, 2 reviewed" above the bars.
-  Tab stops at the chart once, at this week or the one last looked at, and Left and Right (Home and
-  End) move between weeks. The SVG is hidden from screen readers; a `.mc-sr-only`
-  table under it gives the same 12 weeks as Week, New, Reviewed. `ui/scripts/themes.test.mjs` holds
-  the accent and warning colours apart on the card and from each other in every theme, for red-green
-  colour blindness too.
-- **Topics to work on** (`TopicsTable.tsx`): a table of the ranked topics only, in the server's
-  order (weakest first), with each topic's drawing and name, solved ("5 of 6"), right first time
-  (an accent bar and "2 of 5") and usual time ("31:00", or "–"). Under it, "A topic is ranked once
-  you have solved three of its problems."; with none ranked, that line alone. A topic is an
-  `<a>` to the first roadmap that has it (`#/practice?view=roadmap&topic=<name>`, or with `&roadmap=<id>` when that is not the first of all), and a click anywhere on the row goes there too; a topic in no roadmap is plain text. It does not look at the hide-topics setting (#327): it
-  is about topics, not about a problem. At narrow widths the table gives up the usual time column
-  (container below 640 px) and then the right-first-time column (below 440 px) before anything
-  scrolls sideways.
-- **Recent submissions** (`RecentSubmissions.tsx`): the newest ten Runs and Submits, each a link to
-  its problem, with the verdict, the problem's title (its slug when no pack has it now), the solve
-  time when one was kept, and when ("2 hours ago", "Yesterday" for the calendar day before, or the date). If they fail to load,
-  the section says so with Try again and the stats stay.
-- **Before the first solve**: "Nothing solved yet. Your progress will show here." and an **Open the
-  Roadmap** link; if anything was run or submitted, the recent ones are under it still. No streaks,
-  goals or missed days are said.
-
-`npm run dev:mock` opens with a full history (`?progress=full`), and `?progress=empty`,
-`?progress=single` and `?progress=stress` before the `#` give the empty one, one solve, and a week of
-40 with a very long topic name.
+The **Roadmap** graph (`#/practice?view=roadmap`, before that `#/roadmap/<id>`) and the **Progress**
+screen (`#/progress`) were removed in #390, as M1 to M17 of [the plan](../plan.md) decide. Their old
+addresses [redirect](#addresses). The routes stay: `GET /api/roadmaps` and `/api/roadmaps/{id}` give
+the sidebar's learning path and the CLI's and MCP's `roadmap`, and `GET /api/stats` the CLI's and
+MCP's `stats`.
 
 ## A problem
 
-`#/practice/<slug>`: `screens/Workspace.tsx` (its layout keeps the name) with its parts in
+`#/problems/<slug>`: `screens/Workspace.tsx` (its layout keeps the name) with its parts in
 `screens/workspace/`. It loads the problem and its draft together
 (`GET /api/problems/{slug}`, `/api/drafts/{slug}`); a failure is an error state with Try again.
 
 - **A review starts empty.** When the problem is due and its review not yet started
   (`GET /api/reviews/{slug}`, read with the problem), opening it, from Start, a row, an arrow, the
-  Roadmap or an address, first sends what the [draft saver](#the-draft-is-never-dropped) still has
+  Review screen or an address, first sends what the [draft saver](#the-draft-is-never-dropped) still has
   waiting (`sendAll`), then `POST /api/reviews/{slug}/start`, and opens with the draft the server
   answers: the starter code, the old draft now kept [under Not run](#the-submissions-tab). Once
   started, it is not started again, so code typed in the review stays. If what was waiting cannot be
@@ -591,11 +583,12 @@ out (bars are shares of the numbers given).
   keeps the set or the origin.
 - **Origins** (`problems/origin.ts`, read in one place, `readOrigin`, and written by `problemPath`):
   a problem opened from somewhere other than a set says so in its address, as a plain query string:
-  `?from=roadmap&roadmap=<id>&topic=<name>` (the Roadmap's topic panel; counted within a set it adds
-  `&in=<set id>`, as `set` would be the older origin, and an address without `in` is All problems),
+  `?from=roadmap&roadmap=<id>&topic=<name>` (the removed Roadmap's topic panel, still read for the
+  addresses it wrote; counted within a set it adds `&in=<set id>`, as `set` would be the older
+  origin, and an address without `in` is All problems),
   `?from=wiki&page=<slug>`
-  (a wiki page's Problems), `?from=progress` (Recent submissions) and `?from=review` (the review
-  card's Start). With a `set` in the address the set wins; an unknown `from`, or one without what it
+  (a wiki page's Problems), `?from=progress` (the removed Progress screen's Recent submissions) and
+  `?from=review` (Home's Start and the Review screen). With a `set` in the address the set wins; an unknown `from`, or one without what it
   needs, is no origin. The same set row (`useProblemSetNav` takes the origin as well) then says
   where it came from, with a "←" before the name and the kind after it, and the "←" leads back there:
   - a **roadmap topic**: "← Sliding Window · roadmap", the position and the arrows (Alt+P, Alt+N)
@@ -603,23 +596,23 @@ out (bars are shares of the numbers given).
     of 5 solved" with the topic's next unsolved problem. Opened from a topic counted within a set,
     the row says "← Sliding Window · Blind 75 roadmap" and the position, the arrows and the progress
     are of the topic's problems in the set (read with `?set=`), so Next stops at the last of them.
-    Back is `#/practice?view=roadmap&roadmap=<id>&topic=<name>`, with `set=<id>` first when there is
-    one. A
+    Back, "Back to the problems, at Sliding Window", is the list at that topic
+    (`#/problems?topic=<name>`), with `set=<id>` first when there is one. A
     problem the topic no longer lists keeps the way back and has no arrows; a roadmap or topic that
     does not exist gives no row;
-  - the **wiki** ("← <page title> · wiki", back to the page), **Progress** ("← Progress") and a
-    **review** ("← Home · review", back to Home) have no order of their
+  - the **wiki** ("← <page title> · wiki", back to the page), **Progress** ("← Today", back to
+    Today) and a **review** ("← Today · review", back to Today) have no order of their
     own: the row is the way back only, there are no arrows or Alt+N and Alt+P, and Accepted says
     nothing more (a review has its own).
-  The arrows and the Accepted button keep the origin in the address. The tab that is lit does not
-  depend on the origin: it is Practice.
+  The arrows and the Accepted button keep the origin in the address. What the sidebar lights does
+  not depend on the origin: a problem has the workspace bar, whose ‹ Problems goes up.
 - **Markdown** (`Markdown.tsx`): GFM, no raw HTML. Nothing is fetched: only a `data:` image is drawn,
   whether written in the text or one of the [pack's](content.md#images), found by its path in the
   problem's `images`. An image online is a link, any other shows its alternative text. A
   [`wiki:` link](#wiki) opens that page in [the panel](#a-problem), and web links open outside it;
   any other link does nothing, as the hash holds the app's route. The video is a link with the
   problem's title, and plain text while the browser says it is offline.
-- **Header** (`CodePane.tsx`): the star (the Practice screen's `useStars`), the save state,
+- **Header** (`CodePane.tsx`): the star (the Problems screen's `useStars`), the save state,
   [the timer](#the-timer), Reset (asks first), Format, [Run and Submit](#run-and-submit). The
   [console](#the-console) is under the editor. While the draft is saved its state is a check mark
   alone, named "Code saved" for a screen reader and in its tooltip; "Saving…" and "Not saved: …"
@@ -918,7 +911,7 @@ time is sent, so an Accepted Submit says `Solved in 14:02, your first time.`,
 no timer time says the timer was not running, so no time was saved. Any other verdict leaves the
 timer as it was, still running.
 
-**The timer waits for you.** Leaving a problem for any other screen (the Wiki, the Roadmap view, any
+**The timer waits for you.** Leaving a problem for any other screen (Today, Review, Learn, the Wiki, any
 added later) pauses it, and back on the same problem the time is still paused and does not resume by
 itself. The list of problems and another problem reset it, from wherever they are reached. A
 countdown at zero is kept the same way, and still asks what to do when the reader is back. The
@@ -927,7 +920,7 @@ goes on.
 
 The Wiki screen says that it holds a time: `wiki/WikiTimer.tsx` shows above the page, on the
 accent's soft background, `Timer paused at 12:34.` with **Back to <problem title>**, which leads to
-the problem's address as it was left, its set included, as [the Practice tab](#practice) does.
+the problem's address as it was left, its set included, as [Problems in the sidebar](#problems) does.
 
 ## Wiki
 
@@ -946,7 +939,7 @@ Above either, `WikiTimer.tsx` holds [the paused timer](#the-timer) of the proble
 - **The list** (`WikiIndex.tsx`) has every topic with its number of pages, one open at a time.
   Opening one goes to its overview (its first page, if it has none) and clicking it again closes it;
   following a link to a page opens that page's topic. The search looks at every page, and opens each
-  topic it finds one in: it filters in the page by the [Practice](#practice) screen's rule
+  topic it finds one in: it filters in the page by the [Problems](#problems) screen's rule
   (`nameMatcher` in `problems/filters.ts`) over the topic and the title, which is the server's. Its
   keys are that screen's, through topics and pages alike, but Up and Down are taken only from the
   search and the list, as in a page they scroll it. The search text is kept while pages are read, not
@@ -1017,11 +1010,9 @@ or adding a topic:
 - The 18 names are in `TOPIC_ICON_NAMES`, and `hasTopicIcon(name)` is what a screen may ask.
 
 The icon is decoration, always with the name and never instead of it: every one is `aria-hidden`
-with no label, so a heading, a pill, a row or a link keeps the accessible name it had. It is 22 px
-in a roadmap node, 15 px beside a name in the problem list and the problem page's pills, 16 px in the
-wiki's list, 28 px on the wiki's home, and 18 px above a wiki page's title and beside the roadmap
-panel's heading. The roadmap's geometry is in `screens/roadmap/layout.ts` (`NODE`, `ICON`, `LINE`,
-`BAR` and `nodeParts`), so the node's icon, its name's baselines and its bar are placed once.
+with no label, so a heading, a pill, a row or a link keeps the accessible name it had. It is
+15 px beside a name in the problem list and the problem page's pills, 16 px in the wiki's list, 28 px
+on the wiki's home, and 18 px above a wiki page's title.
 
 ## Settings
 
@@ -1098,8 +1089,9 @@ Its styles are in `screens/Settings.css`, with `--mc-*` variables only.
 
 ### The quick panel
 
-What the top bar's **Settings** button opens (`shell/QuickSettings.tsx`): a small panel under it,
-right-aligned with it and kept inside the window, with what is changed most often. Its button says
+What a **Settings** button opens (`shell/QuickSettings.tsx`, through `shell/SettingsButton.tsx`): a
+small panel kept inside the window, beside the button at the sidebar's foot (`placement="beside"`:
+to its right, its bottom on the button's) and under it, right-aligned, on a problem's bar, with what is changed most often. Its button says
 whether it is open (`aria-expanded`).
 
 - **What it holds.** The theme, as a chip for each choice with a round swatch of its colours; the
@@ -1112,7 +1104,7 @@ whether it is open (`aria-expanded`).
   gets), Tab past either end, a press anywhere else, the button again, and a resize close it.
   Escape and Tab give the focus back to the button.
 - **Not modal.** It is a `role="dialog"` popover, not a `<dialog>`: the screen behind it can still
-  be used, and the [problem list's keys](#practice) leave it be, as they do every popover.
+  be used, and the [problem list's keys](#problems) leave it be, as they do every popover.
 
 ## Text sizes
 
@@ -1135,15 +1127,19 @@ included (90, 100, 110, 125 or 150). `theme/sizes.ts` has the values; the server
   `ui.control` and `ui.row`, so `useTheme().theme` and the `--mc-*` variables agree (the problem list
   counts on the height of its rows). Spaces stay, so that more fits. A length written in a stylesheet
   that has to grow with the text (an icon, a column of a table) is
-  `calc(15px * var(--mc-text-scale))`. The roadmap and the wiki's pictures are laid out in their own
+  `calc(15px * var(--mc-text-scale))`. The wiki's pictures are laid out in their own
   pixels and enlarged with `zoom`; a `--mc-ui-text-*` inside them is divided by the scale, as it has
   grown already.
 - **The code** is `--ws-code`, set on the editor's element by `CodeEditor.tsx`.
 
 ## Themes
 
-The folders in the repository's `themes/` are bundled at build time; `paper` and `paper-dark` are
-AnyDag's files unchanged. `theme/vars.ts` flattens one onto `<html>` the way AnyDag does, as
+The folders in the repository's `themes/` are bundled at build time. `paper` and `paper-dark` are in
+AnyDag's format; since #390 they hold the redesign's colours (M1), with two keys AnyDag's own do not
+have: `color.action` (`fill`, `hover`, `text`) and `color.callout` (`fill`, `border`), so
+`--mc-color-action-fill` and `--mc-color-callout-border`. Every theme defines both (a test holds
+it), and `ui/scripts/themes.test.mjs` holds their contrast: the action's text on its fill and hover,
+the fill against the card, the chrome and the callout, and the text colours on each. `theme/vars.ts` flattens one onto `<html>` the way AnyDag does, as
 `--mc-*`: `color.successSoft` is `--mc-color-successSoft`, `ui.space.2` is `--mc-ui-space-2`, and
 the theme's own `var(--dag-…)` references are renamed. Components use only these variables.
 

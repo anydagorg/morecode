@@ -7,40 +7,43 @@
   "color": {
     "scheme": "dark",
 
-    "paper": "#202226",
-    "paper100": "#1A1C20",
-    "paper200": "#15171A",
+    "paper": "#262522",
+    "paper100": "#2A2926",
+    "paper200": "#353330",
     "brandTile": "#EDEAE4",
-    "card": "#2A2D33",
+    "card": "#1F1E1C",
 
-    "ink": "#E9E7E2",
-    "slate": "#A8ADB8",
-    "muted": "#71767F",
+    "ink": "#E8E6E1",
+    "slate": "#BDBAB3",
+    "muted": "#A29F98",
 
-    "outline": "#3D424B",
-    "outlineSoft": "#2E323A",
+    "outline": "#45423D",
+    "outlineSoft": "#33312D",
     "shadow": "#00000080",
     "scrim": "#00000080",
-    "externalBorder": "#525863",
+    "externalBorder": "#837E75",
 
     "accent": "#6B9BFF",
     "accentSoft": "#1E2A45",
 
-    "success": "#34D399",
-    "successSoft": "#12322A",
-    "successBorder": "#2F7159",
-    "successText": "#6EE7B7",
+    "success": "#4CB386",
+    "successSoft": "#173327",
+    "successBorder": "#2F6E52",
+    "successText": "#7FD3AA",
 
-    "warning": "#FBBF24",
-    "warningSoft": "#382B12",
-    "warningText": "#FCD34D",
+    "warning": "#F5A524",
+    "warningSoft": "#3A2C14",
+    "warningText": "#F5C66B",
 
     "danger": "#F87171",
     "dangerSoft": "#3A1F1F",
     "dangerBorder": "#7E4040",
     "dangerText": "#FCA5A5",
 
-    "mutedBorder": "#383D45",
+    "action": { "fill": "#4CB386", "hover": "#5FC394", "text": "#10201A" },
+    "callout": { "fill": "#272623", "border": "#3A3833" },
+
+    "mutedBorder": "#3E3B36",
 
     "stateInbox": "#8C919C",
     "stateBacklog": "#8C919C",
@@ -345,7 +348,7 @@
     "text": { "xs": 11, "sm": 12, "md": 13, "lg": 14, "xl": 16, "title": 20, "display": 26 },
     "leading": { "xs": 16, "sm": 16, "md": 20, "lg": 22, "xl": 24, "title": 28, "display": 32 },
     "weight": { "regular": 400, "strong": 600 },
-    "radius": { "control": 9, "surface": 12, "dialog": 16, "pill": 999 },
+    "radius": { "control": 6, "surface": 12, "dialog": 16, "pill": 999 },
     "elevation": {
       "raised": "0 2px 8px var(--dag-color-shadow)",
       "overlay": "0 4px 16px var(--dag-color-shadow)",

@@ -1,6 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useLocation } from "react-router";
-import { readView } from "../screens/practice/address";
 import { SolveTimer, type TimerScreenAddress } from "../solveTimer";
 
 const SolveTimerContext = createContext<SolveTimer | null>(null);
@@ -9,18 +8,16 @@ const SolveTimerContext = createContext<SolveTimer | null>(null);
  * The hash route as the timer's state machine names it, or `null` for an address that only leads on
  * to another. The wiki panel and the settings dialog are not screens.
  */
-export function screenOf(pathname: string, search = ""): TimerScreenAddress | null {
+export function screenOf(pathname: string): TimerScreenAddress | null {
   // The old addresses are here too: they are redirected within a frame, and mean the same.
   const problem = /^\/(?:practice|problems|workspace)\/([^/]+)\/?$/.exec(pathname);
   if (problem?.[1]) return { kind: "problem", slug: decodeURIComponent(problem[1]) };
   if (pathname === "/practice" || pathname === "/problems" || pathname === "/workspace") {
-    // The roadmap is another screen to the timer, as it was: it holds the problem, and the List
-    // starts it afresh.
-    return readView(new URLSearchParams(search)) === "roadmap"
-      ? { kind: "away" }
-      : { kind: "list" };
+    return { kind: "list" };
   }
-  if (pathname === "/" || pathname === "/settings") return null;
+  // `#/home` and `#/progress` lead on to Today, and `#/roadmap` to Learn.
+  if (["/", "/settings", "/home", "/progress"].includes(pathname)) return null;
+  if (pathname.startsWith("/roadmap")) return null;
   return { kind: "away" };
 }
 
@@ -31,12 +28,12 @@ export function screenOf(pathname: string, search = ""): TimerScreenAddress | nu
  */
 export function SolveTimerProvider({ children }: { children: ReactNode }) {
   const [timer] = useState(() => new SolveTimer());
-  const { pathname, search } = useLocation();
+  const { pathname } = useLocation();
 
   useEffect(() => {
-    const screen = screenOf(pathname, search);
+    const screen = screenOf(pathname);
     if (screen) timer.visit(screen);
-  }, [timer, pathname, search]);
+  }, [timer, pathname]);
 
   useEffect(() => {
     const interval = window.setInterval(() => timer.tick(), 250);

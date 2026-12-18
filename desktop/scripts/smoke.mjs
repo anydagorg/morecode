@@ -148,7 +148,7 @@ async function installed() {
   // problem, so Two Sum is found by searching.
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Practice" })
+    .getByRole("link", { name: "Problems" })
     .click();
   await page.getByRole("searchbox", { name: "Search problems" }).fill("Two Sum");
   await page.getByRole("link", { name: "Two Sum", exact: true }).waitFor();
@@ -221,7 +221,7 @@ async function lifecycle() {
   assert.equal(await zoomFactor(), 1);
   await page
     .getByRole("navigation", { name: "Main" })
-    .getByRole("link", { name: "Practice" })
+    .getByRole("link", { name: "Problems" })
     .hover();
   await page.keyboard.press("Control+=");
   const sized = () =>

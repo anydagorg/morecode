@@ -38,7 +38,7 @@ const TEXT = [100, 90, 150];
 const article = (page) => page.locator(".mc-wiki-page h1").waitFor();
 const settingsButton = (page) => page.getByRole("button", { name: "Settings", exact: true });
 
-/** Opens the settings dialog through the top bar's quick panel ("All settings"). */
+/** Opens the settings dialog through the quick panel ("All settings") of the sidebar or a problem's bar. */
 async function openSettings(page) {
   await settingsButton(page).click();
   await page.getByRole("button", { name: "All settings" }).click();
@@ -57,17 +57,12 @@ const settingsAt =
     await page.getByRole("heading", { level: 2, name: heading }).waitFor();
   };
 const SCREENS = [
-  ["home", "/home", (page) => page.getByRole("heading", { name: "Algorithms" }).waitFor()],
-  ["the problems", "/practice", (page) => page.locator(".mc-row").first().waitFor()],
-  ["the roadmap", "/practice?view=roadmap", (page) => page.locator(".mc-topic h2").waitFor()],
+  ["today", "/today", (page) => page.getByRole("heading", { name: "Algorithms" }).waitFor()],
+  ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
+  ["the review queue", "/review", (page) => page.getByText(/^Nothing to review today\./).waitFor()],
   [
-    "the progress",
-    "/progress",
-    (page) => page.getByText("Nothing solved yet. Your progress will show here.").waitFor(),
-  ],
-  [
-    "the wiki, with every topic open",
-    "/wiki",
+    "the learning path, with every topic open",
+    "/learn",
     async (page) => {
       await page.getByRole("searchbox", { name: "Search the wiki" }).fill("a");
       await page.locator(".mc-wiki-index li").nth(40).waitFor();
@@ -76,10 +71,10 @@ const SCREENS = [
   ["a wiki page", "/wiki/trees", article],
   ["a wiki page with visuals", "/wiki/from-both-ends", article],
   ["a section of a wiki page", "/wiki/topological-order#when-the-order-is-hidden", article],
-  ["a problem", "/practice/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
+  ["a problem", "/problems/longest-substring", (page) => page.locator(".mc-ws-title").waitFor()],
   [
     "a problem with the wiki and the console open",
-    "/practice/3sum",
+    "/problems/3sum",
     async (page) => {
       await page.locator(".mc-ws-title").waitFor();
       await page.keyboard.press("Alt+w");
@@ -87,11 +82,11 @@ const SCREENS = [
       await page.getByRole("button", { name: "Test cases" }).click();
     },
   ],
-  ["the settings over the problems", "/practice", settingsAt("Appearance", "Theme")],
-  ["the settings' Agents over a problem", "/practice/3sum", settingsAt("Agents")],
+  ["the settings over the problems", "/problems", settingsAt("Appearance", "Theme")],
+  ["the settings' Agents over a problem", "/problems/3sum", settingsAt("Agents")],
   // The desktop app's: the browser gets it from the bridge below.
-  ["the settings' Updates over the problems", "/practice", settingsAt("Updates")],
-  ["the settings' machine over a problem", "/practice/3sum", settingsAt("This machine")],
+  ["the settings' Updates over the problems", "/problems", settingsAt("Updates")],
+  ["the settings' machine over a problem", "/problems/3sum", settingsAt("This machine")],
 ];
 
 /** The part of the shell's bridge that the Settings screen asks, for a browser. */
@@ -125,7 +120,16 @@ function faults() {
   expect("the document's scroll", root.scrollTop, 0);
   expect("the document's height", root.scrollHeight, innerHeight);
   expect("the document's width", root.scrollWidth, innerWidth);
-  expect("the top bar's top", document.querySelector(".mc-topbar").getBoundingClientRect().top, 0);
+  // The sidebar, or a problem's bar, stays in view: from the top, and the sidebar to the bottom.
+  const chrome = document.querySelector(".mc-sidebar, .mc-app-bar").getBoundingClientRect();
+  expect("the sidebar's or the bar's top", chrome.top, 0);
+  const sidebar = document.querySelector(".mc-sidebar");
+  if (sidebar) {
+    expect("the sidebar's bottom", sidebar.getBoundingClientRect().bottom, innerHeight);
+    // Under 900 px it is the rail of icons.
+    expect("the sidebar's width", chrome.width, innerWidth <= 900 ? 56 : chrome.width);
+    expect("the screen's left", main.getBoundingClientRect().left, chrome.right);
+  }
   expect("the screen's bottom", main.getBoundingClientRect().bottom, innerHeight);
   // From 760 px, in a window the desktop app can have, every screen has boxes of its own.
   if (innerWidth > 760 && innerHeight >= 560) {
@@ -206,6 +210,65 @@ await step("The window never scrolls, in a browser", async () => {
   }
 });
 
+/** A bridge whose update failed, with a long message and a release page: the widest the button gets. */
+function failedBridge() {
+  window.morecodeDesktop = {
+    version: 2,
+    appVersion: "0.0.0",
+    updates: {
+      state: async () => ({
+        kind: "error",
+        version: "99.0.0",
+        stage: "download",
+        message: "The download stopped before it ended, as the network went away",
+        releasePage: "https://example.invalid/releases",
+      }),
+      onState: () => () => {},
+      settings: async () => ({ enabled: true, channel: "stable", forcedOff: false }),
+      retry: async () => {},
+    },
+  };
+}
+
+await step("The update button fits the sidebar and its rail", async () => {
+  const { address, stop } = await serve();
+  let browser = null;
+  try {
+    browser = await chromium.launch({
+      ...(executablePath ? { executablePath } : { channel: "chrome" }),
+    });
+    const page = await browser.newPage();
+    await page.addInitScript(failedBridge);
+    // The server's address first, for its token, as every step here does.
+    await page.goto(address);
+    await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+    for (const width of [1280, 800]) {
+      await page.setViewportSize({ width, height: 600 });
+      await page.goto(`${new URL(address).origin}/#/today`);
+      await page.getByRole("button", { name: "Retry" }).waitFor();
+      // Retry and the release page, each whole inside the sidebar, where a press reaches it.
+      const outside = await page.evaluate(() => {
+        const side = document.querySelector(".mc-sidebar").getBoundingClientRect();
+        return [...document.querySelectorAll(".mc-side-foot .mc-update-button, .mc-update-release")]
+          .map((control) => [control.textContent || control.title, control.getBoundingClientRect()])
+          .filter(
+            ([, box]) =>
+              box.width === 0 ||
+              box.left < side.left - 0.5 ||
+              box.right > side.right + 0.5 ||
+              box.bottom > side.bottom + 0.5,
+          )
+          .map(([name]) => name);
+      });
+      assert.deepEqual(outside, [], `at ${width} px, cut by the sidebar`);
+      assert.equal(await page.getByRole("link", { name: "Release page" }).count(), 1);
+    }
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+});
+
 /** Where a problem is: what must be the same after a visit elsewhere, or the dialog. */
 const place = (page) =>
   page.evaluate(() => ({
@@ -234,7 +297,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     const { origin } = new URL(address);
     await page.goto(address);
     await page.getByRole("heading", { name: "Algorithms" }).waitFor();
-    await page.goto(`${origin}/#/practice/3sum`);
+    await page.goto(`${origin}/#/problems/3sum`);
     await page.locator(".cm-content").click();
     await page.keyboard.press("Control+a");
     const code = Array.from({ length: 120 }, (_, i) => `line_${i + 1} = ${i + 1}`).join("\n");
@@ -246,7 +309,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     await page.locator(".mc-ws-panel:not([hidden])").evaluate((box) => {
       box.scrollTop = 120;
     });
-    const left = await place(page);
+    let left = await place(page);
     assert(left.code > 0 && left.panel > 0, `nothing is scrolled: ${JSON.stringify(left)}`);
 
     await openSettings(page);
@@ -272,22 +335,38 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     await page.getByRole("button", { name: "Back to the default sizes" }).click();
     await page.mouse.click(5, 300);
     assert.equal(await page.locator("dialog[open]").count(), 0, "a press outside did not close it");
-    await scrolledTo(page, left.code);
-    assert.deepEqual(await place(page), left, "behind the dialog");
+    // A new size of the code keeps the line at the top of the view (CodeEditor.tsx's
+    // `scrollSnapshot`), and the pixels into that line as they were: after 13 px to 10 px and back,
+    // the view may start up to a few pixels off, but always less than a line from where it was.
+    await page.waitForFunction(
+      (want) =>
+        getComputedStyle(document.querySelector(".cm-content")).fontSize === "13px" &&
+        Math.abs(document.querySelector(".cm-scroller").scrollTop - want) <
+          document.querySelector(".cm-line").getBoundingClientRect().height,
+      left.code,
+    );
+    const behind = await place(page);
+    assert.deepEqual({ ...behind, code: left.code }, left, "behind the dialog");
+    left = behind;
 
-    // Another screen, and back by the Practice tab, which leads to the problem that was open.
+    // Another screen, and back by Problems in the sidebar, which leads to the problem that was open.
     const tab = (name) =>
       page.getByRole("navigation", { name: "Main" }).getByRole("link", { name });
-    await tab("Wiki").click();
-    await page.locator(".mc-wiki").waitFor();
-    await tab("Practice").click();
+    const away = async () => {
+      // The brand in the problem's bar leads to Today, then the sidebar to the Learn screen.
+      await page.getByRole("banner").getByRole("link", { name: "MoreCode" }).click();
+      await page.getByRole("heading", { name: "Algorithms" }).waitFor();
+      await tab("Learn").click();
+      await page.locator(".mc-wiki").waitFor();
+    };
+    await away();
+    await tab("Problems").click();
     await page.locator(".cm-editor").waitFor();
     await scrolledTo(page, left.code);
-    assert.deepEqual(await place(page), left, "back from the Wiki");
+    assert.deepEqual(await place(page), left, "back from Learn");
 
     // A draft that got shorter, as the command line can make it.
-    await tab("Wiki").click();
-    await page.locator(".mc-wiki").waitFor();
+    await away();
     await page.evaluate(async () => {
       const saved = await fetch("/api/drafts/3sum", {
         method: "PUT",
@@ -298,7 +377,7 @@ await step("A problem that was left, for the dialog or a screen, is as it was", 
     });
     const broken = [];
     page.on("pageerror", (error) => broken.push(error.message));
-    await tab("Practice").click();
+    await tab("Problems").click();
     await page.getByText("Line 2, column 1", { exact: true }).waitFor();
     await page.locator(".cm-line", { hasText: /^x = 1$/ }).waitFor();
     assert.deepEqual(broken, []);

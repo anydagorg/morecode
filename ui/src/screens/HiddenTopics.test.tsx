@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { createMemoryRouter } from "react-router";
 import { expect, test } from "vitest";
 import { App } from "../App";
-import { createApi, type Schemas } from "../api/client";
+import { createApi } from "../api/client";
 import { createMockApi, json, refuse } from "../api/mock";
 import { routes } from "../routes";
 
@@ -44,7 +44,7 @@ function show(path: string, mock: Mock) {
   return { mock, go, at: () => router.state.location.pathname };
 }
 
-async function openList(path = "/practice", mock = hidden()) {
+async function openList(path = "/problems", mock = hidden()) {
   const shown = show(path, mock);
   await screen.findByRole("table");
   return shown;
@@ -63,7 +63,7 @@ const problemPage = (title: string) =>
     editor();
   });
 
-async function openProblem(mock = hidden(), path = "/practice/longest-substring", title = LONGEST) {
+async function openProblem(mock = hidden(), path = "/problems/longest-substring", title = LONGEST) {
   const shown = show(path, mock);
   await problemPage(title);
   return shown;
@@ -83,20 +83,23 @@ const reading = () => screen.queryByRole("navigation", { name: "Related reading"
 const wiki = () => screen.queryByRole("region", { name: "Wiki" });
 const pickOne = () => screen.getByRole("button", { name: "Pick one" });
 
+/** The screen beside the sidebar, which is about topics and not about a problem. */
+const main = () => document.querySelector(".mc-main") as Element;
+
 /** Everything drawn in `element`, its tooltips, its accessible names and its links included. */
 function expectNoSecret(element: Element) {
   for (const secret of SECRETS) expect(element.outerHTML).not.toContain(secret);
 }
 
 test.each([
-  ["all problems", "/practice"],
-  ["a pack's set with sections", "/practice?set=blind-75"],
-  ["a pack's set without sections", "/practice?set=every"],
-  ["an address with a topic", "/practice?topic=Linked+List"],
+  ["all problems", "/problems"],
+  ["a pack's set with sections", "/problems?set=blind-75"],
+  ["a pack's set without sections", "/problems?set=every"],
+  ["an address with a topic", "/problems?topic=Linked+List"],
 ])("%s: no row gives a topic away, and the easiest is first", async (_, path) => {
   await openList(path);
   expect(titles()).toEqual([TWO, LONGEST, MERGE]);
-  expectNoSecret(document.body);
+  expectNoSecret(main());
   expect(document.querySelector(".mc-section")).toBeNull();
 
   // A solved problem keeps its topic, and the others have neither a tooltip nor a name.
@@ -118,7 +121,7 @@ test.each([
 test("with the setting off, a list says nothing of it and keeps its own order", async () => {
   const mock = hidden();
   mock.data.settings.blind = false;
-  await openList("/practice?set=every", mock);
+  await openList("/problems?set=every", mock);
   expect(titles()).toEqual([MERGE, LONGEST, TWO]);
   expect(topicsOf(MERGE)?.textContent).toBe("Linked List");
   expect(screen.getByRole("combobox", { name: "Topic" })).toBeTruthy();
@@ -130,9 +133,9 @@ test("with the setting off, a list says nothing of it and keeps its own order", 
 test("a list whose settings cannot be read still hides what the server says to hide", async () => {
   const mock = hidden();
   mock.on("GET /api/settings", () => refuse(500, "broken", "no"));
-  await openList("/practice?set=blind-75", mock);
+  await openList("/problems?set=blind-75", mock);
   expect(titles()).toEqual([TWO, LONGEST, MERGE]);
-  expectNoSecret(document.body);
+  expectNoSecret(main());
 });
 
 test("a problem says that its topic is hidden, with no page about it, not even by Alt+W", async () => {
@@ -168,10 +171,10 @@ test("Show brings the topics, the reading and Alt+W back for this visit, and no 
   expect(mock.data.settings.blind).toBe(true);
   expect(mock.requests).not.toContain("PATCH /api/settings");
 
-  await go("/practice");
+  await go("/problems");
   await screen.findByRole("table");
-  expectNoSecret(document.body);
-  await go("/practice/longest-substring");
+  expectNoSecret(main());
+  await go("/problems/longest-substring");
   await problemPage(LONGEST);
   expect(pills()).toEqual(["Medium", "Topic hiddenShow"]);
   // The page read in the visit before is not opened again either.
@@ -204,7 +207,7 @@ test("an accepted Submit shows the topics at once, on the page and in the list",
   expect(reading()).toBeTruthy();
   expect(reads()).toHaveLength(before);
 
-  await go("/practice");
+  await go("/problems");
   await screen.findByRole("table");
   expect(topicsOf(LONGEST)?.textContent).toBe("Sliding Window");
   expect(topicsOf(MERGE)?.textContent).toBe("");
@@ -219,7 +222,7 @@ test.each([
   async (_, set, name) => {
     const mock = hidden();
     for (const problem of mock.data.problems) problem.status = "todo";
-    const shown = await openProblem(mock, `/practice/two-sum?set=${set}`, TWO);
+    const shown = await openProblem(mock, `/problems/two-sum?set=${set}`, TWO);
     const row = async () => (await screen.findByText(/^\d+ of \d+$/)).parentElement?.parentElement;
     const arrows = () =>
       screen
@@ -264,16 +267,16 @@ test.each([
     solved = 3;
     await solve();
     expect(screen.queryByRole("button", { name: /^Next: (?!.*Alt)/ })).toBeNull();
-    expect(shown.at()).toBe("/practice/longest-substring");
+    expect(shown.at()).toBe("/problems/longest-substring");
   },
 );
 
 test("the menu of problem sets names no topic", async () => {
-  await openList("/practice?set=blind-75");
+  await openList("/problems?set=blind-75");
   await click(screen.getByRole("button", { name: "Problem set: Blind 75" }));
   expect(screen.getByRole("menuitemradio", { name: /^Blind 75/ })).toBeTruthy();
   expect(screen.getByRole("menuitemradio", { name: /^Friday/ })).toBeTruthy();
-  expectNoSecret(document.body);
+  expectNoSecret(main());
 });
 
 test("a Submit accepted after the user went back to the list shows the topic there", async () => {
@@ -294,7 +297,7 @@ test("a Submit accepted after the user went back to the list shows the topic the
   const { go } = await openProblem(mock);
   // The starter code: what is sent does not matter here, the stream above is the verdict.
   await click(screen.getByRole("button", { name: "Submit" }));
-  await go("/practice?set=blind-75");
+  await go("/problems?set=blind-75");
   await screen.findByRole("table");
   expect(topicsOf(LONGEST)?.textContent).toBe("");
   expect(screen.getByText("1 of 3 solved")).toBeTruthy();
@@ -305,52 +308,11 @@ test("a Submit accepted after the user went back to the list shows the topic the
   expect(topicsOf(MERGE)?.textContent).toBe("");
 });
 
-test("the recent submissions on Progress name no topic, and its topics are still there", async () => {
-  const mock = hidden();
-  // A topic is ranked after three solved problems, more than these problems can give one.
-  mock.on("GET /api/stats", () =>
-    json({
-      solved: 3,
-      total: 8,
-      by_difficulty: {
-        easy: { solved: 3, total: 4 },
-        medium: { solved: 0, total: 2 },
-        hard: { solved: 0, total: 2 },
-      },
-      weeks: [{ start: "2026-12-14", new: 3, reviewed: 0 }],
-      topics: [
-        {
-          name: "Sliding Window",
-          total: 4,
-          solved: 3,
-          right_first_time: 2,
-          usual_time_seconds: 240,
-          ranked: true,
-        },
-      ],
-    } satisfies Schemas["Stats"]),
-  );
-  const { go } = await openProblem(mock);
-  await click(screen.getByRole("button", { name: "Submit" }));
-  await waitFor(() =>
-    expect(screen.getByRole("region", { name: "Console" }).textContent).toContain("Wrong answer"),
-  );
-  await go("/progress");
-  const recent = await screen.findByRole("region", { name: "Recent submissions" });
-  expect(await within(recent).findByRole("link", { name: new RegExp(LONGEST) })).toBeTruthy();
-  expectNoSecret(recent);
-  // They are about a topic and not about a problem, as on the Roadmap.
-  const topics = screen.getByRole("table", { name: "Topics to work on" });
-  expect(topics.textContent).toContain("Sliding Window");
-});
-
-test("the roadmap offers no list of a topic's problems, and hides nothing else", async () => {
-  show("/practice?view=roadmap&topic=Sliding+Window", hidden());
-  const panel = within(await screen.findByRole("complementary", { name: "Topic" }));
-  expect(panel.getByRole("heading", { level: 2, name: "Sliding Window" })).toBeTruthy();
-  expect(panel.getByRole("link", { name: new RegExp(LONGEST) })).toBeTruthy();
-  expect(await panel.findByRole("list", { name: "Related reading" })).toBeTruthy();
-  expect(panel.queryByRole("link", { name: "Show in the list" })).toBeNull();
+test("the sidebar's learning path is about topics, not about a problem, and hides none", async () => {
+  show("/problems", hidden());
+  const path = within(await screen.findByRole("region", { name: "Learning path" }));
+  expect(path.getByRole("link", { name: /Sliding Window/ })).toBeTruthy();
+  expectNoSecret(main());
 });
 
 const HIDE = "Hide topics until a problem is solved";
@@ -390,7 +352,7 @@ test("the switch saves at once, and the list opened right after follows it", asy
   expect(control.checked).toBe(true);
 
   await closeSettings();
-  await go("/practice");
+  await go("/problems");
   expect(screen.queryByRole("table")).toBeNull();
   await act(async () => save.done?.());
   await screen.findByRole("table");
@@ -403,14 +365,14 @@ test("the switch saves at once, and the list opened right after follows it", asy
 test("the list behind Settings follows the switch, both ways", async () => {
   const mock = hidden();
   mock.data.settings.blind = false;
-  await openList("/practice?set=blind-75", mock);
+  await openList("/problems?set=blind-75", mock);
   const own = titles();
   expect(own).toEqual([TWO, MERGE, LONGEST]);
   await openSettings();
   await click(await theSwitch());
   await waitFor(() => expect(titles()).toEqual([TWO, LONGEST, MERGE]));
   expect(document.querySelector(".mc-section")).toBeNull();
-  expectNoSecret(document.body);
+  expectNoSecret(main());
 
   // The notice leads to the switch, and takes the focus back to the top bar when it has gone.
   await closeSettings();
@@ -428,7 +390,7 @@ test("the list behind Settings follows the switch, both ways", async () => {
 test("the problem behind Settings follows the switch, and keeps the code and the tab", async () => {
   const mock = hidden();
   mock.data.settings.blind = false;
-  const { go } = await openProblem(mock, "/practice/longest-substring?set=blind-75");
+  const { go } = await openProblem(mock, "/problems/longest-substring?set=blind-75");
   await screen.findByText("3 of 3");
   const type = "# mine\n";
   await act(async () => editor().dispatch({ changes: { from: 0, insert: type } }));
@@ -463,26 +425,13 @@ test("the problem behind Settings follows the switch, and keeps the code and the
   await closeSettings();
 
   // A solved problem shows its topics whatever the switch says.
-  await go("/practice/two-sum");
+  await go("/problems/two-sum");
   await problemPage(TWO);
   await openSettings();
   await click(await theSwitch());
   await click(await theSwitch());
   expect(mock.data.settings.blind).toBe(true);
   expect(pills()).toEqual(["Easy", "Arrays & Hashing"]);
-});
-
-test("the roadmap behind Settings follows the switch", async () => {
-  const mock = hidden();
-  mock.data.settings.blind = false;
-  show("/practice?view=roadmap&topic=Sliding+Window", mock);
-  const link = () => screen.queryByRole("link", { name: "Show in the list" });
-  await screen.findByRole("link", { name: "Show in the list" });
-  await openSettings();
-  await click(await theSwitch());
-  await waitFor(() => expect(link()).toBeNull());
-  await click(await theSwitch());
-  await waitFor(() => expect(link()).toBeTruthy());
 });
 
 test("the switch goes back and says why when the server does not save it", async () => {
@@ -508,7 +457,7 @@ test("Pick one opens what the server picks from what the list shows", async () =
     return json(mock.data.problems.find(({ slug }) => slug === "longest-substring"));
   });
   const { at } = await openList(
-    "/practice?set=blind-75&text=s&difficulty=medium&difficulty=hard&topic=Trees&status=attempted&starred=true",
+    "/problems?set=blind-75&text=s&difficulty=medium&difficulty=hard&topic=Trees&status=attempted&starred=true",
     mock,
   );
   expect(titles()).toEqual([LONGEST]);
@@ -516,7 +465,7 @@ test("Pick one opens what the server picks from what the list shows", async () =
   expect(String(asked[0])).toBe(
     "set=blind-75&text=s&status=attempted&starred=true&difficulty=medium&difficulty=hard",
   );
-  await waitFor(() => expect(at()).toBe("/practice/longest-substring"));
+  await waitFor(() => expect(at()).toBe("/problems/longest-substring"));
 });
 
 test("Pick one reaches every unsolved problem shown, and is there with the setting off", async () => {
@@ -527,30 +476,30 @@ test("Pick one reaches every unsolved problem shown, and is there with the setti
       expect(count).toBe(2);
       return at;
     };
-    const shown = await openList("/practice", mock);
+    const shown = await openList("/problems", mock);
     await click(pickOne());
-    await waitFor(() => expect(shown.at()).toBe(`/practice/${slug}`));
+    await waitFor(() => expect(shown.at()).toBe(`/problems/${slug}`));
     document.body.replaceChildren();
   }
 });
 
 test("Pick one is off when every problem shown is solved", async () => {
-  const { mock, at } = await openList("/practice?status=solved");
+  const { mock, at } = await openList("/problems?status=solved");
   expect(titles()).toEqual([TWO]);
   expect(pickOne().getAttribute("aria-disabled")).toBe("true");
   expect(pickOne().title).toBe("Every problem shown is solved");
   await click(pickOne());
   expect(mock.requests).not.toContain("GET /api/pick");
-  expect(at()).toBe("/practice");
+  expect(at()).toBe("/problems");
 });
 
 test("Pick one says why when the server has nothing to pick", async () => {
   const mock = hidden();
   mock.on("GET /api/pick", () => refuse(404, "nothing_to_pick", "All are solved."));
-  const { at } = await openList("/practice", mock);
+  const { at } = await openList("/problems", mock);
   await click(pickOne());
   expect((await screen.findByRole("alert")).textContent).toBe(
     "Could not pick a problem: All are solved.",
   );
-  expect(at()).toBe("/practice");
+  expect(at()).toBe("/problems");
 });

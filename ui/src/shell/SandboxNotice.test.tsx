@@ -26,9 +26,9 @@ async function open(
 }
 
 const problems = (level: Schemas["Sandbox"]["level"] | "unknown") =>
-  open("/practice", level, () => screen.findByRole("table"));
+  open("/problems", level, () => screen.findByRole("table"));
 const problem = (level: Schemas["Sandbox"]["level"] | "unknown") =>
-  open("/practice/longest-substring", level, () => screen.findByRole("tablist"));
+  open("/problems/longest-substring", level, () => screen.findByRole("tablist"));
 
 const notice = () => screen.queryByRole("region", { name: "Sandbox warning" });
 const shown = () => screen.findByRole("region", { name: "Sandbox warning" });
@@ -91,12 +91,12 @@ test("dismissing it removes it, and it stays away on the other screen", async ()
   await dismiss();
   expect(notice()).toBeNull();
 
-  await act(async () => void (await router.navigate("/practice/longest-substring")));
+  await act(async () => void (await router.navigate("/problems/longest-substring")));
   await screen.findByRole("tablist");
   await settled();
   expect(notice()).toBeNull();
 
-  await act(async () => void (await router.navigate("/practice")));
+  await act(async () => void (await router.navigate("/problems")));
   await screen.findByRole("table");
   await settled();
   expect(notice()).toBeNull();
@@ -105,7 +105,7 @@ test("dismissing it removes it, and it stays away on the other screen", async ()
 test("it follows you from the Problems screen to the problem until it is dismissed", async () => {
   const { router } = await problems("degraded");
   await shown();
-  await act(async () => void (await router.navigate("/practice/longest-substring")));
+  await act(async () => void (await router.navigate("/problems/longest-substring")));
   await screen.findByRole("tablist");
   expect(await shown()).toBeTruthy();
   expect(screen.getAllByRole("region", { name: "Sandbox warning" })).toHaveLength(1);
@@ -120,7 +120,7 @@ test("the link opens Settings at This machine, over the screen it is on", async 
   await waitFor(() => expect(document.activeElement).toBe(heading));
   expect(screen.getByRole("dialog", { name: "Settings" }).contains(heading)).toBe(true);
   expect(screen.getByText("Full report")).toBeTruthy();
-  expect(router.state.location.pathname).toBe("/practice");
+  expect(router.state.location.pathname).toBe("/problems");
 
   await act(async () => fireEvent.keyDown(heading, { key: "Escape" }));
   expect(screen.queryByRole("dialog")).toBeNull();

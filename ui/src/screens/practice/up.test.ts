@@ -4,17 +4,16 @@ import { parseFilters } from "../problems/filters";
 import { placeAt, problemUp, screenUp } from "./up";
 
 test("on the screen: the topic goes first, then the search and filters, then nothing", () => {
-  const search = "set=blind-75&view=roadmap&roadmap=neetcode&text=sum&difficulty=hard&topic=Stack";
+  const search = "set=blind-75&text=sum&difficulty=hard&topic=Stack";
   const first = screenUp(search);
-  expect(first).toBe("set=blind-75&view=roadmap&roadmap=neetcode&text=sum&difficulty=hard");
+  expect(first).toBe("set=blind-75&text=sum&difficulty=hard");
   const second = screenUp(first as string);
-  expect(second).toBe("set=blind-75&view=roadmap&roadmap=neetcode");
+  expect(second).toBe("set=blind-75");
   expect(screenUp(second as string)).toBeNull();
 });
 
 test("the bare set, with or without a set, has nothing to go up from", () => {
   expect(screenUp("")).toBeNull();
-  expect(screenUp("view=roadmap")).toBeNull();
   expect(screenUp("set=blind-75")).toBeNull();
 });
 
@@ -29,8 +28,6 @@ test("any address reaches the bare set in at most two steps, and each step remov
     fc.property(
       fc.record({
         set: fc.option(word, { nil: undefined }),
-        view: fc.boolean(),
-        roadmap: fc.option(word, { nil: undefined }),
         text: fc.option(word, { nil: undefined }),
         difficulty: fc.subarray(["easy", "medium", "hard"]),
         topic: fc.option(word, { nil: undefined }),
@@ -40,8 +37,6 @@ test("any address reaches the bare set in at most two steps, and each step remov
       (parts) => {
         const params = new URLSearchParams();
         if (parts.set) params.set("set", parts.set);
-        if (parts.view) params.set("view", "roadmap");
-        if (parts.roadmap) params.set("roadmap", parts.roadmap);
         if (parts.text) params.set("text", parts.text);
         for (const one of parts.difficulty) params.append("difficulty", one);
         if (parts.topic) params.set("topic", parts.topic);
@@ -73,47 +68,32 @@ test("a problem opened from the List goes up to the place, when that is its set'
   expect(problemUp("?set=other", place)).toBeNull();
 });
 
-test("a problem opened from a roadmap topic goes up to the place at that topic, or to the roadmap", () => {
+test("a problem opened from a roadmap topic goes up to the place at that topic, or to the topic", () => {
   const origin = "?from=roadmap&roadmap=neetcode&topic=Sliding+Window&in=blind-75";
-  const place = "set=blind-75&view=roadmap&topic=Sliding+Window";
+  const place = "set=blind-75&topic=Sliding+Window";
   expect(problemUp(origin, place)).toBe(place);
-  expect(problemUp(origin, "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window")).toBe(
-    "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
-  );
-  // The place has moved on since: the roadmap at the topic it was opened from, in its set.
-  expect(problemUp(origin, "view=roadmap&topic=Stack")).toBe(
-    "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
-  );
-  expect(problemUp(origin, "difficulty=hard")).toBe(
-    "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
-  );
+  // The place has moved on since: the list at the topic it was opened from, in its set.
+  expect(problemUp(origin, "topic=Stack")).toBe("set=blind-75&topic=Sliding+Window");
+  expect(problemUp(origin, "difficulty=hard")).toBe("set=blind-75&topic=Sliding+Window");
   // The same topic in another set is not the place it came from.
-  expect(problemUp(origin, "view=roadmap&topic=Sliding+Window")).toBe(
-    "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
-  );
+  expect(problemUp(origin, "topic=Sliding+Window")).toBe("set=blind-75&topic=Sliding+Window");
   // Opened within All problems, it goes back there.
   const all = "?from=roadmap&roadmap=neetcode&topic=Sliding+Window";
-  expect(problemUp(all, "view=roadmap&topic=Sliding+Window")).toBe(
-    "view=roadmap&topic=Sliding+Window",
-  );
-  expect(problemUp(all, place)).toBe("view=roadmap&roadmap=neetcode&topic=Sliding+Window");
+  expect(problemUp(all, "topic=Sliding+Window")).toBe("topic=Sliding+Window");
+  expect(problemUp(all, place)).toBe("topic=Sliding+Window");
 });
 
 test("a problem opened from elsewhere has no place of its own to go up to", () => {
-  expect(problemUp("?from=wiki&page=sliding-window", "view=roadmap")).toBeNull();
+  expect(problemUp("?from=wiki&page=sliding-window", "topic=Stack")).toBeNull();
   expect(problemUp("?from=progress", "")).toBeNull();
   expect(problemUp("?from=review", "")).toBeNull();
   expect(problemUp("", "")).toBeNull();
 });
 
-test("the place at a topic keeps the set, the view and the roadmap, and drops the rest", () => {
-  const place = "set=blind-75&view=roadmap&roadmap=neetcode&text=sum&difficulty=hard&topic=Stack";
-  expect(placeAt(place, "Sliding Window", true)).toBe(
-    "set=blind-75&view=roadmap&roadmap=neetcode&topic=Sliding+Window",
-  );
+test("the place at a topic keeps the set and drops the rest", () => {
+  const place = "set=blind-75&text=sum&difficulty=hard&topic=Stack";
+  expect(placeAt(place, "Sliding Window", true)).toBe("set=blind-75&topic=Sliding+Window");
   // A set that does not hold the problem: its topic among all problems.
-  expect(placeAt(place, "Sliding Window", false)).toBe(
-    "view=roadmap&roadmap=neetcode&topic=Sliding+Window",
-  );
+  expect(placeAt(place, "Sliding Window", false)).toBe("topic=Sliding+Window");
   expect(placeAt("", "Stack", true)).toBe("topic=Stack");
 });
