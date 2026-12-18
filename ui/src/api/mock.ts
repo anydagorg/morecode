@@ -2,7 +2,7 @@
  * The API without a server: a `fetch` for `createApi`, used by tests and by `npm run dev:mock`.
  * A screen that needs a route adds it here (or per test with `on`), typed by the schema.
  */
-import { index, inSet, parseFilters, search } from "../screens/problems/filters";
+import { index, inListOrder, parseFilters, search } from "../screens/problems/filters";
 import type { Fetch, Schemas } from "./client";
 import { mockHome } from "./mockHome";
 import { type MockReview, mockMastered, mockReview, mockReviews, TODAY } from "./mockReviews";
@@ -1390,9 +1390,19 @@ export function createMockApi(options: { progress?: DemoProgress } = {}) {
       "GET /api/problems",
       (request) => {
         // Of the route's filters only `set`: the app does the others in the page.
-        const within = problemsOf(new URL(request.url).searchParams.get("set"));
+        const params = new URL(request.url).searchParams;
+        const within = problemsOf(params.get("set"));
         if (within instanceof Response) return within;
-        const ordered = inSet(within.map(index), null, data.settings.blind);
+        if (params.get("sort") === "path") {
+          // The learning path's order, given even while topics are hidden: topic by topic as the
+          // roadmap has them, a topic's problems in pack order, the rest last.
+          const place = (problem: MockProblem) => {
+            const at = NEETCODE.findIndex(([name]) => name === problem.topics[0]);
+            return at < 0 ? NEETCODE.length : at;
+          };
+          return json([...within].sort((a, b) => place(a) - place(b)));
+        }
+        const ordered = inListOrder(within.map(index), null, data.settings.blind);
         return json(ordered.map(({ problem }) => problem));
       },
     ],

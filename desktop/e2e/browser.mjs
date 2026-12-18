@@ -51,6 +51,21 @@ try {
       .click();
     await page.getByRole("heading", { name: "Problems" }).first().waitFor();
     await page.locator(".mc-row").first().waitFor();
+    // An address edited by hand, as in the address bar, is followed with no reload (#335).
+    const difficulty = page.getByRole("combobox", { name: "Difficulty" });
+    await page.evaluate(() => {
+      location.hash = "#/problems?difficulty=hard";
+    });
+    await page.waitForFunction(
+      () => document.querySelector(".mc-filters select option[value=hard]:checked") !== null,
+    );
+    await page.evaluate(() => {
+      location.hash = "#/problems";
+    });
+    await page.waitForFunction(
+      () => document.querySelector(".mc-filters select option[value=hard]:checked") === null,
+    );
+    assert.equal(await difficulty.inputValue(), "");
     await page.getByRole("searchbox", { name: "Search problems" }).fill(TITLE);
     await page.getByRole("link", { name: TITLE, exact: true }).click();
 

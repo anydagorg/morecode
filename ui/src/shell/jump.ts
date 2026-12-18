@@ -47,9 +47,9 @@ export function jumpResults(problems: readonly Problem[], query: string): Proble
 }
 
 /*
- * The problems read by the jump box, once per `Api`: a screen that has just read them (Problems)
- * leaves them here so the box shows at once, and the box reads them again behind what it shows.
- * Switching the hidden topics drops them: what each problem may show (`topics_hidden`) has changed,
+ * The problems the jump box read last, once per `Api`, in the server's own order: the next time it
+ * opens it shows them at once, and reads them again behind what it shows. (Problems reads them in
+ * path order, which groups them by topic, so it does not leave its list here.) Switching the hidden topics drops them: what each problem may show (`topics_hidden`) has changed,
  * and a topic must not flash on a row before the fresh list comes in.
  */
 const known = new WeakMap<Api, readonly Problem[]>();
