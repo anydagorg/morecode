@@ -699,8 +699,9 @@ try {
     await openList();
     const main = page.getByRole("main");
     const rows = main.locator(".mc-row");
+    // The list draws its rows as GET /api/problems answers: wait for the whole of it.
+    await until("the whole list", async () => (await rows.count()) > 1);
     const all = await rows.count();
-    assert(all > 1, `${all} rows on the whole list`);
     const starred = main.getByRole("button", { name: "Starred only" });
     await starred.click();
     assert.equal(await starred.getAttribute("aria-pressed"), "true");
