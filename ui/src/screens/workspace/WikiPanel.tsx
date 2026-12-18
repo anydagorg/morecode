@@ -4,10 +4,12 @@ import { useNavigate } from "react-router";
 import type { Api, Schemas } from "../../api/client";
 import { useApi } from "../../api/context";
 import { listenKeys } from "../../shell/shortcuts";
+import { lessonOf } from "../learn/path";
 import { wikiPath } from "../wiki/links";
 import { useWikiPage, WikiArticle } from "../wiki/WikiArticle";
 import { type WikiOpener, WikiOpenProvider } from "../wiki/WikiLink";
 import { LeftPane, type ReviewProps } from "./LeftPane";
+import { ProblemPathProvider, useProblemPath } from "./ProblemPath";
 import { ResizeHandle } from "./ResizeHandle";
 import type { ProblemSetNav } from "./setNavigation";
 
@@ -53,18 +55,15 @@ function PanelPage({
  * The problem's column: the problem, then the wiki panel under it. The split keeps the code
  * column its full width, and the panel never replaces the problem.
  */
-export function ProblemColumn({
-  problem,
-  hintAsked = 0,
-  topicsHidden,
-  onShowTopics,
-  nav,
-  onNavigate,
-  onRestore,
-  review,
-  reviewOpen = false,
-  onOpened,
-}: {
+export function ProblemColumn(props: ColumnProps) {
+  return (
+    <ProblemPathProvider>
+      <Column {...props} />
+    </ProblemPathProvider>
+  );
+}
+
+type ColumnProps = {
   problem: Problem;
   /** Rises each time the first hint is asked for. */
   hintAsked?: number;
@@ -75,10 +74,26 @@ export function ProblemColumn({
   onNavigate?: (slug: string) => void;
   /** Puts an old submission's code back in the editor. */
   onRestore: (code: string, createdAt: number) => void;
-} & ReviewProps) {
+} & ReviewProps;
+
+function Column({
+  problem,
+  hintAsked = 0,
+  topicsHidden,
+  onShowTopics,
+  nav,
+  onNavigate,
+  onRestore,
+  review,
+  reviewOpen = false,
+  onOpened,
+}: ColumnProps) {
   const api = useApi();
   const navigate = useNavigate();
   const [page, setPage] = useState<Page | null>(null);
+  // A page is a part of a lesson: Open the lesson writes that address, `/learn/…`.
+  const path = useProblemPath();
+  const topics = path.status === "ready" ? path.data.topics : null;
   const [showing, setShowing] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -210,7 +225,12 @@ export function ProblemColumn({
               aria-label="Open the lesson"
               title="Open the lesson"
               disabled={!page}
-              onClick={() => page && void navigate(wikiPath(page.slug))}
+              onClick={() =>
+                page &&
+                void navigate(
+                  (topics && lessonOf(topics, page.slug)?.address) || wikiPath(page.slug),
+                )
+              }
             >
               <ExternalLink aria-hidden="true" />
             </button>

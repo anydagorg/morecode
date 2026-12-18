@@ -2,7 +2,8 @@
  * The problem's Lesson tab: the lesson of its main topic (`topics[0]`), as Learn has it
  * (docs/architecture/ui.md, "A problem"). Its parts are buttons here, as a part has no address
  * beside a problem; **Open the lesson** goes to the part on its own screen. A `wiki:` link in it
- * opens the panel under the problem, as anywhere on the problem's side.
+ * opens the panel under the problem, as anywhere on the problem's side. Stuck on the Question tab
+ * opens this tab at the part it names.
  */
 import { EyeOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -12,14 +13,37 @@ import type { Schemas } from "../../api/client";
 import { ErrorState, Loading } from "../../shell/states";
 import { LessonPart, PartButtons } from "../learn/LessonParts";
 import { LessonRead } from "../learn/LessonRead";
-import { partOf, partPath, type Topic, usePath } from "../learn/path";
+import { partOf, partPath, type Topic } from "../learn/path";
+import { useProblemPath } from "./ProblemPath";
 import "../learn/learn.css";
 
 type Problem = Schemas["ProblemDetail"];
 
-function Lesson({ topic, onChange }: { topic: Topic; onChange: () => Promise<void> }) {
-  const [shown, setShown] = useState<string>();
+/** A part of the lesson to show, asked for from outside it: Stuck. `at` is new for each ask. */
+export interface AskedPart {
+  readonly slug: string;
+  readonly at: number;
+}
+
+function Lesson({
+  topic,
+  part: asked,
+  onChange,
+}: {
+  topic: Topic;
+  part: AskedPart | undefined;
+  onChange: () => Promise<void>;
+}) {
+  const [shown, setShown] = useState<string | undefined>(asked?.slug);
   const box = useRef<HTMLDivElement>(null);
+  // Asked again, also for the part that was shown before: it starts at its top.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new ask moves the part.
+  useEffect(() => {
+    if (!asked) return;
+    setShown(asked.slug);
+    const panel = box.current?.closest(".mc-ws-panel");
+    if (panel) panel.scrollTop = 0;
+  }, [asked?.at]);
   const part = partOf(topic, shown) ?? topic.lesson.parts[0];
   if (!part) {
     return (
@@ -53,8 +77,8 @@ function Lesson({ topic, onChange }: { topic: Topic; onChange: () => Promise<voi
   );
 }
 
-function TopicLesson({ problem }: { problem: Problem }) {
-  const result = usePath();
+function TopicLesson({ problem, part }: { problem: Problem; part: AskedPart | undefined }) {
+  const result = useProblemPath();
   if (result.status === "loading") return <Loading label="Opening the lesson…" />;
   if (result.status === "error") {
     return (
@@ -65,7 +89,7 @@ function TopicLesson({ problem }: { problem: Problem }) {
   const topic = result.data.topics.find((one) => one.name === main);
   if (!topic)
     return <p className="mc-ws-empty">This problem is on no topic of the learning path.</p>;
-  return <Lesson topic={topic} onChange={result.refresh} />;
+  return <Lesson topic={topic} part={part} onChange={result.refresh} />;
 }
 
 /**
@@ -75,11 +99,14 @@ function TopicLesson({ problem }: { problem: Problem }) {
 export function LessonTab({
   problem,
   active,
+  part,
   topicsHidden,
   onShowTopics,
 }: {
   problem: Problem;
   active: boolean;
+  /** The part to show, when it was asked for. */
+  part?: AskedPart | undefined;
   topicsHidden: boolean;
   onShowTopics: () => void;
 }) {
@@ -98,5 +125,5 @@ export function LessonTab({
       </p>
     );
   }
-  return asked ? <TopicLesson problem={problem} /> : null;
+  return asked ? <TopicLesson problem={problem} part={part} /> : null;
 }

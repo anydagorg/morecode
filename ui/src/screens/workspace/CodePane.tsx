@@ -21,7 +21,7 @@ import { ResizeHandle } from "./ResizeHandle";
 import { RestoreBar, type RestoreRequest } from "./RestoreBar";
 import { ReviewBar } from "./ReviewBar";
 import { busy, type RunKind, runSession, type Solve } from "./runs";
-import type { ProblemSetNav } from "./setNavigation";
+import type { ProblemBack, ProblemSetNav } from "./setNavigation";
 import { Timer, TimerNotice } from "./Timer";
 
 type Problem = Schemas["ProblemDetail"];
@@ -58,6 +58,7 @@ export function CodePane({
   restore,
   onHint,
   nav,
+  back,
   onNavigate,
   onAccepted,
   review,
@@ -67,6 +68,8 @@ export function CodePane({
   restore?: RestoreRequest;
   onHint: () => void;
   nav?: ProblemSetNav | null;
+  /** The problem's one way back, for the Accepted result. */
+  back?: ProblemBack | null;
   onNavigate?: (slug: string) => void;
   onAccepted?: () => void;
   /** Its review when it was opened. */
@@ -355,6 +358,7 @@ export function CodePane({
         onRetry={() => start(run?.kind ?? "run")}
         onHint={onHint}
         setProgress={nav?.progress ?? null}
+        back={back ?? null}
         onNavigate={onNavigate}
         inReview={inReview}
       />
