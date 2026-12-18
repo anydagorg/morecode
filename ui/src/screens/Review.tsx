@@ -1,61 +1,275 @@
-import { CalendarCheck } from "lucide-react";
-import { useCallback } from "react";
+import { Play } from "lucide-react";
+import { type KeyboardEvent, useCallback, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 import { PROBLEMS } from "../addresses";
 import { useApi } from "../api/context";
-import { dayLabel, type Review as ReviewOf, readReviews } from "../reviews";
+import { ReviewStep, reviewStepOf } from "../components/ReviewStep";
+import {
+  dayLabel,
+  formatDay,
+  type Review as ReviewOf,
+  type Reviews,
+  readReviews,
+} from "../reviews";
 import { ErrorState, Loading } from "../shell/states";
 import { useLoad } from "../shell/useLoad";
 import { DIFFICULTIES } from "./problems/filters";
 import { problemPath } from "./problems/ProblemTable";
-import "./problems/problems.css";
+import {
+  comingUp,
+  ifPassedLabel,
+  inTab,
+  lastSolvedLabel,
+  problemCount,
+  TABS,
+  type Tab,
+} from "./review/queue";
 import "./review/review.css";
 
-/** One problem with a date: its name, its difficulty and when it comes back. */
-function Row({ review }: { review: ReviewOf }) {
-  const { problem, days, day } = review;
+/** How many days "Coming up" lists. */
+const COMING_DAYS = 5;
+
+/** The problem's main topic, or none while topics are hidden until a problem is solved. */
+function TopicPill({ review }: { review: ReviewOf }) {
+  const { topics, topics_hidden: hidden } = review.problem;
+  const topic = hidden ? undefined : topics[0];
+  return topic === undefined ? null : (
+    <span className="mc-rv-pill mc-rv-topic" title={topic}>
+      {topic}
+    </span>
+  );
+}
+
+function DifficultyPill({ review }: { review: ReviewOf }) {
+  const { difficulty } = review.problem;
+  return <span className={`mc-rv-pill mc-rv-${difficulty}`}>{DIFFICULTIES[difficulty]}</span>;
+}
+
+/** The step the problem is on, none when it has none: a mastered one. */
+function StepCell({ review }: { review: ReviewOf }) {
+  const step = reviewStepOf(review.step);
+  return <td>{step !== null && <ReviewStep step={step} />}</td>;
+}
+
+function Row({ review, tab }: { review: ReviewOf; tab: Tab }) {
+  const { problem } = review;
   return (
     <tr>
-      <td>
-        <Link className="mc-title" to={problemPath(problem.slug, { from: "review" })}>
+      <td className="mc-rv-name">
+        <Link className="mc-rv-link" to={problemPath(problem.slug, { from: "review" })}>
           {problem.title}
         </Link>
       </td>
-      <td className={`mc-difficulty-${problem.difficulty}`}>{DIFFICULTIES[problem.difficulty]}</td>
-      <td className="mc-review-when">{days !== null && day !== null ? dayLabel(days, day) : ""}</td>
+      <td>
+        <TopicPill review={review} />
+      </td>
+      <td>
+        <DifficultyPill review={review} />
+      </td>
+      {tab === "mastered" ? (
+        <td className="mc-rv-muted">
+          {review.mastered_on === null ? "" : formatDay(review.mastered_on)}
+        </td>
+      ) : (
+        <>
+          <StepCell review={review} />
+          {tab === "due" ? (
+            <>
+              <td className="mc-rv-muted">{lastSolvedLabel(review)}</td>
+              <td>{ifPassedLabel(review)}</td>
+              <td className="mc-rv-end">
+                <Link
+                  className="mc-button mc-rv-review"
+                  to={problemPath(problem.slug, { from: "review" })}
+                  aria-label={`Review ${problem.title}`}
+                >
+                  Review
+                </Link>
+              </td>
+            </>
+          ) : (
+            <td>
+              {review.days !== null && review.day !== null && dayLabel(review.days, review.day)}
+            </td>
+          )}
+        </>
+      )}
     </tr>
   );
 }
 
-function Reviews({ title, reviews }: { title: string; reviews: readonly ReviewOf[] }) {
-  const id = `mc-review-${title.toLowerCase().replaceAll(" ", "-")}`;
+const HEADS: Readonly<Record<Tab, readonly string[]>> = {
+  due: ["Problem", "Topic", "Difficulty", "Step", "Last solved", "If you pass", ""],
+  upcoming: ["Problem", "Topic", "Difficulty", "Step", "Comes back"],
+  mastered: ["Problem", "Topic", "Difficulty", "Mastered on"],
+};
+
+/** What a tab with no problems says: Today's words for the first. */
+function Empty({ tab }: { tab: Tab }) {
+  if (tab === "due") {
+    return (
+      <div className="mc-rv-empty">
+        <p>Nothing to review today. Solve a new problem and it comes back tomorrow.</p>
+        <Link className="mc-button mc-button-primary" to={PROBLEMS}>
+          Find a problem
+        </Link>
+      </div>
+    );
+  }
   return (
-    <section className="mc-review-section" aria-labelledby={id}>
-      <h2 id={id}>
-        {title} <span className="mc-review-count">{reviews.length}</span>
-      </h2>
-      <table className="mc-review-table">
-        <thead>
-          <tr>
-            <th scope="col">Problem</th>
-            <th scope="col">Difficulty</th>
-            <th scope="col">Comes back</th>
-          </tr>
-        </thead>
-        <tbody>
-          {reviews.map((review) => (
-            <Row key={review.problem.slug} review={review} />
+    <div className="mc-rv-empty">
+      <p>
+        {tab === "upcoming"
+          ? "Nothing is waiting for a later day. A problem you solve comes back here."
+          : "No problem is mastered yet. Pass its Day 30 review and it comes here."}
+      </p>
+    </div>
+  );
+}
+
+function Table({ reviews, tab }: { reviews: readonly ReviewOf[]; tab: Tab }) {
+  if (reviews.length === 0) return <Empty tab={tab} />;
+  return (
+    <table className="mc-rv-table">
+      <thead>
+        <tr>
+          {HEADS[tab].map((name, at) => (
+            // The heads of one table never move.
+            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row
+            <th key={at} scope="col" className={name === "" ? "mc-rv-end" : undefined}>
+              {name === "" ? <span className="mc-sr-only">Review</span> : name}
+            </th>
           ))}
-        </tbody>
-      </table>
+        </tr>
+      </thead>
+      <tbody>
+        {reviews.map((review) => (
+          <Row key={review.problem.slug} review={review} tab={tab} />
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+const STAGES = ["Solved", "Day 1", "Day 3", "Day 7", "Day 30"] as const;
+
+/** "Solved → Day 1 → Day 3 → Day 7 → Day 30 → Mastered". */
+function HowItWorks() {
+  return (
+    <section className="mc-rv-how" aria-labelledby="mc-rv-how">
+      <h2 id="mc-rv-how">How it works</h2>
+      <ol className="mc-rv-stages">
+        {STAGES.map((stage) => (
+          <li key={stage}>
+            <span className="mc-rv-stage">{stage}</span>
+            <span className="mc-rv-arrow" aria-hidden="true">
+              →
+            </span>
+          </li>
+        ))}
+        <li>
+          <span className="mc-rv-stage mc-rv-stage-done">Mastered</span>
+        </li>
+      </ol>
     </section>
   );
 }
 
+function ComingUp({ coming }: { coming: readonly ReviewOf[] }) {
+  const days = comingUp(coming, COMING_DAYS);
+  if (days.length === 0) return null;
+  return (
+    <section className="mc-rv-coming" aria-labelledby="mc-rv-coming">
+      <h2 id="mc-rv-coming">Coming up</h2>
+      <ul>
+        {days.map(({ day, days: away, problems }) => (
+          <li key={day}>
+            <span>{dayLabel(away, day)}</span>
+            <span className="mc-rv-muted">{problemCount(problems)}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Queue({ reviews }: { reviews: Reviews }) {
+  const [tab, setTab] = useState<Tab>("due");
+  const id = useId();
+  const tabs = useRef<HTMLDivElement>(null);
+  const due = reviews.today;
+  const first = due[0];
+
+  const move = (event: KeyboardEvent) => {
+    const at = TABS.findIndex(({ id: one }) => one === tab);
+    const to = {
+      ArrowRight: at + 1,
+      ArrowLeft: at - 1,
+      Home: 0,
+      End: TABS.length - 1,
+    }[event.key];
+    if (to === undefined) return;
+    event.preventDefault();
+    const next = TABS[(to + TABS.length) % TABS.length];
+    if (!next) return;
+    setTab(next.id);
+    tabs.current?.querySelector<HTMLElement>(`[data-tab="${next.id}"]`)?.focus();
+  };
+
+  return (
+    <>
+      <header className="mc-rv-head">
+        <h1 className="mc-page-title">Review</h1>
+        {first && (
+          <Link
+            className="mc-button mc-button-primary mc-rv-start"
+            to={problemPath(first.problem.slug, { from: "review" })}
+          >
+            <Play aria-hidden="true" />
+            Start review · {due.length}
+          </Link>
+        )}
+      </header>
+      <p className="mc-rv-intro">
+        Solve each problem again without looking at your old code. Pass and it moves to the next
+        step. Miss and it starts again from day 1. Your old code stays hidden until you submit.
+      </p>
+      <HowItWorks />
+      <div className="mc-rv-tabs" role="tablist" aria-label="Reviews" ref={tabs} onKeyDown={move}>
+        {TABS.map(({ id: one, label }) => (
+          <button
+            key={one}
+            id={`${id}-${one}`}
+            data-tab={one}
+            type="button"
+            role="tab"
+            aria-selected={tab === one}
+            aria-controls={`${id}-panel`}
+            tabIndex={tab === one ? 0 : -1}
+            onClick={() => setTab(one)}
+          >
+            {label} <span className="mc-rv-count">{inTab(reviews, one).length}</span>
+          </button>
+        ))}
+      </div>
+      <div
+        id={`${id}-panel`}
+        role="tabpanel"
+        aria-labelledby={`${id}-${tab}`}
+        className="mc-rv-panel"
+      >
+        <Table reviews={inTab(reviews, tab)} tab={tab} />
+      </div>
+      <ComingUp coming={reviews.coming} />
+    </>
+  );
+}
+
 /**
- * `#/review`: the review queue as the server gives it (`GET /api/reviews`), what is due today and
- * what comes back later. Its own screen comes with #397 (docs/design/mvp.md, "Review"); until then
- * it is this list, each problem opened as a review.
+ * `#/review`: the review queue as the server gives it (`GET /api/reviews`; docs/design/mvp.md,
+ * "Review"). What is due today, what comes back later and what is mastered, each in a tab; a problem
+ * opens as a review, which the workspace starts, and the due ones go one after another with its
+ * arrows (`from=review`).
  */
 export function Review() {
   const api = useApi();
@@ -64,33 +278,23 @@ export function Review() {
   return (
     <div className="mc-page mc-review">
       <div className="mc-page-inner">
-        <h1 className="mc-page-title">Review</h1>
-        {result.status === "loading" && <Loading label="Reading the review queue…" />}
-        {result.status === "error" && (
-          <ErrorState
-            title="Could not read the review queue"
-            error={result.error}
-            onRetry={result.reload}
-          />
-        )}
-        {result.status === "ready" && (
+        {result.status === "loading" && (
           <>
-            {result.data.today.length > 0 ? (
-              <Reviews title="Due today" reviews={result.data.today} />
-            ) : (
-              <div className="mc-review-empty">
-                <CalendarCheck aria-hidden="true" />
-                <p>Nothing to review today. Solve a new problem and it comes back tomorrow.</p>
-                <Link className="mc-button mc-button-primary" to={PROBLEMS}>
-                  Find a problem
-                </Link>
-              </div>
-            )}
-            {result.data.coming.length > 0 && (
-              <Reviews title="Coming up" reviews={result.data.coming} />
-            )}
+            <h1 className="mc-page-title">Review</h1>
+            <Loading label="Reading the review queue…" />
           </>
         )}
+        {result.status === "error" && (
+          <>
+            <h1 className="mc-page-title">Review</h1>
+            <ErrorState
+              title="Could not read the review queue"
+              error={result.error}
+              onRetry={result.reload}
+            />
+          </>
+        )}
+        {result.status === "ready" && <Queue reviews={result.data} />}
       </div>
     </div>
   );

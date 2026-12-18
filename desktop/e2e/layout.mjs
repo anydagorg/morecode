@@ -65,6 +65,18 @@ const SCREENS = [
   ["today", "/today", (page) => page.getByRole("heading", { name: "Algorithms" }).waitFor()],
   ["the problems", "/problems", (page) => page.locator(".mc-row").first().waitFor()],
   ["the review queue", "/review", (page) => page.getByText(/^Nothing to review today\./).waitFor()],
+  ...["Upcoming", "Mastered"].map((tab) => [
+    `the review queue's ${tab} tab`,
+    "/review",
+    async (page) => {
+      await page.getByRole("tab", { name: new RegExp(`^${tab}`) }).click();
+      await page
+        .getByRole("tabpanel")
+        .getByRole("table")
+        .or(page.locator(".mc-rv-empty"))
+        .waitFor();
+    },
+  ]),
   [
     "the learning path, with every topic open",
     "/learn",
