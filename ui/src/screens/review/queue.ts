@@ -22,31 +22,13 @@ export function lastSolvedLabel(review: Pick<Review, "solved_at">, now = new Dat
   return days === 1 ? "Yesterday" : `${days} days ago`;
 }
 
-/** A day with reviews coming back: how many problems, and how far off it is. */
-export interface ComingDay {
-  /** The day, as `2027-01-04`. */
-  readonly day: string;
-  /** How many days from today. */
-  readonly days: number;
-  readonly problems: number;
-}
-
 /**
- * The next days with reviews, soonest first, from tomorrow on: what is late or due and waiting for
- * another day belongs to the Upcoming tab, not to "Coming up".
+ * Whether a first review is done: a problem that passed one is on a later step than Day 1, or is
+ * mastered. (A miss sends a problem back to Day 1, which the queue cannot tell from a first solve.)
  */
-export function comingUp(coming: readonly Review[], limit: number): ComingDay[] {
-  const found = new Map<string, ComingDay>();
-  for (const { day, days } of coming) {
-    if (day === null || days === null || days < 1) continue;
-    const before = found.get(day);
-    found.set(day, { day, days, problems: (before?.problems ?? 0) + 1 });
-  }
-  return [...found.values()].sort((a, b) => a.days - b.days).slice(0, limit);
-}
-
-/** "1 problem", "3 problems". */
-export const problemCount = (count: number) => `${count} ${count === 1 ? "problem" : "problems"}`;
+export const firstReviewDone = (reviews: Schemas["Reviews"]): boolean =>
+  reviews.mastered.length > 0 ||
+  [...reviews.today, ...reviews.coming].some((one) => (one.step ?? 0) >= 1);
 
 export type Tab = "due" | "upcoming" | "mastered";
 

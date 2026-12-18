@@ -177,7 +177,6 @@ test("a Medium pill is filled with difficulty.medium, and In progress is not", (
       "screens/learn/learn.css",
       "screens/problems/problems.css",
       "screens/review/review.css",
-      "screens/today/today.css",
       "screens/workspace/bar.css",
       "shell/JumpBox.css",
     ].sort(),

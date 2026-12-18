@@ -22,7 +22,7 @@
 
 .mc-rv-intro {
   max-width: 640px;
-  margin: var(--mc-ui-space-3) 0 var(--mc-ui-space-4);
+  margin: var(--mc-ui-space-2) 0 var(--mc-ui-space-3);
   color: var(--mc-color-slate);
   font-size: var(--mc-ui-text-lg);
   line-height: 1.5;
@@ -33,25 +33,33 @@
   color: var(--mc-color-muted);
 }
 
-/* How it works: a Callout row of pills. */
-.mc-rv-how {
-  display: flex;
-  flex-wrap: wrap;
+/* How it works: a toggle under the title; open, the rule in words and a Callout row of pills. */
+.mc-rv-how-toggle {
+  display: inline-flex;
   align-items: center;
-  gap: var(--mc-ui-space-2) var(--mc-ui-space-3);
-  padding: 10px 14px;
-  border: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
-  border-radius: 8px;
-  background: var(--mc-color-callout-fill);
-  color: var(--mc-color-slate);
+  gap: 2px;
+  height: calc(24px * var(--mc-text-scale));
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--mc-color-ink);
   font-size: var(--mc-ui-text-md);
+  font-weight: var(--mc-ui-weight-strong);
+  cursor: pointer;
 }
 
-.mc-rv-how h2 {
-  margin: 0;
-  color: var(--mc-color-ink);
-  font-size: inherit;
-  font-weight: var(--mc-ui-weight-strong);
+.mc-rv-how-toggle:hover {
+  text-decoration: underline;
+}
+
+.mc-rv-how-toggle .lucide {
+  width: calc(14px * var(--mc-text-scale));
+  height: calc(14px * var(--mc-text-scale));
+  transition: transform 0.12s;
+}
+
+.mc-rv-how-toggle[aria-expanded="true"] .lucide {
+  transform: rotate(90deg);
 }
 
 .mc-rv-stages {
@@ -60,7 +68,12 @@
   align-items: center;
   gap: var(--mc-ui-space-2);
   margin: 0;
-  padding: 0;
+  padding: 10px 14px;
+  border: var(--mc-metric-line-hair) solid var(--mc-color-callout-border);
+  border-radius: 8px;
+  background: var(--mc-color-callout-fill);
+  color: var(--mc-color-slate);
+  font-size: var(--mc-ui-text-md);
   list-style: none;
 }
 
@@ -235,37 +248,4 @@
 .mc-rv-empty p {
   flex: 1 1 260px;
   margin: 0;
-}
-
-/* Coming up: the next days with reviews. */
-.mc-rv-coming {
-  max-width: 420px;
-  margin-top: var(--mc-ui-space-5);
-}
-
-.mc-rv-coming h2 {
-  margin: 0 0 var(--mc-ui-space-2);
-  color: var(--mc-color-ink);
-  font-size: var(--mc-ui-text-xl);
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-.mc-rv-coming ul {
-  margin: 0;
-  padding: 0;
-  border-top: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
-  list-style: none;
-}
-
-.mc-rv-coming li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: calc(32px * var(--mc-text-scale));
-  padding: 0 var(--mc-ui-space-2);
-  border-bottom: var(--mc-metric-line-hair) solid var(--mc-color-outlineSoft);
-}
-
-.mc-rv-coming li .mc-rv-muted {
-  font-size: var(--mc-ui-text-md);
 }

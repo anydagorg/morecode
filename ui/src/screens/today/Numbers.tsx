@@ -3,8 +3,9 @@ import type { Schemas } from "../../api/client";
 import { inReview, type Reviews, streakWords } from "./model";
 
 /**
- * The one line of numbers under the title: the streak with what keeps it, how many are solved, how
- * many are in review and how many are mastered. A list, so a screen reader hears each number apart.
+ * The one line of numbers under the title: the streak with what keeps it, how many are due today and
+ * how many are in review (so "11 in review" is not read as the day's work), then how many are solved
+ * and mastered. A list, so a screen reader hears each number apart.
  */
 export function Numbers({
   streak,
@@ -29,13 +30,13 @@ export function Numbers({
         </span>
       </li>
       <li>
-        <b>{solved}</b> of {total} solved
+        <b>{reviews.today.length}</b> due today
       </li>
       <li>
         <b>{inReview(reviews)}</b> in review
       </li>
       <li className="mc-today-mastered">
-        <b>{reviews.mastered.length}</b> mastered
+        <b>{solved}</b> of {total} solved · <b>{reviews.mastered.length}</b> mastered
       </li>
     </ul>
   );

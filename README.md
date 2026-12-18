@@ -87,7 +87,7 @@ day counts when you solve a problem, do a review or read a lesson.
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/home-dark.png">
-    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers, the problems due for review with their step, the topic to pick up with its next problem, progress by topic, and this week's seven days">
+    <img src="docs/assets/home.png" alt="Today: a streak and one line of numbers, the problems due for review with their topic, the topic to pick up with its next problem, and this week's seven days">
   </picture>
 </p>
 
