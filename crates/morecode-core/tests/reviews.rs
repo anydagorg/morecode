@@ -729,6 +729,38 @@ fn at_most_five_a_day_the_longest_overdue_first_less_those_done_today() {
 }
 
 #[test]
+fn a_review_that_masters_a_problem_counts_among_the_five_done_today() {
+    let specs: Vec<Spec> = (0..7)
+        .map(|at| spec(&format!("p{at}"), &format!("{at}"), Difficulty::Easy))
+        .collect();
+    let world = World::with(&specs);
+    // p0 to Day 30, on days 0, 1, 4 and 11: due on day 41.
+    for _ in 0..3 {
+        world.solve_and_wait("p0");
+    }
+    assert_eq!(world.solve("p0").step, Some(3));
+    // The others first solved on day 40: due on day 41 too.
+    world.clock.advance_days(29);
+    for at in 1..7 {
+        world.solve(&format!("p{at}"));
+    }
+    world.clock.advance_days(1);
+    assert_eq!(world.queue().0, ["p0", "p1", "p2", "p3", "p4"]);
+    assert_eq!(world.solve("p0").standing, Standing::Finished);
+    for slug in ["p1", "p2", "p3", "p4"] {
+        world.solve(slug);
+    }
+    let (today, coming) = world.queue();
+    assert_eq!(
+        today,
+        [] as [&str; 0],
+        "five reviews done today, the mastering one too"
+    );
+    assert_eq!(coming[..2], ["p5", "p6"]);
+    assert_eq!(world.mastered(), ["p0"]);
+}
+
+#[test]
 fn a_first_solve_and_one_before_its_date_are_no_review_done_today() {
     let specs: Vec<Spec> = (0..8)
         .map(|at| spec(&format!("p{at}"), "P", Difficulty::Easy))

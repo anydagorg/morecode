@@ -74,13 +74,16 @@ pub fn queue(store: &Store, catalog: &Catalog) -> Result<Queue> {
             Some((problem, review))
         })
         .collect();
-    let (mastered, reviews): (Vec<_>, Vec<_>) = reviews
-        .into_iter()
-        .partition(|(_, review)| review.standing == Standing::Finished);
+    // Copied out, not taken out: the review that mastered a problem today is one of today's reviews
+    // done, which `rule::queue` counts against the five. It lists only what has a date.
+    let mut mastered: Vec<_> = reviews
+        .iter()
+        .filter(|(_, review)| review.standing == Standing::Finished)
+        .cloned()
+        .collect();
     let (today, coming) = rule::queue(reviews, today, |problem: &ProblemSummary| {
         (problem.difficulty, fold(&problem.title))
     });
-    let mut mastered = mastered;
     mastered.sort_by_cached_key(|(problem, review)| {
         (Reverse(review.mastered_on), fold(&problem.title))
     });
