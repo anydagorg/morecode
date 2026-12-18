@@ -34,6 +34,7 @@ Generated from the commit subjects by `scripts/release.py` (see `docs/RELEASING.
 - **ui:** the solve workspace's bar and the result panel (#411)
 - **ui:** the settings page: your progress with export and import, updates, advanced (#410)
 - **ui:** Today, the compact Home (#415)
+- **ui:** Paper dark's Medium fill apart from In progress, and the panel beside a problem headed Reading (#423)
 - **workspace:** a problem says where it came from, with the set row for the roadmap and the other ways in (#368)
 
 ### Fixes
