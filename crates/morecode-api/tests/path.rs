@@ -189,3 +189,44 @@ async fn problems_can_be_listed_in_path_order() {
         .collect();
     assert_eq!(listed, on_the_path);
 }
+
+#[tokio::test]
+async fn while_topics_are_hidden_a_problem_not_solved_says_so_on_the_path() {
+    let Some(server) = with_the_neetcode_path() else {
+        return;
+    };
+    let hidden = |path: &Value, slug: &str| -> Value {
+        let problems = path["topics"].as_array().unwrap().iter();
+        let mut problems = problems.flat_map(|t| t["problems"].as_array().unwrap());
+        problems.find(|p| p["slug"] == slug).expect(slug)["topics_hidden"].clone()
+    };
+    let path = server.read("/api/path").await;
+    assert_eq!(hidden(&path, "two-sum"), false);
+
+    let answer = server
+        .request(Method::PATCH, "/api/settings", Some(json!({"blind": true})))
+        .await;
+    assert_eq!(answer.status, StatusCode::OK, "{}", answer.text);
+    let path = server.read("/api/path").await;
+    // The same rule as `GET /api/problems`: hidden until it is solved.
+    let listed = server.read("/api/problems").await;
+    for problem in listed.as_array().unwrap() {
+        let slug = problem["slug"].as_str().unwrap();
+        let on_a_topic = path["topics"].as_array().unwrap().iter().any(|t| {
+            t["problems"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|p| p["slug"] == slug)
+        });
+        if on_a_topic {
+            assert_eq!(hidden(&path, slug), problem["topics_hidden"], "{slug}");
+        }
+    }
+    assert_eq!(hidden(&path, "two-sum"), true);
+
+    let finished = server.finish("/api/submissions", "two-sum", TWO_SUM).await;
+    assert_eq!(finished["verdict"], "accepted", "{finished}");
+    let path = server.read("/api/path").await;
+    assert_eq!(hidden(&path, "two-sum"), false);
+}

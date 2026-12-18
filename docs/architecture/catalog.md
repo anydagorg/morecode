@@ -184,8 +184,10 @@ comes before one it builds on, each with the `group` the file gives it. It answe
 - **`sort=path`** (`Sort::Path`) lists problems in the path's order: topic by topic as the file has
   them, a topic's problems in pack order, and the problems of no topic of the path last, all by a
   stable sort over the search's result ([`Catalog::search`](#search); the store alone gives pack
-  order). It is not hidden by [the `blind` setting](#hidden-topics) when asked for, like `pack`,
-  and the path itself does not hide topics either: the roadmap does not.
+  order). It is not hidden by [the `blind` setting](#hidden-topics) when asked for, like `pack`.
+  The path sends every topic and every problem whatever the setting says, like a search, and each
+  problem carries its [`topics_hidden`](#hidden-topics): a door that hides topics leaves a hidden
+  problem out of its topic's list, as being listed there names the topic.
 
 ### Search
 

@@ -48,7 +48,8 @@ fn page(pack: &Path, slug: &str, topic: &str, order: Option<u32>, words: usize) 
     );
 }
 
-/// Three topics with a lesson each, in two groups, and problems on all but the first.
+/// Three topics in two groups: Alpha a lesson only, Beta a lesson of three pages and problems,
+/// Gamma problems only. Beta's pages are named so that their `order` is not their name's.
 fn world() -> (World, Catalog, PathBuf) {
     let world = World::new();
     let pack = write_pack(
@@ -72,8 +73,8 @@ fn world() -> (World, Catalog, PathBuf) {
     );
     page(&pack, "alpha", "Alpha", None, 450);
     page(&pack, "beta", "Beta", None, 100);
-    page(&pack, "beta-two", "Beta", Some(2), 200);
-    page(&pack, "beta-one", "Beta", Some(1), 1);
+    page(&pack, "beta-a", "Beta", Some(2), 200);
+    page(&pack, "beta-z", "Beta", Some(1), 1);
     // Gamma has problems and no lesson.
     let catalog = world.load();
     (world, catalog, pack)
@@ -132,8 +133,8 @@ fn a_lesson_is_the_overview_then_the_pages_by_order_with_a_read_time() {
         parts,
         [
             ("beta", true, 1),
-            ("beta-one", false, 1),
-            ("beta-two", false, 1)
+            ("beta-z", false, 1),
+            ("beta-a", false, 1)
         ]
     );
     assert_eq!(beta.minutes, 2);
@@ -186,7 +187,7 @@ fn the_states_follow_the_lesson_and_the_problems() {
     assert_eq!(catalog.path(&world.store).unwrap().current, Some(1));
 
     // One page of three read: in progress, and the lesson is not read.
-    world.store.mark_lesson_read("beta-one").unwrap();
+    world.store.mark_lesson_read("beta-z").unwrap();
     assert_eq!(states(&world), [Done, InProgress, NotStarted]);
     let beta = &catalog.path(&world.store).unwrap().topics[1];
     assert!(!beta.lesson.read);
@@ -201,7 +202,7 @@ fn the_states_follow_the_lesson_and_the_problems() {
 
     // Every page read, but the problems are not solved.
     world.store.mark_lesson_read("beta").unwrap();
-    world.store.mark_lesson_read("beta-two").unwrap();
+    world.store.mark_lesson_read("beta-a").unwrap();
     assert!(catalog.path(&world.store).unwrap().topics[1].lesson.read);
     assert_eq!(states(&world), [Done, InProgress, NotStarted]);
     world.record("a1", Status::Solved, false, None);
@@ -222,7 +223,7 @@ fn the_states_follow_the_lesson_and_the_problems() {
     assert_eq!(catalog.path(&world.store).unwrap().current, None);
 
     // Taking a lesson's mark back undoes it.
-    world.store.unmark_lesson_read("beta-two").unwrap();
+    world.store.unmark_lesson_read("beta-a").unwrap();
     assert_eq!(states(&world), [Done, InProgress, Done]);
     assert_eq!(catalog.path(&world.store).unwrap().current, Some(1));
 }
@@ -385,7 +386,7 @@ proptest! {
                 world.record(slug, status, false, None);
             }
         }
-        for (slug, read) in ["alpha", "beta", "beta-one", "beta-two"].iter().zip(&reads) {
+        for (slug, read) in ["alpha", "beta", "beta-z", "beta-a"].iter().zip(&reads) {
             if *read {
                 world.store.mark_lesson_read(slug).unwrap();
             }

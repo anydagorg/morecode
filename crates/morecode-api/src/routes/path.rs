@@ -117,6 +117,10 @@ pub(crate) struct PathProblem {
     status: Status,
     /// `status` is `solved`.
     solved: bool,
+    /// The user hides topics until a problem is solved (the setting `blind`), and this one is
+    /// not: it is listed under its topic all the same, so a door that hides topics does not show
+    /// it here, or names no topic beside it (the rule of `topics_hidden` in `GET /api/problems`).
+    topics_hidden: bool,
 }
 
 /// A topic of the path.
@@ -165,6 +169,7 @@ impl From<PathTopic> for PathItem {
                         difficulty: problem.difficulty.into(),
                         solved: matches!(status, Status::Solved),
                         status,
+                        topics_hidden: problem.topics_hidden,
                     }
                 })
                 .collect(),

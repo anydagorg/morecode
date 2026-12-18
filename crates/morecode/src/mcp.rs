@@ -1076,9 +1076,10 @@ impl Server {
                        `slug`, `name`, `builds_on` (the topics it comes after), its lesson (the \
                        wiki pages as `parts`, the overview first, each with its slug, `read` and \
                        `read_at`; `minutes` to read all of it; `read` once every page is read), \
-                       its `problems` in order with `status` and `solved`, the `solved` and \
-                       `total` counts and its `state`: `done` (lesson read and every problem \
-                       solved), `in_progress` (either started) or `not_started`. `current` is the \
+                       its `problems` in order with `status`, `solved` and `topics_hidden` (do \
+                       not tell the user which topic such a problem is on, unless asked), the \
+                       `solved` and `total` counts and its `state`: `done` (lesson read and \
+                       every problem solved), `in_progress` (either started) or `not_started`. `current` is the \
                        slug of the first topic in progress, else the first not started; null when \
                        all are done. A page is marked read with `mark_read`. `list_problems` \
                        with `sort` `path` lists the problems in this order.",

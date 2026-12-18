@@ -96,7 +96,8 @@ at `/api/openapi.json`. What is worth saying beyond it:
                     "parts": [ { "slug": "two-pointers", "title": "Two pointers", "overview": true,
                                  "minutes": 3, "read": false, "read_at": null } ] },
         "problems": [ { "slug": "valid-palindrome", "title": "Valid Palindrome",
-                        "difficulty": "easy", "status": "todo", "solved": false } ],
+                        "difficulty": "easy", "status": "todo", "solved": false,
+                        "topics_hidden": false } ],
         "solved": 0, "total": 6,
         "state": "not_started" | "in_progress" | "done" } ],
     "current": "two-pointers" | null,
@@ -111,10 +112,12 @@ at `/api/openapi.json`. What is worth saying beyond it:
   `minutes: 0`. `state` is `done` when the lesson is read and every problem solved, `in_progress`
   when either has started and it is not done, else `not_started`. `current` is the `slug` of the
   first topic in progress, else the first not started; `null` when all are done. With no roadmap in
-  any pack it is `{roadmap: null, topics: [], current: null, done: 0, total: 0}`. Topic names are
-  sent whatever the setting `blind` says.
-- `topics_hidden`, on a problem of `GET /api/problems`, `GET /api/problems/{slug}` and
-  `GET /api/sets/{id}`, says whether to [hide its topics](catalog.md#hidden-topics). `topics`, `wiki`
+  any pack it is `{roadmap: null, topics: [], current: null, done: 0, total: 0}`. Everything is
+  sent whatever the setting `blind` says, as `GET /api/problems` does: a problem's
+  `topics_hidden` says that being listed under its topic gives the topic away, and a door that
+  hides topics does not show it there.
+- `topics_hidden`, on a problem of `GET /api/problems`, `GET /api/problems/{slug}`,
+  `GET /api/sets/{id}` and `GET /api/path`, says whether to [hide its topics](catalog.md#hidden-topics). `topics`, `wiki`
   and a set's sections are sent as ever: the client leaves them out. While the setting `blind` is on,
   `GET /api/problems` and `GET /api/progress` list the easiest first, then by title, unless `sort`
   says otherwise (`sort=difficulty` then breaks its ties by title too, not by the pack's order).

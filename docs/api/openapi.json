@@ -3604,7 +3604,8 @@
           "title",
           "difficulty",
           "status",
-          "solved"
+          "solved",
+          "topics_hidden"
         ],
         "properties": {
           "difficulty": {
@@ -3622,6 +3623,10 @@
           },
           "title": {
             "type": "string"
+          },
+          "topics_hidden": {
+            "type": "boolean",
+            "description": "The user hides topics until a problem is solved (the setting `blind`), and this one is\nnot: it is listed under its topic all the same, so a door that hides topics does not show\nit here, or names no topic beside it (the rule of `topics_hidden` in `GET /api/problems`)."
           }
         }
       },
