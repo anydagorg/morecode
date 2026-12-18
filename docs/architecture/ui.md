@@ -95,7 +95,7 @@ stays in view, and what does not fit scrolls in a box beside it:
 | An empty or error state | `.mc-main`, the box around every screen |
 | Settings | the page (`.mc-page`) |
 | The jump box | its results (`.mc-jump-list`) |
-| The sidebar | itself (`.mc-sidebar`), when the window is too low for the learning path |
+| The sidebar | nothing: it names five places, so it fits any window height (B12); `.mc-sidebar` keeps `overflow: auto` only as a guard |
 | Today | the page (`.mc-page`) |
 | Review | the page (`.mc-page`) |
 | Problems | the table (`.mc-table-view`) |
@@ -141,7 +141,7 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
 
 ## The sidebar
 
-`shell/Sidebar.tsx` (M2 and M3 of [the plan](../plan.md); the design is in `docs/design/mvp.md`), a
+`shell/Sidebar.tsx` (M2 and B12 of [the plan](../plan.md); the design is in `docs/design/mvp.md`), a
 `<nav>` named "Main", 240 px wide on the chrome's fill (`--mc-color-paper100`) with the chrome's line
 (`--mc-color-mutedBorder`) at its right. From the top:
 
@@ -157,36 +157,32 @@ Both work **only with the [desktop bridge](desktop.md#the-bridge)** (`useDesktop
   up" or back to a problem. Problems opens the list as it was left ([Problems](#problems)), and
   pressed on the list it does nothing. The lit one has `aria-current="page"`: Learn on `#/learn`, on
   every lesson and on a wiki page in none, Problems on the list, the others on their own address. The badge is
-  `today.length` of `GET /api/reviews` (`useDueCount` in `shell/learningPath.ts`), with " due today"
+  `today.length` of `GET /api/reviews` (`useDueCount` in `shell/useDueCount.ts`), with " due today"
   for a screen reader, and is not drawn at 0.
-- **The learning path**, a section headed "Learning path": eight topics of `GET /api/path`
-  ([#392](https://github.com/anydagorg/morecode/issues/392)), in its order and with its numbers, each
-  with a 16 px [status dot](#shared-parts) and "3. Name", as the design draws it (the number is in
-  the name, not the dot). The dot is the topic's `state` (`STATUS_OF` in `shell/learningPath.ts`),
-  so a topic is done when its lesson is read and its problems solved (M10), and a lesson with no
-  problem (Big-O) is done once it is read. The current topic is the path's `current` (the first in
-  progress, else the first not started), marked `data-current`; the eight start two before it and
-  move back at the end of the path, so that eight show while there are (`windowStart`, with a
-  property test). A topic links to its [lesson](#a-lesson) (`#/learn/<topic slug>`), and the topic
-  whose lesson is open has `aria-current="true"` (Learn is the `page`), on the chrome's line: the only
-  one with a fill. The current one has its bold and the ring of its dot, no fill (B11). Then **See all <n> topics**, to
-  `#/learn`. When no pack has a path there is no topic and the section is left out. The mock has
-  the route too (`learningPath` in `api/mock.ts`, by the server's rules).
 - **At the foot**, the [update button](#the-update-button), then **Settings**, a link to the
   [page](#settings), lit (`aria-current="page"`) on `#/settings`. It opens no panel: the
   [quick panel](#the-quick-panel) is the problem bar's.
 
-Both reads are asked again on each change of address, as no event announces a solve or a review; the
-path is read again too when a lesson's **Read** says it changed it (`pathChanged()` in
-`shell/learningPath.ts`), as that changes no address.
+**No learning path** (B12, which replaces M3). The sidebar names places only: it has no "Learning path"
+label, no topic and no "See all" link, and it reads nothing of `GET /api/path`. Two faults came of
+the eight topics around "the current one": on a lesson, Learn and the topic's row were both lit, and
+in a window under about 540 px high the sidebar scrolled, with Settings out of view. Topics are
+picked in any order now (B13), so a window of eight around one meant nothing. The topics are on
+[Learn](#learn) and in [the jump box](#the-jump-box), and the lit item is always one place: on a
+lesson, on each of its parts and on a wiki page in no lesson, Learn alone has `aria-current="page"`.
+The sidebar's only read is the due badge's, asked again on each change of address, as no event
+announces a solve or a review. A lesson's **Read** tells the sidebar nothing; the lesson reads its
+own state again.
+
 Every item is a link or a button, so Tab reaches each in this order. Items are 30 px high with a
 6 px radius, on `--mc-color-paper200` when pointed at and `--mc-color-mutedBorder` when lit.
 
 **Under 900 px** (which covers the app's smallest window, 800 px) it is a **rail** 56 px wide: the
 icons alone, each name kept for a screen reader (`.mc-side-text`) and in its tooltip (`title`), the
-learning path left out and the badge over its icon. `shell/Sidebar.test.tsx` holds the badge, the
-path, the tooltips, Settings and the lit topic; `desktop/e2e/layout.mjs` holds the rail's width and that the
-window never scrolls at 800 px.
+badge over its icon (B12 leaves it as it was). `shell/Sidebar.test.tsx` holds the badge, the
+tooltips, Settings, that the sidebar lists no topic and that one item at most is lit;
+`desktop/e2e/layout.mjs` holds the rail's width, that the window never scrolls at 800 px, and that
+the sidebar does not scroll and has Settings in view at 1280 × 460.
 
 ## The jump box
 
@@ -421,7 +417,7 @@ From the top:
   Under 900 px the sidebar is the rail ([the sidebar](#the-sidebar)).
 
 The 16-week heat map, the area cards and Progress by topic are gone, with their tests: the learning
-path is on Learn and in the sidebar. `screens/Today.test.tsx` holds the states (reviews due, nothing
+path is on Learn. `screens/Today.test.tsx` holds the states (reviews due, nothing
 due, a first start, Pick up, one primary button in each state, the tile's drawing, the week, a part
 failing),
 `screens/today/model.test.ts` the rules. `npm run dev:mock` shows it with the mock's routes
@@ -602,7 +598,7 @@ about a whole list. The app never says "blind mode".
   screen's topics and an open problem with its place in the set. Of the problem only
   `topics_hidden` is read again, so the editor, the tab and a run stay. Hiding also closes the wiki
   beside it, and hides again what Show had brought back.
-- **The sidebar's learning path**, Learn and a lesson's own pages are about topics, not about a
+- **Learn and a lesson's own pages**, are about topics, not about a
   problem, and hide nothing. A lesson's **Practice this topic** leaves out a problem whose
   `topics_hidden` is set, as being listed there names its topic, and says how many it left out; it
   offers none of them to solve. A problem's **Lesson** tab hides like its Question.
@@ -1209,9 +1205,8 @@ other part at its own (`partPath`). From the top:
 - **Read** (`LessonRead.tsx`): read marks stay [the pages' own](core.md#lesson-read-marks), so it
   sends `PUT /api/wiki/{slug}/read` for each part not read yet, and the lesson is read when all are
   (M10). It is `aria-pressed`, with a tick once read and "Read on 16 December. Press to mark it
-  unread." in its tooltip; pressed again, it sends `DELETE` for each. It then says so to the sidebar
-  (`pathChanged`), whose dot changes without a move, and reads the path again, staying busy until
-  that read settles (`useLoad`'s `refresh` settles with its load), so it shows only what the server
+  unread." in its tooltip; pressed again, it sends `DELETE` for each. It then reads the path
+  again, staying busy until that read settles (`useLoad`'s `refresh` settles with its load), so it shows only what the server
   answered and is never pressed on a state that is gone. A refusal is said beside it, and stays when
   the lesson's state changes all the same (one part unmarked, another refused); a part that was
   marked stays marked.

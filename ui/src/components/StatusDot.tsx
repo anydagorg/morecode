@@ -3,6 +3,7 @@
  * "Shared parts"): a problem's or a topic's state in a 16 px circle, the same on every screen
  * (topics have no number, B13). Its accessible name is the state, so it never relies on colour.
  */
+import type { Schemas } from "../api/client";
 import "./indicators.css";
 
 export type Status = "done" | "progress" | "todo";
@@ -12,6 +13,13 @@ export const STATUS_NAMES: Readonly<Record<Status, string>> = {
   done: "Done",
   progress: "In progress",
   todo: "Not started",
+};
+
+/** The dot for the server's state of a topic. */
+export const STATUS_OF: Readonly<Record<Schemas["TopicState"], Status>> = {
+  done: "done",
+  in_progress: "progress",
+  not_started: "todo",
 };
 
 export function StatusDot({ status }: { status: Status }) {

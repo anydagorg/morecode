@@ -9,9 +9,9 @@
 import { lessonPath } from "../addresses";
 import type { Api, Schemas } from "../api/client";
 import { onBlindChange } from "../blind";
+import { STATUS_OF } from "../components/StatusDot";
 import { partPath } from "../screens/learn/path";
 import { nameOf } from "../screens/problems/filters";
-import { STATUS_OF } from "./learningPath";
 
 type Problem = Schemas["ProblemSummary"];
 type Topic = Schemas["PathItem"];

@@ -106,78 +106,6 @@
   line-height: var(--mc-ui-leading-sm);
 }
 
-.mc-side-path {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin-top: var(--mc-ui-space-4);
-}
-
-.mc-side-label {
-  margin: 0 0 var(--mc-ui-space-1);
-  padding: 0 8px;
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-sm);
-  font-weight: var(--mc-ui-weight-strong);
-  letter-spacing: 0.02em;
-}
-
-.mc-side-path ol {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.mc-side-topic {
-  display: flex;
-  align-items: center;
-  gap: var(--mc-ui-space-2);
-  min-height: calc(28px * var(--mc-text-scale));
-  padding: 0 8px;
-  border-radius: 6px;
-  color: var(--mc-color-slate);
-  font-size: var(--mc-ui-text-md);
-  text-decoration: none;
-}
-
-.mc-side-topic:hover {
-  background: var(--mc-color-paper200);
-}
-
-/* The path's current topic: bold, with the ring of its dot. Only the open one has the fill (B11). */
-.mc-side-topic[data-current] {
-  color: var(--mc-color-ink);
-  font-weight: var(--mc-ui-weight-strong);
-}
-
-/* Its lesson is open. */
-.mc-side-topic[aria-current="true"] {
-  background: var(--mc-color-mutedBorder);
-  color: var(--mc-color-ink);
-}
-
-.mc-side-topic-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mc-side-all {
-  padding: var(--mc-ui-space-1) 8px;
-  color: var(--mc-color-muted);
-  font-size: var(--mc-ui-text-md);
-  text-decoration: none;
-}
-
-.mc-side-all:hover {
-  color: var(--mc-color-ink);
-  text-decoration: underline;
-}
-
 .mc-side-foot {
   display: flex;
   flex-direction: column;
@@ -262,10 +190,6 @@
     padding: 0 4px;
     font-size: var(--mc-ui-text-xs);
     line-height: var(--mc-ui-leading-xs);
-  }
-
-  .mc-side-path {
-    display: none;
   }
 
   .mc-side-foot {

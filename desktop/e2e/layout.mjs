@@ -32,6 +32,8 @@ const SIZES = [
   [400, 400],
   [1280, 1400],
   [800, 560],
+  // A short window: the sidebar names places only, so it fits (B12).
+  [1280, 460],
 ];
 const TEXT = [100, 90, 150];
 
@@ -180,6 +182,15 @@ function faults() {
     // Under 900 px it is the rail of icons.
     expect("the sidebar's width", chrome.width, innerWidth <= 900 ? 56 : chrome.width);
     expect("the screen's left", main.getBoundingClientRect().left, chrome.right);
+    // It never scrolls, and Settings, at its foot, is in view, at any height (B12).
+    expect("the height of what the sidebar scrolls", sidebar.scrollHeight, sidebar.clientHeight);
+    const settings = sidebar.querySelector('a[title="Settings"]').getBoundingClientRect();
+    if (settings.top < -1 || settings.bottom > innerHeight + 1) {
+      found.push(`Settings is out of the window: ${settings.top}, ${settings.bottom}`);
+    }
+    const lit = sidebar.querySelectorAll("[aria-current]").length;
+    if (lit > 1) found.push(`${lit} items of the sidebar are lit`);
+    if (sidebar.querySelector("section, h2, ol")) found.push("the sidebar lists more than places");
   }
   expect("the screen's bottom", main.getBoundingClientRect().bottom, innerHeight);
   // From 760 px, in a window the desktop app can have, every screen has boxes of its own.

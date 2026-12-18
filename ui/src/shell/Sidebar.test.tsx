@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter } from "react-router";
 import { afterEach, expect, test } from "vitest";
 import { App } from "../App";
@@ -50,65 +50,6 @@ test("the badge counts what is due, and is read again on a move", async () => {
   );
 });
 
-test("the learning path: eight topics with their dots and numbers, the server's current one marked, and See all", async () => {
-  open("/today");
-  const path = within(await screen.findByRole("region", { name: "Learning path" }));
-  const topics = path.getAllByRole("listitem");
-  expect(topics).toHaveLength(8);
-  // The path's order (`GET /api/path`): two lessons with no problem come first.
-  expect(topics.map((one) => one.textContent)).toEqual([
-    "1. Big-O",
-    "2. Python for interviews",
-    "3. Arrays & Hashing",
-    "4. Two Pointers",
-    "5. Sliding Window",
-    "6. Stack",
-    "7. Binary Search",
-    "8. Linked List",
-  ]);
-  for (const topic of topics) {
-    expect(
-      within(topic).getByRole("img", { name: /^(Done|In progress|Not started)$/ }),
-    ).toBeTruthy();
-  }
-  // One current topic, the server's: the first in progress, two topics after the window's start.
-  const current = topics.filter((one) => one.querySelector("[data-current]"));
-  expect(current.map((one) => one.textContent)).toEqual(["3. Arrays & Hashing"]);
-  expect(
-    within(current[0] as HTMLElement)
-      .getByRole("img")
-      .getAttribute("aria-label"),
-  ).toBe("In progress");
-  expect(topics[2]?.querySelector("a")?.getAttribute("href")).toBe("/learn/arrays-and-hashing");
-  const all = path.getByRole("link", { name: /^See all \d+ topics$/ });
-  expect(all.textContent).toBe("See all 20 topics");
-  expect(all.getAttribute("href")).toBe("/learn");
-});
-
-test("a lesson read makes its topic done, and the path moves on past it", async () => {
-  const { router, mock } = open("/today");
-  await screen.findByRole("region", { name: "Learning path" });
-  // Arrays & Hashing's only problem is solved; its lesson read, it is done.
-  for (const page of mock.data.wiki) {
-    if (page.topics[0] === "Arrays & Hashing") page.read_at = 1;
-  }
-  for (const problem of mock.data.problems) {
-    if (problem.topics[0] === "Arrays & Hashing") problem.status = "solved";
-  }
-  await act(() => router.navigate("/review"));
-  const path = within(screen.getByRole("region", { name: "Learning path" }));
-  await waitFor(() =>
-    expect(path.getByText("3. Arrays & Hashing").closest("a")?.hasAttribute("data-current")).toBe(
-      false,
-    ),
-  );
-  const done = path.getByText("3. Arrays & Hashing").closest("li") as HTMLElement;
-  expect(within(done).getByRole("img").getAttribute("aria-label")).toBe("Done");
-  expect(
-    path.getAllByRole("listitem").find((one) => one.querySelector("[data-current]"))?.textContent,
-  ).toBe("5. Sliding Window");
-});
-
 test("every item has its name as its tooltip, for the rail of icons", async () => {
   open("/today");
   await screen.findByRole("heading", { level: 1, name: "Today" });
@@ -155,16 +96,61 @@ test("Settings is a link to the page, lit there, and opens no panel", async () =
   ).toBeNull();
 });
 
-test("on a lesson only the open topic is lit; the current one keeps its bold", async () => {
-  open("/learn/two-pointers");
-  await screen.findByRole("heading", { level: 1, name: /Two Pointers/ });
-  const path = within(await screen.findByRole("region", { name: "Learning path" }));
-  const lit = path
+const PLACES = ["Today", "Review", "Problems", "Learn", "Settings"];
+
+/** Every link of the sidebar but the brand's, in the order Tab reaches them. */
+const links = () =>
+  sidebar()
     .getAllByRole("link")
-    .filter((one) => one.getAttribute("aria-current") === "true");
-  expect(lit.map((one) => one.textContent)).toEqual(["4. Two Pointers"]);
-  // The path's current topic is another one: it has its mark, and is not the lit one.
-  const current = path.getByText("3. Arrays & Hashing").closest("a");
-  expect(current?.hasAttribute("data-current")).toBe(true);
-  expect(current?.hasAttribute("aria-current")).toBe(false);
+    .filter((one) => !one.classList.contains("mc-brand"));
+const lit = () => links().filter((one) => one.getAttribute("aria-current"));
+
+test("on a lesson, and on each of its parts, Learn is the only lit item", async () => {
+  for (const [path, title] of [
+    ["/learn/two-pointers", /Two Pointers/],
+    ["/learn/sliding-window/fixed-window", /Sliding Window/],
+  ] as const) {
+    open(path);
+    await screen.findByRole("heading", { level: 1, name: title });
+    expect(lit().map((one) => one.textContent)).toEqual(["Learn"]);
+    expect(lit()[0]?.getAttribute("aria-current")).toBe("page");
+    cleanup();
+  }
+});
+
+test("the sidebar names places and lists no topic, on every screen, and lights at most one item", async () => {
+  const addresses = [
+    ["/today", "Today"],
+    ["/review", "Review"],
+    ["/problems", "Problems"],
+    ["/learn", "Learn"],
+    ["/learn/arrays-and-hashing", "Learn"],
+    ["/wiki/interview-day", "Learn"],
+    ["/settings", "Settings"],
+  ] as const;
+  for (const [path, place] of addresses) {
+    open(path);
+    await screen.findByRole("navigation", { name: "Main" });
+    await act(async () => {});
+    // The places only, in order; no "Learning path", no "See all", no link to a lesson.
+    expect(links().map((one) => one.getAttribute("title"))).toEqual(PLACES);
+    expect(sidebar().queryByRole("region")).toBeNull();
+    expect(sidebar().queryByRole("heading")).toBeNull();
+    expect(sidebar().queryByRole("list")).toBeNull();
+    expect(sidebar().queryByText(/Learning path|See all/)).toBeNull();
+    expect(links().filter((one) => /^\/learn\/./.test(one.getAttribute("href") ?? ""))).toEqual([]);
+    expect(sidebar().queryByRole("img")).toBeNull();
+    // One item at most is lit, and it is the place the address belongs to.
+    expect(lit().map((one) => one.getAttribute("title"))).toEqual([place]);
+    cleanup();
+  }
+});
+
+test("the sidebar asks for the reviews for its badge and no longer for the path", async () => {
+  const mock = createMockApi();
+  open("/review", mock);
+  await screen.findByRole("heading", { level: 1, name: "Review" });
+  await act(async () => {});
+  expect(mock.requests).toContain("GET /api/reviews");
+  expect(mock.requests).not.toContain("GET /api/path");
 });
