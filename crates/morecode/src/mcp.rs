@@ -179,6 +179,14 @@ enum Sort {
     Path,
 }
 
+/// What a pack teaches, as `list_subjects` names it.
+#[derive(Deserialize, Serialize, JsonSchema, Clone, Copy)]
+#[serde(rename_all = "kebab-case")]
+enum Subject {
+    Algorithms,
+    SystemDesign,
+}
+
 /// An enum above as the query writes it.
 fn word(value: impl Serialize) -> String {
     match serde_json::to_value(value) {
@@ -271,6 +279,15 @@ fn borrowed<'a>(query: &'a [(&'a str, String)]) -> Vec<(&'a str, &'a str)> {
 struct WikiFilter {
     /// Words of the topic and the title, or part of the slug.
     text: Option<String>,
+    /// The subject whose pages to list; `algorithms` when left out.
+    subject: Option<Subject>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct PathOf {
+    /// The subject whose path to see; `algorithms` when left out.
+    subject: Option<Subject>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -577,19 +594,25 @@ impl Server {
     }
 
     #[tool(
-        description = "List the wiki's pages of notes on patterns and topics, in the order to \
-                       read them: topic by topic, each with its overview first. Each has its \
-                       slug, title and the topics it explains, the one it belongs to first; \
-                       `overview` is the topic in one line, null on any other page. \
+        description = "List the wiki's pages of notes on patterns and topics, of one subject \
+                       (`algorithms` unless `subject` says another, see `list_subjects`), in the \
+                       order to read them: topic by topic, each with its overview first. Each has \
+                       its slug, subject, title and the topics it explains, the one it belongs to \
+                       first; `overview` is the topic in one line, null on any other page. \
                        `get_problem` names a problem's pages in `wiki`.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
     async fn list_wiki_pages(
         &self,
-        Parameters(WikiFilter { text }): Parameters<WikiFilter>,
+        Parameters(WikiFilter { text, subject }): Parameters<WikiFilter>,
     ) -> CallToolResult {
         call(move |client| {
-            let query: Vec<(&str, &str)> = text.iter().map(|it| ("text", it.as_str())).collect();
+            let subject = subject.map(word);
+            let query: Vec<(&str, &str)> = text
+                .iter()
+                .map(|it| ("text", it.as_str()))
+                .chain(subject.iter().map(|it| ("subject", it.as_str())))
+                .collect();
             client.get(&path(&["wiki"]), &query)
         })
         .await
@@ -1000,7 +1023,8 @@ impl Server {
     }
 
     #[tool(
-        description = "See the learning path: the pack's topics in the order to learn them, in \
+        description = "See the learning path of a subject (`algorithms` unless `subject` says \
+                       another, see `list_subjects`): its topics in the order to learn them, in \
                        groups (`group`, null when the pack has none). For each topic: its `number`, \
                        `slug`, `name`, `builds_on` (the topics it comes after), its lesson (the \
                        wiki pages as `parts`, the overview first, each with its slug, `read` and \
@@ -1008,14 +1032,33 @@ impl Server {
                        its `problems` in order with `status`, `solved` and `topics_hidden` (do \
                        not tell the user which topic such a problem is on, unless asked), the \
                        `solved` and `total` counts and its `state`: `done` (lesson read and \
-                       every problem solved), `in_progress` (either started) or `not_started`. `current` is the \
-                       slug of the first topic in progress, else the first not started; null when \
-                       all are done. A page is marked read with `mark_read`. `list_problems` \
-                       with `sort` `path` lists the problems in this order.",
+                       every problem solved), `in_progress` (either started) or `not_started`. \
+                       `current` is the slug of the topic in progress worked on last, else the \
+                       first not started; null when all are done. A page is marked read with \
+                       `mark_read`. `list_problems` with `sort` `path` lists the problems in this \
+                       order.",
         annotations(read_only_hint = true, open_world_hint = false)
     )]
-    async fn get_path(&self) -> CallToolResult {
-        call(|client| client.get(&path(&["path"]), &[])).await
+    async fn get_path(&self, Parameters(PathOf { subject }): Parameters<PathOf>) -> CallToolResult {
+        call(move |client| {
+            let subject = subject.map(word);
+            let query: Vec<(&str, &str)> =
+                subject.iter().map(|it| ("subject", it.as_str())).collect();
+            client.get(&path(&["path"]), &query)
+        })
+        .await
+    }
+
+    #[tool(
+        description = "List the subjects the installed packs teach: `algorithms` (problems and \
+                       their lessons), and `system-design` when a pack teaches it. Each has its \
+                       `id` (the `subject` of `get_path` and `list_wiki_pages`), `name`, `packs`, \
+                       and its counts: `topics` and `topics_done` on its path, `pages` and \
+                       `pages_read` of its wiki, `problems` and `solved`.",
+        annotations(read_only_hint = true, open_world_hint = false)
+    )]
+    async fn list_subjects(&self) -> CallToolResult {
+        call(|client| client.get(&path(&["subjects"]), &[])).await
     }
 
     #[tool(

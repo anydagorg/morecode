@@ -273,6 +273,7 @@ function withDeque(mock: Mock) {
   mock.data.wiki.push({
     slug: "window-with-a-deque",
     pack: "starter",
+    subject: "algorithms",
     title: "Window with a deque",
     topics: ["Sliding Window"],
     overview: null,

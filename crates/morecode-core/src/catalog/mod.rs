@@ -8,13 +8,16 @@
 //! the order `starter`, the other bundled packs by directory name, the user packs by directory
 //! name. [`Catalog::reload`] reads again the packs whose files changed. Packs may also have wiki
 //! pages ([`Catalog::wiki`], [`Catalog::wiki_page`]), whose slugs are unique across packs in the
-//! same way. See `docs/architecture/catalog.md`.
+//! same way. Each pack teaches a [`Subject`] ([`Catalog::subjects`]), and each subject has its own
+//! learning path ([`Catalog::path`]). A debug build also loads the development packs, after the
+//! bundled ones ([`PackDirs::dev`]). See `docs/architecture/catalog.md`.
 
 mod hash;
 mod locations;
 mod path;
 mod scaffold;
 mod sets;
+mod subjects;
 mod wiki;
 
 use std::collections::BTreeMap;
@@ -29,14 +32,15 @@ use morecode_judge::pack::{self, Case, Checker, Design, Limits, RoundTrip, Signa
 use hash::Depth;
 
 pub use crate::store::{Difficulty, ProblemSummary, SearchQuery, Sort, Status, WikiSummary};
-pub use locations::{BUNDLED_PACK, ENV_VAR, Locations, NotFound, PackDirs};
-pub use morecode_judge::pack::SetSection;
+pub use locations::{BUNDLED_PACK, DEV_PACKS, ENV_VAR, Locations, NotFound, PackDirs};
+pub use morecode_judge::pack::{SetSection, Subject};
 pub use path::{
     LearningPath, Lesson, Part, PathTopic, TopicRef, TopicState, WORDS_PER_MINUTE, current_topic,
     topic_slug,
 };
 pub use scaffold::{CreateError, LOCAL_PACK, NewProblem, create_problem};
 pub use sets::PackSet;
+pub use subjects::SubjectSummary;
 
 use crate::store::{HiddenTopics, IndexProblem, Store, StoreError};
 
@@ -176,6 +180,8 @@ struct ReadPack {
     dir: PathBuf,
     hash: u64,
     name: String,
+    /// What the pack teaches.
+    subject: Subject,
     /// The valid problems in the pack's order; `position` is set when they are indexed.
     problems: Vec<IndexProblem>,
     pages: Vec<wiki::ReadPage>,
@@ -194,6 +200,7 @@ impl ReadPack {
             dir,
             hash,
             name: String::new(),
+            subject: Subject::default(),
             problems: Vec::new(),
             pages: Vec::new(),
             links: Vec::new(),
@@ -208,6 +215,7 @@ impl ReadPack {
         };
         match loaded {
             Ok((pack, diagnostics)) => {
+                read.subject = pack.manifest.subject;
                 read.name = pack.manifest.name;
                 read.links = pack.problems.iter().flat_map(wiki::problem_links).collect();
                 read.problems = pack
@@ -252,6 +260,7 @@ fn difficulty(of: pack::Difficulty) -> Difficulty {
 struct Origin {
     dir: PathBuf,
     pack: String,
+    subject: Subject,
 }
 
 /// The loaded packs. It holds no problem text or page text: [`Catalog::get`] and
@@ -266,8 +275,10 @@ pub struct Catalog {
     /// The packs' sets, resolved against `slugs`.
     sets: Vec<PackSet>,
     /// The packs' learning paths (their `roadmaps/` files), in the order the packs were loaded:
-    /// the first is the path.
+    /// the first of a subject is its path.
     paths: Vec<path::Listed>,
+    /// Each subject some loaded pack teaches, with those packs in the order they loaded.
+    subjects: BTreeMap<Subject, Vec<String>>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -281,6 +292,7 @@ impl Catalog {
             wiki: wiki::Wiki::default(),
             sets: Vec::new(),
             paths: Vec::new(),
+            subjects: BTreeMap::new(),
             diagnostics: Vec::new(),
         };
         catalog.reload(store)?;
@@ -299,11 +311,15 @@ impl Catalog {
             Some(dir) => bundled_packs(dir, &mut diagnostics),
             None => Vec::new(),
         };
+        let dev = match &self.dirs.dev {
+            Some(dir) => pack_dirs(dir, "development", &mut diagnostics),
+            None => Vec::new(),
+        };
         let user = pack_dirs(&self.dirs.user, "user", &mut diagnostics);
-        // The bundled packs are checked in full before they ship; the user's are checked here.
+        // The bundled packs are checked in full before they ship; the others are checked here.
         let bundled = bundled.into_iter().map(|dir| (dir, Depth::Index));
-        let user = user.into_iter().map(|dir| (dir, Depth::Full));
-        for (dir, depth) in bundled.chain(user) {
+        let others = dev.into_iter().chain(user).map(|dir| (dir, Depth::Full));
+        for (dir, depth) in bundled.chain(others) {
             // Hashed before it is read: an edit in between shows up at the next reload.
             let hash = hash::pack_hash(&dir, depth);
             let same = known.iter().position(|p| p.dir == dir && p.hash == hash);
@@ -345,7 +361,13 @@ impl Catalog {
             for found in &pack.diagnostics {
                 report(found.path.clone(), found.reason.clone());
             }
-            path::list(&mut paths, &pack.name, &pack.paths, &mut report);
+            path::list(
+                &mut paths,
+                &pack.name,
+                pack.subject,
+                &pack.paths,
+                &mut report,
+            );
             for (position, problem) in (0..).zip(&pack.problems) {
                 if let Some(owner) = taken_by.get(problem.slug.as_str()) {
                     report(
@@ -361,6 +383,7 @@ impl Catalog {
                 let origin = Origin {
                     dir: pack.dir.clone(),
                     pack: pack.name.clone(),
+                    subject: pack.subject,
                 };
                 slugs.insert(problem.slug.clone(), origin);
                 rows.push(IndexProblem {
@@ -381,15 +404,33 @@ impl Catalog {
             .map(|pack| wiki::Source {
                 dir: &pack.dir,
                 pack: &pack.name,
+                subject: pack.subject,
                 pages: &pack.pages,
                 links: &pack.links,
             })
             .collect();
-        let topic_order: Vec<&str> = paths.iter().flat_map(path::Listed::topics).collect();
+        let topic_order: Vec<(Subject, &str)> = paths
+            .iter()
+            .flat_map(|listed| {
+                let subject = listed.subject();
+                listed
+                    .topics()
+                    .into_iter()
+                    .map(move |topic| (subject, topic))
+            })
+            .collect();
         let (wiki, found) = wiki::Wiki::gather(&sources, &slugs, &topic_order);
         diagnostics.extend(found);
         // Pack by pack, as they were loaded; what is not about one pack comes first.
         diagnostics.sort_by_key(|found| packs.iter().position(|pack| pack.dir == found.pack_dir));
+        let mut subjects: BTreeMap<Subject, Vec<String>> = BTreeMap::new();
+        // A pack that did not load has no name, and teaches nothing.
+        for pack in kept.iter().filter(|pack| !pack.name.is_empty()) {
+            subjects
+                .entry(pack.subject)
+                .or_default()
+                .push(pack.name.clone());
+        }
         // After the sort: what is wrong with the sets comes last.
         let sets = sets::resolve(
             kept.into_iter().map(|pack| sets::Source {
@@ -412,6 +453,7 @@ impl Catalog {
         self.wiki = wiki;
         self.sets = sets;
         self.paths = paths;
+        self.subjects = subjects;
         self.diagnostics = diagnostics;
         Ok(Reload {
             read,
@@ -513,11 +555,20 @@ impl Catalog {
             .pop())
     }
 
-    /// The wiki pages whose topic and title pass `text`, by the rules of [`SearchQuery::text`]:
-    /// those about no topic, then topic by topic in the learning paths' order, each topic's overview
-    /// first.
-    pub fn wiki(&self, store: &Store, text: Option<&str>) -> Result<Vec<WikiSummary>, StoreError> {
-        store.search_wiki(text)
+    /// The wiki pages whose topic and title pass `text`, by the rules of [`SearchQuery::text`],
+    /// and that `subject` teaches if one is given: subject by subject, those about no topic, then
+    /// topic by topic in the learning paths' order, each topic's overview first.
+    pub fn wiki(
+        &self,
+        store: &Store,
+        text: Option<&str>,
+        subject: Option<Subject>,
+    ) -> Result<Vec<WikiSummary>, StoreError> {
+        let mut pages = store.search_wiki(text)?;
+        if let Some(subject) = subject {
+            pages.retain(|page| page.subject == subject);
+        }
+        Ok(pages)
     }
 
     /// The wiki page `slug`, read from its file now, with its problems and the pages that link to
@@ -556,6 +607,7 @@ impl Catalog {
             summary: WikiSummary {
                 slug: page.slug,
                 pack: listed.summary.pack.clone(),
+                subject: listed.summary.subject,
                 title: page.title,
                 topics: page.topics,
                 // Which page is the overview follows the last load, as its place does.
@@ -612,7 +664,9 @@ impl Catalog {
                 .chain(&problem.hints)
                 .chain([&problem.solution]),
         );
-        let wiki = self.wiki.about(&problem.slug, &problem.meta.topics);
+        let wiki = self
+            .wiki
+            .about(origin.subject, &problem.slug, &problem.meta.topics);
         let topics_hidden = HiddenTopics::read(store)?.hides(&problem.slug, status);
         Ok(Some(ProblemDetail {
             summary: ProblemSummary {

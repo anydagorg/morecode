@@ -101,6 +101,7 @@ const topic = (number: number, name: string, over: Partial<Topic> = {}): Topic =
 });
 
 const path = (topics: Topic[], current: string | null = null): Schemas["Path"] => ({
+  subject: "algorithms",
   topics,
   current,
   done: topics.filter((one) => one.state === "done").length,

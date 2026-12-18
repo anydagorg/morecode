@@ -160,11 +160,19 @@
     },
     {
       "id": "path",
-      "what": "See the learning path: the topics in order and in groups, with each lesson, its problems and your progress; the app's jump box finds a lesson or one of its parts by name from it",
+      "what": "See the learning path of a subject (Algorithms unless one is named): the topics in order and in groups, with each lesson, its problems and your progress; the app's jump box finds a lesson or one of its parts by name from it",
       "status": "done",
       "rest": ["GET /api/path"],
       "cli": ["path"],
       "mcp": ["get_path"]
+    },
+    {
+      "id": "subjects",
+      "what": "List the subjects the installed packs teach (Algorithms, and System design when a pack teaches it), each with its packs, its topics and pages and how many are done and read, and its problems and how many are solved",
+      "status": "done",
+      "rest": ["GET /api/subjects"],
+      "cli": ["subjects"],
+      "mcp": ["list_subjects"]
     },
     {
       "id": "stars",
@@ -240,7 +248,7 @@
     },
     {
       "id": "wiki",
-      "what": "List the wiki's pages topic by topic in order, and search them by topic and title",
+      "what": "List a subject's wiki pages topic by topic in order (Algorithms unless one is named), and search them by topic and title",
       "status": "done",
       "rest": ["GET /api/wiki"],
       "cli": ["wiki"],

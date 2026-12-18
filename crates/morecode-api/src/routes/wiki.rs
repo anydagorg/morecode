@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 
 use super::problems::{ProblemSummary, data_urls};
+use super::subjects::{Subject, chosen};
 use super::visuals::PageVisual;
 use crate::error::{ApiError, ApiPath, ApiQuery, Failures};
 use crate::state::AppState;
@@ -19,6 +20,8 @@ use crate::state::AppState;
 pub(crate) struct WikiPageSummary {
     slug: String,
     pack: String,
+    /// What its pack teaches: the pages of one subject are its lessons.
+    subject: Subject,
     title: String,
     /// The topics the page explains, the one it belongs to first. Empty for a page about none.
     topics: Vec<String>,
@@ -39,6 +42,7 @@ impl WikiPageSummary {
         Self {
             slug: of.slug,
             pack: of.pack,
+            subject: of.subject.into(),
             title: of.title,
             topics: of.topics,
             overview: of.overview,
@@ -60,9 +64,9 @@ pub(crate) struct WikiPage {
     problems: Vec<ProblemSummary>,
     /// The other pages that link to this one.
     backlinks: Vec<WikiPageSummary>,
-    /// The page before this one in the topic it belongs to.
+    /// The page before this one in the topic it belongs to, in its subject.
     previous: Option<WikiPageSummary>,
-    /// The page after this one in the topic it belongs to.
+    /// The page after this one in the topic it belongs to, in its subject.
     next: Option<WikiPageSummary>,
     /// The pack images the page shows, each a `data:` URL, by the path as the Markdown writes it.
     images: BTreeMap<String, String>,
@@ -96,13 +100,16 @@ impl WikiPage {
 pub(crate) struct WikiSearch {
     /// Words of the topic and the title, or part of the slug.
     text: Option<String>,
+    /// The subject whose pages to list; `algorithms` when left out. One no installed pack teaches
+    /// is 404 `unknown_subject`.
+    subject: Option<Subject>,
 }
 
 #[utoipa::path(
     get, path = "/api/wiki", operation_id = "listWikiPages", tag = "wiki",
     summary = "List and search the wiki pages",
     params(WikiSearch),
-    responses((status = 200, description = "The pages about no topic, then topic by topic in the learning path's order, each topic's overview first", body = Vec<WikiPageSummary>), Failures),
+    responses((status = 200, description = "The subject's pages about no topic, then topic by topic in its learning path's order, each topic's overview first", body = Vec<WikiPageSummary>), Failures),
 )]
 pub(crate) async fn list(
     State(state): State<AppState>,
@@ -111,9 +118,10 @@ pub(crate) async fn list(
     let found = state
         .blocking(move |app| {
             let catalog = app.catalog();
+            let subject = chosen(&catalog, search.subject)?;
             app.store(|store| {
                 let reads = store.lesson_reads()?;
-                let pages = catalog.wiki(store, search.text.as_deref())?;
+                let pages = catalog.wiki(store, search.text.as_deref(), Some(subject))?;
                 Ok::<_, StoreError>((pages, reads))
             })
         })
@@ -129,7 +137,7 @@ pub(crate) async fn list(
 
 #[utoipa::path(
     get, path = "/api/wiki/{slug}", operation_id = "getWikiPage", tag = "wiki",
-    summary = "Read a wiki page with its problems and the pages that link to it",
+    summary = "Read a wiki page, of any subject, with its problems and the pages that link to it",
     params(("slug" = String, Path)),
     responses((status = 200, description = "The page", body = WikiPage), Failures),
 )]

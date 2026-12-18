@@ -1,6 +1,7 @@
 # Content
 
-The pack format (`morecode-judge::pack`) and the starter pack (`packs/starter/`).
+The pack format (`morecode-judge::pack`), the starter pack (`packs/starter/`) and the sample System
+design pack (`testdata/dev-packs/system-design/`).
 
 ## Decisions
 
@@ -53,6 +54,35 @@ which are also their `topics`. `NOTICE` credits the sources with their licences.
   (and a wrong solution per checker rejected). Every `custom` problem must define `expected`, and
   submitting its cases with their `expected` left out must be accepted with the derived values equal
   to the stored ones.
+
+## The sample pack
+
+`testdata/dev-packs/system-design/` stands in for the System design subject (S2, S16) until the real
+pack is written: a pack with `subject = "system-design"`, no `problems/`, and four topics in two
+groups, each a lesson of two to four parts:
+
+| Group | Topic | Parts |
+|---|---|---|
+| Foundations | Requirements | `requirements` (overview), `estimates` |
+| Building blocks | Load balancing | `load-balancing` (overview), `balancing-strategies` |
+| Building blocks | Caching | `caching` (overview), `cache-invalidation`, `cache-eviction` |
+| Building blocks | Partitioning data | `partitioning` (overview), `replication`, `consistent-hashing`, `rebalancing` |
+
+`roadmaps/foundations.toml` is its learning path. Its cards and quizzes come with their own issues
+(#457, #458), in `cards/` and `quizzes/`; it has neither yet.
+
+- **Only a debug build loads it.** The catalog loads the packs under `testdata/dev-packs/` after the
+  bundled ones, from the checkout a debug build knows (`Locations::dev_packs`,
+  [catalog](catalog.md#where-packs-come-from)), and only while `$MORECODE_PACKS` is unset: setting it
+  names the packs to load. A release binary has no checkout, so it never loads them, wherever it
+  runs. `cargo run -p morecode -- serve` and `npm run desktop:dev` show System design; `scripts/e2e.sh`
+  checks that the release binary lists Algorithms alone (`morecode subjects`).
+- **No package ships it.** The AppImage, the .deb and the Docker image ship `packs/` only.
+  `morecode-judge`'s `dev_packs` test keeps every development pack valid and the sample pack's shape
+  as above, and fails if a pack of `packs/` takes a development pack's name or if
+  `desktop/electron-builder.yml`, the `Dockerfile` or `.dockerignore` names `testdata/`. So a release
+  without the real pack shows no System design anywhere.
+- **The real pack replaces it**, in `packs/`, as the last step of 0.7.0.
 
 ## Building packs
 
@@ -314,8 +344,8 @@ and a test keeps it valid.
 
 ```
 <pack>/
-  pack.toml                    format, name, version, licence, problem order, sources
-  problems/<slug>/
+  pack.toml                    format, name, version, licence, subject, problem order, sources
+  problems/<slug>/             optional in a pack that has wiki pages
     meta.toml                  title, difficulty, topics, signature, checker, limits, video
     problem.md                 the statement
     hints.md                   ## Hint 1, ## Hint 2, …
@@ -329,7 +359,13 @@ and a test keeps it valid.
   wiki/visuals/<name>.json     optional: the animations and drawings they show (see Visuals)
   sets/<id>.toml               optional: problem sets (see sets/<id>.toml)
   roadmaps/<id>.toml           optional: topic graphs (see Roadmaps)
+  cards/, quizzes/             kept for a System design pack's flashcards and quizzes (#457, #458);
+                               nothing reads them yet
 ```
+
+A pack may teach from its wiki alone, as a System design pack does: without `problems/` (or with it
+empty), it loads as long as it has a wiki page. With neither, `problems` is a finding (`has no
+problems, and the pack has no wiki pages`) and there is no pack.
 
 A slug is lowercase letters and digits in groups joined by single hyphens (`two-sum`, `3sum`). The
 pack's directory name equals its `name`; each problem's directory name is its slug. Hidden entries
@@ -343,6 +379,7 @@ format = 1                     # the pack format; this build reads 1
 name = "example"               # a slug, equal to the directory name
 version = "0.1.0"              # MAJOR.MINOR.PATCH
 licence = "MIT"                # SPDX, for the pack's own content
+subject = "algorithms"         # optional: what it teaches, `algorithms` or `system-design`
 problems = ["two-sum"]         # optional: the display order, by slug
 
 [[sources]]                    # optional, one per upstream source; feeds NOTICE
@@ -351,6 +388,13 @@ url = "https://example.org/tests"
 licence = "MIT"
 provides = "tests"             # optional: what the pack took from it
 ```
+
+`subject` is what the pack teaches (`pack::Subject`): `algorithms`, problems and the lessons on
+their patterns, or `system-design`. A pack that names none is `algorithms`, as every pack made
+before 0.7.0 is; any other value is an error. Packs of a subject are listed together, each subject
+with its own learning path ([catalog](catalog.md#subjects)); a subject shows only when an installed
+pack teaches it (S2). `packs/starter` and `packs/neetcode-150` say `algorithms`, and a test holds
+every pack of `packs/` to naming it.
 
 `problems` gives the order the pack's problems are shown in. Each entry is a problem of the pack
 (a directory under `problems/`), listed once. Problems it does not list come after the listed ones,
@@ -1007,8 +1051,9 @@ after = ["Arrays & Hashing"]
 | `group` | no | the heading the topic has on the [learning path](catalog.md#the-learning-path) (`Core patterns`) |
 
 The graph has no cycle. Unknown keys are an error. A roadmap names topics, not problems, so it takes
-in the problems of any pack, each under its [main topic](#topics). A topic with no problem is
-allowed: it is a lesson on its own, as Big-O is.
+in the problems of any pack of its pack's [subject](#packtoml), each under its [main
+topic](#topics), and the wiki pages of that subject. A topic with no problem is allowed: it is a
+lesson on its own, as Big-O is, and as every topic of the sample System design pack is.
 
 **The file's order is the learning path's order**, so `pack::validate` also refuses a roadmap that
 lists a topic before one it comes after (`topic `a` is listed before `b`, which it comes after`).
@@ -1045,8 +1090,8 @@ list of diagnostics.
 
 `pack::load_partial(dir)` returns the `Pack` with every valid problem, wiki page, set and roadmap, and
 the diagnostics of what it left out (a page whose visual is wrong stays, and says so where the visual
-would be); it fails only when `pack.toml` is wrong or `problems/` cannot be
-read, which leaves no pack.
+would be); it fails only when `pack.toml` is wrong, or `problems/` is there and cannot be read, or the pack has
+neither a problem nor a wiki page, which leaves no pack.
 `pack::load_index(dir)` is the same, reading of each problem only `meta.toml`, `problem.md`,
 `hints.md` and `solution.md` (`INDEX_FILES`) and checking only those, not their images, so its time
 does not grow with the cases; its problems are `ProblemIndex`es.
@@ -1060,6 +1105,7 @@ does not grow with the cases; its problems are `ProblemIndex`es.
 |---|---|
 | `load`, `validate`, `load_partial`, `load_index`, `load_problem`, `Pack`, `Problem`, `ProblemIndex`, `INDEX_FILES`, `Diagnostic` | read a pack, its valid part, what a list of it needs or one problem; list what is wrong |
 | `Manifest`, `Source`, `FORMAT` | `pack.toml` |
+| `Subject` | what a pack teaches: `as_str` (the slug), `name` ("System design"), `parse`, `ALL` |
 | `Meta`, `Difficulty`, `Signature`, `Param`, `Checker`, `Limits` | `meta.toml`; `Meta::parse`, `to_toml`, `errors`, `expected_type` |
 | `ValueType`, `ReturnType` | the type grammar; `FromStr` and `Display` are inverses |
 | `Value`, `DecodeError` | a typed case value; `Value::decode(ty, json)`, `encode()` |

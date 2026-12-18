@@ -476,8 +476,19 @@
         "tags": [
           "path"
         ],
-        "summary": "See the learning path: its topics in order, with each lesson, its problems and your progress",
+        "summary": "See the learning path of a subject: its topics in order, with each lesson, its problems and your progress",
         "operationId": "getPath",
+        "parameters": [
+          {
+            "name": "subject",
+            "in": "query",
+            "description": "The subject whose path to see; `algorithms` when left out. One no installed pack teaches is\n404 `unknown_subject`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Subject"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "The learning path",
@@ -1495,6 +1506,33 @@
         }
       }
     },
+    "/api/subjects": {
+      "get": {
+        "tags": [
+          "subjects"
+        ],
+        "summary": "List the subjects the installed packs teach, with their counts",
+        "operationId": "listSubjects",
+        "responses": {
+          "200": {
+            "description": "Each subject an installed pack teaches, Algorithms first; one with no pack is not listed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/SubjectSummary"
+                  }
+                }
+              }
+            }
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        }
+      }
+    },
     "/api/submissions": {
       "get": {
         "tags": [
@@ -1652,11 +1690,20 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "subject",
+            "in": "query",
+            "description": "The subject whose pages to list; `algorithms` when left out. One no installed pack teaches\nis 404 `unknown_subject`.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/Subject"
+            }
           }
         ],
         "responses": {
           "200": {
-            "description": "The pages about no topic, then topic by topic in the learning path's order, each topic's overview first",
+            "description": "The subject's pages about no topic, then topic by topic in its learning path's order, each topic's overview first",
             "content": {
               "application/json": {
                 "schema": {
@@ -1679,7 +1726,7 @@
         "tags": [
           "wiki"
         ],
-        "summary": "Read a wiki page with its problems and the pages that link to it",
+        "summary": "Read a wiki page, of any subject, with its problems and the pages that link to it",
         "operationId": "getWikiPage",
         "parameters": [
           {
@@ -3200,8 +3247,9 @@
       },
       "Path": {
         "type": "object",
-        "description": "The learning path.",
+        "description": "The learning path of a subject.",
         "required": [
+          "subject",
           "topics",
           "current",
           "done",
@@ -3220,12 +3268,16 @@
             "description": "How many topics are done.",
             "minimum": 0
           },
+          "subject": {
+            "$ref": "#/components/schemas/Subject",
+            "description": "The subject whose path it is: its topics, their lessons (its wiki pages) and their problems\n(its packs') are all of it."
+          },
           "topics": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PathItem"
             },
-            "description": "The topics in the order to learn them, as the pack lists them. Empty when no pack has a\npath."
+            "description": "The topics in the order to learn them, as the pack lists them. Empty when no pack of the\nsubject has a path."
           },
           "total": {
             "type": "integer",
@@ -5062,6 +5114,76 @@
           "slow"
         ]
       },
+      "Subject": {
+        "type": "string",
+        "description": "What a pack teaches (`pack.toml`'s `subject`): `algorithms`, the problems and their lessons, or\n`system-design`. A route that takes it answers for `algorithms` when it is left out.",
+        "enum": [
+          "algorithms",
+          "system-design"
+        ]
+      },
+      "SubjectSummary": {
+        "type": "object",
+        "description": "A subject some installed pack teaches, with its counts.",
+        "required": [
+          "id",
+          "name",
+          "packs",
+          "topics",
+          "topics_done",
+          "pages",
+          "pages_read",
+          "problems",
+          "solved"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/Subject",
+            "description": "What the `subject` filter of the other routes takes."
+          },
+          "name": {
+            "type": "string",
+            "description": "Its name as the app shows it: \"Algorithms\", \"System design\"."
+          },
+          "packs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The packs that teach it, in the order they loaded."
+          },
+          "pages": {
+            "type": "integer",
+            "description": "How many wiki pages its packs have: the parts of its lessons, and any other page.",
+            "minimum": 0
+          },
+          "pages_read": {
+            "type": "integer",
+            "description": "How many of them are marked read.",
+            "minimum": 0
+          },
+          "problems": {
+            "type": "integer",
+            "description": "How many problems its packs have.",
+            "minimum": 0
+          },
+          "solved": {
+            "type": "integer",
+            "description": "How many of them are solved.",
+            "minimum": 0
+          },
+          "topics": {
+            "type": "integer",
+            "description": "How many topics its learning path has (`GET /api/path?subject=`).",
+            "minimum": 0
+          },
+          "topics_done": {
+            "type": "integer",
+            "description": "How many of them are done.",
+            "minimum": 0
+          }
+        }
+      },
       "Submission": {
         "type": "object",
         "required": [
@@ -5574,7 +5696,7 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/WikiPageSummary",
-                    "description": "The page after this one in the topic it belongs to."
+                    "description": "The page after this one in the topic it belongs to, in its subject."
                   },
                   {
                     "type": "null"
@@ -5585,7 +5707,7 @@
                 "oneOf": [
                   {
                     "$ref": "#/components/schemas/WikiPageSummary",
-                    "description": "The page before this one in the topic it belongs to."
+                    "description": "The page before this one in the topic it belongs to, in its subject."
                   },
                   {
                     "type": "null"
@@ -5620,6 +5742,7 @@
         "required": [
           "slug",
           "pack",
+          "subject",
           "title",
           "topics",
           "read"
@@ -5649,6 +5772,10 @@
           },
           "slug": {
             "type": "string"
+          },
+          "subject": {
+            "$ref": "#/components/schemas/Subject",
+            "description": "What its pack teaches: the pages of one subject are its lessons."
           },
           "title": {
             "type": "string"

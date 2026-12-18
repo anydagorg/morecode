@@ -163,6 +163,7 @@ const topic = (number: number, over: Partial<PathItem> = {}): PathItem => ({
   ...over,
 });
 const pathOf = (topics: PathItem[], current: string | null = null): Path => ({
+  subject: "algorithms",
   topics,
   current,
   done: topics.filter((one) => one.state === "done").length,

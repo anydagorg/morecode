@@ -1,11 +1,11 @@
-//! The learning path: the topics of the first path a pack has (a file of its `roadmaps/`), in the
-//! file's order, each with its lesson (the topic's wiki pages), its problems and where the user is
-//! on both.
+//! The learning path of a subject: the topics of the first path a pack of that subject has (a file
+//! of its `roadmaps/`), in the file's order, each with its lesson (the topic's wiki pages of the
+//! subject), its problems (those of the subject's packs) and where the user is on both.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use morecode_judge::pack::{ROADMAPS_DIR, Roadmap, RoadmapFile};
+use morecode_judge::pack::{ROADMAPS_DIR, Roadmap, RoadmapFile, Subject};
 
 use super::{Catalog, ProblemSummary, SearchQuery, Status};
 use crate::progress::LANGUAGE;
@@ -16,6 +16,8 @@ use crate::store::{Store, StoreError};
 pub(super) struct Listed {
     id: String,
     pack: String,
+    /// What its pack teaches.
+    subject: Subject,
     path: Roadmap,
 }
 
@@ -24,13 +26,18 @@ impl Listed {
     pub(super) fn topics(&self) -> Vec<&str> {
         self.path.reading_order()
     }
+
+    pub(super) fn subject(&self) -> Subject {
+        self.subject
+    }
 }
 
-/// Adds the paths of the pack `pack` to `listed`. An id is unique across packs: one an earlier pack
-/// took is reported and left out.
+/// Adds the paths of the pack `pack`, which teaches `subject`, to `listed`. An id is unique across
+/// packs: one an earlier pack took is reported and left out.
 pub(super) fn list(
     listed: &mut Vec<Listed>,
     pack: &str,
+    subject: Subject,
     files: &[RoadmapFile],
     report: &mut impl FnMut(PathBuf, String),
 ) {
@@ -46,6 +53,7 @@ pub(super) fn list(
             None => listed.push(Listed {
                 id: file.id.clone(),
                 pack: pack.to_owned(),
+                subject,
                 path: file.roadmap.clone(),
             }),
         }
@@ -175,9 +183,11 @@ pub struct PathTopic {
     pub worked_at: Option<i64>,
 }
 
-/// The learning path with the user's progress.
+/// The learning path of a subject with the user's progress.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LearningPath {
+    /// The subject it teaches.
+    pub subject: Subject,
     pub topics: Vec<PathTopic>,
     /// Where the user is, as an index of `topics` ([`current_topic`]): the topic in progress worked
     /// on last, else the first not started; `None` when every topic is done.
@@ -232,10 +242,16 @@ fn minutes(words: usize) -> u32 {
 }
 
 impl Catalog {
-    /// Where a problem with this main topic comes on the learning path: the topic's index in the
-    /// path's file. A topic the path does not have comes after all of those that it does.
-    pub(super) fn path_place(&self, main_topic: Option<&str>) -> usize {
-        let Some(listed) = self.paths.first() else {
+    /// The path of `subject`: the first path file of a pack that teaches it.
+    fn listed_path(&self, subject: Subject) -> Option<&Listed> {
+        self.paths.iter().find(|listed| listed.subject == subject)
+    }
+
+    /// Where a problem of the pack `pack` with this main topic comes on its subject's learning
+    /// path: the topic's index in the path's file. A topic the path does not have comes after all
+    /// of those that it does.
+    pub(super) fn path_place(&self, pack: &str, main_topic: Option<&str>) -> usize {
+        let Some(listed) = self.listed_path(self.subject_of(pack)) else {
             return usize::MAX;
         };
         main_topic
@@ -243,12 +259,14 @@ impl Catalog {
             .unwrap_or(usize::MAX)
     }
 
-    /// The learning path: the topics of the first path in the file's order (which the file's check
-    /// holds to be the order of its `after`), each with its lesson, its problems and the user's
-    /// progress. Empty when no pack has a path.
-    pub fn path(&self, store: &Store) -> Result<LearningPath, StoreError> {
-        let Some(listed) = self.paths.first() else {
+    /// The learning path of `subject`: the topics of its first path in the file's order (which the
+    /// file's check holds to be the order of its `after`), each with its lesson (its pages of the
+    /// subject), its problems (those of the subject's packs) and the user's progress, and the
+    /// current topic among them. Empty when no pack of the subject has a path.
+    pub fn path(&self, store: &Store, subject: Subject) -> Result<LearningPath, StoreError> {
+        let Some(listed) = self.listed_path(subject) else {
             return Ok(LearningPath {
+                subject,
                 topics: Vec::new(),
                 current: None,
             });
@@ -265,7 +283,11 @@ impl Catalog {
             })
             .collect();
         let mut by_topic: BTreeMap<String, Vec<ProblemSummary>> = BTreeMap::new();
+        let of_subject = self.subjects.get(&subject);
         for problem in store.search_problems(&SearchQuery::default(), None)? {
+            if !of_subject.is_some_and(|packs| packs.contains(&problem.pack)) {
+                continue;
+            }
             if let Some(main) = problem.topics.first().cloned() {
                 by_topic.entry(main).or_default().push(problem);
             }
@@ -274,7 +296,7 @@ impl Catalog {
         for (at, topic) in path.topics.iter().enumerate() {
             let parts: Vec<Part> = self
                 .wiki
-                .of_topic(&topic.name)
+                .of_topic(subject, &topic.name)
                 .map(|page| Part {
                     slug: page.summary.slug.clone(),
                     title: page.summary.title.clone(),
@@ -283,7 +305,11 @@ impl Catalog {
                     read_at: reads.get(&page.summary.slug).copied(),
                 })
                 .collect();
-            let words: usize = self.wiki.of_topic(&topic.name).map(|page| page.words).sum();
+            let words: usize = self
+                .wiki
+                .of_topic(subject, &topic.name)
+                .map(|page| page.words)
+                .sum();
             let read = parts.iter().filter(|part| part.read_at.is_some()).count();
             let lesson = Lesson {
                 minutes: if parts.is_empty() { 0 } else { minutes(words) },
@@ -331,15 +357,18 @@ impl Catalog {
         let states: Vec<(TopicState, Option<i64>)> =
             topics.iter().map(|t| (t.state, t.worked_at)).collect();
         Ok(LearningPath {
+            subject,
             current: current_topic(&states),
             topics,
         })
     }
 
-    /// `problems` in the learning path's order: topic by topic, a topic's own order kept, and the
-    /// problems of no topic of the path last. The sort is stable.
+    /// `problems` in the learning path's order, each on its subject's path: topic by topic, a
+    /// topic's own order kept, and the problems of no topic of the path last. The sort is stable.
     pub(super) fn sort_by_path(&self, problems: &mut [ProblemSummary]) {
-        problems.sort_by_key(|problem| self.path_place(problem.topics.first().map(String::as_str)));
+        problems.sort_by_key(|problem| {
+            self.path_place(&problem.pack, problem.topics.first().map(String::as_str))
+        });
     }
 }
 

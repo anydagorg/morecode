@@ -1371,3 +1371,44 @@ fn an_agent_resets_the_progress_only_with_the_confirmation() {
     assert_eq!(starred(&mut mcp), ["two-sum"]);
     mcp.close();
 }
+
+#[test]
+fn subjects_and_the_path_and_wiki_of_one_are_the_routes() {
+    if !has_runtime() {
+        return;
+    }
+    let home = Home::new();
+    let (mut mcp, _) = Mcp::start(&home);
+    let subjects = mcp.ok("list_subjects", json!({}));
+    assert_eq!(subjects.as_array().unwrap().len(), 1);
+    assert_eq!(subjects[0]["id"], "algorithms");
+    let refused = mcp.refused("get_path", json!({"subject": "system-design"}));
+    assert_eq!(refused["code"], "unknown_subject");
+    mcp.close();
+
+    // The sample pack as a user pack: a pack of System design, wherever it is installed.
+    let home = Home::new();
+    let sample =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/dev-packs/system-design");
+    copy_dir(&sample, &home.path().join("packs/system-design"));
+    let (mut mcp, _) = Mcp::start(&home);
+    let subjects = mcp.ok("list_subjects", json!({}));
+    assert_eq!(subjects[1]["id"], "system-design");
+    assert_eq!(subjects[1]["name"], "System design");
+    assert_eq!(subjects[1]["topics"], 4);
+
+    let path = mcp.ok("get_path", json!({"subject": "system-design"}));
+    assert_eq!(path["subject"], "system-design");
+    assert_eq!(path["current"], "requirements");
+    assert_eq!(mcp.ok("get_path", json!({}))["subject"], "algorithms");
+    let pages = mcp.ok(
+        "list_wiki_pages",
+        json!({"subject": "system-design", "text": "cach"}),
+    );
+    assert_eq!(
+        slugs(&pages),
+        ["caching", "cache-invalidation", "cache-eviction"]
+    );
+    assert_eq!(mcp.ok("list_wiki_pages", json!({})), json!([]));
+    mcp.close();
+}

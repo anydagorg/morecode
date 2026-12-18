@@ -246,7 +246,10 @@ fn pack_level_problems_are_reported() {
             .iter()
             .map(|d| d.to_string())
             .collect::<Vec<_>>(),
-        ["pack.toml: missing", "problems: missing"]
+        [
+            "pack.toml: missing",
+            "problems: has no problems, and the pack has no wiki pages"
+        ]
     );
 }
 
@@ -504,16 +507,26 @@ fn a_partial_load_of_a_valid_pack_is_the_whole_pack() {
 }
 
 #[test]
-fn a_bad_manifest_or_no_problems_directory_leaves_no_pack() {
+fn a_bad_manifest_or_an_unreadable_problems_directory_leaves_no_pack() {
     let (_tmp, dir) = copy_of_example();
     edit(&dir.join("pack.toml"), "format = 1", "format = 2");
     let diagnostics = pack::load_partial(&dir).unwrap_err();
     assert_eq!(reasons_for(&diagnostics, "pack.toml").len(), 1);
 
+    // A `problems` that cannot be read as a directory leaves no pack; none at all is a pack
+    // that teaches from its wiki alone.
     let (_tmp, dir) = copy_of_example();
     fs::remove_dir_all(dir.join("problems")).unwrap();
+    fs::write(dir.join("problems"), "").unwrap();
     let diagnostics = pack::load_partial(&dir).unwrap_err();
-    assert_eq!(reasons_for(&diagnostics, "problems"), ["missing"]);
+    assert_eq!(
+        reasons_for(&diagnostics, "problems").len(),
+        1,
+        "{diagnostics:?}"
+    );
+    fs::remove_file(dir.join("problems")).unwrap();
+    let (pack, _) = pack::load_partial(&dir).unwrap();
+    assert!(pack.problems.is_empty());
 }
 
 #[test]
@@ -763,4 +776,43 @@ fn a_packs_sets_are_checked_and_the_valid_ones_loaded() {
     assert_eq!(ids, ["good"]);
     // two-sum, min-stack and encode-and-decode-strings.
     assert_eq!(pack.problems.len(), 3);
+}
+
+#[test]
+fn a_pack_may_teach_from_its_wiki_alone_but_not_from_nothing() {
+    let tmp = TempDir::new().unwrap();
+    let dir = tmp.path().join("lessons");
+    fs::create_dir_all(dir.join("wiki")).unwrap();
+    fs::write(
+        dir.join("pack.toml"),
+        "format = 1\nname = \"lessons\"\nversion = \"0.1.0\"\nlicence = \"MIT\"\n\
+         subject = \"system-design\"\n",
+    )
+    .unwrap();
+    fs::write(
+        dir.join("wiki/caching.md"),
+        "+++\ntitle = \"Caching\"\ntopics = [\"Caching\"]\n+++\n\nKeep a copy near.\n",
+    )
+    .unwrap();
+
+    assert_eq!(pack::validate(&dir), []);
+    let pack = pack::load(&dir).unwrap();
+    assert_eq!(pack.manifest.subject, pack::Subject::SystemDesign);
+    assert!(pack.problems.is_empty());
+    assert_eq!(pack.wiki.len(), 1);
+
+    // An empty `problems/` is no problem either, while there are pages.
+    fs::create_dir(dir.join("problems")).unwrap();
+    assert_eq!(pack::validate(&dir), []);
+
+    fs::remove_file(dir.join("wiki/caching.md")).unwrap();
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems"),
+        ["has no problems, and the pack has no wiki pages"]
+    );
+    fs::remove_dir(dir.join("problems")).unwrap();
+    assert_eq!(
+        reasons_for(&pack::validate(&dir), "problems"),
+        ["has no problems, and the pack has no wiki pages"]
+    );
 }

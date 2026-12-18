@@ -214,7 +214,7 @@ async fn without_a_path_file_the_path_is_empty() {
     let path = server.read("/api/path").await;
     assert_eq!(
         path,
-        json!({"topics": [], "current": null, "done": 0, "total": 0})
+        json!({"subject": "algorithms", "topics": [], "current": null, "done": 0, "total": 0})
     );
 }
 

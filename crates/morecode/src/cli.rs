@@ -146,7 +146,13 @@ pub enum Command {
     Set(SetCommand),
     /// See the learning path: the topics in order, in their groups, each with its state, whether its
     /// lesson is read and how many of its problems are solved. The current topic is marked.
-    Path,
+    Path {
+        /// The subject whose path to see; Algorithms when left out (`morecode subjects`).
+        #[arg(long, ignore_case = true)]
+        subject: Option<Subject>,
+    },
+    /// List the subjects the installed packs teach, with their packs and how far you are in each.
+    Subjects,
     /// Star a problem.
     Star { slug: String },
     /// Unstar a problem.
@@ -209,6 +215,9 @@ pub enum Command {
         /// List only the pages with these words in the topic and title, or this part of the slug.
         #[arg(long, conflicts_with = "slug")]
         text: Option<String>,
+        /// List the pages of this subject; Algorithms when left out (`morecode subjects`).
+        #[arg(long, ignore_case = true, conflicts_with = "slug")]
+        subject: Option<Subject>,
         #[command(subcommand)]
         command: Option<WikiCommand>,
     },
@@ -257,6 +266,22 @@ pub struct Listing {
     /// Show the topics, even the hidden ones.
     #[arg(long)]
     pub topics: bool,
+}
+
+/// What a pack teaches, as `GET /api/subjects` names it.
+#[derive(Clone, Copy, ValueEnum)]
+pub enum Subject {
+    Algorithms,
+    SystemDesign,
+}
+
+impl Subject {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Algorithms => "algorithms",
+            Self::SystemDesign => "system-design",
+        }
+    }
 }
 
 #[derive(Clone, Copy, ValueEnum)]

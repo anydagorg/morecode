@@ -5,7 +5,7 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use morecode_judge::pack::{self, WikiPage};
+use morecode_judge::pack::{self, Subject, WikiPage};
 
 use super::{Diagnostic, Origin};
 use crate::store::{WikiSummary, fold};
@@ -88,6 +88,7 @@ pub(super) fn problem_links(problem: &pack::ProblemIndex) -> Vec<ProblemLink> {
 pub(super) struct Source<'a> {
     pub dir: &'a Path,
     pub pack: &'a str,
+    pub subject: Subject,
     pub pages: &'a [ReadPage],
     pub links: &'a [ProblemLink],
 }
@@ -110,32 +111,42 @@ pub(super) struct Wiki {
     pages: Vec<Page>,
 }
 
-/// Where a topic's pages come in the index: first those about no topic, then the topics of the
-/// learning paths, as `topic_order` has them, then the others by name.
-fn topic_place(topic: Option<&str>, topic_order: &[&str]) -> (u8, usize, String, String) {
+/// Where a topic's pages come in the index, subject by subject: first those about no topic, then
+/// the topics of the learning paths, as `topic_order` has them, then the others by name. A topic
+/// is a topic of one subject: two subjects may have topics of the same name.
+fn topic_place(
+    subject: Subject,
+    topic: Option<&str>,
+    topic_order: &[(Subject, &str)],
+) -> (Subject, u8, usize, String, String) {
     let Some(topic) = topic else {
-        return (0, 0, String::new(), String::new());
+        return (subject, 0, 0, String::new(), String::new());
     };
-    match topic_order.iter().position(|name| *name == topic) {
-        Some(at) => (1, at, String::new(), String::new()),
-        None => (2, 0, fold(topic), topic.to_owned()),
+    match topic_order
+        .iter()
+        .position(|place| *place == (subject, topic))
+    {
+        Some(at) => (subject, 1, at, String::new(), String::new()),
+        None => (subject, 2, 0, fold(topic), topic.to_owned()),
     }
 }
 
 impl Wiki {
     /// Lists the pages of `sources`, in the order the packs load: the first pack to have a slug
     /// wins, and the first to have an overview of a topic. `problems` are the listed problems and
-    /// where each comes from; `topic_order` is the topics in the order to read them.
+    /// where each comes from; `topic_order` is the topics in the order to read them, each with its
+    /// subject.
     ///
-    /// The index's order is topic by topic, each page under the one it belongs to: the overview,
-    /// then each pack's pages by their `order`, those without one after, and by title.
+    /// The index's order is subject by subject, then topic by topic, each page under the one it
+    /// belongs to: the overview, then each pack's pages by their `order`, those without one after,
+    /// and by title. A topic has one overview in each subject.
     ///
     /// Also gives what is wrong: the pages left out for their slug, the overviews a topic has no
     /// place for, and every name of a problem or a page that no pack has.
     pub fn gather(
         sources: &[Source<'_>],
         problems: &BTreeMap<String, Origin>,
-        topic_order: &[&str],
+        topic_order: &[(Subject, &str)],
     ) -> (Self, Vec<Diagnostic>) {
         let mut owners: BTreeMap<&str, usize> = BTreeMap::new();
         for (at, source) in sources.iter().enumerate() {
@@ -145,7 +156,7 @@ impl Wiki {
         }
 
         let mut pages = Vec::new();
-        let mut overviews: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
+        let mut overviews: BTreeMap<(Subject, &str), (&str, &str)> = BTreeMap::new();
         let mut diagnostics = Vec::new();
         for (at, source) in sources.iter().enumerate() {
             let mut report = |path: PathBuf, reason: String| {
@@ -191,7 +202,7 @@ impl Wiki {
                 if overview.is_some()
                     && let Some(topic) = page.topics.first()
                 {
-                    match overviews.get(topic.as_str()) {
+                    match overviews.get(&(source.subject, topic.as_str())) {
                         Some((pack, slug)) => {
                             overview = None;
                             report(
@@ -203,12 +214,16 @@ impl Wiki {
                             );
                         }
                         None => {
-                            overviews.insert(topic, (source.pack, &page.slug));
+                            overviews.insert((source.subject, topic), (source.pack, &page.slug));
                         }
                     }
                 }
                 let place = (
-                    topic_place(page.topics.first().map(String::as_str), topic_order),
+                    topic_place(
+                        source.subject,
+                        page.topics.first().map(String::as_str),
+                        topic_order,
+                    ),
                     Reverse(overview.is_some()),
                     at,
                     (page.order.is_none(), page.order),
@@ -219,6 +234,7 @@ impl Wiki {
                     summary: WikiSummary {
                         slug: page.slug.clone(),
                         pack: source.pack.to_owned(),
+                        subject: source.subject,
                         title: page.title.clone(),
                         topics: page.topics.clone(),
                         overview,
@@ -260,42 +276,48 @@ impl Wiki {
         self.pages.iter().find(|page| page.summary.slug == slug)
     }
 
-    /// The pages that belong to `topic` (the first of their `topics`), in the index's order: its
-    /// overview, if it has one, then the others by their `order`.
-    pub fn of_topic<'a>(&'a self, topic: &'a str) -> impl Iterator<Item = &'a Page> {
-        self.pages
-            .iter()
-            .filter(move |page| page.summary.topic() == Some(topic))
+    /// The pages of `subject` that belong to `topic` (the first of their `topics`), in the index's
+    /// order: its overview, if it has one, then the others by their `order`.
+    pub fn of_topic<'a>(
+        &'a self,
+        subject: Subject,
+        topic: &'a str,
+    ) -> impl Iterator<Item = &'a Page> {
+        self.pages.iter().filter(move |page| {
+            page.summary.subject == subject && page.summary.topic() == Some(topic)
+        })
     }
 
-    /// The pages of the same topic that come just before `slug` and just after it. The pages about
-    /// no topic follow each other too.
+    /// The pages of the same subject and topic that come just before `slug` and just after it. The
+    /// pages of a subject about no topic follow each other too.
     pub fn beside(&self, slug: &str) -> (Option<WikiSummary>, Option<WikiSummary>) {
         let Some(at) = self.pages.iter().position(|page| page.summary.slug == slug) else {
             return (None, None);
         };
-        let topic = self.pages[at].summary.topic();
+        let here = &self.pages[at].summary;
+        let (subject, topic) = (here.subject, here.topic());
         let same = |at: Option<usize>| {
             let page = &self.pages.get(at?)?.summary;
-            (page.topic() == topic).then(|| page.clone())
+            (page.subject == subject && page.topic() == topic).then(|| page.clone())
         };
         (same(at.checked_sub(1)), same(at.checked_add(1)))
     }
 
-    /// The pages that explain one of `topics` or walk through `problem`, in the index's order but
-    /// with those that belong to the first topic, the problem's main one, before the others, then
-    /// those that explain it too.
-    pub fn about(&self, problem: &str, topics: &[String]) -> Vec<WikiSummary> {
+    /// The pages that walk through `problem`, or that explain one of `topics` in the problem's
+    /// `subject`, in the index's order but with those that belong to the first topic, the problem's
+    /// main one, before the others, then those that explain it too.
+    pub fn about(&self, subject: Subject, problem: &str, topics: &[String]) -> Vec<WikiSummary> {
         let mut pages: Vec<WikiSummary> = self
             .pages
             .iter()
             .filter(|page| {
                 page.problems.iter().any(|named| named == problem)
-                    || page
-                        .summary
-                        .topics
-                        .iter()
-                        .any(|topic| topics.contains(topic))
+                    || (page.summary.subject == subject
+                        && page
+                            .summary
+                            .topics
+                            .iter()
+                            .any(|topic| topics.contains(topic)))
             })
             .map(|page| page.summary.clone())
             .collect();
