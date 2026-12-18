@@ -42,7 +42,7 @@ uses the constant, never the string.
 |---|---|---|
 | `#/today` | [Home](#home), where the app opens | Home |
 | `#/review` | [Review](#reviews), the problems due, coming up and mastered | Review |
-| `#/problems?set=…&text=…&difficulty=…&topic=…&status=…&starred=true` | [Problems](#problems), the list | Problems |
+| `#/problems?set=…&text=…&difficulty=…&topic=…&status=solved\|unsolved&starred=true` | [Problems](#problems), the list | Problems |
 | `#/problems/<slug>?set=…` or `?from=…` | [a problem](#a-problem) | none: a problem has [its own bar](#the-sidebar) |
 | `#/learn` | the [Wiki](#wiki), until the Learn screen exists ([#399](https://github.com/anydagorg/morecode/issues/399)) | Learn |
 | `#/wiki/<slug>` | a wiki page | Learn |
@@ -303,27 +303,53 @@ strip and the states. `npm run dev:mock` shows it with the mock's `GET /api/toda
 
 ## Problems
 
-`#/problems`, the list of problems: `screens/Practice.tsx` (the file keeps its name), with its parts
-in `screens/problems/` and its addresses, place and way up in `screens/practice/`. Until #390 it was
-**Practice**, with a List | Roadmap switch; the switch and the Roadmap view are gone, and the
-roadmap's order is now the sidebar's [learning path](#the-sidebar). `GET /api/problems` is asked
-once, with no filter (and `GET /api/sets` for the [set menu](#problem-sets)), and the list filters in
-the page, so a keystroke needs no request. `problems/filters.ts` repeats the [server's
-search](catalog.md#search) rules, text included: change them together.
+`#/problems`, the list of problems as the design draws it ([#398](https://github.com/anydagorg/morecode/issues/398);
+`docs/design/mvp.md`, "Problems"): `screens/Problems.tsx`, with its parts in `screens/problems/` and
+its addresses, place and way up in `screens/practice/`. It was **Practice** until #390, with a
+List | Roadmap switch, and its own-lists menu, set sections, Pick one, "To review" status, Open mark
+and runtime column went with #398. The title **Problems**, "150 problems · 23 solved" under it; **one
+row of filters** (a search, then **Set**, **Topic**, **Difficulty**, **Status** as small labelled
+selects, and **Starred only**, a toggle with the In progress fill when on), a rule under it; the
+table; and a line under it. `GET /api/problems?sort=path` is asked once, with no other filter (and
+`GET /api/sets` for the Set select), and the list filters in the page, so a keystroke needs no
+request. `problems/filters.ts` repeats the [server's search](catalog.md#search) rules, text
+included: change them together.
 
+- **The table** (`problems/ProblemTable.tsx`): a [status dot](#shared-parts) (solved is done,
+  attempted is in progress), the name (a link to `#/problems/<slug>`), the topic pills, the
+  difficulty pill (Easy, Medium and Hard in the success, warning and danger colours) and a 32 px
+  **star** button (`Star <title>`, `aria-pressed`; amber when starred, `--mc-color-externalBorder`
+  when not). **One list in the learning path's order that scrolls inside its pane**, no pages; the
+  page itself never scrolls (`.mc-problems` is as high as the pane, only `.mc-table-view` scrolls).
+  The path's order is the server's (`sort=path`): topic by topic, a topic's problems in pack order.
+  A click anywhere else on a row opens the problem.
+- **The filters.** **Set** is All or a pack's set (Blind 75, NeetCode 150): it keeps those problems,
+  in the path's order, not the set's own, with no section titles. **Topic** finds a problem under any
+  of its topics. **Difficulty** is Any or one; **Status** is All, Solved or **Not solved** (a problem
+  not started and one attempted). A pack with no set has no Set select. **Clear filters** clears them
+  all, the set too.
+- **Empty.** With Starred only and nothing starred: "No starred problems yet. Star a problem to find
+  it here later." Otherwise "No problems match these filters." with **Clear filters**. A set that
+  cannot be read shows the reason with **Try again** and **Show all problems**.
+- **The count** under the list, a `role="status"`: "150 problems, in learning-path order", "12 of
+  150 problems, in learning-path order" while filtered, "12 starred" with Starred only. While topics
+  are [hidden](#hidden-topics) the order word is "easiest first".
 - **Addresses** (`practice/address.ts`, the one place that writes and reads them):
-  `problemsParams` writes `#/problems?set=blind-75&text=sum&difficulty=easy&difficulty=hard&topic=Trees&status=todo&starred=true`,
-  the set first, then the filters, named like the route's parameters. `withoutView` drops the
-  `view` and `roadmap` of an older address; `topicPath(topic, set?)` is the list at a topic, which
-  the learning path, Home and the way back from an old roadmap origin use. Filters are written with
-  `replace`, so typing adds no history entry and Back from a problem restores them. `PROBLEM_PATH`
-  tells a problem's address apart, for the shell and the open problem.
-- **`topic`** is a jump to a section in a set that has one (Blind 75 has one for each roadmap
-  topic): the list scrolls to that section and marks it (`aria-current`), and the other sections
-  stay. In any other set it is the Topic filter. While [topics are hidden](#hidden-topics) it is
-  ignored.
-- **The first place** is the whole list: a new data directory has no place, and `#/problems` is the
-  list with no filters. After that Problems in the sidebar returns to the place.
+  `problemsParams` writes `#/problems?set=blind-75&text=sum&difficulty=easy&topic=Trees&status=unsolved&starred=true`,
+  the set first, then the filters, named like the route's parameters (`difficulty` more than once is
+  still read, and the select then names them all until another is chosen). `status` is `solved` or
+  `unsolved`; the `todo` and `attempted` earlier versions wrote read as `unsolved`, and `review`,
+  which moved to the Review screen, as no status. `withoutView` drops the `view` and `roadmap` of an
+  older address; `topicPath(topic, set?)` is the list at a topic, which the sidebar's learning path
+  (`/problems?topic=<name>`), Today and the way back from an old roadmap origin use: `topic` is the
+  Topic filter, in a set too. Filters are written with `replace`, so typing adds no history entry
+  and Back from a problem restores them. `PROBLEM_PATH` tells a problem's address apart.
+- **The address is followed** (`problems/useUrlFilters.ts`, #335). The screen keeps its own copy of
+  the filters so that typing never lags behind the router. What it wrote itself (a `REPLACE` that
+  carries its mark) is not read back; any other change of the address is, whether it is a link, Back
+  or an address typed by hand. A typed address has no key of its own (`default`, as the first entry
+  has), so a change is the key and the query together. `Problems.test.tsx` types addresses into a
+  hash router, and `desktop/e2e/browser.mjs` does it in Chrome.
 - **Problems in the sidebar** is lit on `#/problems` and on any problem, whatever opened it. Pressed
   on the list or a problem it goes **one level up**, as a phone's tab bar does, and never forgets
   the problem on the way (`shell/practiceTab.ts`, with the rule in `practice/up.ts` as plain
@@ -331,7 +357,7 @@ search](catalog.md#search) rules, text included: change them together.
 
   | You are on | It leads to |
   |---|---|
-  | a problem | the place it was opened from (the set, the filters and the topic), with the problem marked **Open**. A problem opened from elsewhere (a wiki page, Today, a review) goes to the list's place, at the problem's topic when the set holds it, else at its topic in All problems |
+  | a problem | the place it was opened from (the set, the filters and the topic). A problem opened from elsewhere (a wiki page, Today, a review) goes to the list's place, at the problem's topic when the set holds it, else at its topic in All problems |
   | the list, with a topic | the whole set, with no topic |
   | the list, with no topic but a search or filters | the search and filters cleared; the set stays |
   | the bare set | nothing: it stays |
@@ -349,42 +375,39 @@ search](catalog.md#search) rules, text included: change them together.
   screen it says "Back to <title>" when it leads to the problem. Nothing here is a route, a CLI
   command or an MCP tool.
 
-  **Back is unchanged**: Alt+Left, the mouse button and the set row's ← go to the screen before,
-  whatever it was. `tabs.test.tsx` holds each row, and a state machine of presses, topics and
-  problems opened against a model of the rule.
-- **The Open mark** is on the open problem's row, beside its title (`practice/OpenMark.tsx`).
-  Opening another problem moves it.
+  **Back is unchanged**: Alt+Left and the mouse button go to the screen before, whatever it was.
+  `tabs.test.tsx` holds each row, and a state machine of presses, topics and problems opened against
+  a model of the rule.
 - **One place** (`practice/place.ts`), for as long as the page lives: the address's query and the
   list's scroll (with the key of the list it belongs to, so a new set or filter starts at the top).
   `practicePlace`, `rememberPractice`, `setPracticePlace` and `forgetPractice` read, write and clear
   it, and a place is plain data, so that it can be [kept after a restart](#where-you-left-off). The
   screen writes it as it is shown and as it scrolls.
 - **The open problem** (`problems/lastOpened.ts`) keeps the open problem's whole address (a `set`
-  or an origin included) and its title, for as long as the page lives. Going to the list does not
-  forget it: it is replaced by the next problem opened, and forgotten only when it cannot be loaded.
-  It is what the Open mark uses. Pressing Problems on it sets `up` (`leaveOpen`): it stays the open
-  problem, but from another screen the link then leads to the place (`resumed`) until a problem is
-  opened again. With [Open where you left off](#where-you-left-off) off, a new start leads to the
-  list. One that cannot be loaded shows its error and is forgotten. [A problem](#a-problem) comes
-  back as it was left. `lastOpened`, `rememberOpened` and `forgetOpened` read, write and clear it,
-  and what it holds is plain data too.
+  or an origin included) and its title, for as long as the page lives. The list no longer marks its
+  row (the design's table has no such mark), but the sidebar still leads back to it. Going to the
+  list does not forget it: it is replaced by the next problem opened, and forgotten only when it
+  cannot be loaded. Pressing Problems on it sets `up` (`leaveOpen`): it stays the open problem, but
+  from another screen the link then leads to the place (`resumed`) until a problem is opened again.
+  With [Open where you left off](#where-you-left-off) off, a new start leads to the list. One that
+  cannot be loaded shows its error and is forgotten. [A problem](#a-problem) comes back as it was
+  left. `lastOpened`, `rememberOpened` and `forgetOpened` read, write and clear it, and what it
+  holds is plain data too.
 - **The timer**: the list starts a problem's timer afresh, any other screen holds it
   (`shell/SolveTimer.tsx`).
 - **Topics** are shown in the order the server gives, the main one first, here and in a problem's
-  Question tab. The topic filter finds a problem under any of them. Each topic in the table's column
-  is [its drawing and its name](#topic-icons) in one element; the column cuts what does not fit, and
-  the row's tooltip still holds the whole list.
-- **The table draws only the rows in view**, each the theme's `ui.row.list` high, section titles
-  included; a test holds a keystroke over 1,000 problems under 16 ms. A row must therefore never
-  wrap.
-- **Pick one**, after the filters, opens a problem that passes them and is not solved, at random
-  (`GET /api/pick`). It is off when none is left.
+  Question tab. The topic filter finds a problem under any of them. Each is a pill; the column cuts
+  what does not fit, and the row's tooltip still holds the whole list.
+- **The table draws only the rows in view**, each the theme's `ui.row.list` high; a test holds a
+  keystroke over 1,000 problems under 16 ms. A row must therefore never wrap.
 - **Stars** (`PUT`/`DELETE /api/stars/{slug}`) show at once and are sent one after another for each
-  problem; a refused one goes back to what the server last confirmed, with a message.
-- **Keys:** `/` focuses the search, and so does the sidebar's Search problems; Up and Down move the
+  problem; a refused one goes back to what the server last confirmed, with a message. The star in a
+  problem's bar is the same state, so a star changes on the row and in the workspace.
+- **Keys:** `/` focuses the search, and so does the sidebar's Search problems until [the jump
+  box](https://github.com/anydagorg/morecode/issues/395) takes its place; Up and Down move the
   focus through the rows' titles (Up from the first goes back to the search); Enter opens the
   focused row, or the first one from the search.
-- A click anywhere else on a row opens `#/problems/<slug>`.
+- **Pick one** is no longer on the screen. `GET /api/pick`, `morecode pick` and the MCP tool stay.
 
 ### Reviews
 
@@ -428,12 +451,6 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
 - **The step** is on [Home](#home), not on the list: "Review 3 problems", the titles in the server's
   order, and **Start**, which opens the first (the longest overdue). Its name says which problem it
   opens. With nothing due there is no step.
-- **To review** is a value of the status filter (`status=review` in the address): every problem with
-  a date, soonest first, the order the server sends. The "Your best" column becomes "Comes back",
-  each with its day from `dayLabel`: "1 day late", "Today", "Tomorrow", the weekday within a week,
-  then the date (with its year when it is another). Late and today are in the warning colour and
-  bold. A set's sections are off, as the order is the dates'. With none: "Nothing to review yet.
-  Solved problems come back here after a few days." Pick one ignores it.
 
 ### Hidden topics
 
@@ -443,12 +460,14 @@ is not solved says what it is about. The server decides for each problem
 about a whole list. The app never says "blind mode".
 
 - **The list.** A hidden row has no topic, in its tooltip and accessible name either. The topic filter
-  goes, and a `topic` in the address is ignored. A set with sections is one list without their
-  titles. One line says "Topics are hidden." with a link to Settings.
-- **The order.** `inSet(list, slugs, hidden)` in `problems/filters.ts` is the one function for it: the
-  set's own order or the pack's and, while topics are hidden, easiest first and then by title. The
-  table, the [arrows](#a-problem), "n of m" and the Next button after Accepted all use it. It does not
-  look at the status, so solving a problem on the way moves none.
+  goes, and a `topic` in the address is ignored. One line says "Topics are hidden." with a link to
+  Settings, and the count under the list says "easiest first".
+- **The order.** The learning path groups problems by topic, which would give them away, so the list
+  asks for `sort=path` as ever (the server sends it whatever the setting says) and puts it in order
+  itself while topics are hidden: `inListOrder(list, members, hidden)` in `problems/filters.ts`,
+  easiest first and then by title. A problem's arrows, "n of m" and the Next button after Accepted
+  use the same function over the same list, so they walk the rows in the order the list shows them.
+  It does not look at the status, so solving a problem on the way moves none.
 - **A problem.** One pill, "Topic hidden" with **Show**, whether it has one topic or four, and no
   Related reading; Alt+W does nothing. A [`wiki:` link](#wiki) in the Markdown of the Question reads
   "[topic hidden]". Show brings all of it back until the problem is left, and does not change the
@@ -524,22 +543,17 @@ never sees it and the CLI and MCP have nothing to keep. All of it is in `shell/k
 
 The packs' sets, which are read-only (`pack` names the pack). `problems/sets.ts` holds the requests.
 
-- **Menu** (`SetMenu.tsx`). The button shows the picked set's name (or "All problems") and opens a
-  menu in its place: **All problems**, then **Built in**, each set with its name, a progress bar and
-  "solved of total" from the `counts` of `GET /api/sets`. The choice is the `set` parameter of the
-  hash. A picked set is read with `GET /api/sets/{id}` (`problems/useSet.ts`) and the table shows
-  its problems in its order, with its sections as title rows. The other filters apply inside it and
-  "Clear filters" keeps it. Picking a set closes the menu and gives the focus back to its button.
-  Enter, Space or Down opens it on the picked set; Up, Down, Home and End move; typing a letter goes
-  to the next name that starts with it; Enter picks and Escape closes. The table's keys are off
-  while it is open. It scrolls by itself when it is higher than the window and fits at 360 px, where
-  the bars go and the counts stay.
-- **Order** (`inSet` in `filters.ts`): the one place the order of a set is worked out, used by the
-  table and by a problem's arrows. It is the set's own order (the pack's order for All problems); a
-  problem no pack has now is skipped and not counted; the other filters and the status never change
-  it.
-- **Header** (`SetHeader.tsx`): "n of m solved" and the same for each difficulty, over the whole set,
-  and its description. A set offers no edit controls.
+- **The Set filter** on [Problems](#problems), a select: **All**, then each set by its name, from
+  `GET /api/sets`. The choice is the `set` parameter of the hash. A picked set is read with
+  `GET /api/sets/{id}` (`problems/useSet.ts`), and the table keeps its problems, in the learning
+  path's order, with no section titles. The other filters apply inside it, and "Clear filters"
+  clears the set too. The set's progress bars, description and difficulty counts are no longer shown
+  (the cards of the old menu and header went with #398); `counts` stays in the route.
+- **Order** (`inListOrder` in `filters.ts`): the one place the order of a list is worked out, used
+  by the table and by a problem's arrows and its Next button (`workspace/setNavigation.ts`, which
+  reads `GET /api/problems?sort=path` and the set). It is the learning path's order, narrowed to the
+  set's problems, not the set's own; a problem no pack has now is skipped and not counted; the other
+  filters and the status never change it.
 
 ## Removed screens
 
@@ -599,9 +613,9 @@ MCP's `stats`.
   included, when it was this set; `listView.ts`) on the left, and previous, "n of m" and next on the
   right. The name is cut with an ellipsis and holds the whole of it in its tooltip; the numbers are
   never cut. `?set=<id>` picks a set and `?set=` (present and empty) is All problems, whose row says
-  "All problems" and follows the pack's whole list. Without `set` or an origin (below) there is no
+  "All problems" and follows the whole list. Without `set` or an origin (below) there is no
   row, and the question keeps its space: a problem opened from a typed address is in no set. A set
-  that does not exist or does not hold this problem shows no row either and no error. The arrows follow [the set's order](#problem-sets), whatever the filters and status
+  that does not exist or does not hold this problem shows no row either and no error. The arrows follow [the list's order](#problem-sets), whatever the filters and status
   say; a problem no pack has now is skipped and not counted. At the first problem previous is off,
   at the last next is off; an off arrow can still be reached with the keyboard and its name and
   tooltip say why. An arrow's name and tooltip are "Next: <title> (Alt+N)" and "Previous: <title>

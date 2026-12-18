@@ -225,12 +225,12 @@ test("Alt+W does not open the wiki behind it, and Escape leaves an open wiki be"
 });
 
 test.each([
-  ["Alt+N", "n", "/problems/longest-substring"],
+  ["Alt+N", "n", "/problems/merge-k-sorted-lists"],
   ["Alt+P", "p", "/problems/two-sum"],
 ])("%s does not move through the set behind it", async (_name, key, to) => {
   const keys = { key, code: `Key${key.toUpperCase()}`, altKey: true };
   // The middle of the set, with a problem on each side.
-  const start = "/problems/merge-k-sorted-lists";
+  const start = "/problems/longest-substring";
   const { router } = await problem(createMockApi(), `${start}?set=blind-75`);
   await screen.findByRole("button", { name: /^Next: / });
   await openSettings();

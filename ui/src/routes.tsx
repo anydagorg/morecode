@@ -1,7 +1,7 @@
 import { FileQuestion } from "lucide-react";
 import { type RouteObject, useRouteError } from "react-router";
 import { Home } from "./screens/Home";
-import { Practice } from "./screens/Practice";
+import { Problems } from "./screens/Problems";
 import {
   PracticeRedirect,
   ProblemRedirect,
@@ -32,7 +32,7 @@ export const routes: RouteObject[] = [
       { index: true, element: <StartPlace /> },
       { path: "today", element: <Home /> },
       { path: "review", element: <Review /> },
-      { path: "problems", element: <Practice /> },
+      { path: "problems", element: <Problems /> },
       { path: "problems/:slug", element: <Workspace /> },
       { path: "learn", element: <Wiki /> },
       { path: "wiki/:slug?", element: <Wiki /> },
