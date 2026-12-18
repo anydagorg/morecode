@@ -502,14 +502,22 @@ fn an_agent_lists_starts_and_moves_reviews_and_reading_hints_is_no_struggle() {
         return;
     }
     let home = Home::new();
-    past::solved(home.path(), &[("two-sum", 3)], "half an idea");
+    past::solved(home.path(), &[("two-sum", 2)], "half an idea");
     let (mut mcp, _) = Mcp::start(&home);
     let two_sum = json!({"slug": "two-sum"});
 
     let found = mcp.ok("list_reviews", json!({}));
     assert_eq!(found["today"][0]["problem"]["slug"], "two-sum", "{found}");
-    assert_eq!(found["coming"], json!([]));
-    assert_eq!(mcp.ok("list_reviews", two_sum.clone())["state"], "due");
+    assert_eq!(
+        (&found["coming"], &found["mastered"]),
+        (&json!([]), &json!([]))
+    );
+    let one = mcp.ok("list_reviews", two_sum.clone());
+    assert_eq!(one["state"], "due");
+    assert_eq!(
+        (&one["step"], &one["if_passed"]),
+        (&json!(0), &json!({"kind": "next_step", "days": 3}))
+    );
 
     let started = mcp.ok("start_review", two_sum.clone());
     assert_eq!(
@@ -537,8 +545,8 @@ fn an_agent_lists_starts_and_moves_reviews_and_reading_hints_is_no_struggle() {
     );
     let after = mcp.ok("list_reviews", two_sum.clone());
     assert_eq!(
-        (&after["days"], &after["struggles"]),
-        (&json!(7), &json!([]))
+        (&after["days"], &after["step"], &after["struggles"]),
+        (&json!(3), &json!(1), &json!([]))
     );
 
     let set = json!({"slug": "two-sum", "date": "never"});

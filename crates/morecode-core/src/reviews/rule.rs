@@ -7,13 +7,20 @@ use crate::store::{
     AttemptEvent, Date, DateChoice, DateSet, Difficulty, Happened, Moment, ReviewHistory, Submitted,
 };
 
-/// The steps: how many days until a problem comes back. A struggle goes to the first, a first clean
-/// solve to the second, and each clean review one further. Past the last, it is finished.
-pub const STEPS: [u32; 5] = [3, 7, 21, 60, 150];
+/// The steps: how many days until a problem comes back, Day 1, Day 3, Day 7 and Day 30. A first
+/// solve, clean or not, and a struggle go to the first, and each clean review one further. A clean
+/// review at the last step makes the problem mastered ([`Standing::Finished`]).
+pub const STEPS: [u32; 4] = [1, 3, 7, 30];
 
-const STRUGGLED: usize = 0;
-const FIRST_CLEAN: usize = 1;
-const FINISHED: usize = STEPS.len();
+/// The first step: where a first solve and a struggle put a problem.
+const FIRST: usize = 0;
+/// Past the last step: mastered.
+const MASTERED: usize = STEPS.len();
+
+/// How many days step `step` (0 to 3) waits, if there is such a step.
+pub fn days_of(step: u32) -> Option<u32> {
+    STEPS.get(step as usize).copied()
+}
 
 /// This many Submits that were not accepted make a solve a struggle.
 pub const FAILED_SUBMITS: usize = 2;
@@ -54,7 +61,7 @@ pub enum Standing {
     Coming,
     /// Its day has come.
     Due,
-    /// It was solved cleanly at the last step.
+    /// It is mastered: it was solved cleanly at the last step.
     Finished,
     /// The user said never.
     Never,
@@ -71,6 +78,15 @@ pub struct Solve {
     pub reviewed: bool,
 }
 
+/// What a clean review at the step a problem is on would give it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IfPassed {
+    /// It comes back at the next step, after this many days.
+    Days(u32),
+    /// It is mastered.
+    Mastered,
+}
+
 /// What [`review`] says of a problem.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Review {
@@ -79,9 +95,15 @@ pub struct Review {
     pub day: Option<Date>,
     /// How many days from today `day` is; negative when late.
     pub days: Option<i64>,
-    /// How many days its step waits, one of [`STEPS`]; `None` before the first solve and once past
-    /// the last. A date set by hand does not change it.
+    /// The step it is on, an index into [`STEPS`] (0 to 3, Day 1 to Day 30); `None` before the first
+    /// solve and once mastered. A date set by hand does not change it.
     pub step: Option<u32>,
+    /// What passing its review gives: the days until the next step, or mastered. `Some` exactly
+    /// when `step` is.
+    pub if_passed: Option<IfPassed>,
+    /// The day it was mastered, while it is. A problem solved cleanly again keeps it; a struggle
+    /// takes it away.
+    pub mastered_on: Option<Date>,
     /// The date, or never, was set by hand.
     pub by_hand: bool,
     /// When the review that is going on was started.
@@ -125,6 +147,7 @@ struct Walk {
     limit: u64,
     last: Option<Solve>,
     step: usize,
+    mastered_on: Option<Date>,
     chosen: DateChoice,
     begin: Begin,
     failed: usize,
@@ -206,12 +229,17 @@ impl Walk {
         }
         let on_time = self.date().is_some_and(|day| day <= today);
         self.step = match (&self.last, struggles.is_empty()) {
-            (_, false) => STRUGGLED,
-            (None, true) => FIRST_CLEAN,
-            (Some(_), true) if on_time => (self.step + 1).min(FINISHED),
+            // A first solve starts at the first step, clean or not.
+            (None, _) | (_, false) => FIRST,
+            (Some(_), true) if on_time => (self.step + 1).min(MASTERED),
             // Before its date: the same gap again, from today.
             (Some(_), true) => self.step,
         };
+        if self.step < MASTERED {
+            self.mastered_on = None;
+        } else if self.mastered_on.is_none() {
+            self.mastered_on = Some(today);
+        }
         let solve = Solve {
             when: submit.when,
             seconds: submit.seconds,
@@ -264,7 +292,8 @@ fn walk(history: &ReviewHistory, difficulty: Difficulty, all: bool) -> Walk {
     let mut walk = Walk {
         limit: minutes(difficulty) * 60,
         last: None,
-        step: STRUGGLED,
+        step: FIRST,
+        mastered_on: None,
         chosen: DateChoice::Auto,
         begin: Begin::First,
         failed: 0,
@@ -292,6 +321,11 @@ pub fn solves(history: &ReviewHistory, difficulty: Difficulty) -> Vec<Solve> {
 pub fn review(history: &ReviewHistory, difficulty: Difficulty, today: Date) -> Review {
     let walk = walk(history, difficulty, false);
     let day = walk.date().filter(|_| walk.chosen != DateChoice::Never);
+    let step = walk
+        .last
+        .as_ref()
+        .filter(|_| walk.step < MASTERED)
+        .map(|_| walk.step as u32);
     let standing = match day {
         _ if walk.last.is_none() => Standing::Unsolved,
         _ if walk.chosen == DateChoice::Never => Standing::Never,
@@ -303,10 +337,12 @@ pub fn review(history: &ReviewHistory, difficulty: Difficulty, today: Date) -> R
         standing,
         day,
         days: day.map(|day| day.days_since(today)),
-        step: walk
-            .last
-            .as_ref()
-            .and_then(|_| STEPS.get(walk.step).copied()),
+        step,
+        if_passed: step.map(|step| match days_of(step + 1) {
+            Some(days) => IfPassed::Days(days),
+            None => IfPassed::Mastered,
+        }),
+        mastered_on: walk.mastered_on,
         by_hand: walk.chosen != DateChoice::Auto,
         started_at: match walk.begin {
             Begin::Started(at) => Some(at),

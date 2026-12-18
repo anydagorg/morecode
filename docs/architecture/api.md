@@ -189,13 +189,17 @@ at `/api/openapi.json`. What is worth saying beyond it:
   (`null` when none carried a time; the earliest wins a tie). `POST /api/submissions` takes an
   optional `elapsed_seconds`; it is kept only when the verdict is Accepted. A Run never stores one.
   A negative time is 422 `invalid_body`, as is one over a week (604800 seconds).
-- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming}`, each in order.
-  `today` has at most five, less those done today, and `coming` goes on where it ends: what is due and
-  waits for another day, then every later date. A review has its `problem` as the list gives it, its
-  `state` (`unsolved`, `coming`, `due`, `finished`, `never`), the `day` and how many `days` from
-  today that is (negative when late), the `step` (3, 7, 21, 60 or 150), `by_hand`, `started_at`, and
-  the last solve that counted: `solved_at`, `solve_time_seconds` and why it was a struggle,
-  `struggles`. Days are the user's calendar days.
+- `GET /api/reviews`: the [review queue](core.md#reviews), as `{today, coming, mastered}`, each in
+  order. `today` has at most five, less those done today, and `coming` goes on where it ends: what is
+  due and waits for another day, then every later date. `mastered` is the mastered problems, the last
+  to be mastered first. A review has its `problem` as the list gives it, its `state` (`unsolved`,
+  `coming`, `due`, `finished` (mastered), `never`), the `day` and how many `days` from today that is
+  (negative when late), the `step` (0 to 3 for Day 1, Day 3, Day 7 and Day 30; `null` once
+  mastered), `if_passed` (what a pass gives: `{"kind": "next_step", "days": 3}`, with 3, 7 or 30, or
+  `{"kind": "mastered"}`; `null` when `step` is), `mastered_on` (a day; `null` unless mastered),
+  `by_hand`, `started_at`, and the last solve that counted: `solved_at`, `solve_time_seconds` and why
+  it was a struggle, `struggles`. Days are the user's calendar days. `GET /api/today` gives the same
+  reviews in its review step.
 - `GET /api/reviews/{slug}`: the same of one problem, solved or not, whatever its state. After an
   accepted Submit it says when the problem comes back. `PUT` `{date}` sets that
   [by hand](core.md#a-date-set-by-hand): `3d`, `2027-01-04`, `never` or `auto`. A problem not solved

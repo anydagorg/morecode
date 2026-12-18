@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc eb730f7c2827f55cd0516c560c9ea63e0cd847a548ecb40581e305909cec692c # shrinks to (history, end) = (ReviewHistory { submits: [Submitted { when: Moment { at: 1796904060000, day: Date { year: 2026, month: 12, day: 10 } }, verdict: "accepted", seconds: None }], events: [], dates: [] }, 1796904060000), later = 0, difficulty = Easy
