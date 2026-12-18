@@ -421,9 +421,23 @@ try {
       .click();
     await main.getByRole("heading", { level: 1, name: "Sliding Window" }).waitFor();
     assert.equal(await page.evaluate(() => location.hash), `#/learn/${topic.slug}`);
-    const read = main.getByRole("navigation", { name: "Lesson" }).getByRole("button", {
-      name: "Read",
-    });
+    // Each part ends with the next (B5); Read waits at the end of the last one.
+    const end = main.getByRole("navigation", { name: "Lesson" });
+    assert.equal(
+      await end.getByRole("button", { name: "Read" }).count(),
+      topic.lesson.parts.length > 1 ? 0 : 1,
+    );
+    for (const part of topic.lesson.parts.slice(1)) {
+      await end.getByRole("link", { name: /^Next: / }).click();
+      await until("the next part", async () =>
+        (await page.evaluate(() => location.hash)).endsWith(`/${part.slug}`),
+      );
+    }
+    await until(
+      "the last part, which has no Next",
+      async () => (await end.getByRole("link", { name: /^Next: / }).count()) === 0,
+    );
+    const read = end.getByRole("button", { name: "Read" });
     await read.click();
     await until(
       "the lesson to be read",
