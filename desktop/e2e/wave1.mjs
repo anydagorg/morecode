@@ -359,7 +359,7 @@ try {
     budget("cold start to Home", await launch(), 1500);
     // A first start: the strip has no numbers yet, and the one step is the roadmap's first topic.
     await page.getByText("No streak yet").waitFor();
-    assert.equal(await page.getByRole("listitem").count(), 1);
+    assert.equal(await page.getByRole("main").getByRole("listitem").count(), 1);
     await page.getByText(/^Start the roadmap: /).waitFor();
     if (packaged) {
       const server = readlinkSync(`/proc/${serverInfo().pid}/exe`);
