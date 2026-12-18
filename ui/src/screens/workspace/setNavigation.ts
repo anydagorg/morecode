@@ -136,9 +136,29 @@ function wayBack(
 }
 
 /**
+ * The due problems read again after this one's review was accepted, which took it off the list: it
+ * keeps its place among them, so that its arrows still lead to the problems on either side that are
+ * still due, and none to one that is not. `before` is the list as it was read the last time; a
+ * problem that was not in it (opened when no longer due) is not put back.
+ */
+export function keepPlace(
+  before: readonly SetNeighbor[] | undefined,
+  due: readonly SetNeighbor[],
+  slug: string,
+): readonly SetNeighbor[] {
+  const at = before?.findIndex((problem) => problem.slug === slug) ?? -1;
+  const here = before?.[at];
+  if (!before || !here || due.some((problem) => problem.slug === slug)) return due;
+  const still = new Set(due.map((problem) => problem.slug));
+  // As many of the due problems as were before it the last time.
+  const ahead = before.slice(0, at).filter((problem) => still.has(problem.slug)).length;
+  return [...due.slice(0, ahead), here, ...due.slice(ahead)];
+}
+
+/**
  * A review, started from the Review screen: the due problems in the order it shows them, so the
  * arrows go along them, and the way back is the screen. Without the queue (it could not be read, or
- * the problem is not in it any more) there is the way back only.
+ * the problem was not in it when it was opened) there is the way back only.
  */
 function fromReview(due: readonly SetNeighbor[] | undefined, slug: string): ProblemSetNav {
   const at = due?.findIndex((problem) => problem.slug === slug) ?? -1;
@@ -218,7 +238,13 @@ export function useProblemSetNav(
     latest.current += 1;
     const mine = latest.current;
     const show = (next: Omit<Read, "key">) => {
-      if (mine === latest.current) setRead({ key, ...next });
+      if (mine !== latest.current) return;
+      setRead((before) => {
+        if (!next.due) return { key, ...next };
+        // Read again after an accepted review: this problem keeps its place on the list.
+        const due = keepPlace(before.key === key ? before.due : undefined, next.due, slug);
+        return { key, ...next, due };
+      });
     };
     const fail = () => {
       if (mine !== latest.current) return;
@@ -255,9 +281,10 @@ export function useProblemSetNav(
       const problems = set.sections.flatMap((section) => section.problems);
       return { set, hidden: await orderHidden(api, problems) };
     };
-    const keepsWayBack = from?.from === "wiki" || from?.from === "review";
-    load().then(show, () => (keepsWayBack ? show({}) : fail()));
-  }, [api, setParam, from, key, version]);
+    // What cannot be read keeps what was read before; with nothing before, a review keeps its way
+    // back (`fromReview` with no list), as a wiki page does.
+    load().then(show, () => (from?.from === "wiki" ? show({}) : fail()));
+  }, [api, setParam, from, key, slug, version]);
 
   const refresh = useCallback(() => setVersion((n) => n + 1), []);
   useEffect(() => onBlindChange(api, refresh), [api, refresh]);

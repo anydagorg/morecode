@@ -131,6 +131,49 @@ test("three due: Home's first step names them in order, Start opens the first, a
   expect(document.querySelector(".mc-review-card")).toBeNull();
 });
 
+test("from the Review screen, the arrows go along what is still due as each review is accepted", async () => {
+  const mock = withReviews({ "merge-k-sorted-lists": 0, "longest-substring": 0, "two-sum": -1 });
+  // How often the queue was read, so that each check below follows the read after an Accepted.
+  let reads = 0;
+  const fetch: typeof mock.fetch = (request) => {
+    if (new URL(request.url).pathname === "/api/reviews") reads += 1;
+    return mock.fetch(request);
+  };
+  show("/review", mock, fetch);
+  const readAgain = async (action: () => Promise<void>) => {
+    const was = reads;
+    await action();
+    await waitFor(() => expect(reads).toBeGreaterThan(was));
+  };
+  await click(await screen.findByRole("link", { name: `Review ${LONGEST}` }));
+  await page(LONGEST);
+  const setCount = () => document.querySelector(".mc-ws-set-count")?.textContent;
+  const arrow = (which: string) =>
+    document.querySelector<HTMLButtonElement>(`.mc-ws-set-steps button[aria-label^="${which}"]`);
+  await waitFor(() => expect(setCount()).toBe("2 of 3"));
+  await readAgain(submit);
+  // Read again, the list no longer has it: it keeps its place, between the two still due.
+  await waitFor(() => expect(setCount()).toBe("2 of 3"));
+  expect(arrow("Previous")?.getAttribute("aria-label")).toBe(`Previous: ${TWO} (Alt+P)`);
+  expect(arrow("Next")?.getAttribute("aria-label")).toBe(`Next: ${MERGE} (Alt+N)`);
+
+  await click(arrow("Next") as HTMLButtonElement);
+  await page(MERGE);
+  // What was done is gone: Previous leads to Two Sum, still due, not back to the one just passed.
+  await waitFor(() => expect(setCount()).toBe("2 of 2"));
+  expect(arrow("Previous")?.getAttribute("aria-label")).toBe(`Previous: ${TWO} (Alt+P)`);
+  await readAgain(submit);
+  await waitFor(() => expect(setCount()).toBe("2 of 2"));
+  await click(arrow("Previous") as HTMLButtonElement);
+  await page(TWO);
+  await waitFor(() => expect(setCount()).toBe("1 of 1"));
+  await readAgain(submit);
+  // The last one: alone on the list, with no neighbour, and still the way back.
+  await waitFor(() => expect(setCount()).toBe("1 of 1"));
+  expect(arrow("Next")?.getAttribute("aria-disabled")).toBe("true");
+  expect(document.querySelector(".mc-ws-set")?.textContent).toContain("Review");
+});
+
 test("with nothing due Home has no review step, and a failed read of the reviews leaves the list as it is", async () => {
   show("/today", withReviews({ "two-sum": 4 }));
   await home();

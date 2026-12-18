@@ -195,13 +195,14 @@ What #391 to #402 build on, with its rules in one place. Each has a test beside 
   colour, the current one on `--mc-color-step-current`, later ones on `--mc-color-step-future`, then
   "Day 3"; its accessible name counts from 1, as people do: step 1 is "Day 3 review, step 2 of 4"
   (`stepLabel`). `segments(step)` is the rule.
-- **The look** (M1). Paper takes the design's colours and Paper dark matching ones. Two keys are new in
+- **The look** (M1). Paper takes the design's colours and Paper dark matching ones. Three keys are new in
   [the themes](#themes): `color.action` (`fill`, `hover`, `text`), the green of the one main action on
-  a screen and of a done mark, and `color.callout` (`fill`, `border`), the quiet box of a note. Inter
+  a screen and of a done mark, `color.callout` (`fill`, `border`), the quiet box of a note, and
+  `color.step` (`current`, `future`), the review step's bars. Inter
   stays for the text and Fira Code for code; controls have a 6 px radius.
 - **Page classes** (`styles/shell.css`): `.mc-page` and `.mc-page-inner` (a screen that scrolls as one
   page, 880 px of text at most), `.mc-page-title` (a screen's 30 px heading), `.mc-button-primary`
-  (the action colours; `a.mc-button` makes a link look like a button) and `.mc-sr-only`.
+  (the action colours, on a `.mc-button` only; `a.mc-button` makes a link look like a button) and `.mc-sr-only`.
 
 ## The update button
 
@@ -419,7 +420,9 @@ only show what `GET /api/reviews` says, through `reviews.ts`, and work out no da
     the first due problem; the problem's title is a link too, also in the other tabs. **The arrows
     go along the due ones**: with that origin the workspace's set row reads `GET /api/reviews` and
     walks `today` (Previous and Next, Alt+P and Alt+N, "2 of 4"), and its "←" leads back to
-    Review. The list is read once for the visit, so finishing a problem does not move the others.
+    Review. The list is read when the problem opens and again after an Accepted, which takes the
+    problem off it: it then keeps its place among those still due (`keepPlace`), so its arrows lead
+    to the problems on either side that are still due, and the next problem's list no longer has it.
   - Changing a date is not here: the [result panel](#after-a-submit) and the CLI do it.
   The sidebar's badge counts the due ones.
 - **The step** is on [Home](#home), not on the list: "Review 3 problems", the titles in the server's

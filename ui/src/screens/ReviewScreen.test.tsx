@@ -112,6 +112,14 @@ test("the tabs count what they list and move with the arrow keys, which the pane
     async () => void fireEvent.keyDown(document.activeElement as Element, { key: "ArrowLeft" }),
   );
   expect(tab(/^Mastered/).getAttribute("aria-selected")).toBe("true");
+  await act(async () => void fireEvent.keyDown(document.activeElement as Element, { key: "Home" }));
+  expect(tab(/^Due today/).getAttribute("aria-selected")).toBe("true");
+  expect(document.activeElement).toBe(tab(/^Due today/));
+  // Any other key is the page's: Enter does not move the tab.
+  await act(
+    async () => void fireEvent.keyDown(document.activeElement as Element, { key: "Enter" }),
+  );
+  expect(tab(/^Due today/).getAttribute("aria-selected")).toBe("true");
   await click(tab(/^Upcoming/));
   expect(main().getByRole("tabpanel").getAttribute("aria-labelledby")).toBe(tab(/^Upcoming/).id);
 });

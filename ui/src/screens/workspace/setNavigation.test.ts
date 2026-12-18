@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { expect, test } from "vitest";
-import { nextUnsolved, stepsAt } from "./setNavigation";
+import { keepPlace, nextUnsolved, stepsAt } from "./setNavigation";
 
 const orders = fc
   .uniqueArray(fc.string({ minLength: 1, maxLength: 12 }), { minLength: 1, maxLength: 40 })
@@ -46,4 +46,40 @@ test("the next unsolved problem goes round the end and is never the problem itse
   expect(nextUnsolved(status("todo", "solved", "solved"), 0)).toBeUndefined();
   expect(nextUnsolved(status("solved"), 0)).toBeUndefined();
   expect(nextUnsolved(status("todo", "todo"), -1)).toBeUndefined();
+});
+
+const neighbors = fc
+  .uniqueArray(fc.string({ minLength: 1, maxLength: 8 }), { minLength: 1, maxLength: 20 })
+  .map((slugs) => slugs.map((slug) => ({ slug, title: `Title of ${slug}` })));
+
+test("an accepted review keeps its place among the problems still due, and no other comes back", () => {
+  fc.assert(
+    fc.property(neighbors, fc.nat(), fc.array(fc.boolean()), (before, pick, kept) => {
+      const at = pick % before.length;
+      const here = before[at];
+      if (!here) return;
+      // What is still due: some of the others, in the same order; this one is done.
+      const due = before.filter((_, i) => i !== at && (kept[i] ?? true));
+      const order = keepPlace(before, due, here.slug);
+      expect(order.filter((problem) => problem.slug !== here.slug)).toEqual(due);
+      const place = order.findIndex((problem) => problem.slug === here.slug);
+      const steps = stepsAt(order, place);
+      // Its arrows lead to the nearest problems on either side that are still due.
+      const still = (problem: { slug: string }) => due.includes(problem as (typeof due)[number]);
+      expect(steps.previous?.slug).toBe(before.slice(0, at).filter(still).at(-1)?.slug);
+      expect(steps.next?.slug).toBe(before.slice(at + 1).find(still)?.slug);
+    }),
+  );
+});
+
+test("a problem still due, or never in the list, is not put back", () => {
+  const list = [
+    { slug: "a", title: "A" },
+    { slug: "b", title: "B" },
+  ];
+  expect(keepPlace(list, list, "a")).toBe(list);
+  expect(keepPlace(undefined, list, "c")).toBe(list);
+  expect(keepPlace(list, [], "c")).toEqual([]);
+  // The last one done: it is the list, alone, with no arrows.
+  expect(keepPlace([{ slug: "c", title: "C" }], [], "c")).toEqual([{ slug: "c", title: "C" }]);
 });
