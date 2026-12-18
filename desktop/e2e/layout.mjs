@@ -309,11 +309,25 @@ await step("The jump box opens from Ctrl K and Search problems, in the editor to
     assert.equal(aria.listRole, "listbox");
     assert.equal(aria.activeRole, "option");
     assert.equal(aria.selected, "true");
-    const names = await dialog.locator(".mc-jump-name").allTextContents();
-    assert(names.length > 0 && names.length <= 8, `${names.length} results shown`);
-    const rows = await dialog.getByRole("option").allTextContents();
+    // Lessons and their parts first (a word of read time or whose part it is, no pills), then at
+    // most eight problems, each with its Difficulty pill.
+    const rows = await dialog.getByRole("option").evaluateAll((options) =>
+      options.map((option) => ({
+        text: option.textContent ?? "",
+        lesson: option.querySelector(".mc-jump-aside")?.textContent ?? null,
+      })),
+    );
+    const lessons = rows.filter((row) => row.lesson !== null);
+    const problems = rows.filter((row) => row.lesson === null);
+    assert(problems.length > 0 && problems.length <= 8, `${problems.length} problems shown`);
+    assert(lessons.length > 0 && lessons.length <= 5, `${lessons.length} lessons shown`);
+    assert.deepEqual(rows, [...lessons, ...problems], "a lesson comes after a problem");
     assert(
-      rows.every((row) => /Easy|Medium|Hard/.test(row)),
+      lessons.every((row) => /^Lesson|· part$/.test(row.lesson)),
+      "a lesson's row says neither its read time nor whose part it is",
+    );
+    assert(
+      problems.every((row) => /Easy|Medium|Hard/.test(row.text)),
       "a row has no Difficulty pill",
     );
     await page.keyboard.press("Escape");
