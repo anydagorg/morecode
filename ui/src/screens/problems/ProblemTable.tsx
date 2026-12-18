@@ -68,16 +68,18 @@ interface RowProps {
   readonly line: number;
   readonly onStar: (problem: Problem) => void;
   readonly onOpen: (slug: string) => void;
+  /** The problem left half done (B2): its row is tinted, with the Open mark after its title. */
+  readonly open: boolean;
 }
 
-const Row = memo(function Row({ problem, setId, position, line, onStar, onOpen }: RowProps) {
+const Row = memo(function Row({ problem, setId, position, line, onStar, onOpen, open }: RowProps) {
   const { slug } = problem;
   // Not even in a tooltip or for a screen reader: the line above the list says why it is empty.
   const named = problem.topics_hidden ? [] : problem.topics;
   const topics = named.join(", ") || undefined;
   return (
     <tr
-      className="mc-row"
+      className={open ? "mc-row mc-row-open" : "mc-row"}
       data-position={position}
       aria-rowindex={line}
       onClick={(event) => {
@@ -92,6 +94,7 @@ const Row = memo(function Row({ problem, setId, position, line, onStar, onOpen }
         <Link className="mc-title" to={problemPath(slug, setId)}>
           {problem.title}
         </Link>
+        {open && <OpenMark />}
       </td>
       <td className="mc-topics" title={topics} aria-label={topics}>
         {named.map((topic) => (
@@ -119,6 +122,15 @@ const Row = memo(function Row({ problem, setId, position, line, onStar, onOpen }
     </tr>
   );
 });
+
+/** The mark on the row of the problem left half done (docs/architecture/ui.md, "Problems"). */
+function OpenMark() {
+  return (
+    <span className="mc-open-mark" title="Left half done: open it to go on">
+      Open
+    </span>
+  );
+}
 
 function Spacer({ height, columns }: { height: number; columns: number }) {
   if (height <= 0) return null;
@@ -148,6 +160,7 @@ export function ProblemTable({
   restoreScroll = 0,
   onScrollTop,
   onStar,
+  openSlug,
   ref,
 }: {
   problems: readonly Problem[];
@@ -160,6 +173,8 @@ export function ProblemTable({
   /** Each position, so that the list can be found again where it was left. */
   onScrollTop?: (scrollTop: number) => void;
   onStar: (problem: Problem) => void;
+  /** The problem left half done, whose row has the Open mark. */
+  openSlug?: string | undefined;
   ref: Ref<TableHandle>;
 }) {
   const navigate = useNavigate();
@@ -246,6 +261,7 @@ export function ProblemTable({
               line={start + i + 2}
               onStar={onStar}
               onOpen={onOpen}
+              open={problem.slug === openSlug}
             />
           ))}
           <Spacer height={(problems.length - end) * rowHeight} columns={COLUMNS} />

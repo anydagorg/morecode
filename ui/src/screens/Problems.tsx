@@ -22,6 +22,7 @@ import {
   type StatusFilter,
   search,
 } from "./problems/filters";
+import { isHalfDone, useLastOpened } from "./problems/lastOpened";
 import { ProblemTable, problemPath, type TableHandle } from "./problems/ProblemTable";
 import { fetchSets, type SetSummary } from "./problems/sets";
 import { useSet } from "./problems/useSet";
@@ -165,6 +166,12 @@ function ProblemsScreen({
     [shown],
   );
   const count = countLine(found.length, shown.length, solved, filters.starred, blind);
+  // The problem left half done, marked Open: the last one opened, while it is not solved.
+  const opened = useLastOpened(api);
+  const openSlug = useMemo(
+    () => loaded.find((one) => isHalfDone(opened, one))?.slug,
+    [loaded, opened],
+  );
 
   const openFound = useCallback(
     (slug: string) => void navigate(problemPath(slug, filters.set)),
@@ -336,6 +343,7 @@ function ProblemsScreen({
               restoreScroll={restoreScroll}
               onScrollTop={remember}
               onStar={toggle}
+              openSlug={openSlug}
             />
             {found.length === 0 &&
               (noStars ? (

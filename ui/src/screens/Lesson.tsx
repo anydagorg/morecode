@@ -2,23 +2,29 @@
  * `#/learn/<topic>` and `#/learn/<topic>/<part>`: a topic's lesson (M8; docs/design/mvp.md, "A
  * lesson"; docs/architecture/ui.md, "A lesson"). The topic's wiki pages are its parts, the overview
  * first; the page shown is the part the address names. Around it, what `GET /api/path` says of the
- * topic: its place, read time, the topics it builds on, its problems, and the way on.
+ * topic: its place, read time, the topics it builds on and its problems in one line under the title,
+ * and the way on: each part ends with the next, and the last with the problems, Read and the next
+ * topic.
  */
 import { FileQuestion } from "lucide-react";
-import { Fragment, useCallback } from "react";
+import { Fragment, type ReactNode, useCallback } from "react";
 import { Link, Navigate, useLocation, useParams } from "react-router";
 import { LEARN, lessonPath } from "../addresses";
 import { StatusDot } from "../components/StatusDot";
 import { EmptyState, ErrorState, Loading } from "../shell/states";
+import { TopicIcon } from "../topics/TopicIcon";
 import { LessonPart, PartLinks } from "./learn/LessonParts";
 import { LessonRead } from "./learn/LessonRead";
 import {
   lessonOf,
+  neighbours,
+  nextTopic,
   nextUnsolved,
   type Part,
   type Path,
+  partName,
   partOf,
-  previousTopic,
+  partPath,
   shownProblems,
   type Topic,
   usePath,
@@ -46,47 +52,59 @@ export function Difficulty({ of }: { of: Problem["difficulty"] }) {
   );
 }
 
+/**
+ * The lesson's facts, in one line under its title: its place on the path, its group, its read time,
+ * the topics it comes after (links) and how many of its problems are solved. What a topic has not
+ * (a group, a topic before it) is left out of the line rather than said.
+ */
 function Facts({ path, topic }: { path: Path; topic: Topic }) {
   const { lesson, builds_on, solved, total } = topic;
+  const facts: { key: string; fact: ReactNode }[] = [
+    { key: "place", fact: `${topic.number} of ${path.total}` },
+    ...(topic.group !== null ? [{ key: "group", fact: topic.group }] : []),
+    {
+      key: "time",
+      fact: lesson.minutes > 0 ? `${lesson.minutes} min read` : "No lesson yet",
+    },
+    ...(builds_on.length > 0
+      ? [
+          {
+            key: "after",
+            fact: (
+              <>
+                after{" "}
+                {builds_on.map((before, at) => (
+                  <Fragment key={before.slug}>
+                    {at > 0 && ", "}
+                    <Link to={lessonPath(before.slug)}>{before.name}</Link>
+                  </Fragment>
+                ))}
+              </>
+            ),
+          },
+        ]
+      : []),
+    {
+      key: "solved",
+      fact:
+        total > 0 ? (
+          <>
+            <strong className="mc-lesson-solved">{solved}</strong> of {total} solved
+          </>
+        ) : (
+          "No problems"
+        ),
+    },
+  ];
   return (
-    <dl className="mc-lesson-facts">
-      <div>
-        <dt>Topic</dt>
-        <dd>
-          {topic.number} of {path.total}
-          {topic.group !== null && ` · ${topic.group}`}
-        </dd>
-      </div>
-      <div>
-        <dt>Read time</dt>
-        <dd>{lesson.minutes > 0 ? `${lesson.minutes} min` : "No lesson yet"}</dd>
-      </div>
-      <div>
-        <dt>Builds on</dt>
-        <dd>
-          {builds_on.length === 0
-            ? "Nothing: it is a place to start"
-            : builds_on.map((before, at) => (
-                <Fragment key={before.slug}>
-                  {at > 0 && ", "}
-                  <Link to={lessonPath(before.slug)}>{before.name}</Link>
-                </Fragment>
-              ))}
-        </dd>
-      </div>
-      <div>
-        <dt>Problems</dt>
-        <dd>
-          {total > 0 ? (
-            <>
-              <strong className="mc-lesson-solved">{solved}</strong> of {total} solved
-            </>
-          ) : (
-            "None: this topic is a lesson to read"
-          )}
-        </dd>
-      </div>
-    </dl>
+    <p className="mc-lesson-facts">
+      {facts.map(({ key, fact }, at) => (
+        <Fragment key={key}>
+          {at > 0 && <span aria-hidden="true"> · </span>}
+          {fact}
+        </Fragment>
+      ))}
+    </p>
   );
 }
 
@@ -126,7 +144,12 @@ function Practice({ topic, part }: { topic: Topic; part: Part | undefined }) {
   );
 }
 
-/** The end of the lesson: the topic before it, Read, and the problem to solve next. */
+/**
+ * The end of a part. A part that is not the last ends with the part before it and a primary Next to
+ * the one after, which opens at its top. The last ends with the lesson's way on: the part before
+ * it, **Read** (which marks the whole lesson, so it is offered here only), the next topic on the
+ * path and the problem to solve next.
+ */
 function End({
   path,
   topic,
@@ -138,24 +161,44 @@ function End({
   part: Part | undefined;
   onChange: () => Promise<void>;
 }) {
-  const previous = previousTopic(path.topics, topic.slug);
+  const { previous, next: following } = neighbours(topic, part);
+  const onward = nextTopic(path.topics, topic.slug);
   const next = nextUnsolved(topic);
   return (
     <nav className="mc-lesson-end" aria-label="Lesson">
       {previous ? (
-        <Link className="mc-button" to={lessonPath(previous.slug)} rel="prev">
+        <Link className="mc-button" to={partPath(topic, previous.slug)} rel="prev">
           <span aria-hidden="true">←</span>
-          {previous.name}
+          {partName(previous)}
         </Link>
       ) : (
         <span />
       )}
       <span className="mc-lesson-end-right">
-        <LessonRead topic={topic} onChange={onChange} />
-        {next && (
-          <Link className="mc-button mc-button-primary" to={opened(next, part)}>
-            Solve {next.title}
+        {following ? (
+          <Link
+            className="mc-button mc-button-primary"
+            to={partPath(topic, following.slug)}
+            rel="next"
+          >
+            Next: {partName(following)}
+            <span aria-hidden="true">→</span>
           </Link>
+        ) : (
+          <>
+            <LessonRead topic={topic} onChange={onChange} />
+            {onward && (
+              <Link className="mc-button" to={lessonPath(onward.slug)} rel="next">
+                Next topic: {onward.name}
+                <span aria-hidden="true">→</span>
+              </Link>
+            )}
+            {next && (
+              <Link className="mc-button mc-button-primary" to={opened(next, part)}>
+                Solve {next.title}
+              </Link>
+            )}
+          </>
         )}
       </span>
     </nav>
@@ -190,7 +233,7 @@ function LessonScreen({
           </nav>
           <header className="mc-lesson-head">
             <span className="mc-lesson-tile" aria-hidden="true">
-              {"{ }"}
+              <TopicIcon topic={topic.name} size={24} />
             </span>
             <h1 className="mc-lesson-title">{topic.name}</h1>
             <Facts path={path} topic={topic} />
@@ -201,7 +244,7 @@ function LessonScreen({
           ) : (
             <p className="mc-lesson-none">This topic has no lesson to read yet.</p>
           )}
-          <Practice topic={topic} part={part} />
+          {neighbours(topic, part).next === undefined && <Practice topic={topic} part={part} />}
           <End path={path} topic={topic} part={part} onChange={onChange} />
         </div>
       </div>

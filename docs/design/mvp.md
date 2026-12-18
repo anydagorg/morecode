@@ -85,7 +85,9 @@ fill, a Chrome line on its right, 232 to 248px wide, padding 10px 8px, items 1px
    jump box (M11).
 3. **Home** (`/today`), **Review** (`/review`) with the number due on an Action badge (12px, 600,
    white, radius 4, padding 0 6px; no badge at 0), **Problems** (`/problems`), **Learn** (`/learn`),
-   each with its Lucide icon.
+   each with its Lucide icon. Each always opens its own screen (B1): Problems opens the list as it
+   was left (set, filters, scroll), from every screen and from a problem's "‹ Problems", and does
+   nothing on the list. None goes "one level up" or back to a problem.
 4. "Learning path" in the label style, then eight topics: the two done ones before the current
    topic, the current one and those after it (M3). Each is a status dot and "4. Hash maps". The
    current topic is weight 600, Heading, on Chrome hover. Then "See all 20 topics" (13px, Muted),
@@ -97,7 +99,8 @@ path hides. The window never scrolls (the e2e resizes every screen).
 
 **The jump box (M11).** Ctrl K from anywhere, or Search problems: a dialog with one input, problem
 names matching what is typed (start of a word first), arrows to move, Enter to open, Escape to close.
-Names only; Problems keeps its own search.
+The problem left half done (see Problems) comes first when it matches. Names only; Problems keeps
+its own search.
 
 ## Today (`/today`; M6, M7)
 
@@ -114,7 +117,11 @@ From the top:
   comes back tomorrow." with a **Find a problem** button to `/problems`.
 - **Pick up where you left off**: a Callout row with a 36px white `{ }` tile, the current topic
   (600), "Topic 4 of 20 · lesson read · 2 of 5 problems solved", a 4px Action bar of that topic's
-  share solved, and **Open lesson** and **Solve <next unsolved problem>** (primary).
+  share solved, and **Open lesson** and **Solve <next unsolved problem>** (primary). With a problem
+  left half done (B2) it offers that instead: "Continue Sliding Window Maximum" (600), then "Hard ·
+  Sliding Window · your draft from Tuesday is kept · 12:31 on its clock" (each part left out when
+  there is none), no bar, and **Open lesson** (its topic's) beside **Continue** (primary), which
+  opens the problem where it was left.
 - Two columns: **Progress by topic**, with "All topics" (to `/learn`): two columns of rows, the
   name, a 4px Progress bar and "8/15"; six topics, the ones started, most recent first. **This
   week**, with "Best: 11 days": seven 24px squares, radius 5, Monday to today, labelled with the
@@ -151,6 +158,10 @@ The Progress tab goes; its review queue was the old place for this.
 - The table: a solved dot, Problem (a link to the workspace), Topic, Difficulty, and a 32px star
   button that stars and unstars (amber when starred). In learning-path order, in one list that
   scrolls inside its pane; no pages.
+- **The problem left half done** (B2), the last one opened while it is not solved: its row is tinted
+  Chrome (`#F3EEE7`), with an **Open** pill after the title (Action fill, white text, 12.5px, 600,
+  radius 4, padding 1px 7px). Once it is solved the mark goes, as Continue on Today and its place in
+  Ctrl K do.
 - Empty with Starred only: "No starred problems yet. Star a problem to find it here later." Empty
   otherwise: "No problems match these filters." with a **Clear filters** button.
 - One line under the title says the count, once (B6): "150 problems · 9 solved · in learning-path
@@ -173,18 +184,25 @@ The List | Roadmap switch, the Roadmap graph and the own-lists menu go.
 
 At most 760px wide.
 - Breadcrumb "Learning path / Hash maps" (13px, Muted; the first part a link).
-- A 44px `{ }` tile (Chrome fill and line, radius 8), the title (32px, 700), and a facts table (rows
-  30px, labels 140px Muted): **Topic** "4 of 20 · Core patterns", **Read time**, **Builds on** (links
-  to the topics it comes after), **Problems** "2 of 5 solved" (the count in Easy text).
+- A 44px tile (Chrome fill and line, radius 8) holding the topic's own drawing (the same as the
+  sidebar's and the problem's bar), the title (32px, 700), and the facts in **one line** under it
+  (14px, Muted): "5 of 20 · Core patterns · 9 min read · after Two Pointers · 1 of 6 solved", the
+  topic before it a link and the count in Easy text. What a topic has not (a group, a topic before
+  it) is left out of the line.
 - **Parts** (M8): when the topic has pattern pages, a row of tabs: Overview (the topic page), then
   each pattern page in its `order`. The current part is the current tab; each part has its own
   address (`/learn/:topic/:part`).
 - The page's Markdown, with the wiki's visuals where they are now. A paragraph that starts
   "**Key idea.**" is shown as a Callout with an amber lightbulb.
-- **Practice this topic**, with "2 of 5 solved": rows of a solved dot, the name and its Difficulty,
-  each to the workspace.
-- At the end: **← <previous topic>** at the left; at the right **Read** (marks the lesson read, and
-  shows a tick once read; #375's mark) and **Solve <next unsolved problem>** (primary).
+- **A part ends with the way on** (B5):
+  - A part that is not the last ends with **← <previous part>** at the left (none on the first) and
+    a primary **Next: <part> →** at the right, which opens that part at its top. It has no Practice
+    list and no Read.
+  - The last part ends with **Practice this topic**, with "2 of 5 solved": rows of a solved dot, the
+    name and its Difficulty, each to the workspace. Under it, **← <previous part>** at the left;
+    at the right **Read** (marks the whole lesson read, and shows a tick once read; #375's mark),
+    **Next topic: <topic> →** (none after the last topic) and **Solve <next unsolved problem>**
+    (primary). **Read** is offered here only.
 
 `/wiki/:slug` redirects to the lesson or part that shows that page. Big-O and Python for interviews
 are lessons in Foundations.

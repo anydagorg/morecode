@@ -259,3 +259,35 @@ test("with nothing matching, the combobox is collapsed and the box says so", asy
   expect(input.getAttribute("aria-expanded")).toBe("true");
   expect(within(dialog).getByRole("status").textContent).toBe("1 problem");
 });
+
+test("the problem left half done comes first, until it is solved", async () => {
+  const mock = createMockApi();
+  const { router } = open("/today", mock);
+  await screen.findByRole("heading", { level: 1, name: "Today" });
+  const names = async () => {
+    fireEvent.click(jumpButton());
+    const dialog = await screen.findByRole("dialog", { name: "Search problems" });
+    await within(dialog).findAllByRole("option");
+    // The fresh list from the server, not only the one read before.
+    await waitFor(() => expect(mock.requests.at(-1)).toBe("GET /api/problems"));
+    const shown = within(dialog)
+      .getAllByRole("option")
+      .map((one) => one.querySelector(".mc-jump-name")?.textContent);
+    await press("Escape", {}, within(dialog).getByRole("combobox"));
+    return shown;
+  };
+  expect(await names()).toEqual([
+    "Two Sum",
+    "Longest Substring Without Repeating Characters",
+    "Merge k Sorted Lists",
+  ]);
+  await act(() => router.navigate("/problems/merge-k-sorted-lists"));
+  await screen.findByRole("heading", { level: 1, name: "Merge k Sorted Lists", hidden: true });
+  await act(() => router.navigate("/review"));
+  await screen.findByRole("heading", { level: 1, name: "Review" });
+  expect((await names())[0]).toBe("Merge k Sorted Lists");
+
+  const merge = mock.data.problems.find((one) => one.slug === "merge-k-sorted-lists");
+  if (merge) merge.status = "solved";
+  expect((await names())[0]).toBe("Two Sum");
+});
